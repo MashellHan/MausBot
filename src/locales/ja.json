@@ -8056,5 +8056,7 @@
   "attach.previewOutsideWorkspace": "このファイルはこのチャットの作業フォルダー外にあるため、ここでは開けません。保存したボットにコピーを添付するよう頼んでください。",
   "accounts.claude.emailCode": "これは Claude からメールで届くログインコードのようです。Claude のページで入力して「承認」をクリックし、Claude に表示される長いコードを貼り付けてください。",
   "engineSetup.device.enableNote": "デバイスコードでのサインインが許可されていないと OpenAI に表示された場合は、ChatGPT → 設定 → セキュリティ でオンにしてから（ChatGPT の管理者が行う必要がある場合があります）、もう一度お試しください。",
-  "engineSetup.device.interrupted": "このサインインは中断されました。もう一度始めてください。"
+  "engineSetup.device.interrupted": "このサインインは中断されました。もう一度始めてください。",
+  "call.capability.turnsNeedDeepSeekKeyReason": "音声に DeepSeek を選んでいるため、「交互に話す」は DeepSeek の音声認識であなたの声を聞き取ります。設定 → API キー で DeepSeek キーを追加してください。",
+  "serverError.voice.deepseekKeyRequired": "DeepSeek の音声でボットと話すには、設定 → API キー で DeepSeek API キーを追加してください。"
 }

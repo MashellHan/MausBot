@@ -6514,5 +6514,7 @@
   "attach.previewOutsideWorkspace": "Este archivo está fuera de la carpeta de trabajo de este chat, así que no se puede abrir aquí. Pide al bot que lo guardó que adjunte una copia.",
   "accounts.claude.emailCode": "Parece el código de inicio de sesión que Claude te envía por correo. Introdúcelo en la página de Claude, haz clic en Autorizar y luego pega el código más largo que muestra Claude.",
   "engineSetup.device.enableNote": "Si OpenAI dice que no se permite el inicio de sesión con código de dispositivo, actívalo en ChatGPT → Configuración → Seguridad (puede que tenga que hacerlo tu administrador de ChatGPT) y vuelve a intentarlo.",
-  "engineSetup.device.interrupted": "Este inicio de sesión se interrumpió. Empieza de nuevo."
+  "engineSetup.device.interrupted": "Este inicio de sesión se interrumpió. Empieza de nuevo.",
+  "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek es tu voz, así que el modo Por turnos te escucha con la transcripción de voz de DeepSeek. Añade una clave de DeepSeek en Ajustes → Claves de API.",
+  "serverError.voice.deepseekKeyRequired": "Añade una clave de API de DeepSeek en Ajustes → Claves de API para hablar con tus bots con la voz de DeepSeek."
 }
