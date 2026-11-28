@@ -899,6 +899,35 @@ describe("confirm tier", () => {
     expect(fx.saved).toHaveLength(1);
   });
 
+  describe("a provider address whose key is saved", () => {
+    const withSavedKey = () => {
+      const fx = fixture();
+      fx.cfg.anthropic = { ...(fx.cfg.anthropic as object), key: "sk-ant-saved" } as AppConfig["anthropic"];
+      return fx;
+    };
+
+    it("is the person's to change, because it decides where their saved key is sent", async () => {
+      const fx = withSavedKey();
+      const entry = fx.entries.find((candidate) => candidate.id === "providers.anthropic.url");
+      if (!entry || !("write" in entry)) throw new Error("missing providers.anthropic.url");
+      const before = JSON.stringify(fx.saved);
+
+      const refused = await entry.write("https://elsewhere.example/v1");
+
+      expect(refused).toContain("only by the person");
+      expect(JSON.stringify(fx.saved)).toBe(before);
+    });
+
+    it("can still be cleared while the key is saved, since clearing sends the key nowhere new", async () => {
+      const fx = withSavedKey();
+      const entry = fx.entries.find((candidate) => candidate.id === "providers.anthropic.url");
+      if (!entry || !("write" in entry)) throw new Error("missing providers.anthropic.url");
+
+      expect(await entry.write("")).toBeNull();
+      expect(fx.saved).toEqual([{ anthropic: { url: "" } }]);
+    });
+  });
+
   it("changes the stored sidebar-thread choice only after a live owner's review", async () => {
     const fx = fixture();
     fx.windowValues.set("appearance.showThreads", false);
@@ -1585,8 +1614,13 @@ describe("confirm tier", () => {
     ] as const) {
       const entry = entries.find((candidate) => candidate.id === id);
       if (!entry || entry.tier !== "confirm") throw new Error(`missing ${id}`);
-      expect(await entry.write(value)).toBeNull();
-      expect(saved.at(-1), id).toEqual(patch);
+      const written = await entry.write(value);
+      if (id.startsWith("providers.") && id.endsWith(".url")) {
+        expect(written, id).toContain("only by the person");
+      } else {
+        expect(written, id).toBeNull();
+        expect(saved.at(-1), id).toEqual(patch);
+      }
     }
   });
   it("always shows a Change/Cancel card, applies on an owner's Allow, and refuses a second open card", async () => {
