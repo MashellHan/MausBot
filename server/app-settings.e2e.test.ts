@@ -11,7 +11,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 
 const SECRET = "sk-test-123";
 const EXTERNAL_XAI_KEY = "fixture-external-xai-key";
-const XAI_URL = "https://example.test/v1";
+const PROVIDER_URL = "https://example.test/v1";
 let fixture: VerificationServer;
 let child: ChildProcess | undefined;
 let url: string;
@@ -191,40 +191,53 @@ it("a browser proxy changes only after the owner's Change, with its address abse
   expect(JSON.stringify({ reply: applied.text, cards: await settingCards(bot.threadId), decisions })).not.toContain(".example");
 }, 120_000);
 
-it("a Full-access owner turn changing a provider address waits on a Change/Cancel card: Cancel changes nothing, Change from the owner's device applies it", async () => {
+it("a Full-access owner turn changing an unkeyed provider address waits on a Change/Cancel card: Cancel changes nothing, Change from the owner's device applies it", async () => {
   const waitingCard = async () => {
     let waiting: any;
-    await expect.poll(async () => (waiting = (await settingCards(bot.threadId)).find((one) => one.card.appSettingRequest.settingId === "providers.xai.url" && !one.card.answered)) !== undefined, { timeout: 20_000, message: "an unanswered Change xAI address? card" }).toBe(true);
+    await expect.poll(async () => (waiting = (await settingCards(bot.threadId)).find((one) => one.card.appSettingRequest.settingId === "providers.meta.url" && !one.card.answered)) !== undefined, { timeout: 20_000, message: "an unanswered Change Meta address? card" }).toBe(true);
     return waiting.card;
   };
-  await start("CONFIRM-CANCEL", [step({ action: "set", id: "providers.xai.url", value: XAI_URL }, true)], 60_000);
+  await start("CONFIRM-CANCEL", [step({ action: "set", id: "providers.meta.url", value: PROVIDER_URL }, true)], 60_000);
   const first = await waitingCard();
-  expect(first).toMatchObject({ title: "Change xAI address?", options: ["Change", "Cancel"], appSettingRequest: { tier: "confirm", after: XAI_URL } });
+  expect(first).toMatchObject({ title: "Change Meta address?", options: ["Change", "Cancel"], appSettingRequest: { tier: "confirm", after: PROVIDER_URL } });
   expect(first.autoApplied).toBeUndefined();
-  expect(config().xai?.url, "Full access did not skip the card").toBeUndefined();
+  expect(config().meta?.url, "Full access did not skip the card").toBeUndefined();
   // Security: while the bot waits a loopback caller could be its own shell, so a local Allow is refused.
   expect((await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: first.requestId, behavior: "allow" }, 403)).error).toMatch(/^Approve settings changes from the desktop app/);
   expect(await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: first.requestId, behavior: "deny" })).toMatchObject({ ok: true, outcome: "rejected" });
-  expect(results(await finished("CONFIRM-CANCEL"))).toEqual([expect.objectContaining({ isError: true, text: "The user cancelled the change to xAI address. Do not retry it; ask the user what they would like instead." })]);
-  expect(config().xai?.url).toBeUndefined();
+  expect(results(await finished("CONFIRM-CANCEL"))).toEqual([expect.objectContaining({ isError: true, text: "The user cancelled the change to Meta address. Do not retry it; ask the user what they would like instead." })]);
+  expect(config().meta?.url).toBeUndefined();
 
-  await start("CONFIRM-CHANGE", [step({ action: "set", id: "providers.xai.url", value: XAI_URL })], 60_000);
+  await start("CONFIRM-CHANGE", [step({ action: "set", id: "providers.meta.url", value: PROVIDER_URL })], 60_000);
   const second = await waitingCard();
-  expect(config().xai?.url).toBeUndefined();
-  expect(config().xai?.key).toBeUndefined();
+  expect(config().meta?.url).toBeUndefined();
+  expect(config().meta?.key).toBeUndefined();
   expect(await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: second.requestId, behavior: "allow" }, 200, ownerDevice)).toMatchObject({ ok: true, outcome: "allowed-once" });
-  expect(results(await finished("CONFIRM-CHANGE"))).toEqual([expect.objectContaining({ isError: false, text: `Changed xAI address from not set to ${XAI_URL}.` })]);
-  expect(config().xai.url).toBe(XAI_URL);
-  expect(config().xai).not.toHaveProperty("key");
-  expect(JSON.stringify(config())).not.toContain(EXTERNAL_XAI_KEY);
+  expect(results(await finished("CONFIRM-CHANGE"))).toEqual([expect.objectContaining({ isError: false, text: `Changed Meta address from not set to ${PROVIDER_URL}.` })]);
+  expect(config().meta.url).toBe(PROVIDER_URL);
+  expect(config().meta).not.toHaveProperty("key");
   expect((await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: second.requestId }, 409, ownerDevice)).error).toContain("can't be undone");
-  expect(config().xai.url).toBe(XAI_URL);
-  const decisions = (await api("GET", "/api/decisions")).decisions.filter((row: any) => row.tool === "app_settings" && row.summary.startsWith("providers.xai.url"));
+  expect(config().meta.url).toBe(PROVIDER_URL);
+  const decisions = (await api("GET", "/api/decisions")).decisions.filter((row: any) => row.tool === "app_settings" && row.summary.startsWith("providers.meta.url"));
   expect(decisions.map((row: any) => row.decision).sort()).toEqual(["card-shown", "card-shown", "user-approved", "user-denied"]);
 }, 90_000);
 
+it("a provider address backed by an env API key refuses changes even after owner Allow and never writes the key to config", async () => {
+  await start("CONFIRM-XAI-LOCKED", [step({ action: "set", id: "providers.xai.url", value: PROVIDER_URL }, true)], 60_000);
+  let waiting: any;
+  await expect.poll(async () => (waiting = (await settingCards(bot.threadId)).find((one) => one.card.appSettingRequest.settingId === "providers.xai.url" && !one.card.answered)) !== undefined, { timeout: 20_000, message: "an unanswered Change xAI address? card" }).toBe(true);
+  expect(waiting.card).toMatchObject({ title: "Change xAI address?", options: ["Change", "Cancel"], appSettingRequest: { tier: "confirm", after: PROVIDER_URL } });
+  expect(config().xai?.url).toBeUndefined();
+  expect(config().xai?.key).toBeUndefined();
+  expect(await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: waiting.card.requestId, behavior: "allow" }, 200, ownerDevice)).toMatchObject({ ok: true, outcome: "allowed-once" });
+  expect(results(await finished("CONFIRM-XAI-LOCKED"))).toEqual([expect.objectContaining({ isError: true, text: expect.stringContaining("xAI address (it decides where the saved key is sent) is changed only by the person, in Settings → AI.") })]);
+  expect(config().xai?.url).toBeUndefined();
+  expect(config().xai).toBeUndefined();
+  expect(JSON.stringify(config())).not.toContain(EXTERNAL_XAI_KEY);
+}, 90_000);
+
 it("Stop settles a waiting Change card at once: the card shows as unavailable, a later Change applies nothing, and the next turn can ask again", async () => {
-  await start("CONFIRM-STOP", [step({ action: "set", id: "providers.groq.url", value: XAI_URL }, true)], 60_000);
+  await start("CONFIRM-STOP", [step({ action: "set", id: "providers.groq.url", value: PROVIDER_URL }, true)], 60_000);
   let waiting: any;
   await expect.poll(async () => (waiting = (await settingCards(bot.threadId)).find((one) => one.card.appSettingRequest.settingId === "providers.groq.url" && !one.card.answered)) !== undefined, { timeout: 20_000 }).toBe(true);
   await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId });
@@ -234,7 +247,7 @@ it("Stop settles a waiting Change card at once: the card shows as unavailable, a
   await idle();
 
   // The stopped card no longer holds the bot's one open slot, so the next turn's change gets its own card.
-  await start("CONFIRM-AFTER-STOP", [step({ action: "set", id: "providers.groq.url", value: XAI_URL }, true)], 60_000);
+  await start("CONFIRM-AFTER-STOP", [step({ action: "set", id: "providers.groq.url", value: PROVIDER_URL }, true)], 60_000);
   let next: any;
   await expect.poll(async () => (next = (await settingCards(bot.threadId)).find((one) => one.card.appSettingRequest.settingId === "providers.groq.url" && !one.card.answered)) !== undefined, { timeout: 20_000 }).toBe(true);
   await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: next.card.requestId, behavior: "deny" });
