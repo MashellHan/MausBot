@@ -5,7 +5,8 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 
 it("saves private bot documents with a checked basis and uses the approved instructions on direct and room turns", async () => {
-  const fixture = await launchVerificationServer();
+  // Current Claude CLIs (>= 2.1.267, --system-prompt-snapshot) refresh an edited AGENTS.md across --resume.
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284" });
   const env = { OPENMAUSBOT_URL: fixture.info.url };
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(fixture.info.url + path, {
