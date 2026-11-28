@@ -6008,5 +6008,7 @@
   "attach.previewOutsideWorkspace": "Bu dosya, bu sohbetin çalışma klasörünün dışında olduğu için burada açılamıyor. Dosyayı kaydeden bottan bir kopyasını eklemesini isteyin.",
   "accounts.claude.emailCode": "Bu, Claude'un size e-postayla gönderdiği giriş kodu gibi görünüyor. Bunu Claude'un sayfasına girin, Yetkilendir'e tıklayın, ardından Claude'un gösterdiği daha uzun kodu yapıştırın.",
   "engineSetup.device.enableNote": "OpenAI cihaz kodu ile girişe izin verilmediğini söylerse ChatGPT → Ayarlar → Güvenlik bölümünden açın (bunu ChatGPT yöneticinizin yapması gerekebilir), ardından tekrar deneyin.",
-  "engineSetup.device.interrupted": "Bu giriş yarıda kesildi. Yeniden başlayın."
+  "engineSetup.device.interrupted": "Bu giriş yarıda kesildi. Yeniden başlayın.",
+  "call.capability.turnsNeedDeepSeekKeyReason": "Sesin DeepSeek olduğu için Sırayla konuş seni DeepSeek konuşmadan metne dönüştürme ile duyar. Ayarlar → API anahtarları bölümüne bir DeepSeek anahtarı ekle.",
+  "serverError.voice.deepseekKeyRequired": "Botlarınla DeepSeek sesiyle konuşmak için Ayarlar → API anahtarları bölümüne bir DeepSeek API anahtarı ekle."
 }

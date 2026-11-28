@@ -7214,5 +7214,7 @@
   "attach.previewOutsideWorkspace": "Ten plik znajduje się poza folderem roboczym tego czatu, więc nie można go tu otworzyć. Poproś bota, który go zapisał, o dołączenie kopii.",
   "accounts.claude.emailCode": "To wygląda na kod logowania, który Claude wysyła e-mailem. Wpisz go na stronie Claude, kliknij Autoryzuj, a potem wklej dłuższy kod, który pokaże Claude.",
   "engineSetup.device.enableNote": "Jeśli OpenAI informuje, że logowanie kodem urządzenia jest niedozwolone, włącz je w ChatGPT → Ustawienia → Bezpieczeństwo (może to wymagać administratora ChatGPT), a potem spróbuj ponownie.",
-  "engineSetup.device.interrupted": "To logowanie zostało przerwane. Zacznij od nowa."
+  "engineSetup.device.interrupted": "To logowanie zostało przerwane. Zacznij od nowa.",
+  "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek jest twoim głosem, więc tryb Po kolei słyszy cię przez rozpoznawanie mowy DeepSeek. Dodaj klucz DeepSeek w Ustawienia → Klucze API.",
+  "serverError.voice.deepseekKeyRequired": "Dodaj klucz API DeepSeek w Ustawienia → Klucze API, aby rozmawiać z botami głosem DeepSeek."
 }

@@ -4188,5 +4188,7 @@
   "attach.previewOutsideWorkspace": "Цей файл поза робочою папкою цього чату, тому його не можна відкрити тут. Попросіть бота, який його зберіг, прикріпити копію.",
   "accounts.claude.emailCode": "Схоже, це код входу, який Claude надсилає поштою. Введіть його на сторінці Claude, натисніть «Авторизувати», а потім вставте довший код, який покаже Claude.",
   "engineSetup.device.enableNote": "Якщо OpenAI повідомляє, що вхід за кодом пристрою не дозволено, увімкніть його в ChatGPT → Налаштування → Безпека (можливо, це має зробити ваш адмін ChatGPT), а потім спробуйте ще раз.",
-  "engineSetup.device.interrupted": "Вхід було перервано. Почніть знову."
+  "engineSetup.device.interrupted": "Вхід було перервано. Почніть знову.",
+  "call.capability.turnsNeedDeepSeekKeyReason": "Ваш голос — DeepSeek, тому розмова по черзі слухає вас через розпізнавання мовлення DeepSeek. Додайте ключ DeepSeek у Налаштування → API-ключі.",
+  "serverError.voice.deepseekKeyRequired": "Додайте API-ключ DeepSeek у Налаштування → API-ключі, щоб розмовляти з ботами голосом DeepSeek."
 }

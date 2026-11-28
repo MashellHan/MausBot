@@ -10326,5 +10326,8 @@
   "server.teammateSkills.done": "已變更團隊成員的技能（{count}）",
   "server.teammateSkills.on": "@{bot}：開啟「{name}」",
   "server.teammateSkills.off": "@{bot}：關閉「{name}」",
-  "skills.request.reviewTeammates": "套用前請逐項檢閱每個變更"
+  "skills.request.reviewTeammates": "套用前請逐項檢閱每個變更",
+  "shortcuts.dictation-toggle": "開始或停止聽寫",
+  "call.capability.turnsNeedDeepSeekKeyReason": "你的聲音是 DeepSeek，因此「輪流對話」會透過 DeepSeek 語音轉文字聽你說話。請在「設定 → API 金鑰」中新增 DeepSeek 金鑰。",
+  "serverError.voice.deepseekKeyRequired": "請在「設定 → API 金鑰」中新增 DeepSeek API 金鑰，才能用 DeepSeek 聲音和機器人對話。"
 }

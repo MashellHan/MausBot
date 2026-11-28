@@ -3915,5 +3915,7 @@
   "attach.previewOutsideWorkspace": "Ce fichier se trouve hors du dossier de travail de cette discussion et ne peut pas être ouvert ici. Demandez au bot qui l'a enregistré d'en joindre une copie.",
   "accounts.claude.emailCode": "Cela ressemble au code de connexion que Claude vous envoie par e-mail. Saisissez-le sur la page de Claude, cliquez sur Autoriser, puis collez le code plus long que Claude affiche.",
   "engineSetup.device.enableNote": "Si OpenAI indique que la connexion par code d’appareil n’est pas autorisée, activez-la dans ChatGPT → Paramètres → Sécurité (votre administrateur ChatGPT devra peut-être le faire), puis réessayez.",
-  "engineSetup.device.interrupted": "Cette connexion a été interrompue. Recommencez."
+  "engineSetup.device.interrupted": "Cette connexion a été interrompue. Recommencez.",
+  "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek est votre voix : les appels à tour de rôle vous entendent donc via la reconnaissance vocale de DeepSeek. Ajoutez une clé DeepSeek dans Paramètres → Clés API.",
+  "serverError.voice.deepseekKeyRequired": "Ajoutez une clé API DeepSeek dans Paramètres → Clés API pour parler à vos bots avec la voix DeepSeek."
 }

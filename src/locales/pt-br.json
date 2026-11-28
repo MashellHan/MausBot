@@ -11472,5 +11472,6 @@
   "skills.imported.sourceGone": "A pasta de origem não existe mais. A cópia do OpenMausBot continua funcionando.",
   "skills.imported.removeConfirm": "Remover “{name}” deste bot? A cópia importada do OpenMausBot continua nos seus outros bots, e os arquivos no seu computador não são tocados.",
   "skills.imported.removeStaleConfirm": "Remover “{name}” do OpenMausBot? A pasta de origem não existe mais, então a cópia importada do OpenMausBot é removida de todos os bots. Nenhum arquivo no seu computador é tocado.",
-  "skills.request.reviewTeammates": "Revise cada mudança antes de aplicar"
+  "skills.request.reviewTeammates": "Revise cada mudança antes de aplicar",
+  "mcp.loadAppsFailed": "Não foi possível carregar os apps MCP: {reason}"
 }
