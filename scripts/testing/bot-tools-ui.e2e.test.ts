@@ -263,17 +263,42 @@ describe("bot setup and tools in the real renderer", () => {
     const botPanelVisible = () => evaluate("Boolean(document.querySelector('#bot-panel')?.getClientRects().length)");
     const openBotSettings = async () => {
       if (await botPanelVisible()) return;
-      await expect.poll(() => evaluate(`(() => {
-        const pill = document.querySelector('[data-chathead-pill]');
-        if (pill && pill.getAttribute('aria-expanded') !== 'true') pill.click();
-        const button = document.querySelector(${JSON.stringify(computerSettings)});
-        const panel = button?.closest('[data-computer-panel]');
-        if (!button || !panel || panel.getAnimations().some(animation => animation.playState === 'running')) return false;
-        const { x, y, width, height } = button.getBoundingClientRect();
-        return width > 0 && height > 0 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-      })()`), { timeout: 10_000 }).toBe(true);
+      try {
+        await expect.poll(() => evaluate(`(() => {
+          const pill = document.querySelector('[data-chathead-pill]');
+          if (pill && pill.getAttribute('aria-expanded') !== 'true') pill.click();
+          const button = document.querySelector(${JSON.stringify(computerSettings)});
+          const panel = button?.closest('[data-computer-panel]');
+          if (!button || !panel || panel.getAnimations().some(animation => animation.playState === 'running')) return false;
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return width > 0 && height > 0 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })()`), { timeout: 10_000 }).toBe(true);
+      } catch (original) {
+        const probe = await diagnosticEval(`(() => {
+          const button = document.querySelector(${JSON.stringify(computerSettings)});
+          const panel = button?.closest('[data-computer-panel]');
+          const rect = button?.getBoundingClientRect();
+          const hit = rect && rect.width > 0 && rect.height > 0 ? document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) : null;
+          return {
+            hasButton: Boolean(button),
+            panelCount: document.querySelectorAll('[data-computer-panel]').length,
+            runningAnims: panel ? panel.getAnimations().filter(a => a.playState === 'running').length : null,
+            rect: rect ? { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height) } : null,
+            hitTag: hit?.tagName?.toLowerCase() ?? null,
+            hitInButton: Boolean(button && hit && button.contains(hit)),
+          };
+        })()`).catch((err: unknown) => ({ unavailable: err instanceof Error ? err.name : "ProbeError" }));
+        console.error("openBotSettings pre-click diagnostic", JSON.stringify(probe));
+        throw original;
+      }
       await agentBrowser(browser.binary, sessionEnv(browser), ["click", computerSettings]);
       await expect.poll(botPanelVisible, { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => evaluate(`(() => {
+        const panel = document.querySelector('#bot-panel');
+        if (!panel || panel.getAnimations().some(animation => animation.playState === 'running')) return false;
+        const { x, y, width, height } = panel.getBoundingClientRect();
+        return width > 0 && height > 0 && x >= 0 && x + width <= innerWidth;
+      })()`), { timeout: 10_000 }).toBe(true);
     };
     const appsEntryState = (expectedBotName: string) => diagnosticEval(`(() => {
       const panel = document.querySelector('#bot-panel');
@@ -362,70 +387,74 @@ describe("bot setup and tools in the real renderer", () => {
     expect(await evaluate("Boolean(document.querySelector('[data-simple-mcp]'))")).toBe(false);
     const settingsPage = () => evaluate("document.querySelector('[data-settings-page][aria-current=\"page\"]')?.getAttribute('data-settings-page') ?? null");
     const searchValue = () => evaluate("document.querySelector('[data-settings-search]')?.value ?? null");
+    const settleButton = async (
+      surfaceSelector: string | null,
+      buttonSelector: string,
+      match?: string,
+    ) => {
+      await evaluate("delete window.__qa507SettleRect; true");
+      await expect.poll(() => evaluate(`(() => {
+        const surface = ${surfaceSelector ? `document.querySelector(${JSON.stringify(surfaceSelector)})` : "null"};
+        if (surface && surface.getAnimations().some((animation) => animation.playState === 'running')) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const matches = ${match
+          ? `[...document.querySelectorAll(${JSON.stringify(buttonSelector)})].filter((node) => node.textContent.trim() === ${JSON.stringify(match)} && node instanceof HTMLElement && !node.disabled && node.checkVisibility())`
+          : `[...document.querySelectorAll(${JSON.stringify(buttonSelector)})].filter((node) => node instanceof HTMLElement && !node.disabled && node.checkVisibility())`};
+        if (matches.length !== 1) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const button = matches[0];
+        const { left, top, width, height } = button.getBoundingClientRect();
+        if (width <= 0 || height <= 0 || top < 0 || top + height > innerHeight) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        if (hit !== button && !button.contains(hit)) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const next = [Math.round(left), Math.round(top), Math.round(width), Math.round(height)].join(',');
+        const stable = window.__qa507SettleRect === next;
+        window.__qa507SettleRect = next;
+        return stable;
+      })()`), { timeout: 10_000, interval: 50 }).toBe(true);
+    };
     // The panel's Usage row shows what this bot has spent and opens Settings on Spending, in Advanced mode.
     const openPanelUsage = async () => {
       await openBotSettings();
-      const probeInstalled = await diagnosticEval(`(() => {
-        window.__qa507UsageProbe?.close();
-        const state = () => {
-          const panel = document.querySelector('#bot-panel');
-          const back = document.querySelector('[data-panel-back]');
-          const details = [...document.querySelectorAll('[role="tab"]')]
-            .find((tab) => tab.textContent.trim() === 'Details');
-          return {
-            panelVisible: !!panel?.getClientRects().length,
-            pillExpanded: document.querySelector('[data-chathead-pill]')?.getAttribute('aria-expanded') ?? null,
-            page: panel?.querySelector('[data-panel-page-view]')?.getAttribute('data-panel-page-view') ?? null,
-            tab: panel?.querySelector('[data-panel-tab][aria-selected="true"]')?.getAttribute('data-panel-tab') ?? null,
-            detailsPanel: !!panel?.querySelector('[data-panel-tabpanel="details"]'),
-            back: { count: document.querySelectorAll('[data-panel-back]').length,
-              inPanel: !!back && !!panel?.contains(back), visible: !!back?.getClientRects().length },
-            details: { foundByText: !!details, inPanel: !!details && !!panel?.contains(details),
-              visible: !!details?.getClientRects().length,
-              panelLabel: panel?.querySelector('[data-panel-tab="details"]')?.textContent?.trim().slice(0, 32) ?? null },
-          };
-        };
-        const clicks = [];
-        const onClick = (event) => {
-          const target = event.target instanceof Element ? event.target.closest('[data-panel-back], [role="tab"]') : null;
-          if (!target || clicks.length >= 6) return;
-          const record = { target: target.hasAttribute('data-panel-back') ? 'back' : target.getAttribute('data-panel-tab') ?? 'other-tab',
-            inPanel: !!document.querySelector('#bot-panel')?.contains(target), before: state() };
-          clicks.push(record);
-          setTimeout(() => { record.after = state(); }, 0);
-        };
-        window.__qa507UsageProbe = { initial: state(), clicks, state,
-          close: () => document.removeEventListener('click', onClick, true) };
-        document.addEventListener('click', onClick, true);
-        return true;
-      })()`).then(() => true, () => false);
-      try {
-        // Back out of any page to the panel's tabs, then to Details.
-        await expect.poll(() => evaluate(`(() => {
-          const back = document.querySelector('[data-panel-back]');
-          if (back) { back.click(); return false; }
-          if (document.querySelector('[data-panel-tabpanel="details"]')) return true;
-          [...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent.trim() === 'Details')?.click();
-          return false;
-        })()`), { timeout: 10_000 }).toBe(true);
-      } catch (original) {
-        try {
-          const trace = await diagnosticEval(`(() => {
-            const probe = window.__qa507UsageProbe;
-            return probe ? { initial: probe.initial, clicks: probe.clicks, final: probe.state() } : { unavailable: 'probe-not-installed' };
-          })()`).catch((error: unknown) => ({ unavailable: error instanceof Error ? error.name : "UiReadError" }));
-          console.error("Usage navigation failure diagnostic", JSON.stringify({ probeInstalled, trace }));
-        } catch {}
-        throw original;
-      } finally {
-        await diagnosticEval("window.__qa507UsageProbe?.close(); delete window.__qa507UsageProbe; true").catch(() => {});
-      }
+      // Back out of any page to the panel's tabs, then to Details.
+      await expect.poll(() => evaluate(`(() => {
+        const back = document.querySelector('[data-panel-back]');
+        if (back) { back.click(); return false; }
+        if (document.querySelector('[data-panel-tabpanel="details"]')) return true;
+        [...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent.trim() === 'Details')?.click();
+        return false;
+      })()`), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => evaluate(`Boolean(document.querySelector('#bot-panel [data-panel-item="usage"]')?.textContent?.includes('$0.01'))`), { timeout: 10_000 }).toBe(true);
+      await settleButton("#bot-panel", '#bot-panel [data-panel-item="usage"]');
       const state = await ui("snapshot", "--interactive");
       const cost = Object.entries(state.refs as Record<string, { role: string; name: string }>)
         .filter(([, entry]) => entry.role === "button" && entry.name.startsWith("Usage") && entry.name.includes("$0.01"));
       expect(cost).toHaveLength(1);
       await ui("click", "--ref", `@${cost[0][0]}`);
-      await expect.poll(settingsPage, { timeout: 10_000 }).toBe("usage");
+      try {
+        await expect.poll(settingsPage, { timeout: 15_000 }).toBe("usage");
+      } catch (original) {
+        const diag = await diagnosticEval(`(() => ({
+          usagePage: document.querySelector('[data-settings-page-open]')?.getAttribute('data-settings-page-open') ?? null,
+          settingsSheet: Boolean(document.querySelector('[data-settings-sheet]')),
+          screenUnavailable: Boolean(document.querySelector('[data-screen-unavailable]')),
+          panelOpen: Boolean(document.querySelector('#bot-panel')?.getClientRects().length),
+          detailsPanel: Boolean(document.querySelector('[data-panel-tabpanel="details"]')),
+          mode: localStorage.getItem('omb-interface-mode'),
+        }))()`).catch(() => null);
+        console.error("Usage navigation failure diagnostic", JSON.stringify({ costRef: cost[0][0], diag }));
+        throw original;
+      }
     };
     // The bot panel's close button has the same name, so press the one in the Settings dialog.
     const closeSettings = async () => {
@@ -452,99 +481,17 @@ describe("bot setup and tools in the real renderer", () => {
 
     // Add the server where every app is added, from the panel's Connect another app.
     await openApps(created[0].name);
-    await evaluate("document.querySelector('[data-panel-link=\"add-app\"]').click(); true");
+    await evaluate(`document.querySelector('[data-panel-link="add-app"]').click(); true`);
     const mcpFilter = () => evaluate("document.querySelector('[data-apps-filter=mcp]')?.getAttribute('aria-pressed')");
     await expect.poll(mcpFilter, { timeout: 10_000 }).toMatch(/^(?:true|false)$/);
-    if ((await mcpFilter()) !== "true") await click("MCP servers");
-    await expect.poll(mcpFilter, { timeout: 10_000 }).toBe("true");
-    await expect.poll(() => evaluate("[...document.querySelectorAll('[data-mcp-servers] button')].some(b => b.textContent.trim() === 'Add MCP server' && !b.disabled)"), { timeout: 10_000 }).toBe(true);
-    const addProbeInstalled = await diagnosticEval(`(() => {
-      const panel = [...document.querySelectorAll('[data-mcp-servers]')].find((node) => node.getClientRects().length > 0);
-      const button = [...(panel?.querySelectorAll('button') ?? [])].find((node) => node.textContent.trim() === 'Add MCP server' && !node.disabled);
-      if (!panel || !button) return false;
-      const trace = { clicks: 0, editorMounts: 0, editorRemovals: 0, documentClicks: [] };
-      const target = (node) => ({
-        tag: node instanceof Element ? node.tagName.toLowerCase() : null,
-        button: node instanceof Element ? node.closest('button')?.textContent?.trim().slice(0, 64) ?? null : null,
-        inPanel: node instanceof Node && panel.contains(node),
-        onAdd: node instanceof Node && button.contains(node),
-      });
-      const centerHit = () => {
-        const bounds = button.getBoundingClientRect();
-        return target(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2));
-      };
-      const hitBefore = centerHit();
-      const hasEditor = (node) => node instanceof Element && (node.matches('[data-mcp-editor]') || node.querySelector('[data-mcp-editor]'));
-      const observer = new MutationObserver((records) => {
-        for (const record of records) {
-          for (const node of record.addedNodes) if (hasEditor(node)) trace.editorMounts = Math.min(2, trace.editorMounts + 1);
-          for (const node of record.removedNodes) if (hasEditor(node)) trace.editorRemovals = Math.min(2, trace.editorRemovals + 1);
-        }
-      });
-      observer.observe(panel, { childList: true, subtree: true });
-      const onClick = () => { trace.clicks = Math.min(2, trace.clicks + 1); };
-      const onDocumentClick = (event) => {
-        if (trace.documentClicks.length < 2) trace.documentClicks.push(target(event.target));
-      };
-      button.addEventListener('click', onClick, true);
-      document.addEventListener('click', onDocumentClick, true);
-      let activated = false;
-      window.__qa507AddProbe = {
-        snapshot: () => ({ ...trace, hitBefore, hitNow: centerHit(), panelConnected: panel.isConnected, buttonConnected: button.isConnected,
-          samePanel: panel === document.querySelector('[data-mcp-servers]'),
-          editorNow: !!panel.querySelector('[data-mcp-editor]') }),
-        activate: () => {
-          if (activated || !button.isConnected || button.disabled) return false;
-          activated = true;
-          button.click();
-          return true;
-        },
-        restore: () => { observer.disconnect(); button.removeEventListener('click', onClick, true); document.removeEventListener('click', onDocumentClick, true); delete window.__qa507AddProbe; },
-      };
-      return true;
-    })()`).then((value) => value === true, () => false);
-    let addClick: Record<string, unknown> | null = null;
-    try {
-      addClick = await click("Add MCP server");
-      await expect.poll(() => evaluate("Boolean(document.querySelector('textarea[aria-label=\"Server link or setup command\"]'))"), { timeout: 10_000 }).toBe(true);
-    } catch (original) {
-      try {
-        const state = await diagnosticEval(`(() => {
-          const visible = (node) => node.getClientRects().length > 0;
-          const panels = [...document.querySelectorAll('[data-mcp-servers]')];
-          const editors = [...document.querySelectorAll('[data-mcp-editor]')];
-          const textarea = document.querySelector('textarea[aria-label="Server link or setup command"]');
-          let selectedBotId = null;
-          try { selectedBotId = localStorage.getItem(${JSON.stringify(LAST_CONVERSATION_KEY)}); } catch {}
-          return { selectedBotId, filter: document.querySelector('[data-apps-filter=mcp]')?.getAttribute('aria-pressed') ?? null,
-            addEvent: window.__qa507AddProbe?.snapshot() ?? { unavailable: 'not-installed' },
-            panels: { total: panels.length, visible: panels.filter(visible).length },
-            addButtons: panels.flatMap((panel, index) => [...panel.querySelectorAll('button')]
-              .filter((button) => button.textContent.trim() === 'Add MCP server')
-              .map((button) => ({ panel: index, visible: visible(button), disabled: button.disabled }))).slice(0, 3),
-            editors: { total: editors.length, visible: editors.filter(visible).length },
-            textarea: { exists: !!textarea, visible: textarea ? visible(textarea) : false } };
-        })()`).catch((error: unknown) => ({ unavailable: error instanceof Error ? error.name : "UiReadError" }));
-        console.error("MCP add failure diagnostic", JSON.stringify({
-          addProbeInstalled,
-          click: addClick ? { ok: addClick.ok === true, target: typeof addClick.target === "string" ? addClick.target : null,
-            name: typeof addClick.name === "string" ? addClick.name : null,
-            referenceRole: typeof addClick.referenceRole === "string" ? addClick.referenceRole : null } : null,
-          clickErrorCode: original instanceof Error ? original.name : "UnknownError", state,
-        }));
-      } catch {}
-      try {
-        const attempted = await diagnosticEval("window.__qa507AddProbe?.activate() ?? false");
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        const state = await diagnosticEval("window.__qa507AddProbe?.snapshot() ?? { unavailable: 'not-installed' }");
-        console.error("MCP add direct-click diagnostic", JSON.stringify({ attempted: attempted === true, state }));
-      } catch (error) {
-        console.error("MCP add direct-click diagnostic", JSON.stringify({ unavailable: error instanceof Error ? error.name : "UiReadError" }));
-      }
-      throw original;
-    } finally {
-      await diagnosticEval("window.__qa507AddProbe?.restore(); true").catch(() => {});
+    if ((await mcpFilter()) !== "true") {
+      await settleButton('[data-tour="apps-panel"]', '[data-apps-filter="mcp"]');
+      await click("MCP servers");
     }
+    await expect.poll(mcpFilter, { timeout: 10_000 }).toBe("true");
+    await settleButton('[data-tour="apps-panel"]', '[data-mcp-servers] button', "Add MCP server");
+    await click("Add MCP server");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('textarea[aria-label=\"Server link or setup command\"]'))"), { timeout: 10_000 }).toBe(true);
     const pasted = await ui("snapshot", "--interactive");
     const textarea = Object.entries(pasted.refs as Record<string, { role: string; name: string }>)
       .find(([, entry]) => entry.role === "textbox" && entry.name === "Server link or setup command");
@@ -565,6 +512,7 @@ describe("bot setup and tools in the real renderer", () => {
     await expect.poll(registry, { timeout: 10_000 }).toMatchObject([{ name: "fixture", enabled: false }]);
     await expect.poll(() => evaluate("document.body.textContent.includes(\"Saved, but off: the test failed.\")"), { timeout: 20_000 }).toBe(true);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Turn fixture on");
+    await settleButton('[data-tour="apps-panel"]', '[data-mcp-servers] button[aria-label="Turn fixture on"]');
     await click("Turn fixture on");
     await expect.poll(registry, { timeout: 10_000 }).toMatchObject([{ name: "fixture", enabled: true }]);
     await press("Escape");
@@ -603,6 +551,7 @@ describe("bot setup and tools in the real renderer", () => {
     })()`).then((value) => value === true, () => false);
     let clicked: Record<string, unknown> | null = null;
     try {
+      await settleButton("#bot-panel", `[aria-label=${JSON.stringify(useFixture)}]`);
       clicked = await click(useFixture);
       await expect.poll(async () => (await bots()).find((bot) => bot.id === created[0].id)?.mcpServers, { timeout: 10_000 }).toEqual([]);
     } catch (original) {

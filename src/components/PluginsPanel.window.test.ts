@@ -194,6 +194,30 @@ describe("a long app list", () => {
     expect(listHeight()).toBe(APPS * TILE);
   });
 
+  it("resets the scroll position to the top when switching between Apps views", async () => {
+    await open();
+    let top = 30 * TILE;
+    Object.defineProperty(scroller(), "scrollTop", { configurable: true, get: () => top, set: (value: number) => { top = value; } });
+    scroller().scrollTo = ((options: ScrollToOptions) => { top = options.top ?? top; }) as HTMLElement["scrollTo"];
+    fixture.state = { ...fixture.state, pluginsSurface: "mcp" };
+    await draw();
+    expect(top).toBe(0);
+    top = 120;
+    await act(async () => button("Kind 0").click());
+    await flush();
+    expect(top).toBe(0);
+    fixture.state = { ...fixture.state, pluginsSurface: "apps" };
+  });
+
+  it("keeps the category strip on one row with non-wrapping chips so catalog loads do not wrap the header", async () => {
+    await open();
+    const strip = host.querySelector<HTMLElement>('[role="group"][aria-label="Categories"]')!;
+    expect(strip.className).not.toContain("flex-wrap");
+    expect(strip.className).toContain("overflow-x-auto");
+    expect(strip.querySelector('[data-apps-filter="mcp"]')?.className).toContain("whitespace-nowrap");
+    expect(strip.querySelector('button[aria-haspopup="menu"]')?.className).toContain("shrink-0");
+  });
+
   it("finds an app far down the list by search", async () => {
     await open();
     await type("Map 999");
