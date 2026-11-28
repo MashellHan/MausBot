@@ -84,6 +84,7 @@ import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud
 import { engineReady } from "@/components/EngineLibrary";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isNewThreadShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
 import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
@@ -106,6 +107,7 @@ import { refreshPublishedApps } from "@/lib/own-published-apps";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { usePwaViewportVars } from "@/lib/pwa-viewport";
 import { MOBILE_DRAWER_TRIGGER_CLASS } from "@/lib/pwa-header-status";
+import { api } from "@/state/api";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   usePwaViewportVars();
@@ -177,6 +179,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const [computerPanelWidth, setComputerPanelWidth] = useState(COMPUTER_PANEL_DEFAULT_WIDTH);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(state.activeView);
+  const freshPending = useRef(new Set<string>());
   const calendarOriginRef = useRef<"chat" | "web-panel">("chat");
   const loading = loadingLine({ connected: state.connected, hydrated: state.hydrated === true, developer: import.meta.env.DEV });
   const group = state.groups.find((g) => g.id === state.selectedId);
@@ -231,6 +234,24 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       if (!mod) return;
       const bots = shortcutBots(state.bots.filter((b) => !b.hidden), shownBotIds(document.querySelector("[data-sidebar-root]")));
       const step = e.shiftKey ? botCycleStep(e) : null;
+      if (isStartFreshShortcut(e)) {
+        const selected = state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden);
+        if (
+          !e.repeat && selected && chatBot && state.activeView === "chat"
+          && selected.yourAccess !== "view" && !chatBot.switchingTo && startFreshRefusal(chatBot) === null
+          && !freshPending.current.has(selected.id)
+        ) {
+          e.preventDefault();
+          freshPending.current.add(selected.id);
+          void api(`/api/bots/${selected.id}/start-fresh`, {
+            method: "POST",
+            body: JSON.stringify({ threadId: chatBot.threadId }),
+          })
+            .catch((cause: unknown) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }))
+            .finally(() => freshPending.current.delete(selected.id));
+        }
+        return;
+      }
       if (e.key.toLowerCase() === "n" && !e.altKey) {
         e.preventDefault();
         if (e.shiftKey) {
@@ -266,7 +287,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.bots, state.selectedId, state.shortcutsOpen, state.activeView, state.appSettingsOpen, state.pluginsOpen, state.cloudAdd, group, chiefStep, firstRun, teamWelcomeOn, team, remoteClient, localVmWorkspaceBotId, paletteOpen, showThreads, dispatch]);
+  }, [state.bots, state.selectedId, state.shortcutsOpen, state.activeView, state.appSettingsOpen, state.pluginsOpen, state.cloudAdd, group, chiefStep, firstRun, teamWelcomeOn, team, remoteClient, localVmWorkspaceBotId, paletteOpen, chatBot, showThreads, dispatch]);
 
   useReadShownChatOnFocus();
   useEffect(() => {

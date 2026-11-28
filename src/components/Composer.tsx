@@ -39,7 +39,7 @@ import {
 import { DEVS_CHOICE, MentionMenu, teammateChoices, type MentionChoice } from "./MentionMenu"; import { useTeammates } from "@/state/team-people"; import { hiddenFromSidebar, useViewerEmail } from "@/lib/default-bot"; import { useMayAct } from "./SharedQueueLine";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import { MentionTextarea } from "./MentionTextarea";
-import { ComposerAttachments, pathForFile } from "./ComposerAttachments";
+import { ComposerAttachments, localPathForFile, pathForFile } from "./ComposerAttachments";
 import { PointedChips } from "./app/PointedChips"; import { SetupRequestChip, setupRequestPlaceholder } from "./SetupOffer";
 import { pointedElements, takePointedChips, tryPrependPointedChips } from "@/lib/pointed-chips";
 import { openPageFor } from "@/lib/open-page";
@@ -500,6 +500,7 @@ export function Composer({
       const { attachments: added, notice } = await intakeFilesWithNotice(Array.from(picked), {
         allowImages: engineSupportsImages,
         getPath: pathForFile,
+        localPath: localPathForFile,
         uploadImage,
         imageSlots: imageSlotsLeft(attachments),
         imageBytes: imageBytesLeft(attachments),

@@ -11305,5 +11305,13 @@
   "attach.previewOutsideWorkspace": "Questo file è fuori dalla cartella di lavoro di questa chat, quindi qui non si può aprire. Chiedi al bot che l'ha salvato di allegarne una copia.",
   "accounts.claude.emailCode": "Sembra il codice di accesso che Claude ti invia via e-mail. Inseriscilo nella pagina di Claude, fai clic su Autorizza, poi incolla il codice più lungo che Claude mostra.",
   "engineSetup.device.enableNote": "Se OpenAI dice che l'accesso con codice dispositivo non è consentito, attivalo in ChatGPT → Impostazioni → Sicurezza (potrebbe doverlo fare il tuo amministratore ChatGPT), poi riprova.",
-  "engineSetup.device.interrupted": "Questo accesso è stato interrotto. Ricomincia."
+  "engineSetup.device.interrupted": "Questo accesso è stato interrotto. Ricomincia.",
+  "approval.applied.skill.teammates": "{name} ha cambiato le abilità del team: {title}",
+  "approval.status.teammateSkills": "Abilità del team cambiate",
+  "server.teammateSkills.title": "Cambiare le abilità del tuo team ({count})?",
+  "server.teammateSkills.body": "Attiva o disattiva ogni abilità qui sotto per quel compagno di team, tutte insieme. Se una non può cambiare, non cambia nessuna.",
+  "server.teammateSkills.done": "Abilità del tuo team cambiate ({count})",
+  "server.teammateSkills.on": "@{bot}: attiva \"{name}\"",
+  "server.teammateSkills.off": "@{bot}: disattiva \"{name}\"",
+  "skills.request.reviewTeammates": "Controlla ogni modifica prima di applicarla"
 }

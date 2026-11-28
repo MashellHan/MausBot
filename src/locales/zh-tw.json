@@ -10318,5 +10318,13 @@
   "attach.previewOutsideWorkspace": "這個檔案不在此聊天的工作資料夾中，因此無法在這裡開啟。請儲存它的機器人附上一份副本。",
   "accounts.claude.emailCode": "這看起來是 Claude 寄到你信箱的登入碼。請在 Claude 的頁面輸入它，點選「授權」，再貼上 Claude 顯示的較長代碼。",
   "engineSetup.device.enableNote": "如果 OpenAI 表示不允許使用裝置碼登入，請到 ChatGPT → 設定 → 安全性 開啟（可能需要你的 ChatGPT 管理員開啟），然後再試一次。",
-  "engineSetup.device.interrupted": "這次登入已中斷。請重新開始。"
+  "engineSetup.device.interrupted": "這次登入已中斷。請重新開始。",
+  "approval.applied.skill.teammates": "{name} 變更了團隊的技能：{title}",
+  "approval.status.teammateSkills": "團隊技能已變更",
+  "server.teammateSkills.title": "要變更團隊成員的技能（{count}）嗎？",
+  "server.teammateSkills.body": "為對應的團隊成員開啟或關閉下面的每個技能，一次全部完成。只要有一個無法變更，就都不變更。",
+  "server.teammateSkills.done": "已變更團隊成員的技能（{count}）",
+  "server.teammateSkills.on": "@{bot}：開啟「{name}」",
+  "server.teammateSkills.off": "@{bot}：關閉「{name}」",
+  "skills.request.reviewTeammates": "套用前請逐項檢閱每個變更"
 }
