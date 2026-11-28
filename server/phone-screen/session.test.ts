@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, unwatchFile, watch, watchFile, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,13 +67,22 @@ describe("openPhoneSession", () => {
       /** The same, once it is at least `bytes` long. */
       controlBytesOnce: (bytes: number) =>
         new Promise<string>((resolve) => {
+          const initial = phone.controlBytes();
+          if (initial.length >= bytes * 2) return resolve(initial);
+          const file = join(dir, "control.hex");
+          let done = false;
           const look = () => {
+            if (done) return;
             const received = phone.controlBytes();
             if (received.length < bytes * 2) return;
+            done = true;
             changes.close();
+            unwatchFile(file, look);
             resolve(received);
           };
+          // macOS FSEvents can drop create/append events on freshly created temp directories; pair watch with stat polling.
           const changes = watch(dir, look);
+          watchFile(file, { persistent: false, interval: 25 }, look);
           look();
         }),
       serverPid: () => Number(read("server.pid")),
