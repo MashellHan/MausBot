@@ -462,6 +462,12 @@ export function PluginsPanel() {
     openBotApps: (botId) => { close(); openBotSettings(dispatch, "access", { botId, page: "apps" }); },
   });
   const tileWindow = useAppTileWindow(allShown, filter !== "mcp" && allShown.length > APPS_PREVIEW_COUNT, aliasSlug);
+  useEffect(() => {
+    const scroller = tileWindow.scrollRef.current;
+    if (!scroller) return;
+    if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top: 0 });
+    else scroller.scrollTop = 0;
+  }, [filter, category, tileWindow.scrollRef]);
   const pickCategory = (next: string | null) => {
     setCategory(next);
     setTab("marketplace");
@@ -472,7 +478,7 @@ export function PluginsPanel() {
     : filter === "connected"
       ? t("connectors.section.yours")
       : category ? appCategoryLabel(category) : (sections.length > 1 ? t("apps.section.all") : t("connectors.section.available"));
-  const pill = "inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-[13px] font-medium leading-5 transition-colors";
+  const pill = "inline-flex h-7 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-medium leading-5 transition-colors";
   const pillTone = (selected: boolean) => selected
     ? "bg-ink text-app"
     : "bg-control/70 text-ink-secondary hover:bg-raised-hover hover:text-ink";
@@ -555,7 +561,7 @@ export function PluginsPanel() {
               />
             </label>
           </div>
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("apps.categoriesAria")}>
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label={t("apps.categoriesAria")}>
             <button
               type="button"
               data-apps-filter="all"
@@ -580,6 +586,7 @@ export function PluginsPanel() {
             {moreCategories.length > 0 && (
               <SidebarPopoverMenu
                 ariaLabel={t("apps.moreCategories")}
+                triggerClassName="w-auto shrink-0"
                 items={moreCategories.map((name) => ({ key: name, label: appCategoryLabel(name), active: category === name, onSelect: () => pickCategory(name) }))}
                 renderTrigger={({ open }) => (
                   <span className={cn(pill, pillTone(filter === "all" && categoryInMore), open && !categoryInMore && "bg-raised-hover text-ink")}>
