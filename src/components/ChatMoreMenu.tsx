@@ -108,6 +108,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       separatorBefore: true,
       label: t("task.newShort"),
       icon: <SquarePen size={16} />,
+      trailing: <ShortcutHint id="new-thread" />,
       onSelect: () => dispatch({ type: "newTask", botId: profile.id }),
     } satisfies SidebarMenuItem]),
     // With one thread there is nothing to switch to.
@@ -129,8 +130,9 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       key: "start-fresh",
       label: t("chat.startFresh"),
       icon: <RotateCcw size={16} />,
-      disabled: bot.busy || contextAction.pending || !hasMessages || atFreshStart,
+      disabled: bot.busy || contextAction.pending || !hasMessages || atFreshStart || Boolean(bot.switchingTo),
       title: t(bot.busy ? "contextWarning.busy" : "chat.startFresh.hint"),
+      trailing: <ShortcutHint id="start-fresh" />,
       onSelect: () => contextAction.run(`/api/bots/${profile.id}/start-fresh`, { threadId: bot.threadId }),
     },
     ...shareItems,

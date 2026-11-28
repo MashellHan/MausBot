@@ -4211,5 +4211,13 @@
   "attach.previewOutsideWorkspace": "Diese Datei liegt außerhalb des Arbeitsordners dieses Chats und kann hier nicht geöffnet werden. Bitte den Bot, der sie gespeichert hat, eine Kopie anzuhängen.",
   "accounts.claude.emailCode": "Das sieht nach dem Anmeldecode aus, den Claude dir per E-Mail schickt. Gib ihn auf der Claude-Seite ein, klicke auf Autorisieren und füge dann den längeren Code ein, den Claude anzeigt.",
   "engineSetup.device.enableNote": "Wenn OpenAI meldet, dass die Anmeldung per Gerätecode nicht erlaubt ist, schalte sie unter ChatGPT → Einstellungen → Sicherheit ein (eventuell muss das dein ChatGPT-Admin tun) und versuche es dann erneut.",
-  "engineSetup.device.interrupted": "Diese Anmeldung wurde unterbrochen. Starte sie neu."
+  "engineSetup.device.interrupted": "Diese Anmeldung wurde unterbrochen. Starte sie neu.",
+  "approval.applied.skill.teammates": "{name} hat Skills im Team geändert: {title}",
+  "approval.status.teammateSkills": "Team-Skills geändert",
+  "server.teammateSkills.title": "Skills in deinem Team ändern ({count})?",
+  "server.teammateSkills.body": "Schaltet jeden Skill unten für das jeweilige Teammitglied ein oder aus, alle auf einmal. Lässt sich einer nicht ändern, ändert sich keiner.",
+  "server.teammateSkills.done": "Skills in deinem Team geändert ({count})",
+  "server.teammateSkills.on": "@{bot}: „{name}“ einschalten",
+  "server.teammateSkills.off": "@{bot}: „{name}“ ausschalten",
+  "skills.request.reviewTeammates": "Prüfe jede Änderung, bevor du sie anwendest"
 }

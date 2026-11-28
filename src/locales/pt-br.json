@@ -11459,5 +11459,18 @@
   "engineSetup.device.enableNote": "Se a OpenAI disser que o login por código de dispositivo não é permitido, ative-o em ChatGPT → Configurações → Segurança (talvez o administrador do ChatGPT precise fazer isso) e tente novamente.",
   "engineSetup.device.interrupted": "Este login foi interrompido. Comece de novo.",
   "team.moveUp": "Mover para cima",
-  "team.moveDown": "Mover para baixo"
+  "team.moveDown": "Mover para baixo",
+  "approval.applied.skill.teammates": "{name} mudou habilidades da equipe: {title}",
+  "approval.status.teammateSkills": "Habilidades da equipe alteradas",
+  "server.teammateSkills.title": "Mudar habilidades da sua equipe ({count})?",
+  "server.teammateSkills.body": "Liga ou desliga cada habilidade abaixo para esse colega de equipe, todas de uma vez. Se uma não puder mudar, nenhuma muda.",
+  "server.teammateSkills.done": "Habilidades da sua equipe alteradas ({count})",
+  "server.teammateSkills.on": "@{bot}: ligar “{name}”",
+  "server.teammateSkills.off": "@{bot}: desligar “{name}”",
+  "settings.browser.proxySavedPlaceholder": "Proxy salvo. Digite um novo endereço para substituí-lo.",
+  "shortcuts.start-fresh": "Começar do zero nesta conversa (mantém as mensagens)",
+  "skills.imported.sourceGone": "A pasta de origem não existe mais. A cópia do OpenMausBot continua funcionando.",
+  "skills.imported.removeConfirm": "Remover “{name}” deste bot? A cópia importada do OpenMausBot continua nos seus outros bots, e os arquivos no seu computador não são tocados.",
+  "skills.imported.removeStaleConfirm": "Remover “{name}” do OpenMausBot? A pasta de origem não existe mais, então a cópia importada do OpenMausBot é removida de todos os bots. Nenhum arquivo no seu computador é tocado.",
+  "skills.request.reviewTeammates": "Revise cada mudança antes de aplicar"
 }

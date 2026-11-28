@@ -136,9 +136,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
    * much as the first one still drawn moved, so a step drawn a few frames later keeps where the reader has scrolled since.
    */
   const anchor = useRef<{ key: string; rows: { rowId: string; contentTop: number }[]; height: number; from: TranscriptWindowBounds | null } | null>(null);
+  const restingCardId = useRef<string | undefined>(undefined);
   const holdRow = (from: TranscriptWindowBounds | null = null) => {
     const el = scrollRef.current, list = transcriptRef.current;
-    const rows = el && list ? rowsInView(el, list).map((row) => ({ rowId: row.rowId, contentTop: el.scrollTop - row.offsetWithinRow })) : [];
+    const rows = el && list ? rowsInView(el, list, restingCardId.current).map((row) => ({ rowId: row.rowId, contentTop: el.scrollTop - row.offsetWithinRow })) : [];
     anchor.current = el ? { key: transcriptKey, rows, height: el.scrollHeight, from } : null;
   };
   const dragging = useRef(false);
@@ -164,6 +165,19 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const aside = setSelectionAside(list);
     if (aside) setAside.current = { key: transcriptKey, selection: aside };
     return next;
+  };
+  /**
+   * `next`, widened over the rows on screen: rows that draw nothing (folded tool steps) can leave a whole window shorter
+   * than the view. Unbounded, since no more rows can be on screen than fit on it.
+   */
+  const keepOnScreen = (next: TranscriptWindowBounds): TranscriptWindowBounds => {
+    const el = scrollRef.current, list = transcriptRef.current;
+    if (!el || !list) return next;
+    const shown = rowsInView(el, list, restingCardId.current)
+      .map((row) => messages.findIndex((message) => message.id === row.rowId))
+      .filter((index) => index >= 0);
+    if (shown.length === 0) return next;
+    return holdRows(next, messages.length, { first: Math.min(...shown), last: Math.max(...shown) }, Infinity)!;
   };
   const readingBottom = () => {
     const el = scrollRef.current;
@@ -192,7 +206,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     ? { start: current.restore?.start ?? tailStart, end: current.restore?.end ?? null, added: -1 }
     : nextWindow(transcriptWindow, messages, following, readingBottom);
   const moves = proposed.start !== transcriptWindow.start || proposed.end !== transcriptWindow.end;
-  const next = !switched && moves ? { ...proposed, ...keepSelection(proposed) } : proposed;
+  const next = !switched && moves ? { ...proposed, ...keepSelection(following ? proposed : keepOnScreen(proposed)) } : proposed;
   if (switched || next.start !== transcriptWindow.start || next.end !== transcriptWindow.end || first !== transcriptWindow.first) {
     // Rows came in front of the drawn ones or left their top: the DOM is still the last commit's, so it is read now.
     if (!switched && !following && (next.added > 0 || next.start > transcriptWindow.start)) holdRow();
@@ -240,6 +254,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   useEffect(() => drawFrom ? afterPaint(() => startTransition(() => fillNow(transcriptKey))) : undefined, [drawFrom, fillNow, transcriptKey]);
   const windowRef = useRef(transcriptWindow);
   windowRef.current = transcriptWindow;
+  restingCardId.current = windowedMessages[0] && windowedMessages[0] !== messages[startIndex] ? windowedMessages[0].id : undefined;
   const drawnBounds: TranscriptWindowBounds = { start: startIndex, end: laterCount > 0 ? endIndex : null };
   const laterRef = useRef(laterCount);
   laterRef.current = laterCount;
@@ -466,7 +481,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
 
   /** Draws the window `step` gives, optionally in a transition so auto steps mount between frames; false when nothing changes. */
   const stepWindow = (step: (window: TranscriptWindowBounds, total: number) => TranscriptWindowBounds, transition = false) => {
-    const target = keepSelection(step(drawnBounds, messages.length), drawnBounds);
+    const target = keepSelection(keepOnScreen(step(drawnBounds, messages.length)), drawnBounds);
     if (target.start === drawnBounds.start && target.end === drawnBounds.end) return false;
     holdRow(windowRef.current);
     const apply = () => setTranscriptWindow((w) => w.key === transcriptKey ? { ...w, ...target } : w);
@@ -516,6 +531,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     if (expandingRef.current || drawFromRef.current || laterCount === 0) return;
     expandingRef.current = stepWindow(windowLater, true);
   };
+  const latestAutoEarlier = useRef(triggerAutoEarlier);
+  latestAutoEarlier.current = triggerAutoEarlier;
 
   useEffect(() => {
     const sentinel = topSentinelRef.current;
@@ -524,8 +541,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
+        // An observer can report between a step's commit and this effect re-running: the step it made would start
+        // from the window before, ask for the window already drawn, and hold every later step forever.
         if (entry?.isIntersecting && !followRef.current && !movingDown.current) {
-          triggerAutoEarlier();
+          latestAutoEarlier.current();
         }
       },
       { root, rootMargin: `${STEP_AHEAD_VIEWS * 100}% 0px 0px 0px` },
