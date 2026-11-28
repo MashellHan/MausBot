@@ -302,9 +302,14 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
     }),
   ];
 
-  const provider = (id: string, label: string, synonyms: string[], current: () => string | undefined, patch: (text: string) => Record<string, unknown>): SettingEntry => writable({
+  const provider = (id: string, label: string, synonyms: string[], current: () => string | undefined, patch: (text: string) => Record<string, unknown>, keySaved?: () => boolean): SettingEntry => writable({
     id, label, help: `${label}: the address mymausbot sends requests to. Empty uses the provider's own.`, where: "Settings → AI", synonyms: [...synonyms, "url", "base url", "endpoint", "address", "proxy"],
-    tier: "confirm", value: url, allowed: "an http(s) address, or empty to clear", current: () => current() ?? "", write: config(patch),
+    tier: "confirm", value: url, allowed: "an http(s) address, or empty to clear", current: () => current() ?? "",
+    write: async (text: string) => {
+      // Security: this address decides where the saved key is sent, so once one is saved only the person moves it.
+      if (text !== "" && text !== (current() ?? "") && keySaved?.() === true) return personOnly(`${label} (it decides where the saved key is sent)`, "Settings → AI");
+      return config(patch)(text);
+    },
   });
   const logCapText = (bytes: number | null) => bytes === null ? "no limit" : `${bytes} bytes`;
   const rawBubbleNote = "Raw keeps its fixed styling: ordinary bots stay coloured and the main bot stays dark";
@@ -548,11 +553,11 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
         : { change: `${enabled ? "Let bots save and repeat eligible computer tasks without asking AI again" : "Stop saving and replaying computer steps; existing saved steps stay stored"}; currently ${display(savedStepsState())}` },
       write: config((savedSteps: boolean) => ({ features: { savedSteps } })),
     }),
-    provider("providers.anthropic.url", "Anthropic address", ["anthropic", "claude"], () => cfg().anthropic?.url, (text) => ({ anthropic: { url: text } })),
-    provider("providers.xai.url", "xAI address", ["xai", "grok"], () => cfg().xai?.url, (text) => ({ xai: { url: text } })),
-    provider("providers.groq.url", "Groq address", ["groq"], () => cfg().groq?.url, (text) => ({ groq: { url: text } })),
-    provider("providers.meta.url", "Meta address", ["meta", "llama"], () => cfg().meta?.url, (text) => ({ meta: { url: text } })),
-    provider("providers.openaiCompat.url", "OpenAI-compatible address", ["openai compatible", "custom provider", "ollama", "lm studio", "openrouter"], () => cfg().openaiCompat?.url, (text) => ({ openaiCompat: { url: text } })),
+    provider("providers.anthropic.url", "Anthropic address", ["anthropic", "claude"], () => cfg().anthropic?.url, (text) => ({ anthropic: { url: text } }), () => Boolean(cfg().anthropic?.key)),
+    provider("providers.xai.url", "xAI address", ["xai", "grok"], () => cfg().xai?.url, (text) => ({ xai: { url: text } }), () => Boolean(cfg().xai?.key)),
+    provider("providers.groq.url", "Groq address", ["groq"], () => cfg().groq?.url, (text) => ({ groq: { url: text } }), () => Boolean(cfg().groq?.key)),
+    provider("providers.meta.url", "Meta address", ["meta", "llama"], () => cfg().meta?.url, (text) => ({ meta: { url: text } }), () => Boolean(cfg().meta?.key)),
+    provider("providers.openaiCompat.url", "OpenAI-compatible address", ["openai compatible", "custom provider", "ollama", "lm studio", "openrouter"], () => cfg().openaiCompat?.url, (text) => ({ openaiCompat: { url: text } }), () => Boolean(cfg().openaiCompat?.key)),
     writable({
       id: "providers.openaiCompat.model", label: "OpenAI-compatible model", help: "The model name sent to the OpenAI-compatible provider.", where: "Settings → AI",
       synonyms: ["openai compatible", "custom provider", "model name"], tier: "confirm", value: z.string().trim().max(200), allowed: "a model name, or empty to clear",
