@@ -164,10 +164,6 @@ export class LimitResetClock {
     return until > now ? until : null;
   }
 
-  /** Whether only the usage meter holds this engine now, with no refusal of its own. */
-  meterOnly(engine: string, model?: string): boolean {
-    return this.refusal(engine) === null && this.blockedUntil(engine, model) !== null;
-  }
 
   /** What holds this engine for `model` now, as far as is known: `"engine"` when a refusal holds it or its usage meter
    * covers every model of the account, `"model"` when only a meter that covers some models does (OpenCode's meter is the
