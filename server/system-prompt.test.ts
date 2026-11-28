@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { soulSystemPrompt } from "./bot-folder.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
 import {
+  botPersona,
   longCommandsPrompt,
   buildSystemPrompt,
   CONVERSATIONAL_STYLE_PROMPT,
@@ -649,5 +650,15 @@ describe("a heavy bot", () => {
     expect(heavyPrompt([section("memory", HEAVY_PROMPT_BYTES / 2), section("browser", HEAVY_PROMPT_BYTES)])).toBe(false);
     // a long Soul with little memory: tidying would not help
     expect(heavyPrompt([section("memory", 1_000), section("soul", HEAVY_PROMPT_BYTES)])).toBe(false);
+  });
+});
+describe("the MausBot app map", () => {
+  it("rides only the default bot's persona, in the stable half", () => {
+    const withMap = botPersona({ name: "Maus", defaultBot: {} });
+    expect(withMap).toContain("shared Skills library every bot can be assigned from");
+    expect(botPersona({ name: "Kiwi" })).not.toContain("Skills library");
+    const built = buildSystemPrompt(withMap, "", []);
+    expect(built.stable).toContain("Skills library");
+    expect(built.volatile).not.toContain("Skills library");
   });
 });

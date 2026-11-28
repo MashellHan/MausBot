@@ -57,6 +57,9 @@ export interface LimitTakeoverDeps {
   context: DefaultSelectionContext;
   /** Until when this engine refuses work, or null. */
   blockedUntil(instanceId: string, model?: string): number | null;
+  /** What holds this engine for a model now: the account ("engine"), only some of its models ("model", OpenCode's Go
+   * subscription's meter), or null. Asked whenever `blockedUntil` holds one, to decide who may carry on. */
+  holdScope?(instanceId: string, model?: string): "engine" | "model" | null;
   /** When this engine's limit resets, when that is known. */
   resetAt?(instanceId: string, model?: string): number | null;
   /** The backups the person chose for this bot, or for every bot. */
@@ -267,11 +270,14 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
   function heldAtStart(bot: ThreadBot, selection: ModelSelection, recovering = false, chosen?: readonly ModelSelection[]): { scope: TakeoverScope; resetsAt?: number } | null {
     const engineUntil = deps.blockedUntil(selection.instanceId, selection.model);
     const model = engineUntil === null ? modelHeld(selection) : null;
-    const scope: TakeoverScope | null = engineUntil !== null ? "engine" : model ? model.scope : signedOutHeld(selection.instanceId) ? "signed-out" : null;
+    const scope: TakeoverScope | null = engineUntil !== null ? deps.holdScope?.(selection.instanceId, selection.model) ?? "engine"
+      : model ? model.scope : signedOutHeld(selection.instanceId) ? "signed-out" : null;
     if (!scope) return null;
     const carries = (deps.enabled?.() ?? true) && backups(bot.id, selection, scope, approvalModeFor(bot), chosen).length > 0;
     if (!carries && !(recovering && scope !== "signed-out")) return null;
-    const resetsAt = scope === "engine" ? deps.resetAt?.(selection.instanceId, selection.model) ?? undefined : model?.resetsAt;
+    const resetsAt = scope === "signed-out" ? undefined
+      : scope === "engine" || !model ? deps.resetAt?.(selection.instanceId, selection.model) ?? undefined
+      : model.resetsAt;
     return { scope, ...(resetsAt && resetsAt > now() ? { resetsAt } : {}) };
   }
 

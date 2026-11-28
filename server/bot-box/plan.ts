@@ -96,6 +96,8 @@ export interface BoxRequest {
   conversationBot?: string;
   /** On a Team Cloud: what the conversation's audience gives the box of the bot's team things (BoxAudience). */
   audience?: BoxAudience;
+  /** The driver kind of the engine this process runs (e.g. "commandCodeAgent"). */
+  engine?: string;
 }
 
 /** On a Team Cloud, what one conversation's boxes get of what is the team's (docs/team-cloud.md, "The audience rule"):
