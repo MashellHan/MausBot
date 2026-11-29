@@ -141,7 +141,7 @@ export class LimitFailovers {
     const now = this.deps.now?.() ?? Date.now();
     let changed = 0;
     this.rows = this.rows.map((row) => {
-      if (row.from.instanceId !== engine || row.why === "signed-out" || row.meter || row.resetsAt === null) return row;
+      if (row.from.instanceId !== engine || row.why === "signed-out" || row.resetsAt === null) return row;
       if (Math.abs(row.resetsAt - heldUntil) > HOLD_MATCH_MS) return row;
       changed++;
       return { ...row, resetsAt: now };

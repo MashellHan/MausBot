@@ -1080,7 +1080,7 @@ describe("VPS computer", () => {
 
   it("stops a managed container even when its image is outdated or missing, while refusing unowned containers", async () => {
     const missingNewImage = fixture({ image: false, environmentId: vpsEnvironmentId() });
-    const idleStopped = await vpsComputerAction("stop", CONFIG, BOT_ID, missingNewImage.runner, () => true);
+    const idleStopped = await vpsComputerAction("stop", CONFIG, BOT_ID, missingNewImage.runner);
     expect(idleStopped.container).toBe("stopped");
     expect(missingNewImage.calls.some(({ args }) => args[2] === "stop" && args[3] === CONTAINER_ID)).toBe(true);
 

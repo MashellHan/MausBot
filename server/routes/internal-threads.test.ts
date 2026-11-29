@@ -279,6 +279,7 @@ describe("chat_folders on the sender's own folders and threads", () => {
         from: lead, fromThreadId: "t-own", ownsThread: () => opts.owns ?? true, shown: (id) => id !== "t-hidden",
         threadBusy: () => false, queuedThreadPosition: () => null, queuedReason: () => "",
         readBody: async () => body,
+        personRequestedWithdrawal: () => false, samePerson: () => false, waitingForPerson: () => false, stopWaiting: async () => {},
       });
       let status = 0;
       let answer: Record<string, unknown> | undefined;

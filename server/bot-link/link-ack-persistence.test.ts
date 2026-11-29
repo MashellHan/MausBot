@@ -40,7 +40,7 @@ function fixture(count: number, options: Partial<BotLinkDeps> = {}, change?: (st
     dataDir: directory,
     coordinator: () => { throw new Error("acknowledgments do not run coordinator work"); },
     bots: () => [], bot: () => undefined, level: () => "full", openThread: () => undefined,
-    hasThread: () => false, personName: () => undefined, sentRow: () => {}, resultRow: () => {},
+    hasThread: () => false, personName: () => undefined, senderProblem: () => undefined, sentRow: () => {}, resultRow: () => {},
     kick: () => {}, now: () => ACK_AT, ...options,
   };
   const link = createBotLink(deps);
