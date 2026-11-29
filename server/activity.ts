@@ -88,6 +88,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   close_thread: "activity.tool.team.closeThread",
   withdraw_waiting_thread: "activity.tool.team.withdrawWaitingThread",
   rename_thread: "activity.tool.team.renameThread",
+  chat_folders: "activity.tool.team.chatFolders",
   coordinate_bots: "activity.tool.team.coordinateBots",
   create_bot: "activity.tool.team.createBot",
   create_room: "activity.tool.team.createRoom",
