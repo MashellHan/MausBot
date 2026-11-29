@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { filePreviewKind, useFilePanelOpener } from "@/lib/file-preview";
 import { t } from "@/lib/i18n";
 import type { MessageAttachmentContext, useLocalFileSave } from "./AttachmentPreview";
-import { isHtmlFile, useHtmlPreview } from "./HtmlFilePreview";
+import { isHtmlFile, isPdfFile, useHtmlPreview } from "./HtmlFilePreview";
 import { MessageFilePreview } from "./MessageFilePreview";
 import { TableDialog } from "./RichTable";
 
@@ -18,7 +18,7 @@ export function useFilePreview(path: string, name: string, message?: MessageAtta
     available,
     label,
     show: (event: { currentTarget: HTMLElement }) => {
-      if (isHtmlFile(name) || isHtmlFile(path)) { inline.show(event); return; }
+      if (isHtmlFile(name) || isHtmlFile(path) || ((isPdfFile(name) || isPdfFile(path)) && inline.opens)) { inline.show(event); return; }
       if (!message || !kind) return;
       trigger.current = event.currentTarget;
       if (openPanel({ path, name, message }, event.currentTarget)) return;

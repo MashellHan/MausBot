@@ -3,8 +3,10 @@ import { Check, Code2, Download, ExternalLink, Eye, LoaderCircle, RotateCcw } fr
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { OutsideWorkspacePreview, canOpenOutsideWorkspace, refusedAsOutsideWorkspace } from "./OutsideWorkspacePreview";
 import { TableDialog } from "./RichTable";
-import { readTableResponse } from "./TableFilePreview";
+import { readResponseBytes, readTableResponse } from "./TableFilePreview";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
+import { PREVIEW_MAX_BYTES } from "../../shared/upload-limits";
 
 export const HTML_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -18,6 +20,14 @@ export function isHtmlFile(name: string): boolean {
 export function isMarkdownFile(name: string): boolean {
   return /\.(md|markdown)$/i.test(name);
 }
+
+export function isPdfFile(name: string): boolean {
+  return /\.pdf$/i.test(name);
+}
+
+/** False where the browser downloads PDFs instead of showing them (Android, or the viewer turned off): there a PDF's
+ * name keeps saving it. */
+const showsPdf = () => typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false;
 
 // Lazy, so the chat's Markdown renderer (which uses this file's chips) is not imported back into it.
 const MarkdownFileContent = lazy(() => import("./MarkdownFilePreview"));
@@ -48,17 +58,18 @@ export function htmlBrowserBridge(): ((source: string, name: string) => Promise<
   return ogb?.remoteClient?.active ? undefined : ogb?.openHtmlInBrowser;
 }
 
-/** The preview dialog for an HTML or Markdown file in a message, opened by the eye button or by the file's name. */
+/** The preview dialog for an HTML, Markdown or PDF file in a message, opened by the eye button or by the file's name. */
 export function useHtmlPreview(path: string, name: string, message?: MessageAttachmentContext) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const kind = message === undefined ? null
     : isHtmlFile(name) || isHtmlFile(path) ? "html"
-      : isMarkdownFile(name) || isMarkdownFile(path) ? "markdown" : null;
+      : isMarkdownFile(name) || isMarkdownFile(path) ? "markdown"
+        : (isPdfFile(name) || isPdfFile(path)) && showsPdf() ? "pdf" : null;
   const key = message ? `${message.threadId}:${message.messageId}:${path}` : "";
   return {
     opens: kind !== null,
-    label: t(kind === "markdown" ? "markdown.preview" : "html.preview", { name }),
+    label: t(kind === "markdown" || kind === "pdf" ? "markdown.preview" : "html.preview", { name }),
     show: (event: { currentTarget: HTMLElement }) => {
       opener.current = event.currentTarget;
       setOpen(true);
@@ -67,7 +78,9 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
       ? <TableDialog title={name} returnFocus={opener.current} onClose={() => setOpen(false)}>
         {kind === "html"
           ? <HtmlFileContent key={key} path={path} name={name} message={message} />
-          : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
+          : kind === "pdf"
+            ? <PdfFileContent key={key} path={path} name={name} message={message} />
+            : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
       </TableDialog>
       : null,
   };
@@ -109,29 +122,35 @@ export function OpenInBrowserButton({ source, name, onError }: { source: string;
   }}><ExternalLink size={14} /></button>;
 }
 
-function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+type PreviewError = "size" | "load" | "outside" | { reason: string };
+
+const readHtml = (response: Response, signal: AbortSignal) => readTableResponse(response, signal, HTML_PREVIEW_MAX_BYTES);
+// Security: the type is always PDF, so a file named .pdf that holds a page opens in the PDF viewer, never as a page
+// on the app's own origin.
+const readPdf = async (response: Response, signal: AbortSignal) => new Blob([await readResponseBytes(response, signal, PREVIEW_MAX_BYTES) as BlobPart], { type: "application/pdf" });
+
+/** Loads a message's file for its preview, again on each retry, and from outside the chat's folder once the person
+ * allows it. */
+function usePreviewFile<T>(path: string, message: MessageAttachmentContext, read: (response: Response, signal: AbortSignal) => Promise<T>) {
   const fileKey = `${message.threadId}:${message.messageId}:${path}`;
   const [attempt, setAttempt] = useState(0);
-  const [source, setSource] = useState<string | null>(null);
-  const [error, setError] = useState<"size" | "load" | "outside" | { reason: string } | null>(null);
+  const [value, setValue] = useState<T | null>(null);
+  const [error, setError] = useState<PreviewError | null>(null);
   const [canOpenOutside, setCanOpenOutside] = useState(false);
   const [allowOutsideFor, setAllowOutsideFor] = useState<string | null>(null);
   const allowOutside = allowOutsideFor === fileKey;
-  const [showSource, setShowSource] = useState(false);
-  const [openFailed, setOpenFailed] = useState("");
-  const save = useLocalFileSave(path, name, message);
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
     setCanOpenOutside(false);
-    setSource(null);
+    setValue(null);
     void (async () => {
       let answered = false;
       try {
         const response = await requestMessageFile(path, message, controller.signal, allowOutside ? { allowOutsideWorkspace: true } : undefined);
         answered = true;
-        const text = await readTableResponse(response, controller.signal, HTML_PREVIEW_MAX_BYTES);
-        if (!controller.signal.aborted) setSource(text);
+        const loaded = await read(response, controller.signal);
+        if (!controller.signal.aborted) setValue(loaded);
       } catch (reason) {
         if (controller.signal.aborted) return;
         // A refusal from the server says why; only a request that got no answer (TypeError) is the connection.
@@ -144,14 +163,31 @@ function HtmlFileContent({ path, name, message }: { path: string; name: string; 
       }
     })();
     return () => controller.abort();
-  }, [path, message.threadId, message.messageId, attempt, allowOutside]);
-  if (error === "outside") return <OutsideWorkspacePreview filePath={path} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
-  if (error) return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-ink-secondary">{typeof error === "object" ? t("html.refused", { reason: error.reason }) : t(error === "size" ? "html.tooLarge" : "html.loadFailed")}</p><button type="button" className="rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={() => setAttempt(attempt + 1)}>{t("chat.retry")}</button></div>;
-  if (source === null) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("html.loading")}</div>;
+  }, [path, message.threadId, message.messageId, attempt, allowOutside, read]);
+  return { value, error, canOpenOutside, allowOutside, openOutside: () => setAllowOutsideFor(fileKey), retry: () => setAttempt(attempt + 1) };
+}
+
+/** What the preview shows instead of the file while it loads or after it failed; null once the file is there. */
+function previewStatus(file: ReturnType<typeof usePreviewFile<unknown>>, path: string, words: { refused: LocaleKey; failed: LocaleKey; size: LocaleKey; loading: LocaleKey }) {
+  const { error } = file;
+  if (error === "outside") return <OutsideWorkspacePreview filePath={path} onOpenOutside={file.canOpenOutside ? file.openOutside : undefined} />;
+  if (error) return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-ink-secondary">{typeof error === "object" ? t(words.refused, { reason: error.reason }) : t(error === "size" ? words.size : words.failed)}</p><button type="button" className="rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={file.retry}>{t("chat.retry")}</button></div>;
+  if (file.value === null) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t(words.loading)}</div>;
+  return null;
+}
+
+function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+  const file = usePreviewFile(path, message, readHtml);
+  const [showSource, setShowSource] = useState(false);
+  const [openFailed, setOpenFailed] = useState("");
+  const save = useLocalFileSave(path, name, message);
+  const status = previewStatus(file, path, { refused: "html.refused", failed: "html.loadFailed", size: "html.tooLarge", loading: "html.loading" });
+  const { value: source, allowOutside } = file;
+  if (status || source === null) return status;
   return <div className="flex flex-col gap-2">
     <div className="flex items-center justify-end gap-1">
       <button type="button" className="table-action" aria-pressed={showSource} aria-label={t(showSource ? "html.rendered" : "html.source")} title={t(showSource ? "html.rendered" : "html.source")} onClick={() => setShowSource(!showSource)}>{showSource ? <Eye size={14} /> : <Code2 size={14} />}</button>
-      <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={() => setAttempt(attempt + 1)}><RotateCcw size={14} /></button>
+      <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={file.retry}><RotateCcw size={14} /></button>
       <OpenInBrowserButton source={source} name={name} onError={setOpenFailed} />
       <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save(allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} /></button>
     </div>
@@ -168,4 +204,30 @@ export const previewHeight = (fill = false) => fill ? "min-h-0 flex-1" : "h-[72d
 
 export function HtmlPreviewFrame({ source, name }: { source: string; name: string }) {
   return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />;
+}
+
+/** Security: the PDF opens from a blob of this window only, typed as PDF, in the browser's own PDF viewer. */
+function PdfFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+  const file = usePreviewFile(path, message, readPdf);
+  const [url, setUrl] = useState<string | null>(null);
+  const save = useLocalFileSave(path, name, message);
+  useEffect(() => {
+    if (!file.value) {
+      setUrl(null);
+      return;
+    }
+    const made = URL.createObjectURL(file.value);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file.value]);
+  const status = previewStatus(file, path, { refused: "pdf.refused", failed: "pdf.loadFailed", size: "attach.fileTooLarge", loading: "markdown.loading" });
+  if (status || url === null) return status;
+  return <div className="flex flex-col gap-2">
+    <div className="flex items-center justify-end gap-1">
+      <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={file.retry}><RotateCcw size={14} /></button>
+      <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save(file.allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} /></button>
+    </div>
+    {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
+    <iframe src={url} referrerPolicy="no-referrer" title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />
+  </div>;
 }
