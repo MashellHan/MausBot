@@ -611,7 +611,6 @@
   "chat.sentDirectly": "सीधे {name} को भेजा: यह इस रूम में नहीं है।",
   "chat.sentDirectlyNotInRoom": "सीधे {name} को भेजा: यह {room} में नहीं है।",
   "chat.sentMidTurn": "बारी के बीच भेजा गया",
-  "chat.sentMidTurnHint": "बॉट के काम करते समय भेजा गया — उसने इसे अगले चरण से पहले, उसी बारी में देखा।",
   "chat.showConversations": "{name} के साथ सभी बातचीत देखें",
   "chat.showEarlier": "पुराने संदेश दिखाएँ ({count} और)",
   "chat.showFull": "पूरा संदेश दिखाएँ",

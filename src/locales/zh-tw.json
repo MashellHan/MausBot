@@ -2499,7 +2499,6 @@
   "chat.sentDirectly": "已直接傳給 {name}：它不在這個聊天室。",
   "chat.sentDirectlyNotInRoom": "已直接傳給 {name}：它不在「{room}」。",
   "chat.sentMidTurn": "於回合中送出",
-  "chat.sentMidTurnHint": "在機器人工作期間送出 — 它在同一回合中、進行下一步之前就看到了這則訊息。",
   "chat.setupCard.answer": "你的回答",
   "chat.setupCard.data": "資料、試算表和報告",
   "chat.setupCard.errands": "預訂、購物和跑腿",
@@ -3302,7 +3301,6 @@
   "composer.followUp.restart": "重新開始回合",
   "composer.followUp.restartHint": "以這則訊息重新開始回合，也會停止交給其他機器人的工作",
   "composer.followUp.steer": "立即引導",
-  "composer.followUp.steerHint": "打斷 {name} 正在做的事",
   "composer.goal.aria": "一起完成",
   "composer.goal.chip": "目標",
   "composer.goal.off": "關閉「一起完成」",
@@ -10329,5 +10327,9 @@
   "skills.request.reviewTeammates": "套用前請逐項檢閱每個變更",
   "shortcuts.dictation-toggle": "開始或停止聽寫",
   "call.capability.turnsNeedDeepSeekKeyReason": "你的聲音是 DeepSeek，因此「輪流對話」會透過 DeepSeek 語音轉文字聽你說話。請在「設定 → API 金鑰」中新增 DeepSeek 金鑰。",
-  "serverError.voice.deepseekKeyRequired": "請在「設定 → API 金鑰」中新增 DeepSeek API 金鑰，才能用 DeepSeek 聲音和機器人對話。"
+  "serverError.voice.deepseekKeyRequired": "請在「設定 → API 金鑰」中新增 DeepSeek API 金鑰，才能用 DeepSeek 聲音和機器人對話。",
+  "pdf.loadFailed": "無法開啟此 PDF。請檢查網路連線後再試一次。",
+  "pdf.refused": "無法開啟此 PDF：{reason}",
+  "notifications.clearAll": "全部清除",
+  "notifications.cleared": "已清除通知"
 }

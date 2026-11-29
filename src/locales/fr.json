@@ -673,7 +673,6 @@
   "chat.sentDirectly": "Envoyé directement à {name} : ce bot n'est pas dans ce salon.",
   "chat.sentDirectlyNotInRoom": "Envoyé directement à {name} : ce bot n'est pas dans {room}.",
   "chat.sentMidTurn": "envoyé pendant le tour",
-  "chat.sentMidTurnHint": "Envoyé pendant que le bot travaillait — il l'a vu avant son étape suivante, dans le même tour.",
   "chat.showConversations": "Voir les conversations avec {name}",
   "chat.showEarlier": "Afficher les messages précédents ({count} de plus)",
   "chat.showFull": "Afficher le message entier",

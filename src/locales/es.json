@@ -1338,7 +1338,6 @@
   "chat.sentDirectly": "Enviado directamente a {name}: no está en este grupo.",
   "chat.sentDirectlyNotInRoom": "Enviado directamente a {name}: no está en {room}.",
   "chat.sentMidTurn": "enviado durante el turno",
-  "chat.sentMidTurnHint": "Enviado mientras el bot trabajaba: lo vio antes de su siguiente paso, dentro del mismo turno.",
   "chat.setupCard.answer": "Tu respuesta",
   "chat.setupCard.data": "Datos, hojas de cálculo e informes",
   "chat.setupCard.errands": "Reservas, compras y recados",
@@ -6516,5 +6515,7 @@
   "engineSetup.device.enableNote": "Si OpenAI dice que no se permite el inicio de sesión con código de dispositivo, actívalo en ChatGPT → Configuración → Seguridad (puede que tenga que hacerlo tu administrador de ChatGPT) y vuelve a intentarlo.",
   "engineSetup.device.interrupted": "Este inicio de sesión se interrumpió. Empieza de nuevo.",
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek es tu voz, así que el modo Por turnos te escucha con la transcripción de voz de DeepSeek. Añade una clave de DeepSeek en Ajustes → Claves de API.",
-  "serverError.voice.deepseekKeyRequired": "Añade una clave de API de DeepSeek en Ajustes → Claves de API para hablar con tus bots con la voz de DeepSeek."
+  "serverError.voice.deepseekKeyRequired": "Añade una clave de API de DeepSeek en Ajustes → Claves de API para hablar con tus bots con la voz de DeepSeek.",
+  "notifications.clearAll": "Borrar todo",
+  "notifications.cleared": "Notificaciones borradas"
 }

@@ -2490,7 +2490,6 @@
   "chat.sentDirectly": "已直接发给 {name}：它不在这个群组聊天中。",
   "chat.sentDirectlyNotInRoom": "已直接发给 {name}：它不在「{room}」。",
   "chat.sentMidTurn": "在轮次中途发送",
-  "chat.sentMidTurnHint": "在机器人工作时发送——它在同一轮次里、下一步之前看到了这条消息。",
   "chat.setupCard.answer": "你的回答",
   "chat.setupCard.data": "数据、表格和报告",
   "chat.setupCard.errands": "预订、购物和跑腿",
@@ -3301,7 +3300,6 @@
   "composer.followUp.restart": "重新开始轮次",
   "composer.followUp.restartHint": "用这条消息重新开始本轮，也会停止交给其他机器人的工作",
   "composer.followUp.steer": "立即插话",
-  "composer.followUp.steerHint": "打断 {name} 正在做的事",
   "composer.goal.aria": "一起完成",
   "composer.goal.chip": "目标",
   "composer.goal.off": "关闭「一起完成」",
@@ -12050,5 +12048,10 @@
   "changes.tooLarge": "这些文件过大，无法在这里对比（每个最多 2 MB、20,000 句）。",
   "changes.notText": "其中一个文件不是纯文本。",
   "changes.refused": "无法打开要对比的文件：{reason}",
-  "changes.coarse": "有些较长的段落差异太大，无法逐句对应；它们以删除和新增的形式显示。"
+  "changes.coarse": "有些较长的段落差异太大，无法逐句对应；它们以删除和新增的形式显示。",
+  "activity.tool.team.chatFolders": "对话文件夹",
+  "pdf.loadFailed": "无法打开此 PDF。请检查网络连接后重试。",
+  "pdf.refused": "无法打开此 PDF：{reason}",
+  "notifications.clearAll": "全部清除",
+  "notifications.cleared": "已清除通知"
 }
