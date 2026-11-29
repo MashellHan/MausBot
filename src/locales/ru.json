@@ -1678,7 +1678,6 @@
   "chat.run.workedFor": "Работал {elapsed}",
   "chat.send": "Отправить",
   "chat.sentMidTurn": "отправлено посреди хода",
-  "chat.sentMidTurnHint": "Отправлено, пока бот работал — он увидел это до следующего шага внутри того же хода.",
   "chat.showConversations": "Показать беседы {name}",
   "chat.showEarlier": "Показать более ранние сообщения (ещё {count})",
   "chat.showFull": "Показать сообщение полностью",
@@ -7270,5 +7269,7 @@
   "engineSetup.device.enableNote": "Если OpenAI сообщает, что вход по коду устройства не разрешён, включите его в ChatGPT → Настройки → Безопасность (возможно, это должен сделать ваш администратор ChatGPT) и попробуйте снова.",
   "engineSetup.device.interrupted": "Вход был прерван. Начните заново.",
   "call.capability.turnsNeedDeepSeekKeyReason": "Ваш голос — DeepSeek, поэтому режим «По очереди» слушает вас через распознавание речи DeepSeek. Добавьте ключ DeepSeek в разделе Настройки → API-ключи.",
-  "serverError.voice.deepseekKeyRequired": "Добавьте API-ключ DeepSeek в разделе Настройки → API-ключи, чтобы разговаривать с ботами голосом DeepSeek."
+  "serverError.voice.deepseekKeyRequired": "Добавьте API-ключ DeepSeek в разделе Настройки → API-ключи, чтобы разговаривать с ботами голосом DeepSeek.",
+  "notifications.clearAll": "Очистить всё",
+  "notifications.cleared": "Уведомления удалены"
 }

@@ -1785,7 +1785,6 @@
   "chat.sentDirectly": "{name} はこのルームにいないため、直接送りました。",
   "chat.sentDirectlyNotInRoom": "{name} は {room} にいないため、直接送りました。",
   "chat.sentMidTurn": "ターンの途中で送信",
-  "chat.sentMidTurnHint": "ボットの作業中に送信されました。同じターン内で、次のステップの前に読まれています。",
   "chat.setupCard.answer": "回答",
   "chat.setupCard.data": "データ、スプレッドシート、レポート",
   "chat.setupCard.errands": "予約、買い物、用事",
@@ -2544,7 +2543,6 @@
   "composer.followUp.restart": "ターンをやり直す",
   "composer.followUp.restartHint": "このメッセージでターンを最初からやり直す。他のボットに渡した作業も止まります",
   "composer.followUp.steer": "今すぐ送る",
-  "composer.followUp.steerHint": "{name} が進めている作業に割り込む",
   "composer.goal.aria": "みんなで仕上げる",
   "composer.goal.chip": "目標",
   "composer.goal.off": "「みんなで仕上げる」をオフにする",
@@ -8058,5 +8056,7 @@
   "engineSetup.device.enableNote": "デバイスコードでのサインインが許可されていないと OpenAI に表示された場合は、ChatGPT → 設定 → セキュリティ でオンにしてから（ChatGPT の管理者が行う必要がある場合があります）、もう一度お試しください。",
   "engineSetup.device.interrupted": "このサインインは中断されました。もう一度始めてください。",
   "call.capability.turnsNeedDeepSeekKeyReason": "音声に DeepSeek を選んでいるため、「交互に話す」は DeepSeek の音声認識であなたの声を聞き取ります。設定 → API キー で DeepSeek キーを追加してください。",
-  "serverError.voice.deepseekKeyRequired": "DeepSeek の音声でボットと話すには、設定 → API キー で DeepSeek API キーを追加してください。"
+  "serverError.voice.deepseekKeyRequired": "DeepSeek の音声でボットと話すには、設定 → API キー で DeepSeek API キーを追加してください。",
+  "notifications.clearAll": "すべて消去",
+  "notifications.cleared": "通知を消去しました"
 }

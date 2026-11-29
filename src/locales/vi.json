@@ -1120,7 +1120,6 @@
   "chat.sentDirectly": "Đã gửi thẳng cho {name}: bot này không ở trong phòng này.",
   "chat.sentDirectlyNotInRoom": "Đã gửi thẳng cho {name}: bot này không ở trong {room}.",
   "chat.sentMidTurn": "đã gửi giữa lượt",
-  "chat.sentMidTurnHint": "Đã gửi khi bot đang xử lý — bot đã ghi nhận tin nhắn này trước bước tiếp theo, trong cùng một lượt.",
   "chat.showConversations": "Xem các cuộc trò chuyện với {name}",
   "chat.showEarlier": "Hiển thị tin nhắn trước đó (thêm {count} tin nhắn)",
   "chat.showFull": "Hiển thị toàn bộ tin nhắn",
@@ -6173,5 +6172,7 @@
   "chat.citation.goToSource": "Đi tới nguồn",
   "chat.citation.editComment": "Sửa bình luận",
   "chat.export.label": "Xuất cuộc trò chuyện",
-  "chat.export.title": "Xuất cuộc trò chuyện dưới dạng Markdown"
+  "chat.export.title": "Xuất cuộc trò chuyện dưới dạng Markdown",
+  "notifications.clearAll": "Xóa hết",
+  "notifications.cleared": "Đã xóa thông báo"
 }

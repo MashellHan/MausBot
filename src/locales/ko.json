@@ -1737,7 +1737,6 @@
   "chat.sentDirectly": "{name}에게 직접 보냈어요: 이 대화방에 없어요.",
   "chat.sentDirectlyNotInRoom": "{name}에게 직접 보냈어요: {room}에 없어요.",
   "chat.sentMidTurn": "턴 도중 보냄",
-  "chat.sentMidTurnHint": "봇이 작업하는 동안 보냈어요 — 같은 턴 안에서 다음 단계 전에 이 메시지를 봤어요.",
   "chat.setupCard.answer": "내 답변",
   "chat.setupCard.data": "데이터, 스프레드시트, 보고서",
   "chat.setupCard.errands": "예약, 쇼핑, 심부름",
@@ -7748,5 +7747,7 @@
   "engineSetup.device.enableNote": "OpenAI에서 기기 코드 로그인이 허용되지 않는다고 하면 ChatGPT → 설정 → 보안에서 켠 뒤(ChatGPT 관리자가 켜야 할 수도 있어요) 다시 시도하세요.",
   "engineSetup.device.interrupted": "로그인이 중단됐어요. 다시 시작하세요.",
   "call.capability.turnsNeedDeepSeekKeyReason": "목소리로 DeepSeek을 쓰고 있어서 번갈아 말하기도 DeepSeek 음성 인식으로 들어요. 설정 → API 키에서 DeepSeek 키를 추가하세요.",
-  "serverError.voice.deepseekKeyRequired": "DeepSeek 목소리로 봇과 대화하려면 설정 → API 키에서 DeepSeek API 키를 추가하세요."
+  "serverError.voice.deepseekKeyRequired": "DeepSeek 목소리로 봇과 대화하려면 설정 → API 키에서 DeepSeek API 키를 추가하세요.",
+  "notifications.clearAll": "모두 지우기",
+  "notifications.cleared": "알림을 지웠습니다"
 }

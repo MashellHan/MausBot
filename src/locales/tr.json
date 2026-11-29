@@ -1120,7 +1120,6 @@
   "chat.sentDirectly": "Doğrudan {name} adlı bota gönderildi: bu odada değil.",
   "chat.sentDirectlyNotInRoom": "Doğrudan {name} adlı bota gönderildi: {room} odasında değil.",
   "chat.sentMidTurn": "tur ortasında gönderildi",
-  "chat.sentMidTurnHint": "Bot çalışırken gönderildi — aynı tur içinde bir sonraki adımından önce bunu gördü.",
   "chat.showConversations": "{name} ile sohbetleri göster",
   "chat.showEarlier": "Daha önceki mesajları göster ({count} tane daha)",
   "chat.showFull": "Mesajın tamamını göster",
@@ -6010,5 +6009,7 @@
   "engineSetup.device.enableNote": "OpenAI cihaz kodu ile girişe izin verilmediğini söylerse ChatGPT → Ayarlar → Güvenlik bölümünden açın (bunu ChatGPT yöneticinizin yapması gerekebilir), ardından tekrar deneyin.",
   "engineSetup.device.interrupted": "Bu giriş yarıda kesildi. Yeniden başlayın.",
   "call.capability.turnsNeedDeepSeekKeyReason": "Sesin DeepSeek olduğu için Sırayla konuş seni DeepSeek konuşmadan metne dönüştürme ile duyar. Ayarlar → API anahtarları bölümüne bir DeepSeek anahtarı ekle.",
-  "serverError.voice.deepseekKeyRequired": "Botlarınla DeepSeek sesiyle konuşmak için Ayarlar → API anahtarları bölümüne bir DeepSeek API anahtarı ekle."
+  "serverError.voice.deepseekKeyRequired": "Botlarınla DeepSeek sesiyle konuşmak için Ayarlar → API anahtarları bölümüne bir DeepSeek API anahtarı ekle.",
+  "notifications.clearAll": "Tümünü temizle",
+  "notifications.cleared": "Bildirimler temizlendi"
 }

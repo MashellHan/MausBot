@@ -2691,7 +2691,6 @@
   "chat.sentDirectly": "Mensagem enviada diretamente a {name}: esse bot não está neste grupo.",
   "chat.sentDirectlyNotInRoom": "Mensagem enviada diretamente a {name}: esse bot não está em {room}.",
   "chat.sentMidTurn": "enviada durante a sessão",
-  "chat.sentMidTurnHint": "Enviada enquanto o bot trabalhava. Ele a leu antes do próximo passo, na mesma sessão.",
   "chat.settingsCard.elsewhere": "Isso é definido no próprio computador: abra o MausBot lá, depois Configurações → Celular e dispositivos → Seus outros computadores.",
   "chat.setupCard.answer": "Sua resposta",
   "chat.setupCard.data": "Dados, planilhas e relatórios",
@@ -3569,7 +3568,6 @@
   "composer.followUp.restart": "Reiniciar sessão",
   "composer.followUp.restartHint": "Recomeçar a sessão com esta mensagem. Também interrompe o trabalho repassado a outros bots",
   "composer.followUp.steer": "Enviar agora",
-  "composer.followUp.steerHint": "Interromper o que {name} está fazendo",
   "composer.goal.aria": "Concluir juntos",
   "composer.goal.chip": "Objetivo",
   "composer.goal.off": "Desligar Concluir juntos",
@@ -11473,5 +11471,14 @@
   "skills.imported.removeConfirm": "Remover “{name}” deste bot? A cópia importada do OpenMausBot continua nos seus outros bots, e os arquivos no seu computador não são tocados.",
   "skills.imported.removeStaleConfirm": "Remover “{name}” do OpenMausBot? A pasta de origem não existe mais, então a cópia importada do OpenMausBot é removida de todos os bots. Nenhum arquivo no seu computador é tocado.",
   "skills.request.reviewTeammates": "Revise cada mudança antes de aplicar",
-  "mcp.loadAppsFailed": "Não foi possível carregar os apps MCP: {reason}"
+  "mcp.loadAppsFailed": "Não foi possível carregar os apps MCP: {reason}",
+  "activity.tool.team.chatFolders": "Pastas de conversa",
+  "apiInstances.noShellHint": "Bots neste mecanismo não têm terminal nem arquivos próprios. Para mantê-los ao usar um gateway, adicione-o como endpoint personalizado do Claude ou do Codex.",
+  "chat.notice.acpToolCallFragment": "A resposta de {provider} terminou em uma chamada de ferramenta que ela nunca executou, então a sessão não foi concluída.",
+  "pdf.loadFailed": "Não foi possível abrir este PDF. Verifique sua conexão e tente novamente.",
+  "pdf.refused": "Não foi possível abrir este PDF: {reason}",
+  "native.splash.openingWorkspace": "Abrindo sua instalação…",
+  "notifications.clearAll": "Limpar tudo",
+  "notifications.cleared": "Notificações limpas",
+  "phone.code.appRefusesAddress": "O app {app} não consegue se conectar a {host}. Ele precisa de um endereço HTTPS, de um endereço da rede Wi-Fi de casa, como 192.168.1.20, ou de um nome do Tailscale terminado em .ts.net. Abra esta página em um desses endereços e crie um código novo."
 }

@@ -1672,7 +1672,6 @@
   "chat.sentDirectly": "Wysłano bezpośrednio do bota {name}: nie ma go w tym pokoju.",
   "chat.sentDirectlyNotInRoom": "Wysłano bezpośrednio do bota {name}: nie ma go w pokoju {room}.",
   "chat.sentMidTurn": "wysłano w trakcie tury",
-  "chat.sentMidTurnHint": "Wysłano, gdy bot pracował — zobaczył to przed następnym krokiem, w tej samej turze.",
   "chat.showEarlier": "Pokaż wcześniejsze wiadomości (jeszcze {count})",
   "chat.showFull": "Pokaż całą wiadomość",
   "chat.showLater": "Pokaż późniejsze wiadomości (jeszcze {count})",
@@ -7216,5 +7215,7 @@
   "engineSetup.device.enableNote": "Jeśli OpenAI informuje, że logowanie kodem urządzenia jest niedozwolone, włącz je w ChatGPT → Ustawienia → Bezpieczeństwo (może to wymagać administratora ChatGPT), a potem spróbuj ponownie.",
   "engineSetup.device.interrupted": "To logowanie zostało przerwane. Zacznij od nowa.",
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek jest twoim głosem, więc tryb Po kolei słyszy cię przez rozpoznawanie mowy DeepSeek. Dodaj klucz DeepSeek w Ustawienia → Klucze API.",
-  "serverError.voice.deepseekKeyRequired": "Dodaj klucz API DeepSeek w Ustawienia → Klucze API, aby rozmawiać z botami głosem DeepSeek."
+  "serverError.voice.deepseekKeyRequired": "Dodaj klucz API DeepSeek w Ustawienia → Klucze API, aby rozmawiać z botami głosem DeepSeek.",
+  "notifications.clearAll": "Wyczyść wszystko",
+  "notifications.cleared": "Powiadomienia wyczyszczone"
 }

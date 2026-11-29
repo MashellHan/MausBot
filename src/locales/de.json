@@ -693,7 +693,6 @@
   "chat.sentDirectly": "Direkt an {name} geschickt: Der Bot ist nicht in diesem Raum.",
   "chat.sentDirectlyNotInRoom": "Direkt an {name} geschickt: Der Bot ist nicht in {room}.",
   "chat.sentMidTurn": "während des Zugs gesendet",
-  "chat.sentMidTurnHint": "Gesendet, während der Bot arbeitete — er hat es vor seinem nächsten Schritt gesehen, im selben Zug.",
   "chat.showConversations": "Unterhaltungen mit {name} anzeigen",
   "chat.showEarlier": "Frühere Nachrichten zeigen ({count} weitere)",
   "chat.showFull": "Ganze Nachricht zeigen",
@@ -4219,5 +4218,6 @@
   "server.teammateSkills.done": "Skills in deinem Team geändert ({count})",
   "server.teammateSkills.on": "@{bot}: „{name}“ einschalten",
   "server.teammateSkills.off": "@{bot}: „{name}“ ausschalten",
-  "skills.request.reviewTeammates": "Prüfe jede Änderung, bevor du sie anwendest"
+  "skills.request.reviewTeammates": "Prüfe jede Änderung, bevor du sie anwendest",
+  "activity.tool.team.chatFolders": "Chat-Ordner"
 }
