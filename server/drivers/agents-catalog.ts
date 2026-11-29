@@ -11,6 +11,7 @@ import { WHAT_CHANGED_TOOL_DEFINITION } from "./agents-what-changed-tool.ts";
 import { USAGE_LIMITS_TOOL_DEFINITION } from "./agents-usage-tool.ts";
 import { THREAD_POST_TOOL_DEFINITION } from "./agents-thread-post-tool.ts";
 import { RENAME_THREAD_TOOL_DEFINITION } from "./agents-thread-title-tool.ts";
+import { CHAT_FOLDERS_TOOL_DEFINITION } from "./agents-chat-folders-tool.ts";
 import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts";
 import { COMPUTER_ASK_TOOL_DEFINITIONS, COMPUTER_ASK_TOOL_NAMES } from "./agents-computer-ask-tool.ts";
 import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOL_NAMES } from "./agents-image-tools.ts";
@@ -157,8 +158,9 @@ const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_b
 const CHIEF_SKILL_ACTION = "teammates";
 const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 
-/** What the engine keeps of a brief: it clips a longer one instead of refusing the call. */
 const MESSAGE_MAX = 12_000;
+const HANDOFF_REASON_MAX = 200;
+const HANDOFF_DONE_WHEN_MAX = 1_000;
 const APPLIES_AT_ONCE = " It applies at once, with an Undo where possible: read the result before saying it did.";
 const APPLIES_OUTCOME = APPLIES_AT_ONCE + " It never raises another bot's execution permissions.";
 
@@ -223,14 +225,14 @@ const TOOL_DEFINITIONS = [
     inputSchema: { type: "object", additionalProperties: false, properties: {
       group_id: { type: "string", description: "Another room, from list_room_targets." },
       bot_ids: { type: "array", items: { type: "string", description: "A teammate's id as list_bots prints it, or its unique name." }, minItems: 1, maxItems: 4, uniqueItems: true },
-      message: { type: "string", minLength: 1, maxLength: MESSAGE_MAX, description: "The question or task; separate calls for different responsibilities." },
-      reason: { type: "string", maxLength: 200, description: "Optional one line for the person on why (shown as a chip)." },
+      message: { type: "string", minLength: 1, maxLength: MESSAGE_MAX, description: `Task or question, up to ${MESSAGE_MAX} characters. One per responsibility.` },
+      reason: { type: "string", maxLength: HANDOFF_REASON_MAX, description: `One-line reason shown as a chip, up to ${HANDOFF_REASON_MAX} characters.` },
       rework: { type: "boolean", description: "True only for concrete work after a teammate's work finished or failed: a fix, a re-check, a retry or a follow-up task." },
       thread: { type: "string", description: "standing (default), new (its own history and run), or a threadId from your receipts or list_threads." },
       title: { type: "string", maxLength: 80, description: "With thread \"new\": its short sidebar name." }, in_my_folder: { type: "boolean", description: "Default true." },
       reply: { type: "string", enum: ["resume", "none"], description: "none: a one-way notice; nothing comes back." },
       consult: { type: "boolean", description: "True for a question answered from what they know, acting on nothing." },
-      done_when: { type: "string", maxLength: 1000, description: "What must be true to count as done; the teammate is held to it." },
+      done_when: { type: "string", maxLength: HANDOFF_DONE_WHEN_MAX, description: `Required outcome, up to ${HANDOFF_DONE_WHEN_MAX} characters.` },
       answers: { type: "string", description: "Only to answer a teammate's question: the assignment id its note names; message is the answer." },
       files: { type: "array", items: { type: "string" }, maxItems: 5, description: "Paths as for attach_file, 100 MB together: copied into each teammate's inbox. Files a teammate attaches with attach_file come back with its result." },
     }, required: ["bot_ids", "message"] },
@@ -297,6 +299,7 @@ const TOOL_DEFINITIONS = [
     },
   },
   RENAME_THREAD_TOOL_DEFINITION,
+  CHAT_FOLDERS_TOOL_DEFINITION,
   {
     name: "withdraw_waiting_thread",
     description:
@@ -886,7 +889,7 @@ const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
 const LOCAL_ONLY_TOOL_NAMES = new Set(["vm_exec", ...MINI_APP_TOOL_NAMES]);
 /** Room threads cannot hold waits, check-backs, withdraw a person's thread, or burst. */
-const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "withdraw_waiting_thread", "burst", "rename_thread"]);
+const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "withdraw_waiting_thread", "burst", "rename_thread", "chat_folders"]);
 const CLOUD_HOME_SURFACE = {
   type: "string", enum: ["auto", "cloud", "browser"],
   description: "auto = suitable configured computer, cloud = the bot's cloud computer, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",

@@ -10,7 +10,7 @@ import { flushDecisionLog, readDecisions } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
 import type { TurnOwnerRefusal } from "../host/phones.ts";
 import type { BotRecord } from "../store.ts";
-import { createAppSettings, WRITE_BUDGET } from "./host.ts";
+import { createAppSettings, whyNotOwners, WRITE_BUDGET } from "./host.ts";
 import { createSettingsRegistry } from "./registry.ts";
 import { createThemeStore } from "../themes/store.ts";
 import { createThemeTool } from "../themes/tool.ts";
@@ -217,6 +217,19 @@ describe("reads", () => {
       }
       expect(saved).toEqual([]);
     }
+  });
+
+  it("on a shared server, whyNotOwners says a refused bot setting is each bot's own and where to change it", async () => {
+    const ownerFixture = fixture();
+    const where = (JSON.parse(String((await ownerFixture.host.handle({ action: "get", id: "bots.settings" }, ownerFixture.turn)).body.text)) as { where: string }).where;
+    const error = whyNotOwners("shared", where, true);
+    expect(error).toContain("Several people share this server, so bots never change settings here, not even a bot's own.");
+    expect(error).toContain(`The person can change it themselves in ${where}.`);
+    expect(error).toContain("It is set for each bot on its own, so they change it on every bot they want it for.");
+    // A server-wide setting keeps the plain words.
+    const serverWide = whyNotOwners("shared", "Settings → General");
+    expect(serverWide).toContain("Several people share this server, so bots never change its settings.");
+    expect(serverWide).not.toContain("for each bot on its own");
   });
 
   it("refuses writes in a guest-driven conversation", async () => {

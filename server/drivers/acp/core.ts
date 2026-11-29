@@ -34,6 +34,7 @@ import { readSessionReport } from "./session-reports.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
 import { advertisedCommands, turnSteering, type AcpSteerSupport } from "./steer.ts";
 import { pickSessionModel, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
+import { readSessionModes, withSessionMode, type AcpSessionModes } from "./session-modes.ts";
 import { notThisCli, versionFromProbe } from "./version-probe.ts"; import { engineHomes } from "../../engine-homes/engine-homes.ts"; import { apiKeyAccount } from "./api-key-account.ts";
 
 export function skipSubscriptionAuthForLocalInject(model: string | undefined): boolean {
@@ -270,6 +271,7 @@ export interface AcpSupport extends AcpDriverHooks {
     /** The session's effort, and where a live change to it is recorded. */ currentEffort?: EffortLevel; effortApplied?(effort: EffortLevel | undefined): void;
     /** session/new's or session/load's `configOptions`, verbatim. */
     configOptions: Array<{ id?: unknown; currentValue?: unknown }>;
+    sessionModes?: AcpSessionModes;
     /** Tell the person the session runs another model than the one picked. */
     notice: (message: string) => void;
   }): Promise<void>;
@@ -1284,6 +1286,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                         models: { ...session.sessionConfigResult?.models, currentModelId: params.modelId },
                       };
                     }
+                    if (method === "session/set_mode" && params && typeof params === "object" &&
+                        "modeId" in params && typeof params.modeId === "string") {
+                      session.sessionConfigResult = withSessionMode(session.sessionConfigResult, params.modeId);
+                    }
                     return result;
                   },
                   sessionId,
@@ -1297,6 +1303,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   configOptions: Array.isArray(session.sessionConfigResult?.configOptions)
                     ? session.sessionConfigResult.configOptions
                     : [],
+                  sessionModes: readSessionModes(session.sessionConfigResult) ?? undefined,
                   notice: (message) => {
                     if (session.fallbackNotice === message) return;
                     session.fallbackNotice = message;

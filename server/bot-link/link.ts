@@ -23,7 +23,8 @@ import type { PassedFile } from "../host/handoff-files.ts";
 import type { PeerDeliveryReceipt } from "../peer-delivery.ts";
 import { isIdStart } from "../peer-roster.ts";
 import type { Level } from "../runtime/types.ts";
-import { BRIEF_MAX, EXCHANGE_BYTES, FILES_MAX, LINK_EXPIRES_MS, PEERS_MAX, frameSchema, handoffOfRoot, isLinkedId, linkRoot, linkedBotSchema, linkedId, parseLinked, peerKey, placeSchema,
+import { receiveFrames } from "./ack-batch.ts";
+import { BRIEF_MAX, EXCHANGE_BYTES, FILES_MAX, LINK_EXPIRES_MS, PEERS_MAX, handoffOfRoot, isLinkedId, linkRoot, linkedBotSchema, linkedId, parseLinked, peerKey, placeSchema,
   type FileMeta, type FileWay, type Frame, type HandoffFrame, type LinkedBot, type Numbered, type Place, type ResultFrame } from "./protocol.ts";
 
 const FILE = "bot-link.json";
@@ -553,7 +554,7 @@ export function createBotLink(deps: BotLinkDeps) {
     }
   }
 
-  function take(peer: string, frame: Frame): void {
+  function take(peer: string, frame: Frame, saveAcknowledgment = save): void {
     if (!state?.peers[peer]) return;
     switch (frame.t) {
       case "hello": {
@@ -592,7 +593,7 @@ export function createBotLink(deps: BotLinkDeps) {
       }
       case "done": {
         const work = state.work[frame.id];
-        if (work?.peer === peer && work.done && work.ackedAt === undefined) { work.ackedAt = now(); save(); }
+        if (work?.peer === peer && work.done && work.ackedAt === undefined) { work.ackedAt = now(); saveAcknowledgment(); }
         return;
       }
       case "cancel": {
@@ -960,13 +961,7 @@ export function createBotLink(deps: BotLinkDeps) {
       return work?.peer === peer ? returned(work)[index] : undefined;
     },
     /** Frames from a place, each checked; one that does not parse is dropped. */
-    receive(peer: string, frames: readonly unknown[]): void {
-      for (const raw of frames) {
-        const parsed = frameSchema.safeParse(raw);
-        if (!parsed.success) { log("bot link: a frame that did not parse was dropped"); continue; }
-        try { take(peer, parsed.data); } catch (error) { log(`bot link: ${parsed.data.t} failed (${String(error)})`); }
-      }
-    },
+    receive(peer: string, frames: readonly unknown[]): void { receiveFrames(frames, (frame, saveAcknowledgment) => take(peer, frame, saveAcknowledgment), save, log); },
     /** What waits to go to a place, after `ack` (frames up to it were taken and are dropped), as much as one exchange carries. */
     outgoing(peer: string, ack: number): Numbered[] {
       const one = live.get(peer);
