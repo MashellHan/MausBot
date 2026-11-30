@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { verifyPrivateBrowserFuse } from "./private-cookie-fuse.mjs";
+import { SUPPORTED_ELECTRON_VERSION, verifyPrivateBrowserFuse } from "./private-cookie-fuse.mjs";
 
 const marker = Buffer.from("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX");
 const wire = bits => Buffer.concat([Buffer.from([1, 9]), Buffer.from(bits)]);
@@ -18,7 +18,7 @@ function fixture(t, bytes) {
   fs.mkdirSync(path.dirname(framework), { recursive: true });
   fs.writeFileSync(executable, "fixture");
   fs.writeFileSync(framework, bytes);
-  return { runtime: { platform: "darwin", versions: { electron: "43.7.9" }, execPath: executable }, framework };
+  return { runtime: { platform: "darwin", versions: { electron: SUPPORTED_ELECTRON_VERSION }, execPath: executable }, framework };
 }
 
 test("the actual running Framework must have one supported cookie-encryption fuse disabled", t => {
@@ -32,5 +32,6 @@ test("the actual running Framework must have one supported cookie-encryption fus
   assert.throws(() => verifyPrivateBrowserFuse(runtime), /unavailable/);
   fs.writeFileSync(framework, Buffer.from("unknown framework"));
   assert.throws(() => verifyPrivateBrowserFuse(runtime), /unavailable/);
+  assert.throws(() => verifyPrivateBrowserFuse({ ...runtime, versions: { electron: "43.7.9" } }), /unavailable/);
   assert.throws(() => verifyPrivateBrowserFuse({ ...runtime, versions: { electron: "43.8.0" } }), /unavailable/);
 });

@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { verifyPrivateBrowserFuse } from "../electron/private-cookie-fuse.mjs";
+import { SUPPORTED_ELECTRON_VERSION, verifyPrivateBrowserFuse } from "../electron/private-cookie-fuse.mjs";
 import { finishOwnedPrivateFixture, inspectPrivateCredentialStorage } from "./private-credential-storage.mjs";
 
 const root = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
@@ -212,7 +212,7 @@ const unconfigured = async evaluate => {
 try {
   assert.equal(process.platform, "darwin");
   safeRun("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
-  verifyPrivateBrowserFuse({ platform: "darwin", versions: { electron: "43.7.9" }, execPath: executable });
+  verifyPrivateBrowserFuse({ platform: "darwin", versions: { electron: SUPPORTED_ELECTRON_VERSION }, execPath: executable });
   safeRun("/usr/bin/sandbox-exec", ["-f", sandbox, "/usr/bin/true"]);
   assert.notEqual(spawnSync("/usr/bin/sandbox-exec", ["-f", sandbox, "/bin/cat", canary]).status, 0);
   const probe = createServer();

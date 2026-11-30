@@ -38,10 +38,10 @@ unreadable private workspace record preserves its old bytes and marker aside.
 The App also places its persistent browser session in
 `userData/private-credentials/browser-session/` before opening a page and uses
 a `077` process umask. It does not import cookies from the earlier browser
-profile. Electron 43.7.9 has cookie encryption disabled in this build; the
+profile. Electron 43.8.13 has cookie encryption disabled in this build; the
 isolated native platform probe showed cookie persistence without the login
 Keychain. Before selecting persistent browser storage, the App checks the
-running Electron 43.7.9 Framework's actual cookie-encryption fuse. An unknown,
+running Electron 43.8.13 Framework's actual cookie-encryption fuse. An unknown,
 enabled or unsupported fuse refuses file mode without falling back to system
 storage. A two-process packaged App check in a disposable profile must confirm
 this build and its sign-in flow before the live preference is changed.
