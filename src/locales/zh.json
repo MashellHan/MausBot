@@ -12060,5 +12060,10 @@
   "pdf.loadFailed": "无法打开此 PDF。请检查网络连接后重试。",
   "pdf.refused": "无法打开此 PDF：{reason}",
   "notifications.clearAll": "全部清除",
-  "notifications.cleared": "已清除通知"
+  "notifications.cleared": "已清除通知",
+  "apiInstances.glmSetup": "设置 GLM",
+  "apiInstances.glmRegion": "API 密钥地区",
+  "apiInstances.glmInternational": "Z.ai（国际）",
+  "apiInstances.glmChina": "智谱 BigModel（中国大陆）",
+  "apiInstances.glmNoModels": "未找到模型。请检查 API 密钥，或在 API 密钥设置中输入模型 ID。"
 }

@@ -64429,7 +64429,19 @@
       "automations.pauseAll": "0b6258b50010fab720581a272c631eb2d4f251c6296a122dcc34e8c5444f25dd",
       "automations.resumeAll": "43e673c5503d43df306e75b25239f277084d41260359f601e6dc300c3bbcd97b",
       "automations.pausedAll.one": "d8f768f3e7d593341e4852e3eb8dbb3b87ac1586b985a90e0a45327c93b74618",
-      "automations.pausedAll.other": "3f5375202066c61dbb6dd2c5023c07151d1b89f2b432c91cb6d78196f6169b81"
+      "automations.pausedAll.other": "3f5375202066c61dbb6dd2c5023c07151d1b89f2b432c91cb6d78196f6169b81",
+      "voice.cartesia.keyPlaceholder": "c9fe26b8b9840b65d99b05086fc5ecc9177ce8dbf9babc2efe936583892a4708",
+      "keys.label.cartesiaTts": "8a87fe1120ef3269c6c798e68eac0f05a6a78e84939b49a2843ff14e2b11518d",
+      "keys.purpose.cartesiaTts": "2ff4e389ab2f899e31784b701c9c410288c0689bd89c744ec296eb73c5dbec20",
+      "call.live.provider.codex": "7c0a699bc7578a66a1d67cebae43c9de3e7f8547118d07a95335ab3acae4965d",
+      "call.live.disclosureCodex": "671b989e382406e2405698d6aec91ea4cf7379fdc6c4fa670b87563dcc73b323",
+      "apiInstances.glmSetup": "2fe10a4f5ef42e46a12cbbc32468739f2fe9da6ca98d10f942ef6ae9ec8ad306",
+      "apiInstances.glmRegion": "9f523061653c800618f6a7f926bebe090342ba41961c5982f49caefc06dd8108",
+      "apiInstances.glmInternational": "794a51f7ff75e3145ce0727eaa96584e1d796c2e4995fee63b5ce77f58309bf2",
+      "apiInstances.glmChina": "b94c6c44568a3409cb3ef6dbf24c5b02a99de29ecec108a90697a3e69396bd9e",
+      "apiInstances.glmNoModels": "d39fad89708d6f6e96b8c1eef534c472a437becfa72a80c7a049ab00939cf43b",
+      "composioConnect.description": "99023ba2571e4ade11f54032dd7ad2c3383a504f5a9951755f75e58b81a9839b",
+      "composioConnect.notice": "358d69b2b809ac83268874a03219bbbae68f67c23d0a52f606fe95bcfef9d9e6"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -100151,7 +100163,12 @@
       "automations.pauseAll": "0b6258b50010fab720581a272c631eb2d4f251c6296a122dcc34e8c5444f25dd",
       "automations.resumeAll": "43e673c5503d43df306e75b25239f277084d41260359f601e6dc300c3bbcd97b",
       "automations.pausedAll.one": "d8f768f3e7d593341e4852e3eb8dbb3b87ac1586b985a90e0a45327c93b74618",
-      "automations.pausedAll.other": "3f5375202066c61dbb6dd2c5023c07151d1b89f2b432c91cb6d78196f6169b81"
+      "automations.pausedAll.other": "3f5375202066c61dbb6dd2c5023c07151d1b89f2b432c91cb6d78196f6169b81",
+      "apiInstances.glmSetup": "2fe10a4f5ef42e46a12cbbc32468739f2fe9da6ca98d10f942ef6ae9ec8ad306",
+      "apiInstances.glmRegion": "9f523061653c800618f6a7f926bebe090342ba41961c5982f49caefc06dd8108",
+      "apiInstances.glmInternational": "794a51f7ff75e3145ce0727eaa96584e1d796c2e4995fee63b5ce77f58309bf2",
+      "apiInstances.glmChina": "b94c6c44568a3409cb3ef6dbf24c5b02a99de29ecec108a90697a3e69396bd9e",
+      "apiInstances.glmNoModels": "d39fad89708d6f6e96b8c1eef534c472a437becfa72a80c7a049ab00939cf43b"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
