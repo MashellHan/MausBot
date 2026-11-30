@@ -4613,6 +4613,7 @@ function settleTrackedRequest(threadId: string, incoming: ReadonlySet<string> = 
 interface SseClient {
   res: ServerResponse;
   admin: boolean;
+  pwa: boolean;
   /** On a Team Cloud, who the stream is for: its config frames carry that person's own profile. */
   person?: SessionRecord;
   screens: boolean; /** Takes bot frames that carry only the changed thread (`?frames=thread`). */ threadFrames: boolean;
@@ -4626,7 +4627,7 @@ interface SseClient {
   /** Stops the heartbeat and leaves `sseClients` before ending the response; every way a stream ends goes through it. */
   close: () => void;
 }
-const { streams: sseClients, ...teamPresence } = createTeamPresenceHost<SseClient>({ people: teamOwners.people, broadcast, audienceOf: (threadId) => teamHost.audienceOf(threadId), sharedWithOne: (threadId) => conversationShares.readers(threadId) !== null, store: () => store, visibleTo }); type StreamView = Pick<SseClient, "admin" | "person" | "viewer" | "seen" | "ask">; const phonePush = new PhonePush({ dataDir: DATA_DIR, access: () => phonePushAccess.current(), enabled: () => phonePushEnabled(cfg), live: (key) => [...sseClients].some((client) => client.pushKey === key), room: (notification) => { const group = (notification.groupId ? store.group(notification.groupId) : undefined) ?? store.groupByThread(notification.threadId); return group && !group.dm ? { id: group.id, name: group.name } : undefined; } }); const phoneActivity = new PhoneActivity({ dataDir: DATA_DIR, push: phonePush, hasOpenAsk: (botId) => openCardRows().some((row) => row.fromBotId === botId || store.botByThread(row.threadId)?.id === botId), bot: (botId) => { const bot = store.bot(botId); const working = bot ? store.tasks(botId).find((task) => threadBusy(botId, task.threadId)) : undefined; return bot ? { name: bot.name, busy: Boolean(working), threadId: working?.threadId ?? bot.threadId } : undefined; }, botOfThread: (threadId) => store.botByThread(threadId)?.id }); const authForPushKey = (key: string): RequestAuth | null => { const session = key.startsWith("session:") ? sessions.record(key.slice("session:".length)) : null; return key.startsWith("companion:") ? { kind: "loopback", scopes: ["admin", "client"], companionDevice: key.slice("companion:".length) } : session ? { kind: "session", session, via: "bearer", scopes: session.scopes } : null; }; const webPush = new WebPushService({ dataDir: DATA_DIR, enabled: () => cfg.features?.phonePush !== false && process.env.OMB_WEB_PUSH !== "0", liveSseKeys: () => new Set([...sseClients].flatMap((client) => (client.pushKey ? [client.pushKey] : []))), unreadCount: (key) => { const auth = authForPushKey(key); return auth ? unreadNotificationCount(notificationListed(auth)) : undefined; }, isAdmin: (key) => authForPushKey(key)?.scopes.includes("admin") === true, room: (notification) => { const group = (notification.groupId ? store.group(notification.groupId) : undefined) ?? store.groupByThread(notification.threadId); return group && !group.dm ? { id: group.id, name: group.name } : undefined; }, bot: (botId) => { const bot = store.bot(botId); if (!bot) return undefined; const working = store.tasks(botId).find((task) => threadBusy(botId, task.threadId)); const threadId = working?.threadId ?? bot.threadId; const group = store.groupByThread(threadId); const hasOpenAsk = askMessageByRequest.size > 0 && openCardRows().some((row) => { if (row.fromBotId !== botId && store.botByThread(row.threadId)?.id !== botId) return false; try { const reqId = row.card ? (JSON.parse(row.card) as { requestId?: unknown }).requestId : undefined; return typeof reqId === "string" && askMessageByRequest.has(`${row.threadId}:${reqId}`); } catch { return false; } }); return { id: bot.id, name: bot.name, threadId, busy: Boolean(working), hasOpenAsk, ...(group && !group.dm ? { group: { id: group.id, name: group.name } } : {}) }; }, botOfThread: (threadId) => store.botByThread(threadId)?.id });
+const { streams: sseClients, ...teamPresence } = createTeamPresenceHost<SseClient>({ people: teamOwners.people, broadcast, audienceOf: (threadId) => teamHost.audienceOf(threadId), sharedWithOne: (threadId) => conversationShares.readers(threadId) !== null, store: () => store, visibleTo }); type StreamView = Pick<SseClient, "admin" | "pwa" | "person" | "viewer" | "seen" | "ask">; const phonePush = new PhonePush({ dataDir: DATA_DIR, access: () => phonePushAccess.current(), enabled: () => phonePushEnabled(cfg), live: (key) => [...sseClients].some((client) => client.pushKey === key), room: (notification) => { const group = (notification.groupId ? store.group(notification.groupId) : undefined) ?? store.groupByThread(notification.threadId); return group && !group.dm ? { id: group.id, name: group.name } : undefined; } }); const phoneActivity = new PhoneActivity({ dataDir: DATA_DIR, push: phonePush, hasOpenAsk: (botId) => openCardRows().some((row) => row.fromBotId === botId || store.botByThread(row.threadId)?.id === botId), bot: (botId) => { const bot = store.bot(botId); const working = bot ? store.tasks(botId).find((task) => threadBusy(botId, task.threadId)) : undefined; return bot ? { name: bot.name, busy: Boolean(working), threadId: working?.threadId ?? bot.threadId } : undefined; }, botOfThread: (threadId) => store.botByThread(threadId)?.id }); const authForPushKey = (key: string): RequestAuth | null => { const session = key.startsWith("session:") ? sessions.record(key.slice("session:".length)) : null; return key.startsWith("companion:") ? { kind: "loopback", scopes: ["admin", "client"], companionDevice: key.slice("companion:".length) } : session ? { kind: "session", session, via: "bearer", scopes: session.scopes } : null; }; const webPush = new WebPushService({ dataDir: DATA_DIR, enabled: () => cfg.features?.phonePush !== false && process.env.OMB_WEB_PUSH !== "0", liveSseKeys: () => new Set([...sseClients].flatMap((client) => (client.pushKey ? [client.pushKey] : []))), unreadCount: (key) => { const auth = authForPushKey(key); return auth ? unreadNotificationCount(notificationListed(auth)) : undefined; }, isAdmin: (key) => authForPushKey(key)?.scopes.includes("admin") === true, room: (notification) => { const group = (notification.groupId ? store.group(notification.groupId) : undefined) ?? store.groupByThread(notification.threadId); return group && !group.dm ? { id: group.id, name: group.name } : undefined; }, bot: (botId) => { const bot = store.bot(botId); if (!bot) return undefined; const working = store.tasks(botId).find((task) => threadBusy(botId, task.threadId)); const threadId = working?.threadId ?? bot.threadId; const group = store.groupByThread(threadId); const hasOpenAsk = askMessageByRequest.size > 0 && openCardRows().some((row) => { if (row.fromBotId !== botId && store.botByThread(row.threadId)?.id !== botId) return false; try { const reqId = row.card ? (JSON.parse(row.card) as { requestId?: unknown }).requestId : undefined; return typeof reqId === "string" && askMessageByRequest.has(`${row.threadId}:${reqId}`); } catch { return false; } }); return { id: bot.id, name: bot.name, threadId, busy: Boolean(working), hasOpenAsk, ...(group && !group.dm ? { group: { id: group.id, name: group.name } } : {}) }; }, botOfThread: (threadId) => store.botByThread(threadId)?.id });
 
 let audienceChangedAt = 0;
 function audienceChanged(): void {
@@ -4721,8 +4722,8 @@ function cursorSeq(raw: string | string[] | undefined): number | null {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
-/** `adminOnly` frames are withheld from client sessions, live and on replay; a `person`'s frames reach only their streams. */
-function broadcast(payload: Record<string, unknown>, options: { adminOnly?: boolean; person?: string; frames?: BotFrameForm } = {}) {
+/** `adminOnly` frames are withheld from client sessions unless `adminOrPwa` opens them to paired PWA devices; a `person`'s frames reach only their streams. */
+function broadcast(payload: Record<string, unknown>, options: { adminOnly?: boolean; adminOrPwa?: boolean; person?: string; frames?: BotFrameForm } = {}) {
   // Close stale email streams before any further workspace data is delivered.
   sessions.recheckMembership();
   const seq = ++lastSeq;
@@ -4731,13 +4732,15 @@ function broadcast(payload: Record<string, unknown>, options: { adminOnly?: bool
   // Members get config as configured-or-not and every bot without its server alias.
   const clientPayload = options.adminOnly ? null : kind === "config" ? configForAccess(payload as ReturnType<typeof configStatus>, false) : memberFramePayload(payload);
   const clientFrame = clientPayload === null ? null : clientPayload === payload ? frame : `id: ${STREAM_ID}:${seq}\ndata: ${JSON.stringify({ ...clientPayload, seq })}\n\n`;
-  replayBuffer.push({ seq, kind, frame, clientFrame, payload, ...(options.person ? { person: options.person } : {}), ...(options.frames ? { frames: options.frames } : {}) }); if (kind === "notify") { phonePush.offer({ notification: payload.notification, seq }, (key) => pushReaches(key, payload, seq, options)); webPush.offerBroadcast(payload, (key) => pushReaches(key, payload, seq, options)); } if (kind === "notify" || kind === "bot" || kind === "runtime") { phoneActivity.offer(payload, (key) => pushReaches(key, payload, seq, options)); if (kind !== "notify") webPush.offerBroadcast(payload, (key) => pushReaches(key, payload, seq, options)); }
+  const pwaFrame = options.adminOnly && options.adminOrPwa ? frame : clientFrame;
+  replayBuffer.push({ seq, kind, frame, clientFrame, ...(pwaFrame !== clientFrame ? { pwaFrame } : {}), payload, ...(options.person ? { person: options.person } : {}), ...(options.frames ? { frames: options.frames } : {}) }); if (kind === "notify") { phonePush.offer({ notification: payload.notification, seq }, (key) => pushReaches(key, payload, seq, options)); webPush.offerBroadcast(payload, (key) => pushReaches(key, payload, seq, options)); } if (kind === "notify" || kind === "bot" || kind === "runtime") { phoneActivity.offer(payload, (key) => pushReaches(key, payload, seq, options)); if (kind !== "notify") webPush.offerBroadcast(payload, (key) => pushReaches(key, payload, seq, options)); }
   const ownGroups: OwnGroupFrames = new Map();
   for (const client of Array.from(sseClients)) {
     if (!wants(client, kind, options.frames) || !teamOwners.reaches(client.ask, payload) || !streamFor(client, options.person)) continue;
     // Admin-only frames (clientFrame null) never reach members, and a member never falls back to the admin frame.
-    const out = CLOUD_TEAM && kind === "config" && clientFrame !== null ? teamConfigFrame(client, seq, payload)
-      : memberFrame(client, seq, payload, client.admin ? frame : clientFrame, ownGroups);
+    const rawFrame = client.admin ? frame : client.pwa ? pwaFrame : clientFrame;
+    const out = CLOUD_TEAM && kind === "config" && rawFrame !== null ? teamConfigFrame(client, seq, payload)
+      : memberFrame(client, seq, payload, rawFrame, ownGroups);
     if (out === null) continue;
     if (deliverSseFrame(client, kind, out) === "disconnected") client.close();
   }
@@ -4751,11 +4754,11 @@ function teamConfigFrame(client: SseClient, seq: number, payload: Record<string,
 
 const streamFor = (client: Pick<SseClient, "person">, person: string | undefined) => !person || (client.person !== undefined && personKey(client.person) === person);
 /** What a stream for `auth` is shown; a phone with no stream open is judged by the same view (pushReaches). */
-function streamView(auth: RequestAuth, viewer: Viewer = viewerFor(auth)): StreamView { const visibleNow = visibleTo(viewer); return { admin: auth.scopes.includes("admin"), viewer, ask: teamOwners.viewer(auth), seen: viewer.kind === "all" && !visibleNow.filtersThreads ? { bots: new Set(), groups: new Set() } : { bots: new Set(store.bots.filter((bot) => visibleNow.bot(bot.id)).map((bot) => bot.id)), groups: new Set(store.groups.filter((group) => visibleNow.group(group.id)).map((group) => group.id)) }, ...(CLOUD_TEAM && auth.kind === "session" ? { person: auth.session } : {}) }; }
+function streamView(auth: RequestAuth, viewer: Viewer = viewerFor(auth)): StreamView { const visibleNow = visibleTo(viewer); return { admin: auth.scopes.includes("admin"), pwa: auth.kind === "session" && auth.session.pwa === true && !auth.session.teamRole, viewer, ask: teamOwners.viewer(auth), seen: viewer.kind === "all" && !visibleNow.filtersThreads ? { bots: new Set(), groups: new Set() } : { bots: new Set(store.bots.filter((bot) => visibleNow.bot(bot.id)).map((bot) => bot.id)), groups: new Set(store.groups.filter((group) => visibleNow.group(group.id)).map((group) => group.id)) }, ...(CLOUD_TEAM && auth.kind === "session" ? { person: auth.session } : {}) }; }
 /** Whether the phone behind `key` would have been sent this frame had its stream been open: broadcast's own rule. */
-function pushReaches(key: string, payload: Record<string, unknown>, seq: number, options: { adminOnly?: boolean; person?: string }): boolean {
+function pushReaches(key: string, payload: Record<string, unknown>, seq: number, options: { adminOnly?: boolean; adminOrPwa?: boolean; person?: string }): boolean {
   const auth = authForPushKey(key);
-  const view = auth && streamView(auth); return view !== null && teamOwners.reaches(view.ask, payload) && streamFor(view, options.person) && memberFrame(view, seq, payload, view.admin || !options.adminOnly ? "" : null) !== null; }
+  const view = auth && streamView(auth); return view !== null && teamOwners.reaches(view.ask, payload) && streamFor(view, options.person) && memberFrame(view, seq, payload, view.admin || !options.adminOnly || (options.adminOrPwa && view.pwa) ? "" : null) !== null; }
 
 /** `clientFrame` is the frame this client would get unnarrowed: an admin's is the admin frame, narrowed on a Team Cloud.
  * `ownGroups` keeps each person's room for one frame. */
@@ -12057,7 +12060,7 @@ ROUTES.push(createBotMessageRoutes({
   onQueueSettled: (threadId, queueIds) => progressiveIntake.clearRedirectContext(threadId, queueIds),
 }));
 const liveRoots = (threadId: string, botId: string | undefined) => { const bot = botId ? store.bot(botId) : store.botByThread(threadId); return bot ? messageFileRootsForThread(bot.id, threadId).filter((root) => root !== ATTACHMENTS_DIR) : null; };
-const miniAppRoutes = createMiniAppRouteHandlers({ store, dataDir: DATA_DIR, data: dataEngine, hongguoProvider: createHongguoProvider({ dataDir: DATA_DIR }), releaseSource: sealedFixture() && Boolean(process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY) && Boolean(process.env.OMB_TEST_MINI_APP_RELEASES_FILE) && !DESKTOP_MANAGED && !CLOUD_HOME && !HOSTED_WORKSPACE && utilityParentPort === undefined ? new MiniAppReleaseSource({ reader: createFixtureFileReader(process.env.OMB_TEST_MINI_APP_RELEASES_FILE!) }) : undefined, validPublisher: (id) => Boolean(store.bot(id)), routines: () => routines, localEnabled: () => !CLOUD_HOME && !HOSTED_WORKSPACE && !sharedMembership(), bots: () => store.bots, liveRows: liveAppRows, liveRoots, paused: () => workspaceMaintenance.active || moveFreeze.frozen(), suggestionWriter: (botId) => sideJobs.text("mini-app-suggestions", botId), actionHandlers: createMiniAppActionHandlers({ data: dataEngine, store, routines: () => routines, acceptDirectSend: (input) => acceptDirectSend(input) }), onChanged: (event) => { if (!CLOUD_HOME && !HOSTED_WORKSPACE && !sharedMembership()) broadcast({ kind: "mini-app.changed", ...event }, { adminOnly: true }); } }); reportAppsForBot = miniAppRoutes.reportAppsForBot; const { chatApps } = miniAppRoutes; ROUTES.push(miniAppRoutes.owner);
+const miniAppRoutes = createMiniAppRouteHandlers({ store, dataDir: DATA_DIR, data: dataEngine, hongguoProvider: createHongguoProvider({ dataDir: DATA_DIR }), releaseSource: sealedFixture() && Boolean(process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY) && Boolean(process.env.OMB_TEST_MINI_APP_RELEASES_FILE) && !DESKTOP_MANAGED && !CLOUD_HOME && !HOSTED_WORKSPACE && utilityParentPort === undefined ? new MiniAppReleaseSource({ reader: createFixtureFileReader(process.env.OMB_TEST_MINI_APP_RELEASES_FILE!) }) : undefined, validPublisher: (id) => Boolean(store.bot(id)), routines: () => routines, localEnabled: () => !CLOUD_HOME && !HOSTED_WORKSPACE && !sharedMembership(), bots: () => store.bots, liveRows: liveAppRows, liveRoots, paused: () => workspaceMaintenance.active || moveFreeze.frozen(), suggestionWriter: (botId) => sideJobs.text("mini-app-suggestions", botId), actionHandlers: createMiniAppActionHandlers({ data: dataEngine, store, routines: () => routines, acceptDirectSend: (input) => acceptDirectSend(input) }), onChanged: (event) => { if (!CLOUD_HOME && !HOSTED_WORKSPACE && !sharedMembership()) broadcast({ kind: "mini-app.changed", ...event }, { adminOnly: true, adminOrPwa: true }); } }); reportAppsForBot = miniAppRoutes.reportAppsForBot; const { chatApps } = miniAppRoutes; ROUTES.push(miniAppRoutes.owner);
 const miniAppDataBroadcastTimers = new Map<string, ReturnType<typeof setTimeout>>();
 dataEngine.onChanged((event) => {
   if (CLOUD_HOME || HOSTED_WORKSPACE || sharedMembership()) return;
@@ -12065,7 +12068,7 @@ dataEngine.onChanged((event) => {
   if (existing) clearTimeout(existing);
   const timer = setTimeout(() => {
     miniAppDataBroadcastTimers.delete(event.datasetId);
-    broadcast({ kind: "mini-app.data-changed", datasetId: event.datasetId, revision: event.revision }, { adminOnly: true });
+    broadcast({ kind: "mini-app.data-changed", datasetId: event.datasetId, revision: event.revision }, { adminOnly: true, adminOrPwa: true });
   }, 25);
   timer.unref?.();
   miniAppDataBroadcastTimers.set(event.datasetId, timer);
@@ -14675,13 +14678,13 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (resumed) {
         for (const buffered of replayBuffer) {
           if (buffered.seq <= since || !wants(client, buffered.kind, buffered.frames) || (buffered.payload && !teamOwners.reaches(client.ask, buffered.payload)) || !streamFor(client, buffered.person)) continue;
+          const pwaFrame = buffered.pwaFrame !== undefined ? buffered.pwaFrame : buffered.clientFrame;
+          const rawFrame = client.admin ? buffered.frame : client.pwa ? pwaFrame : buffered.clientFrame;
           const frame = CLOUD_TEAM && buffered.kind === "config" && buffered.clientFrame !== null && buffered.payload
             ? teamConfigFrame(client, buffered.seq, buffered.payload)
             : buffered.payload
-              ? memberFrame(client, buffered.seq, buffered.payload, client.admin ? buffered.frame : buffered.clientFrame)
-              : client.admin
-                ? buffered.frame
-                : buffered.clientFrame;
+              ? memberFrame(client, buffered.seq, buffered.payload, rawFrame)
+              : rawFrame;
           if (frame) res.write(frame);
         }
       }
