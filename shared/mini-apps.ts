@@ -234,7 +234,7 @@ export interface MiniAppPublish {
   html: string;
   bindings: MiniAppDataBinding[];
   publisherBotIds?: string[];
-  /** Only the workspace owner may assign or clear responsibility. */
+  /** Defaults to the publishing bot on custom apps; owner or granted publisher may override or clear. */
   responsibleBotId?: string | null;
   capabilities?: string[];
   /** Only the workspace owner may set or revoke a native dashboard grant. */

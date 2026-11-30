@@ -249,34 +249,57 @@ describe("persistent Mini Apps", () => {
     const { apps } = fixture();
     const ownerMade = await apps.publish(owner, publication({ requestKey: "owner-create", publisherBotIds: ["publisher"] }));
     expect(apps.developedBy("publisher")).not.toContain(ownerMade.app.id);
-    expect(ownerMade.app.responsibleBotId).toBeNull();
-    await expect(apps.publish(bot(), publication({ requestKey: "self-assign", expectedRevision: 1,
-      responsibleBotId: "publisher" }), ownerMade.app.id)).rejects.toMatchObject({ status: 403 });
-    await expect(apps.publish(bot(), publication({ requestKey: "self-cap", expectedRevision: 1,
+    expect(ownerMade.app.responsibleBotId).toBe("publisher");
+    expect(ownerMade.app.capabilities).toEqual([
+      "action:dataset-write",
+      "action:dataset-append",
+      "action:bot-task",
+      "action:routine-run",
+    ]);
+    await expect(apps.publish(bot("other"), publication({ requestKey: "outsider-assign", expectedRevision: 1,
+      responsibleBotId: "other" }), ownerMade.app.id)).rejects.toMatchObject({ status: 403 });
+    await expect(apps.publish(bot("other"), publication({ requestKey: "outsider-cap", expectedRevision: 1,
       capabilities: ["action:dataset-write"] }), ownerMade.app.id)).rejects.toMatchObject({ status: 403 });
-    await expect(apps.publish(bot(), publication({ requestKey: "create-cap", slug: "bot-cap",
-      capabilities: ["action:routine-run"] }))).rejects.toMatchObject({ status: 403 });
+    await expect(apps.publish(bot(), publication({ requestKey: "invalid-bot-cap", slug: "bot-invalid-cap",
+      capabilities: ["action:unknown"] }))).rejects.toMatchObject({ status: 400 });
     const titleOnly = await apps.publish(bot(), publication({ requestKey: "title-only", expectedRevision: 1,
       title: "Inventory title" }), ownerMade.app.id);
     expect(apps.developedBy("publisher")).not.toContain(ownerMade.app.id);
-    expect(titleOnly.app.capabilities).toEqual([]);
+    expect(titleOnly.app.capabilities).toEqual([
+      "action:dataset-write",
+      "action:dataset-append",
+      "action:bot-task",
+      "action:routine-run",
+    ]);
     const assigned = await apps.publish(owner, publication({ requestKey: "assign", expectedRevision: 2,
       responsibleBotId: "publisher", capabilities: ["Review inventory quantities"] }), ownerMade.app.id);
     expect(assigned.app.responsibleBotId).toBe("publisher");
     expect(assigned.app.capabilities).toEqual(["Review inventory quantities"]);
-    await expect(apps.publish(bot(), publication({ requestKey: "clear-cap", expectedRevision: 3,
-      capabilities: [] }), ownerMade.app.id)).rejects.toMatchObject({ status: 403 });
-    await expect(apps.publish(owner, publication({ requestKey: "unknown", expectedRevision: 3,
+    const botUpdated = await apps.publish(bot(), publication({ requestKey: "bot-set-cap", expectedRevision: 3,
+      responsibleBotId: "other", capabilities: ["action:dataset-write", "action:bot-task"] }), ownerMade.app.id);
+    expect(botUpdated.app.responsibleBotId).toBe("other");
+    expect(botUpdated.app.capabilities).toEqual(["action:dataset-write", "action:bot-task"]);
+    await expect(apps.publish(owner, publication({ requestKey: "unknown", expectedRevision: 4,
       responsibleBotId: "unknown" }), ownerMade.app.id)).rejects.toMatchObject({ status: 400 });
-    const revised = await apps.publish(bot(), publication({ requestKey: "real-layout", expectedRevision: 3,
+    const revised = await apps.publish(bot(), publication({ requestKey: "real-layout", expectedRevision: 4,
       html: "<h1>Updated inventory</h1>" }), ownerMade.app.id);
-    expect(revised.app.responsibleBotId).toBe("publisher");
-    expect(revised.app.capabilities).toEqual(["Review inventory quantities"]);
+    expect(revised.app.responsibleBotId).toBe("other");
+    expect(revised.app.capabilities).toEqual(["action:dataset-write", "action:bot-task"]);
     expect(apps.developedBy("publisher")).toContain(ownerMade.app.id);
     const botMade = await apps.publish(bot(), publication({ requestKey: "bot-create", slug: "bot-inventory" }));
-    expect(apps.developedBy("publisher")).toContain(botMade.app.id);
+    expect(botMade.app.responsibleBotId).toBe("publisher");
+    expect(botMade.app.capabilities).toEqual([
+      "action:dataset-write",
+      "action:dataset-append",
+      "action:bot-task",
+      "action:routine-run",
+    ]);
+    const optedOut = await apps.publish(bot(), publication({ requestKey: "bot-opt-out", slug: "bot-readonly", capabilities: [] }));
+    expect(optedOut.app.responsibleBotId).toBe("publisher");
+    expect(optedOut.app.capabilities).toEqual([]);
+    expect(apps.developedBy("publisher")).toEqual(new Set([ownerMade.app.id, botMade.app.id, optedOut.app.id]));
     closeMessageDb();
-    expect(apps.developedBy("publisher")).toEqual(new Set([ownerMade.app.id, botMade.app.id]));
+    expect(apps.developedBy("publisher")).toEqual(new Set([ownerMade.app.id, botMade.app.id, optedOut.app.id]));
   });
 
   it("rehydrates only successful Bot creation and changed-template receipts once at startup", async () => {
@@ -697,17 +720,40 @@ describe("persistent Mini Apps", () => {
     expect(apps.list(owner).map((a) => a.id)).toEqual([third.id, first.id, second.id]);
   });
 
-  it("updates owner-only grants idempotently, notifies listeners, and enforces capability allowlists", async () => {
+  it("updates owner and granted-publisher grants idempotently and enforces capability allowlists", async () => {
     const events: Array<{ appId: string; revision: number }> = [];
     const { apps } = fixture();
     apps.onChanged((event) => events.push({ appId: event.appId, revision: event.revision }));
-    const { app } = await apps.publish(owner, publication({ requestKey: "create-grants", slug: "grants-app" }));
-    expect(app.responsibleBotId).toBeNull();
+    const { app } = await apps.publish(owner, publication({
+      requestKey: "create-grants",
+      slug: "grants-app",
+      publisherBotIds: ["publisher"],
+      capabilities: [],
+    }));
+    expect(app.responsibleBotId).toBe("publisher");
     expect(app.capabilities).toEqual([]);
 
-    expect(() => apps.updateGrants(bot(), app.id, {
-      requestKey: "bot-grant", expectedRevision: 1, capabilities: ["action:dataset-write"],
-    })).toThrow(/Only the workspace owner/);
+    expect(() => apps.updateGrants(bot("other"), app.id, {
+      requestKey: "outsider-grant", expectedRevision: 1, capabilities: ["action:dataset-write"],
+    })).toThrow(/no current publisher grant/);
+
+    const builtin = await apps.publish(owner, publication({
+      requestKey: "builtin-team",
+      slug: "team-builtin",
+      bindings: [],
+      dashboardKind: "agent-team",
+      publisherBotIds: ["publisher"],
+    }));
+    expect(() => apps.updateGrants(bot(), builtin.app.id, {
+      requestKey: "bot-builtin-grant", expectedRevision: 1, capabilities: ["action:bot-task"],
+    })).toThrow(/built-in Mini Apps/);
+    await expect(apps.publish(bot(), publication({
+      requestKey: "bot-builtin-pub",
+      slug: "team-builtin",
+      expectedRevision: 1,
+      bindings: [],
+      capabilities: ["action:bot-task"],
+    }), builtin.app.id)).rejects.toMatchObject({ status: 403 });
 
     for (const invalid of [
       { requestKey: "empty", expectedRevision: 1 },
@@ -719,7 +765,7 @@ describe("persistent Mini Apps", () => {
       expect(() => apps.updateGrants(owner, app.id, invalid)).toThrow();
     }
 
-    const granted = apps.updateGrants(owner, app.id, {
+    const granted = apps.updateGrants(bot(), app.id, {
       requestKey: "grant-1",
       expectedRevision: 1,
       responsibleBotId: "publisher",
@@ -731,15 +777,19 @@ describe("persistent Mini Apps", () => {
       responsibleBotId: "publisher",
       capabilities: ["action:dataset-write", "action:routine-run", `action:dataset-append:${DATASET}`],
     });
-    expect(events).toEqual([{ appId: app.id, revision: 1 }, { appId: app.id, revision: 2 }]);
+    expect(events).toEqual([
+      { appId: app.id, revision: 1 },
+      { appId: builtin.app.id, revision: 1 },
+      { appId: app.id, revision: 2 },
+    ]);
 
-    expect(apps.updateGrants(owner, app.id, {
+    expect(apps.updateGrants(bot(), app.id, {
       requestKey: "grant-1",
       expectedRevision: 1,
       responsibleBotId: "publisher",
       capabilities: ["action:dataset-write", "action:routine-run", "action:dataset-write", `action:dataset-append:${DATASET}`],
     })).toMatchObject({ app: granted.app, replayed: true });
-    expect(() => apps.updateGrants(owner, app.id, {
+    expect(() => apps.updateGrants(bot(), app.id, {
       requestKey: "grant-1", expectedRevision: 1, capabilities: [],
     })).toThrow(/different content/);
 

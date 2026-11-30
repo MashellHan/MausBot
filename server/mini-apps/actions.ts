@@ -6,14 +6,6 @@ import type { MiniAppActionResult } from "../../shared/mini-apps.ts";
 import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
 import { appFailure } from "./validation.ts";
 
-export const MINI_APP_ACTION_CAPABILITIES = {
-  "run-routine": "action:routine-run",
-  "send-bot-message": "action:bot-task",
-  "append-record": "action:dataset-append",
-  "update-record": "action:dataset-write",
-  "delete-record": "action:dataset-write",
-} as const;
-
 export type MiniAppScalarValue = string | number | boolean | null;
 
 const identifierSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
@@ -81,21 +73,6 @@ export interface MiniAppActionHandlers {
 
 function canonicalHash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
-}
-
-function hasActionCapability(
-  capabilities: string[],
-  action: MiniAppActionRequest["action"],
-  resolvedDatasetId?: string,
-): boolean {
-  const required = MINI_APP_ACTION_CAPABILITIES[action.kind];
-  if (capabilities.includes(required)) return true;
-  if (action.kind === "append-record" || action.kind === "update-record" || action.kind === "delete-record") {
-    const datasetId = resolvedDatasetId ?? action.bindingDatasetId;
-    return (datasetId ? capabilities.includes(`${required}:${datasetId}`) : false)
-      || capabilities.includes(`${required}:${action.table}`);
-  }
-  return false;
 }
 
 function findMatchingBinding(
@@ -232,14 +209,14 @@ export class MiniAppActionBridge {
     }
 
     const appRow = db.prepare(
-      "SELECT title, status, revision, template_version, responsible_bot_id, capabilities FROM mini_apps WHERE owner_id = ? AND id = ?",
+      "SELECT title, status, revision, template_version, responsible_bot_id, publishers FROM mini_apps WHERE owner_id = ? AND id = ?",
     ).get(MINI_APPS_OWNER, appId) as {
       title: string;
       status: string;
       revision: number;
       template_version: number;
       responsible_bot_id: string | null;
-      capabilities: string;
+      publishers: string;
     } | undefined;
 
     if (!appRow) throw appFailure(404, "Mini App not found.");
@@ -248,7 +225,15 @@ export class MiniAppActionBridge {
       throw appFailure(409, "Mini App revision changed. Refresh and try again.", "revision_conflict");
     }
 
-    const capabilities = JSON.parse(appRow.capabilities || "[]") as string[];
+    let publishers: string[] = [];
+    try {
+      const parsedPublishers = JSON.parse(appRow.publishers || "[]");
+      if (Array.isArray(parsedPublishers)) {
+        publishers = parsedPublishers.filter((item): item is string => typeof item === "string" && item.length > 0);
+      }
+    } catch {}
+    const effectiveResponsibleBotId = appRow.responsible_bot_id ?? publishers[0] ?? null;
+
     let boundTarget: MiniAppDataBinding | undefined;
     if (input.action.kind === "append-record" || input.action.kind === "update-record" || input.action.kind === "delete-record") {
       const versionRow = db.prepare(
@@ -256,10 +241,6 @@ export class MiniAppActionBridge {
       ).get(appId, appRow.template_version) as { bindings: string } | undefined;
       const bindings = versionRow ? (JSON.parse(versionRow.bindings) as MiniAppDataBinding[]) : [];
       boundTarget = findMatchingBinding(bindings, input.action.table, input.action.bindingDatasetId, input.action.bindingId);
-    }
-
-    if (!hasActionCapability(capabilities, input.action, boundTarget?.datasetId)) {
-      throw appFailure(403, `This Mini App lacks the required capability (${MINI_APP_ACTION_CAPABILITIES[input.action.kind]}).`, "capability_denied");
     }
 
     if (input.action.kind !== "run-routine" && input.action.kind !== "send-bot-message") {
@@ -272,21 +253,24 @@ export class MiniAppActionBridge {
 
     let detail: Record<string, unknown>;
     if (input.action.kind === "run-routine") {
+      if (!effectiveResponsibleBotId) {
+        throw appFailure(403, "This Mini App has no assigned responsible Bot.", "missing_responsible_bot");
+      }
       if (!this.handlers.runRoutine) throw appFailure(503, "Routine execution is unavailable for Mini Apps.", "action_unavailable");
       detail = await this.handlers.runRoutine({
         appId,
-        responsibleBotId: appRow.responsible_bot_id,
+        responsibleBotId: effectiveResponsibleBotId,
         routineId: input.action.routineId,
       });
     } else if (input.action.kind === "send-bot-message") {
-      if (!appRow.responsible_bot_id) {
+      if (!effectiveResponsibleBotId) {
         throw appFailure(403, "This Mini App has no assigned responsible Bot.", "missing_responsible_bot");
       }
       if (!this.handlers.sendBotMessage) throw appFailure(503, "Bot messaging is unavailable for Mini Apps.", "action_unavailable");
       detail = await this.handlers.sendBotMessage({
         appId,
         appTitle: appRow.title,
-        responsibleBotId: appRow.responsible_bot_id,
+        responsibleBotId: effectiveResponsibleBotId,
         threadId: input.action.threadId,
         prompt: input.action.prompt,
         context: input.action.context,

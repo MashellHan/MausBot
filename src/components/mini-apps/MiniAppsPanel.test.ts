@@ -1996,4 +1996,12 @@ describe("Mini App independent release updates", () => {
     expect(host.querySelector('[data-mini-app-custom="ms_work"] [data-mini-app-icon="preset:microsoft"]')).not.toBeNull();
     expect(host.querySelector('[data-mini-app-catalog="bookkeeping"] [data-mini-app-icon="emoji"]')).not.toBeNull();
   });
+
+  it("does not render a manual app permissions shield button in the Mini Apps header", async () => {
+    fixture.owner = true;
+    fixture.apps = [app("custom_app", "Work messages")];
+    await render();
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("custom_app"));
+    expect(host.querySelector("[data-mini-app-permissions]")).toBeNull();
+  });
 });

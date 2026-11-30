@@ -4189,19 +4189,5 @@
   "engineSetup.device.enableNote": "Якщо OpenAI повідомляє, що вхід за кодом пристрою не дозволено, увімкніть його в ChatGPT → Налаштування → Безпека (можливо, це має зробити ваш адмін ChatGPT), а потім спробуйте ще раз.",
   "engineSetup.device.interrupted": "Вхід було перервано. Почніть знову.",
   "call.capability.turnsNeedDeepSeekKeyReason": "Ваш голос — DeepSeek, тому розмова по черзі слухає вас через розпізнавання мовлення DeepSeek. Додайте ключ DeepSeek у Налаштування → API-ключі.",
-  "serverError.voice.deepseekKeyRequired": "Додайте API-ключ DeepSeek у Налаштування → API-ключі, щоб розмовляти з ботами голосом DeepSeek.",
-  "computer.miniApps.permissions.capabilities": "Дозволені дії",
-  "computer.miniApps.permissions.cap.botTask": "Надсилати повідомлення відповідальному боту",
-  "computer.miniApps.permissions.cap.datasetAppend": "Додавати записи до пов’язаних Data",
-  "computer.miniApps.permissions.cap.datasetWrite": "Оновлювати та видаляти записи у пов’язаних Data",
-  "computer.miniApps.permissions.cap.routineRun": "Запускати автоматизації відповідального бота",
-  "computer.miniApps.permissions.description": "Виберіть локального бота для обробки запитів і дозволені дії запису для цього Mini App.",
-  "computer.miniApps.permissions.loadBotsFailed": "Не вдалося завантажити доступних ботів.",
-  "computer.miniApps.permissions.loadingBots": "Завантаження ботів…",
-  "computer.miniApps.permissions.noBot": "Немає",
-  "computer.miniApps.permissions.responsibleBot": "Відповідальний бот",
-  "computer.miniApps.permissions.save": "Зберегти дозволи",
-  "computer.miniApps.permissions.saveFailed": "Не вдалося зберегти дозволи.",
-  "computer.miniApps.permissions.saving": "Збереження…",
-  "computer.miniApps.permissions.title": "Дозволи застосунку"
+  "serverError.voice.deepseekKeyRequired": "Додайте API-ключ DeepSeek у Налаштування → API-ключі, щоб розмовляти з ботами голосом DeepSeek."
 }

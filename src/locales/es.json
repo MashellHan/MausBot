@@ -6517,19 +6517,5 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek es tu voz, así que el modo Por turnos te escucha con la transcripción de voz de DeepSeek. Añade una clave de DeepSeek en Ajustes → Claves de API.",
   "serverError.voice.deepseekKeyRequired": "Añade una clave de API de DeepSeek en Ajustes → Claves de API para hablar con tus bots con la voz de DeepSeek.",
   "notifications.clearAll": "Borrar todo",
-  "notifications.cleared": "Notificaciones borradas",
-  "computer.miniApps.permissions.capabilities": "Acciones permitidas",
-  "computer.miniApps.permissions.cap.botTask": "Enviar mensajes al Bot responsable",
-  "computer.miniApps.permissions.cap.datasetAppend": "Agregar registros a los Data vinculados",
-  "computer.miniApps.permissions.cap.datasetWrite": "Actualizar y eliminar registros en los Data vinculados",
-  "computer.miniApps.permissions.cap.routineRun": "Ejecutar las automatizaciones del Bot responsable",
-  "computer.miniApps.permissions.description": "Elige qué Bot local atiende las solicitudes y qué acciones de escritura puede ejecutar esta Mini App.",
-  "computer.miniApps.permissions.loadBotsFailed": "No se pudieron cargar los Bots disponibles.",
-  "computer.miniApps.permissions.loadingBots": "Cargando Bots…",
-  "computer.miniApps.permissions.noBot": "Ninguno",
-  "computer.miniApps.permissions.responsibleBot": "Bot responsable",
-  "computer.miniApps.permissions.save": "Guardar permisos",
-  "computer.miniApps.permissions.saveFailed": "No se pudieron guardar los permisos.",
-  "computer.miniApps.permissions.saving": "Guardando…",
-  "computer.miniApps.permissions.title": "Permisos de la aplicación"
+  "notifications.cleared": "Notificaciones borradas"
 }

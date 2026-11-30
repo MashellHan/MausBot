@@ -164,7 +164,7 @@ export function parseReleaseUpdateApply(raw: unknown): MiniAppUpdateApply {
   return parsed.data;
 }
 
-const ACTION_CAPABILITY_RE = /^(?:action:(?:routine-run|bot-task)|action:(?:dataset-append|dataset-write)(?::(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z_][A-Za-z0-9_]{0,62}))?)$/;
+export const ACTION_CAPABILITY_RE = /^(?:action:(?:routine-run|bot-task)|action:(?:dataset-append|dataset-write)(?::(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z_][A-Za-z0-9_]{0,62}))?)$/;
 
 export const grantsSchema = z.object({
   requestKey: mutationKey.requestKey,
