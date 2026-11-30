@@ -12186,5 +12186,21 @@
   "systemPermissions.status.granted": "Granted",
   "systemPermissions.status.missing": "Needs access",
   "systemPermissions.status.notApplicable": "Not needed here",
-  "systemPermissions.status.unavailable": "Unavailable"
+  "systemPermissions.status.unavailable": "Unavailable",
+  "automations.pauseAll": "Pause all",
+  "automations.resumeAll": "Resume all",
+  "automations.pausedAll.one": "Paused 1 automation.",
+  "automations.pausedAll.other": "Paused {count} automations.",
+  "composioConnect.description": "Your own Composio account over one MCP connection: the apps already authorized there, without signing in to each one again.",
+  "composioConnect.notice": "Sign in with Composio. One connection carries every app authorized in your Composio account, so choose which bots can reach it under Bot access. It is separate from Connected apps: OpenMausBot's own Composio key and its per-app controls do not apply here.",
+  "voice.cartesia.keyPlaceholder": "Paste your Cartesia API key",
+  "keys.label.cartesiaTts": "Cartesia API key",
+  "keys.purpose.cartesiaTts": "Cartesia voices for spoken replies, voice notes and Take turns calls",
+  "call.live.provider.codex": "Codex (ChatGPT sign-in)",
+  "call.live.disclosureCodex": "This desktop call uses your Codex CLI sign-in and sends your microphone audio, the bot’s spoken replies, and short work updates to OpenAI. Approve actions in the chat.",
+  "apiInstances.glmSetup": "Set up GLM",
+  "apiInstances.glmRegion": "API key region",
+  "apiInstances.glmInternational": "Z.ai (international)",
+  "apiInstances.glmChina": "Zhipu BigModel (mainland China)",
+  "apiInstances.glmNoModels": "No models found. Check your API key or enter a model ID in API keys."
 }
