@@ -977,7 +977,7 @@ describe("persistent Mini App frame", () => {
           capabilities: string[];
           responsibleBotId: string | null;
           bindings: Array<{ id: string; datasetId: string; schema: string; table: string }>;
-          can(kindOrCap: string, target?: string | { id?: string; datasetId?: string; bindingDatasetId?: string; table?: string }): boolean;
+          can(kindOrCap: string, target?: string | { id?: string; bindingId?: string; datasetId?: string; bindingDatasetId?: string; table?: string }): boolean;
           invoke(action: Record<string, unknown>, requestKey?: string): Promise<unknown>;
         };
       };
