@@ -85,9 +85,12 @@ export function sameWifiOnlyLink(url: string | null): boolean {
 /** The address in a phone pairing link the phone app refuses (plain http to a Tailscale IP, a bare machine name or a
  * `.home.arpa` name), so no phone QR is shown for it; null when the app takes the link or there is none. */
 export function phoneRefusedHost(url: string | null): string | null {
-  if (!url || phoneAppAcceptsLink(url)) return null;
+  if (!url) return null;
   try {
-    return new URL(url).host;
+    const parsed = new URL(url);
+    if (parsed.protocol === "openmausbot:") return null;
+    if (phoneAppAcceptsLink(url)) return null;
+    return parsed.host;
   } catch {
     return null;
   }

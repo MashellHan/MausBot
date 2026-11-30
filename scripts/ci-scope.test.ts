@@ -876,7 +876,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     const allCore = [...policy.core, ...(policy.serverCore ?? [])];
     const fixture = "server/testing/room-coordination-fixture.ts";
     const rooms = ["server/room-coordination.e2e.test.ts", "server/room-coordination-followon.e2e.test.ts"];
-    expect(policy.core).toHaveLength(19);
+    expect(policy.core).toHaveLength(29);
     expect(policy.serverCore).toHaveLength(7);
     expect(policy.areas.find((area) => area.id === "room-coordination"))
       .toMatchObject({ sources: [fixture, ...rooms], tests: rooms, admitted: false });
@@ -898,9 +898,10 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
   });
 
   it("prioritizes direct tests, caps affected tests and checks relevant Settings inputs separately", () => {
+    const extraTests = Array.from({ length: FAST_AFFECTED_LIMIT }, (_, idx) => `server/a${String(idx).padStart(2, "0")}.test.ts`);
     const policy = { version: 1, core: ["server/core.test.ts"], guards: ["scripts/guard.test.ts"], areas: [{
       id: "agents", sources: ["src/source.ts"], admitted: false,
-      tests: ["server/a.test.ts", "server/b.test.ts", "server/c.test.ts", "server/d.test.ts"],
+      tests: extraTests,
     }] };
     const direct = "server/z.test.ts";
     const files = ["src/source.ts", direct, "src/locales/en.json", "scripts/guard.test.ts"];
@@ -908,7 +909,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     expect(plan.fastFiles).toHaveLength(policy.core.length + FAST_AFFECTED_LIMIT);
     expect(plan.fastFiles).toContain(direct);
     expect(plan.fastFiles).not.toContain("scripts/guard.test.ts");
-    expect(plan.deferred).toEqual(["server/d.test.ts"]);
+    expect(plan.deferred).toEqual([extraTests.at(-1)]);
     expect(plan.settingsPlaces).toBe(true);
     expect(plan.ciVerify).toBe(true);
     expect(selectCheckPlan({ files: ["src/source.ts"], policy, fastPr: true, present: () => true }).ciVerify).toBe(false);

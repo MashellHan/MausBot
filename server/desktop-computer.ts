@@ -7,6 +7,7 @@ import { redactSecretsInText } from "./redact.ts";
 // computer, even with the app's own record of its driver in reach. A Mac shared with My Cloud goes through lending, not here.
 import { THIS_COMPUTER_NOT_READY } from "../shared/your-computer.ts";
 import { cuaUnavailableReason, decodeCuaConnection, type LocalComputerConnection } from "./local-computer.ts";
+import { shouldMountLocalComputer } from "./local-routing.ts";
 
 export const DESKTOP_COMPUTER_GRANT = "openmausbot:local-computer";
 
@@ -72,4 +73,15 @@ export function thisComputerNotReadyError(desktop: DesktopComputer = desktopComp
 
 export function hostComputerUnavailableNote(): string {
   return ` This computer's screen is unavailable this turn (${redactSecretsInText(thisComputerNotReadyError().message)}). No computer tools are mounted. Continue non-screen work with the available shell, files and teammates. If the task needs this screen, report it as unavailable; do not claim screen actions or switch to another computer.`;
+}
+
+export function localSelectableReason(
+  providerSupportsLocal: boolean,
+  hostPlatform: NodeJS.Platform = process.platform,
+  desktop: DesktopComputer = desktopComputer,
+): string | null {
+  if (!shouldMountLocalComputer({ requested: "local", hostPlatform, providerSupportsLocal })) {
+    return userErrorThrown(providerSupportsLocal ? "serverError.computer.systemUnsupported" : "serverError.computer.aiUnsupported").message;
+  }
+  return desktop.connection() ? null : thisComputerNotReadyError(desktop, hostPlatform).message;
 }

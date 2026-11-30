@@ -3,6 +3,7 @@ import { AlertTriangle, Loader2, Shield } from "lucide-react";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
 import { MacCuaRecoveryActions } from "./MacCuaRecoveryActions";
+import { openSystemPermissionsModal } from "@/lib/system-permissions-modal";
 import { NotNowButton } from "./NoticeCard";
 import { SettingsLook } from "./SettingsPrimitives";
 import { t } from "@/lib/i18n";
@@ -75,6 +76,7 @@ export function MacLocalControl() {
               </button>
             )}
             <button type="button" onClick={() => void retry()} disabled={pending} className="settings-quiet cursor-pointer">{t("commandAllowlist.retry")}</button>
+            <button type="button" onClick={() => openSystemPermissionsModal({ focusPermissions: ["localComputer", "accessibility", "screen"] })} className="settings-quiet cursor-pointer">{t("systemPermissions.settings.manage")}</button>
             {!pending && <button type="button" onClick={hideMacLocalControlUntilRelaunch} className="settings-quiet cursor-pointer">{t("phone.intro.notNow")}</button>}
           </div>
         </div>
@@ -118,6 +120,13 @@ export function MacLocalControl() {
             >
               {pending && <Loader2 size={13} className="animate-spin" />}
               {t("commandAllowlist.retry")}
+            </button>
+            <button
+              type="button"
+              onClick={() => openSystemPermissionsModal({ focusPermissions: ["localComputer", "accessibility", "screen"] })}
+              className="ui-button ui-button-md"
+            >
+              {t("systemPermissions.settings.manage")}
             </button>
             {!pending && <NotNowButton onClick={hideMacLocalControlUntilRelaunch} />}
           </div>

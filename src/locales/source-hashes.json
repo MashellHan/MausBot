@@ -4222,7 +4222,14 @@
       "server.teammateSkills.off": "78c859c67fae46c022defa20fa5432aa40d72b661bf98a197e439d100c554831",
       "skills.request.reviewTeammates": "5a034d3c78251df4a06bd944b7ed73f154e6af862400ba2cf3e386555092f62d",
       "server.teammates.forwardedTo": "ac91fbc91f9c5cb8aff20dffc47699ad8e5b810484e1704957fc7c99f510f6be",
-      "activity.tool.team.chatFolders": "ded60e33908ec003aa872cce839ed85df0f9c38c3983ace7a55a7f9ac3348520"
+      "activity.tool.team.chatFolders": "ded60e33908ec003aa872cce839ed85df0f9c38c3983ace7a55a7f9ac3348520",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -10743,7 +10750,14 @@
       "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
       "cloudWelcome.step.engineHint": "f94f98c9fe15d52c49207b352f18a8decf09bb7dd52422a9c474f8a81ddbeb3e",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -14663,7 +14677,14 @@
       "computer.worksOnHintServer": "2c3302d501a67067774aedcacfff8d16a80ea8238e2f14d8af97e3fd593f690b",
       "settings.ai.otherServicesLine": "074c326098750db623f5ccbb2bcd12720dc582e7313628ed54f08edd11b9ca88",
       "call.capability.turnsNeedDeepSeekKeyReason": "e145e45192a0754f0168bd0b6ba2f9a481f1a727e6d6f87a4ee191580188040d",
-      "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d"
+      "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18435,7 +18456,14 @@
       "computer.worksOnHintServer": "2c3302d501a67067774aedcacfff8d16a80ea8238e2f14d8af97e3fd593f690b",
       "settings.ai.otherServicesLine": "074c326098750db623f5ccbb2bcd12720dc582e7313628ed54f08edd11b9ca88",
       "call.capability.turnsNeedDeepSeekKeyReason": "e145e45192a0754f0168bd0b6ba2f9a481f1a727e6d6f87a4ee191580188040d",
-      "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d"
+      "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "it": {
       "access.worksOn": "f85a852d83f31ae30da146438dd4cfa1a3b9c491c768fd20ae3c7e833097714e",
@@ -29901,7 +29929,14 @@
       "attach.openOutsideFile": "25460aea9e28a850ecaeab0ed5c25b6687065248befedbc952facf1a93291b66",
       "attach.saveOutsideFile": "6c399e4b79bb14f3e1a516cb5f8c471c0fce06fcbd2e368dc09300ca095014a8",
       "team.moveUp": "c66feb5eb8f217c76bfb0f1b41e3ee73ab41cb9959fae8284911bd3ad3816086",
-      "team.moveDown": "40bb50da160cdc21d6029a927b68f92b07fd450688e609826cbc70d202db96da"
+      "team.moveDown": "40bb50da160cdc21d6029a927b68f92b07fd450688e609826cbc70d202db96da",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -37963,7 +37998,14 @@
       "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
       "cloudWelcome.step.engineHint": "f94f98c9fe15d52c49207b352f18a8decf09bb7dd52422a9c474f8a81ddbeb3e",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45716,7 +45758,14 @@
       "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
       "cloudWelcome.step.engineHint": "f94f98c9fe15d52c49207b352f18a8decf09bb7dd52422a9c474f8a81ddbeb3e",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -52937,7 +52986,14 @@
       "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
       "cloudWelcome.step.engineHint": "f94f98c9fe15d52c49207b352f18a8decf09bb7dd52422a9c474f8a81ddbeb3e",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -64421,7 +64477,14 @@
       "native.splash.openingWorkspace": "46d4b6f0255e6eb6527a1076a8df5cf72d885a99452796eda8415c061dbf0ec1",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
       "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
-      "phone.code.appRefusesAddress": "fa3e5629ea7a5470d25758a3a2072b57bf08f734a70c9cb9675af12ed30c2dc7"
+      "phone.code.appRefusesAddress": "fa3e5629ea7a5470d25758a3a2072b57bf08f734a70c9cb9675af12ed30c2dc7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -71696,7 +71759,14 @@
       "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
       "cloudWelcome.step.engineHint": "f94f98c9fe15d52c49207b352f18a8decf09bb7dd52422a9c474f8a81ddbeb3e",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -77711,7 +77781,14 @@
       "call.capability.turnsNeedDeepSeekKeyReason": "e145e45192a0754f0168bd0b6ba2f9a481f1a727e6d6f87a4ee191580188040d",
       "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -81904,7 +81981,14 @@
       "computer.worksOnHintServer": "2c3302d501a67067774aedcacfff8d16a80ea8238e2f14d8af97e3fd593f690b",
       "settings.ai.otherServicesLine": "074c326098750db623f5ccbb2bcd12720dc582e7313628ed54f08edd11b9ca88",
       "call.capability.turnsNeedDeepSeekKeyReason": "e145e45192a0754f0168bd0b6ba2f9a481f1a727e6d6f87a4ee191580188040d",
-      "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d"
+      "serverError.voice.deepseekKeyRequired": "3b76da1450c11e27c3c5fd96087f45246fd18b5f549cc93635754d61c45a971d",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -88082,7 +88166,14 @@
       "chat.export.label": "5d974f9e80c3d31b223010cd9c369ba086789bce920eb2cbaf8f7eeb052d7f17",
       "chat.export.title": "e166050a638bc66455f7246a251eeb2b2d68f1e2f4cd39b2a80bc24c7ed5e985",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -100139,7 +100230,14 @@
       "pdf.loadFailed": "eef5c75e51b549988545e553e967b7f02e3c2934c30b7362a809bf4be1e8c17e",
       "pdf.refused": "b0f00fb1eb32e4d292d1d587fccbd01e488e4aabf4b345e27c219a87cdd4f9be",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -110474,7 +110572,14 @@
       "pdf.loadFailed": "eef5c75e51b549988545e553e967b7f02e3c2934c30b7362a809bf4be1e8c17e",
       "pdf.refused": "b0f00fb1eb32e4d292d1d587fccbd01e488e4aabf4b345e27c219a87cdd4f9be",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "server.restartRecovery.queued": "a0346462cc757b9229bf80ae580e2bd7f5034ee2510e6ef3f9eaa8b381410ce5",
+      "server.restartRecovery.resuming": "04720c8bc2dbcc7812caef14900358965b52c67590794b43ca07e164c918b216",
+      "server.restartRecovery.blocked.limitReached": "f030c27eb0d2f25baa78b0154f00440b76b0ad28a52bf86c00242c92aa61e0bc",
+      "server.restartRecovery.blocked.expired": "8e176315636309c5fea3dd8963877ef4944a03d9c79db5e60e139420804baced",
+      "server.restartRecovery.blocked.disabled": "21ffc9dc4324631f0d3e9bc2ad777d9ed138e45cc55d48a4a071598a8648d994",
+      "server.restartRecovery.blocked.defaultFolder": "cf148d3f3fe6dd1d21a033738712df15b611b2c2cc606a55b53b50076e018187",
+      "server.restartRecovery.blocked.replyToContinue": "a7b50e4b776399f74ffbe1cc55338171adb06b34a2a62750c2f13a5986418f97"
     }
   }
 }

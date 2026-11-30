@@ -7749,5 +7749,12 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "목소리로 DeepSeek을 쓰고 있어서 번갈아 말하기도 DeepSeek 음성 인식으로 들어요. 설정 → API 키에서 DeepSeek 키를 추가하세요.",
   "serverError.voice.deepseekKeyRequired": "DeepSeek 목소리로 봇과 대화하려면 설정 → API 키에서 DeepSeek API 키를 추가하세요.",
   "notifications.clearAll": "모두 지우기",
-  "notifications.cleared": "알림을 지웠습니다"
+  "notifications.cleared": "알림을 지웠습니다",
+  "server.restartRecovery.queued": "중단된 작업 {count}개의 재시작 후 자동 복구를 대기열에 추가했습니다.",
+  "server.restartRecovery.resuming": "재시작 후 자동으로 재개합니다 (중단된 작업 {count}개).",
+  "server.restartRecovery.blocked.limitReached": "재시작 시 중단된 백그라운드 작업을 감지했지만 자동 복구 재시도 한도에 도달했습니다:",
+  "server.restartRecovery.blocked.expired": "재시작 시 중단된 백그라운드 작업을 감지했지만 복구 허용 시간 창을 초과했습니다:",
+  "server.restartRecovery.blocked.disabled": "재시작 시 중단된 백그라운드 작업을 감지했지만 여기서는 자동 복구가 비활성화되어 있습니다:",
+  "server.restartRecovery.blocked.defaultFolder": "기본 폴더",
+  "server.restartRecovery.blocked.replyToContinue": "봇이 이 작업을 계속하도록 하려면 이 스레드에 답장하세요."
 }
