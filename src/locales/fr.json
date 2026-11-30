@@ -3916,5 +3916,12 @@
   "engineSetup.device.enableNote": "Si OpenAI indique que la connexion par code d’appareil n’est pas autorisée, activez-la dans ChatGPT → Paramètres → Sécurité (votre administrateur ChatGPT devra peut-être le faire), puis réessayez.",
   "engineSetup.device.interrupted": "Cette connexion a été interrompue. Recommencez.",
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek est votre voix : les appels à tour de rôle vous entendent donc via la reconnaissance vocale de DeepSeek. Ajoutez une clé DeepSeek dans Paramètres → Clés API.",
-  "serverError.voice.deepseekKeyRequired": "Ajoutez une clé API DeepSeek dans Paramètres → Clés API pour parler à vos bots avec la voix DeepSeek."
+  "serverError.voice.deepseekKeyRequired": "Ajoutez une clé API DeepSeek dans Paramètres → Clés API pour parler à vos bots avec la voix DeepSeek.",
+  "server.restartRecovery.queued": "Récupération automatique après redémarrage mise en file d'attente pour {count} tâche(s) interrompue(s).",
+  "server.restartRecovery.resuming": "Reprise automatique après redémarrage ({count} tâche(s) interrompue(s)).",
+  "server.restartRecovery.blocked.limitReached": "Le redémarrage a détecté des tâches en arrière-plan interrompues, mais la récupération automatique a atteint sa limite de tentatives :",
+  "server.restartRecovery.blocked.expired": "Le redémarrage a détecté des tâches en arrière-plan interrompues, mais elles ont dépassé le délai de récupération :",
+  "server.restartRecovery.blocked.disabled": "Le redémarrage a détecté des tâches en arrière-plan interrompues et la récupération automatique est désactivée ici :",
+  "server.restartRecovery.blocked.defaultFolder": "dossier par défaut",
+  "server.restartRecovery.blocked.replyToContinue": "Répondez dans ce fil si vous voulez que le bot les poursuive."
 }

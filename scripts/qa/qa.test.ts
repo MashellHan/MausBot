@@ -631,14 +631,14 @@ describe("complete CI and trusted QA health", () => {
     };
     const readArtifact = async () => ({ "qa-report.json": JSON.stringify(report) });
     expect(await qaHealth({ api, readArtifact, now, repository })).toMatchObject({ healthy: true, blockedAreas: ["usage"] });
-    for (const hours of [24, 26]) {
+    for (const hours of [8, 10]) {
       const aged = { ...report, finishedAt: new Date(now - hours * HOUR_MS).toISOString() };
       expect((await qaHealth({ api, readArtifact: async () => ({ "qa-report.json": JSON.stringify(aged) }), now, repository })).healthy).toBe(true);
     }
-    const expired = { ...report, finishedAt: new Date(now - 26 * HOUR_MS - 1).toISOString() };
+    const expired = { ...report, finishedAt: new Date(now - 10 * HOUR_MS - 1).toISOString() };
     const expiredHealth = await qaHealth({ api, readArtifact: async () => ({ "qa-report.json": JSON.stringify(expired) }), now, repository });
     expect(expiredHealth).toMatchObject({ healthy: false, blockedAreas: ["global"] });
-    expect(expiredHealth.reason).toContain("twenty-six hours");
+    expect(expiredHealth.reason).toContain("ten hours");
     for (const patch of [{ executionComplete: false }, { deliveryComplete: false }, { sha: "wrong" }, { attempt: 2 }]) {
       expect((await qaHealth({ api, readArtifact: async () => ({ "qa-report.json": JSON.stringify({ ...report, ...patch }) }), now, repository })).healthy).toBe(false);
     }
@@ -1248,8 +1248,8 @@ describe("Lead queue and bounded recovery", () => {
         candidate: newerHasPlan ? { runId: newest.id } : null } });
   });
 
-  it("waits through the daily grace window, recovers once, and leaves a running bootstrap alone", async () => {
-    const scheduled = { ...run, updated_at: new Date(now - 24 * HOUR_MS).toISOString() };
+  it("waits through the 8-hour cadence grace window, recovers once, and leaves a running bootstrap alone", async () => {
+    const scheduled = { ...run, updated_at: new Date(now - 8 * HOUR_MS).toISOString() };
     const calls: string[] = [];
     const api = async (path: string, options: any = {}) => {
       if (options.method === "POST") { calls.push(path); return null; }
@@ -1263,7 +1263,7 @@ describe("Lead queue and bounded recovery", () => {
     const readArtifact = async () => ({ "qa-plan.json": JSON.stringify(pushPlan(ciOutputs(FULL_SCOPE, ALL_OS), scheduled)) });
     await recoverQa(state, { api, readArtifact, health, now, repository });
     expect(calls).toEqual([]);
-    scheduled.updated_at = new Date(now - 26 * HOUR_MS).toISOString();
+    scheduled.updated_at = new Date(now - 10 * HOUR_MS).toISOString();
     await recoverQa(state, { api, readArtifact, health, now, repository });
     expect(calls).toEqual([]);
     await recoverQa(state, { api, readArtifact, health, now: now + 1, repository });
