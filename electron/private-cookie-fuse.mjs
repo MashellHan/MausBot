@@ -3,11 +3,12 @@ import path from "node:path";
 
 const MARKER = Buffer.from("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX");
 const BLOCK = 1024 * 1024;
+export const SUPPORTED_ELECTRON_VERSION = "43.8.13";
 const unsupported = () => new Error("Private browser storage is unavailable for this Electron runtime");
 
 /** Electron 43 fuse v1 stores nine ASCII 0/1 values after the marker; index 1 controls cookie encryption. */
 export function verifyPrivateBrowserFuse(runtime = process, files = fs) {
-  if (runtime.platform !== "darwin" || runtime.versions?.electron !== "43.7.9" ||
+  if (runtime.platform !== "darwin" || runtime.versions?.electron !== SUPPORTED_ELECTRON_VERSION ||
       !path.isAbsolute(runtime.execPath ?? "") || path.basename(path.dirname(runtime.execPath)) !== "MacOS") throw unsupported();
   const contents = path.dirname(path.dirname(runtime.execPath));
   if (path.basename(contents) !== "Contents") throw unsupported();

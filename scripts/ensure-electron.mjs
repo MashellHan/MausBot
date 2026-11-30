@@ -5,13 +5,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const VERSION = "43.7.9";
+const VERSION = "43.8.13";
 const MIRROR = "https://npmmirror.com/mirrors/electron/";
-// Electron's v43.7.9 release asset digests, independently matched to its locked npm package on 2026-11-09.
+// Electron's v43.8.13 release asset digests, independently matched to its locked npm package on 2026-11-30.
 const DIGESTS = {
-  "darwin-arm64": "dcf13726bbf45646c968bb67f48d24ecfb941af1b3c01217f84edaf50fee632a",
-  "linux-x64": "684c0beebab080d079c9ae26ba1f2e7af97c95e27772e8ded45ff02f25db17ec",
-  "win32-x64": "92171b4a51c8547e48c8cfeca63c655841994031aabf79db80658319d95fafe5",
+  "darwin-arm64": "82ed76b2e3e1c8c670e135e081aa6e3b72015e72b3829cc88427c272e5489d5e",
+  "linux-x64": "eeffe4c07910744a3548adf718e54a8275c067c66d734901788967466830ad11",
+  "win32-x64": "305bc5a79c5f0c67918a6a368a71755c780f6160a679a9dfc815c8aa79c00e52",
 };
 
 export function electronRecovery(version, platform, arch, checksums) {
