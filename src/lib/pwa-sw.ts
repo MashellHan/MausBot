@@ -4,7 +4,10 @@ export interface PwaSwEnvironment {
   protocol?: string;
   isDev?: boolean;
   isElectron?: boolean;
-  serviceWorker?: Pick<ServiceWorkerContainer, "register"> | null;
+  serviceWorker?:
+    | (Pick<ServiceWorkerContainer, "register">
+        & Partial<Pick<ServiceWorkerContainer, "addEventListener" | "controller">>)
+    | null;
 }
 
 export function shouldRegisterPwaServiceWorker(env: PwaSwEnvironment = {}): boolean {
@@ -27,6 +30,15 @@ export async function registerPwaServiceWorker(
   const sw = env.serviceWorker ?? navigator.serviceWorker;
   try {
     const registration = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
+    if (typeof sw.addEventListener === "function") {
+      let reloaded = false;
+      const hadController = Boolean(sw.controller);
+      sw.addEventListener("controllerchange", () => {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        try { globalThis.location?.reload(); } catch {}
+      });
+    }
     if (registration && typeof registration.update === "function") {
       void registration.update().catch(() => undefined);
     }
