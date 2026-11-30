@@ -185,6 +185,7 @@ export class RuntimeCoordinator implements Coordinator {
       clock: { now: () => this.now(), monotonic: () => performance.now() },
       limits: { depth: 4, requests: REQUESTS_PER_ROOT, executions: EXECUTIONS_PER_ROOT, turnStallMs: TURN_STALL_MS, inputWaitMs: PARKED_LIMIT_MS, inputRemindMs: PARKED_REMIND_MS, ...handoffLimits(), ...options.runtimeLimits },
       ...(options.log ? { log: options.log } : {}),
+      ...(options.restartRecovery ? { restartRecovery: options.restartRecovery } : {}),
     });
   }
 
@@ -657,6 +658,13 @@ export class RuntimeCoordinator implements Coordinator {
       names: (a, parent) => host.names(view(a, parent), parent && this.project(parent)),
       outward: a => host.outward ? host.outward(this.project(a)) : [],
       away: a => host.away ? host.away(this.project(a)) : false,
+      restartMeta: host.restartMeta
+        ? (a, children) => {
+          const parent = a.parentId ? this.store.get(a.parentId) : undefined;
+          const parentView = view(a, parent);
+          return host.restartMeta!(parentView, children.map(child => view(child, a)));
+        }
+        : undefined,
     };
   }
 

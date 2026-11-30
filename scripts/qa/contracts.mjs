@@ -175,11 +175,11 @@ export function triageOf(issue) {
   const labels = issueLabels(issue);
   const body = issue.body ?? "";
   const due = body.match(/^QA-Due:\s*(.+)$/m)?.[1];
-  const owner = body.match(/^QA-Owner:\s*(mausbot-(lead|front|back|upstream))\s*$/m);
+  const owner = body.match(/^QA-Owner:\s*(mausbot-(lead|front|back|upstream|dev1|dev2|dev3))\s*$/m);
   const complete = labels.includes("qa:triaged") && !labels.includes("qa:untriaged")
     && Boolean(owner && labels.includes(`owner:${owner[2]}`)) && Number.isFinite(Date.parse(due))
     && labels.some((label) => /^qa:kind:(?:product|flake|infrastructure)$/.test(label))
-    && labels.some((label) => /^qa:scope:(?:global|usage|agents)$/.test(label))
+    && labels.some((label) => /^qa:scope:(?:global|usage|agents|room-coordination|mini-apps|pwa|memory|drivers)$/.test(label))
     && labels.some((label) => /^qa:p[012]$/.test(label)) && /^QA-Next:\s*\S/m.test(body);
   return { complete, owner: owner?.[1], due };
 }

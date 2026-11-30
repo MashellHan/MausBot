@@ -37,6 +37,7 @@ import { reportAppsForBot } from "../mini-apps/report-apps.ts";
 import { parseReportTool, reportKindSchema } from "../mini-apps/report-schema.ts";
 import { localDashboardProviders, type LocalDashboardProviders } from "./local-dashboard.ts";
 import type { RoutineManager } from "../routines.ts";
+import { isPwaBridgeRequest } from "../pwa-bridge.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
@@ -127,14 +128,25 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
     const { req, res, path, method, auth, json, readBody, url } = ctx;
     if (path !== ROOT && !path.startsWith(`${ROOT}/`)) return PASS;
     res.setHeader("cache-control", "private, no-store");
-    const assertOwner = () => {
+    const isLocalOwner = () => {
       const peer = req.socket.remoteAddress;
-      if (!deps.localEnabled() || auth.kind !== "loopback" || auth.trust === "service" || auth.companionDevice ||
-          !auth.scopes.includes("admin") || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer ?? "")) throw appFailure(403, "Mini Apps are available only to this local workspace's owner.");
+      return deps.localEnabled() && auth.kind === "loopback" && auth.trust !== "service" && !auth.companionDevice &&
+        auth.scopes.includes("admin") && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer ?? "");
+    };
+    const isAuthorizedPwaClient = () =>
+      deps.localEnabled() && isPwaBridgeRequest(req) && auth.kind === "session" &&
+      auth.session.pwa === true && !auth.session.teamRole && auth.scopes.includes("client");
+    const ownerError = () => appFailure(403, "Mini Apps are available only to this local workspace's owner.");
+    const assertOwner = () => {
+      if (!isLocalOwner()) throw ownerError();
+    };
+    const assertViewerOrOwner = () => {
+      if (!isLocalOwner() && !isAuthorizedPwaClient()) throw ownerError();
     };
     const owner: MiniAppActor = { writeAllowed: true, assertActive: assertOwner, canBind: () => true };
+    const actor: MiniAppActor = isLocalOwner() ? owner : { writeAllowed: true, assertActive: assertViewerOrOwner, canBind: () => false };
     try {
-      assertOwner();
+      assertViewerOrOwner();
       const hongguoMedia = HONGGUO_MEDIA.exec(path);
       const hongguoCover = HONGGUO_COVER.exec(path);
       const githubMedia = GITHUB_ACTIVITY_MEDIA.exec(path);
@@ -153,13 +165,13 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         }
         const id = githubMedia[1]!;
         const revision = Number(rawRevision);
-        deps.apps.requireGithubActivity(owner, id, revision);
+        deps.apps.requireGithubActivity(actor, id, revision);
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);
         try {
           const media = await fetchGithubActivityMedia(mediaUrl, sha256, abort.signal);
-          deps.apps.requireGithubActivity(owner, id, revision);
+          deps.apps.requireGithubActivity(actor, id, revision);
           if (abort.signal.aborted) return;
           res.statusCode = 200;
           res.setHeader("content-type", media.mimeType);
@@ -180,13 +192,13 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
           || !Number.isSafeInteger(Number(rawRevision)) || !coverUrl) throw appFailure(400, "Invalid Hongguo cover request.");
         const id = hongguoCover[1]!;
         const revision = Number(rawRevision);
-        deps.apps.requireHongguo(owner, id, revision);
+        deps.apps.requireHongguo(actor, id, revision);
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);
         try {
           const bytes = await hongguoProviderResult(() => covers.get(coverUrl, abort.signal));
-          deps.apps.requireHongguo(owner, id, revision);
+          deps.apps.requireHongguo(actor, id, revision);
           if (abort.signal.aborted) return;
           res.statusCode = 200;
           res.setHeader("content-type", "image/jpeg");
@@ -204,7 +216,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         if (!Number.isSafeInteger(revision)) throw appFailure(400, "Invalid Hongguo media query.");
         const completedOnly = Boolean(query?.[2]);
         const id = hongguoMedia[1]!, token = hongguoMedia[2]!;
-        deps.apps.requireHongguo(owner, id, revision);
+        deps.apps.requireHongguo(actor, id, revision);
         if (!deps.hongguoProvider) throw appFailure(503, "Hongguo is unavailable.");
         const range = req.headers.range;
         if (range !== undefined && (typeof range !== "string" || range.length > 128 || !/^bytes=(?:\d+-\d*|-\d+)$/.test(range))) {
@@ -216,7 +228,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         try {
           const media = await hongguoProviderResult(() =>
             deps.hongguoProvider!.serveMedia(token, range, abort.signal, { appId: id, revision }, completedOnly));
-          deps.apps.requireHongguo(owner, id, revision);
+          deps.apps.requireHongguo(actor, id, revision);
           if (media.status === 403 || media.status === 404) throw appFailure(media.status, "Hongguo media is unavailable.");
           if (media.status !== 200 && media.status !== 206 && media.status !== 416) throw appFailure(503, "Hongguo media is unavailable.");
           res.statusCode = media.status;
@@ -239,11 +251,11 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         if (method !== "POST") throw appFailure(405, "Method not allowed.");
         const id = hongguoAction[1]!, action = hongguoAction[2]!;
         const raw: unknown = await readBody(req, 20_000);
-        if (action === "history") return json(res, 200, deps.apps.hongguoHistory(owner, id, raw));
-        if (action === "preferences") return json(res, 200, deps.apps.hongguoPreferences(owner, id, raw));
+        if (action === "history") return json(res, 200, deps.apps.hongguoHistory(actor, id, raw));
+        if (action === "preferences") return json(res, 200, deps.apps.hongguoPreferences(actor, id, raw));
         const input = action === "catalog" ? parseHongguoCatalog(raw)
           : action === "series" ? parseHongguoSeries(raw) : parseHongguoPlayback(raw);
-        deps.apps.requireHongguo(owner, id, input.expectedRevision);
+        deps.apps.requireHongguo(actor, id, input.expectedRevision);
         const prefetch = action === "playback" && (input as ReturnType<typeof parseHongguoPlayback>).intent === "prefetch";
         if (!prefetch && !deps.hongguoProvider) throw appFailure(503, "Hongguo is unavailable.");
         let result: unknown;
@@ -272,47 +284,60 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
             selectedQualityId: prepared.selectedQualityId, availableQualityIds: prepared.availableQualityIds }
             : prepared;
         }
-        deps.apps.requireHongguo(owner, id, input.expectedRevision);
+        deps.apps.requireHongguo(actor, id, input.expectedRevision);
         const response = { appId: id, revision: input.expectedRevision, ...result as object };
         if (Buffer.byteLength(JSON.stringify(response)) > 1_000_000) throw appFailure(413, "Hongguo response is too large.");
         return json(res, 200, response);
       }
-      if (path === `${ROOT}/suggestions` && method === "POST") {
-        if (!deps.suggestions) throw appFailure(503, "Mini App suggestions are unavailable.");
-        return json(res, 200, deps.suggestions.read(owner, await readBody(req, 4096)));
-      }
-      if (path === `${ROOT}/defaults` && method === "POST") {
-        return json(res, 200, await defaults.ensure(owner, await readBody(req, 900_000)));
-      }
-      if (path === REPORT_SOURCE && method === "POST") {
-        const parsed = z.object({ kind: reportKindSchema, routineId: z.string().min(1).max(128) }).strict().safeParse(await readBody(req, 4096));
-        if (!parsed.success) throw appFailure(400, "Choose an existing Automation and report kind.");
-        const { kind, routineId } = parsed.data;
-        const selected = () => deps.routines()?.listRoutines().find((routine) => routine.id === routineId);
-        const routine = selected();
-        if (!routine || !routine.enabled || routine.target !== "bot" || routine.runOn !== "maus" ||
-            !deps.bots().some((bot) => bot.id === routine.botId)) throw appFailure(409, "Choose an enabled local Bot Automation.");
-        const prepared = await deps.reports.prepare(routine.botId, kind);
+      if (path === `${ROOT}/suggestions`) {
         assertOwner();
-        const current = selected();
-        if (!current || !current.enabled || current.target !== "bot" || current.runOn !== "maus" ||
-            current.botId !== routine.botId || !deps.bots().some((bot) => bot.id === current.botId)) {
-          throw appFailure(409, "The selected Automation changed while its report source was prepared.");
+        if (method === "POST") {
+          if (!deps.suggestions) throw appFailure(503, "Mini App suggestions are unavailable.");
+          return json(res, 200, deps.suggestions.read(owner, await readBody(req, 4096)));
         }
-        return json(res, 200, { ...prepared, routineId: current.id, producerBotId: current.botId });
+      }
+      if (path === `${ROOT}/defaults`) {
+        assertOwner();
+        if (method === "POST") {
+          return json(res, 200, await defaults.ensure(owner, await readBody(req, 900_000)));
+        }
+      }
+      if (path === REPORT_SOURCE) {
+        assertOwner();
+        if (method === "POST") {
+          const parsed = z.object({ kind: reportKindSchema, routineId: z.string().min(1).max(128) }).strict().safeParse(await readBody(req, 4096));
+          if (!parsed.success) throw appFailure(400, "Choose an existing Automation and report kind.");
+          const { kind, routineId } = parsed.data;
+          const selected = () => deps.routines()?.listRoutines().find((routine) => routine.id === routineId);
+          const routine = selected();
+          if (!routine || !routine.enabled || routine.target !== "bot" || routine.runOn !== "maus" ||
+              !deps.bots().some((bot) => bot.id === routine.botId)) throw appFailure(409, "Choose an enabled local Bot Automation.");
+          const prepared = await deps.reports.prepare(routine.botId, kind);
+          assertOwner();
+          const current = selected();
+          if (!current || !current.enabled || current.target !== "bot" || current.runOn !== "maus" ||
+              current.botId !== routine.botId || !deps.bots().some((bot) => bot.id === current.botId)) {
+            throw appFailure(409, "The selected Automation changed while its report source was prepared.");
+          }
+          return json(res, 200, { ...prepared, routineId: current.id, producerBotId: current.botId });
+        }
       }
       const sourcePage = SOURCE_PAGE.exec(path);
-      if (sourcePage && method === "POST") {
-        const body = SOURCE_PAGE_BODY.safeParse(await readBody(req, 4096));
-        if (!body.success) throw appFailure(400, "Pass a source schema, table, bounded offset and limit.");
-        const dataset = await datasetInfo(deps.data, sourcePage[1]!);
-        if (!dataset.tables.some((table) => table.schema === body.data.schema && table.name === body.data.table)) throw appFailure(404, "Physical Data table not found.");
-        const database = await deps.data.forDataset(dataset.datasetId, MINI_APPS_OWNER);
-        const page = await database.page(`${quoteIdentifier(body.data.schema)}.${quoteIdentifier(body.data.table)}`, { offset: body.data.offset, limit: body.data.limit });
+      if (sourcePage) {
         assertOwner();
-        return json(res, 200, page);
+        if (method === "POST") {
+          const body = SOURCE_PAGE_BODY.safeParse(await readBody(req, 4096));
+          if (!body.success) throw appFailure(400, "Pass a source schema, table, bounded offset and limit.");
+          const dataset = await datasetInfo(deps.data, sourcePage[1]!);
+          if (!dataset.tables.some((table) => table.schema === body.data.schema && table.name === body.data.table)) throw appFailure(404, "Physical Data table not found.");
+          const database = await deps.data.forDataset(dataset.datasetId, MINI_APPS_OWNER);
+          const page = await database.page(`${quoteIdentifier(body.data.schema)}.${quoteIdentifier(body.data.table)}`, { offset: body.data.offset, limit: body.data.limit });
+          assertOwner();
+          return json(res, 200, page);
+        }
       }
       if (path === `${ROOT}/sources`) {
+        assertOwner();
         if (method === "GET") {
           const datasets = await deps.data.listDatasets(MINI_APPS_OWNER);
           const sources: MiniAppSources = { bots: deps.bots().map(({ id, name }) => ({ id, name })),
@@ -333,34 +358,38 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         if (method !== "PUT") throw appFailure(405, "Method not allowed.");
         const parsed = ORDER_BODY.safeParse(await readBody(req, 16_384));
         if (!parsed.success) throw appFailure(400, "Pass appIds as a list of Mini App ids.");
-        return json(res, 200, { apps: deps.apps.reorder(owner, parsed.data.appIds) });
+        return json(res, 200, { apps: deps.apps.reorder(actor, parsed.data.appIds) });
       }
       if (path === ROOT) {
-        if (method === "GET") return json(res, 200, { apps: deps.apps.list(owner) });
+        if (method === "GET") return json(res, 200, { apps: deps.apps.list(actor) });
+        assertOwner();
         if (method === "POST") return json(res, 201, await deps.apps.publish(owner, await readBody(req, 900_000)));
       }
       const match = APP_PATH.exec(path);
       if (!match) throw appFailure(404, "Mini App route not found.");
       const id = match[1]!;
       const action = match[2];
-      if (action === "agent-md") return await agentRoleEdit(ctx, id, owner, deps.apps, deps.roleConfiguration);
+      if (action === "agent-md") {
+        assertOwner();
+        return await agentRoleEdit(ctx, id, owner, deps.apps, deps.roleConfiguration);
+      }
       if (action === "kv") {
         if (method === "GET") {
           const ns = url.searchParams.get("namespace") ?? undefined;
           const keysParam = url.searchParams.get("keys");
           const keys = keysParam ? keysParam.split(",").filter(Boolean) : undefined;
-          return json(res, 200, kvStore.get(owner, id, { namespace: ns, keys }));
+          return json(res, 200, kvStore.get(actor, id, { namespace: ns, keys }));
         }
         const kvBody = await readBody(req, 72_000) as Record<string, unknown>;
         if (method === "PUT") {
-          return json(res, 200, kvStore.set(owner, id, {
+          return json(res, 200, kvStore.set(actor, id, {
             namespace: kvBody?.namespace,
             entries: (kvBody?.entries ?? {}) as Record<string, unknown>,
             expectedRevision: typeof kvBody?.expectedRevision === "number" ? kvBody.expectedRevision : undefined,
           }));
         }
         if (method === "DELETE") {
-          return json(res, 200, kvStore.delete(owner, id, {
+          return json(res, 200, kvStore.delete(actor, id, {
             namespace: kvBody?.namespace,
             keys: Array.isArray(kvBody?.keys) ? kvBody.keys as string[] : [],
             expectedRevision: typeof kvBody?.expectedRevision === "number" ? kvBody.expectedRevision : undefined,
@@ -369,7 +398,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         throw appFailure(405, "Method not allowed.");
       }
       if (method === "GET" && !action) {
-        const meta = typeof deps.apps.documentMeta === "function" ? deps.apps.documentMeta(owner, id) : null;
+        const meta = typeof deps.apps.documentMeta === "function" ? deps.apps.documentMeta(actor, id) : null;
         if (meta) {
           res.setHeader("cache-control", "private, no-cache");
           res.setHeader("etag", meta.etag);
@@ -380,10 +409,11 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
             return;
           }
         }
-        return json(res, 200, deps.apps.document(owner, id));
+        return json(res, 200, deps.apps.document(actor, id));
       }
-      if (method === "GET" && action === "state") return json(res, 200, await deps.apps.state(owner, id));
+      if (method === "GET" && action === "state") return json(res, 200, await deps.apps.state(actor, id));
       if (method === "GET" && action === "update") {
+        assertOwner();
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);
@@ -400,16 +430,20 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         return json(res, 200, result);
       }
       if (method !== "POST") throw appFailure(405, "Method not allowed.");
-      if (action === "dashboard") return json(res, 200, await deps.apps.dashboardRead(owner, id, await readBody(req, 4096)));
-      const body: unknown = await readBody(req, action === "publish" ? 900_000 : action === "query-batch" ? 64 * 1024 : 20_000);
-      if (action === "query") return json(res, 200, await deps.apps.query(owner, id, body));
-      if (action === "query-batch") return json(res, 200, await deps.apps.queryBatch(owner, id, body));
-      if (action === "action") return json(res, 200, await actionBridge.invoke(owner, id, body));
-      if (action === "publish") return json(res, 200, await deps.apps.publish(owner, body, id));
-      if (action === "grants") return json(res, 200, deps.apps.updateGrants(owner, id, body));
-      if (action === "rollback") return json(res, 200, await deps.apps.rollback(owner, id, body));
-      if (action === "archive") return json(res, 200, deps.apps.archive(owner, id, body));
-      if (action === "update") {
+      if (action === "dashboard") return json(res, 200, await deps.apps.dashboardRead(actor, id, await readBody(req, 4096)));
+      if (action === "query" || action === "query-batch" || action === "action") {
+        const body: unknown = await readBody(req, action === "query-batch" ? 64 * 1024 : 20_000);
+        if (action === "query") return json(res, 200, await deps.apps.query(actor, id, body));
+        if (action === "query-batch") return json(res, 200, await deps.apps.queryBatch(actor, id, body));
+        return json(res, 200, await actionBridge.invoke(actor, id, body));
+      }
+      if (action === "publish" || action === "grants" || action === "rollback" || action === "archive" || action === "update") {
+        assertOwner();
+        const body: unknown = await readBody(req, action === "publish" ? 900_000 : 20_000);
+        if (action === "publish") return json(res, 200, await deps.apps.publish(owner, body, id));
+        if (action === "grants") return json(res, 200, deps.apps.updateGrants(owner, id, body));
+        if (action === "rollback") return json(res, 200, await deps.apps.rollback(owner, id, body));
+        if (action === "archive") return json(res, 200, deps.apps.archive(owner, id, body));
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);

@@ -14,9 +14,12 @@ on:
   # setting, which GitHub offers only once an organization owns the
   # repository (docs/ci.md); this trigger is what lets CI report on those runs.
   merge_group:
-  # The full lane every night on main's newest commit includes macOS full tests and smokes.
+  # The full lane runs three times daily on main's newest commit (05:00, 13:00, 21:00 Asia/Shanghai)
+  # including macOS full tests and smokes.
   schedule:
     - cron: "0 21 * * *"
+    - cron: "0 5 * * *"
+    - cron: "0 13 * * *"
 
 # least privilege: CI only reads the checkout, it never writes back
 permissions:

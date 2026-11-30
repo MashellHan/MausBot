@@ -2631,6 +2631,7 @@ describe("activity panel", () => {
     const panel = reducer(open, { type: "showWebPanel", id: "panel-1" });
     expect(panel).toMatchObject({ activeView: "web-panel", webPanelId: "panel-1", activityOpen: false, computerOpen: false, settingsOpen: false });
     expect(reducer(panel, { type: "showTeamMap" })).toMatchObject({ activeView: "team-map", webPanelId: "panel-1" });
+    expect(reducer(panel, { type: "showMiniApps", appId: "bookkeeping" })).toMatchObject({ activeView: "mini-apps", requestedMiniAppId: "bookkeeping" });
     expect(reducer(panel, { type: "showChat" }).activeView).toBe("chat");
   });
 });

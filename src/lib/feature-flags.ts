@@ -57,7 +57,7 @@ export function parseSkillReviewSteps(value: string): number | null {
 }
 
 export function builtInBrowserEnabled(config: FeatureFlagConfig | null | undefined): boolean {
-  return config?.features?.browser === true;
+  return config?.features?.browser !== false;
 }
 
 export function showToolCallsEnabled(config: FeatureFlagConfig | null | undefined): boolean {

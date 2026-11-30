@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], hostOptions: [], handlers: new Map(), permissionCalls: [], requests: 0 }));
+const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], hostOptions: [], handlers: new Map(), permissionCalls: [], requests: 0, accessibility: false, screenRecording: false }));
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => fixture.home }, ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) },
   systemPreferences: {
-    isTrustedAccessibilityClient: (prompt) => { fixture.permissionCalls.push(["accessibility", prompt]); return false; },
-    getMediaAccessStatus: (kind) => { fixture.permissionCalls.push(["media", kind]); return "denied"; },
+    isTrustedAccessibilityClient: (prompt) => { fixture.permissionCalls.push(["accessibility", prompt]); return fixture.accessibility; },
+    getMediaAccessStatus: (kind) => { fixture.permissionCalls.push(["media", kind]); return fixture.screenRecording ? "granted" : "denied"; },
   } }));
 vi.mock("@trycua/cua-driver/embedded", () => ({
   EmbeddedCuaDriverHost: class {
@@ -86,6 +86,8 @@ beforeEach(async () => {
   fixture.hosts = [];
   fixture.permissionCalls = [];
   fixture.requests = 0;
+  fixture.accessibility = false;
+  fixture.screenRecording = false;
   fixture.hostOptions = [];
   fixture.handlers.clear();
   vi.stubEnv("OPENMAUSBOT_CUA_EMBEDDED", "1");
@@ -283,6 +285,25 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     await expect(cua.cuaPermissionsStatus()).resolves.toEqual({ available: true, accessibility: false, screenRecording: false });
     expect(fixture.permissionCalls).toEqual([["accessibility", false], ["media", "screen"]]);
     expect(fixture.calls).toHaveLength(0);
+  });
+
+  it("opens the missing macOS System Settings pane once on initial permission request and reconnects once granted", async () => {
+    fixture.script = "process.exit(1)";
+    const panes = [];
+    const listener = vi.fn();
+    cua.setCuaStateListener(listener);
+    cua.setMacPrivacySettingsOpener((pane) => panes.push(pane));
+    const initial = await cua.startCua({ requestPermissions: true, pollMs: 25 });
+    expect(initial).toMatchObject({ mode: "unavailable", reason: expect.stringContaining("Accessibility and Screen Recording required") });
+    expect(fixture.requests).toBe(1);
+    expect(panes).toEqual(["accessibility"]);
+
+    fixture.accessibility = true;
+    fixture.screenRecording = true;
+    fixture.embeddedDelays = [1];
+    await expect.poll(() => JSON.parse(readFileSync(join(fixture.home, "cua-connection.json"), "utf8")).mode, { timeout: 2_000 }).toBe("embedded");
+    expect(listener.mock.lastCall[0]).toMatchObject({ mode: "embedded", socketPath: "/fixture/1.sock" });
+    expect(panes).toEqual(["accessibility"]);
   });
 });
 
