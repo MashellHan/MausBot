@@ -9,6 +9,7 @@ import {
   DIFF_CAP,
   JOURNAL_DIR,
   JOURNAL_MAX_BYTES,
+  adoptMemoryJournal,
   beginMemoryTurn,
   endMemoryTurn,
   forgetBotMemoryJournal,
@@ -32,7 +33,10 @@ let counter = 0;
 const freshBot = () => `journal-bot-${process.pid}-${counter++}`;
 
 beforeEach(resetMemoryJournalState);
-afterEach(resetMemoryJournalState);
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetMemoryJournalState();
+});
 
 describe("unifiedDiff", () => {
   it("diffs a shared prefix exactly as the full line table does", () => {
@@ -234,12 +238,52 @@ describe("journalMemoryWrite / readMemoryJournal", () => {
     expect(readFileSync(journalFile(bot), "utf8")).toBe(before);
   });
 
-  it("skips a torn last line rather than failing the read", async () => {
+  it("skips a torn last line rather than failing the read, and logs a warning", async () => {
     const bot = freshBot();
     journalMemoryWrite(bot, "memory/a.md", "one", { actor: "person", via: "ui" });
     await flushMemoryJournal(bot);
     writeFileSync(journalFile(bot), '{"id":"torn","at":1,"pa', { flag: "a" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(readMemoryJournal(bot, 10)).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`memory-journal: skipped corrupted row in ${bot}`),
+      expect.any(String),
+    );
+  });
+
+  it("creates a missing journal during adoptMemoryJournal and surfaces non-ENOENT read errors", async () => {
+    const missingBot = freshBot();
+    const foreign = {
+      id: "foreign-1",
+      at: 100,
+      botId: "other-bot",
+      path: "MEMORY.md",
+      actor: "person" as const,
+      via: "ui",
+      kind: "edited" as const,
+      beforeHash: "a",
+      afterHash: "b",
+      before: "old",
+      diff: "",
+      added: 1,
+      removed: 0,
+      canRevert: true,
+    };
+    await expect(adoptMemoryJournal(missingBot, [foreign])).resolves.toBe(1);
+    expect(readMemoryJournal(missingBot, 10)).toHaveLength(1);
+
+    const unreadableBot = freshBot();
+    mkdirSync(journalFile(unreadableBot), { recursive: true });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(adoptMemoryJournal(unreadableBot, [foreign])).rejects.toThrow();
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.stringContaining(`memory-journal: could not read journal for ${unreadableBot}:`),
+        expect.any(String),
+      );
+    } finally {
+      rmSync(journalFile(unreadableBot), { recursive: true, force: true });
+    }
   });
 
   it("never throws when the journal cannot be written", async () => {
