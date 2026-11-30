@@ -9,6 +9,7 @@ import { MiniAppIcon, iconKindForApp } from "./MiniAppIcon";
 import { miniAppDisplayName } from "./mini-app-display";
 import { hongguoText } from "./hongguo-copy";
 import type { MiniAppUpdateCandidate, MiniAppUpdateInfo } from "./mini-app-update";
+import { useMiniAppLongPressReorder } from "./mini-app-reorder";
 
 export const shippedAppDetails = (kind: DefaultMiniAppKind) => kind === "bookkeeping"
   ? { name: t("computer.miniApps.bookkeepingTitle"), description: t("computer.miniApps.bookkeepingDescription") }
@@ -35,6 +36,7 @@ export function MiniAppLibraryEntries({
   onAdd,
   onRemove,
   onUpdate,
+  onReorder,
 }: {
   inventory: MiniAppSummary[];
   issues: MiniAppDefaultsResult["issues"];
@@ -50,9 +52,11 @@ export function MiniAppLibraryEntries({
   onAdd(kind: DefaultMiniAppKind): void;
   onRemove(app: MiniAppSummary): void;
   onUpdate?(app: MiniAppSummary, candidate: MiniAppUpdateCandidate): void;
+  onReorder?(orderedIds: string[]): void;
 }) {
   const updateButtonRef = useRef<HTMLButtonElement>(null);
   const wasUpdatingRef = useRef(false);
+  const libraryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (restoreFocusOnError && wasUpdatingRef.current && updatingAppId === null && updateError) {
@@ -67,10 +71,18 @@ export function MiniAppLibraryEntries({
     return kind !== null && (!legacyMojo || kind !== "mojo" || app.id === legacyMojo.id);
   }).map((app) => app.id));
   const custom = inventory.filter((app) => !defaultApps.has(app.id));
+  const activeOrderedIds = inventory.filter((app) => app.status === "active").map((app) => app.id);
   const actionDisabled = busyKind !== null || updatingAppId !== null;
+  const canReorder = owner === true && nativeGuard && !actionDisabled && Boolean(onReorder);
+  const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
+    appIds: activeOrderedIds,
+    enabled: canReorder,
+    tabListRef: libraryRef,
+    onReorder,
+  });
   const availableCandidate = selectedUpdate?.status === "available" ? selectedUpdate.available : null;
 
-  return <div data-mini-app-library className="space-y-4">
+  return <div ref={libraryRef} data-mini-app-library className="space-y-4">
     <ul className="grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-2" aria-label={t("computer.miniApps.catalog.included") }>
       {DEFAULT_MINI_APP_KINDS.map((kind) => {
         const text = kind === "hongguo" ? hongguoText : t;
@@ -86,12 +98,26 @@ export function MiniAppLibraryEntries({
           : nativeNeedsGrant ? "needs-access" : "active";
         const canUpdateSelected = Boolean(app && app.status === "active" && app.id === selectedId && canAct && availableCandidate && onUpdate);
         const isUpdating = Boolean(app && updatingAppId === app.id);
+        const canDragItem = Boolean(app && app.status === "active" && canReorder);
+        const isDragging = Boolean(app && draggingId === app.id);
+        const drop = app && dropTarget?.id === app.id && !isDragging ? dropTarget.place : null;
+        const dropIndicator = drop === "before"
+          ? "shadow-[-2px_0_var(--color-accent)]"
+          : drop === "after"
+            ? "shadow-[2px_0_var(--color-accent)]"
+            : "";
         return <li key={kind} data-mini-app-catalog={kind} data-mini-app-state={state}
-          className="flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center">
+          data-mini-app-item={app?.status === "active" ? app.id : undefined}
+          data-mini-app-dragging={isDragging ? "true" : undefined}
+          data-mini-app-drop={drop ?? undefined}
+          className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
           <button type="button" data-mini-app-grid-item={kind} disabled={!canAct || actionDisabled}
-            onClick={() => canOpen ? onOpen(app!.id) : onAdd(kind)}
+            draggable={false}
+            onDragStart={(event) => event.preventDefault()}
+            onPointerDown={canDragItem ? (event) => startPress(app!.id, event) : undefined}
+            onClick={() => { if (consumeSuppressedClick()) return; if (canOpen) onOpen(app!.id); else onAdd(kind); }}
             aria-label={`${text(canOpen ? "computer.miniApps.catalog.open" : "computer.miniApps.catalog.add")} ${name}`}
-            title={name} className="flex min-w-0 flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
+            title={name} className={`flex min-w-0 select-none flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${canDragItem ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""}`}>
             <MiniAppIcon kind={kind} app={app ?? undefined} launcher />
             <span className="w-full text-[11px] leading-4 text-ink [overflow-wrap:anywhere]">{name}</span>
           </button>
@@ -127,10 +153,25 @@ export function MiniAppLibraryEntries({
         {custom.map((app) => {
           const canUpdateSelected = Boolean(app.status === "active" && app.id === selectedId && owner === true && nativeGuard && availableCandidate && onUpdate);
           const isUpdating = updatingAppId === app.id;
-          return <li key={app.id} data-mini-app-custom={app.id} className="flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center">
+          const canDragItem = app.status === "active" && canReorder;
+          const isDragging = draggingId === app.id;
+          const drop = dropTarget?.id === app.id && !isDragging ? dropTarget.place : null;
+          const dropIndicator = drop === "before"
+            ? "shadow-[-2px_0_var(--color-accent)]"
+            : drop === "after"
+              ? "shadow-[2px_0_var(--color-accent)]"
+              : "";
+          return <li key={app.id} data-mini-app-custom={app.id}
+            data-mini-app-item={app.status === "active" ? app.id : undefined}
+            data-mini-app-dragging={isDragging ? "true" : undefined}
+            data-mini-app-drop={drop ?? undefined}
+            className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
             <button type="button" data-mini-app-grid-item={app.id} disabled={app.status !== "active" || owner !== true || !nativeGuard || actionDisabled}
-              onClick={() => onOpen(app.id)} aria-label={`${t("computer.miniApps.catalog.open")} ${app.title}`}
-              className="flex min-w-0 flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
+              draggable={false}
+              onDragStart={(event) => event.preventDefault()}
+              onPointerDown={canDragItem ? (event) => startPress(app.id, event) : undefined}
+              onClick={() => { if (!consumeSuppressedClick()) onOpen(app.id); }} aria-label={`${t("computer.miniApps.catalog.open")} ${app.title}`}
+              className={`flex min-w-0 select-none flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${canDragItem ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""}`}>
               <MiniAppIcon kind={null} app={app} launcher /><span className="w-full text-[11px] leading-4 text-ink [overflow-wrap:anywhere]">{app.title}</span>
             </button>
             {canUpdateSelected && <button

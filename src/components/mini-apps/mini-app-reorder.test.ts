@@ -4,8 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MINI_APP_LONG_PRESS_MS,
+  MINI_APP_MOUSE_DRAG_PX,
   applyMiniAppOrder,
   miniAppDropTargetAtPoint,
+  miniAppDropTargetAtPoint2D,
   reorderMiniAppByOffset,
   reorderMiniAppIds,
   useMiniAppLongPressReorder,
@@ -132,6 +134,51 @@ describe("useMiniAppLongPressReorder", () => {
 
     act(() => { btnC.click(); });
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("starts dragging immediately on mouse pointer move past threshold without waiting for long-press", () => {
+    const onReorder = vi.fn();
+    const onSelect = vi.fn();
+    act(() => root.render(createElement(Harness, { onReorder, onSelect })));
+
+    const btnC = container.querySelector<HTMLButtonElement>('[data-btn="c"]')!;
+    act(() => {
+      btnC.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", pointerId: 3, clientX: 240, clientY: 40 }));
+    });
+    expect(container.querySelector('[data-mini-app-item="c"]')?.getAttribute("data-dragging")).toBe("false");
+
+    act(() => {
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", pointerId: 3, clientX: 240 - MINI_APP_MOUSE_DRAG_PX - 2, clientY: 40 }));
+    });
+    expect(container.querySelector('[data-mini-app-item="c"]')?.getAttribute("data-dragging")).toBe("true");
+
+    act(() => {
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", pointerId: 3, clientX: 15, clientY: 40 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse", pointerId: 3, clientX: 15, clientY: 40 }));
+    });
+    expect(onReorder).toHaveBeenCalledWith(["c", "a", "b"]);
+  });
+
+  it("cancels touch press if finger scrolls before long-press threshold and supports 2D grid drop targeting", () => {
+    const onReorder = vi.fn();
+    const onSelect = vi.fn();
+    act(() => root.render(createElement(Harness, { onReorder, onSelect })));
+
+    const btnB = container.querySelector<HTMLButtonElement>('[data-btn="b"]')!;
+    act(() => {
+      btnB.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "touch", pointerId: 4, clientX: 120, clientY: 40 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", pointerId: 4, clientX: 145, clientY: 40 }));
+      vi.advanceTimersByTime(MINI_APP_LONG_PRESS_MS + 10);
+    });
+    expect(container.querySelector('[data-mini-app-item="b"]')?.getAttribute("data-dragging")).toBe("false");
+
+    const gridItems = [
+      { id: "a", left: 0, right: 80, top: 0, bottom: 80 },
+      { id: "b", left: 90, right: 170, top: 0, bottom: 80 },
+      { id: "c", left: 0, right: 80, top: 90, bottom: 170 },
+      { id: "d", left: 90, right: 170, top: 90, bottom: 170 },
+    ];
+    expect(miniAppDropTargetAtPoint2D(150, 130, "a", gridItems, false)).toEqual({ id: "d", place: "after" });
   });
 
   it("does not trigger drag on a quick click or when moved before long-press threshold", () => {

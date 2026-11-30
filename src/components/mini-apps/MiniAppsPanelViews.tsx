@@ -129,10 +129,12 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             return <div key={app.id} data-mini-app-item={app.id} data-mini-app-dragging={isDragging ? "true" : undefined} data-mini-app-drop={drop ?? undefined}
               className={`relative w-[104px] shrink-0 rounded-xl transition-transform ${isDragging ? "scale-105 opacity-70 cursor-grabbing" : ""} ${dropIndicator}`}>
               <button id={`mini-app-tab-${app.id}`} data-app-id={app.id} type="button" role="tab" aria-selected={app.id === selectedId} aria-controls="mini-app-content" tabIndex={app.id === selectedId ? 0 : -1}
+                draggable={false}
+                onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => startPress(app.id, event)}
                 onClick={() => { if (!consumeSuppressedClick()) choose(app.id); }}
                 aria-label={miniAppDisplayName(app)} title={miniAppDisplayName(app)}
-                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-accent ${isDragging ? "cursor-grabbing ring-2 ring-accent/60" : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
+                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-accent ${canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing ring-2 ring-accent/60" : "cursor-grab") : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
                 <MiniAppIcon kind={iconKindForApp(app)} app={app} launcher /><span className="line-clamp-2 min-h-8 w-full text-center leading-4">{miniAppDisplayName(app)}</span>
               </button>
               {app.id === selectedId && !isDragging && (() => {
