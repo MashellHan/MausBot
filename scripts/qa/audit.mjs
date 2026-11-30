@@ -75,8 +75,9 @@ export function scanCodebaseFindings({
       if (/\{\s*\.\.\.(?:opts|init)\b/.test(context)) continue;
       const lineNo = idx + 1;
       const { scope, owner } = classifyAuditScope(file);
+      const normalizedCall = line.trim().replace(/\s+/g, " ").slice(0, 140);
       findings.push({
-        key: auditSignature("fetch-no-timeout", `${file}:${lineNo}`),
+        key: auditSignature("fetch-no-timeout", `${file}::${normalizedCall}`),
         rule: "fetch-no-timeout",
         priority: "p1",
         scope,
@@ -199,7 +200,12 @@ export async function publishDailyAudit({
   cwd = process.cwd(),
   sha = process.env.GITHUB_SHA || "HEAD",
   now = Date.now(),
-  minDailyIssues = Number(process.env.QA_MIN_DAILY_ISSUES ?? DEFAULT_MIN_DAILY_ISSUES),
+  minDailyIssues = (() => {
+    const raw = process.env.QA_MIN_DAILY_ISSUES;
+    if (raw === undefined || raw.trim() === "") return DEFAULT_MIN_DAILY_ISSUES;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_MIN_DAILY_ISSUES;
+  })(),
   dryRun = false,
   findings = null,
 } = {}) {

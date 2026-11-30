@@ -129,7 +129,8 @@
       "sources": [
         "src/lib/pwa-cache.ts",
         "src/lib/pwa-config.ts",
-        "src/lib/pwa-sw-policy.ts",
+        "src/lib/pwa-sw.ts",
+        "public/sw.js",
         "src/lib/pwa-viewport.ts",
         "src/lib/pwa-dpop.ts"
       ],

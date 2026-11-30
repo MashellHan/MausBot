@@ -41,6 +41,31 @@ describe("proactive QA audit", () => {
     expect(findings[3]).toMatchObject({ priority: "p2", scope: "mini-apps", file: "server/mini-apps/big.ts" });
   });
 
+  it("keeps fetch-no-timeout dedup keys stable when blank lines are inserted above the call", () => {
+    const base = [
+      "export async function run() {",
+      "  return await fetch('https://example.com/api');",
+      "}",
+    ].join("\n");
+    const shifted = `\n\n\n${base}`;
+    const first = scanCodebaseFindings({
+      allFiles: ["server/routes/sample.ts"],
+      recentFiles: [],
+      readText: () => base,
+      fileExists: () => true,
+    });
+    const second = scanCodebaseFindings({
+      allFiles: ["server/routes/sample.ts"],
+      recentFiles: [],
+      readText: () => shifted,
+      fileExists: () => true,
+    });
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(second[0].line).toBe(first[0].line + 3);
+    expect(second[0].key).toBe(first[0].key);
+  });
+
   it("publishes deduplicated audit issues up to the daily floor without refiling existing keys", async () => {
     const now = Date.parse("2026-11-30T13:00:00Z");
     const existingKey = auditSignature("fetch-no-timeout", "server/a.ts:10");
