@@ -12109,5 +12109,14 @@
   "systemPermissions.status.granted": "已授予",
   "systemPermissions.status.missing": "待授权",
   "systemPermissions.status.notApplicable": "当前无需",
-  "systemPermissions.status.unavailable": "暂不可用"
+  "systemPermissions.status.unavailable": "暂不可用",
+  "automations.pauseAll": "全部暂停",
+  "automations.resumeAll": "全部恢复",
+  "automations.pausedAll.one": "已暂停 1 个自动化。",
+  "automations.pausedAll.other": "已暂停 {count} 个自动化。",
+  "apiInstances.glmSetup": "设置 GLM",
+  "apiInstances.glmRegion": "API 密钥地区",
+  "apiInstances.glmInternational": "Z.ai（国际）",
+  "apiInstances.glmChina": "智谱 BigModel（中国大陆）",
+  "apiInstances.glmNoModels": "未找到模型。请检查 API 密钥，或在 API 密钥设置中输入模型 ID。"
 }

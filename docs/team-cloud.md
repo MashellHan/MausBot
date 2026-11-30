@@ -736,7 +736,7 @@ person's MausBot from outside it: no other bot is told of it.
 **Bots reach their permitted peers across departments.** Departments are folders, not walls. A saved peers list narrows
 which bots one bot can contact; an empty list permits none. A bot set to ask before contacting a peer waits for the person's
 approval unless its turn has Full access. Archived bots and the audience rule also limit reach (`canReach` in
-`server/peer-roster.ts`). Each bot's roster lists only reachable bots, its own department first. Reaching a bot gives no
+`server/peer-roster.ts`). Each bot's roster lists only reachable bots, its own department first. Reach between them stays closed (`canReach`), setup changes (`profile`, `model`, `skills`, team setup or deletion) to a bot seen by fewer people than the Chief wait on the person's card even at Full access, and `list_team_setup` omits that restricted bot's name, title and model (`setupChangeCovered`). Reaching a bot gives no
 authority over it: supervision, incidents, the inbox, setup changes and automations follow ownership and departments
 as above (`hasAuthority`, `canManage`). A person's own MausBot is the audience exception described above. A turn in someone's
 private chat may ask a permitted bot, and the work it hands on stays in that person's audience; it never hands work into a room
