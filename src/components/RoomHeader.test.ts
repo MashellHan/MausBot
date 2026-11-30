@@ -11,6 +11,10 @@ vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: fixture.dispatch }) };
 });
+vi.mock("@/state/store-select", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store-select")>(),
+  useStoreDispatch: () => fixture.dispatch,
+}));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, readAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => {
   const original = await importOriginal<typeof import("./DesktopCapabilities")>();
@@ -111,6 +115,8 @@ describe("the room header in Simple mode", () => {
 
   it("declutters the room header to title + ⋯ menu in remote PWA mode without affecting desktop or remote clients", async () => {
     const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    expect(header(view(room()))).not.toContain("data-header-mini-apps");
+    expect(header(view(room(), { remoteClient: { active: true } }))).not.toContain("data-header-mini-apps");
     setActivePwaAuth({
       ownerKey: "https://relay.mxhan.com::env::s1",
       relayUrl: "https://relay.mxhan.com",
@@ -131,7 +137,11 @@ describe("the room header in Simple mode", () => {
       expect(head).toContain(">Desk HQ</span>");
       expect(head).toContain("whitespace-nowrap");
       expect(head).toContain(">+7</span>");
+      expect(head).toContain('data-header-mini-apps=""');
+      expect(head).toContain('aria-label="Mini Apps"');
+      expect(head).toContain('title="Mini Apps"');
       expect(head).toContain('data-testid="room-more"');
+      expect(head.indexOf('data-header-mini-apps=""')).toBeLessThan(head.indexOf('data-testid="room-more"'));
     } finally {
       setActivePwaAuth(null);
     }
@@ -182,6 +192,38 @@ describe("the Simple header's buttons", () => {
     expect(opened.id).toBe("desk");
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-room-faces]")!.click());
     expect(onOpenMembers).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("[data-header-mini-apps]")).toBeNull();
+  });
+
+  it("opens Mini Apps when the header Mini Apps button is clicked in remote PWA mode", async () => {
+    const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      for (const simple of [false, true]) {
+        flushSync(() => root.render(createElement(RoomHeader, {
+          group: room(), members: bots, simple, setupPending: false, remoteClient: false, findOpen: false,
+          onToggleFind: vi.fn(), onToggleFolder: vi.fn(), onOpenMembers, membersTriggerRef: { current: null },
+        })));
+        const miniAppsBtn = host.querySelector<HTMLButtonElement>("[data-header-mini-apps]")!;
+        expect(miniAppsBtn).not.toBeNull();
+        expect(miniAppsBtn.getAttribute("aria-label")).toBe("Mini Apps");
+        fixture.dispatch.mockClear();
+        flushSync(() => miniAppsBtn.click());
+        expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps" });
+      }
+    } finally {
+      setActivePwaAuth(null);
+    }
   });
 
   it("cuts the header buttons out of the window's drag region", () => {

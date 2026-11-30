@@ -23,6 +23,7 @@ import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { RoomHeaderCallButton } from "./GroupCallView";
 import { GroupUsageChip } from "./GroupUsageChip";
+import { HeaderMiniAppsButton } from "./HeaderMiniAppsButton";
 import { PinnedMessagesMenu, pinnedPreview } from "./PinnedMessagesMenu";
 import { PlaceIcon } from "./PlaceIcon";
 import { roomMemberQueueTitle } from "./RoomQueueList";
@@ -245,6 +246,7 @@ export function RoomHeader({
                 )}
               </span>
             </button>}
+            <HeaderMiniAppsButton noDragStyle={headerNoDragStyle} />
             {remotePwa && <RoomMoreMenu group={group} />}
             {computerButton}
           </div>
@@ -310,6 +312,7 @@ export function RoomHeader({
               )}
             </span>
           ) : null}
+          <HeaderMiniAppsButton noDragStyle={headerNoDragStyle} />
           {remotePwa ? (
             <RoomMoreMenu group={group} />
           ) : group.dm || remote ? (

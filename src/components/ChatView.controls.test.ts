@@ -24,6 +24,10 @@ vi.mock("@/state/store", async (importOriginal) => {
     dispatch: fixture.dispatch,
   }) };
 });
+vi.mock("@/state/store-select", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store-select")>(),
+  useStoreDispatch: () => fixture.dispatch,
+}));
 // The real useCaptionChrome rides along: it only asks this module for the window chrome.
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -209,6 +213,13 @@ describe("the header's right side", () => {
 
   it("declutters the header and hides PwaBotQuickStrip and BotActivityPicker in remote PWA mode without affecting desktop", async () => {
     const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    expect(header().controls).not.toContain("data-header-mini-apps");
+    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
+    try {
+      expect(header().controls).not.toContain("data-header-mini-apps");
+    } finally {
+      delete window.ogb;
+    }
     const pwaBot: Bot = {
       ...bot,
       mainThreadId: "main",
@@ -242,11 +253,20 @@ describe("the header's right side", () => {
       expect(controls).not.toContain("data-notification-bell");
       expect(controls).not.toContain("data-test-model-control");
       expect(controls).not.toContain('data-tour="computer"');
+      expect(controls).toContain('data-header-mini-apps=""');
+      expect(controls).toContain('aria-label="Mini Apps"');
+      expect(controls).toContain('title="Mini Apps"');
       expect(controls).toContain('data-testid="chat-more"');
+      expect(controls.indexOf('data-header-mini-apps=""')).toBeLessThan(controls.indexOf('data-testid="chat-more"'));
       const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
       expect(more.items.map((item) => item.key)).toEqual(expect.arrayContaining(["profile", "pin-bot", "notifications", "find", "new-thread", "threads", "start-fresh", "activity"]));
+      const { HeaderMiniAppsButton } = await import("./HeaderMiniAppsButton");
+      fixture.dispatch.mockClear();
+      (HeaderMiniAppsButton({}) as { props: { onClick: () => void } }).props.onClick();
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps" });
       const busyHeader = header({ ...pwaBot, busy: true, tasks: pwaBot.tasks!.map((task) => ({ ...task, busy: true })) });
       expect(busyHeader.controls).toContain('title="Stop this turn"');
+      expect(busyHeader.controls).toContain('data-header-mini-apps=""');
     } finally {
       setActivePwaAuth(null);
     }
