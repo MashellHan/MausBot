@@ -17,6 +17,7 @@ import { DataCursorCodec } from "./cursor.ts";
 import { closeKnownDatabases, copyDataSnapshots, listExistingBotSources, listOwnerDatasets, promoteDataStore, recoverPromotions } from "./managed-stores.ts";
 import { validateDataBindings } from "./named-query.ts";
 import { executeNamedRead, listSourceTables, readNamedPage, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
+import { executeBoundTableMutation, type BoundTableMutation } from "./bound-writes.ts";
 import { commitBusinessCreate, ensureRevision, readRevision } from "./revision.ts";
 import { quoteIdentifier } from "./sql-identifiers.ts";
 import { removeSourceStore, retainedStoreFile, storeFolder, DATA_DB_FILE } from "./storage.ts";
@@ -331,6 +332,20 @@ class BotDb implements BotDatabase {
   listSourceTables(): Promise<MiniAppSourceTable[]> {
     return this.statement("panel", "List Data source tables", { readOnly: true }, async (open, conn) =>
       listSourceTables(this.namedConnection(open, conn)));
+  }
+
+  async mutateBoundRows(mutation: BoundTableMutation): Promise<{ affectedRows: number; revision: number }> {
+    const label = `Bound ${mutation.kind} ${mutation.schema}.${mutation.table}`;
+    return this.statement("bot", label, { timeoutMs: DATA_LIMITS.sqlTimeoutMs, readOnly: false }, async (open, conn) => {
+      const outcome = await executeBoundTableMutation({
+        read: (sql, maxRows, values) => this.read(open, conn, sql, maxRows, values),
+        run: (sql, values) => conn.run(sql, values),
+      }, mutation);
+      this.statsCache.clear();
+      this.statsRevision++;
+      this.engine.changed(this, outcome.revision);
+      return outcome;
+    });
   }
 
   /** A first-time INSTALL is a download, so extensions load as their own step, off the statement's timeout. */

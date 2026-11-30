@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MINI_APP_ICON_PRESETS, MINI_APP_SHIPPED_TEMPLATE_KINDS, type MiniAppCustomIcon, type MiniAppDashboardRead, type MiniAppIconPreset, type MiniAppPublish, type MiniAppQuery, type MiniAppQueryBatchRequest, type MiniAppUpdateApply } from "../../shared/mini-apps.ts";
+import { MINI_APP_ICON_PRESETS, MINI_APP_SHIPPED_TEMPLATE_KINDS, type MiniAppCustomIcon, type MiniAppDashboardRead, type MiniAppGrantsUpdate, type MiniAppIconPreset, type MiniAppPublish, type MiniAppQuery, type MiniAppQueryBatchRequest, type MiniAppUpdateApply } from "../../shared/mini-apps.ts";
 import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR } from "../../shared/local-dashboard.ts";
 
 export const bindingNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/);
@@ -86,7 +86,7 @@ export const publishSchema = z.object({
   html: z.string().min(1).max(512 * 1024), bindings: z.array(binding).max(16),
   publisherBotIds: z.array(z.string().regex(/^[\w-]{1,128}$/)).max(32).optional(),
   responsibleBotId: z.string().regex(/^[\w-]{1,128}$/).nullable().optional(),
-  capabilities: z.array(z.string().trim().min(8).max(160)).max(8).optional(),
+  capabilities: z.array(z.string().trim().min(8).max(160)).max(16).optional(),
   dashboardKind: z.enum(["agent-team", "usage"]).nullable().optional(),
   nativeKind: z.literal("hongguo").nullable().optional(),
   shippedTemplateKind: z.enum(MINI_APP_SHIPPED_TEMPLATE_KINDS).optional(),
@@ -162,6 +162,24 @@ export function parseReleaseUpdateApply(raw: unknown): MiniAppUpdateApply {
   const parsed = releaseUpdateApplySchema.safeParse(raw);
   if (!parsed.success) throw appFailure(400, "Invalid Mini App release update request.");
   return parsed.data;
+}
+
+const ACTION_CAPABILITY_RE = /^(?:action:(?:routine-run|bot-task)|action:(?:dataset-append|dataset-write)(?::(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z_][A-Za-z0-9_]{0,62}))?)$/;
+
+export const grantsSchema = z.object({
+  requestKey: mutationKey.requestKey,
+  expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER - 1),
+  responsibleBotId: z.string().regex(/^[\w-]{1,128}$/).nullable().optional(),
+  capabilities: z.array(z.string().regex(ACTION_CAPABILITY_RE)).max(16).optional(),
+}).strict().refine((value) => value.responsibleBotId !== undefined || value.capabilities !== undefined, {
+  message: "Provide responsibleBotId or capabilities to update grants.",
+});
+
+export function parseGrantsUpdate(raw: unknown): MiniAppGrantsUpdate {
+  const parsed = grantsSchema.safeParse(raw);
+  if (!parsed.success) throw appFailure(400, "Invalid Mini App grants update.");
+  const capabilities = parsed.data.capabilities ? [...new Set(parsed.data.capabilities)] : undefined;
+  return { ...parsed.data, ...(capabilities !== undefined ? { capabilities } : {}) };
 }
 
 export function parseDashboardRead(raw: unknown): MiniAppDashboardRead {

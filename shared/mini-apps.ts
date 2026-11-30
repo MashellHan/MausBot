@@ -332,10 +332,88 @@ export interface MiniAppQueryOptions {
   expectedDataRevision?: number;
 }
 
+export const MINI_APP_ACTION_CAPABILITY_BASE = [
+  "action:routine-run",
+  "action:bot-task",
+  "action:dataset-append",
+  "action:dataset-write",
+] as const;
+
+export type MiniAppActionCapability =
+  | "action:routine-run"
+  | "action:bot-task"
+  | "action:dataset-append"
+  | `action:dataset-append:${string}`
+  | "action:dataset-write"
+  | `action:dataset-write:${string}`;
+
+export type MiniAppScalarValue = string | number | boolean | null;
+
+export interface MiniAppGrantsUpdate {
+  expectedRevision: number;
+  requestKey: string;
+  responsibleBotId?: string | null;
+  capabilities?: string[];
+}
+
+export type MiniAppActionPayload =
+  | {
+    kind: "run-routine";
+    routineId: string;
+  }
+  | {
+    kind: "send-bot-message";
+    threadId?: string;
+    prompt: string;
+    context?: Record<string, MiniAppScalarValue>;
+  }
+  | {
+    kind: "append-record";
+    bindingDatasetId?: string;
+    bindingId?: string;
+    table: string;
+    row: Record<string, MiniAppScalarValue>;
+  }
+  | {
+    kind: "update-record";
+    bindingDatasetId?: string;
+    bindingId?: string;
+    table: string;
+    where: Record<string, MiniAppScalarValue>;
+    set: Record<string, MiniAppScalarValue>;
+    maxAffected?: number;
+  }
+  | {
+    kind: "delete-record";
+    bindingDatasetId?: string;
+    bindingId?: string;
+    table: string;
+    where: Record<string, MiniAppScalarValue>;
+    maxAffected?: number;
+  };
+
+export type MiniAppActionKind = MiniAppActionPayload["kind"];
+
+export interface MiniAppActionRequest {
+  expectedRevision: number;
+  requestKey: string;
+  action: MiniAppActionPayload;
+}
+
+export interface MiniAppActionResult {
+  appId: string;
+  revision: number;
+  kind: MiniAppActionKind;
+  replayed: boolean;
+  receiptKey: string;
+  detail: Record<string, unknown>;
+}
+
 /** Available in an opaque app frame. It has no chat, model, filesystem, write or generic tool capability. */
 export interface MausApp {
   query(queryId: string, parameters: Record<string, string | string[]>, options?: MiniAppQueryOptions): Promise<MiniAppNamedPage>;
   queryBatch?(items: ReadonlyArray<{ queryId: string; parameters?: Record<string, string | string[]>; options?: MiniAppQueryOptions }>): Promise<MiniAppNamedPage[]>;
   dashboard: { read(request: MiniAppDashboardRequest): Promise<MiniAppDashboardReadResult> };
+  actions?: { invoke(action: MiniAppActionPayload, requestKey: string): Promise<MiniAppActionResult> };
   onDataChanged(listener: () => void): () => void;
 }

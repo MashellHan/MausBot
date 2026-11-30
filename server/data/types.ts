@@ -1,3 +1,4 @@
+import type { BoundTableMutation } from "./bound-writes.ts";
 import type {
   DataColumn,
   DataColumnStats,
@@ -67,6 +68,7 @@ export interface BotDatabase {
   histogram(table: string, column: string, options?: { bins?: number; signal?: AbortSignal }): Promise<DataHistogram>;
   listTables(): Promise<Array<{ name: string; sqlName?: string; rowCount: number; columns: DataColumn[] }>>;
   listSourceTables(): Promise<MiniAppSourceTable[]>;
+  mutateBoundRows?(mutation: BoundTableMutation): Promise<{ affectedRows: number; revision: number }>;
   interrupt(connection: DataConnection): void;
   /** Resolves a bare or qualified identifier; `table_not_found` with candidates otherwise. */
   resolveTable(name: string): Promise<string>;
