@@ -1,4 +1,6 @@
+import { stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
+import { extname } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
@@ -10,6 +12,7 @@ import { DataFailure } from "../data/types.ts";
 import { quoteIdentifier } from "../data/sql-identifiers.ts";
 import { createChatApps } from "../chat-apps.ts";
 import { appDocRefs } from "../message-db.ts";
+import { botFileSource, canonicalRoots, containedBy, PageBundleError, readContained, type BotFolders } from "../pages/bundle.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { MINI_APP_TOOL_ROUTES } from "../drivers/agents-mini-app-tools.ts";
 import { MiniApps, MINI_APPS_OWNER, miniAppDocRefs, type MiniAppActor, type MiniAppChangedEvent } from "../mini-apps/registry.ts";
@@ -440,6 +443,103 @@ export interface MiniAppsInternalContext {
   readBody(): Promise<unknown>;
   requireActive(): void;
   writeAllowed(): boolean;
+  folders?: BotFolders;
+}
+
+const MAX_MINI_APP_HTML_BYTES = 512 * 1024;
+const MAX_MINI_APP_JSON_BYTES = 768 * 1024;
+
+async function readBotContainedText(requested: string, folders: BotFolders | undefined, maxBytes: number, allowedExts: readonly string[]): Promise<string> {
+  if (!folders) throw appFailure(400, "Local file loading is unavailable in this environment.");
+  let target: string;
+  try {
+    target = await botFileSource(requested, folders);
+  } catch (error) {
+    if (error instanceof PageBundleError) throw appFailure(error.status, error.message);
+    throw error;
+  }
+  const ext = extname(target).toLowerCase();
+  if (!allowedExts.includes(ext)) {
+    throw appFailure(400, `Expected one of ${allowedExts.join(", ")} for ${requested}.`);
+  }
+  const { roots, vmWorkspace } = await folders();
+  const root = (await canonicalRoots(vmWorkspace ? [vmWorkspace, ...roots] : roots)).find((each) => containedBy(each, target));
+  if (!root) throw appFailure(403, "Only files in your working folder can be published. Copy the file into your workspace first.");
+  const info = await stat(target).catch(() => null);
+  if (!info?.isFile()) throw appFailure(404, `File not found at ${requested}.`);
+  if (info.size > maxBytes) throw appFailure(413, `File is ${info.size} bytes; maximum allowed is ${maxBytes} bytes.`);
+  const bytes = await readContained(target, root).catch(() => null);
+  if (!bytes) throw appFailure(409, "The file moved while it was being read. Retry publishing.");
+  return bytes.toString("utf8");
+}
+
+async function resolveBotPublication(raw: unknown, folders: BotFolders | undefined): Promise<{ appId?: string; publication: unknown }> {
+  const body = z.object({
+    app_id: z.uuid().optional(),
+    publication: z.record(z.string(), z.unknown()).optional(),
+    publication_file: z.string().trim().min(1).max(4096).optional(),
+    html_file: z.string().trim().min(1).max(4096).optional(),
+  }).strict().safeParse(raw);
+  if (!body.success) {
+    throw appFailure(400, "mini_app_publish takes publication or publication_file, and optionally app_id and html_file.");
+  }
+  const { app_id: appId, publication: inlinePub, publication_file: publicationFile, html_file: htmlFile } = body.data;
+  if (!inlinePub && !publicationFile) {
+    throw appFailure(400, "mini_app_publish takes publication or publication_file, and optionally app_id and html_file.");
+  }
+  let merged: Record<string, unknown>;
+  if (publicationFile) {
+    const jsonText = await readBotContainedText(publicationFile, folders, MAX_MINI_APP_JSON_BYTES, [".json"]);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      throw appFailure(400, "publication_file must contain valid JSON.");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw appFailure(400, "publication_file must contain a JSON publication object.");
+    }
+    const fromFile = parsed as Record<string, unknown>;
+    const filePub = fromFile.publication && typeof fromFile.publication === "object" && !Array.isArray(fromFile.publication)
+      ? fromFile.publication as Record<string, unknown>
+      : fromFile;
+    merged = { ...filePub, ...inlinePub };
+  } else {
+    merged = { ...inlinePub! };
+  }
+  const fileHtmlPath = typeof merged.html_file === "string" && merged.html_file.trim()
+    ? merged.html_file.trim()
+    : htmlFile;
+  const nestedPublicationFile = typeof merged.publication_file === "string" && merged.publication_file.trim()
+    ? merged.publication_file.trim()
+    : undefined;
+  if ("html_file" in merged) delete merged.html_file;
+  if ("publication_file" in merged) delete merged.publication_file;
+  if (nestedPublicationFile && !publicationFile) {
+    const jsonText = await readBotContainedText(nestedPublicationFile, folders, MAX_MINI_APP_JSON_BYTES, [".json"]);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      throw appFailure(400, "publication_file must contain valid JSON.");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw appFailure(400, "publication_file must contain a JSON publication object.");
+    }
+    const fromFile = parsed as Record<string, unknown>;
+    const filePub = fromFile.publication && typeof fromFile.publication === "object" && !Array.isArray(fromFile.publication)
+      ? fromFile.publication as Record<string, unknown>
+      : fromFile;
+    merged = { ...filePub, ...merged };
+  }
+  const resolvedHtmlPath = typeof merged.html_file === "string" && merged.html_file.trim()
+    ? merged.html_file.trim()
+    : fileHtmlPath;
+  if ("html_file" in merged) delete merged.html_file;
+  if (resolvedHtmlPath) {
+    merged.html = await readBotContainedText(resolvedHtmlPath, folders, MAX_MINI_APP_HTML_BYTES, [".html", ".htm"]);
+  }
+  return { appId, publication: merged };
 }
 
 export function createMiniAppsInternalRoutes(deps: MiniAppRouteDeps) {
@@ -489,13 +589,13 @@ export function createMiniAppsInternalRoutes(deps: MiniAppRouteDeps) {
         return ctx.json(ctx.res, 200, result);
       }
       if (name === "mini_app_publish") {
-        const body = z.object({ app_id: z.uuid().optional(), publication: z.unknown() }).strict().safeParse(raw);
-        if (!body.success || body.data.publication === undefined) throw appFailure(400, "mini_app_publish takes publication and optionally app_id.");
-        const publication = parsePublish(body.data.publication);
+        const resolved = await resolveBotPublication(raw, ctx.folders);
+        assertActive();
+        const publication = parsePublish(resolved.publication);
         if (publication.shippedTemplateKind !== undefined) throw appFailure(403, "Only the workspace owner can identify a shipped template.");
         if (publication.bindings.length) ownDataset = (await deps.data.promoteForBot(ctx.botId, MINI_APPS_OWNER)).datasetId;
         assertActive();
-        return ctx.json(ctx.res, 200, await deps.apps.publish(actor, publication, body.data.app_id));
+        return ctx.json(ctx.res, 200, await deps.apps.publish(actor, publication, resolved.appId));
       }
       const body = INTERNAL_ID.extend({ requestKey: z.string(), expectedRevision: z.number(), ...(name === "mini_app_rollback" ? { templateVersion: z.number() } : {}) }).safeParse(raw);
       if (!body.success) throw appFailure(400, "Pass app_id, requestKey and expectedRevision, and the templateVersion for rollback.");
