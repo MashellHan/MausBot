@@ -43,13 +43,22 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
       offsetTop: 24,
     });
 
-    // Android interactive-widget=resizes-content resizes layoutHeight alongside visualHeight
+    // Android interactive-widget=resizes-content resizes layoutHeight alongside visualHeight without focus baseline
     expect(
       computeViewportMetrics({ layoutHeight: 516, visualHeight: 516, offsetTop: 0 }),
     ).toEqual({
       visualHeight: 516,
       keyboardInset: 0,
       keyboardOpen: false,
+      offsetTop: 0,
+    });
+    // iOS standalone PWA: innerHeight shrinks together with visualViewport.height while textarea is focused
+    expect(
+      computeViewportMetrics({ layoutHeight: 516, visualHeight: 516, offsetTop: 0, baselineHeight: 852, inputFocused: true }),
+    ).toEqual({
+      visualHeight: 516,
+      keyboardInset: 336,
+      keyboardOpen: true,
       offsetTop: 0,
     });
     expect(KEYBOARD_INSET_THRESHOLD_PX).toBe(96);
