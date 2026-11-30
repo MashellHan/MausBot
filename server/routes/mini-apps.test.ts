@@ -513,7 +513,9 @@ describe("paired PWA bridge access on Mini App routes", () => {
     const id = randomUUID();
     const dataDir = mkdtempSync(join(tmpdir(), "omb-mini-app-pwa-route-"));
 
-    const list = vi.fn(() => [{ id, slug: "demo", title: "Demo", revision: 1 }]);
+    const list = vi.fn((_actor: { canBind: (target: string) => boolean; botId?: string }) => [
+      { id, slug: "demo", title: "Demo", revision: 1 },
+    ]);
     const reorder = vi.fn((_actor: unknown, appIds: string[]) => [{ id: appIds[0] ?? id }]);
     const docId = "a".repeat(64);
     const documentMeta = vi.fn(() => ({ app: { id, revision: 1, templateVersion: 1 }, docId, etag: `W/"${id}:1:1:${docId.slice(0, 16)}"` }));
@@ -693,7 +695,7 @@ describe("paired PWA bridge access on Mini App routes", () => {
 
       expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(200);
       expect(list).toHaveBeenCalledTimes(1);
-      const passedActor = list.mock.calls[0]![0] as { canBind: (target: string) => boolean; botId?: string };
+      const passedActor = list.mock.calls[0]![0];
       expect(passedActor.botId).toBeUndefined();
       expect(passedActor.canBind("any")).toBe(false);
 
@@ -765,11 +767,12 @@ describe("paired PWA bridge access on Mini App routes", () => {
       expect(applyUpdate).not.toHaveBeenCalled();
 
       // Negative auth invariants: non-PWA session, teamRole session, missing client scope, !localEnabled, and non-bridge socket.
+      const { pwa: _pwa, ...nonPwaRecord } = pwaSession.session;
       currentAuth = {
         kind: "session",
         via: "bearer",
         scopes: ["client"],
-        session: { ...pwaSession.session, pwa: false },
+        session: nonPwaRecord,
       };
       expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
 
