@@ -19,7 +19,17 @@
     "server/section-context.test.ts",
     "src/components/SidebarSectionPicker.test.ts",
     "src/components/SidebarSectionHeader.naming.dom.test.ts",
-    "src/components/ChatView.reply.test.ts"
+    "src/components/ChatView.reply.test.ts",
+    "server/mini-apps/actions.test.ts",
+    "server/routes/mini-apps.publish-file.test.ts",
+    "src/components/mini-apps/MiniAppFrame.test.ts",
+    "src/components/mini-apps/MiniAppsPanel.test.ts",
+    "src/lib/pwa-cache.test.ts",
+    "src/lib/pwa-sw-policy.test.ts",
+    "src/lib/pwa-viewport.test.ts",
+    "server/memory-graph.test.ts",
+    "server/drivers/antigravity.test.ts",
+    "server/automatic-recovery.test.ts"
   ],
   "serverCore": [
     "server/request-auth.e2e.test.ts",
@@ -39,6 +49,7 @@
     "scripts/check-electron-entrypoints.test.ts",
     "scripts/check-local-app.test.ts",
     "scripts/qa/qa.test.ts",
+    "scripts/qa/audit.test.ts",
     "scripts/qa/github.test.ts",
     "scripts/qa/hold-release.test.ts",
     "scripts/qa/label-gate.test.ts",
@@ -91,6 +102,72 @@
       "tests": [
         "server/room-coordination.e2e.test.ts",
         "server/room-coordination-followon.e2e.test.ts"
+      ],
+      "admitted": false
+    },
+    {
+      "id": "mini-apps",
+      "sources": [
+        "server/mini-apps/actions.ts",
+        "server/mini-apps/registry.ts",
+        "server/routes/mini-apps.ts",
+        "src/components/mini-apps/MiniAppsPanel.tsx",
+        "src/components/mini-apps/MiniAppFrame.tsx"
+      ],
+      "tests": [
+        "server/mini-apps/actions.test.ts",
+        "server/mini-apps/registry.test.ts",
+        "server/routes/mini-apps.test.ts",
+        "server/routes/mini-apps.publish-file.test.ts",
+        "src/components/mini-apps/MiniAppFrame.test.ts",
+        "src/components/mini-apps/MiniAppsPanel.test.ts"
+      ],
+      "admitted": false
+    },
+    {
+      "id": "pwa",
+      "sources": [
+        "src/lib/pwa-cache.ts",
+        "src/lib/pwa-config.ts",
+        "src/lib/pwa-sw-policy.ts",
+        "src/lib/pwa-viewport.ts",
+        "src/lib/pwa-dpop.ts"
+      ],
+      "tests": [
+        "src/lib/pwa-cache.test.ts",
+        "src/lib/pwa-config.test.ts",
+        "src/lib/pwa-sw-policy.test.ts",
+        "src/lib/pwa-viewport.test.ts",
+        "src/lib/pwa-dpop.test.ts"
+      ],
+      "admitted": false
+    },
+    {
+      "id": "memory",
+      "sources": [
+        "server/memory-graph.ts",
+        "server/memory-entries.ts",
+        "server/memory-journal.ts",
+        "server/memory-upkeep.ts"
+      ],
+      "tests": [
+        "server/memory-graph.test.ts",
+        "server/memory-entries.test.ts",
+        "server/memory-journal.test.ts"
+      ],
+      "admitted": false
+    },
+    {
+      "id": "drivers",
+      "sources": [
+        "server/drivers/antigravity.ts",
+        "server/drivers/antigravity-acp.ts",
+        "server/drivers/acp/core.ts"
+      ],
+      "tests": [
+        "server/drivers/antigravity.test.ts",
+        "server/drivers/antigravity-lifecycle.test.ts",
+        "server/automatic-recovery.test.ts"
       ],
       "admitted": false
     }

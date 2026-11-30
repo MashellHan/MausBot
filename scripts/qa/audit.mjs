@@ -1,0 +1,286 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { github, pages } from "./github.mjs";
+import { issueLabels } from "./contracts.mjs";
+
+export const DEFAULT_MIN_DAILY_ISSUES = 20;
+const PROD_EXT = /\.(?:ts|tsx|mjs)$/;
+const IGNORED_PATH = /(?:\.(?:test|spec|node-test|d)\.|(?:^|\/)(?:testing|fixtures)\/|(?:^|\/)loca(?:les)\/)/;
+const PROD_ROOTS = /^(?:src|server|electron|shared|pwa-relay)\//;
+const AUDIT_MARKER_PREFIX = "mausbot-qa-audit:";
+
+export function auditSignature(rule, target) {
+  return createHash("sha256").update(`audit:${rule}\0${target}`).digest("hex").slice(0, 24);
+}
+
+export function classifyAuditScope(file) {
+  if (/mini-apps?/i.test(file)) return { scope: "mini-apps", owner: "front" };
+  if (/(?:^|\/)pwa/i.test(file) || file.startsWith("pwa-relay/")) return { scope: "pwa", owner: "front" };
+  if (/memory/i.test(file)) return { scope: "memory", owner: "back" };
+  if (file.startsWith("server/drivers/")) return { scope: "drivers", owner: "back" };
+  if (/agent-team|AgentTeam|AgentTown/i.test(file)) return { scope: "agents", owner: "front" };
+  if (/local-usage|LocalUsage/i.test(file)) return { scope: "usage", owner: "front" };
+  if (file.startsWith("src/")) return { scope: "global", owner: "front" };
+  if (file.startsWith("electron/")) return { scope: "global", owner: "front" };
+  return { scope: "global", owner: "back" };
+}
+
+function isProdSource(file) {
+  return PROD_ROOTS.test(file) && PROD_EXT.test(file) && !IGNORED_PATH.test(file);
+}
+
+function hasSiblingTest(file, allFiles) {
+  const stem = file.replace(/\.[cm]?[jt]sx?$/, "");
+  const dir = dirname(stem);
+  const base = basename(stem);
+  const prefix = dir === "." ? `${base}.` : `${dir}/${base}.`;
+  for (const candidate of allFiles) {
+    if (candidate.startsWith(prefix) && /\.(?:test|spec|node-test)\./.test(candidate)) return true;
+  }
+  return false;
+}
+
+function gitLines(args, cwd) {
+  const out = execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 });
+  return out.split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
+export function scanCodebaseFindings({
+  cwd = process.cwd(),
+  sinceDays = 14,
+  allFiles = null,
+  recentFiles = null,
+  readText = (file) => readFileSync(resolve(cwd, file), "utf8"),
+  fileExists = (file) => existsSync(resolve(cwd, file)),
+} = {}) {
+  const tracked = allFiles ?? gitLines(["ls-files"], cwd);
+  const trackedSet = new Set(tracked);
+  const recent = recentFiles ?? [...new Set(gitLines(["log", `--since=${sinceDays} days ago`, "--name-only", "--pretty=format:"], cwd))];
+  const findings = [];
+
+  for (const file of tracked) {
+    if (!file.startsWith("server/") || !isProdSource(file) || !fileExists(file)) continue;
+    const lines = readText(file).split("\n");
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (!/(?<![\w.])(?:globalThis\.)?fetch\s*\(/.test(line)) continue;
+      if (/^\s*(?:\*|\/\/|\/\*)/.test(line)) continue;
+      if (/^\s*`/.test(line)) continue;
+      if (/=>\s*(?:globalThis\.)?fetch\s*\(\s*\.\.\.|=>\s*(?:globalThis\.)?fetch\s*\(\s*\w+\s*,\s*\{\s*\.\.\./.test(line)) continue;
+      const context = lines.slice(Math.max(0, idx - 2), Math.min(lines.length, idx + 8)).join("\n");
+      if (/\b(?:signal|AbortController|AbortSignal|timeout)\b/i.test(context)) continue;
+      if (/\{\s*\.\.\.(?:opts|init)\b/.test(context)) continue;
+      const lineNo = idx + 1;
+      const { scope, owner } = classifyAuditScope(file);
+      findings.push({
+        key: auditSignature("fetch-no-timeout", `${file}:${lineNo}`),
+        rule: "fetch-no-timeout",
+        priority: "p1",
+        scope,
+        owner,
+        file,
+        line: lineNo,
+        title: `[QA Audit] Missing AbortSignal/timeout on server fetch() in ${file}:${lineNo}`,
+        summary: `Outbound \`fetch()\` at \`${file}:${lineNo}\` has no nearby \`AbortSignal\` or timeout guard, which can hang server turns or background jobs indefinitely when upstream endpoints stall.`,
+        next: `Add a bounded AbortSignal.timeout(...) or caller AbortSignal propagation for ${file}:${lineNo} and add a focused unit test.`,
+        snippet: line.trim().slice(0, 140),
+      });
+    }
+  }
+
+  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|pwa-relay\/src\/)/;
+  for (const file of tracked) {
+    if (!guardedDirs.test(file) || !isProdSource(file) || !fileExists(file)) continue;
+    const lines = readText(file).split("\n");
+    const unguarded = [];
+    for (let idx = 0; idx < lines.length; idx++) {
+      if (!lines[idx].includes("JSON.parse(")) continue;
+      const before = lines.slice(Math.max(0, idx - 14), idx + 1).join("\n");
+      if (/\btry\s*\{/.test(before)) continue;
+      unguarded.push({ lineNo: idx + 1, text: lines[idx].trim().slice(0, 120) });
+    }
+    if (!unguarded.length) continue;
+    const { scope, owner } = classifyAuditScope(file);
+    findings.push({
+      key: auditSignature("unguarded-json-parse", file),
+      rule: "unguarded-json-parse",
+      priority: "p1",
+      scope,
+      owner,
+      file,
+      line: unguarded[0].lineNo,
+      title: `[QA Audit] Unguarded JSON.parse() in ${file} (${unguarded.length} site${unguarded.length > 1 ? "s" : ""})`,
+      summary: `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted rows or malformed payloads will throw unhandled exceptions and break request handling.`,
+      next: `Wrap JSON parsing in ${file} with a typed safe parser returning a structured fallback/error, and add a corrupted-payload regression test.`,
+      snippet: unguarded.slice(0, 3).map((item) => `L${item.lineNo}: ${item.text}`).join("\n"),
+    });
+  }
+
+  for (const file of recent) {
+    if (!/^(?:server\/mini-apps\/|server\/routes\/|src\/lib\/pwa|src\/components\/mini-apps\/|server\/memory)/.test(file)) continue;
+    if (!isProdSource(file) || !fileExists(file)) continue;
+    const text = readText(file);
+    const hits = [];
+    for (const match of text.matchAll(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g)) {
+      const lineNo = text.slice(0, match.index).split("\n").length;
+      hits.push(lineNo);
+    }
+    if (hits.length < 2) continue;
+    const { scope, owner } = classifyAuditScope(file);
+    findings.push({
+      key: auditSignature("silent-catch-cluster", file),
+      rule: "silent-catch-cluster",
+      priority: "p2",
+      scope,
+      owner,
+      file,
+      line: hits[0],
+      title: `[QA Audit] Silent empty catch blocks in recently changed ${file} (${hits.length} sites)`,
+      summary: `\`${file}\` contains ${hits.length} completely empty \`catch {}\` blocks (lines ${hits.slice(0, 6).join(", ")}), which can hide persistence, storage, or I/O regressions during high-velocity development.`,
+      next: `Audit the empty catch blocks in ${file}: log or surface unexpected errors and document/handle only expected benign exceptions with tests.`,
+      snippet: `Empty catch lines: ${hits.join(", ")}`,
+    });
+  }
+
+  const untestedHot = [];
+  for (const file of recent) {
+    if (!isProdSource(file) || !fileExists(file)) continue;
+    if (hasSiblingTest(file, trackedSet)) continue;
+    const loc = readText(file).split("\n").length;
+    if (loc < 150) continue;
+    untestedHot.push({ file, loc });
+  }
+  untestedHot.sort((a, b) => b.loc - a.loc || a.file.localeCompare(b.file));
+  for (const { file, loc } of untestedHot) {
+    const { scope, owner } = classifyAuditScope(file);
+    findings.push({
+      key: auditSignature("untested-hot-module", file),
+      rule: "untested-hot-module",
+      priority: loc >= 500 ? "p1" : "p2",
+      scope,
+      owner,
+      file,
+      line: 1,
+      loc,
+      title: `[QA Audit] Missing direct test coverage for active ${loc}-LOC module ${file}`,
+      summary: `\`${file}\` (${loc} LOC) was modified in the last ${sinceDays} days and has no direct sibling unit/integration test file. Fast PR checks rely on direct/area test mapping, leaving regressions in this module undetected until full QA or user reports.`,
+      next: `Add focused unit/contract tests for critical paths and error branches in ${file} and wire them into check-policy.json if part of a core subsystem.`,
+      snippet: `Module size: ${loc} lines; recent activity within ${sinceDays}d; no sibling *.test.* file.`,
+    });
+  }
+
+  const rank = { p0: 0, p1: 1, p2: 2 };
+  findings.sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || a.rule.localeCompare(b.rule) || (b.loc ?? 0) - (a.loc ?? 0) || a.file.localeCompare(b.file));
+  return findings;
+}
+
+export function auditMarker(key) {
+  return `<!-- ${AUDIT_MARKER_PREFIX}${key} -->`;
+}
+
+export function formatAuditBody(finding, { sha, at }) {
+  return [
+    auditMarker(finding.key),
+    `Rule: \`${finding.rule}\` | Severity: \`qa:${finding.priority}\` | Scope: \`qa:scope:${finding.scope}\``,
+    `Location: \`${finding.file}:${finding.line}\` (audited at \`${sha.slice(0, 12)}\`, ${at})`,
+    finding.summary,
+    finding.snippet ? `\`\`\`text\n${finding.snippet}\n\`\`\`` : "",
+    `QA-Owner: mausbot-${finding.owner}`,
+    `QA-Next: ${finding.next}`,
+    "This issue was filed by the proactive QA audit (`scripts/qa/audit.mjs`). It uses `qa:audit` + `qa:p*` without holding unrelated feature PR merges (`qa:process` / non-hold audit lane) while remaining in Lead's prioritized repair queue.",
+  ].filter(Boolean).join("\n\n");
+}
+
+export async function publishDailyAudit({
+  api = github,
+  cwd = process.cwd(),
+  sha = process.env.GITHUB_SHA || "HEAD",
+  now = Date.now(),
+  minDailyIssues = Number(process.env.QA_MIN_DAILY_ISSUES ?? DEFAULT_MIN_DAILY_ISSUES),
+  dryRun = false,
+  findings = null,
+} = {}) {
+  const candidates = findings ?? scanCodebaseFindings({ cwd });
+  const existing = (await pages("/issues?state=all&labels=qa:audit", null, api)).filter((issue) => !issue.pull_request);
+  const openQaAll = (await pages("/issues?state=open&labels=qa", null, api)).filter((issue) => !issue.pull_request);
+  const existingByKey = new Map();
+  for (const issue of existing) {
+    const match = issue.body?.match(/<!-- mausbot-qa-audit:([a-f\d]{24}) -->/);
+    if (match) existingByKey.set(match[1], issue);
+  }
+
+  const dayStart = now - 24 * 60 * 60_000;
+  const recentQaCount = openQaAll.filter((issue) => Date.parse(issue.created_at) >= dayStart).length
+    + existing.filter((issue) => issue.state === "open" && !issueLabels(issue).includes("qa") && Date.parse(issue.created_at) >= dayStart).length;
+  const openAuditCount = existing.filter((issue) => issue.state === "open").length;
+  const needed = Math.max(0, minDailyIssues - Math.max(recentQaCount, openAuditCount));
+
+  const byRule = new Map();
+  for (const finding of candidates) {
+    if (existingByKey.has(finding.key)) continue;
+    const bucket = byRule.get(finding.rule) ?? [];
+    bucket.push(finding);
+    byRule.set(finding.rule, bucket);
+  }
+  const ordered = [];
+  const buckets = [...byRule.values()];
+  while (buckets.some((bucket) => bucket.length)) {
+    for (const bucket of buckets) {
+      if (bucket.length) ordered.push(bucket.shift());
+    }
+  }
+  const skipped = candidates.filter((finding) => existingByKey.has(finding.key))
+    .map((finding) => ({ key: finding.key, number: existingByKey.get(finding.key).number, state: existingByKey.get(finding.key).state }));
+
+  const created = [];
+  const at = new Date(now).toISOString();
+
+  for (const finding of ordered) {
+    if (created.length >= needed) break;
+    const labels = [
+      "qa:audit",
+      `qa:${finding.priority}`,
+      `qa:scope:${finding.scope}`,
+      `owner:${finding.owner}`,
+      "qa:untriaged",
+    ];
+    const body = formatAuditBody(finding, { sha, at });
+    if (dryRun) {
+      created.push({ title: finding.title, labels, key: finding.key, file: finding.file });
+      continue;
+    }
+    const issue = await api("/issues", { method: "POST", body: { title: finding.title, body, labels } });
+    created.push({ number: issue.number, url: issue.html_url, title: finding.title, labels, key: finding.key });
+    existingByKey.set(finding.key, issue);
+  }
+
+  return {
+    at,
+    sha,
+    minDailyIssues,
+    recentQaCount,
+    openAuditCount,
+    needed,
+    totalCandidates: candidates.length,
+    created,
+    skippedCount: skipped.length,
+  };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const dryRun = process.argv.includes("--dry-run");
+  const result = await publishDailyAudit({ dryRun });
+  writeFileSync("qa-audit.json", JSON.stringify(result, null, 2) + "\n");
+  console.log(JSON.stringify({
+    minDailyIssues: result.minDailyIssues,
+    recentQaCount: result.recentQaCount,
+    openAuditCount: result.openAuditCount,
+    needed: result.needed,
+    totalCandidates: result.totalCandidates,
+    createdCount: result.created.length,
+    dryRun,
+  }, null, 2));
+}

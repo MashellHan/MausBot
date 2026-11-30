@@ -79,6 +79,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QA_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
         run: node scripts/qa/report.mjs
+      - name: Run proactive daily QA codebase audit
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_SHA: ${{ github.event.workflow_run.head_sha }}
+          QA_MIN_DAILY_ISSUES: "20"
+        run: node scripts/qa/audit.mjs
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
