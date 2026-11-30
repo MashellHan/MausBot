@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import environments from "./environments.cjs";
 
+const LOCAL_ID = "local";
 const MAIN_SOURCE = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const tempDirs = [];
 
@@ -50,13 +50,13 @@ describe("electron/main.mjs page delivery and origin recovery", () => {
     const switchEnvironment = vi.fn(async () => {});
     const workspaceMenuAction = vi.fn((fn) => fn());
     const context = vm.createContext({
-      LOCAL_ID: environments.LOCAL_ID,
+      LOCAL_ID,
       mainWindow: null,
       pendingPackageInstallUrl: pendingPackage,
       pendingChatLink: pendingChat,
       homeWindow: { cloudOrigin: () => homeOrigin },
       rendererOrigin: () => localOrigin,
-      environmentsState: { environments: [], activeId: environments.LOCAL_ID },
+      environmentsState: { environments: [], activeId: LOCAL_ID },
       activeRemote: () => activeIsRemote,
       showHome,
       workspaceMenuAction,
@@ -124,7 +124,7 @@ describe("electron/main.mjs page delivery and origin recovery", () => {
     const localHarness = loadDelivery({ activeIsRemote: true, pendingChat: "openmausbot://chat/c2" });
     localHarness.deliverChatLink(wrongWin);
     expect(wrongWin.webContents.send).not.toHaveBeenCalled();
-    expect(localHarness.switchEnvironment).toHaveBeenCalledWith(environments.LOCAL_ID);
+    expect(localHarness.switchEnvironment).toHaveBeenCalledWith(LOCAL_ID);
   });
 });
 
@@ -285,7 +285,7 @@ describe("electron/main.mjs credential storage, migration, and serialized update
     await enc.saveSecureCredentials({ composioApiKey: "ak_live_123" });
     const credPath = path.join(userDataDir, "credentials.bin");
     expect(readFileSync(credPath, "utf8")).toBe('enc:{"composioApiKey":"ak_live_123"}');
-    expect(lstatSync(credPath).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(lstatSync(credPath).mode & 0o777).toBe(0o600);
   });
 
   it("migrates ak_ composio keys to secure storage and removes plaintext legacy fields", async () => {
@@ -429,9 +429,10 @@ describe("electron/main.mjs company backup IPC and loopback request guards", () 
       desktopShutdownStarted,
       desktopRemoteAccess,
       mainWindow: null,
-      environmentsState: { environments: [], activeId: environments.LOCAL_ID },
+      environmentsState: { environments: [], activeId: LOCAL_ID },
       rendererOrigin: () => localOrigin,
-      workspaceSenderAllowed: environments.workspaceSenderAllowed,
+      workspaceSenderAllowed: (event, contents, _state, origin) =>
+        Boolean(contents && event?.sender === contents && event?.senderFrame === contents.mainFrame && String(event.senderFrame?.url ?? "").startsWith(`${origin}/`)),
       companyBackupScope: () => scope,
       companyBackupClientStateRequest: null,
       SERVER_PORT: 8799,
@@ -560,9 +561,19 @@ describe("electron/main.mjs local environment creation and purge symlink protect
       desktopDataDir: () => dataDir,
       runningDataDir,
       localSwitchInFlight,
-      environmentsState: initialState ?? { environments: [], activeId: environments.LOCAL_ID },
-      withLocalEnvironment: environments.withLocalEnvironment,
-      withoutEnvironment: environments.withoutEnvironment,
+      environmentsState: initialState ?? { environments: [], activeId: LOCAL_ID },
+      withLocalEnvironment: (state, input, makeId) => ({
+        ok: true,
+        state: {
+          ...state,
+          environments: [...state.environments, { id: makeId(), kind: "local", name: input.name.trim(), dataDir: input.dataDir }],
+        },
+      }),
+      withoutEnvironment: (state, id) => ({
+        ...state,
+        environments: state.environments.filter((entry) => entry.id !== id),
+        activeId: state.activeId === id ? LOCAL_ID : state.activeId,
+      }),
       persistEnvironments: (next) => {
         context.environmentsState = next;
       },
