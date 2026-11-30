@@ -2,15 +2,34 @@ import { useEffect, useRef } from "react";
 import { browserAvailable, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { failedTurnCause } from "@/lib/failed-turn";
+import { pageOnRemoteServer } from "@/lib/local-computer";
+import { isRemoteClientSession } from "@/lib/pwa-transport";
 import { promptSystemPermissionsModal } from "@/lib/system-permissions-modal";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
-import type { Bot, ConfigStatus } from "@/state/store";
+import type { Bot, ConfigStatus, Message } from "@/state/store";
 import { detectMissingPermissions } from "../../shared/permissions";
+
+function failedActivityKey(bot: Bot, message: Message): string | null {
+  if (message.kind !== "activity" || !message.tool) return null;
+  if (failedTurnCause(message.tool.name) === null && !message.tool.place) return null;
+  const causeText = failedTurnCause(message.tool.name) ?? message.tool.name;
+  return `${bot.id}:${bot.threadId}:${message.id}:${causeText}:${message.tool.place?.state ?? ""}`;
+}
+
+function latestFailedActivity(bot: Bot | undefined): { message: Message; key: string } | null {
+  if (!bot) return null;
+  for (let i = bot.messages.length - 1; i >= 0; i -= 1) {
+    const message = bot.messages[i]!;
+    const key = failedActivityKey(bot, message);
+    if (key) return { message, key };
+  }
+  return null;
+}
 
 /**
  * Proactively prompts with SystemPermissionsModal when:
  * 1) Desktop startup detects an active bot targeting This computer ("local") while local control needs OS permissions.
- * 2) The active chat surfaces a task failure caused by missing macOS/browser/localComputer/microphone permissions.
+ * 2) The active chat surfaces a newly arrived task failure caused by missing macOS/browser/localComputer/microphone permissions.
  */
 export function useSystemPermissionsPrompt(options: {
   enabled: boolean;
@@ -20,16 +39,17 @@ export function useSystemPermissionsPrompt(options: {
 }) {
   const { enabled, bot, config, activeView } = options;
   const { capabilities, ready } = useDesktopCapabilities();
+  const seededScopeRef = useRef<string | null>(null);
   const lastHandledActivityRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!enabled || !ready || !window.ogb) return;
-    if (capabilities.remote || window.ogb.remoteClient?.active) return;
+    if (isRemoteClientSession() || pageOnRemoteServer(capabilities)) return;
     if (bot?.computer !== "local") return;
-    if (capabilities.localComputer.available !== false) return;
+    if (capabilities.localComputer?.available !== false) return;
     const missing = detectMissingPermissions({
       platform: capabilities.host.platform,
-      remote: capabilities.remote,
+      remote: false,
       localComputer: capabilities.localComputer,
       browserEnabled: builtInBrowserEnabled(config),
       browserAvailable: browserAvailable(config),
@@ -42,41 +62,44 @@ export function useSystemPermissionsPrompt(options: {
     });
   }, [
     bot?.computer,
-    capabilities.host.platform,
-    capabilities.localComputer,
-    capabilities.remote,
+    capabilities,
     config,
     enabled,
     ready,
   ]);
 
   useEffect(() => {
-    if (!enabled || !ready || activeView !== "chat" || !bot) return;
-    if (capabilities.remote || window.ogb?.remoteClient?.active) return;
+    if (!enabled || !ready || activeView !== "chat" || !bot) {
+      seededScopeRef.current = null;
+      return;
+    }
+    if (isRemoteClientSession() || pageOnRemoteServer(capabilities)) return;
+    if (bot.awaitingThreadSnapshot) return;
 
-    const latestFailed = [...bot.messages]
-      .reverse()
-      .find(
-        (message) =>
-          message.kind === "activity"
-          && message.tool
-          && (failedTurnCause(message.tool.name) !== null || Boolean(message.tool.place)),
-      );
-    if (!latestFailed?.tool) return;
-    const causeText = failedTurnCause(latestFailed.tool.name) ?? latestFailed.tool.name;
-    const activityKey = `${bot.id}:${bot.threadId}:${latestFailed.id}:${causeText}:${latestFailed.tool.place?.state ?? ""}`;
-    if (lastHandledActivityRef.current === activityKey) return;
+    const scopeKey = `${bot.id}:${bot.threadId}`;
+    const latest = latestFailedActivity(bot);
 
+    // Switching onto an existing conversation or mounting with pre-existing transcript history must not popup on stale failures.
+    if (seededScopeRef.current !== scopeKey) {
+      seededScopeRef.current = scopeKey;
+      lastHandledActivityRef.current = latest?.key ?? null;
+      return;
+    }
+
+    if (!latest?.message.tool) return;
+    if (lastHandledActivityRef.current === latest.key) return;
+    lastHandledActivityRef.current = latest.key;
+
+    const causeText = failedTurnCause(latest.message.tool.name) ?? latest.message.tool.name;
     const missing = detectMissingPermissions({
       platform: capabilities.host.platform,
-      remote: capabilities.remote,
+      remote: false,
       message: causeText,
-      placeState: latestFailed.tool.place?.state,
+      placeState: latest.message.tool.place?.state,
       localComputer: capabilities.localComputer,
       browserEnabled: builtInBrowserEnabled(config),
       browserAvailable: browserAvailable(config),
     });
-    lastHandledActivityRef.current = activityKey;
     if (missing.length === 0) return;
 
     promptSystemPermissionsModal({
@@ -89,7 +112,6 @@ export function useSystemPermissionsPrompt(options: {
     bot,
     capabilities.host.platform,
     capabilities.localComputer,
-    capabilities.remote,
     config,
     enabled,
     ready,

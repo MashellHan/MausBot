@@ -16,9 +16,12 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { browserAvailable, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
+import { pageOnRemoteServer } from "@/lib/local-computer";
+import { isRemoteClientSession } from "@/lib/pwa-transport";
 import {
   closeSystemPermissionsModal,
   openSystemPermissionsModal,
@@ -39,8 +42,6 @@ import { SettingRow } from "./SettingsPrimitives";
 
 const POLL_INTERVAL_MS = 3_000;
 const AUTO_CLOSE_DELAY_MS = 950;
-const FOCUSABLE =
-  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const PERMISSION_ICON: Record<SystemPermissionId, LucideIcon> = {
   accessibility: Accessibility,
@@ -77,6 +78,19 @@ function statusPillClasses(status: SystemPermissionStatus): string {
   }
 }
 
+function iconStatusClass(status: SystemPermissionStatus): string {
+  switch (status) {
+    case "granted":
+      return "text-success";
+    case "missing":
+      return "text-warning";
+    case "unavailable":
+      return "text-danger";
+    case "not-applicable":
+      return "text-ink-tertiary";
+  }
+}
+
 function sortResolvedPermissions(items: readonly ResolvedSystemPermission[]): ResolvedSystemPermission[] {
   const rank = (entry: ResolvedSystemPermission): number => {
     if (entry.highlighted && entry.status !== "granted") return 0;
@@ -88,7 +102,7 @@ function sortResolvedPermissions(items: readonly ResolvedSystemPermission[]): Re
   return [...items].sort((a, b) => rank(a) - rank(b));
 }
 
-export function SystemPermissionsModal() {
+function SystemPermissionsDialog() {
   const modal = useSystemPermissionsModal();
   const isTop = useIsTopLayer();
   const { state, dispatch } = useStore();
@@ -102,6 +116,13 @@ export function SystemPermissionsModal() {
   const [allFocusedReady, setAllFocusedReady] = useState(false);
   const hadMissingOnOpen = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+
+  const dismiss = useCallback(() => {
+    if (!isTop()) return;
+    closeSystemPermissionsModal({ dismissForSession: true });
+  }, [isTop]);
+
+  useModalDialog(dialogRef, dismiss);
 
   useEffect(() => {
     setLiveCaps(capabilities);
@@ -124,25 +145,19 @@ export function SystemPermissionsModal() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (!modal.open) {
-      hadMissingOnOpen.current = false;
-      setAllFocusedReady(false);
-      setActionError(null);
-      return;
-    }
     void refreshAll();
     const timer = window.setInterval(() => {
       void refreshAll();
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [modal.open, refreshAll]);
+  }, [refreshAll]);
 
   const focusSet = useMemo(() => new Set<SystemPermissionId>(modal.focusPermissions), [modal.focusPermissions]);
 
   const resolved = useMemo(() => {
     const items = resolveSystemPermissions({
       platform: liveCaps.host.platform,
-      remote: liveCaps.remote || window.ogb?.remoteClient?.active === true,
+      remote: isRemoteClientSession() || pageOnRemoteServer(liveCaps),
       desktopBridge: Boolean(window.ogb),
       localComputer: liveCaps.localComputer,
       permStatus: permSnapshot,
@@ -154,58 +169,48 @@ export function SystemPermissionsModal() {
     return sortResolvedPermissions(items);
   }, [focusSet, liveCaps, permSnapshot, state.config]);
 
-  const missingCount = resolved.filter((entry) => entry.status === "missing").length;
-  const focusedMissing = resolved.filter(
-    (entry) => (focusSet.size === 0 || focusSet.has(entry.definition.id)) && entry.status !== "granted",
-  ).length;
+  const targetEntries = useMemo(
+    () => (focusSet.size > 0
+      ? resolved.filter((entry) => focusSet.has(entry.definition.id))
+      : resolved.filter((entry) => entry.status === "missing")),
+    [focusSet, resolved],
+  );
+
+  const targetsPending = focusSet.size > 0
+    ? targetEntries.some((entry) => entry.status !== "granted")
+    : targetEntries.length > 0;
+
+  const primaryActionId = useMemo(() => {
+    const actionable = resolved.find((entry) => {
+      if (entry.status === "granted") return false;
+      const canPrimary =
+        entry.definition.id === "microphone"
+        || entry.definition.id === "localComputer"
+        || (entry.definition.id === "browserUse" && ownerOrAdmin !== false)
+        || Boolean(entry.definition.settingsPane && window.ogb?.permOpenSettings);
+      return canPrimary;
+    });
+    return actionable?.definition.id ?? null;
+  }, [ownerOrAdmin, resolved]);
+
   const needsRelaunch = resolved.some(
     (entry) => entry.definition.requiresRelaunch && entry.status !== "granted",
   );
 
   useEffect(() => {
-    if (!modal.open) return;
-    if (focusedMissing > 0 || missingCount > 0) {
+    if (targetsPending) {
       hadMissingOnOpen.current = true;
       setAllFocusedReady(false);
       return;
     }
-    if (hadMissingOnOpen.current && focusedMissing === 0 && resolved.length > 0) {
+    if (hadMissingOnOpen.current && resolved.length > 0) {
       setAllFocusedReady(true);
       const timer = window.setTimeout(() => {
         closeSystemPermissionsModal({ dismissForSession: false });
       }, AUTO_CLOSE_DELAY_MS);
       return () => window.clearTimeout(timer);
     }
-  }, [focusedMissing, missingCount, modal.open, resolved.length]);
-
-  useEffect(() => {
-    if (!modal.open) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (!isTop() || !dialogRef.current) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeSystemPermissionsModal({ dismissForSession: true });
-        return;
-      }
-      if (event.key === "Tab") {
-        const controls = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-        if (controls.length === 0) return;
-        const idx = controls.indexOf(document.activeElement as HTMLElement);
-        const next = idx < 0 ? 0 : (idx + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
-        event.preventDefault();
-        controls[next]?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [isTop, modal.open]);
-
-  if (!modal.open) return null;
+  }, [resolved.length, targetsPending]);
 
   const runAction = async (id: SystemPermissionId, fn: () => Promise<void>) => {
     setBusyId(id);
@@ -292,14 +297,12 @@ export function SystemPermissionsModal() {
         >
           <div className="flex items-start justify-between gap-3 px-5 py-4">
             <div className="flex min-w-0 items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                <Shield size={18} aria-hidden="true" />
-              </span>
+              <Shield size={16} aria-hidden="true" className="mt-1 shrink-0 text-accent" />
               <div className="min-w-0">
-                <h2 id="system-permissions-title" className="text-[16px] font-semibold leading-6 text-ink">
+                <h2 id="system-permissions-title" className="text-[20px] font-semibold leading-6 tracking-[-0.01em] text-ink">
                   {t("systemPermissions.modal.title")}
                 </h2>
-                <p className="mt-0.5 text-[13px] leading-5 text-ink-secondary">
+                <p className="mt-1 text-[13px] leading-5 text-ink-secondary">
                   {modal.reason ? modal.reason : t("systemPermissions.modal.subtitle")}
                 </p>
               </div>
@@ -322,7 +325,7 @@ export function SystemPermissionsModal() {
               data-permissions-ready=""
               className="mx-5 mt-3 flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-[13px] font-medium text-success"
             >
-              <CheckCircle2 size={16} aria-hidden="true" />
+              <CheckCircle2 size={14} aria-hidden="true" />
               <span>{t("systemPermissions.modal.readyBanner")}</span>
             </div>
           )}
@@ -332,19 +335,20 @@ export function SystemPermissionsModal() {
               role="alert"
               className="mx-5 mt-3 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger"
             >
-              <AlertTriangle size={15} aria-hidden="true" />
+              <AlertTriangle size={14} aria-hidden="true" />
               <span className="min-w-0 flex-1 break-words">{actionError}</span>
             </div>
           )}
 
-          <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
+          <div className="flex-1 space-y-2 overflow-y-auto px-5 py-4">
             {resolved.map((entry) => {
               const { definition, status, highlighted } = entry;
               const Icon = PERMISSION_ICON[definition.id];
               const isBusy = busyId === definition.id;
               const isActionable = status !== "granted";
+              const isPrimaryCard = primaryActionId === definition.id;
               const canOpenSystemSettings = Boolean(definition.settingsPane && window.ogb?.permOpenSettings);
-              const showPrimaryGrant =
+              const showRequestButton =
                 isActionable
                 && (definition.id === "microphone"
                   || definition.id === "localComputer"
@@ -356,53 +360,43 @@ export function SystemPermissionsModal() {
                   data-permission-id={definition.id}
                   data-permission-status={status}
                   className={cn(
-                    "flex flex-col gap-2.5 rounded-xl border p-3.5 transition-colors",
+                    "flex flex-col gap-2 rounded-xl border p-3 transition-colors motion-reduce:transition-none",
                     highlighted && isActionable
                       ? "border-warning/40 bg-warning/[0.06]"
-                      : "border-hairline/40 bg-card",
+                      : "border-hairline bg-card",
                   )}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <span
-                        className={cn(
-                          "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg",
-                          status === "granted"
-                            ? "bg-success/15 text-success"
-                            : status === "missing"
-                              ? "bg-warning/15 text-warning"
-                              : "bg-raised text-ink-secondary",
-                        )}
-                      >
-                        <Icon size={15} aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[14px] font-medium leading-5 text-ink">
-                            {t(definition.titleKey as LocaleKey)}
-                          </span>
-                          <span className={cn("ui-chip", statusPillClasses(status))}>
-                            {status === "granted" && <Check size={12} aria-hidden="true" />}
-                            {statusLabel(status)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[12px] leading-4 text-ink-secondary">
-                          {t(definition.descriptionKey as LocaleKey)}
-                        </p>
+                  <div className="flex items-start gap-3">
+                    <Icon size={16} aria-hidden="true" className={cn("mt-0.5 shrink-0", iconStatusClass(status))} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-medium leading-[18px] text-ink">
+                          {t(definition.titleKey as LocaleKey)}
+                        </span>
+                        <span className={cn("ui-chip", statusPillClasses(status))}>
+                          {status === "granted" && <Check size={14} aria-hidden="true" />}
+                          {statusLabel(status)}
+                        </span>
                       </div>
+                      <p className="mt-1 text-[12px] leading-4 text-ink-secondary">
+                        {t(definition.descriptionKey as LocaleKey)}
+                      </p>
                     </div>
                   </div>
 
-                  {isActionable && (showPrimaryGrant || canOpenSystemSettings) && (
-                    <div className="flex flex-wrap items-center gap-2 ps-9">
-                      {showPrimaryGrant && (
+                  {isActionable && (showRequestButton || canOpenSystemSettings) && (
+                    <div className="flex flex-wrap items-center gap-2 ps-7">
+                      {showRequestButton && (
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleRequest(entry)}
-                          className="ui-button ui-button-md ui-button-primary"
+                          className={cn(
+                            "ui-button ui-button-md",
+                            isPrimaryCard && "ui-button-primary",
+                          )}
                         >
-                          {isBusy && <Loader2 size={13} className="animate-spin" />}
+                          {isBusy && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                           {definition.id === "browserUse"
                             ? t("systemPermissions.action.enableBrowser")
                             : definition.id === "localComputer"
@@ -417,10 +411,10 @@ export function SystemPermissionsModal() {
                           onClick={() => handleOpenSettings(entry)}
                           className={cn(
                             "ui-button ui-button-md",
-                            !showPrimaryGrant && "ui-button-primary",
+                            !showRequestButton && isPrimaryCard && "ui-button-primary",
                           )}
                         >
-                          <ExternalLink size={13} aria-hidden="true" />
+                          <ExternalLink size={14} aria-hidden="true" />
                           {t("systemPermissions.action.openSettings")}
                         </button>
                       )}
@@ -441,7 +435,7 @@ export function SystemPermissionsModal() {
                 disabled={refreshing}
                 className="ui-button ui-button-md"
               >
-                <RefreshCw size={13} className={cn(refreshing && "animate-spin")} aria-hidden="true" />
+                <RefreshCw size={14} className={cn(refreshing && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
                 {t("systemPermissions.action.refresh")}
               </button>
               {typeof window.ogb?.relaunch === "function" && needsRelaunch && (
@@ -450,7 +444,7 @@ export function SystemPermissionsModal() {
                   onClick={relaunch}
                   className="ui-button ui-button-md"
                 >
-                  <RotateCcw size={13} aria-hidden="true" />
+                  <RotateCcw size={14} aria-hidden="true" />
                   {t("systemPermissions.action.relaunch")}
                 </button>
               )}
@@ -469,6 +463,12 @@ export function SystemPermissionsModal() {
   );
 }
 
+export function SystemPermissionsModal() {
+  const modal = useSystemPermissionsModal();
+  if (!modal.open) return null;
+  return <SystemPermissionsDialog />;
+}
+
 /** Settings row for opening SystemPermissionsModal directly from Settings -> This app / Desktops. */
 export function SystemPermissionsSettingsRow() {
   const { capabilities } = useDesktopCapabilities();
@@ -484,11 +484,11 @@ export function SystemPermissionsSettingsRow() {
     return () => { alive = false; };
   }, []);
 
-  if (capabilities.remote || window.ogb?.remoteClient?.active) return null;
+  if (isRemoteClientSession() || pageOnRemoteServer(capabilities)) return null;
 
   const missingCount = resolveSystemPermissions({
     platform: capabilities.host.platform,
-    remote: capabilities.remote,
+    remote: false,
     desktopBridge: Boolean(window.ogb),
     localComputer: capabilities.localComputer,
     permStatus: permSnapshot,

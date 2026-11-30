@@ -196,7 +196,12 @@ export function ErrorRow({
     ? macCuaPermissionMessage(currentPermissions)
     : null;
   const headline = macCuaReason ?? plainHeadline ?? message;
-  const detectedMissing = detectMissingPermissions({ platform: capabilities.host.platform, remote: capabilities.remote, message, localComputer: capabilities.localComputer });
+  const detectedMissing = detectMissingPermissions({
+    platform: capabilities.host.platform,
+    remote: isRemoteClientSession() || capabilities.localComputer?.reasonCode === "remote-server",
+    message,
+    localComputer: capabilities.localComputer,
+  });
   const usageUrl = action ? null : message.includes("subscription_sharing_usage_limit_exceeded") ? CHATGPT_USAGE_URL : codexUsageLimitReached(message) ? CODEX_USAGE_URL : null;
   return (
     <div className="flex justify-start">

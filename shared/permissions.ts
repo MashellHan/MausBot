@@ -1,5 +1,3 @@
-import { missingMacCuaPermissions } from "../src/lib/mac-cua-permissions";
-
 export type SystemPermissionId =
   | "accessibility"
   | "screen"
@@ -7,6 +5,18 @@ export type SystemPermissionId =
   | "localComputer"
   | "browserUse"
   | "microphone";
+
+export type MacCuaPermission = "screen" | "accessibility";
+
+export function missingMacCuaPermissions(reason: unknown): MacCuaPermission[] {
+  if (typeof reason !== "string" || reason.length > 2_000) return [];
+  const missingList = reason.match(/(Accessibility(?: and Screen Recording)?|Screen Recording(?: and Accessibility)?) required\b/i)?.[1];
+  if (!missingList) return [];
+  const missing: MacCuaPermission[] = [];
+  if (/Screen Recording/i.test(missingList)) missing.push("screen");
+  if (/Accessibility/i.test(missingList)) missing.push("accessibility");
+  return missing;
+}
 
 export type PermissionCategory = "macos" | "computer" | "browser" | "media";
 export type PermissionPlatform = "darwin" | "win32" | "linux";

@@ -14,6 +14,9 @@ const fixture = vi.hoisted(() => ({
   remote: false,
   localComputer: {
     available: false,
+    support: "supported",
+    enabled: true,
+    status: "error",
     reasonCode: "permissions-required",
     message: "Accessibility and Screen Recording required",
   } as DesktopCapabilities["localComputer"],
@@ -37,7 +40,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 vi.mock("./DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({
     capabilities: {
-      remote: fixture.remote,
       host: { platform: fixture.platform },
       localComputer: fixture.localComputer,
     },
@@ -59,6 +61,9 @@ beforeEach(() => {
   fixture.remote = false;
   fixture.localComputer = {
     available: false,
+    support: "supported",
+    enabled: true,
+    status: "error",
     reasonCode: "permissions-required",
     message: "Accessibility and Screen Recording required",
   };
@@ -67,6 +72,7 @@ beforeEach(() => {
   vi.stubGlobal("window", {
     ogb: {
       platform: "darwin",
+      remoteClient: { active: fixture.remote },
       permOpenSettings: vi.fn(),
       permRequestMic: vi.fn(),
       permStatus: vi.fn(async () => ({ mic: "not-determined" })),
@@ -104,6 +110,8 @@ describe("SystemPermissionsModal & store controller", () => {
     expect(html).toContain("Re-check");
     expect(html).toContain("Relaunch");
     expect(html).toContain("Not now");
+    expect(html.match(/ui-button-primary/g)?.length).toBe(1);
+    expect(html).not.toMatch(/space-y-2\.5|gap-2\.5|p-3\.5|border-hairline\/40|bg-accent\/15|bg-success\/15 text-success"><svg|text-\[16px\]/);
   });
 
   it("deduplicates automatic prompts dismissed during the same session while allowing manual opens", () => {
