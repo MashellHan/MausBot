@@ -206,12 +206,17 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
     (isRemotePwaMode()
       ? async () => {
           try {
-            const res = await remoteFetch("/api/auth/session", { cache: "no-store" });
-            if (res.status === 401 || res.status === 403) return "unauthenticated";
-            if (!res.ok || !isJsonResponse(res)) return "unreachable";
-            const body = (await res.json().catch(() => null)) as { kind?: unknown } | null;
-            if (body?.kind === "session") return "authenticated";
-            return "unreachable";
+            const check = async (): Promise<"authenticated" | "unauthenticated" | "unreachable"> => {
+              const res = await remoteFetch("/api/auth/session", { cache: "no-store" });
+              if (res.status === 401 || res.status === 403) return "unauthenticated";
+              if (!res.ok || !isJsonResponse(res)) return "unreachable";
+              const body = (await res.json().catch(() => null)) as { kind?: unknown } | null;
+              if (body?.kind === "session") return "authenticated";
+              return "unreachable";
+            };
+            const first = await check();
+            if (first !== "unauthenticated") return first;
+            return await check();
           } catch {
             return "unreachable";
           }

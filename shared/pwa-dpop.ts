@@ -5,7 +5,7 @@ export const DPOP_HEADER = "dpop";
 export const DPOP_VERSION = 1 as const;
 
 /** Maximum allowed clock skew (in seconds) between proof timestamp and server time. */
-export const DPOP_MAX_SKEW_SECONDS = 60;
+export const DPOP_MAX_SKEW_SECONDS = 300;
 
 /** Minimum length of a base64url DPoP proof nonce. */
 export const DPOP_NONCE_MIN_LEN = 16;

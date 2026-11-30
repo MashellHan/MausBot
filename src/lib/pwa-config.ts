@@ -74,7 +74,7 @@ const OMB_PWA_AUTH_BACKUP_KEY = "omb.pwa.auth.v1";
 const IDB_OPEN_TIMEOUT_MS = 5000;
 const IDB_OPEN_BLOCKED_MS = 1500;
 const IDB_TX_TIMEOUT_MS = 5000;
-const IDB_RETRY_DELAY_MS = 150;
+const IDB_RETRY_DELAYS_MS = [150, 350] as const;
 
 type DpopKeyReadResult =
   | { status: "ok"; pair: CryptoKeyPair }
@@ -748,8 +748,9 @@ export function initPwaAuth(idbFactory?: IDBFactory): Promise<PwaAuthRecord | nu
   };
   const pending: Promise<PwaAuthRecord | null> = (async () => {
     let result = await readStoredAuthState(idbFactory);
-    if (isTransientAuthReadError(result)) {
-      await new Promise((resolve) => setTimeout(resolve, IDB_RETRY_DELAY_MS));
+    for (const delayMs of IDB_RETRY_DELAYS_MS) {
+      if (!isTransientAuthReadError(result)) break;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
       result = await readStoredAuthState(idbFactory);
     }
     if (isTransientAuthReadError(result)) return resetPending();

@@ -92,9 +92,14 @@ async function chooseRoot(
       pwaPerf.mark("idb_cache_ready");
       pwaPerf.setBootPath("cached");
       forgetEndedSession();
-      void readSessionState().then((session) => {
+      void readSessionState().then(async (session) => {
         if (session.kind === "unauthenticated") {
-          markSessionEnded();
+          const confirmed = await readSessionState();
+          if (confirmed.kind === "unauthenticated") {
+            markSessionEnded();
+          } else if (confirmed.kind === "session") {
+            rememberTeamSignIn(confirmed.teamSignIn);
+          }
         } else if (session.kind === "session") {
           rememberTeamSignIn(session.teamSignIn);
         }

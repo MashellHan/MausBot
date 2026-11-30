@@ -35,7 +35,7 @@ function makeConfig(overrides: Partial<BridgeConfig> = {}): BridgeConfig {
 function assertCorsAndNoStore(headers: Headers) {
   assert.equal(headers.get("access-control-allow-origin"), PWA_ORIGIN);
   assert.equal(headers.get("vary"), "Origin");
-  assert.equal(headers.get("access-control-expose-headers"), "Retry-After");
+  assert.equal(headers.get("access-control-expose-headers"), "Retry-After, Date");
   assert.equal(headers.get("cache-control"), "no-store");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
   assert.match(headers.get("access-control-allow-headers") ?? "", /Authorization/i);

@@ -35,7 +35,11 @@ export function daysMs(value: string | undefined, fallbackDays: number): number 
 export const SESSION_TTL_MS = daysMs(process.env.OMB_SESSION_TTL_DAYS, 30);
 /** OMB_SESSION_MAX_DAYS (default 180): renewal never passes this, so a stolen cookie has a bounded life. */
 export const SESSION_MAX_AGE_MS = daysMs(process.env.OMB_SESSION_MAX_DAYS, 180);
+/** Paired PWA devices renew on a longer personal-device cadence (revocable anytime from Settings → Phone). */
+export const PWA_SESSION_TTL_MS = daysMs(process.env.OMB_PWA_SESSION_TTL_DAYS, 90);
+export const PWA_SESSION_MAX_AGE_MS = daysMs(process.env.OMB_PWA_SESSION_MAX_DAYS, 3650);
 export const SESSION_RENEW_WHEN_LEFT_MS = SESSION_TTL_MS / 2;
+export const PWA_SESSION_RENEW_WHEN_LEFT_MS = PWA_SESSION_TTL_MS / 2;
 /** A team session the roster check keeps alive was used within this long. */
 const TEAM_ACTIVE_MS = 60 * 60_000;
 
@@ -515,7 +519,11 @@ export class SessionRegistry {
       scopes: [...pairing.scopes],
       createdAt: now,
       lastSeenAt: now,
-      expiresAt: pairing.member ? teamSessionExpiresAt(checkedAt, now + SESSION_TTL_MS) : now + Math.min(pairing.tokenTtlMs ?? SESSION_TTL_MS, SESSION_MAX_AGE_MS),
+      expiresAt: pairing.member
+        ? teamSessionExpiresAt(checkedAt, now + SESSION_TTL_MS)
+        : pairing.pwa
+          ? now + Math.min(pairing.tokenTtlMs ?? PWA_SESSION_TTL_MS, PWA_SESSION_MAX_AGE_MS)
+          : now + Math.min(pairing.tokenTtlMs ?? SESSION_TTL_MS, SESSION_MAX_AGE_MS),
       ...(pairing.tokenTtlMs !== undefined ? { token: true as const } : {}),
       ...(pairing.pwa ? { pwa: true as const } : {}),
       ...(pairing.browser ? { cookieOnly: true as const, ...(pairing.owner ? { owner: pairing.owner } : {}) } : {}),
@@ -719,8 +727,11 @@ export class SessionRegistry {
     const record = this.sessions.find((s) => s.id === sessionId);
     const now = this.now();
     if (!record || record.expiresAt <= now || record.token) return false;
-    if (record.expiresAt - now > SESSION_RENEW_WHEN_LEFT_MS) return false;
-    const proposed = Math.min(now + SESSION_TTL_MS, record.createdAt + SESSION_MAX_AGE_MS);
+    const ttlMs = record.pwa ? PWA_SESSION_TTL_MS : SESSION_TTL_MS;
+    const maxAgeMs = record.pwa ? PWA_SESSION_MAX_AGE_MS : SESSION_MAX_AGE_MS;
+    const renewWhenLeftMs = record.pwa ? PWA_SESSION_RENEW_WHEN_LEFT_MS : SESSION_RENEW_WHEN_LEFT_MS;
+    if (record.expiresAt - now > renewWhenLeftMs) return false;
+    const proposed = Math.min(now + ttlMs, record.createdAt + maxAgeMs);
     const next = record.membershipAuthority === "team" ? teamSessionExpiresAt(Math.max(record.memberCheckedAt ?? record.createdAt, record.vouchedAt ?? 0), proposed) : proposed;
     if (next <= record.expiresAt) return false;
     record.expiresAt = next;
