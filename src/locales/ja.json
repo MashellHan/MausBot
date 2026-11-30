@@ -8058,5 +8058,19 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "音声に DeepSeek を選んでいるため、「交互に話す」は DeepSeek の音声認識であなたの声を聞き取ります。設定 → API キー で DeepSeek キーを追加してください。",
   "serverError.voice.deepseekKeyRequired": "DeepSeek の音声でボットと話すには、設定 → API キー で DeepSeek API キーを追加してください。",
   "notifications.clearAll": "すべて消去",
-  "notifications.cleared": "通知を消去しました"
+  "notifications.cleared": "通知を消去しました",
+  "computer.miniApps.permissions.capabilities": "許可された操作",
+  "computer.miniApps.permissions.cap.botTask": "担当 Bot にメッセージを送信",
+  "computer.miniApps.permissions.cap.datasetAppend": "バインドされた Data にレコードを追加",
+  "computer.miniApps.permissions.cap.datasetWrite": "バインドされた Data のレコードを更新・削除",
+  "computer.miniApps.permissions.cap.routineRun": "担当 Bot のオートメーションを実行",
+  "computer.miniApps.permissions.description": "リクエストを処理するローカル Bot と、この Mini App が実行できる書き込み操作を選択します。",
+  "computer.miniApps.permissions.loadBotsFailed": "利用可能な Bot を読み込めませんでした。",
+  "computer.miniApps.permissions.loadingBots": "Bot を読み込み中…",
+  "computer.miniApps.permissions.noBot": "なし",
+  "computer.miniApps.permissions.responsibleBot": "担当 Bot",
+  "computer.miniApps.permissions.save": "権限を保存",
+  "computer.miniApps.permissions.saveFailed": "権限を保存できませんでした。",
+  "computer.miniApps.permissions.saving": "保存中…",
+  "computer.miniApps.permissions.title": "アプリの権限"
 }

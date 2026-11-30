@@ -371,8 +371,18 @@ describe("engagement", () => {
     iframe.dispatchEvent(new Event("pointerleave"));
     iframe.focus();
     iframe.dispatchEvent(new Event("focus"));
+    expect(engagement.engaged()).toBe(false);
     await tick();
     expect(engagement.engaged()).toBe(false);
+    engagement.dispose();
+  });
+
+  it("recognizes synchronous first-click engagement before the next timer turn", () => {
+    const { iframe, engagement } = setup();
+    iframe.dispatchEvent(new Event("pointerenter"));
+    iframe.focus();
+    iframe.dispatchEvent(new Event("focus"));
+    expect(engagement.engaged()).toBe(true);
     engagement.dispose();
   });
 });

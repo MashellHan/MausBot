@@ -952,4 +952,203 @@ describe("persistent Mini App frame", () => {
     expect(onRuntimeReady).toHaveBeenCalledWith({ appId: app.id, revision: 4, templateVersion: state.templateVersion });
     validMount.retire();
   });
+
+  it("exposes frozen actions capabilities, responsibleBotId, bindings, and can() helper on window.mausApp.actions", async () => {
+    const customDoc: MiniAppDocument = {
+      ...document,
+      app: {
+        ...app,
+        responsibleBotId: "bot_worker",
+        capabilities: ["action:dataset-write:entries", "action:dataset-append", "action:bot-task"],
+      },
+    };
+    const child = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
+    Object.defineProperty(child, "parent", { value: { postMessage: () => {} } });
+    child.eval(/<script>([\s\S]*?)<\/script>/.exec(miniAppFrameDocument(customDoc, false).srcdoc)![1]!);
+    const sdk = (child as unknown as {
+      mausApp: {
+        meta: {
+          capabilities: string[];
+          responsibleBotId: string | null;
+          bindings: Array<{ id: string; datasetId: string; schema: string; table: string }>;
+        };
+        actions: {
+          capabilities: string[];
+          responsibleBotId: string | null;
+          bindings: Array<{ id: string; datasetId: string; schema: string; table: string }>;
+          can(kindOrCap: string, target?: string | { id?: string; datasetId?: string; table?: string }): boolean;
+          invoke(action: Record<string, unknown>, requestKey?: string): Promise<unknown>;
+        };
+      };
+    }).mausApp;
+    const { actions, meta } = sdk;
+
+    expect(Object.isFrozen(meta)).toBe(true);
+    expect(meta.capabilities).toBe(actions.capabilities);
+    expect(meta.responsibleBotId).toBe(actions.responsibleBotId);
+    expect(meta.bindings).toBe(actions.bindings);
+    expect(Object.isFrozen(actions)).toBe(true);
+    expect(Object.isFrozen(actions.capabilities)).toBe(true);
+    expect(Object.isFrozen(actions.bindings)).toBe(true);
+    expect(Object.isFrozen(actions.bindings[0])).toBe(true);
+    expect(actions.capabilities).toEqual(["action:dataset-write:entries", "action:dataset-append", "action:bot-task"]);
+    expect(actions.responsibleBotId).toBe("bot_worker");
+    expect(actions.bindings).toEqual([{ id: "ledger", datasetId: "dataset_demo", schema: "main", table: "entries" }]);
+    expect(actions.can("update-record")).toBe(true);
+    expect(actions.can("action:dataset-write")).toBe(true);
+    expect(actions.can("delete-record", "dataset_demo")).toBe(true);
+    expect(actions.can("delete-record", "entries")).toBe(true);
+    expect(actions.can("action:dataset-write", "ledger")).toBe(true);
+    expect(actions.can("update-record", "other_table")).toBe(false);
+    expect(actions.can("append-record", "other_table")).toBe(true);
+    expect(actions.can("action:dataset-append", "other_table")).toBe(true);
+    expect(actions.can("send-bot-message")).toBe(true);
+    expect(actions.can("action:bot-task")).toBe(true);
+    expect(actions.can("run-routine")).toBe(false);
+    expect(actions.can("action:routine-run")).toBe(false);
+    await child.happyDOM.abort();
+
+    const noBotDoc: MiniAppDocument = {
+      ...document,
+      app: {
+        ...app,
+        responsibleBotId: null,
+        capabilities: ["action:bot-task", "action:routine-run"],
+      },
+    };
+    const noBotChild = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
+    const sentNoBot: Array<Record<string, unknown>> = [];
+    const noBotParent = { postMessage: (msg: Record<string, unknown>) => sentNoBot.push(msg) };
+    Object.defineProperty(noBotChild, "parent", { value: noBotParent });
+    noBotChild.eval(/<script>([\s\S]*?)<\/script>/.exec(miniAppFrameDocument(noBotDoc, false).srcdoc)![1]!);
+    const noBotInit = sentNoBot.find((m) => m.method === "ui/initialize")!;
+    noBotChild.dispatchEvent(new noBotChild.MessageEvent("message", {
+      source: noBotParent as unknown as HappyWindow,
+      data: { jsonrpc: "2.0", id: noBotInit.id, result: { hostCapabilities: {} } },
+    }));
+    await Promise.resolve();
+    const noBotActions = (noBotChild as unknown as { mausApp: { actions: typeof actions } }).mausApp.actions;
+    expect(noBotActions.responsibleBotId).toBeNull();
+    expect(noBotActions.can("send-bot-message")).toBe(false);
+    expect(noBotActions.can("action:bot-task")).toBe(false);
+    expect(noBotActions.can("run-routine")).toBe(false);
+    expect(noBotActions.can("action:routine-run")).toBe(false);
+
+    const invoked = noBotActions.invoke({ kind: "send-bot-message", prompt: "hi" }, "req-err-1");
+    await vi.waitFor(() => expect(sentNoBot.some((m) => m.type === "action-invoke")).toBe(true));
+    const actionReq = sentNoBot.find((m) => m.type === "action-invoke")!;
+    noBotChild.dispatchEvent(new noBotChild.MessageEvent("message", {
+      source: noBotParent as unknown as HappyWindow,
+      data: {
+        mausMiniApp: 1,
+        type: "action-result",
+        id: actionReq.id,
+        error: "Assign a responsible bot first.",
+        code: "missing_responsible_bot",
+        status: 403,
+      },
+    }));
+    await expect(invoked).rejects.toMatchObject({
+      message: "Assign a responsible bot first.",
+      code: "missing_responsible_bot",
+      status: 403,
+    });
+    await noBotChild.happyDOM.abort();
+  });
+
+  it("handles first-click action-invoke without revoking frame on policy/grant 403 and reloads iframe when grants change", async () => {
+    const focused = vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
+    const onRevoked = vi.fn();
+    const grantedApp = { ...app, responsibleBotId: "bot_worker", capabilities: ["action:dataset-write"] };
+    const grantedDoc: MiniAppDocument = { ...document, app: grantedApp };
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(createElement(MiniAppFrame, {
+          document: grantedDoc,
+          state,
+          onRevoked,
+        }));
+      });
+      const iframe1 = container.querySelector("iframe")!;
+      const view1 = iframe1.contentWindow!;
+      const posted1 = vi.spyOn(view1, "postMessage");
+      const sendOpaque = (data: unknown, origin = "null") => window.dispatchEvent(new MessageEvent("message", {
+        source: view1 as unknown as MessageEventSource,
+        origin,
+        data,
+      }));
+      sendOpaque({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+
+      // Simulate user's very first synchronous click into the unfocused iframe before setTimeout(0) ticks.
+      iframe1.dispatchEvent(new Event("pointerenter"));
+      iframe1.focus();
+      iframe1.dispatchEvent(new Event("focus"));
+
+      fixture.api
+        .mockRejectedValueOnce(new ApiError("Capability denied", 403, { code: "capability_denied" }))
+        .mockRejectedValueOnce(new ApiError("Missing responsible bot", 403, { code: "missing_responsible_bot" }))
+        .mockRejectedValueOnce(new ApiError("Dataset not bound", 403, { code: "dataset_not_bound" }))
+        .mockRejectedValueOnce(new ApiError("Session revoked", 403, { code: "action_owner_only" }))
+        .mockRejectedValueOnce(new ApiError("Unauthorized", 401));
+
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "act-cap", requestKey: "req-cap-1", action: { kind: "append-record" } });
+      await vi.waitFor(() => expect(posted1.mock.calls.some(([m]) => (m as { id?: string }).id === "act-cap")).toBe(true));
+      expect(onRevoked).not.toHaveBeenCalled();
+      expect(posted1.mock.calls.find(([m]) => (m as { id?: string }).id === "act-cap")?.[0]).toMatchObject({
+        type: "action-result",
+        id: "act-cap",
+        error: "Capability denied",
+        code: "capability_denied",
+        status: 403,
+      });
+
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "act-bot", requestKey: "req-bot-1", action: { kind: "run-routine" } });
+      await vi.waitFor(() => expect(posted1.mock.calls.some(([m]) => (m as { id?: string }).id === "act-bot")).toBe(true));
+      expect(onRevoked).not.toHaveBeenCalled();
+      expect(posted1.mock.calls.find(([m]) => (m as { id?: string }).id === "act-bot")?.[0]).toMatchObject({
+        type: "action-result",
+        id: "act-bot",
+        error: "Missing responsible bot",
+        code: "missing_responsible_bot",
+        status: 403,
+      });
+
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "act-unbound", requestKey: "req-unbound-1", action: { kind: "update-record" } });
+      await vi.waitFor(() => expect(posted1.mock.calls.some(([m]) => (m as { id?: string }).id === "act-unbound")).toBe(true));
+      expect(onRevoked).not.toHaveBeenCalled();
+      expect(posted1.mock.calls.find(([m]) => (m as { id?: string }).id === "act-unbound")?.[0]).toMatchObject({
+        type: "action-result",
+        id: "act-unbound",
+        error: "Dataset not bound",
+        code: "dataset_not_bound",
+        status: 403,
+      });
+
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "act-owner", requestKey: "req-owner-1", action: { kind: "append-record" } });
+      await vi.waitFor(() => expect(onRevoked).toHaveBeenCalledTimes(1));
+
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "act-401", requestKey: "req-401-1", action: { kind: "append-record" } });
+      await vi.waitFor(() => expect(onRevoked).toHaveBeenCalledTimes(2));
+
+      // Grant update with identical templateVersion/html still rebuilds iframe with new actions metadata.
+      const updatedDoc: MiniAppDocument = {
+        ...grantedDoc,
+        app: { ...grantedApp, revision: 4, capabilities: ["action:dataset-write", "action:routine-run"] },
+      };
+      await act(async () => {
+        root.render(createElement(MiniAppFrame, {
+          document: updatedDoc,
+          state: { ...state, revision: 4 },
+          onRevoked,
+        }));
+      });
+      const iframe2 = container.querySelector("iframe")!;
+      expect(iframe2).not.toBe(iframe1);
+      expect(iframe2.srcdoc).toContain("action:routine-run");
+    } finally {
+      await act(async () => root.unmount());
+      focused.mockRestore();
+    }
+  });
 });

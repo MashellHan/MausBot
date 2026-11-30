@@ -7749,5 +7749,19 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "목소리로 DeepSeek을 쓰고 있어서 번갈아 말하기도 DeepSeek 음성 인식으로 들어요. 설정 → API 키에서 DeepSeek 키를 추가하세요.",
   "serverError.voice.deepseekKeyRequired": "DeepSeek 목소리로 봇과 대화하려면 설정 → API 키에서 DeepSeek API 키를 추가하세요.",
   "notifications.clearAll": "모두 지우기",
-  "notifications.cleared": "알림을 지웠습니다"
+  "notifications.cleared": "알림을 지웠습니다",
+  "computer.miniApps.permissions.capabilities": "허용된 작업",
+  "computer.miniApps.permissions.cap.botTask": "담당 Bot에 메시지 보내기",
+  "computer.miniApps.permissions.cap.datasetAppend": "연결된 Data에 레코드 추가",
+  "computer.miniApps.permissions.cap.datasetWrite": "연결된 Data의 레코드 업데이트 및 삭제",
+  "computer.miniApps.permissions.cap.routineRun": "담당 Bot의 자동화 실행",
+  "computer.miniApps.permissions.description": "요청을 처리할 로컬 Bot과 이 Mini App이 실행할 수 있는 쓰기 작업을 선택합니다.",
+  "computer.miniApps.permissions.loadBotsFailed": "사용 가능한 Bot을 불러오지 못했습니다.",
+  "computer.miniApps.permissions.loadingBots": "Bot 불러오는 중…",
+  "computer.miniApps.permissions.noBot": "없음",
+  "computer.miniApps.permissions.responsibleBot": "담당 Bot",
+  "computer.miniApps.permissions.save": "권한 저장",
+  "computer.miniApps.permissions.saveFailed": "권한을 저장하지 못했습니다.",
+  "computer.miniApps.permissions.saving": "저장 중…",
+  "computer.miniApps.permissions.title": "앱 권한"
 }

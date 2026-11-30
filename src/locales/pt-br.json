@@ -11480,5 +11480,19 @@
   "native.splash.openingWorkspace": "Abrindo sua instalação…",
   "notifications.clearAll": "Limpar tudo",
   "notifications.cleared": "Notificações limpas",
-  "phone.code.appRefusesAddress": "O app {app} não consegue se conectar a {host}. Ele precisa de um endereço HTTPS, de um endereço da rede Wi-Fi de casa, como 192.168.1.20, ou de um nome do Tailscale terminado em .ts.net. Abra esta página em um desses endereços e crie um código novo."
+  "phone.code.appRefusesAddress": "O app {app} não consegue se conectar a {host}. Ele precisa de um endereço HTTPS, de um endereço da rede Wi-Fi de casa, como 192.168.1.20, ou de um nome do Tailscale terminado em .ts.net. Abra esta página em um desses endereços e crie um código novo.",
+  "computer.miniApps.permissions.capabilities": "Ações permitidas",
+  "computer.miniApps.permissions.cap.botTask": "Enviar mensagens para o Bot responsável",
+  "computer.miniApps.permissions.cap.datasetAppend": "Adicionar registros aos Data vinculados",
+  "computer.miniApps.permissions.cap.datasetWrite": "Atualizar e excluir registros nos Data vinculados",
+  "computer.miniApps.permissions.cap.routineRun": "Executar as automações do Bot responsável",
+  "computer.miniApps.permissions.description": "Escolha qual Bot local atende às solicitações e quais ações de gravação este Mini App pode executar.",
+  "computer.miniApps.permissions.loadBotsFailed": "Não foi possível carregar os Bots disponíveis.",
+  "computer.miniApps.permissions.loadingBots": "Carregando Bots…",
+  "computer.miniApps.permissions.noBot": "Nenhum",
+  "computer.miniApps.permissions.responsibleBot": "Bot responsável",
+  "computer.miniApps.permissions.save": "Salvar permissões",
+  "computer.miniApps.permissions.saveFailed": "Não foi possível salvar as permissões.",
+  "computer.miniApps.permissions.saving": "Salvando…",
+  "computer.miniApps.permissions.title": "Permissões do app"
 }

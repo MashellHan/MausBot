@@ -6011,5 +6011,19 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "Sesin DeepSeek olduğu için Sırayla konuş seni DeepSeek konuşmadan metne dönüştürme ile duyar. Ayarlar → API anahtarları bölümüne bir DeepSeek anahtarı ekle.",
   "serverError.voice.deepseekKeyRequired": "Botlarınla DeepSeek sesiyle konuşmak için Ayarlar → API anahtarları bölümüne bir DeepSeek API anahtarı ekle.",
   "notifications.clearAll": "Tümünü temizle",
-  "notifications.cleared": "Bildirimler temizlendi"
+  "notifications.cleared": "Bildirimler temizlendi",
+  "computer.miniApps.permissions.capabilities": "İzin verilen işlemler",
+  "computer.miniApps.permissions.cap.botTask": "Sorumlu Bota mesaj gönder",
+  "computer.miniApps.permissions.cap.datasetAppend": "Bağlı Data kayıtlarına ekle",
+  "computer.miniApps.permissions.cap.datasetWrite": "Bağlı Data içindeki kayıtları güncelle ve sil",
+  "computer.miniApps.permissions.cap.routineRun": "Sorumlu Botun otomasyonlarını çalıştır",
+  "computer.miniApps.permissions.description": "İstekleri hangi yerel Botun işleyeceğini ve bu Mini Appin hangi yazma işlemlerini çalıştırabileceğini seçin.",
+  "computer.miniApps.permissions.loadBotsFailed": "Kullanılabilir Botlar yüklenemedi.",
+  "computer.miniApps.permissions.loadingBots": "Botlar yükleniyor…",
+  "computer.miniApps.permissions.noBot": "Yok",
+  "computer.miniApps.permissions.responsibleBot": "Sorumlu Bot",
+  "computer.miniApps.permissions.save": "İzinleri kaydet",
+  "computer.miniApps.permissions.saveFailed": "İzinler kaydedilemedi.",
+  "computer.miniApps.permissions.saving": "Kaydediliyor…",
+  "computer.miniApps.permissions.title": "Uygulama izinleri"
 }

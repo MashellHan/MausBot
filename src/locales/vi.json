@@ -6174,5 +6174,19 @@
   "chat.export.label": "Xuất cuộc trò chuyện",
   "chat.export.title": "Xuất cuộc trò chuyện dưới dạng Markdown",
   "notifications.clearAll": "Xóa hết",
-  "notifications.cleared": "Đã xóa thông báo"
+  "notifications.cleared": "Đã xóa thông báo",
+  "computer.miniApps.permissions.capabilities": "Thao tác được phép",
+  "computer.miniApps.permissions.cap.botTask": "Gửi tin nhắn cho Bot phụ trách",
+  "computer.miniApps.permissions.cap.datasetAppend": "Thêm bản ghi vào Data đã liên kết",
+  "computer.miniApps.permissions.cap.datasetWrite": "Cập nhật và xóa bản ghi trong Data đã liên kết",
+  "computer.miniApps.permissions.cap.routineRun": "Chạy tự động hóa của Bot phụ trách",
+  "computer.miniApps.permissions.description": "Chọn Bot cục bộ xử lý yêu cầu và các thao tác ghi mà Mini App này được phép chạy.",
+  "computer.miniApps.permissions.loadBotsFailed": "Không thể tải danh sách Bot khả dụng.",
+  "computer.miniApps.permissions.loadingBots": "Đang tải Bot…",
+  "computer.miniApps.permissions.noBot": "Không có",
+  "computer.miniApps.permissions.responsibleBot": "Bot phụ trách",
+  "computer.miniApps.permissions.save": "Lưu quyền",
+  "computer.miniApps.permissions.saveFailed": "Không thể lưu quyền.",
+  "computer.miniApps.permissions.saving": "Đang lưu…",
+  "computer.miniApps.permissions.title": "Quyền ứng dụng"
 }

@@ -10331,5 +10331,19 @@
   "pdf.loadFailed": "無法開啟此 PDF。請檢查網路連線後再試一次。",
   "pdf.refused": "無法開啟此 PDF：{reason}",
   "notifications.clearAll": "全部清除",
-  "notifications.cleared": "已清除通知"
+  "notifications.cleared": "已清除通知",
+  "computer.miniApps.permissions.capabilities": "允許的操作",
+  "computer.miniApps.permissions.cap.botTask": "向負責 Bot 傳送訊息",
+  "computer.miniApps.permissions.cap.datasetAppend": "向已綁定的 Data 新增記錄",
+  "computer.miniApps.permissions.cap.datasetWrite": "更新及刪除已綁定 Data 中的記錄",
+  "computer.miniApps.permissions.cap.routineRun": "執行負責 Bot 的自動化",
+  "computer.miniApps.permissions.description": "選擇負責處理請求的本機 Bot，以及此 Mini App 可執行的寫入操作。",
+  "computer.miniApps.permissions.loadBotsFailed": "無法載入可用 Bot。",
+  "computer.miniApps.permissions.loadingBots": "正在載入 Bot…",
+  "computer.miniApps.permissions.noBot": "無",
+  "computer.miniApps.permissions.responsibleBot": "負責 Bot",
+  "computer.miniApps.permissions.save": "儲存權限",
+  "computer.miniApps.permissions.saveFailed": "無法儲存權限。",
+  "computer.miniApps.permissions.saving": "正在儲存…",
+  "computer.miniApps.permissions.title": "應用程式權限"
 }
