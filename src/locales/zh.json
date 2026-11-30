@@ -12056,5 +12056,12 @@
   "pdf.loadFailed": "无法打开此 PDF。请检查网络连接后重试。",
   "pdf.refused": "无法打开此 PDF：{reason}",
   "notifications.clearAll": "全部清除",
-  "notifications.cleared": "已清除通知"
+  "notifications.cleared": "已清除通知",
+  "server.restartRecovery.queued": "已将 {count} 个中断任务的重启后自动恢复加入队列。",
+  "server.restartRecovery.resuming": "正在重启后自动恢复（{count} 个中断任务）。",
+  "server.restartRecovery.blocked.limitReached": "重启后检测到中断的后台任务，但自动恢复已达到重试上限：",
+  "server.restartRecovery.blocked.expired": "重启后检测到中断的后台任务，但已超过恢复有效期窗口：",
+  "server.restartRecovery.blocked.disabled": "重启后检测到中断的后台任务，但此处已禁用自动恢复：",
+  "server.restartRecovery.blocked.defaultFolder": "默认文件夹",
+  "server.restartRecovery.blocked.replyToContinue": "如果你想让机器人继续这些任务，请在此对话中回复。"
 }
