@@ -240,7 +240,15 @@ export async function adoptMemoryJournal(botId: string, entries: readonly Memory
     revertUnavailableReason: "This change was made on another computer, so it cannot be reverted here." }));
   if (!added.length) return 0;
   let kept = "";
-  try { kept = readFileSync(journalFile(botId), "utf8"); } catch {}
+  try {
+    kept = readFileSync(journalFile(botId), "utf8");
+  } catch (error) {
+    // Missing local journal simply means no prior rows exist here yet; any other read failure must surface rather than overwrite history.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.error(`memory-journal: could not read journal for ${botId}:`, error instanceof Error ? error.message : error);
+      throw error;
+    }
+  }
   const rows = [...kept.split("\n").filter(Boolean), ...added.map((entry) => JSON.stringify(entry))];
   const at = (line: string) => { try { return Number((JSON.parse(line) as { at?: unknown }).at) || 0; } catch { return 0; } };
   mkdirSync(JOURNAL_DIR, { recursive: true, mode: 0o700 });
@@ -280,7 +288,9 @@ export function readMemoryJournal(botId: string, limit = 50): MemoryJournalEntry
     try {
       const value: unknown = JSON.parse(line);
       if (isEntry(value)) rows.push(value);
-    } catch {
+    } catch (error) {
+      // A trailing write cut mid-crash leaves an incomplete NDJSON line; warn and keep the readable history.
+      console.warn(`memory-journal: skipped corrupted row in ${botId} line ${index + 1}:`, error instanceof Error ? error.message : error);
     }
   }
   return rows;

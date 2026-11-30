@@ -438,6 +438,25 @@ describe("PWA bridge unit, config, and route enforcement", () => {
       ["PUT", "/api/push/web/subscription"],
       ["DELETE", "/api/push/web/subscription"],
       ["POST", "/api/push/web/test"],
+      ["GET", "/api/mini-apps"],
+      ["PUT", "/api/mini-apps/order"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/state"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/query"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/query-batch"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/dashboard"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/action"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["PUT", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["DELETE", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/github-activity/media"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/cover"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/media/token_123"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/catalog"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/series"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/playback"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/history"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/preferences"],
     ] as const) {
       expect(isBridgeRouteAllowed(method, path), `${method} ${path}`).toBe(true);
     }
@@ -452,6 +471,26 @@ describe("PWA bridge unit, config, and route enforcement", () => {
       ["POST", "/api/push/web/subscription"],
       ["GET", "/api/push/web/test"],
       ["POST", "/api/bots/b1/activity"],
+      ["POST", "/api/mini-apps"],
+      ["DELETE", "/api/mini-apps/order"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/publish"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/grants"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/rollback"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/archive"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/update"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/update"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/agent-md"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/agent-md"],
+      ["PUT", "/api/mini-apps/11111111-1111-4111-8111-111111111111/agent-md"],
+      ["GET", "/api/mini-apps/sources"],
+      ["POST", "/api/mini-apps/sources"],
+      ["POST", "/api/mini-apps/sources/11111111-1111-4111-8111-111111111111/page"],
+      ["POST", "/api/mini-apps/defaults"],
+      ["POST", "/api/mini-apps/report-source"],
+      ["POST", "/api/mini-apps/suggestions"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/media/bad/path"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/catalog"],
     ] as const) {
       expect(isBridgeRouteAllowed(method, path), `${method} ${path}`).toBe(false);
     }
@@ -1344,7 +1383,26 @@ describe("PWA bridge real handleRequest integration", () => {
     expect(sent.status).toBe(202);
     expect(sent.json.message?.text).toBe("Lunch receipt $18.50");
 
-    // 9. Single-use stream ticket -> SSE /api/events?ticket=... streams hello, and req.cancel cleans up.
+    // 9. Single-use stream ticket -> SSE /api/events?ticket=... streams hello, receives mini-app.changed for paired PWA
+    //    (while keeping it hidden from non-PWA client streams), and req.cancel cleans up.
+    const nonPwaInvite = await admin("POST", "/api/auth/pairing", { scopes: ["client"], label: "Non-PWA Client" });
+    expect(nonPwaInvite.status).toBe(200);
+    const nonPwaPairRes = await fetch(`${base}/api/auth/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: nonPwaInvite.body.credential, label: "Non-PWA Client" }),
+    });
+    expect(nonPwaPairRes.status).toBe(200);
+    const nonPwaToken = ((await nonPwaPairRes.json()) as { token: string }).token;
+
+    // Non-PWA client session cannot reach /api/mini-apps even over the bridge.
+    const nonPwaMiniApps = await relay.request({
+      method: "GET",
+      path: "/api/mini-apps",
+      headers: { authorization: `Bearer ${nonPwaToken}` },
+    });
+    expect(nonPwaMiniApps.status).toBe(403);
+
     const ticketRes = await relay.request({
       method: "POST",
       path: "/api/auth/stream-ticket",
@@ -1363,6 +1421,149 @@ describe("PWA bridge real handleRequest integration", () => {
     expect(String(sseHead.headers["content-type"])).toContain("text/event-stream");
     const firstEvents = await sse.readUntil((txt) => txt.includes("event: hello") || txt.includes("\"kind\":\"hello\""));
     expect(firstEvents).toContain("hello");
+    const helloCursor = /"cursor":"([^"]+)"/.exec(firstEvents)?.[1];
+    expect(helloCursor).toBeTruthy();
+
+    const nonPwaTicketRes = await fetch(`${base}/api/auth/stream-ticket`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${nonPwaToken}` },
+    });
+    expect(nonPwaTicketRes.status).toBe(200);
+    const nonPwaTicket = ((await nonPwaTicketRes.json()) as { ticket: string }).ticket;
+    const nonPwaStreamAbort = new AbortController();
+    const nonPwaSseRes = await fetch(`${base}/api/events?ticket=${encodeURIComponent(nonPwaTicket)}`, {
+      signal: nonPwaStreamAbort.signal,
+    });
+    expect(nonPwaSseRes.status).toBe(200);
+    const nonPwaReader = nonPwaSseRes.body!.getReader();
+    let nonPwaChunks = "";
+    const readNonPwaUntil = async (needle: string) => {
+      const deadline = Date.now() + 5_000;
+      const decoder = new TextDecoder();
+      while (Date.now() < deadline && !nonPwaChunks.includes(needle)) {
+        const next = await nonPwaReader.read();
+        if (next.done) break;
+        nonPwaChunks += decoder.decode(next.value, { stream: true });
+      }
+    };
+    await readNonPwaUntil("\"kind\":\"hello\"");
+
+    // Admin publishes a Mini App: paired PWA SSE gets mini-app.changed, non-PWA client SSE does not.
+    const publishedApp = await admin("POST", "/api/mini-apps", {
+      requestKey: `pwa-bridge-app-${randomUUID()}`,
+      expectedRevision: 0,
+      slug: "pwa-bridge-notes",
+      title: "PWA Bridge Notes",
+      description: "Test app for PWA bridge access",
+      html: "<h1>Bridge Mini App</h1>",
+      bindings: [],
+    });
+    expect(publishedApp.status).toBe(201);
+    const appId = String(publishedApp.body.app.id);
+
+    const pwaMiniAppEvents = await sse.readUntil((txt) => txt.includes("\"kind\":\"mini-app.changed\""));
+    expect(pwaMiniAppEvents).toContain(appId);
+
+    // Emit a client-visible broadcast so we can confirm nonPwaSse didn't receive mini-app.changed ahead of it.
+    const secondBot = await admin("POST", "/api/bots", { name: "After Mini App Bot" });
+    expect(secondBot.status).toBe(201);
+    await readNonPwaUntil(String(secondBot.body.bot.id));
+    expect(nonPwaChunks).not.toContain("mini-app.changed");
+    nonPwaStreamAbort.abort();
+
+    // Paired PWA accesses allowed Mini App routes over the bridge and gets 403 on admin routes.
+    const appsList = await relay.request({
+      method: "GET",
+      path: "/api/mini-apps",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(appsList.status).toBe(200);
+    expect((appsList.json.apps as Array<{ id: string }>).some((app) => app.id === appId)).toBe(true);
+
+    const appDoc = await relay.request({
+      method: "GET",
+      path: `/api/mini-apps/${appId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(appDoc.status).toBe(200);
+    expect(appDoc.json.html).toBe("<h1>Bridge Mini App</h1>");
+
+    const appDocNotModified = await relay.request({
+      method: "GET",
+      path: `/api/mini-apps/${appId}`,
+      headers: { authorization: `Bearer ${token}`, "if-none-match": String(appDoc.headers.etag) },
+    });
+    expect(appDocNotModified.status).toBe(304);
+
+    const appState = await relay.request({
+      method: "GET",
+      path: `/api/mini-apps/${appId}/state`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(appState.status).toBe(200);
+
+    const appOrder = await relay.request({
+      method: "PUT",
+      path: "/api/mini-apps/order",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ appIds: [appId] }),
+    });
+    expect(appOrder.status).toBe(200);
+
+    const kvPut = await relay.request({
+      method: "PUT",
+      path: `/api/mini-apps/${appId}/kv`,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ entries: { filter: "open" }, expectedRevision: 1 }),
+    });
+    expect(kvPut.status).toBe(200);
+
+    const kvGet = await relay.request({
+      method: "GET",
+      path: `/api/mini-apps/${appId}/kv`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(kvGet.status).toBe(200);
+    expect(kvGet.json.entries).toEqual({ filter: "open" });
+
+    const kvDel = await relay.request({
+      method: "DELETE",
+      path: `/api/mini-apps/${appId}/kv`,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ keys: ["filter"], expectedRevision: 1 }),
+    });
+    expect(kvDel.status).toBe(200);
+
+    for (const blockedAdminAppRoute of [
+      { method: "POST", path: "/api/mini-apps", body: JSON.stringify({ slug: "evil" }) },
+      { method: "POST", path: `/api/mini-apps/${appId}/publish`, body: JSON.stringify({ slug: "evil" }) },
+      { method: "POST", path: "/api/mini-apps/defaults", body: "{}" },
+    ]) {
+      const denied = await relay.request({
+        method: blockedAdminAppRoute.method,
+        path: blockedAdminAppRoute.path,
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: blockedAdminAppRoute.body,
+      });
+      expect(denied.status).toBe(403);
+    }
+
+    // Replayed SSE stream for paired PWA (since=helloCursor) includes mini-app.changed.
+    const replayTicketRes = await relay.request({
+      method: "POST",
+      path: "/api/auth/stream-ticket",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(replayTicketRes.status).toBe(200);
+    const replaySse = relay.openStream({
+      method: "GET",
+      path: `/api/events?ticket=${encodeURIComponent(String(replayTicketRes.json.ticket))}&since=${encodeURIComponent(helloCursor!)}`,
+    });
+    expect((await replaySse.head).status).toBe(200);
+    const replayedText = await replaySse.readUntil((txt) => txt.includes(String(secondBot.body.bot.id)));
+    expect(replayedText).toContain("mini-app.changed");
+    replaySse.cancel();
+
     sse.cancel();
 
     // Give cleanup a moment and verify the single-use ticket cannot be redeemed again.

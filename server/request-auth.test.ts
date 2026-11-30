@@ -161,6 +161,25 @@ describe("scopes", () => {
       ["PUT", "/api/push/web/subscription"],
       ["DELETE", "/api/push/web/subscription"],
       ["POST", "/api/push/web/test"],
+      ["GET", "/api/mini-apps"],
+      ["PUT", "/api/mini-apps/order"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/state"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/query"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/query-batch"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/dashboard"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/action"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["PUT", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["DELETE", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/github-activity/media"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/cover"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/media/tok_123"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/catalog"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/series"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/playback"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/history"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/preferences"],
     ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
     for (const [method, path] of [
       ["POST", "/api/notifications"], ["DELETE", "/api/notifications"],
@@ -169,7 +188,70 @@ describe("scopes", () => {
       ["POST", "/api/notifications/n-1/read/extra"], ["GET", "/api/notifications/extra"],
       ["POST", "/api/bots/b1/activity"],
       ["POST", "/api/push/web/vapid-key"], ["POST", "/api/push/web/subscription"], ["GET", "/api/push/web/test"],
+      ["POST", "/api/mini-apps"],
+      ["DELETE", "/api/mini-apps/order"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/publish"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/grants"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/rollback"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/archive"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/update"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/update"],
+      ["PUT", "/api/mini-apps/11111111-1111-4111-8111-111111111111/agent-md"],
+      ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/agent-md"],
+      ["GET", "/api/mini-apps/sources"],
+      ["POST", "/api/mini-apps/sources"],
+      ["POST", "/api/mini-apps/sources/11111111-1111-4111-8111-111111111111/page"],
+      ["POST", "/api/mini-apps/defaults"],
+      ["POST", "/api/mini-apps/report-source"],
+      ["POST", "/api/mini-apps/suggestions"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/media/not!valid"],
+      ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/hongguo/catalog"],
     ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+  });
+
+  it("admits client-scoped paired PWA sessions on interactive Mini App routes while keeping admin mutations at admin scope", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-auth-mini-apps-"));
+    try {
+      const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
+      const { credential } = sessions.openPairing({ scopes: ["client"], pwa: true });
+      const paired = sessions.exchange({ code: credential, pwa: true, label: "iPhone PWA", source: "203.0.113.42" });
+      if (!paired.ok) throw new Error(paired.error);
+      const headers = { host: "pwa-bridge.invalid", authorization: `Bearer ${paired.token}` };
+      const check = (method: string, path: string) =>
+        resolveRequestAuth(request(headers, method), {
+          sessions,
+          cookieName: "omb_session_8799_env",
+          streamPath: "/api/events",
+          url: new URL(path, "http://pwa-bridge.invalid"),
+        });
+
+      for (const [method, path] of [
+        ["GET", "/api/mini-apps"],
+        ["PUT", "/api/mini-apps/order"],
+        ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111"],
+        ["GET", "/api/mini-apps/11111111-1111-4111-8111-111111111111/state"],
+        ["PUT", "/api/mini-apps/11111111-1111-4111-8111-111111111111/kv"],
+        ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/action"],
+      ] as const) {
+        const res = check(method, path);
+        expect(res.auth?.kind, `${method} ${path}`).toBe("session");
+        expect(res.auth?.kind === "session" && res.auth.session.pwa).toBe(true);
+      }
+
+      for (const [method, path] of [
+        ["POST", "/api/mini-apps"],
+        ["POST", "/api/mini-apps/11111111-1111-4111-8111-111111111111/publish"],
+        ["POST", "/api/mini-apps/defaults"],
+        ["GET", "/api/mini-apps/sources"],
+      ] as const) {
+        const res = check(method, path);
+        expect(res.auth, `${method} ${path}`).toBeNull();
+        expect(res.status, `${method} ${path}`).toBe(403);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("keeps full backups, credentials and replacement behind admin scope", () => {

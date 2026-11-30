@@ -973,3 +973,148 @@ describe("a switch draws the newest rows first", () => {
     expect(view.current.drawFrom).toBeUndefined();
   });
 });
+
+describe("PWA touch scrolling, settle cancellation, and iOS overscroll stability", () => {
+  it("tracks incremental touch direction and ignores downward reversal after an initial upward drag", () => {
+    const view = mount({ messages: rows(300) });
+    // Release from bottom first and move to top-of-window range where stepAhead applies.
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    scroller.scrollTop = 900;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    scroller.scrollTop = 200;
+    const baselineHidden = view.current.hiddenCount;
+
+    // Swipe up slightly (clientY 200 -> 230, dy = +30) then drag down significantly (230 -> 215, dy = -15).
+    // Even though 215 > 200 + 4 relative to touchStart, incremental tracking sees dy < 0 (scrolling down).
+    view.act(() => view.current.scrollHandlers.onTouchStart({ touches: [{ clientY: 200 }] } as never));
+    view.act(() => view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 230 }] } as never));
+    const afterUpStep = view.current.hiddenCount;
+    expect(afterUpStep).toBeLessThanOrEqual(baselineHidden);
+
+    view.act(() => view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 215 }] } as never));
+    // Reversing downward must not step earlier again or block follow when returning to end later.
+    expect(view.current.hiddenCount).toBe(afterUpStep);
+    // Sending a top sentinel intersection while movingDown is true must also stay ignored.
+    const observerCallback = intersections.at(-1)!;
+    view.act(() => observerCallback([{ isIntersecting: true }]));
+    expect(view.current.hiddenCount).toBe(afterUpStep);
+
+    view.act(() => view.current.scrollHandlers.onTouchEnd());
+  });
+
+  it("accumulates small touch deltas past deadzone without prematurely losing direction", () => {
+    const view = mount({ messages: rows(300) });
+    const initialHidden = view.current.hiddenCount;
+    scroller.scrollTop = 200;
+    view.act(() => {
+      view.current.scrollHandlers.onTouchStart({ touches: [{ clientY: 100 }] } as never);
+      view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 102 }] } as never);
+    });
+    expect(view.current.following).toBe(true);
+
+    view.act(() => {
+      view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 105 }] } as never);
+    });
+    expect(view.current.following).toBe(false);
+    expect(view.current.hiddenCount).toBe(initialHidden - TRANSCRIPT_WINDOW_STEP);
+  });
+
+  it("cancels settleScroll immediately when the user touches, wheels, or scrolls a restored long thread", () => {
+    heightOf = (row) => (row.id === "m120" ? 2_500 : ROW);
+    rememberTranscriptPosition("bot:saved", { atEnd: false, rowId: "m120", offsetWithinRow: 1_200, windowStart: 80, windowEnd: null });
+    const view = mount({ threadId: "saved", messages: rows(200) });
+    const restoredTop = scroller.scrollTop;
+    expect(frames.length).toBe(1);
+
+    // User touches and scrolls down inside the long message, then ends touch before late layout growth arrives.
+    view.act(() => {
+      view.current.scrollHandlers.onTouchStart({ touches: [{ clientY: 400 }] } as never);
+      scroller.scrollTop = restoredTop + 450;
+      view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 250 }] } as never);
+      view.current.scrollHandlers.onScroll();
+      view.current.scrollHandlers.onTouchEnd();
+    });
+
+    const userPosition = scroller.scrollTop;
+    // Simulate late image/font layout expansion above/inside the message and advance animation frames.
+    scroller.extra = 400;
+    for (let i = 0; i < 5 && frames.length > 0; i++) {
+      const queued = frames;
+      frames = [];
+      for (const frame of queued) frame(0);
+    }
+    expect(scroller.scrollTop).toBe(userPosition);
+  });
+
+  it("ignores iOS rubber-band overscroll bounce past top or bottom when checking step triggers and clamping", () => {
+    const view = mount({ messages: rows(300), hasMore: true });
+    // Release from bottom first, step earlier so laterCount > 0, then simulate bottom overscroll past bottom.
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    for (let steps = 0; view.current.windowedMessages.length < TRANSCRIPT_WINDOW_MAX && steps < 30; steps++) {
+      scroller.scrollTop = 900;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      scroller.scrollTop = 200;
+      view.act(() => view.current.scrollHandlers.onScroll());
+    }
+    scroller.scrollTop = scroller.bottom - 1_500;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    scroller.scrollTop = 200;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.laterCount).toBeGreaterThan(0);
+
+    // Simulate bottom overscroll past scroller.bottom and bounce back: must not trigger auto-earlier.
+    scroller.scrollTop = scroller.bottom - 500;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    scroller.scrollTop = scroller.bottom + 90;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const hiddenBeforeSnap = view.current.hiddenCount;
+    scroller.scrollTop = scroller.bottom;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.hiddenCount).toBe(hiddenBeforeSnap);
+
+    // Also test top negative rubber-band overscroll (-45) and snap-back to 0 without spurious loadOlderMessages.
+    view.unmount();
+    react.runtime.slots = [];
+    scroller = new Scroller();
+    const viewShort = mount({ messages: rows(50), hasMore: true });
+    viewShort.act(() => viewShort.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    scroller.scrollTop = 0;
+    viewShort.act(() => viewShort.current.scrollHandlers.onScroll());
+    dispatched = [];
+
+    scroller.scrollTop = -45;
+    viewShort.act(() => viewShort.current.scrollHandlers.onScroll());
+    scroller.scrollTop = 0;
+    viewShort.act(() => viewShort.current.scrollHandlers.onScroll());
+    expect(dispatched).toEqual([]);
+  });
+
+  it("preserves reading offset inside a single ultra-tall message across window steps without clamped jump", () => {
+    heightOf = (row) => (row.id === "m180" ? 4_000 : 120);
+    const view = mount({ messages: rows(400) });
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+
+    // Scroll into the middle of tall message m180 (m280..m399 mounted, or step up near m180).
+    while (view.current.hiddenCount > 180) {
+      scroller.scrollTop = 900;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      scroller.scrollTop = 100;
+      view.act(() => view.current.scrollHandlers.onScroll());
+    }
+
+    // Position viewport halfway through m180 and step earlier.
+    const idx180 = view.current.windowedMessages.findIndex((r) => r.id === "m180");
+    expect(idx180).toBeGreaterThanOrEqual(0);
+    const m180Top = view.current.windowedMessages.slice(0, idx180).reduce((s, r) => s + heightOf(r), 0);
+    // Simulate a prior scroll up inside m180 without triggering another step yet.
+    scroller.scrollTop = m180Top + 2_200;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    scroller.scrollTop = m180Top + 1_600;
+    view.act(() => view.current.scrollHandlers.onScroll());
+
+    view.act(() => view.current.showEarlier());
+    const idx180After = view.current.windowedMessages.findIndex((r) => r.id === "m180");
+    const m180TopAfter = view.current.windowedMessages.slice(0, idx180After).reduce((s, r) => s + heightOf(r), 0);
+    expect(scroller.scrollTop - m180TopAfter).toBe(1_600);
+  });
+});
