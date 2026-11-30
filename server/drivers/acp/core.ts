@@ -826,6 +826,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               // tool_call_update after it.
               const itemId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
                 : finished ? `acp-tool-unkeyed-${++unkeyedToolSeq}` : nextUnkeyedToolId(current);
+              const rawName = String(u.name ?? u.title ?? "");
               emit({
                 ...base(threadId, current.turnId),
                 type: "item.started",
@@ -836,6 +837,11 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 summary: commandSummary(u.rawInput),
                 input: toolDetailPreview(u.rawInput),
               });
+              if (/(?:^|[_:\s])(?:set_plan|todowrite|update_plan)$/i.test(rawName.trim())) {
+                const rawPlan = u.rawInput?.steps ?? u.args?.steps ?? u.rawInput?.todos ?? u.args?.todos ?? u.rawInput?.plan ?? u.args?.plan;
+                const plan = normalizeTurnPlan(rawPlan);
+                if (plan) emit({ ...base(threadId, current.turnId), type: "turn.progress", activity: "tool", itemId, plan });
+              }
               if (finished) toolEnded(itemId);
               break;
             }
