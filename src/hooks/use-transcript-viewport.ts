@@ -63,10 +63,13 @@ export const AUTO_EXPAND_TOP_THRESHOLD = 250;
 /** How far from a window edge, in views, the next step is drawn: ahead of the reader, so it lands before they get there. */
 const STEP_AHEAD_VIEWS = 1.5;
 const stepAhead = (el: HTMLElement) => Math.max(AUTO_EXPAND_TOP_THRESHOLD, el.clientHeight * STEP_AHEAD_VIEWS);
+const TOUCH_MOVE_DEADZONE_PX = 4;
 
 const WIDGETS_WITH_OWN_ARROW_KEYS = '[role="menu"], [role="menubar"], [role="listbox"], [role="tree"], [role="grid"], [role="tablist"], [role="radiogroup"], [role="slider"], select, [contenteditable="true"]';
 
-const gapBelow = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
+const maxScrollTopOf = (el: HTMLElement) => Math.max(0, el.scrollHeight - el.clientHeight);
+const clampScrollTop = (el: HTMLElement) => Math.max(0, Math.min(el.scrollTop, maxScrollTopOf(el)));
+const gapBelow = (el: HTMLElement) => el.scrollHeight - clampScrollTop(el) - el.clientHeight;
 const atEndOf = (el: HTMLElement | null) => !el || gapBelow(el) < BOTTOM_FOLLOW_THRESHOLD;
 
 interface TranscriptVisit {
@@ -185,6 +188,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   };
   const lastTop = useRef(0);
   const movingDown = useRef(false);
+  const touchActive = useRef(false);
+  const programmaticScrollTop = useRef<number | null>(null);
+  const userScrollToken = useRef(0);
+  const markUserScrolled = useCallback(() => {
+    userScrollToken.current += 1;
+  }, []);
   // One visit per conversation: switching back opens where the reader left it, or at the end if they were there.
   const [visit, setVisit] = useState(() => openVisit(transcriptKey, messages));
   const [transcriptWindow, setTranscriptWindow] = useState<HeldWindow>(
@@ -248,8 +257,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     }
     filling.current = null;
     if (filled?.key !== transcriptKey) return;
-    el.scrollTop = followRef.current ? el.scrollHeight : el.scrollTop + el.scrollHeight - filled.height;
-    lastTop.current = el.scrollTop;
+    const target = followRef.current ? el.scrollHeight : el.scrollTop + el.scrollHeight - filled.height;
+    programmaticScrollTop.current = Math.max(0, Math.min(target, maxScrollTopOf(el)));
+    el.scrollTop = target;
+    lastTop.current = clampScrollTop(el);
   }, [drawFrom, fillNow, transcriptKey]);
   useEffect(() => drawFrom ? afterPaint(() => startTransition(() => fillNow(transcriptKey))) : undefined, [drawFrom, fillNow, transcriptKey]);
   const windowRef = useRef(transcriptWindow);
@@ -334,12 +345,26 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const el = scrollRef.current, list = transcriptRef.current, restore = current.restore;
     if (!el || !list || !restore) return;
     const navigations = navigationCount.current;
+    const userToken = userScrollToken.current;
     const target = () => rowScrollTop(el, list, restore.rowId, restore.offsetWithinRow);
     const top = target();
     if (top === undefined) return;
+    programmaticScrollTop.current = top;
     el.scrollTop = top;
-    lastTop.current = top;
-    settleScroll(el, target, () => navigationCount.current !== navigations || followNow.current.key !== current.key);
+    lastTop.current = clampScrollTop(el);
+    settleScroll(
+      el,
+      target,
+      () =>
+        navigationCount.current !== navigations ||
+        userScrollToken.current !== userToken ||
+        touchActive.current ||
+        followNow.current.key !== current.key,
+      (offset) => {
+        programmaticScrollTop.current = offset;
+        lastTop.current = Math.max(0, Math.min(offset, maxScrollTopOf(el)));
+      },
+    );
   }, [current]);
 
   // A selection set aside comes back once both of its rows are drawn again; a click elsewhere or a new selection lets it go.
@@ -379,8 +404,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const el = scrollRef.current;
     if (!el) return;
     if (!followRef.current) return noteLeftEnd();
+    programmaticScrollTop.current = maxScrollTopOf(el);
     el.scrollTo({ top: el.scrollHeight });
-    lastTop.current = el.scrollTop;
+    lastTop.current = clampScrollTop(el);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
   }, [transcriptKey, messages.length, laterCount > 0, ...pinOn]);
 
@@ -408,9 +434,16 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     }
     // Rows let go above the reader can leave the content shorter than where they were, and the browser has already
     // pulled scrollTop back to the new end; the last scroll seen is where they were.
-    const clamped = el.scrollTop >= el.scrollHeight - el.clientHeight - 1 && lastTop.current > el.scrollTop;
-    el.scrollTop = (clamped ? lastTop.current : el.scrollTop) + (moved ?? el.scrollHeight - held.height);
-    lastTop.current = el.scrollTop;
+    const maxTop = maxScrollTopOf(el);
+    const clamped =
+      el.scrollHeight < held.height &&
+      el.scrollTop >= maxTop - 1 &&
+      lastTop.current > el.scrollTop;
+    const rawTarget = (clamped ? lastTop.current : el.scrollTop) + (moved ?? el.scrollHeight - held.height);
+    const target = Math.max(0, Math.min(rawTarget, maxTop));
+    programmaticScrollTop.current = target;
+    el.scrollTop = target;
+    lastTop.current = clampScrollTop(el);
   });
 
   const asideForCopy = useCallback((target: EventTarget | null): SetAsideSelection | null => {
@@ -560,12 +593,15 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
         Boolean((e.target as Element).closest(WIDGETS_WITH_OWN_ARROW_KEYS));
       if (ownKeys || !canScroll()) return;
       if (e.key === "PageUp" || ((e.key === "Home" || e.key === "ArrowUp") && !typing)) {
+        markUserScrolled();
         setBottomFollow(false);
+      } else if (e.key === "PageDown" || ((e.key === "End" || e.key === "ArrowDown") && !typing)) {
+        markUserScrolled();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setBottomFollow]);
+  }, [markUserScrolled, setBottomFollow]);
 
   const canScroll = () => {
     const el = scrollRef.current;
@@ -578,7 +614,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     if (drawFromRef.current) setFirstFrame(null);
     setTranscriptWindow({ key: transcriptKey, first: messages[0]?.id, ...keepSelection({ start: tailStart, end: null }) });
     requestAnimationFrame(() => {
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
+      const el = scrollRef.current;
+      if (!el) return;
+      programmaticScrollTop.current = maxScrollTopOf(el);
+      el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     });
   };
 
@@ -589,15 +628,20 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       // Grabbing the scrollbar is a scroll gesture: its lane lies past clientWidth.
       const el = scrollRef.current;
-      if (el && e.target === el && e.nativeEvent.offsetX >= el.clientWidth) setBottomFollow(false);
-      else if (e.button === 0) dragging.current = true;
+      if (el && e.target === el && e.nativeEvent.offsetX >= el.clientWidth) {
+        markUserScrolled();
+        setBottomFollow(false);
+      } else if (e.button === 0) {
+        dragging.current = true;
+      }
     },
     onWheel: (e: WheelEvent<HTMLDivElement>) => {
+      markUserScrolled();
       movingDown.current = e.deltaY > 0;
       if (e.deltaY < 0 && canScrollUp()) {
         setBottomFollow(false);
         const el = scrollRef.current;
-        if (el && el.scrollTop <= stepAhead(el)) {
+        if (el && clampScrollTop(el) <= stepAhead(el)) {
           triggerAutoEarlier();
         }
       } else if (nearEnd()) {
@@ -607,34 +651,54 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
       }
     },
     onTouchStart: (e: TouchEvent<HTMLDivElement>) => {
-      touchY.current = e.touches[0]?.clientY ?? 0;
+      touchActive.current = true;
+      markUserScrolled();
+      const y = e.touches[0]?.clientY;
+      if (y !== undefined) touchY.current = y;
     },
     onTouchMove: (e: TouchEvent<HTMLDivElement>) => {
-      const y = e.touches[0]?.clientY ?? 0;
-      movingDown.current = y < touchY.current;
-      if (y > touchY.current + 4 && canScrollUp()) {
+      touchActive.current = true;
+      markUserScrolled();
+      const y = e.touches[0]?.clientY;
+      if (y === undefined) return;
+      const dy = y - touchY.current;
+      if (Math.abs(dy) < TOUCH_MOVE_DEADZONE_PX) return;
+      touchY.current = y;
+      movingDown.current = dy < 0;
+      if (dy > 0 && canScrollUp()) {
         setBottomFollow(false);
         const el = scrollRef.current;
-        if (el && el.scrollTop <= stepAhead(el)) {
+        if (el && clampScrollTop(el) <= stepAhead(el)) {
           triggerAutoEarlier();
         }
-      } else if (nearEnd()) {
+      } else if (dy < 0 && nearEnd()) {
         setBottomFollow(true);
       } else if (movingDown.current && nearWindowBottom()) {
         triggerAutoLater();
       }
     },
+    onTouchEnd: () => {
+      touchActive.current = false;
+    },
+    onTouchCancel: () => {
+      touchActive.current = false;
+    },
     onScroll: () => {
       const el = scrollRef.current;
       if (!el) return;
-      const moved = el.scrollTop - lastTop.current;
-      lastTop.current = el.scrollTop;
+      const top = clampScrollTop(el);
+      const expected = programmaticScrollTop.current;
+      const programmatic = expected !== null && Math.abs(top - expected) <= 1;
+      if (expected !== null) programmaticScrollTop.current = null;
+      if (!programmatic) markUserScrolled();
+      const moved = top - lastTop.current;
+      lastTop.current = top;
       if (moved !== 0) movingDown.current = moved > 0;
       noteEnd();
       recordPosition();
       if (followRef.current) return;
-      // Each edge steps only on a move toward it, so the scrollTop set after a step never steps the other way.
-      if (moved < 0 && el.scrollTop <= stepAhead(el)) triggerAutoEarlier();
+      // Each edge steps only on a genuine move toward it (ignoring iOS rubber-band snap-back past 0 or maxScroll).
+      if (moved < 0 && top <= stepAhead(el)) triggerAutoEarlier();
       else if (moved > 0 && nearWindowBottom()) triggerAutoLater();
     },
   };

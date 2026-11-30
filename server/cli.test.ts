@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyStartupPreferences, parseArgs, runAccess, runLogin, runOnboardingCommand, serverEntry, type CliOptions, verifyPhoneEndpoint } from "./cli.ts";
+import { applyStartupPreferences, parseArgs, runAccess, runLogin, runOnboardingCommand, runStatus, serverEntry, type CliOptions, verifyPhoneEndpoint } from "./cli.ts";
 import { serveReadyTimeoutMs } from "./headless/args.ts";
 import { browserSignInLines, formatSessions, pairingBlock, qrToString, untilText } from "./cli-pairing.ts";
 import { reachableAddresses } from "./lan-address.ts";
@@ -173,6 +173,28 @@ describe("openmausbot command line", () => {
     expect(checkout.args[0]).toBe("--experimental-strip-types");
     expect(checkout.args[1]).toBe(join(SERVER_DIR, "index.ts"));
     expect(checkout.skillsDir).toBe(join(SERVER_DIR, "..", "skills"));
+  });
+
+  it("bounds runStatus probing with an AbortSignal so a stalled port cannot hang the CLI", async () => {
+    const home = mkdtempSync(join(tmpdir(), "omb-cli-status-"));
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"));
+    const out: string[] = [];
+    const err: string[] = [];
+    const io = { log: (line: string) => out.push(line), error: (line: string) => err.push(line), ask: async () => "" };
+    try {
+      const code = await runStatus({
+        command: "status", port: 8799, dataDir: join(home, "data"), tailscale: false, tunnel: false, client: false, pair: true, json: false,
+      }, io);
+      expect(code).toBe(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "http://127.0.0.1:8799/.well-known/openmausbot/environment",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(err.join("\n")).toContain("No MausBot server is running here.");
+    } finally {
+      vi.restoreAllMocks();
+      await removeTempDir(home);
+    }
   });
 
   it("serve: starts the server, prints the pairing link, and stops on SIGTERM", async () => {

@@ -9,7 +9,6 @@ import { t } from "@/lib/i18n";
 import { normalizeState } from "@/lib/mascot";
 import { effectivePlace, isComputerPlace, placeLabelKey } from "@/lib/place";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
-import { NotificationBell } from "./NotificationsPanel";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
 import { chosenResponder, responderChoice, responderTitle } from "@/lib/room-responder";
 import { busyPlaceOf, roomSpeakerIds } from "@/lib/room-threads";
@@ -29,6 +28,7 @@ import { PlaceIcon } from "./PlaceIcon";
 import { roomMemberQueueTitle } from "./RoomQueueList";
 import { RoomWorkingFolderChip } from "./RoomWorkingFolder";
 import { Select } from "./Select";
+import { RoomMoreMenu } from "./RoomMoreMenu";
 import { GroupTaskPicker } from "./TaskPicker";
 import { ThreadPresenceFaces } from "./TeamPresence";
 
@@ -129,6 +129,7 @@ function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEn
 }
 
 const SIMPLE_FACES = 3;
+const PWA_FACES = 2;
 
 export function RoomHeader({
   group,
@@ -154,17 +155,18 @@ export function RoomHeader({
   membersTriggerRef: RefObject<HTMLButtonElement | null>;
 }) {
   const { state, dispatch } = useStore();
+  const remotePwa = isRemotePwaMode();
   const remote = remoteClient || isRemoteClientSession();
   const { dragProps: headerDragProps, noDragStyle: headerNoDragStyle } = useCaptionChrome();
   const faces = memberMauses(group, members, busyPlaceOf(state.groups, state.bots));
-  const pinned = (
+  const pinned = (!remotePwa && (
     <PinnedMessagesMenu
       pins={pinnedPreview(group.messages, group.pinnedMessageId, t("room.aBot"), false)}
       triggerClassName="transition-colors hover:bg-ink/[0.06]"
       onJump={(messageId) => dispatch({ type: "focusMessage", threadId: group.threadId, messageId })}
       onUnpin={remote ? undefined : () => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: "" } })}
     />
-  );
+  ));
   const membersLabel = members.length === 1
     ? t("room.members.ariaOne")
     : t("room.members.ariaMany", { count: members.length });
@@ -200,9 +202,9 @@ export function RoomHeader({
   if (simple) {
     const more = members.length - SIMPLE_FACES;
     return (
-      <div {...headerDragProps} className="@container/roomhead px-5 py-3 pl-11 md:pl-5">
+      <div {...headerDragProps} className="@container/roomhead px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3">
         <div data-roomhead-row className="flex items-center justify-between gap-3">
-          <div data-roomhead-identity className="flex min-w-0 flex-col items-start" style={headerNoDragStyle}>
+          <div data-roomhead-identity className="flex min-w-0 flex-1 flex-col items-start" style={headerNoDragStyle}>
             <button
               type="button"
               data-room-name
@@ -216,15 +218,15 @@ export function RoomHeader({
               style={headerNoDragStyle}
               className="group -mx-2 flex min-w-0 max-w-[calc(100%+1rem)] items-center gap-1 rounded-lg px-2 py-0.5 hover:bg-raised/60 focus-visible:bg-raised/60"
             >
-              <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
+              <span className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">{group.name}</span>
               <ChevronRight size={14} aria-hidden="true" className="-ml-1 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
             </button>
-            {group.description && <p className="max-w-full truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
+            {!remotePwa && group.description && <p className="max-w-full truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
           </div>
           <div data-roomhead-controls className="flex shrink-0 items-center gap-1.5">
             <ThreadPresenceFaces threadId={group.threadId} />
             {pinned}
-            <button
+            {!remotePwa && <button
               ref={membersTriggerRef}
               type="button"
               data-room-faces
@@ -242,16 +244,8 @@ export function RoomHeader({
                   </span>
                 )}
               </span>
-            </button>
-            {isRemotePwaMode() && (
-              <div className="hidden max-md:flex">
-                <NotificationBell
-                  bar="flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink hover:bg-raised active:scale-95"
-                  iconSize={16}
-                  badgeClassName="-right-1 -top-1 min-w-4 h-4 px-1 text-[10px] font-semibold tabular-nums ring-2 ring-app"
-                />
-              </div>
-            )}
+            </button>}
+            {remotePwa && <RoomMoreMenu group={group} />}
             {computerButton}
           </div>
         </div>
@@ -264,26 +258,26 @@ export function RoomHeader({
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/roomhead px-5 py-3",
-          "pl-11 md:pl-5",
+          "pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
         )}
       >
-        <div data-roomhead-row className="flex items-center justify-between @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1">
-        <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full" style={headerNoDragStyle}>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
-              {!setupPending && !group.dm && <GroupTaskPicker group={group} />}
+        <div data-roomhead-row className={cn("flex items-center justify-between", remotePwa ? "gap-2" : "@max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1")}>
+        <div data-roomhead-identity className={cn("flex min-w-0 items-center gap-2", remotePwa ? "flex-1" : "@max-3xl/roomhead:basis-full")} style={headerNoDragStyle}>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">{group.name}</span>
+              {!remotePwa && !setupPending && !group.dm && <GroupTaskPicker group={group} />}
             </div>
-            {group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
+            {!remotePwa && group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
           </div>
         </div>
         <div
           data-roomhead-controls
-          className="flex items-center gap-1.5 @max-3xl/roomhead:ml-auto @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:justify-end"
+          className={cn("flex shrink-0 items-center gap-1.5", !remotePwa && "@max-3xl/roomhead:ml-auto @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:justify-end")}
         >
           <ThreadPresenceFaces threadId={group.threadId} />
           {pinned}
-          <button
+          {!remotePwa && <button
             type="button"
             onClick={onToggleFind}
             aria-label={t("chat.find")}
@@ -295,18 +289,30 @@ export function RoomHeader({
             title={t("chat.findShortcut")}
           >
             <Search size={18} />
-          </button>
-          <ExportTranscriptMenu
+          </button>}
+          {!remotePwa && <ExportTranscriptMenu
             title={group.name}
             messages={group.messages}
             isGroup
-          />
-          {!setupPending && <ConversationTurnLimit group={group} />}
-          <RoomHeaderCallButton group={group} members={members} />
-          <GroupUsageChip usage={group.usage} />
+          />}
+          {!remotePwa && !setupPending && <ConversationTurnLimit group={group} />}
+          {!remotePwa && <RoomHeaderCallButton group={group} members={members} />}
+          {!remotePwa && <GroupUsageChip usage={group.usage} />}
           {!remote && !setupPending && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
           {!remote && !setupPending && !group.dm && <DefaultResponderSelect group={group} members={members} />}
-          {group.dm || remote ? (
+          {remotePwa && !group.dm ? (
+            <span className="flex shrink-0 items-center -space-x-1.5" aria-label={membersLabel} title={membersLabel}>
+              {faces.slice(0, PWA_FACES)}
+              {members.length > PWA_FACES && (
+                <span className="relative flex h-6 min-w-6 items-center justify-center rounded-full border border-app bg-raised px-1 text-[11px] font-medium tabular-nums text-ink-secondary">
+                  +{members.length - PWA_FACES}
+                </span>
+              )}
+            </span>
+          ) : null}
+          {remotePwa ? (
+            <RoomMoreMenu group={group} />
+          ) : group.dm || remote ? (
             faces
           ) : (
             <button
@@ -322,15 +328,6 @@ export function RoomHeader({
                 <Plus size={11} />
               </span>
             </button>
-          )}
-          {isRemotePwaMode() && (
-            <div className="hidden max-md:flex">
-              <NotificationBell
-                bar="flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink hover:bg-raised active:scale-95"
-                iconSize={16}
-                badgeClassName="-right-1 -top-1 min-w-4 h-4 px-1 text-[10px] font-semibold tabular-nums ring-2 ring-app"
-              />
-            </div>
           )}
           {computerButton}
         </div>

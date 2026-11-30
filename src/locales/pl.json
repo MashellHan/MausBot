@@ -7217,5 +7217,12 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek jest twoim głosem, więc tryb Po kolei słyszy cię przez rozpoznawanie mowy DeepSeek. Dodaj klucz DeepSeek w Ustawienia → Klucze API.",
   "serverError.voice.deepseekKeyRequired": "Dodaj klucz API DeepSeek w Ustawienia → Klucze API, aby rozmawiać z botami głosem DeepSeek.",
   "notifications.clearAll": "Wyczyść wszystko",
-  "notifications.cleared": "Powiadomienia wyczyszczone"
+  "notifications.cleared": "Powiadomienia wyczyszczone",
+  "server.restartRecovery.queued": "Dodano do kolejki automatyczne wznawianie po restarcie dla {count} przerwanych zadań.",
+  "server.restartRecovery.resuming": "Automatyczne wznawianie po restarcie ({count} przerwane zadania).",
+  "server.restartRecovery.blocked.limitReached": "Po restarcie wykryto przerwane zadania w tle, ale automatyczne wznawianie osiągnęło limit prób:",
+  "server.restartRecovery.blocked.expired": "Po restarcie wykryto przerwane zadania w tle, ale przekroczyły one dopuszczalne okno czasowe wznowienia:",
+  "server.restartRecovery.blocked.disabled": "Po restarcie wykryto przerwane zadania w tle, ale automatyczne wznawianie jest tutaj wyłączone:",
+  "server.restartRecovery.blocked.defaultFolder": "folder domyślny",
+  "server.restartRecovery.blocked.replyToContinue": "Odpowiedz w tym wątku, jeśli chcesz, aby bot je kontynuował."
 }
