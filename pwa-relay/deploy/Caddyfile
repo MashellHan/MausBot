@@ -50,7 +50,7 @@
 		header Vary Origin
 		header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 		header Access-Control-Allow-Headers "Authorization, Content-Type, DPoP, x-omb-background"
-		header Access-Control-Expose-Headers "Retry-After"
+		header Access-Control-Expose-Headers "Retry-After, Date"
 		header Access-Control-Max-Age "86400"
 		header Cache-Control "no-store"
 		header Content-Type "application/json; charset=utf-8"

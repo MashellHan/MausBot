@@ -16,14 +16,18 @@ export function markSessionEnded(): void {
   for (const listener of listeners) listener();
 }
 
-/** A request was refused (401/403): asks the server once whether this device is still signed in. */
+/** A request was refused (401/403): asks the server whether this device is still signed in,
+ * retrying once on a transient unauthenticated response before dropping an active remote PWA session. */
 export function noteRefusedRequest(): void {
   forgetSharedSession();
   if (ended || checking) return;
-  checking = readSessionState().then((state) => {
-    if (state.kind !== "unauthenticated") return;
+  checking = (async () => {
+    const first = await readSessionState();
+    if (first.kind !== "unauthenticated") return;
+    const confirmed = await readSessionState();
+    if (confirmed.kind !== "unauthenticated") return;
     markSessionEnded();
-  }).finally(() => { checking = null; });
+  })().finally(() => { checking = null; });
 }
 
 /** The check a refused request started, if one is running. */

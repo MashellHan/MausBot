@@ -1464,4 +1464,58 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     expect(getActiveDpopKey()).not.toBeNull();
     expect(remainingFailures).toBe(0);
   });
+
+  it("auto-calibrates DPoP clock skew from the server Date header and retries once without forcing re-pair", async () => {
+    const idb = createMemoryIdb();
+    const pairFetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/api/pair")) {
+        return new Response(JSON.stringify({ token: "tok-skew", device: { id: "d-skew" }, serverName: "Mac" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/auth/session")) {
+        return new Response(
+          JSON.stringify({ kind: "session", id: "s-skew", environmentId: "e-skew", scopes: ["client"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ environmentId: "e-skew", label: "Mac" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const paired = await activatePwaPairing(
+      { relayUrl: "https://relay.mxhan.com", credential: `omb_pair_${"c".repeat(43)}` },
+      { idb, fetchImpl: pairFetch },
+    );
+    expect(paired.ok).toBe(true);
+
+    const serverNowMs = Date.now() + 10 * 60_000;
+    const seenProofTs: number[] = [];
+    const skewedFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      const header = new Headers(init?.headers).get(DPOP_HEADER);
+      const parsed = header ? parseDpopProof(header) : null;
+      if (parsed) seenProofTs.push(parsed.payload.ts);
+      if (seenProofTs.length === 1) {
+        return new Response(JSON.stringify({ error: "unauthorized: DPoP proof timestamp out of range" }), {
+          status: 401,
+          headers: {
+            "content-type": "application/json",
+            date: new Date(serverNowMs).toUTCString(),
+          },
+        });
+      }
+      return new Response(JSON.stringify({ kind: "session", id: "s-skew", scopes: ["client"] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const res = await remoteFetch("/api/auth/session", undefined, skewedFetch);
+    expect(res.status).toBe(200);
+    expect(seenProofTs).toHaveLength(2);
+    expect(Math.abs(seenProofTs[1]! - Math.floor(serverNowMs / 1000))).toBeLessThanOrEqual(3);
+  });
 });

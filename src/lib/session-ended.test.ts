@@ -22,6 +22,27 @@ it("stays signed in when only one request was refused", async () => {
   expect(await refusedWith(200)).toBe(false);
 });
 
+it("stays signed in when a transient 401/403 on /api/auth/session recovers on confirmation retry", async () => {
+  let sessionCalls = 0;
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (path) => {
+    if (path === "/api/auth/session") {
+      sessionCalls += 1;
+      if (sessionCalls === 1) {
+        return new Response(JSON.stringify({ error: "unauthorized: DPoP proof timestamp out of range" }), { status: 401 });
+      }
+      return new Response(JSON.stringify({ kind: "session", id: "s", scopes: ["client"] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+  }));
+  const { api } = await import("@/state/api");
+  const { sessionEnded, sessionCheck } = await import("./session-ended");
+  await api("/api/notifications", { background: true }).catch(() => {});
+  await sessionCheck();
+  expect(sessionCalls).toBe(2);
+  expect(sessionEnded()).toBe(false);
+});
+
 it("asks nothing when a request was refused only for lacking the admin scope", async () => {
   const requests = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: "forbidden: this session lacks the admin scope" }), { status: 403 }));
   vi.stubGlobal("window", {});
