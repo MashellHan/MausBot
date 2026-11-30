@@ -514,6 +514,16 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
   { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
   { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
+  // Paired PWA Mini App viewer, query, state, KV, action, and media routes; routes/mini-apps.ts keeps other clients out.
+  { methods: ["GET"], path: /^\/api\/mini-apps$/ },
+  { methods: ["PUT"], path: /^\/api\/mini-apps\/order$/ },
+  { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}(?:\/state)?$/ },
+  { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/(?:query|query-batch|dashboard|action)$/ },
+  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/kv$/ },
+  { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/github-activity\/media$/ },
+  { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/cover$/ },
+  { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/media\/[A-Za-z0-9_-]{1,256}$/ },
+  { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/(?:catalog|series|playback|history|preferences)$/ },
 ];
 
 export function requiredScope(method: string, path: string, features: { sharedComputers?: boolean } = {}): Scope {
