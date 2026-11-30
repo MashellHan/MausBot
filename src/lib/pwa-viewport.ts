@@ -72,6 +72,13 @@ export function usePwaViewportVars(): void {
       if (metrics.keyboardOpen && window.scrollY > 0) {
         window.scrollTo(0, 0);
       }
+      if (metrics.keyboardOpen) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")) {
+          // Ensure iOS standalone PWA keeps the fixed visualViewport container aligned after WebKit scrolls.
+          root.style.setProperty("--omb-vv-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+        }
+      }
     };
 
     const schedule = () => {

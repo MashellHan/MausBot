@@ -27,6 +27,15 @@ export async function registerPwaServiceWorker(
   const sw = env.serviceWorker ?? navigator.serviceWorker;
   try {
     const registration = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
+    if (typeof sw.addEventListener === "function") {
+      let reloaded = false;
+      const hadController = Boolean((sw as unknown as { controller?: unknown }).controller);
+      sw.addEventListener("controllerchange", () => {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        try { globalThis.location?.reload(); } catch {}
+      });
+    }
     if (registration && typeof registration.update === "function") {
       void registration.update().catch(() => undefined);
     }

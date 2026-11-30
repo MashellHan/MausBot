@@ -3927,6 +3927,7 @@ button:disabled.bg-danger {
   :root[data-kb-open="true"],
   :root[data-kb-open="true"] body {
     overflow: hidden;
+    overscroll-behavior: none;
   }
   :root[data-kb-open="true"] #root {
     position: fixed;
@@ -3941,7 +3942,7 @@ button:disabled.bg-danger {
     padding-bottom: max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.375rem));
   }
   :root[data-kb-open="true"] .pwa-composer-dock {
-    padding-bottom: 0.375rem;
+    padding-bottom: 0.25rem;
   }
 }
 
