@@ -1,6 +1,6 @@
 // "Since this turn began" is read from event ids (one global order), never timestamps: a clock can step back.
 import type { RuntimeStore } from "./store.ts";
-import { terminal, type Assignee, type Assignment, type Mode, type Owner, type TurnEvidence } from "./types.ts";
+import { terminal, type Assignee, type Assignment, type Mode, type Owner, type RestartRecoveryMeta, type TurnEvidence } from "./types.ts";
 
 export const CUT_TWICE = "Interrupted by another OpenMausBot restart after resuming once; not resumed again. Some of its steps may already have taken effect.";
 
@@ -147,7 +147,12 @@ export function ownsConversation(n: Assignment, owner: Owner): boolean {
   return false;
 }
 
-export function restartNote(n: Assignment, children: readonly Assignment[], nameOf: (child: Assignment) => string): string {
+export function restartNote(
+  n: Assignment,
+  children: readonly Assignment[],
+  nameOf: (child: Assignment) => string,
+  meta?: RestartRecoveryMeta,
+): string {
   if (!n.restart) return "";
   const own = n.restart === "rerun"
     ? "OpenMausBot restarted while your previous turn here was running and cut it off; this turn continues it. First check what that turn already did (files, commits, messages, anything sent or started) and verify anything uncertain, so nothing is done twice; then finish and report as usual. A restart alone is not a blocker."
@@ -158,5 +163,12 @@ export function restartNote(n: Assignment, children: readonly Assignment[], name
       : child.status === "completed" ? "resumed once in place and told to check what it had already done"
       : `set to resume once but ended ${child.status} before finishing, so it may be partly done: see its result`})`);
   const teammates = cut.length ? `A restart cut these teammates' turns: ${cut.join("; ")}. Check their results as usual.` : "";
-  return own || teammates ? `${[own, teammates].filter(Boolean).join(" ")}\n` : "";
+  const extra: string[] = [];
+  if (meta?.workingDir) extra.push(`Working folder: ${meta.workingDir}`);
+  if (meta?.brief) extra.push(`Task summary: ${meta.brief}`);
+  if (meta?.interruptedTasks?.length) {
+    extra.push(`Interrupted background tasks: ${meta.interruptedTasks.map(task => `${task.role} [${task.kind}] (${task.summary}; working folder: ${task.workingDir})`).join("; ")}.`);
+  }
+  const body = [own, teammates, ...extra].filter(Boolean).join(" ");
+  return body ? `${body}\n` : "";
 }

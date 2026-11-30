@@ -16,6 +16,7 @@ vi.mock("@/state/store", () => ({
 }));
 
 import { ApiError } from "@/state/store";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { AgentRoleEditor } from "./AgentRoleEditor";
 import { MiniAppFrame, mountMiniAppFrame } from "./MiniAppFrame";
 import { miniAppFrameDocument, MINI_APP_CSP } from "./mini-app-document";
@@ -61,7 +62,7 @@ beforeEach(() => {
   window.document.body.append(container);
 });
 
-afterEach(() => { container.remove(); window.document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { setActivePwaAuth(null); container.remove(); window.document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("persistent Mini App frame", () => {
   it("opens the native Agent MD editor from the current managed frame and accepts only its exact member target", () => {
@@ -1178,6 +1179,182 @@ describe("persistent Mini App frame", () => {
     } finally {
       await act(async () => root.unmount());
       focused.mockRestore();
+    }
+  });
+
+  it("supports query, kv-set, action-invoke after touch engagement, usage dashboard, media-read via remoteFetch, and openLink in Remote PWA mode", async () => {
+    vi.stubGlobal("ogb", undefined);
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_pwa_tok",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { "content-type": "image/png" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const openSpy = vi.fn(() => ({} as Window));
+    vi.stubGlobal("open", openSpy);
+
+    const pwaDoc: MiniAppDocument = {
+      ...document,
+      app: {
+        ...app,
+        id: "0643df6c-24ea-4076-87b6-572d3637a4d9",
+        slug: "github-activity",
+        shippedTemplateKind: "github_activity",
+        publisherBotIds: ["finance-bot"],
+      },
+    };
+    const pwaState: MiniAppState = { ...state, appId: pwaDoc.app.id };
+    const mount = mountMiniAppFrame({ container, document: pwaDoc, state: pwaState, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage");
+    expect(mount.iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+
+    const focused = vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
+    try {
+      // 1. query + kv-set work without window.ogb when Remote PWA auth is active
+      send(view, { mausMiniApp: 1, type: "query", id: "pwa-q", queryId: "summary", parameters: {} });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "pwa-q")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "pwa-q")?.[0]).toMatchObject({ result: page });
+
+      fixture.api.mockResolvedValueOnce({ entries: { theme: "warm" } });
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "kv-set", id: "pwa-kv", namespace: "prefs", entries: { theme: "warm" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "pwa-kv")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "pwa-kv")?.[0]).toEqual({ mausMiniApp: 1, type: "kv-result", id: "pwa-kv" });
+
+      // 2. action-invoke succeeds after touch engagement on mobile PWA
+      window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { jsonrpc: "2.0", id: "pwa-init", method: "ui/initialize", params: {} } }));
+      window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { jsonrpc: "2.0", method: "ui/notifications/initialized" } }));
+      mount.iframe.dispatchEvent(new Event("touchstart", { bubbles: true }));
+      mount.iframe.focus();
+      mount.iframe.dispatchEvent(new Event("focus"));
+      fixture.api.mockResolvedValueOnce({ ok: true });
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "action-invoke", id: "pwa-act", requestKey: "req-pwa-1", action: { kind: "append-record" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "pwa-act")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "pwa-act")?.[0]).toMatchObject({ type: "action-result", id: "pwa-act", result: { ok: true } });
+
+      // 3. media-read uses remoteFetch with relay URL + Bearer token
+      send(view, { mausMiniApp: 1, type: "media-read", id: "pwa-media", url: "https://mxhan.com/github/media/20261120/ok.png", sha256: "b".repeat(64) });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "pwa-media")).toBe(true));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [mediaUrl, mediaInit] = fetchMock.mock.calls[0]!;
+      expect(String(mediaUrl)).toContain("https://relay.mxhan.com/api/mini-apps/");
+      expect(new Headers((mediaInit as RequestInit).headers).get("authorization")).toBe("Bearer omb_pwa_tok");
+
+      // 4. ui/open-link opens external URLs via window.open(..., "_blank", "noopener,noreferrer")
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", id: 9, method: "ui/open-link", params: { url: "https://example.com/report" } },
+      }));
+      await vi.waitFor(() => expect(openSpy).toHaveBeenCalledWith("https://example.com/report", "_blank", "noopener,noreferrer"));
+    } finally {
+      focused.mockRestore();
+      mount.retire();
+    }
+  });
+
+  it("logs and isolates errors from visibility listeners and media URL revocation during SDK teardown", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const child = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
+    const sent: Array<Record<string, unknown>> = [];
+    const parent = { postMessage: (message: Record<string, unknown>) => sent.push(message) };
+    Object.defineProperty(child, "parent", { value: parent });
+    Object.defineProperty(child, "console", { value: console });
+
+    const ghDoc: MiniAppDocument = {
+      ...document,
+      app: {
+        ...app,
+        id: "0643df6c-24ea-4076-87b6-572d3637a4d9",
+        slug: "github-activity",
+        shippedTemplateKind: "github_activity",
+      },
+      bindings: [{
+        id: "github_activity_items",
+        datasetId: "dataset_gh",
+        source: { schema: "main", table: "github_activity_items" },
+        fields: {},
+        queries: {},
+      }],
+    };
+    const createObjUrl = vi.spyOn(child.URL, "createObjectURL").mockReturnValue("blob:null/gh-media-fail");
+    const revokeObjUrl = vi.spyOn(child.URL, "revokeObjectURL").mockImplementation(() => {
+      throw new Error("revoke boom");
+    });
+
+    try {
+      child.eval(/<script>([\s\S]*?)<\/script>/.exec(miniAppFrameDocument(ghDoc, false).srcdoc)![1]!);
+      const init = sent.find((m) => m.method === "ui/initialize")!;
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: { jsonrpc: "2.0", id: init.id, result: { hostCapabilities: {} } },
+      }));
+      await Promise.resolve();
+
+      const sdk = (child as unknown as {
+        mausApp: {
+          readMedia(input: { url: string; sha256: string }): Promise<unknown>;
+          onVisibilityChanged(listener: (info: { visible: boolean }) => void): () => void;
+        };
+      }).mausApp;
+
+      const goodListener = vi.fn();
+      sdk.onVisibilityChanged(() => {
+        throw new Error("visibility listener boom");
+      });
+      sdk.onVisibilityChanged(goodListener);
+
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: { jsonrpc: "2.0", method: "ui/notifications/visibility-changed", params: { visible: true } },
+      }));
+      expect(goodListener).toHaveBeenCalledWith({ visible: true });
+      expect(warnSpy).toHaveBeenCalledWith("[mausApp] Visibility listener failed:", expect.any(Error));
+
+      const pendingMedia = sdk.readMedia({ url: "https://mxhan.com/github/media/1.png", sha256: "a".repeat(64) });
+      await vi.waitFor(() => expect(sent.some((m) => m.type === "media-read")).toBe(true));
+      const mediaReq = sent.find((m) => m.type === "media-read")!;
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: {
+          mausMiniApp: 1,
+          type: "media-result",
+          id: mediaReq.id,
+          bytes: new Uint8Array([1, 2, 3]).buffer,
+          mimeType: "image/png",
+          sha256: "a".repeat(64),
+        },
+      }));
+      await expect(pendingMedia).resolves.toMatchObject({ blobUrl: "blob:null/gh-media-fail" });
+
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: { jsonrpc: "2.0", id: "teardown-1", method: "ui/resource-teardown", params: {} },
+      }));
+      expect(revokeObjUrl).toHaveBeenCalledWith("blob:null/gh-media-fail");
+      expect(warnSpy).toHaveBeenCalledWith("[mausApp] Failed to revoke media blob URL:", expect.any(Error));
+    } finally {
+      createObjUrl.mockRestore();
+      revokeObjUrl.mockRestore();
+      await child.happyDOM.abort();
     }
   });
 });

@@ -133,7 +133,7 @@ does not silently turn a failed test into a skip.
 | Ordinary PR | One Ubuntu fast path and the current-head `CI` gate; first attempt includes queue time in its five-minute target |
 | Explicit `ci:full`, `qa:repair` or `windows` label | Full macOS validation; the legacy `windows` label selects no Windows test runner; holds and review still apply |
 | Ordinary main push | Focused cumulative integration on hosted Ubuntu; a source-bound plan records its exact green main baseline, intervening revisions and deferred coverage |
-| Daily 05:00 full QA, manual CI, release | Ten macOS all-E2E shards and macOS specialist checks in their applicable lanes; platform builds/publication retain their own required checks |
+| Full QA (05:00 / 13:00 / 21:00 Asia/Shanghai), manual CI, release | Eleven macOS all-E2E shards and macOS specialist checks in their applicable lanes; platform builds/publication retain their own required checks |
 | Missing or unreadable controls; applicable P0 or P1 hold | Fail closed or hold the affected merge; do not manufacture a green gate |
 | Stale full QA report without an applicable hold | Request shared recovery and restrict optional broader-lane reduction; ordinary fast PR selection remains available |
 
@@ -243,10 +243,22 @@ cancellation. A clock alone is never a disposition reason.
 
 ## Automated QA and Lead rhythm
 
-The existing CI full lane runs on pinned main once daily at **05:00
-Asia/Shanghai** (`0 21 * * *` UTC), including unchanged source. It uses the
-complete macOS selection, with ten all-E2E shards and specialist jobs. PR pushes
-cannot cancel it. Root `pnpm test` alone is not a full QA run.
+The existing CI full lane runs on pinned main three times daily at **05:00, 13:00
+and 21:00 Asia/Shanghai** (`0 21 * * *`, `0 5 * * *`, `0 13 * * *` UTC),
+including unchanged source. It uses the complete macOS selection, with eleven
+all-E2E shards and specialist jobs. PR pushes cannot cancel it. Root `pnpm test`
+alone is not a full QA run.
+
+On each scheduled full QA report delivery, `scripts/qa/audit.mjs` also runs a
+proactive codebase audit (`qa:audit`) for high-signal defects and missing test
+coverage in recently active modules (e.g. missing `AbortSignal`/timeout on
+server `fetch()`, unguarded `JSON.parse()`, silent empty `catch {}` clusters,
+and large recently-changed untested modules), keeping the team's daily issue
+intake at or above 20 deduplicated actionable items without holding unrelated
+feature PR merges. Lead triages both `qa` and `qa:audit` issues by priority
+(`qa:p0` > `qa:p1` > `qa:p2`) and dispatches them across the full developer pool
+(`mausbot-front`, `mausbot-back`, `mausbot-upstream`, `mausbot-dev1`,
+`mausbot-dev2`, `mausbot-dev3`).
 
 `qa-report.yml` executes trusted main code with issue-write permission, separate
 from PR execution. This single CI-completion listener also hosts hold release

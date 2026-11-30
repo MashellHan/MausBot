@@ -168,4 +168,25 @@ describe("optional bot thread picker", () => {
       tasks: [{ threadId: "team-current", title: "Channel discussion", createdAt: 1 }] };
     expect(renderToStaticMarkup(createElement(GroupTaskPicker, { group }))).toContain('aria-label="All threads"');
   });
+
+  it("hides the Other activity row in remote PWA mode", async () => {
+    fixture.showThreads = false;
+    const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      expect(renderToStaticMarkup(createElement(BotActivityPicker, { bot }))).toBe("");
+    } finally {
+      setActivePwaAuth(null);
+    }
+  });
 });

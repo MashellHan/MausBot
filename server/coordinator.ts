@@ -1,7 +1,7 @@
 import { RuntimeCoordinator } from "./runtime-coordinator.ts";
 import type { WorkOrigin } from "./peer-provenance.ts";
 import type { LegacyThreadResolver } from "./runtime/import-legacy.ts";
-import type { Answerer, Assignment, EnvelopeNames, Level, Limits, Mode, Origin, Outcome, Owner, Reply, Requester, StatusView, TurnEvidence } from "./runtime/types.ts";
+import type { Answerer, Assignment, EnvelopeNames, Level, Limits, Mode, Origin, Outcome, Owner, Reply, Requester, RestartRecoveryMeta, StatusView, TurnEvidence } from "./runtime/types.ts";
 import type { ModelSelection } from "../shared/wire.ts";
 import type { PassedFile } from "./host/handoff-files.ts";
 import type { NewThreadLevel } from "./task-record.ts";
@@ -179,6 +179,8 @@ export interface CoordinatorHost {
    * requester's turn is what the answer may save, and the teammate's engine is busy with the teammate's work. Absent,
    * undefined or a throw: the requester wakes. */
   statusReply?(requesterBotId: string, prompt: string, signal: AbortSignal): Promise<string | undefined>;
+  /** Additional workspace and interrupted-subtask context for a restart wakeup note. */
+  restartMeta?(node: HandoffView, children: readonly HandoffView[]): RestartRecoveryMeta | undefined;
 }
 
 export interface Coordinator {
@@ -258,6 +260,8 @@ export interface HandoffLimit {
   refusal(botId: string, open: () => number, origin?: "user" | "outside"): string | null;
 }
 
+import type { RuntimeRestartPolicy } from "./runtime/runtime.ts";
+
 export interface CoordinatorOptions {
   dataDir: string;
   host: CoordinatorHost;
@@ -268,6 +272,7 @@ export interface CoordinatorOptions {
   legacyThreads?: LegacyThreadResolver;
   /** After every write to the assignment store, so a host that ticks only when work is due can tick again. */
   wrote?: () => void;
+  restartRecovery?: RuntimeRestartPolicy | (() => RuntimeRestartPolicy);
 }
 
 export function createCoordinator(options: CoordinatorOptions): Coordinator {

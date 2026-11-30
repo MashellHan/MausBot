@@ -7271,5 +7271,12 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "Ваш голос — DeepSeek, поэтому режим «По очереди» слушает вас через распознавание речи DeepSeek. Добавьте ключ DeepSeek в разделе Настройки → API-ключи.",
   "serverError.voice.deepseekKeyRequired": "Добавьте API-ключ DeepSeek в разделе Настройки → API-ключи, чтобы разговаривать с ботами голосом DeepSeek.",
   "notifications.clearAll": "Очистить всё",
-  "notifications.cleared": "Уведомления удалены"
+  "notifications.cleared": "Уведомления удалены",
+  "server.restartRecovery.queued": "Автоматическое восстановление после перезапуска поставлено в очередь для {count} прерванных задач.",
+  "server.restartRecovery.resuming": "Автоматическое возобновление после перезапуска ({count} прерванных задач).",
+  "server.restartRecovery.blocked.limitReached": "После перезапуска обнаружены прерванные фоновые задачи, но автоматическое восстановление достигло лимита попыток:",
+  "server.restartRecovery.blocked.expired": "После перезапуска обнаружены прерванные фоновые задачи, но они превысили допустимое время для восстановления:",
+  "server.restartRecovery.blocked.disabled": "После перезапуска обнаружены прерванные фоновые задачи, но автоматическое восстановление здесь отключено:",
+  "server.restartRecovery.blocked.defaultFolder": "папка по умолчанию",
+  "server.restartRecovery.blocked.replyToContinue": "Ответьте в этой ветке, если хотите, чтобы бот продолжил их."
 }

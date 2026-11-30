@@ -165,7 +165,13 @@ function buildMiniAppSdkSource(
     listeners.clear();
     selectionListeners.clear();
     siteListeners.clear();
-    createdBlobUrls.forEach(function (url) { try { URL.revokeObjectURL(url); } catch (e) {} });
+    createdBlobUrls.forEach(function (url) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        if (typeof console !== "undefined" && typeof console.warn === "function") console.warn("[mausApp] Failed to revoke media blob URL:", e);
+      }
+    });
     createdBlobUrls.clear();
   }
   window.addEventListener("message", function (event) {
@@ -239,7 +245,13 @@ function buildMiniAppSdkSource(
     if (event.source !== window.parent) return;
     var msg = event.data;
     if (msg && msg.jsonrpc === "2.0" && msg.method === "ui/notifications/visibility-changed" && msg.params && typeof msg.params.visible === "boolean") {
-      visibilityListeners.forEach(function (fn) { try { fn({ visible: msg.params.visible }); } catch (e) {} });
+      visibilityListeners.forEach(function (fn) {
+        try {
+          fn({ visible: msg.params.visible });
+        } catch (e) {
+          if (typeof console !== "undefined" && typeof console.warn === "function") console.warn("[mausApp] Visibility listener failed:", e);
+        }
+      });
     }
   });
   function openSource(url) {

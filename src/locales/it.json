@@ -11462,5 +11462,12 @@
   "attach.openOutsideFile": "Apri questo file",
   "attach.saveOutsideFile": "Salva questo file",
   "team.moveUp": "Sposta in alto",
-  "team.moveDown": "Sposta in basso"
+  "team.moveDown": "Sposta in basso",
+  "server.restartRecovery.queued": "Ripristino automatico dopo il riavvio messo in coda per {count} attività interrotta/e.",
+  "server.restartRecovery.resuming": "Ripresa automatica dopo il riavvio ({count} attività interrotta/e).",
+  "server.restartRecovery.blocked.limitReached": "Il riavvio ha rilevato attività in background interrotte, ma il ripristino automatico ha raggiunto il limite di tentativi:",
+  "server.restartRecovery.blocked.expired": "Il riavvio ha rilevato attività in background interrotte, ma hanno superato la finestra temporale di ripristino:",
+  "server.restartRecovery.blocked.disabled": "Il riavvio ha rilevato attività in background interrotte e il ripristino automatico è disattivato qui:",
+  "server.restartRecovery.blocked.defaultFolder": "cartella predefinita",
+  "server.restartRecovery.blocked.replyToContinue": "Rispondi in questa discussione se vuoi che il bot le continui."
 }

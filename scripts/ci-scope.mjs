@@ -277,7 +277,7 @@ const SENSITIVE_LINE = /\b(?:auth|authorization|permission|credential|secret|red
 const SERVER_CORE_AREAS = new Set(["server", "desktop", "windows-computer-control", "e2e-vectors", "everything"]);
 const CI_VERIFY_PATH = /^(?:\.github\/|scripts\/|docs\/|[^/]+\.md$|(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*|\.npmrc|\.node-version)$|src\/locales\/|electron\/)/;
 export const SAFE_TEST_PATH = /^(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.test\.[cm]?[jt]sx?$/;
-export const FAST_AFFECTED_LIMIT = 4;
+export const FAST_AFFECTED_LIMIT = 12;
 export const SETTINGS_PLACES_TEST = "src/components/settings/settings-places.test.ts";
 const SETTINGS_PLACES_INPUTS = new Set([
   SETTINGS_PLACES_TEST, "src/components/settings/settings-index.ts", "src/components/settings/settings-places.ts",

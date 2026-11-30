@@ -7,7 +7,7 @@ import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import { setLocale, t } from "@/lib/i18n";
 import { MEMORY_INDEX } from "@/lib/memory";
 
-const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, page: undefined as unknown }));
+const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, computerSurface: "cloud" as string, page: undefined as unknown }));
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -37,7 +37,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   api: async (path: string) => {
     if (path.includes("/memory/file?")) return { path: MEMORY_INDEX, text: "", hash: "", exists: false };
     if (path.startsWith("/api/bots/scout/computer/control")) return { held: false, helpReason: null };
-    if (path.startsWith("/api/bots/scout/computer?")) return { surface: "cloud", backend: "box", configured: true, box: { boxId: "bx_23456789", state: "ready" } };
+    if (path.startsWith("/api/bots/scout/computer?")) return { surface: fixture.computerSurface, backend: "box", configured: true, box: { boxId: "bx_23456789", state: "ready" } };
     return {};
   },
 }));
@@ -107,6 +107,7 @@ beforeEach(() => {
   fixture.advanced = true;
   fixture.android = false;
   fixture.browser = false;
+  fixture.computerSurface = "cloud";
   fixture.page = undefined;
 });
 afterEach(() => {
@@ -117,6 +118,15 @@ afterEach(() => {
 });
 
 describe("Computer panel tab", () => {
+  it("keeps the Bot tab when Auto resolves its surface to browser, and switches to Browser only when the live place is explicitly browser", async () => {
+    fixture.browser = true;
+    fixture.computerSurface = "browser";
+    await open(makeBot({ computer: undefined as unknown as Bot["computer"] }));
+    expect(selected()).toBe("Bot");
+    await open(makeBot({ computer: "browser" }));
+    expect(selected()).toBe("Browser");
+  });
+
   it("opens Bot by default even when the bot uses the browser", async () => {
     localStorage.removeItem("omb-computer-panel-view:scout");
     fixture.browser = true;

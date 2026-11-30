@@ -11,6 +11,13 @@ import { DEFAULT_LIMITS, type Answerer, type Assignment, type Assignee, type Clo
   type EventKind, type InboxItem, type InboxKind, type Level, type Limits, type LiveEdge, type Origin, type Outcome, type Owner,
   type Reply, type Requester, type RunInput, type RunResult, type StatusView, type TurnRunner } from "./types.ts";
 
+export interface RuntimeRestartPolicy {
+  enabled?: boolean;
+  maxAutoRecoveries?: number;
+  maxAgeHours?: number;
+  canAutoRecover?: (threadId: string) => boolean;
+}
+
 export interface RuntimeOptions {
   /** Default: Date.now and performance.now. */
   clock?: Clock;
@@ -20,6 +27,8 @@ export interface RuntimeOptions {
   log?: (line: string) => void;
   /** Turns a restart cut start again at most one per this many ms (default RERUN_GAP_MS). */
   rerunGapMs?: number;
+  /** Restart recovery limits and per-thread opt-out policy enforced in open(). */
+  restartRecovery?: RuntimeRestartPolicy | (() => RuntimeRestartPolicy);
 }
 
 /** After a restart, the first RERUN_BURST turns it cut start again at once and the rest one at a time this far apart: a
@@ -89,6 +98,7 @@ export class Runtime {
   private batch: Map<string, Assignment> | null = null;
   private lastThrew = false;
   private readonly rerunGapMs: number;
+  private readonly restartRecovery?: RuntimeRestartPolicy | (() => RuntimeRestartPolicy);
   /** Monotonic: no turn a restart cut starts before this. */
   private nextRerunAt = Number.NEGATIVE_INFINITY;
   private rerunsStarted = 0;
@@ -102,6 +112,7 @@ export class Runtime {
     this.log = options.log ?? (line => console.error("runtime:", line));
     this.bootAt = this.clock.now();
     this.rerunGapMs = options.rerunGapMs ?? RERUN_GAP_MS;
+    this.restartRecovery = options.restartRecovery;
   }
 
   /** Restart reconciliation and re-park of needs_input, from stored data only. Idempotent; runs before the first tick. */
@@ -109,6 +120,9 @@ export class Runtime {
     if (this.opened) return;
     this.opened = true;
     const now = this.clock.now();
+    const policy = typeof this.restartRecovery === "function" ? this.restartRecovery() : (this.restartRecovery ?? {});
+    const maxAttempts = policy.maxAutoRecoveries ?? 1;
+    const maxAgeMs = policy.maxAgeHours !== undefined ? policy.maxAgeHours * 3_600_000 : undefined;
     // Deepest first: a child's fate marks its parent before the parent's own turn is judged.
     const live = this.store.all({ nonTerminal: true }).sort((a, b) => b.depth - a.depth);
     this.withBatch(() => {
@@ -132,9 +146,18 @@ export class Runtime {
         } else if (outward.length > 0) {
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: outward action done" });
           this.settle(n, "failed", "interrupted", outwardDetail(outward));
-        } else if (n.restart === "rerun") {
+        } else if (n.restart === "rerun" && maxAttempts <= 1) {
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: cut twice" });
           this.settle(n, "failed", "interrupted", CUT_TWICE);
+        } else if (policy.enabled === false || policy.canAutoRecover?.(n.assignee.destination.threadId) === false) {
+          this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: restart auto-recovery disabled" });
+          this.settle(n, "failed", "interrupted", "OpenMausBot restarted while this work was running, and automatic recovery is turned off.");
+        } else if (maxAgeMs !== undefined && now - (n.lastActivityAt || n.createdAt) > maxAgeMs) {
+          this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: restart recovery expired" });
+          this.settle(n, "failed", "interrupted", "OpenMausBot restarted too long after this work stopped updating, so it was not automatically resumed.");
+        } else if (n.restarts >= maxAttempts) {
+          this.store.update(n, { kind: "restart_reconciled", at: now, detail: `failed: restart recovery limit (${n.restarts}/${maxAttempts})` });
+          this.settle(n, "failed", "interrupted", maxAttempts === 0 ? "OpenMausBot restarted while this work was running, and max auto-recoveries is set to 0." : CUT_TWICE);
         } else {
           n.restart = "rerun"; n.restarts += 1; n.lastActivityAt = now;
           n.status = this.store.children(n.id).length ? "resume" : "queued";
@@ -454,10 +477,11 @@ export class Runtime {
       const names = this.names(n, parent);
       const turn: RunInput["turn"] = resumed ? "resume" : n.restart === "rerun" ? "rerun" : n.answer !== undefined ? "answered"
         : n.continuation ? "continued" : "first";
+      const meta = interruption ? undefined : this.safe("restartMeta", () => this.runner.restartMeta?.(n, children)) ?? undefined;
       input = {
         turn,
         resumed: turn !== "first",
-        restartNote: interruption ? "" : restartNote(n, children, child => this.names(child, n).assignee),
+        restartNote: interruption ? "" : restartNote(n, children, child => this.names(child, n).assignee, meta),
         envelope: composeEnvelope(n, names, parent),
         ...(n.answer !== undefined ? { answer: n.answer } : {}),
         ...(n.continuation ? { continuation: { note: n.continuation.note, ...(n.continuation.handoffPath ? { handoffPath: n.continuation.handoffPath } : {}) } } : {}),

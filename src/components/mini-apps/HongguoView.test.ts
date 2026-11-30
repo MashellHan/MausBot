@@ -3,6 +3,7 @@ import { StrictMode, act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { activeLocale, setLocale, t as hostText } from "@/lib/i18n";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 import type { LocaleKey } from "@/locales";
 import { hongguoText } from "./hongguo-copy";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
@@ -165,7 +166,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 
-afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); Reflect.deleteProperty(document, "fullscreenElement"); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setLocale("en"); });
+afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); setActivePwaAuth(null); Reflect.deleteProperty(document, "fullscreenElement"); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setLocale("en"); });
 
 it("keeps catalog errors visible and clears them when restoring cached rows after Strict Mode", async () => {
   await render(true);
@@ -1282,4 +1283,25 @@ it("retains metric sorting in a cached revisit without extending the original fi
   vi.setSystemTime(1_000_000 + 5 * 60_000);
   await render();
   expect(popularCalls()).toBe(before + 1);
+});
+
+it("allows inline Hongguo browsing and playback in Remote PWA mode without window.ogb", async () => {
+  vi.stubGlobal("ogb", undefined);
+  await render();
+  expect(host.querySelector('[data-testid="hongguo-view"]')).toBeNull();
+
+  setActivePwaAuth({
+    ownerKey: "https://relay.mxhan.com::env::s1",
+    relayUrl: "https://relay.mxhan.com",
+    token: "omb_sess_1",
+    deviceId: "d1",
+    environmentId: "env",
+    sessionId: "s1",
+    serverName: "Mac",
+    scopes: ["client"],
+    pairedAt: 1,
+  });
+  await render();
+  await vi.waitFor(() => expect(seriesButton()).toBeTruthy());
+  expect(host.querySelector('[data-testid="hongguo-view"]')).not.toBeNull();
 });

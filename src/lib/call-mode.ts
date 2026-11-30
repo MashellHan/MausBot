@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { LocaleKey } from "@/locales";
+import type { ConfigStatus } from "@/state/config-status";
 import type { LiveProvider, LiveSettings } from "../../shared/wire";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
@@ -48,7 +49,8 @@ export function liveKeyFormKey(live: Partial<Pick<LiveSettings, "provider" | "az
   return endpoint ? `${provider}|${endpoint}` : provider;
 }
 
-export function callModeHint(mode: CallMode, where: { cloudHome?: boolean } = {}): string {
+export function callModeHint(mode: CallMode, where: { cloudHome?: boolean; config?: ConfigStatus | null } = {}): string {
+  if (mode === "live" && where.config?.live?.provider === "codex") return t("call.live.disclosureCodex");
   if (mode === "live") return `${t("call.mode.liveHint")} ${liveDisclosure(where)}`;
   return t(desktopCapabilitiesNow().dictation.engine === "fish-audio" ? "call.mode.turnsHintFish" : "call.mode.turnsHint");
 }

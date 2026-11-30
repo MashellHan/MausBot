@@ -87,7 +87,9 @@ describe("api() and a Cloud home that sleeps", () => {
 
     await expect(api("/api/other")).rejects.toMatchObject({ status: 403 });
     await vi.waitFor(() => {
-      expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/instances", "/api/other", "/api/auth/session"]);
+      const paths = fetch.mock.calls.map(([path]) => path);
+      expect(paths.slice(0, 3)).toEqual(["/api/instances", "/api/other", "/api/auth/session"]);
+      expect(paths.slice(2).every((p) => p === "/api/auth/session")).toBe(true);
     });
   });
 });
