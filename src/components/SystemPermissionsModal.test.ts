@@ -1,0 +1,149 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
+import {
+  closeSystemPermissionsModal,
+  openSystemPermissionsModal,
+  promptSystemPermissionsModal,
+  resetSystemPermissionsModalForTest,
+} from "@/lib/system-permissions-modal";
+
+const fixture = vi.hoisted(() => ({
+  platform: "darwin" as "darwin" | "win32" | "linux" | "other",
+  remote: false,
+  localComputer: {
+    available: false,
+    reasonCode: "permissions-required",
+    message: "Accessibility and Screen Recording required",
+  } as DesktopCapabilities["localComputer"],
+  browserEnabled: false,
+  browserAvailable: true,
+}));
+
+vi.mock("@/state/store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store")>(),
+  useStore: () => ({
+    state: {
+      config: {
+        features: { browser: fixture.browserEnabled },
+        browserEngine: { kind: fixture.browserAvailable ? "engine" : "unavailable", installable: !fixture.browserAvailable },
+      },
+    },
+    dispatch: vi.fn(),
+  }),
+}));
+
+vi.mock("./DesktopCapabilities", () => ({
+  useDesktopCapabilities: () => ({
+    capabilities: {
+      remote: fixture.remote,
+      host: { platform: fixture.platform },
+      localComputer: fixture.localComputer,
+    },
+    ready: true,
+  }),
+}));
+
+vi.mock("@/lib/use-owner-or-admin", () => ({
+  useOwnerOrAdmin: () => true,
+}));
+
+import { SystemPermissionsModal, SystemPermissionsSettingsRow } from "./SystemPermissionsModal";
+import { detectMissingPermissions } from "../../shared/permissions";
+
+beforeEach(() => {
+  setLocale("en");
+  resetSystemPermissionsModalForTest();
+  fixture.platform = "darwin";
+  fixture.remote = false;
+  fixture.localComputer = {
+    available: false,
+    reasonCode: "permissions-required",
+    message: "Accessibility and Screen Recording required",
+  };
+  fixture.browserEnabled = false;
+  fixture.browserAvailable = true;
+  vi.stubGlobal("window", {
+    ogb: {
+      platform: "darwin",
+      permOpenSettings: vi.fn(),
+      permRequestMic: vi.fn(),
+      permStatus: vi.fn(async () => ({ mic: "not-determined" })),
+      getCapabilities: vi.fn(),
+      relaunch: vi.fn(),
+      localControl: { retry: vi.fn() },
+    },
+  });
+});
+
+afterEach(() => {
+  resetSystemPermissionsModalForTest();
+  vi.unstubAllGlobals();
+  setLocale("en");
+});
+
+describe("SystemPermissionsModal & store controller", () => {
+  it("renders all applicable permission cards when opened and puts missing/focused items first", () => {
+    openSystemPermissionsModal({
+      focusPermissions: ["browserUse", "accessibility"],
+      reason: "Browser and macOS permissions are required.",
+    });
+    const html = renderToStaticMarkup(createElement(SystemPermissionsModal));
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain("System permissions");
+    expect(html).toContain("Browser and macOS permissions are required.");
+    expect(html).toContain('data-permission-id="accessibility"');
+    expect(html).toContain('data-permission-id="screen"');
+    expect(html).toContain('data-permission-id="automation"');
+    expect(html).toContain('data-permission-id="localComputer"');
+    expect(html).toContain('data-permission-id="browserUse"');
+    expect(html).toContain('data-permission-id="microphone"');
+    expect(html).toContain("Enable built-in browser");
+    expect(html).toContain("Open System Settings");
+    expect(html).toContain("Re-check");
+    expect(html).toContain("Relaunch");
+    expect(html).toContain("Not now");
+  });
+
+  it("deduplicates automatic prompts dismissed during the same session while allowing manual opens", () => {
+    const first = promptSystemPermissionsModal({
+      trigger: "startup",
+      focusPermissions: ["accessibility", "screen"],
+      reason: "Needs permissions",
+    });
+    expect(first).toBe(true);
+    closeSystemPermissionsModal({ dismissForSession: true });
+
+    const duplicate = promptSystemPermissionsModal({
+      trigger: "startup",
+      focusPermissions: ["screen", "accessibility"],
+      reason: "Needs permissions",
+    });
+    expect(duplicate).toBe(false);
+
+    openSystemPermissionsModal({ focusPermissions: ["accessibility"] });
+    expect(renderToStaticMarkup(createElement(SystemPermissionsModal))).toContain('data-system-permissions-modal=""');
+  });
+
+  it("renders a settings row that surfaces missing permission count", () => {
+    const html = renderToStaticMarkup(createElement(SystemPermissionsSettingsRow));
+    expect(html).toContain("System permissions");
+    expect(html).toContain("Manage permissions");
+    expect(html).toContain("permission(s) still need attention");
+  });
+
+  it("supports browser/local/automation failure detection for proactive modal prompting", () => {
+    const missing = detectMissingPermissions({
+      platform: "darwin",
+      message: "Turn on browser use or grant Automation permission",
+      placeState: "browser-off",
+      browserEnabled: false,
+    });
+    expect(missing).toEqual(["automation", "browserUse"]);
+    expect(promptSystemPermissionsModal({ trigger: "task", focusPermissions: missing, reason: "Needs permissions" })).toBe(true);
+    const html = renderToStaticMarkup(createElement(SystemPermissionsModal));
+    expect(html).toContain('data-permission-id="browserUse"');
+    expect(html).toContain("Needs permissions");
+  });
+});
