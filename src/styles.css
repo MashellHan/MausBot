@@ -3921,13 +3921,27 @@ button:disabled.bg-danger {
   animation: none !important;
 }
 
-/* Mobile PWA safe-area composer dock: clears the home indicator at rest and collapses cleanly while the virtual keyboard is open. */
+/* Mobile PWA safe-area composer dock: pins #root to the active visualViewport while the OS keyboard is open
+   (fixing iOS Safari/standalone blank gap above the keyboard) and collapses home-indicator padding cleanly. */
 @media (max-width: 767.98px) {
+  :root[data-kb-open="true"],
+  :root[data-kb-open="true"] body {
+    overflow: hidden;
+  }
+  :root[data-kb-open="true"] #root {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--omb-vv-top, 0px);
+    height: var(--omb-vvh, 100%);
+    padding-bottom: 0px;
+    overflow: hidden;
+  }
   .pwa-composer-dock {
     padding-bottom: max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.375rem));
   }
   :root[data-kb-open="true"] .pwa-composer-dock {
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.375rem;
   }
 }
 

@@ -32,6 +32,7 @@ export function applyViewportMetricsToRoot(root: HTMLElement, metrics: ViewportM
   if (metrics.visualHeight > 0) {
     root.style.setProperty("--omb-vvh", `${metrics.visualHeight}px`);
   }
+  root.style.setProperty("--omb-vv-top", `${metrics.offsetTop}px`);
   root.style.setProperty("--omb-kb-inset", `${metrics.keyboardInset}px`);
   if (metrics.keyboardOpen) {
     root.dataset.kbOpen = "true";
@@ -41,9 +42,10 @@ export function applyViewportMetricsToRoot(root: HTMLElement, metrics: ViewportM
 }
 
 /**
- * Publishes `--omb-vvh`, `--omb-kb-inset`, and `data-kb-open` on `<html>` so standalone iOS/Android
- * PWAs collapse resting home-indicator padding cleanly while the virtual keyboard is open and avoid
- * stray viewport drift when Safari shifts `visualViewport.offsetTop`.
+ * Publishes `--omb-vvh`, `--omb-vv-top`, `--omb-kb-inset`, and `data-kb-open` on `<html>` so
+ * standalone iOS/Android PWAs pin `#root` to the exact `visualViewport` rect while the virtual
+ * keyboard is open—eliminating the blank gap between the composer and iOS keyboard accessory bar
+ * and preventing Safari from scrolling the header under the status bar.
  */
 export function usePwaViewportVars(): void {
   useEffect(() => {
@@ -52,6 +54,12 @@ export function usePwaViewportVars(): void {
     if (!vv) return;
     const root = document.documentElement;
     let rafId: number | null = null;
+    let settleTimers: Array<ReturnType<typeof setTimeout>> = [];
+
+    const clearSettleTimers = () => {
+      for (const id of settleTimers) clearTimeout(id);
+      settleTimers = [];
+    };
 
     const sync = () => {
       rafId = null;
@@ -61,7 +69,7 @@ export function usePwaViewportVars(): void {
         offsetTop: vv.offsetTop,
       });
       applyViewportMetricsToRoot(root, metrics);
-      if (metrics.keyboardOpen && metrics.offsetTop > 0 && window.scrollY > 0) {
+      if (metrics.keyboardOpen && window.scrollY > 0) {
         window.scrollTo(0, 0);
       }
     };
@@ -73,19 +81,36 @@ export function usePwaViewportVars(): void {
         : (setTimeout(sync, 0) as unknown as number);
     };
 
+    // iOS Safari animates the keyboard and predictive/accessory bar in stages after focus/blur,
+    // sometimes settling visualViewport.height without a final resize event.
+    const scheduleSettle = () => {
+      schedule();
+      clearSettleTimers();
+      settleTimers = [
+        setTimeout(sync, 120),
+        setTimeout(sync, 320),
+      ];
+    };
+
     sync();
     vv.addEventListener("resize", schedule);
     vv.addEventListener("scroll", schedule);
-    window.addEventListener("orientationchange", schedule);
+    window.addEventListener("orientationchange", scheduleSettle);
+    document.addEventListener("focusin", scheduleSettle);
+    document.addEventListener("focusout", scheduleSettle);
 
     return () => {
+      clearSettleTimers();
       if (rafId !== null && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
       vv.removeEventListener("resize", schedule);
       vv.removeEventListener("scroll", schedule);
-      window.removeEventListener("orientationchange", schedule);
+      window.removeEventListener("orientationchange", scheduleSettle);
+      document.removeEventListener("focusin", scheduleSettle);
+      document.removeEventListener("focusout", scheduleSettle);
       root.style.removeProperty("--omb-vvh");
+      root.style.removeProperty("--omb-vv-top");
       root.style.removeProperty("--omb-kb-inset");
       delete root.dataset.kbOpen;
     };
