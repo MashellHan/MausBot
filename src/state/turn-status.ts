@@ -10,11 +10,13 @@ export type LiveStatus =
   | ({ activity: TurnProgressActivity } & Omit<TurnProgressFields, "type" | "activity" | "automation" | "plan">)
   | { activity: "thinking" | "reply"; itemId?: undefined };
 
-type StartedTool = { id: string; activity: TurnProgressActivity };
-function startTool(tools: readonly StartedTool[] | undefined, id: string, activity: TurnProgressActivity): readonly StartedTool[] {
+type StartedTool = { id: string; activity: TurnProgressActivity; name?: string };
+function startTool(tools: readonly StartedTool[] | undefined, id: string, activity: TurnProgressActivity, name?: string): readonly StartedTool[] {
   const active = tools ?? [];
-  if (active.find((tool) => tool.id === id)?.activity === activity) return active;
-  return [...active.filter((tool) => tool.id !== id), { id, activity }];
+  const existing = active.find((tool) => tool.id === id);
+  const resolvedName = name ?? existing?.name;
+  if (existing?.activity === activity && existing.name === resolvedName) return active;
+  return [...active.filter((tool) => tool.id !== id), { id, activity, ...(resolvedName ? { name: resolvedName } : {}) }];
 }
 
 export interface TurnLive {
@@ -103,7 +105,7 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       if (plan?.length) {
         return put(threadId, { ...live, ended: false, plan });
       }
-      const startedTools = itemId && event.toolState === "running" ? startTool(live.startedTools, itemId, activity)
+      const startedTools = itemId && event.toolState === "running" ? startTool(live.startedTools, itemId, activity, tool)
         : itemId && event.toolState === "pending" ? live.startedTools?.filter((step) => step.id !== itemId) : live.startedTools;
       const newTool = itemId && event.toolState === "running" && !live.startedTools?.some((step) => step.id === itemId);
       return put(threadId, { ...live, startedTools, recentAutomation: newTool ? undefined : live.recentAutomation, ended: false, status: {
@@ -122,8 +124,9 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       if (event.itemType !== "tool") return put(threadId, { ...live, ended: false, status });
       const id = event.itemId ?? event.eventId;
       const activity = event.step?.activity ?? status?.activity ?? "tool";
+      const toolName = event.title || status?.tool;
       const startedTools = event.toolState === "pending" ? live.startedTools?.filter((step) => step.id !== id)
-        : startTool(live.startedTools, id, activity);
+        : startTool(live.startedTools, id, activity, toolName);
       const newTool = event.toolState !== "pending" && !live.startedTools?.some((step) => step.id === id);
       return put(threadId, { ...live, ended: false, status, waiting: undefined, startedTools,
         recentAutomation: newTool ? undefined : live.recentAutomation });

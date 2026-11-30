@@ -11,6 +11,20 @@ const TOOL_LABEL: Record<TurnProgressActivity, LocaleKey> = {
   web: "chat.activity.searchWeb", read: "chat.activity.readFile", fetch: "chat.activity.readPage",
   search: "chat.activity.searching", tool: "chat.activity.usingTool",
 };
+const NAMED_TOOL_LABEL: ReadonlyArray<[RegExp, LocaleKey]> = [
+  [/(?:^|[_:\s])(?:session_search|session_read|list_threads|find_tool)(?:$|\b)/i, "chat.activity.searching"],
+  [/(?:^|[_:\s])(?:web_search|search_web|x_search|research_search)(?:$|\b)/i, "chat.activity.searchWeb"],
+  [/(?:^|[_:\s])(?:web_fetch|fetch_url|read_page|open_url|navigate)(?:$|\b)/i, "chat.activity.readPage"],
+  [/(?:^|[_:\s])(?:list_bots|list_agents|assignment_status)(?:$|\b)/i, "chat.activity.whosAround"],
+  [/(?:^|[_:\s])(?:list_rooms|list_room_targets)(?:$|\b)/i, "chat.activity.rooms"],
+  [/(?:^|[_:\s])(?:post_to_room|post_to_thread)(?:$|\b)/i, "chat.activity.postRoom"],
+  [/(?:^|[_:\s])message_person(?:$|\b)/i, "chat.activity.messagePerson"],
+  [/(?:^|[_:\s])(?:publish_page|publish_app|mini_app_publish)(?:$|\b)/i, "chat.activity.publishPage"],
+  [/(?:^|[_:\s])(?:coordinate_bots|delegate_bot|ask_bot)(?:$|\b)/i, "chat.activity.askTeammate"],
+  [/(?:^|[_:\s])(?:trigger_info|list_triggers|list_waits)(?:$|\b)/i, "chat.activity.checkingAutomations"],
+  [/(?:^|[_:\s])(?:screenshot|screen_capture)(?:$|\b)/i, "chat.activity.screen"],
+  [/(?:^|[_:\s])(?:browser_|click|type_text|scroll|computer_)/i, "chat.activity.computer"],
+];
 const AUTOMATION_LABEL: Record<TurnAutomationAction, LocaleKey> = {
   view: "chat.activity.checkingAutomations",
   create: "chat.activity.creatingAutomation",
@@ -63,6 +77,12 @@ export function chatLiveStatusKey(live: TurnLive): LocaleKey | undefined {
   if (!tool) return undefined;
   const progress = live.status;
   const activity = progress?.itemId === tool.id ? progress.activity : tool.activity;
+  if (activity !== "tool" && Object.hasOwn(TOOL_LABEL, activity)) return TOOL_LABEL[activity];
+  const toolName = (progress?.itemId === tool.id && "tool" in progress ? progress.tool : undefined) ?? tool.name;
+  if (toolName) {
+    const matched = NAMED_TOOL_LABEL.find(([pattern]) => pattern.test(toolName));
+    if (matched) return matched[1];
+  }
   return Object.hasOwn(TOOL_LABEL, activity) ? TOOL_LABEL[activity] : "chat.activity.usingTool";
 }
 
