@@ -64,6 +64,7 @@ import { installWebPushSwSync, syncAppBadge, syncPushSubscriptionOnForeground } 
 import { PHONE_TOP_BUTTON } from "@/components/SidebarSimpleTop";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { AppNotices } from "@/components/AppNotices";
+import { SystemPermissionsModal } from "@/components/SystemPermissionsModal";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
 import { BotLimitPopup } from "@/components/BotLimitPopup";
 import { CloudAsleepStrip } from "@/components/CloudAsleepStrip";
@@ -97,6 +98,7 @@ import { useNewBotFromOtherPlace } from "@/lib/places-together";
 import { useUsageSnapshot } from "@/hooks/use-usage-snapshot";
 import { useReadShownChatOnFocus } from "@/hooks/use-read-shown-chat";
 import { usePresence } from "@/hooks/use-presence";
+import { useSystemPermissionsPrompt } from "@/hooks/use-system-permissions-prompt";
 import { ChatNotice } from "@/components/ChatErrorBanner";
 import { loadingLine } from "@/lib/app-loading";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
@@ -220,6 +222,12 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const invited = invitedToTeam(viewer);
   const teamWelcomeRecord = useTeamWelcomeRecord(team && invited ? team.id : null);
   const teamWelcomeOn = teamWelcomeDue({ team, invited, record: teamWelcomeRecord }) && state.activeView === "chat";
+  useSystemPermissionsPrompt({
+    enabled: Boolean(state.connected && state.hydrated && !remoteClient && !firstRun && !teamWelcomeOn),
+    bot: chatBot ?? bot,
+    config: state.config,
+    activeView: state.activeView,
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -588,6 +596,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {desktopCloudChrome && <LazyWelcomeKeeper viewer={viewer} />}
       {state.pluginsOpen && (team && viewer?.canSave === false ? <MemberApps /> : <PluginsPanel />)}
       <AppGrantNotice />
+      <SystemPermissionsModal />
       {state.shortcutsOpen && (
         <KeyboardShortcutsModal
           open={state.shortcutsOpen}
