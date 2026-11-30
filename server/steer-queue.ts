@@ -43,7 +43,7 @@ interface QueueEntry {
     /** The person's row already in the transcript, steered into a turn that was stopped before it read it: it runs as
      * it is, never as a second copy. */
     rowId?: string;
-    /** Opts a transcript-backed progressive intake row into the public pending-queue snapshot for existing client cancel/steer controls. */
+    /** Opts a transcript-backed row into the public pending-queue snapshot, or hides an internal system followup when false. */
     showInSnapshot?: boolean;
     /** Bot ids picked from the @ list. */
     mentions?: string[];
@@ -104,7 +104,7 @@ export function queuedSteerSnapshot(ownsThread: (botId: string, threadId: string
   shownSender: (threadId: string, sender: ResolvedSender) => ResolvedSender | undefined = () => undefined): BotQueuedMessages {
   return Object.fromEntries([...queues]
     .filter(([threadId, entry]) => ownsThread(entry.botId, threadId))
-    .map(([threadId, entry]) => [threadId, entry.items.filter((item) => !item.rowId || item.showInSnapshot).map((item) => ({
+    .map(([threadId, entry]) => [threadId, entry.items.filter((item) => item.showInSnapshot === true || (item.showInSnapshot !== false && !item.rowId)).map((item) => ({
       queueId: item.messageId, text: item.text, ...(item.reason ? { reason: item.reason, why: whyHeld(threadId, item.reason) } : {}),
       ...(item.sender && shownSender(threadId, item.sender) ? { sender: shownSender(threadId, item.sender) } : {}),
     }))]));
@@ -147,7 +147,7 @@ export function queueSteeredMessage(
     ...(options.reaction ? { reaction: options.reaction } : {}),
     ...(options.relay ? { relay: options.relay } : {}),
     ...(options.rowId ? { rowId: options.rowId } : {}),
-    ...(options.showInSnapshot ? { showInSnapshot: true } : {}),
+    ...(options.showInSnapshot !== undefined ? { showInSnapshot: options.showInSnapshot } : {}),
     ...(options.mentions?.length ? { mentions: options.mentions } : {}),
   };
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: item });

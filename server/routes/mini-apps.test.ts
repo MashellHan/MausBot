@@ -1,12 +1,21 @@
 import * as githubMediaModule from "../github-activity/media.ts";
+import { randomUUID } from "node:crypto";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { WebSocketServer, type WebSocket } from "ws";
 
 import type { RequestAuth } from "../request-auth.ts";
 import { HongguoCovers } from "../hongguo/cover.ts";
 import { appFailure } from "../mini-apps/validation.ts";
 import { createMiniAppRoutes, createMiniAppsInternalRoutes } from "./mini-apps.ts";
+import { PWA_BRIDGE_SUBPROTOCOL, startPwaBridge } from "../pwa-bridge.ts";
+import { savePwaBridgeConfig } from "../pwa-bridge-config.ts";
+import { ensureMiniApps, MINI_APPS_OWNER } from "../mini-apps/registry.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { removeTempDir } from "../testing/cleanup.ts";
 
 it("rejects local Mini App writes before reading a write-disallowed turn", async () => {
   const deps = {
@@ -497,4 +506,322 @@ it("serves ETag / 304 Not Modified on GET /api/mini-apps/:id after owner auth", 
   expect(stale.res.getHeader("etag")).toBe(`W/"${id}:2:1:${docId.slice(0, 16)}"`);
   expect(stale.json).toHaveBeenCalledWith(stale.res, 200, expect.objectContaining({ html: "<h1>App</h1>" }));
   expect(document).toHaveBeenCalledTimes(2);
+});
+
+describe("paired PWA bridge access on Mini App routes", () => {
+  it("allows viewer, query, order, KV, action, and media routes for paired PWA sessions over the bridge while denying admin routes and non-PWA sessions", async () => {
+    const id = randomUUID();
+    const dataDir = mkdtempSync(join(tmpdir(), "omb-mini-app-pwa-route-"));
+
+    const list = vi.fn((_actor: { canBind: (target: string) => boolean; botId?: string }) => [
+      { id, slug: "demo", title: "Demo", revision: 1 },
+    ]);
+    const reorder = vi.fn((_actor: unknown, appIds: string[]) => [{ id: appIds[0] ?? id }]);
+    const docId = "a".repeat(64);
+    const documentMeta = vi.fn(() => ({ app: { id, revision: 1, templateVersion: 1 }, docId, etag: `W/"${id}:1:1:${docId.slice(0, 16)}"` }));
+    const document = vi.fn(() => ({ app: { id, revision: 1, templateVersion: 1 }, html: "<h1>Demo</h1>", bindings: [], versions: [] }));
+    const state = vi.fn(async () => ({ appId: id, revision: 1 }));
+    const query = vi.fn(async () => ({ columns: [], rows: [], revision: 1 }));
+    const queryBatch = vi.fn(async () => ({ results: [] }));
+    const dashboardRead = vi.fn(async () => ({ appId: id, revision: 1, resource: "teams", snapshot: {} }));
+    const publish = vi.fn(async () => ({ app: { id, revision: 2 }, replayed: false }));
+    const updateGrants = vi.fn(() => ({ app: { id, revision: 2 } }));
+    const rollback = vi.fn(async () => ({ app: { id, revision: 2 } }));
+    const archive = vi.fn(() => ({ app: { id, revision: 2, status: "archived" } }));
+    const checkUpdate = vi.fn(async () => ({ installedVersion: null, status: "up-to-date" }));
+    const applyUpdate = vi.fn(async () => ({ app: { id, revision: 2 }, replayed: false }));
+    const requireGithubActivity = vi.fn();
+    const requireHongguo = vi.fn(() => ({ revision: 1, nativeKind: "hongguo", nativeIdentity: "hongguo" }));
+    const catalog = vi.fn(async () => ({ items: [], categories: [], nextCursor: null }));
+    const series = vi.fn(async () => ({
+      id: "s1",
+      title: "Series",
+      coverUrl: null,
+      summary: null,
+      episodeCount: 0,
+      episodes: [],
+    }));
+    const preparePlayback = vi.fn(async () => ({ status: "ready", token: "tok_1", durationSeconds: 30, selectedQualityId: "720p", availableQualityIds: ["720p"] }));
+    const serveMedia = vi.fn(async () => new Response("video-bytes", { status: 200, headers: { "content-type": "video/mp4", "content-length": "11" } }));
+    const hongguoHistory = vi.fn(() => ({ ok: true }));
+    const hongguoPreferences = vi.fn(() => ({ ok: true }));
+    const runRoutine = vi.fn(async () => ({ runId: "run-1" }));
+    const getCover = vi.spyOn(HongguoCovers.prototype, "get").mockResolvedValue(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    const fetchMedia = vi.spyOn(githubMediaModule, "fetchGithubActivityMedia")
+      .mockResolvedValue({ mimeType: "image/png", bytes: Buffer.from([0x89, 0x50]), sha256: "b".repeat(64) });
+
+    let localEnabled = true;
+    const pwaSession: RequestAuth = {
+      kind: "session",
+      via: "bearer",
+      scopes: ["client"],
+      session: {
+        id: "sess-pwa",
+        tokenHash: "0".repeat(64),
+        label: "iPhone PWA",
+        scopes: ["client"],
+        pwa: true,
+        createdAt: 1,
+        lastSeenAt: 1,
+        expiresAt: Date.now() + 60_000,
+      },
+    };
+    let currentAuth: RequestAuth = pwaSession;
+
+    const route = createMiniAppRoutes({
+      localEnabled: () => localEnabled,
+      bots: () => [{ id: "bot-1", name: "Bot 1" }],
+      routines: () => null,
+      apps: {
+        list, reorder, documentMeta, document, state, query, queryBatch, dashboardRead,
+        publish, updateGrants, rollback, archive, checkUpdate, applyUpdate,
+        requireGithubActivity, requireHongguo, hongguoHistory, hongguoPreferences,
+      } as never,
+      data: { listDatasets: vi.fn(async () => []), forDataset: vi.fn(), promoteForBot: vi.fn() } as never,
+      reports: { prepare: vi.fn() } as never,
+      hongguoProvider: { catalog, series, preparePlayback, serveMedia } as never,
+      actionHandlers: { runRoutine },
+    });
+
+    const { applicationDatabase } = await import("../message-db.ts");
+    const db = applicationDatabase();
+    ensureMiniApps(db);
+    db.prepare(`
+      INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, responsible_bot_id, capabilities, created_at, updated_at)
+      VALUES (?, ?, 'demo', 'Demo', 'desc', 'active', 1, 1, '["bot-1"]', 'bot-1', '["action:routine-run"]', 1, 1)
+    `).run(id, MINI_APPS_OWNER);
+
+    const wss = new WebSocketServer({
+      port: 0,
+      host: "127.0.0.1",
+      handleProtocols: (protocols) => (protocols.has(PWA_BRIDGE_SUBPROTOCOL) ? PWA_BRIDGE_SUBPROTOCOL : false),
+    });
+    await new Promise<void>((resolve) => wss.once("listening", resolve));
+    const relayPort = (wss.address() as { port: number }).port;
+    savePwaBridgeConfig(dataDir, {
+      enabled: true,
+      relayUrl: `http://127.0.0.1:${relayPort}`,
+      hostId: "mac-mini",
+      bridgeSecret: "omb_bridge_secret",
+      pwaOrigin: "https://mausbot.mxhan.com",
+      defaultBotId: null,
+    });
+
+    let relaySocket: WebSocket | null = null;
+    const pending = new Map<string, (resp: { status: number; headers: Record<string, string | string[]>; body: Buffer }) => void>();
+    const inflight = new Map<string, { status: number; headers: Record<string, string | string[]>; chunks: Buffer[] }>();
+    const hostReady = new Promise<void>((resolve) => {
+      wss.on("connection", (ws) => {
+        relaySocket = ws;
+        ws.on("message", (raw) => {
+          const msg = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
+          if (msg.type === "hello") resolve();
+          else if (msg.type === "res.head") {
+            inflight.set(String(msg.streamId), {
+              status: Number(msg.status),
+              headers: (msg.headers ?? {}) as Record<string, string | string[]>,
+              chunks: [],
+            });
+          } else if (msg.type === "res.body") {
+            const entry = inflight.get(String(msg.streamId));
+            if (!entry) return;
+            if (msg.chunkB64) entry.chunks.push(Buffer.from(String(msg.chunkB64), "base64"));
+            if (msg.eof === true) {
+              inflight.delete(String(msg.streamId));
+              pending.get(String(msg.streamId))?.({
+                status: entry.status,
+                headers: entry.headers,
+                body: Buffer.concat(entry.chunks),
+              });
+              pending.delete(String(msg.streamId));
+            }
+          }
+        });
+      });
+    });
+
+    const bridge = startPwaBridge({
+      dataDir,
+      reconnectDelaysMs: [50],
+      handle: async (req, res) => {
+        const url = new URL(req.url ?? "/", "http://pwa-bridge.invalid");
+        const handled = await route({
+          method: req.method ?? "GET",
+          path: url.pathname,
+          url,
+          req,
+          res,
+          auth: currentAuth,
+          json: (target, status, payload) => {
+            target.writeHead(status, { "content-type": "application/json" });
+            target.end(JSON.stringify(payload));
+          },
+          readBody: async (_target, _limit) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            const text = Buffer.concat(chunks).toString("utf8");
+            return text ? JSON.parse(text) : undefined;
+          },
+        });
+        if (!handled) {
+          res.writeHead(404, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "not found" }));
+        }
+      },
+    })!;
+
+    const sendViaBridge = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+      const streamId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const response = new Promise<{ status: number; headers: Record<string, string | string[]>; body: Buffer }>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`bridge stream timed out for ${method} ${path}`)), 3_000);
+        pending.set(streamId, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+      });
+      const buf = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body), "utf8");
+      const reqHeaders: Record<string, string> = { ...headers };
+      if (body !== undefined && !reqHeaders["content-type"]) reqHeaders["content-type"] = "application/json";
+      relaySocket!.send(JSON.stringify({ type: "req.open", streamId, method, path, headers: reqHeaders, remoteAddr: "203.0.113.42" }));
+      relaySocket!.send(JSON.stringify({ type: "req.body", streamId, chunkB64: buf.toString("base64"), eof: true }));
+      const res = await response;
+      let parsed: unknown = null;
+      try { parsed = res.body.length ? JSON.parse(res.body.toString("utf8")) : null; } catch {}
+      return { ...res, json: parsed as Record<string, unknown> | null };
+    };
+
+    try {
+      await hostReady;
+
+      expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(200);
+      expect(list).toHaveBeenCalledTimes(1);
+      const passedActor = list.mock.calls[0]![0];
+      expect(passedActor.botId).toBeUndefined();
+      expect(passedActor.canBind("any")).toBe(false);
+
+      expect((await sendViaBridge("PUT", "/api/mini-apps/order", { appIds: [id] })).status).toBe(200);
+      expect(reorder).toHaveBeenCalledWith(expect.anything(), [id]);
+
+      const docRes = await sendViaBridge("GET", `/api/mini-apps/${id}`);
+      expect(docRes.status).toBe(200);
+      expect(docRes.headers["cache-control"]).toBe("private, no-cache");
+      const notModified = await sendViaBridge("GET", `/api/mini-apps/${id}`, undefined, { "if-none-match": String(docRes.headers.etag) });
+      expect(notModified.status).toBe(304);
+
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/state`)).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/query`, { queryId: "q", expectedRevision: 1 })).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/query-batch`, { queries: [] })).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/dashboard`, { resource: "teams" })).status).toBe(200);
+
+      const kvPut = await sendViaBridge("PUT", `/api/mini-apps/${id}/kv`, { entries: { theme: "compact" }, expectedRevision: 1 });
+      expect(kvPut.status).toBe(200);
+      const kvGet = await sendViaBridge("GET", `/api/mini-apps/${id}/kv`);
+      expect(kvGet.status).toBe(200);
+      expect(kvGet.json?.entries).toEqual({ theme: "compact" });
+      const kvDel = await sendViaBridge("DELETE", `/api/mini-apps/${id}/kv`, { keys: ["theme"], expectedRevision: 1 });
+      expect(kvDel.status).toBe(200);
+
+      const actionRes = await sendViaBridge("POST", `/api/mini-apps/${id}/action`, {
+        expectedRevision: 1,
+        requestKey: "pwa-run-routine-1",
+        action: { kind: "run-routine", routineId: "routine-1" },
+      });
+      expect(actionRes.status).toBe(200);
+      expect(runRoutine).toHaveBeenCalledWith({ appId: id, responsibleBotId: "bot-1", routineId: "routine-1" });
+
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/github-activity/media?expectedRevision=1&url=https://mxhan.com/a.png&sha256=${"b".repeat(64)}`)).status).toBe(200);
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/hongguo/cover?expectedRevision=1&url=https://p.fqnovelpic.com/poster.heic`)).status).toBe(200);
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/hongguo/media/tok_1?expectedRevision=1`)).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/catalog`, { expectedRevision: 1, mode: "popular" })).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/series`, { expectedRevision: 1, seriesId: "s1" })).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/playback`, { expectedRevision: 1, seriesId: "s1", episodeId: "e1" })).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/history`, { expectedRevision: 1, action: "list" })).status).toBe(200);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/preferences`, { expectedRevision: 1, autoplayNext: true })).status).toBe(200);
+
+      // Admin/destructive/host routes remain 403 for paired PWA clients (and do not touch domain handlers).
+      for (const [method, path, body] of [
+        ["POST", "/api/mini-apps", { slug: "evil" }],
+        ["POST", `/api/mini-apps/${id}/publish`, { slug: "evil" }],
+        ["POST", `/api/mini-apps/${id}/grants`, {}],
+        ["POST", `/api/mini-apps/${id}/rollback`, {}],
+        ["POST", `/api/mini-apps/${id}/archive`, {}],
+        ["GET", `/api/mini-apps/${id}/update`, undefined],
+        ["POST", `/api/mini-apps/${id}/update`, {}],
+        ["POST", `/api/mini-apps/${id}/agent-md`, {}],
+        ["PUT", `/api/mini-apps/${id}/agent-md`, {}],
+        ["GET", "/api/mini-apps/sources", undefined],
+        ["POST", "/api/mini-apps/sources", { botId: "bot-1" }],
+        ["POST", `/api/mini-apps/sources/${id}/page`, {}],
+        ["POST", "/api/mini-apps/defaults", {}],
+        ["POST", "/api/mini-apps/report-source", {}],
+        ["POST", "/api/mini-apps/suggestions", {}],
+      ] as const) {
+        const denied = await sendViaBridge(method, path, body);
+        expect(denied.status, `${method} ${path}`).toBe(403);
+      }
+      expect(publish).not.toHaveBeenCalled();
+      expect(updateGrants).not.toHaveBeenCalled();
+      expect(rollback).not.toHaveBeenCalled();
+      expect(archive).not.toHaveBeenCalled();
+      expect(checkUpdate).not.toHaveBeenCalled();
+      expect(applyUpdate).not.toHaveBeenCalled();
+
+      // Negative auth invariants: non-PWA session, teamRole session, missing client scope, !localEnabled, and non-bridge socket.
+      const { pwa: _pwa, ...nonPwaRecord } = pwaSession.session;
+      currentAuth = {
+        kind: "session",
+        via: "bearer",
+        scopes: ["client"],
+        session: nonPwaRecord,
+      };
+      expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+
+      currentAuth = {
+        kind: "session",
+        via: "bearer",
+        scopes: ["client"],
+        session: { ...pwaSession.session, teamRole: "member" },
+      };
+      expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+
+      currentAuth = {
+        kind: "session",
+        via: "bearer",
+        scopes: [],
+        session: { ...pwaSession.session },
+      };
+      expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+
+      currentAuth = pwaSession;
+      localEnabled = false;
+      expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+      localEnabled = true;
+
+      const directReq = new IncomingMessage(new Socket());
+      Object.defineProperty(directReq.socket, "remoteAddress", { value: "127.0.0.1", configurable: true });
+      const directJson = vi.fn();
+      await route({
+        method: "GET",
+        path: "/api/mini-apps",
+        url: new URL("http://127.0.0.1/api/mini-apps"),
+        req: directReq,
+        res: new ServerResponse(directReq),
+        auth: pwaSession,
+        json: directJson,
+        readBody: async () => null,
+      });
+      expect(directJson).toHaveBeenCalledWith(expect.any(ServerResponse), 403, {
+        error: "Mini Apps are available only to this local workspace's owner.",
+      });
+    } finally {
+      getCover.mockRestore();
+      fetchMedia.mockRestore();
+      bridge.stop();
+      db.prepare("DELETE FROM mini_app_receipts WHERE target = ?").run(id);
+      db.prepare("DELETE FROM mini_app_kv WHERE app_id = ?").run(id);
+      db.prepare("DELETE FROM mini_apps WHERE id = ?").run(id);
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await removeTempDir(dataDir);
+    }
+  });
 });

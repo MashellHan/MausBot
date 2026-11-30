@@ -60,6 +60,9 @@ let retryTimer = null;
 let driverWatch = null;
 let lifecycleGeneration = 0;
 let macRetry = null;
+let macPermissionRequestedOnce = false;
+let macPermissionPollTimer = null;
+let macPrivacySettingsOpener = null;
 let linuxRuntime = null;
 let linuxRuntimeLoading = null;
 // Omarchy without Cua's Hyprland plugin: the person can turn the plugin on, so Enable and Try again look again.
@@ -154,6 +157,16 @@ function notifyState(connection) {
 
 export function setCuaStateListener(listener) {
   stateListener = typeof listener === "function" ? listener : () => {};
+}
+
+export function setMacPrivacySettingsOpener(opener) {
+  macPrivacySettingsOpener = typeof opener === "function" ? opener : null;
+}
+
+function clearMacPermissionPoll() {
+  if (!macPermissionPollTimer) return;
+  clearInterval(macPermissionPollTimer);
+  macPermissionPollTimer = null;
 }
 
 function persistAndNotify(next) {
@@ -278,10 +291,14 @@ async function startEmbedded(binary, signal, requestPermissions) {
   // The packaged app ships no general node_modules, so a bare package import only works in dev.
   const sdk = await loadEmbeddedSdk();
   signal.throwIfAborted();
-  // CUA SDK 0.28.2 needs both grants before daemon start; only an explicit retry requests them.
+  // CUA SDK 0.28.2 needs both grants before daemon start.
   if (process.platform === "darwin") {
-    const permissionStatus = requestPermissions ? sdk.requestMacOSPermissions() : currentMacPermissions();
+    let permissionStatus = requestPermissions ? sdk.requestMacOSPermissions() : currentMacPermissions();
     if (!sdk.hasRequiredMacOSPermissions(permissionStatus)) {
+      if (requestPermissions && !macPermissionRequestedOnce) {
+        macPermissionRequestedOnce = true;
+        macPrivacySettingsOpener?.(!permissionStatus.accessibility ? "accessibility" : "screen");
+      }
       const missing = [
         !permissionStatus.accessibility && "Accessibility",
         !permissionStatus.screenRecording && "Screen Recording",
@@ -325,12 +342,13 @@ async function startEmbedded(binary, signal, requestPermissions) {
   }
 }
 
-export async function startCua({ attempt = 0, requestPermissions = false } = {}) {
+export async function startCua({ attempt = 0, requestPermissions = false, pollMs = 2_000 } = {}) {
   if (process.platform === "linux") return (await ensureLinuxRuntime()).initialize();
   const tooOld = macDriverUnsupported(process.platform, os.release());
   if (tooOld) return persistAndNotify({ mode: "unavailable", ...tooOld });
   clearTimeout(retryTimer);
   retryTimer = null;
+  clearMacPermissionPoll();
   lifecycleGeneration++;
   startupAbort?.abort();
   startupAbort = new AbortController();
@@ -393,7 +411,30 @@ export async function startCua({ attempt = 0, requestPermissions = false } = {})
     retryTimer.unref?.();
   }
   watchMacDriver(nextConnection);
+  watchMacPermissions(nextConnection, lifecycleGeneration, pollMs);
   return persistAndNotify(nextConnection);
+}
+
+function watchMacPermissions(connection, generation, pollMs) {
+  clearMacPermissionPoll();
+  if (
+    process.platform !== "darwin" ||
+    connection.mode !== "unavailable" ||
+    driverBlocked(connection.reason) ||
+    missingPermissions(connection.reason).length === 0
+  ) return;
+  const intervalMs = typeof pollMs === "number" && Number.isFinite(pollMs) && pollMs > 0 ? pollMs : 2_000;
+  macPermissionPollTimer = setInterval(() => {
+    if (generation !== lifecycleGeneration) {
+      clearMacPermissionPoll();
+      return;
+    }
+    const status = currentMacPermissions();
+    if (!status.accessibility || !status.screenRecording) return;
+    clearMacPermissionPoll();
+    void startCua({ requestPermissions: false, pollMs }).catch(() => {});
+  }, intervalMs);
+  macPermissionPollTimer.unref?.();
 }
 
 function watchEmbeddedHost(host, generation) {
@@ -453,6 +494,7 @@ export async function stopCua() {
   helperRestarts.reset();
   clearTimeout(retryTimer);
   retryTimer = null;
+  clearMacPermissionPoll();
   driverWatch?.stop();
   driverWatch = null;
   lifecycleGeneration++;

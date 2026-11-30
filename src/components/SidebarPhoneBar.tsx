@@ -1,4 +1,4 @@
-import { FolderOpen, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } from "lucide-react";
+import { AppWindow, FolderOpen, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } from "lucide-react";
 
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
@@ -66,7 +66,22 @@ export function SidebarPhoneBar({ query, onQuery, onOpened }: { query: string; o
       <CloudRoomCard />
       <CloudUsageCard />
       <div className="flex items-center gap-2 not-first:mt-2">
-        {!remotePwa && (
+        {remotePwa ? (
+          <button
+            type="button"
+            data-sidebar-phone-mini-apps=""
+            onClick={() => {
+              dispatch({ type: "showMiniApps" });
+              onOpened?.();
+            }}
+            aria-label={t("sidebar.nav.miniApps")}
+            title={t("sidebar.nav.miniApps")}
+            aria-current={state.activeView === "mini-apps" ? "page" : undefined}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <AppWindow size={19} aria-hidden="true" />
+          </button>
+        ) : (
           <SidebarPopoverMenu
             items={items}
             ariaLabel={t("sidebar.tools")}

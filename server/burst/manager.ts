@@ -333,6 +333,17 @@ export function createBurstManager(deps: BurstManagerDeps) {
       const burst = store.get(id);
       return burst ? { botId: burst.botId, threadId: burst.threadId } : null;
     },
+    /** Thread ids owned by active bursts (parent conversations and live child threads). */
+    activeThreadIds(): Set<string> {
+      const ids = new Set<string>();
+      for (const burst of store.active()) {
+        ids.add(burst.threadId);
+        for (const child of store.children(burst.id)) {
+          if (child.threadId) ids.add(child.threadId);
+        }
+      }
+      return ids;
+    },
     /** Whether this thread is a burst thread running in the lane now, outside the plan's turn caps. */
     laneOwned(threadId: string): boolean {
       return ownThreads.has(threadId);

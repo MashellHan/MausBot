@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createDesktopComputer, DESKTOP_COMPUTER_GRANT, thisComputerNotReady } from "./desktop-computer.ts";
+import { createDesktopComputer, DESKTOP_COMPUTER_GRANT, localSelectableReason, thisComputerNotReady } from "./desktop-computer.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const READY = { mode: "embedded", status: "ready", socketPath: "/fixture/cua.sock", mcpCommand: "/fixture/cua-driver", mcpArgs: ["mcp"], mcpEnv: {} };
@@ -96,5 +96,18 @@ describe("this computer, only for the desktop app's own server", () => {
     expect(index.split("desktopComputer.receive(").length - 1).toBe(1);
     expect(uses("readCuaConnection(")).toEqual(["server/local-computer.ts"]);
     expect(uses("cua-connection.json")).toEqual(["server/local-computer.ts"]);
+  });
+
+  it("explains why this computer is unavailable instead of returning a generic configure prompt", () => {
+    const readyDesktop = createDesktopComputer({ platform: "darwin" });
+    readyDesktop.receive({ type: DESKTOP_COMPUTER_GRANT, connection: READY });
+    expect(localSelectableReason(true, "darwin", readyDesktop)).toBeNull();
+    expect(localSelectableReason(false, "darwin", readyDesktop)).toContain("this bot's AI can't use this computer");
+    expect(localSelectableReason(true, "freebsd" as NodeJS.Platform, readyDesktop)).toContain("bots can't use this computer on this system");
+    expect(localSelectableReason(true, "darwin", createDesktopComputer({ platform: "darwin" }))).toContain("Only the OpenMausBot app");
+
+    const blockedDesktop = createDesktopComputer({ platform: "darwin" });
+    blockedDesktop.receive({ type: DESKTOP_COMPUTER_GRANT, connection: { mode: "unavailable", reason: "Accessibility required; grant in System Settings" } });
+    expect(localSelectableReason(true, "darwin", blockedDesktop)).toContain("Accessibility required");
   });
 });

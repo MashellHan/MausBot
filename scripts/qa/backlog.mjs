@@ -29,7 +29,7 @@ function linkedRepair(issue, prs) {
 
 function observe(issue, prs, previous, now, checkpoint = false) {
   const labels = issueLabels(issue);
-  const qa = labels.includes("qa") && !labels.includes("qa:process");
+  const qa = (labels.includes("qa") || labels.includes("qa:audit")) && !labels.includes("qa:process");
   const process = labels.includes("qa:process");
   const paused = labels.some((label) => /(?:^|:)paused?$|^status:on-hold$/.test(label));
   const triage = qa ? triageOf(issue) : {};
