@@ -449,4 +449,45 @@ describe("live execution plan steps in the working indicator and card", () => {
     engine({ type: "turn.wait_ended", resource: "browser:seat", outcome: "acquired", waitedMs: 50 } as Partial<RuntimeEvent>);
     expect(statusLine()).toBe("寻找 mini app (1/2)");
   });
+
+  it("recovers the active plan from persisted set_plan tool rows when switching back mid-turn", () => {
+    mode.advanced = false;
+    const planMsg: Message = {
+      id: "plan-row",
+      role: "bot",
+      kind: "activity",
+      at: started + 3_000,
+      turnId: "t1",
+      tool: {
+        name: "Run mcp_agents_set_plan",
+        itemId: "call_plan_1",
+        ok: true,
+        input: JSON.stringify({
+          steps: [
+            { label: "梳理现有仓库结构", status: "completed" },
+            { label: "设计分层知识库架构", status: "in_progress" },
+            { label: "验证检索与对比能力", status: "pending" },
+          ],
+        }),
+      },
+    };
+    const runningBash: Message = {
+      id: "bash-row",
+      role: "bot",
+      kind: "activity",
+      at: started + 5_000,
+      turnId: "t1",
+      tool: { name: "Bash", itemId: "b1" },
+    };
+    // No live turn.progress plan frame received in this window, only the persisted messages + running tool.
+    engine({ type: "item.started", itemType: "tool", itemId: "b1", title: "Bash" } as Partial<RuntimeEvent>);
+    render(busyBot([ask, planMsg, runningBash]));
+    expect(statusLine()).toBe("设计分层知识库架构 (2/3)");
+    act(() => toggle()!.click());
+    expect(planRows()).toEqual([
+      "completed: 梳理现有仓库结构",
+      "in_progress: 设计分层知识库架构",
+      "pending: 验证检索与对比能力",
+    ]);
+  });
 });

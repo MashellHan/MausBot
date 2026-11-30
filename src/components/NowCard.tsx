@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { focusActivityRun } from "@/lib/activity-focus";
 import { activePlanSummary, hasPriorityLiveStatus, useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
 import { t } from "@/lib/i18n";
-import { nowSteps, type NowStep, type NowStepState } from "@/lib/now-steps";
+import { currentTurnPlanFromMessages, nowSteps, type NowStep, type NowStepState } from "@/lib/now-steps";
 import type { TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
 
 const MARK: Record<NowStepState, string> = { done: "✓", failed: "✕", now: "●" };
@@ -107,12 +107,13 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
   const dispatch = useStoreDispatch();
   const { language, pack } = useTurnStatusLanguage(messages, live.requestMessageId);
   const phase = useChatLiveStatusKey(live);
-  const plan = live.ended ? undefined : live.plan;
+  const turnId = live.turnId ?? lastMessage?.turnId;
+  const persistedPlan = useMemo(() => (live.ended || live.plan?.length ? undefined : currentTurnPlanFromMessages(messages, turnId)), [live.ended, live.plan, messages, turnId]);
+  const plan = live.ended ? undefined : (live.plan?.length ? live.plan : persistedPlan);
   const planSummary = useMemo(() => (hasPriorityLiveStatus(live) ? null : activePlanSummary(plan)), [live, plan]);
   const status = live.status?.itemId && live.startedTools?.some((tool) => tool.id === live.status?.itemId) ? live.status : null;
   const steps = useMemo(() => nowSteps(messages, status), [messages, status]);
   const tail = status?.activity === "command" && "tail" in status ? status.tail : undefined;
-  const turnId = live.turnId ?? lastMessage?.turnId;
   const remote = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const openActivity = remote ? undefined : () => {
     focusActivityRun({ botId: bot.id, threadId: bot.threadId, ...(turnId ? { turnId } : {}) });

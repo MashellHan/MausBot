@@ -1,7 +1,7 @@
 import type { LocaleKey } from "@/locales";
 import type { Message } from "@/state/store";
 import type { LiveStatus } from "@/state/turn-status";
-import type { StepQuiet } from "../../shared/turn-progress";
+import type { StepQuiet, TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
 import { t } from "./i18n";
 import { toolActivityPhrases, turnNowPhrases } from "./live-activity";
 import { withWhose } from "./tool-step-label";
@@ -51,6 +51,62 @@ function stepWords(tool: StepTool, state: NowStepState): string {
 
 const isCall = (message: Message) =>
   message.kind === "activity" && Boolean(message.tool?.itemId) && !message.comm && !message.tool?.rescue;
+
+const PLAN_TOOL_RE = /(?:^|[_:\s])(?:set_plan|todowrite|update_plan)$/i;
+
+function normalizeClientPlanStatus(value: unknown): TurnPlanStepStatus {
+  if (typeof value !== "string") return "pending";
+  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (normalized === "completed" || normalized === "done") return "completed";
+  if (normalized === "in_progress" || normalized === "inprogress" || normalized === "running" || normalized === "active") return "in_progress";
+  return "pending";
+}
+
+function parsePlanFromToolInput(raw: string | undefined): TurnPlanStep[] | undefined {
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  const obj = parsed as Record<string, unknown>;
+  const list = Array.isArray(obj.steps) ? obj.steps : Array.isArray(obj.todos) ? obj.todos : Array.isArray(obj.plan) ? obj.plan : null;
+  if (!list?.length) return undefined;
+  const steps: TurnPlanStep[] = [];
+  for (const item of list) {
+    if (steps.length >= 12) break;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const rawLabel = entry.label ?? entry.step ?? entry.content ?? entry.title;
+    const label = typeof rawLabel === "string" ? rawLabel.replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+    if (!label) continue;
+    const rawActive = entry.activeLabel ?? entry.activeForm;
+    const activeLabel = typeof rawActive === "string" ? rawActive.replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+    steps.push({
+      label,
+      ...(activeLabel && activeLabel !== label ? { activeLabel } : {}),
+      status: normalizeClientPlanStatus(entry.status),
+    });
+  }
+  return steps.length > 0 ? steps : undefined;
+}
+
+/** Recovers the latest plan for the current ask from persisted tool rows (e.g. after switching chats or reconnecting mid-turn). */
+export function currentTurnPlanFromMessages(messages: readonly Message[], turnId?: string): TurnPlanStep[] | undefined {
+  const asked = messages.findLastIndex((message) => message.role === "user" && message.kind === "text" && !message.steered);
+  const recent = messages.slice(asked + 1);
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const message = recent[i]!;
+    if (!isCall(message) || !message.tool) continue;
+    if (turnId && message.turnId && message.turnId !== turnId) continue;
+    if (!PLAN_TOOL_RE.test(message.tool.name.trim())) continue;
+    const plan = parsePlanFromToolInput(message.tool.input);
+    if (plan) return plan;
+  }
+  return undefined;
+}
 
 /** The current ask's tool calls, newest last: what it did and what it is doing, with the live call the chat has no row
  * for yet (a file whose content the engine is still writing). */
