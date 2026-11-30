@@ -11,6 +11,8 @@ export interface ViewportMetricInput {
   baselineHeight?: number;
   /** Whether a text input/textarea/contenteditable currently holds focus. */
   inputFocused?: boolean;
+  /** Optional `visualViewport.pageTop` used to detect iOS WebKit document pan without subtracting it from inset. */
+  pageTop?: number;
 }
 
 export interface ViewportMetrics {
@@ -25,15 +27,18 @@ export function computeViewportMetrics(input: ViewportMetricInput): ViewportMetr
   const visualHeight = Math.max(0, Math.round(input.visualHeight));
   const offsetTop = Math.max(0, Math.round(input.offsetTop ?? 0));
   const baselineHeight = Math.max(layoutHeight, Math.round(input.baselineHeight ?? 0));
-  const layoutInset = Math.max(0, layoutHeight - visualHeight - offsetTop);
-  const baselineInset = Math.max(0, baselineHeight - visualHeight - offsetTop);
-  const keyboardInset = Math.max(layoutInset, baselineInset);
-  const shrinkFromLayout = layoutInset > KEYBOARD_INSET_THRESHOLD_PX;
-  const shrinkFromBaseline = Boolean(input.inputFocused) && baselineInset > KEYBOARD_INSET_THRESHOLD_PX;
+  const layoutShrink = Math.max(0, layoutHeight - visualHeight);
+  const baselineShrink = Math.max(0, baselineHeight - visualHeight);
+  const shrinkFromLayout = layoutShrink > KEYBOARD_INSET_THRESHOLD_PX;
+  const shrinkFromBaseline = Boolean(input.inputFocused) && baselineShrink > KEYBOARD_INSET_THRESHOLD_PX;
+  const keyboardOpen = shrinkFromLayout || shrinkFromBaseline;
+  const keyboardInset = keyboardOpen
+    ? Math.max(layoutShrink, baselineShrink)
+    : Math.max(0, layoutHeight - visualHeight - offsetTop);
   return {
     visualHeight,
     keyboardInset,
-    keyboardOpen: shrinkFromLayout || shrinkFromBaseline,
+    keyboardOpen,
     offsetTop,
   };
 }
@@ -100,25 +105,24 @@ export function usePwaViewportVars(): void {
         baselineHeight = Math.max(baselineHeight, layoutHeight, visualHeight);
       }
 
-      // iOS standalone WebKit can scroll the layout viewport up by the keyboard height
-      // (`window.scrollY > 0`) while also shifting `visualViewport.offsetTop`. Resetting
-      // `scrollTo(0, 0)` BEFORE reading `vv.offsetTop` prevents pinning `#root` to a stale
-      // non-zero offset (which leaves a huge blank band between the composer and the keyboard).
-      const preMetrics = computeViewportMetrics({
+      const rawMetrics = computeViewportMetrics({
         layoutHeight,
         visualHeight,
         offsetTop: vv.offsetTop,
         baselineHeight,
         inputFocused: focused,
       });
-      if (preMetrics.keyboardOpen && (window.scrollY > 0 || root.scrollTop > 0)) {
+      if (rawMetrics.keyboardOpen && (window.scrollY > 0 || root.scrollTop > 0)) {
         window.scrollTo(0, 0);
         root.scrollTop = 0;
       }
+      // Re-read after resetting document scroll; if iOS WebKit still reports a large `vv.offsetTop`
+      // while `window.scrollY === 0`, pinning `#root` to `top: vv.offsetTop` pushes the layout box
+      // downward inside the panned visual viewport and keeps the composer pinned directly above the keyboard.
       const effectiveOffsetTop = Math.max(0, Math.round(vv.offsetTop));
 
       const metrics = computeViewportMetrics({
-        layoutHeight,
+        layoutHeight: Math.round(window.innerHeight || root.clientHeight),
         visualHeight: vv.height,
         offsetTop: effectiveOffsetTop,
         baselineHeight,
