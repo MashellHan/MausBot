@@ -3964,6 +3964,18 @@ button:disabled.bg-danger {
   :root[data-kb-open="true"] .pwa-composer-dock [data-composer-backdrop] {
     bottom: -0.25rem;
   }
+  /* On narrow mobile screens, let bot/user chat bubbles breathe wider (instead of reserving 82px + 20%
+     for desktop hover chrome) and use normal line wrapping so CJK text fills cleanly to the right edge
+     instead of leaving ragged trailing gaps caused by `text-wrap: pretty`. */
+  :root {
+    --chat-bubble-pct: 92%;
+    --chat-card-pct: 96%;
+    --chat-bubble-edge: 20px;
+  }
+  [data-chat-bubble="simple"],
+  .chat-md :is(p, li, blockquote) {
+    text-wrap: wrap;
+  }
 }
 
 /* Defer layout/paint for offscreen historical transcript rows while keeping tail rows eager. */
