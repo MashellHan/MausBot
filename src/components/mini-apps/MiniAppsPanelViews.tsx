@@ -20,6 +20,7 @@ import { managedMiniAppSite } from "./mini-app-site";
 import { readAppReleaseMeta, shortCommit, type MiniAppUpdateInfo } from "./mini-app-update";
 import { mojoHostEligible } from "./mojo-host";
 import { reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
+import { canRunMiniAppFrame } from "./native-frame-guard";
 
 function stamp(value: number): string {
   return Number.isFinite(value) && value > 0 ? new Date(value).toLocaleString(activeLocale()) : t("computer.miniApps.timeUnavailable");
@@ -175,14 +176,16 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   changed(): void;
   handleRuntimeReady(info: { appId: string; revision: number; templateVersion: number }): void;
 }) {
+  const frameGuard = nativeGuard || canRunMiniAppFrame();
   const dashboard = document?.app.dashboard;
-  const dashboardCurrent = currentHead && !!selected && !!dashboard && owner === true && nativeGuard
+  const dashboardCurrent = currentHead && !!selected && !!dashboard && owner === true && frameGuard
     && selected.dashboard?.kind === dashboard.kind && dashboard.renderer === "native" && dashboard.htmlRole === "fallback-only";
-  const teamHtmlCurrent = currentHead && owner === true && nativeGuard && selected?.dashboard?.kind === "agent-team"
+  const teamHtmlCurrent = currentHead && owner === true && frameGuard && selected?.dashboard?.kind === "agent-team"
     && selected.dashboard.renderer === "html" && document?.app.dashboard?.kind === "agent-team"
     && document.app.dashboard.renderer === "html" && document.app.dashboardIdentity === "agent-team";
-  const usageHtmlCurrent = currentHead && owner === true && nativeGuard && window.ogb?.app?.ownPage === true
-    && window.ogb?.remoteClient?.active !== true && selected?.dashboardIdentity === "usage"
+  const usageHtmlCurrent = currentHead && owner === true && frameGuard
+    && ((window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true) || canRunMiniAppFrame() && !nativeGuard)
+    && selected?.dashboardIdentity === "usage"
     && selected.dashboard?.kind === "usage" && selected.dashboard.renderer === "html"
     && document?.app.dashboardIdentity === "usage" && dashboard?.kind === "usage" && dashboard.renderer === "html"
     && document.bindings.length === 0 && appState?.data.length === 0;
@@ -214,7 +217,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
         {managedSite || managedHongguo
           ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState}
             site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} />
-          : appState.status === "active" && nativeGuard && nativeInstalled ? hongguoCurrent
+          : appState.status === "active" && frameGuard && nativeInstalled ? hongguoCurrent
           ? <HongguoView key={JSON.stringify([storageKey, document.app.id, document.app.revision])} document={document} state={appState}
             storageKey={storageKey} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
           : hongguoRecovery ? <section lang="zh-CN" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="hongguo-recovery">
@@ -223,7 +226,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
               className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">{hongguoText("computer.miniApps.dashboard.reauthorize")}</button>
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
-          : appState.status === "active" && nativeGuard && dashboardInstalled ? dashboardCurrent
+          : appState.status === "active" && frameGuard && dashboardInstalled ? dashboardCurrent
           ? <MiniAppDashboard key={`${document.app.id}:${document.app.revision}`} document={document} state={appState} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
           : teamHtmlCurrent || usageHtmlCurrent ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} />
           : recoveryKind && owner === true ? <section className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="dashboard-recovery">
@@ -231,7 +234,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
             <button type="button" onClick={() => void addDefault(recoveryKind)} className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">{t("computer.miniApps.dashboard.reauthorize")}</button>
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === null ? "computer.miniApps.opening" : owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
-          : appState.status === "active" && nativeGuard ? mojoCurrent
+          : appState.status === "active" && frameGuard ? mojoCurrent
             ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
               document={document} state={appState} onRevoked={revoked} />
             : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}

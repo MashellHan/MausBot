@@ -467,15 +467,19 @@ Dev leaves a durable PR-body handoff with `QA-Handoff: <current head SHA>`.
 The existing Lead owns review and CI follow-through while local delivery and
 independent development continue.
 
-The automated QA runner is the existing CI full lane, once daily at 05:00
-Asia/Shanghai, using the full macOS selection. It does not need another
-persistent model. Its trusted reporter records the selected platform policy and
-files deduplicated issues;
+The automated QA runner is the existing CI full lane, three times daily at 05:00,
+13:00 and 21:00 Asia/Shanghai, using the full macOS selection. It does not need
+another persistent model. Its trusted reporter records the selected platform policy
+and files deduplicated issues, and runs the proactive daily QA audit
+(`scripts/qa/audit.mjs`, `qa:audit`) so the team maintains at least 20 actionable
+QA/audit issues per day without holding unrelated feature PRs;
 one Root-owned MausBot Automation calls the existing Lead at 06:00 and 21:00
-Asia/Shanghai. Lead inspects the full backlog and active work, holds a brief
-triage meeting, starts the next prioritized repair batch and resumes unfinished
-work at later checkpoints. Assign an existing developer/maintainer and record
-priority, scope, classification, next action and due date. Reviewer reviews
+Asia/Shanghai (plus mid-day triage after the 13:00 full QA run). Lead inspects
+the full backlog (`qa` + `qa:audit`) and active work, holds a brief triage meeting,
+starts the next prioritized repair batch (`qa:p0` > `qa:p1` > `qa:p2`) across the
+full developer pool (`front`, `back`, `upstream`, `dev1`, `dev2`, `dev3`) and
+resumes unfinished work at later checkpoints. Assign an existing developer/maintainer
+and record priority, scope, classification, next action and due date. Reviewer reviews
 fixes; QA verifies after integration; Lead closes with evidence. Retiring a
 platform does not verify its old failures. Preserve the retired hourly queue's
 source, state and receipts; Root owns its launchd replacement. Read

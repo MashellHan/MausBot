@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bell, Bug, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, useStore, visibleMessages, type Bot } from "@/state/store";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/export-transcript";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { togglePinnedPwaBot, usePwaPrefs } from "@/lib/pwa-cache";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { useContextAction } from "./ContextWarning";
@@ -32,7 +33,11 @@ import { TEMPLATE_SHARE_MESSAGE } from "../../shared/share-card";
 
 /** One item list for the chat's ⋯ menu wherever it sits; it lists the threads whenever the sidebar hides them. The
  * Simple bot panel draws the same items as rows, and its Share button holds the two that export. */
-export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: SidebarMenuItem[]; on: boolean } {
+export function useChatMoreItems(
+  profile: Bot,
+  phoneHeader = false,
+  options?: { extraItems?: SidebarMenuItem[] },
+): { items: SidebarMenuItem[]; on: boolean } {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
   const messages = useMemo(() => visibleMessages(bot), [bot]);
   const { state, dispatch } = useStore();
@@ -42,13 +47,15 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const remoteClient = isRemoteClientSession();
   const remotePwa = isRemotePwaMode();
+  const pwaPrefs = usePwaPrefs();
+  const pwaPinned = Boolean(pwaPrefs?.openPinnedOnLaunch && pwaPrefs.pinnedBotId === profile.id);
   const usage = usageSummary(bot, state.instances);
   const hasMessages = messages.length > 0;
   const contextAction = useContextAction();
   const atFreshStart = messages.at(-1)?.compaction?.fresh === true;
   const transcript = () => formatTranscriptMarkdown({ title: bot.name, messages, botName: bot.name, isGroup: false });
   const side = useConversationSide(profile);
-  const threads = showThreads ? [] : orderedThreadList((side ? tasksOfSide(profile, side) : profile.tasks ?? []).filter((task) => !task.routineRunId));
+  const threads = showThreads && !remotePwa ? [] : orderedThreadList((side ? tasksOfSide(profile, side) : profile.tasks ?? []).filter((task) => !task.routineRunId));
   const sharing = shareChoices(profile, profile.tasks?.find((task) => task.threadId === bot.threadId), Boolean(useTeamName()));
   const shareItems: SidebarMenuItem[] = [
     { key: TEMPLATE_ITEM, label: t("template.shareAsTemplate"), icon: <LayoutTemplate size={16} />,
@@ -60,8 +67,9 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   ].map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item));
   const selection = profile.modelSelection;
   const modelName = phoneHeader && selection
-    ? state.instances.find((candidate) => candidate.instanceId === selection.instanceId)?.models.options.find((option) => option.id === selection.model)?.label ?? selection.model
+    ? state.instances.find((candidate) => candidate.instanceId === selection.instanceId)?.models?.options.find((option) => option.id === selection.model)?.label ?? selection.model
     : "";
+  const unreadNotifications = remotePwa ? state.notifications.reduce((count, entry) => count + (entry.read ? 0 : 1), 0) : 0;
   // On a phone the header drops the profile pill's click target, the model chip and the Bot's screen button; they live here.
   const phoneItems: SidebarMenuItem[] = phoneHeader ? [
     {
@@ -70,6 +78,23 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       icon: <UserRound size={16} />,
       onSelect: () => dispatch({ type: "toggleSettings", open: true }),
     },
+    ...(remotePwa ? [
+      {
+        key: "pin-bot",
+        label: t(pwaPinned ? "chat.unpinBot" : "chat.pinBot"),
+        icon: <Pin size={16} />,
+        active: pwaPinned,
+        onSelect: () => { void togglePinnedPwaBot(profile.id); },
+      } satisfies SidebarMenuItem,
+      {
+        key: "notifications",
+        label: t("notifications.title"),
+        icon: <Bell size={16} />,
+        active: state.notificationsOpen,
+        value: unreadNotifications > 0 ? String(unreadNotifications) : undefined,
+        onSelect: () => dispatch({ type: "toggleNotifications" }),
+      } satisfies SidebarMenuItem,
+    ] : []),
   ] : [];
   const phoneScreen: SidebarMenuItem[] = phoneHeader && !remoteClient ? [
     {
@@ -93,6 +118,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   ] : [];
   const items: SidebarMenuItem[] = [
     ...phoneItems,
+    ...(options?.extraItems ?? []),
     {
       key: "find",
       label: t("chat.find"),
@@ -102,7 +128,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => requestChatFind(bot.threadId),
     },
     ...phoneScreen,
-    ...(showThreads || side === "team" ? [] : [{
+    ...((showThreads && !remotePwa) || side === "team" || (remotePwa && profile.yourAccess === "view") ? [] : [{
       key: "new-thread",
       heading: t("task.list"),
       separatorBefore: true,
@@ -183,8 +209,16 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   return { items, on: findOpen || state.inspectorOpen || state.activityOpen };
 }
 
-function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolean }) {
-  const { items, on } = useChatMoreItems(bot, phoneHeader);
+function RoundChatMoreMenu({
+  bot,
+  phoneHeader,
+  extraItems,
+}: {
+  bot: Bot;
+  phoneHeader: boolean;
+  extraItems?: SidebarMenuItem[];
+}) {
+  const { items, on } = useChatMoreItems(bot, phoneHeader, extraItems ? { extraItems } : undefined);
   const advanced = useAdvancedMode();
   return (
     <SidebarPopoverMenu
@@ -198,7 +232,7 @@ function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolea
           className={cn(
             "flex size-8 items-center justify-center rounded-full",
             advanced ? "bg-raised/50 transition-colors hover:bg-raised" : cn(ELEVATED_CONTROL, ELEVATED_HOVER, open && ELEVATED_OPEN),
-            "max-md:size-9 max-md:border max-md:border-hairline max-md:bg-card",
+            "max-md:size-9 touch:size-11 max-md:border max-md:border-hairline max-md:bg-card",
             open || on ? "text-accent" : "text-ink",
           )}
         >
@@ -213,9 +247,17 @@ function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolea
  * The chat's ⋯ menu as a round button, for a spot outside the chat such as the bot panel's top bar: find in
  * conversation (opens the chat's find bar), threads the sidebar hides, share, usage, activity and the inspector.
  */
-export function ChatMoreMenu({ bot, phoneHeader = false }: { bot: Bot; phoneHeader?: boolean }): JSX.Element {
+export function ChatMoreMenu({
+  bot,
+  phoneHeader = false,
+  extraItems,
+}: {
+  bot: Bot;
+  phoneHeader?: boolean;
+  extraItems?: SidebarMenuItem[];
+}): JSX.Element {
   // Keyed by thread so a "Copied" note never follows the panel into another conversation.
-  return <RoundChatMoreMenu key={bot.threadId} bot={bot} phoneHeader={phoneHeader} />;
+  return <RoundChatMoreMenu key={bot.threadId} bot={bot} phoneHeader={phoneHeader} extraItems={extraItems} />;
 }
 
 export const EXPORT_ITEMS = ["copy", "download"];

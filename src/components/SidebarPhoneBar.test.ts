@@ -69,7 +69,7 @@ describe("SidebarPhoneBar", () => {
     expect(fixture.items.map((item) => item.key)).toEqual(["automations", "team-map", "published-apps", "apps"]);
   });
 
-  it("omits the LayoutGrid tools menu trigger in remote PWA mode and keeps the full-width search pill", () => {
+  it("replaces the LayoutGrid tools menu trigger with a direct Mini Apps button in remote PWA mode", () => {
     setActivePwaAuth({
       ownerKey: "https://relay.mxhan.com::env::s1",
       relayUrl: "https://relay.mxhan.com",
@@ -85,6 +85,8 @@ describe("SidebarPhoneBar", () => {
     expect(fixture.menuRendered).toBe(false);
     expect(fixture.items).toEqual([]);
     expect(html).not.toContain("lucide-layout-grid");
+    expect(html).toContain("data-sidebar-phone-mini-apps");
+    expect(html).toContain("lucide-app-window");
     expect(html).toContain("lucide-search");
     expect(html).toContain("<input");
   });

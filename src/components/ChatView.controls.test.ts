@@ -206,6 +206,51 @@ describe("the header's right side", () => {
     const forked = renderToStaticMarkup(createElement(ChatView, { bot, inForkPanel: true }));
     expect(forked).not.toContain("data-new-thread");
   });
+
+  it("declutters the header and hides PwaBotQuickStrip and BotActivityPicker in remote PWA mode without affecting desktop", async () => {
+    const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    const pwaBot: Bot = {
+      ...bot,
+      mainThreadId: "main",
+      tasks: [
+        ...bot.tasks!,
+        { threadId: "main", title: "Main chat", createdAt: 0, busy: false, activity: "idle" },
+        { threadId: "other", title: "Background job", createdAt: 2, busy: true, activity: "working" },
+      ],
+    };
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      const { markup, controls } = header(pwaBot);
+      expect(markup).not.toContain("data-pwa-quick-bots");
+      expect(markup).not.toContain("data-background-activity");
+      expect(markup).not.toContain("data-chathead-back");
+      expect(markup).not.toContain("data-chathead-role");
+      expect(markup).toContain("data-chathead-pill");
+      expect(controls).not.toContain("data-pwa-pin-bot");
+      expect(controls).not.toContain("data-header-share");
+      expect(controls).not.toContain("data-new-thread");
+      expect(controls).not.toContain("data-notification-bell");
+      expect(controls).not.toContain("data-test-model-control");
+      expect(controls).not.toContain('data-tour="computer"');
+      expect(controls).toContain('data-testid="chat-more"');
+      const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
+      expect(more.items.map((item) => item.key)).toEqual(expect.arrayContaining(["profile", "pin-bot", "notifications", "find", "new-thread", "threads", "start-fresh", "activity"]));
+      const busyHeader = header({ ...pwaBot, busy: true, tasks: pwaBot.tasks!.map((task) => ({ ...task, busy: true })) });
+      expect(busyHeader.controls).toContain('title="Stop this turn"');
+    } finally {
+      setActivePwaAuth(null);
+    }
+  });
 });
 
 describe("the Simple header", () => {

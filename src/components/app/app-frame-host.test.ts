@@ -385,4 +385,55 @@ describe("engagement", () => {
     expect(engagement.engaged()).toBe(true);
     engagement.dispose();
   });
+
+  it("recognizes touch tap engagement on mobile / PWA without pointerenter", () => {
+    const { iframe, engagement } = setup();
+    vi.spyOn(iframe, "getBoundingClientRect").mockReturnValue({ left: 0, top: 60, right: 390, bottom: 760, width: 390, height: 700, x: 0, y: 60, toJSON() {} } as DOMRect);
+    expect(engagement.engaged()).toBe(false);
+    document.dispatchEvent(Object.assign(new Event("pointerdown", { bubbles: true }), {
+      pointerType: "touch",
+      clientX: 120,
+      clientY: 200,
+    }));
+    iframe.focus();
+    iframe.dispatchEvent(new Event("focus"));
+    expect(engagement.engaged()).toBe(true);
+    engagement.dispose();
+  });
+
+  it("does not trust unactivated focus on coarse-pointer devices and engages only after touch or active userActivation", async () => {
+    const origMatchMedia = window.matchMedia;
+    const origUserActivation = Object.getOwnPropertyDescriptor(window.navigator, "userActivation");
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    try {
+      const { iframe, engagement } = setup();
+      iframe.focus();
+      iframe.dispatchEvent(new Event("focus"));
+      await tick();
+      expect(engagement.engaged()).toBe(false);
+
+      iframe.dispatchEvent(new Event("blur"));
+      iframe.dispatchEvent(new Event("touchstart", { bubbles: true }));
+      iframe.focus();
+      iframe.dispatchEvent(new Event("focus"));
+      expect(engagement.engaged()).toBe(true);
+
+      iframe.dispatchEvent(new Event("blur"));
+      expect(engagement.engaged()).toBe(false);
+
+      Object.defineProperty(window.navigator, "userActivation", {
+        configurable: true,
+        get: () => ({ isActive: true, hasBeenActive: true }),
+      });
+      iframe.focus();
+      iframe.dispatchEvent(new Event("focus"));
+      await tick();
+      expect(engagement.engaged()).toBe(true);
+      engagement.dispose();
+    } finally {
+      if (origUserActivation) Object.defineProperty(window.navigator, "userActivation", origUserActivation);
+      else delete (window.navigator as { userActivation?: unknown }).userActivation;
+      vi.stubGlobal("matchMedia", origMatchMedia);
+    }
+  });
 });

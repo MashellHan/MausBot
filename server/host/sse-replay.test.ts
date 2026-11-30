@@ -58,6 +58,14 @@ describe("ReplayBuffer", () => {
     expect(replayed(buffer, 0)).toEqual([1]);
   });
 
+  it("counts a pwa frame that differs from admin and client frames", () => {
+    const buffer = new ReplayBuffer(500, 1_000);
+    for (let seq = 1; seq <= 4; seq++) {
+      buffer.push({ ...frame(seq, 200, "mini-app.changed"), clientFrame: null, pwaFrame: "z".repeat(200) });
+    }
+    expect(seqs(buffer)).toEqual([4]);
+  });
+
   it("keeps a power frame's slot, never the frame: a stream resuming from before it gets the rest, with no gap", () => {
     const buffer = new ReplayBuffer();
     buffer.push(frame(1));

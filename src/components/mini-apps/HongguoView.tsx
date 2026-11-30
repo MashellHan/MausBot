@@ -13,7 +13,7 @@ import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
 import type { HongguoCatalogRequest, HongguoCatalogResponse, HongguoCategory, HongguoEpisode,
   HongguoHistoryEntry, HongguoHistoryResponse, HongguoPlaybackResponse, HongguoPreferencesResponse,
   HongguoSeries, HongguoSeriesCard, HongguoSeriesResponse } from "../../../shared/hongguo-mini-app";
-import { miniAppNativeFrameGuard } from "./native-frame-guard";
+import { canRunMiniAppFrame } from "./native-frame-guard";
 import { scopedMediaUrl } from "./hongguo-playback";
 import { createPlaybackRestoration, type PlaybackRestore } from "./hongguo-resume";
 import { useHongguoPlayback } from "./useHongguoPlayback";
@@ -35,7 +35,7 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
   const appId = document.app.id;
   const revision = document.app.revision;
   const visible = usePageVisible();
-  const valid = miniAppNativeFrameGuard() && document.app.status === "active" && state.status === "active"
+  const valid = canRunMiniAppFrame() && document.app.status === "active" && state.status === "active"
     && state.appId === appId && state.revision === revision && document.app.nativeIdentity === "hongguo"
     && document.app.nativeKind === "hongguo";
   const homeKey = storageKey ? JSON.stringify([storageKey, appId, revision]) : null;
@@ -90,7 +90,7 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
   const episode = episodes.find((entry) => entry.id === episodeId) ?? null;
 
   const post = useCallback(async <T extends { appId: string; revision: number }>(route: string, body: unknown, signal?: AbortSignal): Promise<T> => {
-    if (!miniAppNativeFrameGuard()) throw new ApiError(t("computer.miniApps.accessEnded"), 403);
+    if (!canRunMiniAppFrame()) throw new ApiError(t("computer.miniApps.accessEnded"), 403);
     const result = await api<T>(`/api/mini-apps/${encodeURIComponent(appId)}/hongguo/${route}`, {
       method: "POST", body: JSON.stringify(body), signal, timeoutMs: route === "playback" ? 120_000 : 10_000,
     });
@@ -100,7 +100,7 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
 
   const showError = useCallback((cause: unknown, setError: (message: string) => void) => {
     if (!mounted.current || cause instanceof DOMException && cause.name === "AbortError") return;
-    if (!miniAppNativeFrameGuard() || cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
+    if (!canRunMiniAppFrame() || cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
       forgetHongguoHome(storageKey, appId);
       callbacks.current.onRevoked(); return;
     }
@@ -138,7 +138,7 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
 
   const savePosition = useCallback(() => {
     const entry = progress.current;
-    if (!entry || !miniAppNativeFrameGuard()) return;
+    if (!entry || !canRunMiniAppFrame()) return;
     void enqueueHistoryMutation(appId, async () => {
       const result = await post<HongguoHistoryResponse>("history", { expectedRevision: revision, action: "save", entry });
       if (mounted.current) { setHistory(result.entries); setSaveError(""); }

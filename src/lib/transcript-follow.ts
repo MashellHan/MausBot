@@ -137,7 +137,12 @@ const SETTLE_MAX_FRAMES = 60;
  * Layout after a switch is not final in the first frame (code colouring, images, fonts), so a restored position is
  * corrected against the DOM until it holds for two frames, the frame budget runs out, or the caller cancels.
  */
-export function settleScroll(scroller: HTMLElement, target: () => number | undefined, cancelled: () => boolean): void {
+export function settleScroll(
+  scroller: HTMLElement,
+  target: () => number | undefined,
+  cancelled: () => boolean,
+  onSettleWrite?: (offset: number) => void,
+): void {
   let stableFrames = 0;
   let frames = 0;
   const reconcile = () => {
@@ -147,6 +152,7 @@ export function settleScroll(scroller: HTMLElement, target: () => number | undef
     if (offset === undefined || frames > SETTLE_MAX_FRAMES) return;
     if (Math.abs(scroller.scrollTop - offset) > 1) {
       stableFrames = 0;
+      onSettleWrite?.(offset);
       scroller.scrollTop = offset;
     } else if (++stableFrames >= 2) return;
     requestAnimationFrame(reconcile);
