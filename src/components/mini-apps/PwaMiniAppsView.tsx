@@ -106,18 +106,27 @@ export function PwaMiniAppsView() {
   }, []);
 
   useEffect(() => {
-    const prev = prevRequestedIdRef.current;
+    const prev = prevRequestedIdRef.current ?? null;
     const next = state.requestedMiniAppId ?? null;
     prevRequestedIdRef.current = next;
+    if (prev === next) return;
     if (next) {
       setSortMode(false);
-      setSelectedId(next);
-      setDocumentData(null);
-      setAppState(null);
-      setError("");
-      setStale(false);
-    } else if (prev && !next) {
+      if (next !== selectedRef.current) {
+        selectedRef.current = next;
+        setSelectedId(next);
+        documentRef.current = null;
+        stateRef.current = null;
+        setDocumentData(null);
+        setAppState(null);
+        setError("");
+        setStale(false);
+      }
+    } else if (selectedRef.current !== null) {
+      selectedRef.current = null;
       setSelectedId(null);
+      documentRef.current = null;
+      stateRef.current = null;
       setDocumentData(null);
       setAppState(null);
       setError("");

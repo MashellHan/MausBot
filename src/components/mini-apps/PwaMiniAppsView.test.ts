@@ -348,6 +348,34 @@ describe("PwaMiniAppsView", () => {
     expect(container.textContent).not.toContain("Open the desktop app to view or install Mini Apps.");
   });
 
+  it("preserves fetched document and state when requestedMiniAppId syncs after openApp", async () => {
+    let docCalls = 0;
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne, appTwo] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) {
+        docCalls += 1;
+        return docOne;
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+    const openOne = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!;
+    await act(async () => openOne.click());
+
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+    const callsAfterOpen = docCalls;
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+    expect(container.textContent).not.toContain("Opening app…");
+    expect(docCalls).toBe(callsAfterOpen);
+  });
+
   it("responds to live data-changed events while viewing a Mini App", async () => {
     fixture.api.mockImplementation(async (path: string) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };

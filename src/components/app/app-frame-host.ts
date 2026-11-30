@@ -41,12 +41,12 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   let entered = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const now = () => Date.now();
-  const coarseTouch = () => typeof win?.matchMedia === "function" && win.matchMedia("(pointer: coarse)").matches;
+  const userActivated = () => (win?.navigator as { userActivation?: { isActive?: boolean } } | undefined)?.userActivation?.isActive === true;
   const check = () => {
     timer = undefined;
     if (doc.activeElement !== iframe) return;
     if (entered) return;
-    entered = over || near() || now() - tabAt <= TAB_ENTRY_MS || now() - touchAt <= TOUCH_ENTRY_MS || (!last && coarseTouch());
+    entered = over || near() || now() - tabAt <= TAB_ENTRY_MS || now() - touchAt <= TOUCH_ENTRY_MS || (!last && userActivated());
   };
   const pointNearOrInside = (x: number, y: number) => {
     const box = iframe.getBoundingClientRect();

@@ -401,23 +401,38 @@ describe("engagement", () => {
     engagement.dispose();
   });
 
-  it("recognizes touchstart on the frame element and coarse pointer fallback on touch devices", async () => {
+  it("does not trust unactivated focus on coarse-pointer devices and engages only after touch or active userActivation", async () => {
     const origMatchMedia = window.matchMedia;
+    const origUserActivation = Object.getOwnPropertyDescriptor(window.navigator, "userActivation");
     vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
     try {
       const { iframe, engagement } = setup();
       iframe.focus();
       iframe.dispatchEvent(new Event("focus"));
       await tick();
-      expect(engagement.engaged()).toBe(true);
-      iframe.dispatchEvent(new Event("blur"));
       expect(engagement.engaged()).toBe(false);
+
+      iframe.dispatchEvent(new Event("blur"));
       iframe.dispatchEvent(new Event("touchstart", { bubbles: true }));
       iframe.focus();
       iframe.dispatchEvent(new Event("focus"));
       expect(engagement.engaged()).toBe(true);
+
+      iframe.dispatchEvent(new Event("blur"));
+      expect(engagement.engaged()).toBe(false);
+
+      Object.defineProperty(window.navigator, "userActivation", {
+        configurable: true,
+        get: () => ({ isActive: true, hasBeenActive: true }),
+      });
+      iframe.focus();
+      iframe.dispatchEvent(new Event("focus"));
+      await tick();
+      expect(engagement.engaged()).toBe(true);
       engagement.dispose();
     } finally {
+      if (origUserActivation) Object.defineProperty(window.navigator, "userActivation", origUserActivation);
+      else delete (window.navigator as { userActivation?: unknown }).userActivation;
       vi.stubGlobal("matchMedia", origMatchMedia);
     }
   });

@@ -100139,7 +100139,25 @@
       "pdf.loadFailed": "eef5c75e51b549988545e553e967b7f02e3c2934c30b7362a809bf4be1e8c17e",
       "pdf.refused": "b0f00fb1eb32e4d292d1d587fccbd01e488e4aabf4b345e27c219a87cdd4f9be",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "activity.tool.team.setPlan": "e02bb5ff23b8d38906013c7a1c73a8c1234e3f1167154f0aac4c6320c3dd7412",
+      "chat.now.planHeading": "fa8ed0bdabdd6bcb1c0746f1d3e15212f7f3439d74339fbaaf16c60c0a80fb8e",
+      "chat.now.statePending": "62a2fed3d6e08c44835fce71f02210b1ddabfb066e39edf1e6c261988f824dd3",
+      "computer.miniApps.pwa.back": "c0abd0c336c45ba1b3da784737eb57fa709abfdbd3e9f66d523e5d7bbb087c09",
+      "computer.miniApps.pwa.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
+      "computer.miniApps.pwa.emptyBody": "9e3d757d12edc20b22598708792a9d97b2a7eb482890dee71a5bb4ece5ae9dc8",
+      "computer.miniApps.pwa.emptyTitle": "e2fb3ef4b34287dc48bcb8f3a8a3362922bf93ca710cb53fe31035ff99df7b90",
+      "computer.miniApps.pwa.manageOnDesktop": "4db84c2767563a3a11c046d80bea0795b74d46494fb34c944c407c5f313ef6b8",
+      "computer.miniApps.pwa.moveDown": "40bb50da160cdc21d6029a927b68f92b07fd450688e609826cbc70d202db96da",
+      "computer.miniApps.pwa.moveUp": "c66feb5eb8f217c76bfb0f1b41e3ee73ab41cb9959fae8284911bd3ad3816086",
+      "computer.miniApps.pwa.pinToTop": "e961fa7ba88517f8d1c747778c046179ff6972e4ce3bfbaad617b88f09bab5ea",
+      "computer.miniApps.pwa.reorderFailed": "9b4f0168d1e25e815960ded82222692aa4eccf39168e000323654885221b7c31",
+      "computer.miniApps.pwa.sort": "14ac200e93f72412f2188e11c51e258000e5dd126c6726329493516c661e0267",
+      "computer.miniApps.pwa.typeDashboard": "67b696468610b879ed7f224dbf6b0861f27e39d20454cb9d7af1ec52d3e5eeaa",
+      "computer.miniApps.pwa.typeData": "6160863a7a94e5005ed6b0d6f49b3c0e51b16236ef7ebc0b52d62335983cf8cb",
+      "computer.miniApps.pwa.typeDrama": "da72bf5bbca4ca33b822955cfbbf9e5b84e4e0fa5e5e68cf9d30054109fac58b",
+      "computer.miniApps.pwa.typeReport": "b6ce788d9786917c9d19adaa0d904213365607c7f683d7277f508dcf142b4cc2",
+      "sidebar.nav.miniApps": "dd8d25b5a9037460e2789882857ba4f91f6f992acab3276abe2a225925a28f18"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -110474,7 +110492,22 @@
       "pdf.loadFailed": "eef5c75e51b549988545e553e967b7f02e3c2934c30b7362a809bf4be1e8c17e",
       "pdf.refused": "b0f00fb1eb32e4d292d1d587fccbd01e488e4aabf4b345e27c219a87cdd4f9be",
       "notifications.clearAll": "29a390f9237e3c84e5641785eca25199620e53f7b6f4b9d843b23dcb5c12904f",
-      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7"
+      "notifications.cleared": "1465a1fea515a237e70954fa3b274d32af2b09194f7ad06ec230bd5f56773ba7",
+      "computer.miniApps.pwa.back": "c0abd0c336c45ba1b3da784737eb57fa709abfdbd3e9f66d523e5d7bbb087c09",
+      "computer.miniApps.pwa.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
+      "computer.miniApps.pwa.emptyBody": "9e3d757d12edc20b22598708792a9d97b2a7eb482890dee71a5bb4ece5ae9dc8",
+      "computer.miniApps.pwa.emptyTitle": "e2fb3ef4b34287dc48bcb8f3a8a3362922bf93ca710cb53fe31035ff99df7b90",
+      "computer.miniApps.pwa.manageOnDesktop": "4db84c2767563a3a11c046d80bea0795b74d46494fb34c944c407c5f313ef6b8",
+      "computer.miniApps.pwa.moveDown": "40bb50da160cdc21d6029a927b68f92b07fd450688e609826cbc70d202db96da",
+      "computer.miniApps.pwa.moveUp": "c66feb5eb8f217c76bfb0f1b41e3ee73ab41cb9959fae8284911bd3ad3816086",
+      "computer.miniApps.pwa.pinToTop": "e961fa7ba88517f8d1c747778c046179ff6972e4ce3bfbaad617b88f09bab5ea",
+      "computer.miniApps.pwa.reorderFailed": "9b4f0168d1e25e815960ded82222692aa4eccf39168e000323654885221b7c31",
+      "computer.miniApps.pwa.sort": "14ac200e93f72412f2188e11c51e258000e5dd126c6726329493516c661e0267",
+      "computer.miniApps.pwa.typeDashboard": "67b696468610b879ed7f224dbf6b0861f27e39d20454cb9d7af1ec52d3e5eeaa",
+      "computer.miniApps.pwa.typeData": "6160863a7a94e5005ed6b0d6f49b3c0e51b16236ef7ebc0b52d62335983cf8cb",
+      "computer.miniApps.pwa.typeDrama": "da72bf5bbca4ca33b822955cfbbf9e5b84e4e0fa5e5e68cf9d30054109fac58b",
+      "computer.miniApps.pwa.typeReport": "b6ce788d9786917c9d19adaa0d904213365607c7f683d7277f508dcf142b4cc2",
+      "sidebar.nav.miniApps": "dd8d25b5a9037460e2789882857ba4f91f6f992acab3276abe2a225925a28f18"
     }
   }
 }
