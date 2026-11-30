@@ -690,6 +690,24 @@ describe("sessions", () => {
     expect(daysMs("3650", 30)).toBe(3650 * day);
   });
 
+  it("gives paired PWA sessions a long-lived sliding window and still supports explicit revocation", () => {
+    const invite = registry.openPairing({ pwa: true, label: "My iPhone" });
+    const paired = registry.exchange({ code: invite.credential, label: "Safari on iPhone", source: "phone", pwa: true });
+    if (!paired.ok) throw new Error(paired.error);
+    expect(paired.session.expiresAt).toBe(clock + 90 * 24 * 60 * 60_000);
+    // Actively used PWA sessions renew across the old 180-day cap without forcing re-pairing.
+    let expiresAt = paired.session.expiresAt;
+    for (let i = 0; i < 6; i += 1) {
+      clock = expiresAt - 45 * 24 * 60 * 60_000;
+      expect(registry.renew(paired.session.id)).toBe(true);
+      expiresAt = registry.list().find((s) => s.id === paired.session.id)?.expiresAt ?? 0;
+    }
+    expect(expiresAt).toBeGreaterThan(paired.session.createdAt + 200 * 24 * 60 * 60_000);
+    expect(registry.authenticate(paired.token)?.id).toBe(paired.session.id);
+    expect(registry.revoke(paired.session.id)).toBe(true);
+    expect(registry.authenticate(paired.token)).toBeNull();
+  });
+
   it("gives a cookie whole seconds, never less than one", () => {
     expect(cookieMaxAgeSeconds({ expiresAt: 10_500 }, 0)).toBe(10);
     expect(cookieMaxAgeSeconds({ expiresAt: 100 }, 0)).toBe(1);
