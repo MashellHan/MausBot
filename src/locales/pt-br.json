@@ -11480,5 +11480,12 @@
   "native.splash.openingWorkspace": "Abrindo sua instalação…",
   "notifications.clearAll": "Limpar tudo",
   "notifications.cleared": "Notificações limpas",
-  "phone.code.appRefusesAddress": "O app {app} não consegue se conectar a {host}. Ele precisa de um endereço HTTPS, de um endereço da rede Wi-Fi de casa, como 192.168.1.20, ou de um nome do Tailscale terminado em .ts.net. Abra esta página em um desses endereços e crie um código novo."
+  "phone.code.appRefusesAddress": "O app {app} não consegue se conectar a {host}. Ele precisa de um endereço HTTPS, de um endereço da rede Wi-Fi de casa, como 192.168.1.20, ou de um nome do Tailscale terminado em .ts.net. Abra esta página em um desses endereços e crie um código novo.",
+  "server.restartRecovery.queued": "Recuperação automática após reinicialização colocada na fila para {count} tarefa(s) interrompida(s).",
+  "server.restartRecovery.resuming": "Retomando automaticamente após a reinicialização ({count} tarefa(s) interrompida(s)).",
+  "server.restartRecovery.blocked.limitReached": "A reinicialização detectou tarefas em segundo plano interrompidas, mas a recuperação automática atingiu o limite de tentativas:",
+  "server.restartRecovery.blocked.expired": "A reinicialização detectou tarefas em segundo plano interrompidas, mas elas excederam a janela de tempo de recuperação:",
+  "server.restartRecovery.blocked.disabled": "A reinicialização detectou tarefas em segundo plano interrompidas e a recuperação automática está desativada aqui:",
+  "server.restartRecovery.blocked.defaultFolder": "pasta padrão",
+  "server.restartRecovery.blocked.replyToContinue": "Responda neste tópico se quiser que o bot as continue."
 }
