@@ -12133,5 +12133,12 @@
   "engineSetup.device.enableNote": "If OpenAI says device code sign-in isn't allowed, turn it on in ChatGPT Settings → Security (your ChatGPT admin may need to), then try again.",
   "engineSetup.device.interrupted": "This sign-in was interrupted. Start again.",
   "team.moveUp": "Move up",
-  "team.moveDown": "Move down"
+  "team.moveDown": "Move down",
+  "server.restartRecovery.queued": "Queued automatic restart recovery for {count} interrupted task(s).",
+  "server.restartRecovery.resuming": "Automatically resuming after restart ({count} interrupted task(s)).",
+  "server.restartRecovery.blocked.limitReached": "Restart detected interrupted background tasks, but automatic recovery reached its retry limit:",
+  "server.restartRecovery.blocked.expired": "Restart detected interrupted background tasks, but they exceeded the recovery age window:",
+  "server.restartRecovery.blocked.disabled": "Restart detected interrupted background tasks, and automatic recovery is disabled here:",
+  "server.restartRecovery.blocked.defaultFolder": "default folder",
+  "server.restartRecovery.blocked.replyToContinue": "Reply in this thread if you want the bot to continue them."
 }

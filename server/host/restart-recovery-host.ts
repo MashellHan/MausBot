@@ -14,6 +14,7 @@ import {
 } from "../restart-recovery.ts";
 import { type RestartRecoveryConfig } from "../restart-recovery-config.ts";
 import type { RestartRecoveryMeta } from "../runtime/types.ts";
+import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, Store, StoreChange } from "../store.ts";
 
 export interface RestartRecoveryEventInput {
@@ -140,13 +141,14 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
       return;
     }
     const prompt = buildRecoveryWakeupPrompt(tasks);
+    const language = conversationLanguage(threadId);
     if (deps.isThreadBusy(botId, threadId) || !deps.canStartTurn(botId, threadId)) {
       try {
         deps.queueRecoveryTurn(botId, threadId, prompt);
         deps.store.appendMessage(threadId, {
           role: "bot",
           kind: "activity",
-          tool: { name: `notice: Queued automatic restart recovery for ${tasks.length} interrupted task(s).`, ok: true },
+          tool: { name: `notice: ${serverLine(language, "server.restartRecovery.queued", { count: tasks.length })}`, ok: true },
         });
       } catch (error) {
         log(`queue failed for ${threadId}: ${String(error)}`);
@@ -158,7 +160,7 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
       deps.store.appendMessage(threadId, {
         role: "bot",
         kind: "activity",
-        tool: { name: `notice: Automatically resuming after restart (${tasks.length} interrupted task(s)).`, ok: true },
+        tool: { name: `notice: ${serverLine(language, "server.restartRecovery.resuming", { count: tasks.length })}`, ok: true },
       });
     } catch (error) {
       log(`appendMessage failed for ${threadId}: ${String(error)}`);
@@ -319,7 +321,8 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
         for (const notice of plan.notices) {
           if (deps.isShuttingDown()) return;
           try {
-            postBlockedNotice(notice.parentBotId, notice.parentThreadId, buildRecoveryBlockedNotice(notice.tasks, notice.reason));
+            const text = buildRecoveryBlockedNotice(notice.tasks, notice.reason, conversationLanguage(notice.parentThreadId));
+            postBlockedNotice(notice.parentBotId, notice.parentThreadId, text);
           } catch (error) {
             log(`postBlockedNotice failed for ${notice.parentThreadId}: ${String(error)}`);
           }

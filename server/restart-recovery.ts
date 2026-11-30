@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { escapeNotes, quoteInNote } from "./peer-provenance.ts";
 import { RESTART_RECOVERY_DEFAULTS, type RestartRecoveryConfig } from "./restart-recovery-config.ts";
+import { serverLine, type ServerLineKey } from "./server-lines.ts";
 
 export type BackgroundTaskKind = "subagent" | "self_thread" | "background_command";
 export type BackgroundTaskStatus = "running" | "interrupted" | "recovered" | "completed" | "failed" | "expired" | "dismissed";
@@ -231,14 +232,18 @@ export function buildRecoveryWakeupPrompt(tasks: readonly BackgroundTaskRecord[]
 export function buildRecoveryBlockedNotice(
   tasks: readonly BackgroundTaskRecord[],
   reason: "disabled" | "thread_opt_out" | "expired" | "limit_reached",
+  language?: string,
 ): string {
-  const header = reason === "limit_reached"
-    ? "Restart detected interrupted background tasks, but automatic recovery reached its retry limit:"
+  const headerKey: ServerLineKey = reason === "limit_reached"
+    ? "server.restartRecovery.blocked.limitReached"
     : reason === "expired"
-      ? "Restart detected interrupted background tasks, but they exceeded the recovery age window:"
-      : "Restart detected interrupted background tasks, and automatic recovery is disabled here:";
-  const list = tasks.map(t => `• ${sanitizeRecoveryText(t.role || t.kind, 60)}: ${sanitizeRecoveryText(t.taskSummary, 160)} (${sanitizeRecoveryText(t.workingDir || "default folder", 160)})`).join("\n");
-  return `${header}\n${list}\nReply in this thread if you want the bot to continue them.`;
+      ? "server.restartRecovery.blocked.expired"
+      : "server.restartRecovery.blocked.disabled";
+  const header = serverLine(language, headerKey);
+  const defaultFolder = serverLine(language, "server.restartRecovery.blocked.defaultFolder");
+  const list = tasks.map(t => `• ${sanitizeRecoveryText(t.role || t.kind, 60)}: ${sanitizeRecoveryText(t.taskSummary, 160)} (${sanitizeRecoveryText(t.workingDir || defaultFolder, 160)})`).join("\n");
+  const footer = serverLine(language, "server.restartRecovery.blocked.replyToContinue");
+  return `${header}\n${list}\n${footer}`;
 }
 
 export class RestartRecoveryStore {

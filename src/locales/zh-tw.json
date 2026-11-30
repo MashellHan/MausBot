@@ -10331,5 +10331,12 @@
   "pdf.loadFailed": "無法開啟此 PDF。請檢查網路連線後再試一次。",
   "pdf.refused": "無法開啟此 PDF：{reason}",
   "notifications.clearAll": "全部清除",
-  "notifications.cleared": "已清除通知"
+  "notifications.cleared": "已清除通知",
+  "server.restartRecovery.queued": "已將 {count} 個中斷工作的重啟後自動恢復加入佇列。",
+  "server.restartRecovery.resuming": "正在重啟後自動恢復（{count} 個中斷工作）。",
+  "server.restartRecovery.blocked.limitReached": "重啟後偵測到中斷的背景工作，但自動恢復已達到重試上限：",
+  "server.restartRecovery.blocked.expired": "重啟後偵測到中斷的背景工作，但已超過恢復有效期限：",
+  "server.restartRecovery.blocked.disabled": "重啟後偵測到中斷的背景工作，但此處已停用自動恢復：",
+  "server.restartRecovery.blocked.defaultFolder": "預設資料夾",
+  "server.restartRecovery.blocked.replyToContinue": "如果你想讓機器人繼續這些工作，請在此對話中回覆。"
 }

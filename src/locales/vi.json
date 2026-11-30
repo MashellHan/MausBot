@@ -6174,5 +6174,12 @@
   "chat.export.label": "Xuất cuộc trò chuyện",
   "chat.export.title": "Xuất cuộc trò chuyện dưới dạng Markdown",
   "notifications.clearAll": "Xóa hết",
-  "notifications.cleared": "Đã xóa thông báo"
+  "notifications.cleared": "Đã xóa thông báo",
+  "server.restartRecovery.queued": "Đã đưa tác vụ bị gián đoạn ({count}) vào hàng đợi tự động khôi phục sau khi khởi động lại.",
+  "server.restartRecovery.resuming": "Đang tự động tiếp tục sau khi khởi động lại ({count} tác vụ bị gián đoạn).",
+  "server.restartRecovery.blocked.limitReached": "Khi khởi động lại đã phát hiện tác vụ nền bị gián đoạn, nhưng tính năng tự động khôi phục đã đạt giới hạn thử lại:",
+  "server.restartRecovery.blocked.expired": "Khi khởi động lại đã phát hiện tác vụ nền bị gián đoạn, nhưng chúng đã vượt quá khoảng thời gian cho phép khôi phục:",
+  "server.restartRecovery.blocked.disabled": "Khi khởi động lại đã phát hiện tác vụ nền bị gián đoạn, nhưng tính năng tự động khôi phục đang tắt tại đây:",
+  "server.restartRecovery.blocked.defaultFolder": "thư mục mặc định",
+  "server.restartRecovery.blocked.replyToContinue": "Hãy trả lời trong chuỗi này nếu bạn muốn bot tiếp tục các tác vụ đó."
 }
