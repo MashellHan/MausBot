@@ -6517,5 +6517,12 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek es tu voz, así que el modo Por turnos te escucha con la transcripción de voz de DeepSeek. Añade una clave de DeepSeek en Ajustes → Claves de API.",
   "serverError.voice.deepseekKeyRequired": "Añade una clave de API de DeepSeek en Ajustes → Claves de API para hablar con tus bots con la voz de DeepSeek.",
   "notifications.clearAll": "Borrar todo",
-  "notifications.cleared": "Notificaciones borradas"
+  "notifications.cleared": "Notificaciones borradas",
+  "server.restartRecovery.queued": "Se puso en cola la recuperación automática tras el reinicio para {count} tarea(s) interrumpida(s).",
+  "server.restartRecovery.resuming": "Reanudando automáticamente tras el reinicio ({count} tarea(s) interrumpida(s)).",
+  "server.restartRecovery.blocked.limitReached": "El reinicio detectó tareas en segundo plano interrumpidas, pero la recuperación automática alcanzó su límite de reintentos:",
+  "server.restartRecovery.blocked.expired": "El reinicio detectó tareas en segundo plano interrumpidas, pero superaron el plazo máximo de recuperación:",
+  "server.restartRecovery.blocked.disabled": "El reinicio detectó tareas en segundo plano interrumpidas y la recuperación automática está desactivada aquí:",
+  "server.restartRecovery.blocked.defaultFolder": "carpeta predeterminada",
+  "server.restartRecovery.blocked.replyToContinue": "Responde en este hilo si quieres que el bot las continúe."
 }

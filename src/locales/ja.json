@@ -8058,5 +8058,12 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "音声に DeepSeek を選んでいるため、「交互に話す」は DeepSeek の音声認識であなたの声を聞き取ります。設定 → API キー で DeepSeek キーを追加してください。",
   "serverError.voice.deepseekKeyRequired": "DeepSeek の音声でボットと話すには、設定 → API キー で DeepSeek API キーを追加してください。",
   "notifications.clearAll": "すべて消去",
-  "notifications.cleared": "通知を消去しました"
+  "notifications.cleared": "通知を消去しました",
+  "server.restartRecovery.queued": "中断された {count} 件のタスクの再起動後自動復旧をキューに追加しました。",
+  "server.restartRecovery.resuming": "再起動後に自動再開しています（中断されたタスク {count} 件）。",
+  "server.restartRecovery.blocked.limitReached": "再起動時に中断されたバックグラウンドタスクを検出しましたが、自動復旧の再試行上限に達しました：",
+  "server.restartRecovery.blocked.expired": "再起動時に中断されたバックグラウンドタスクを検出しましたが、復旧の有効期限を超えています：",
+  "server.restartRecovery.blocked.disabled": "再起動時に中断されたバックグラウンドタスクを検出しましたが、ここでは自動復旧が無効になっています：",
+  "server.restartRecovery.blocked.defaultFolder": "デフォルトのフォルダー",
+  "server.restartRecovery.blocked.replyToContinue": "ボットにこれらを続行させたい場合は、このスレッドで返信してください。"
 }
