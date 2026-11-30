@@ -2014,9 +2014,20 @@ body {
 }
 @media (max-width: 767.98px) {
   .glass-bar::before {
-    background: var(--glass-tint, var(--color-panel));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    background: color-mix(in srgb, var(--glass-tint, var(--color-panel)) 72%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    mask-image: linear-gradient(to bottom, black calc(100% - 14px), transparent);
+  }
+  .glass-bar[data-glass-fade]::before {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-app) 82%, transparent),
+      color-mix(in srgb, var(--color-app) 68%, transparent) 72%,
+      transparent
+    );
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
     mask-image: none;
   }
 }
@@ -3927,6 +3938,7 @@ button:disabled.bg-danger {
 @media (max-width: 767.98px) {
   html,
   body {
+    height: var(--omb-vvh, 100dvh);
     overflow: hidden;
     overscroll-behavior: none;
   }
@@ -3940,6 +3952,7 @@ button:disabled.bg-danger {
   }
   :root[data-kb-open="true"],
   :root[data-kb-open="true"] body {
+    height: var(--omb-vvh, 100%);
     overflow: hidden;
     overscroll-behavior: none;
   }
