@@ -4219,5 +4219,9 @@
   "server.teammateSkills.on": "@{bot}: „{name}“ einschalten",
   "server.teammateSkills.off": "@{bot}: „{name}“ ausschalten",
   "skills.request.reviewTeammates": "Prüfe jede Änderung, bevor du sie anwendest",
-  "activity.tool.team.chatFolders": "Chat-Ordner"
+  "activity.tool.team.chatFolders": "Chat-Ordner",
+  "automations.pauseAll": "Alle pausieren",
+  "automations.resumeAll": "Alle fortsetzen",
+  "automations.pausedAll.one": "1 Automatisierung pausiert.",
+  "automations.pausedAll.other": "{count} Automatisierungen pausiert."
 }

@@ -9,19 +9,21 @@ import { isRoutineProblemRun } from "@/lib/routines";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { useStore } from "@/state/store";
 import { AppEventsSection } from "./AppEventsSection";
-import { useAllAutomationActions } from "./app-actions";
+import { type AutomationActions, useAllAutomationActions } from "./app-actions";
 import { FixButton, StatusMark } from "./parts";
 
 const RECENT = 5;
 const BUTTON = "flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium disabled:opacity-50";
 
 /** One automation, simply: its sentence, its status, the last five runs plus any failure not yet seen, and what can be done to it. */
-export function AutomationPanel({ automation, sentence, onClose, onEdit, onDeleted }: {
+export function AutomationPanel({ automation, sentence, onClose, onEdit, onDeleted, actions: listActions }: {
   automation: Automation;
   sentence: string;
   onClose: () => void;
   onEdit: () => void;
   onDeleted: () => void;
+  /** The Automations list's actions, so the list and this panel show one latest refusal between them. */
+  actions?: AutomationActions;
 }) {
   const { state, dispatch } = useStore();
   const [unseenRunIds] = useState(() => new Set(automation.runs.filter((run) => isRoutineProblemRun(run) && !run.seenAt).map((run) => run.id)));
@@ -29,7 +31,8 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
   useEffect(() => {
     for (const run of automation.runs) if (isRoutineProblemRun(run) && !run.seenAt) dispatch({ type: "markRoutineRunSeen", runId: run.id });
   }, [automation.runs, dispatch]);
-  const actions = useAllAutomationActions();
+  const ownActions = useAllAutomationActions();
+  const actions = listActions ?? ownActions;
   const status = automationStatus(automation);
   const webhook = automation.kind === "webhook" ? state.webhooks.find((candidate) => candidate.id === automation.id) : undefined;
   const credential = webhook ? loadWebhookCredentials(webhookCredentialStore())[webhook.id] : undefined;
