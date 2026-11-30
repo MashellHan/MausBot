@@ -965,18 +965,12 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
       onReorder={owner === true ? reorderApps : undefined} />
   );
 
-  const permissionsSaved = (updated: MiniAppSummary) => {
-    mutationEpochRef.current += 1; updateInventoryEntry(updated);
-    if (documentRef.current?.app.id === updated.id) { const d = { ...documentRef.current, app: updated }; documentRef.current = d; setDocument(d); panelDocCacheRef.current?.setDocument(d); }
-    setFrameEpochByApp((prev) => ({ ...prev, [updated.id]: (prev[updated.id] ?? 0) + 1 })); setRefreshKey((current) => current + 1);
-  };
-
   return (
     <div ref={panelRef} className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
       <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
         archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
-        canManagePermissions={owner === true && nativeGuard} canReorder={owner === true} libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
-        onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()} onPermissionsSaved={permissionsSaved}
+        canReorder={owner === true} libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
+        onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
         onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }} />
       <>
         {defaultsError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{defaultsError}</p>}

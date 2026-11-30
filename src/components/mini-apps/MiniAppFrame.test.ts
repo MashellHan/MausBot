@@ -953,13 +953,14 @@ describe("persistent Mini App frame", () => {
     validMount.retire();
   });
 
-  it("exposes frozen actions capabilities, responsibleBotId, bindings, and can() helper on window.mausApp.actions", async () => {
+  it("exposes frozen actions capabilities, responsibleBotId fallback, bindings, and can() helper on window.mausApp.actions", async () => {
     const customDoc: MiniAppDocument = {
       ...document,
       app: {
         ...app,
-        responsibleBotId: "bot_worker",
-        capabilities: ["action:dataset-write:entries", "action:dataset-append", "action:bot-task"],
+        publisherBotIds: ["bot_worker"],
+        responsibleBotId: null,
+        capabilities: [],
       },
     };
     const child = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
@@ -976,7 +977,7 @@ describe("persistent Mini App frame", () => {
           capabilities: string[];
           responsibleBotId: string | null;
           bindings: Array<{ id: string; datasetId: string; schema: string; table: string }>;
-          can(kindOrCap: string, target?: string | { id?: string; datasetId?: string; table?: string }): boolean;
+          can(kindOrCap: string, target?: string | { id?: string; bindingId?: string; datasetId?: string; bindingDatasetId?: string; table?: string }): boolean;
           invoke(action: Record<string, unknown>, requestKey?: string): Promise<unknown>;
         };
       };
@@ -991,7 +992,12 @@ describe("persistent Mini App frame", () => {
     expect(Object.isFrozen(actions.capabilities)).toBe(true);
     expect(Object.isFrozen(actions.bindings)).toBe(true);
     expect(Object.isFrozen(actions.bindings[0])).toBe(true);
-    expect(actions.capabilities).toEqual(["action:dataset-write:entries", "action:dataset-append", "action:bot-task"]);
+    expect(actions.capabilities).toEqual([
+      "action:dataset-write",
+      "action:dataset-append",
+      "action:bot-task",
+      "action:routine-run",
+    ]);
     expect(actions.responsibleBotId).toBe("bot_worker");
     expect(actions.bindings).toEqual([{ id: "ledger", datasetId: "dataset_demo", schema: "main", table: "entries" }]);
     expect(actions.can("update-record")).toBe(true);
@@ -999,19 +1005,25 @@ describe("persistent Mini App frame", () => {
     expect(actions.can("delete-record", "dataset_demo")).toBe(true);
     expect(actions.can("delete-record", "entries")).toBe(true);
     expect(actions.can("action:dataset-write", "ledger")).toBe(true);
+    expect(actions.can("update-record", { bindingId: "ledger" })).toBe(true);
+    expect(actions.can("update-record", { bindingDatasetId: "dataset_demo" })).toBe(true);
+    expect(actions.can("update-record", { bindingId: "missing" })).toBe(false);
     expect(actions.can("update-record", "other_table")).toBe(false);
-    expect(actions.can("append-record", "other_table")).toBe(true);
-    expect(actions.can("action:dataset-append", "other_table")).toBe(true);
+    expect(actions.can("append-record", "entries")).toBe(true);
+    expect(actions.can("append-record", "other_table")).toBe(false);
+    expect(actions.can("action:dataset-append")).toBe(true);
     expect(actions.can("send-bot-message")).toBe(true);
     expect(actions.can("action:bot-task")).toBe(true);
-    expect(actions.can("run-routine")).toBe(false);
-    expect(actions.can("action:routine-run")).toBe(false);
+    expect(actions.can("run-routine")).toBe(true);
+    expect(actions.can("action:routine-run")).toBe(true);
     await child.happyDOM.abort();
 
     const noBotDoc: MiniAppDocument = {
       ...document,
+      bindings: [],
       app: {
         ...app,
+        publisherBotIds: [],
         responsibleBotId: null,
         capabilities: ["action:bot-task", "action:routine-run"],
       },
@@ -1029,6 +1041,7 @@ describe("persistent Mini App frame", () => {
     await Promise.resolve();
     const noBotActions = (noBotChild as unknown as { mausApp: { actions: typeof actions } }).mausApp.actions;
     expect(noBotActions.responsibleBotId).toBeNull();
+    expect(noBotActions.can("update-record")).toBe(false);
     expect(noBotActions.can("send-bot-message")).toBe(false);
     expect(noBotActions.can("action:bot-task")).toBe(false);
     expect(noBotActions.can("run-routine")).toBe(false);
@@ -1146,6 +1159,22 @@ describe("persistent Mini App frame", () => {
       const iframe2 = container.querySelector("iframe")!;
       expect(iframe2).not.toBe(iframe1);
       expect(iframe2.srcdoc).toContain("action:routine-run");
+
+      // Updating publisherBotIds while responsibleBotId is null also rebuilds iframe with the resolved fallback bot.
+      const fallbackDoc: MiniAppDocument = {
+        ...updatedDoc,
+        app: { ...updatedDoc.app, revision: 5, responsibleBotId: null, publisherBotIds: ["bot_fallback_next"] },
+      };
+      await act(async () => {
+        root.render(createElement(MiniAppFrame, {
+          document: fallbackDoc,
+          state: { ...state, revision: 5 },
+          onRevoked,
+        }));
+      });
+      const iframe3 = container.querySelector("iframe")!;
+      expect(iframe3).not.toBe(iframe2);
+      expect(iframe3.srcdoc).toContain("bot_fallback_next");
     } finally {
       await act(async () => root.unmount());
       focused.mockRestore();

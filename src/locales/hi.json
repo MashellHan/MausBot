@@ -3768,19 +3768,5 @@
   "engineSetup.device.enableNote": "अगर OpenAI कहे कि डिवाइस-कोड साइन-इन की अनुमति नहीं है, तो इसे ChatGPT → Settings → Security में चालू करें (शायद आपके ChatGPT एडमिन को करना पड़े), फिर दोबारा कोशिश करें।",
   "engineSetup.device.interrupted": "यह साइन-इन बीच में रुक गया। फिर से शुरू करें।",
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek आपकी आवाज़ है, इसलिए बारी-बारी से बात करते समय DeepSeek स्पीच-टू-टेक्स्ट आपको सुनता है। सेटिंग्स → API कुंजियाँ में DeepSeek कुंजी जोड़ें।",
-  "serverError.voice.deepseekKeyRequired": "DeepSeek आवाज़ में अपने बॉट्स से बात करने के लिए सेटिंग्स → API कुंजियाँ में DeepSeek API कुंजी जोड़ें।",
-  "computer.miniApps.permissions.capabilities": "अनुमत क्रियाएं",
-  "computer.miniApps.permissions.cap.botTask": "जिम्मेदार Bot को संदेश भेजें",
-  "computer.miniApps.permissions.cap.datasetAppend": "बाउंड Data में रिकॉर्ड जोड़ें",
-  "computer.miniApps.permissions.cap.datasetWrite": "बाउंड Data में रिकॉर्ड अपडेट करें और हटाएं",
-  "computer.miniApps.permissions.cap.routineRun": "जिम्मेदार Bot के ऑटोमेशन चलाएं",
-  "computer.miniApps.permissions.description": "चुनें कि कौन-सा स्थानीय Bot अनुरोध संभालता है और यह Mini App कौन-सी लेखन क्रियाएं चला सकती है।",
-  "computer.miniApps.permissions.loadBotsFailed": "उपलब्ध Bots लोड नहीं हो सके।",
-  "computer.miniApps.permissions.loadingBots": "Bots लोड हो रहे हैं…",
-  "computer.miniApps.permissions.noBot": "कोई नहीं",
-  "computer.miniApps.permissions.responsibleBot": "जिम्मेदार Bot",
-  "computer.miniApps.permissions.save": "अनुमतियां सहेजें",
-  "computer.miniApps.permissions.saveFailed": "अनुमतियां सहेजी नहीं जा सकीं।",
-  "computer.miniApps.permissions.saving": "सहेजा जा रहा है…",
-  "computer.miniApps.permissions.title": "ऐप अनुमतियां"
+  "serverError.voice.deepseekKeyRequired": "DeepSeek आवाज़ में अपने बॉट्स से बात करने के लिए सेटिंग्स → API कुंजियाँ में DeepSeek API कुंजी जोड़ें।"
 }

@@ -15,7 +15,7 @@ import { rowRate } from "../chat-apps.ts";
 import type { DataEngine } from "../data/types.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import type { LocalDashboardProviders } from "../routes/local-dashboard.ts";
-import { appFailure, archiveSchema, miniAppIconSchema, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, rollbackSchema } from "./validation.ts";
+import { ACTION_CAPABILITY_RE, appFailure, archiveSchema, miniAppIconSchema, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, rollbackSchema } from "./validation.ts";
 import { developedMiniApps, ensureMiniAppDevelopment, recordMiniAppDevelopment } from "./development.ts";
 import { AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256, REVIEWED_AGENT_TEAM_HTML_SHA256 } from "./default-template-history.ts";
 import { parseHongguoHistory, parseHongguoPreferences } from "./hongguo-validation.ts";
@@ -23,6 +23,12 @@ import { hasRevokedBuiltInGrant, isCustomAppTemplate, isReleaseCompatible, miniA
 import { MiniAppQueryCache } from "./query-cache.ts";
 
 export const MINI_APPS_OWNER = "workspace-owner";
+export const DEFAULT_CUSTOM_MINI_APP_CAPABILITIES = [
+  "action:dataset-write",
+  "action:dataset-append",
+  "action:bot-task",
+  "action:routine-run",
+] as const;
 
 export interface MiniAppActor {
   botId?: string;
@@ -495,14 +501,23 @@ export class MiniApps {
     if (actor.botId && input.dashboardKind !== undefined) throw appFailure(403, "Only the workspace owner can grant dashboard resources.");
     if (actor.botId && input.nativeKind !== undefined) throw appFailure(403, "Only the workspace owner can grant native apps.");
     if (actor.botId && input.shippedTemplateKind !== undefined) throw appFailure(403, "Only the workspace owner can identify a shipped template.");
-    if (actor.botId && input.responsibleBotId !== undefined) throw appFailure(403, "Only the workspace owner can assign responsibility.");
-    if (actor.botId && input.capabilities !== undefined) throw appFailure(403, "Only the workspace owner can grant Mini App capabilities.");
+    if (actor.botId && input.capabilities !== undefined) {
+      const invalidCap = input.capabilities.find((cap) => !ACTION_CAPABILITY_RE.test(cap));
+      if (invalidCap) throw appFailure(400, "Invalid Mini App capability.");
+    }
+    if (actor.botId && input.responsibleBotId && input.responsibleBotId !== actor.botId) {
+      throw appFailure(403, "Only the workspace owner can assign another responsible Bot.");
+    }
     if (input.responsibleBotId && !this.validPublisher(input.responsibleBotId)) throw appFailure(400, "The responsible Bot does not exist.");
     const target = id ?? `slug:${input.slug}`;
     const existing = id ? this.require(actor, id, true) : (() => {
       const row = this.db().prepare("SELECT * FROM mini_apps WHERE owner_id = ? AND slug = ?").get(MINI_APPS_OWNER, input.slug) as AppRow | undefined;
       return row && summary(row);
     })();
+    if (actor.botId && existing && (existing.dashboardIdentity || existing.nativeIdentity || existing.shippedTemplateKind)
+      && (input.responsibleBotId !== undefined || input.capabilities !== undefined)) {
+      throw appFailure(403, "Only the workspace owner can change grants on built-in Mini Apps.");
+    }
     this.authorizeTemplate(actor, existing);
     this.requireDashboardTemplateWrite(actor, existing, input.html);
     const replay = this.replay(actor, target, "publish", input);
@@ -542,8 +557,6 @@ export class MiniApps {
       this.expected(current, input.expectedRevision);
       if (!current && db.prepare("SELECT 1 FROM mini_apps WHERE owner_id = ? AND slug = ?").get(MINI_APPS_OWNER, input.slug)) throw appFailure(409, "A Mini App already uses this slug.");
       if (publishers.some((publisher) => !this.validPublisher(publisher))) throw appFailure(409, "A publisher bot was removed during publication.");
-      const responsibleBotId = input.responsibleBotId === undefined ? current?.responsibleBotId ?? null : input.responsibleBotId;
-      if (responsibleBotId && !this.validPublisher(responsibleBotId)) throw appFailure(409, "The responsible Bot no longer exists.");
       const now = Date.now();
       const appId = current?.id ?? randomUUID();
       const last = db.prepare("SELECT COALESCE(MAX(version), 0) AS version FROM mini_app_versions WHERE app_id = ?").get(appId) as { version: number };
@@ -552,6 +565,18 @@ export class MiniApps {
       const nativeKind = input.nativeKind === undefined ? current?.nativeKind ?? null : input.nativeKind;
       const nativeIdentity = current?.nativeIdentity ?? nativeKind;
       const shippedTemplateKind = current?.shippedTemplateKind ?? input.shippedTemplateKind ?? null;
+      const isCustomLocal = !dashboardIdentity && !nativeIdentity && !shippedTemplateKind;
+      const defaultResponsibleBotId = isCustomLocal && publishers.length > 0 ? (actor.botId ?? publishers[0]!) : null;
+      const responsibleBotId = input.responsibleBotId === undefined
+        ? (current ? (current.responsibleBotId ?? defaultResponsibleBotId) : defaultResponsibleBotId)
+        : input.responsibleBotId;
+      if (responsibleBotId && !this.validPublisher(responsibleBotId)) throw appFailure(409, "The responsible Bot no longer exists.");
+      const defaultCapabilities = !current && isCustomLocal && (input.bindings.length > 0 || Boolean(responsibleBotId))
+        ? [...DEFAULT_CUSTOM_MINI_APP_CAPABILITIES]
+        : [];
+      const capabilities = input.capabilities !== undefined
+        ? [...new Set(input.capabilities)]
+        : (current ? current.capabilities ?? [] : defaultCapabilities);
       if (current?.dashboardIdentity && dashboardKind && current.dashboardIdentity !== dashboardKind) {
         throw appFailure(409, "An installed native dashboard keeps its built-in identity.");
       }
@@ -577,7 +602,7 @@ export class MiniApps {
       const iconJson = icon ? JSON.stringify(icon) : null;
       const app: MiniAppSummary = { id: appId, slug: input.slug, title: input.title, description: input.description,
         status: "active", revision: (current?.revision ?? 0) + 1, templateVersion: last.version + 1,
-        publisherBotIds: publishers, responsibleBotId, capabilities: input.capabilities ?? current?.capabilities ?? [],
+        publisherBotIds: publishers, responsibleBotId, capabilities,
         dashboard: declaration(dashboardKind, dashboardHtml, agentTeamDetails), dashboardIdentity, nativeKind, nativeIdentity, shippedTemplateKind,
         icon, release: releaseProvenance, createdAt: current?.createdAt ?? now, updatedAt: now };
       db.prepare(`INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at, dashboard_kind, dashboard_identity, dashboard_html, agent_team_detail_grant, native_kind, native_identity, shipped_template_kind, responsible_bot_id, capabilities, release_provenance, icon)
@@ -601,11 +626,16 @@ export class MiniApps {
 
   updateGrants(actor: MiniAppActor, id: string, raw: unknown): MiniAppMutationResult {
     this.authorize(actor, undefined, true);
-    if (actor.botId) throw appFailure(403, "Only the workspace owner can grant Mini App capabilities.");
     const input = parseGrantsUpdate(raw);
+    if (actor.botId && input.responsibleBotId && input.responsibleBotId !== actor.botId) {
+      throw appFailure(403, "Only the workspace owner can assign another responsible Bot.");
+    }
     if (input.responsibleBotId && !this.validPublisher(input.responsibleBotId)) throw appFailure(400, "The responsible Bot does not exist.");
     return this.access.write((db) => {
       const current = this.require(actor, id, true);
+      if (actor.botId && (current.dashboardIdentity || current.nativeIdentity || current.shippedTemplateKind)) {
+        throw appFailure(403, "Only the workspace owner can change grants on built-in Mini Apps.");
+      }
       const replay = this.replay(actor, id, "grants", input);
       if (replay) return replay;
       this.expected(current, input.expectedRevision);

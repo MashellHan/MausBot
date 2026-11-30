@@ -2,7 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
 import { MiniAppActionBridge } from "./actions.ts";
-import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
+import { MINI_APPS_OWNER, MiniApps, ensureMiniApps, type MiniAppActor } from "./registry.ts";
+import { AppDocs } from "../app-docs.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function setupFixture() {
   const db = new DatabaseSync(":memory:");
@@ -43,7 +47,21 @@ function setupFixture() {
     VALUES (?, ?, 'viewer', 'Viewer', 'desc', 'active', 1, 1, '[]', '[]', ?, ?)
   `).run(noCapAppId, MINI_APPS_OWNER, now, now);
 
-  const runRoutine = vi.fn(async ({ routineId }: { routineId: string }) => ({ started: true, routineId }));
+  const fallbackBotAppId = "dddddddd-dddd-4ddd-8ddd-222222222222";
+  db.prepare(`
+    INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, responsible_bot_id, capabilities, created_at, updated_at)
+    VALUES (?, ?, 'work-threads-tracker', 'Work messages', 'desc', 'active', 1, 1, '["bot-publisher"]', NULL, '[]', ?, ?)
+  `).run(fallbackBotAppId, MINI_APPS_OWNER, now, now);
+  db.prepare(`
+    INSERT INTO mini_app_versions (app_id, version, doc, title, description, bindings, created_at)
+    VALUES (?, 1, 'sha256:doc', 'Work messages', 'desc', ?, ?)
+  `).run(fallbackBotAppId, JSON.stringify(bindings), now);
+
+  const runRoutine = vi.fn(async ({ responsibleBotId, routineId }: { responsibleBotId: string | null; routineId: string }) => ({
+    started: true,
+    routineId,
+    botId: responsibleBotId,
+  }));
   const sendBotMessage = vi.fn(async ({ appTitle, responsibleBotId, prompt }: { appTitle: string; responsibleBotId: string; prompt: string }) => ({
     appTitle, botId: responsibleBotId, queued: true, length: prompt.length,
   }));
@@ -63,18 +81,18 @@ function setupFixture() {
   );
   const owner: MiniAppActor = { writeAllowed: true, assertActive: () => {}, canBind: () => true };
   const bot: MiniAppActor = { botId: "bot-finance", writeAllowed: true, assertActive: () => {}, canBind: () => true };
-  return { bridge, owner, bot, appId, noCapAppId, datasetId, runRoutine, sendBotMessage, appendRecord, updateRecord, deleteRecord };
+  return { bridge, owner, bot, appId, noCapAppId, fallbackBotAppId, datasetId, runRoutine, sendBotMessage, appendRecord, updateRecord, deleteRecord };
 }
 
 describe("MiniAppActionBridge", () => {
-  it("executes capability-granted actions and replays duplicate requestKeys idempotently", async () => {
+  it("executes bound actions and replays duplicate requestKeys idempotently", async () => {
     const { bridge, owner, appId, runRoutine } = setupFixture();
     const first = await bridge.invoke(owner, appId, {
       expectedRevision: 4,
       requestKey: "req-routine-001",
       action: { kind: "run-routine", routineId: "rt-daily" },
     });
-    expect(first).toMatchObject({ appId, revision: 4, kind: "run-routine", replayed: false, detail: { started: true, routineId: "rt-daily" } });
+    expect(first).toMatchObject({ appId, revision: 4, kind: "run-routine", replayed: false, detail: { started: true, routineId: "rt-daily", botId: "bot-finance" } });
     expect(runRoutine).toHaveBeenCalledTimes(1);
 
     const replay = await bridge.invoke(owner, appId, {
@@ -92,8 +110,8 @@ describe("MiniAppActionBridge", () => {
     })).rejects.toThrow(/different action payload/);
   });
 
-  it("enforces owner-only, capability grants, responsibleBotId confinement, and bound table/column validation", async () => {
-    const { bridge, owner, bot, appId, noCapAppId, datasetId, sendBotMessage, appendRecord, updateRecord, deleteRecord } = setupFixture();
+  it("enforces owner-only, responsibleBotId/publishers fallback, and bound table/column validation with zero manual capability gates", async () => {
+    const { bridge, owner, bot, appId, noCapAppId, fallbackBotAppId, datasetId, sendBotMessage, appendRecord, updateRecord, deleteRecord, runRoutine } = setupFixture();
 
     await expect(bridge.invoke(bot, appId, {
       expectedRevision: 4,
@@ -103,9 +121,33 @@ describe("MiniAppActionBridge", () => {
 
     await expect(bridge.invoke(owner, noCapAppId, {
       expectedRevision: 1,
-      requestKey: "req-nocap-1",
+      requestKey: "req-nobot-msg",
       action: { kind: "send-bot-message", prompt: "hello" },
-    })).rejects.toThrow(/lacks the required capability/);
+    })).rejects.toMatchObject({ status: 403, code: "missing_responsible_bot" });
+
+    await expect(bridge.invoke(owner, noCapAppId, {
+      expectedRevision: 1,
+      requestKey: "req-nobot-routine",
+      action: { kind: "run-routine", routineId: "rt-1" },
+    })).rejects.toMatchObject({ status: 403, code: "missing_responsible_bot" });
+
+    // Local app with capabilities='[]' and responsible_bot_id=NULL resolves publishers[0] and allows bound dataset/bot/routine actions immediately.
+    await expect(bridge.invoke(owner, fallbackBotAppId, {
+      expectedRevision: 1,
+      requestKey: "req-fallback-update",
+      action: { kind: "update-record", table: "expenses", where: { id: "1" }, set: { resolved: true } },
+    })).resolves.toMatchObject({ detail: { datasetId, table: "expenses", affectedRows: 1 } });
+    await expect(bridge.invoke(owner, fallbackBotAppId, {
+      expectedRevision: 1,
+      requestKey: "req-fallback-msg",
+      action: { kind: "send-bot-message", prompt: "hello from tracker" },
+    })).resolves.toMatchObject({ detail: { botId: "bot-publisher", queued: true } });
+    await expect(bridge.invoke(owner, fallbackBotAppId, {
+      expectedRevision: 1,
+      requestKey: "req-fallback-routine",
+      action: { kind: "run-routine", routineId: "rt-fallback" },
+    })).resolves.toMatchObject({ detail: { routineId: "rt-fallback", botId: "bot-publisher" } });
+    expect(runRoutine).toHaveBeenCalledWith({ appId: fallbackBotAppId, responsibleBotId: "bot-publisher", routineId: "rt-fallback" });
 
     await expect(bridge.invoke(owner, appId, {
       expectedRevision: 4,
@@ -137,7 +179,7 @@ describe("MiniAppActionBridge", () => {
       action: { kind: "send-bot-message", prompt: "Summarize today's expenses" },
     });
     expect(msgRes.detail).toMatchObject({ appTitle: "Bookkeeping", botId: "bot-finance", queued: true });
-    expect(sendBotMessage).toHaveBeenCalledTimes(1);
+    expect(sendBotMessage).toHaveBeenCalledTimes(2);
 
     // UUID-less table-only resolution
     const appendRes = await bridge.invoke(owner, appId, {
@@ -206,5 +248,86 @@ describe("MiniAppActionBridge", () => {
       requestKey: "req-by-binding-id",
       action: { kind: "update-record", bindingId: "second", table: "expenses", where: { id: "1" }, set: { id: "2" } },
     })).resolves.toMatchObject({ detail: { datasetId: dupDatasetId, table: "expenses" } });
+  });
+
+  it("executes update/delete/append immediately on historical custom apps with empty capabilities while blocking unbound writes", async () => {
+    const db = new DatabaseSync(":memory:");
+    const tempDir = mkdtempSync(join(tmpdir(), "omb-actions-legacy-"));
+    try {
+      db.exec(`CREATE TABLE mini_apps (
+        id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL,
+        description TEXT NOT NULL, status TEXT NOT NULL, revision INTEGER NOT NULL,
+        template_version INTEGER NOT NULL, publishers TEXT NOT NULL, created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL, dashboard_kind TEXT, dashboard_identity TEXT,
+        dashboard_html INTEGER NOT NULL DEFAULT 0, agent_team_detail_grant INTEGER NOT NULL DEFAULT 0,
+        native_kind TEXT, native_identity TEXT, shipped_template_kind TEXT,
+        responsible_bot_id TEXT, capabilities TEXT NOT NULL DEFAULT '[]',
+        release_provenance TEXT, icon TEXT, sort_order INTEGER,
+        UNIQUE(owner_id, slug)
+      );
+      CREATE TABLE mini_app_versions (
+        app_id TEXT NOT NULL, version INTEGER NOT NULL, doc TEXT NOT NULL, title TEXT NOT NULL,
+        description TEXT NOT NULL, bindings TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(app_id, version)
+      );`);
+      const legacyAppId = "dddddddd-dddd-4ddd-8ddd-111111111111";
+      const dsId = "bbbbbbbb-bbbb-4bbb-8bbb-222222222222";
+      const bindings: MiniAppDataBinding[] = [{
+        id: "work",
+        datasetId: dsId,
+        source: { schema: "main", table: "work_threads" },
+        fields: {
+          threadKey: { column: "thread_key", sourceType: "VARCHAR", as: "text" },
+          triageState: { column: "triage_state", sourceType: "VARCHAR", as: "text" },
+        },
+        queries: {},
+      }];
+      db.prepare(`INSERT INTO mini_apps
+        (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at, responsible_bot_id, capabilities)
+        VALUES (?, ?, 'work-threads-tracker', 'Work messages', 'desc', 'active', 1, 1, '["bot-sec"]', 1, 1, NULL, '[]')`)
+        .run(legacyAppId, MINI_APPS_OWNER);
+      db.prepare("INSERT INTO mini_app_versions VALUES (?, 1, 'doc-1', 'Work messages', 'desc', ?, 1)")
+        .run(legacyAppId, JSON.stringify(bindings));
+
+      const apps = new MiniApps({
+        docs: new AppDocs(tempDir),
+        data: { validateBinding: async () => undefined, readNamed: async () => ({ columns: [], rows: [], revision: 1 }), listDatasets: async () => [] },
+        validPublisher: (id) => id === "bot-sec",
+        access: { database: () => db, write: (fn) => fn(db) },
+      });
+      apps.initialize();
+
+      const updateRecord = vi.fn(async ({ table, where, set }: { table: string; where: Record<string, unknown>; set: Record<string, unknown> }) => ({
+        table, where, set, affectedRows: 1, dataRevision: 2, revision: 2,
+      }));
+      const deleteRecord = vi.fn(async ({ table, where }: { table: string; where: Record<string, unknown> }) => ({
+        table, where, affectedRows: 1, dataRevision: 3, revision: 3,
+      }));
+      const bridge = new MiniAppActionBridge({ database: () => db, write: (fn) => fn(db) }, { updateRecord, deleteRecord });
+      const ownerActor: MiniAppActor = { writeAllowed: true, assertActive: () => undefined, canBind: () => true };
+
+      const res = await bridge.invoke(ownerActor, legacyAppId, {
+        expectedRevision: 1,
+        requestKey: "resolve-item-1",
+        action: { kind: "update-record", bindingId: "work", table: "work_threads", where: { threadKey: "t1" }, set: { triageState: "resolved" } },
+      });
+      expect(res.detail).toMatchObject({ table: "work_threads", affectedRows: 1, where: { thread_key: "t1" }, set: { triage_state: "resolved" } });
+
+      const del = await bridge.invoke(ownerActor, legacyAppId, {
+        expectedRevision: 1,
+        requestKey: "delete-item-1",
+        action: { kind: "delete-record", table: "work_threads", where: { threadKey: "t1" } },
+      });
+      expect(del.detail).toMatchObject({ table: "work_threads", affectedRows: 1, where: { thread_key: "t1" } });
+
+      await expect(bridge.invoke(ownerActor, legacyAppId, {
+        expectedRevision: 1,
+        requestKey: "unbound-write",
+        action: { kind: "update-record", table: "secrets", where: { threadKey: "t1" }, set: { triageState: "resolved" } },
+      })).rejects.toMatchObject({ status: 403, code: "dataset_not_bound" });
+    } finally {
+      db.close();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

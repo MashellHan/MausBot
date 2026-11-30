@@ -214,6 +214,8 @@ it("enforces owner grants, bot capability locks, DuckDB bound writes with rollba
       html: "<h1>Work Items</h1>",
       bindings: [appBinding],
       publisherBotIds: [bot.id],
+      capabilities: [],
+      responsibleBotId: null,
     };
     const created = await api<MiniAppMutationResult>("POST", "/api/mini-apps", installPayload, 201);
     const appId = created.app.id;
@@ -222,8 +224,13 @@ it("enforces owner grants, bot capability locks, DuckDB bound writes with rollba
 
     await api("POST", "/api/internal/mini-apps/publish", {
       app_id: appId,
-      publication: { ...installPayload, requestKey: "bot-grant-attempt", expectedRevision: 1, capabilities: ["action:dataset-write"] },
-    }, 403, botAuth);
+      publication: { ...installPayload, requestKey: "bot-invalid-cap-attempt", expectedRevision: 1, capabilities: ["action:unknown"] },
+    }, 400, botAuth);
+
+    await api("POST", "/api/internal/mini-apps/publish", {
+      app_id: appId,
+      publication: { ...installPayload, requestKey: "outsider-cap-attempt", expectedRevision: 1, capabilities: ["action:dataset-write"] },
+    }, 403, foreignAuth);
 
     const pairing = await api<{ code: string }>("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
     const paired = await api<{ token: string }>("POST", "/api/auth/pair", { code: pairing.code, label: "Paired device" });
@@ -233,26 +240,30 @@ it("enforces owner grants, bot capability locks, DuckDB bound writes with rollba
       capabilities: ["action:dataset-write"],
     }, 403, { authorization: `Bearer ${paired.token}` });
 
+    // Even with capabilities=[] and responsibleBotId=null, publisherBotIds fallback unblocks bound writes and bot/routine actions immediately without /grants.
+    const immediateAppend = await api<{
+      appId: string; revision: number; kind: string; replayed: boolean;
+      detail: { datasetId: string; table: string; affectedRows: number; dataRevision: number; revision: number };
+    }>("POST", `${root}/action`, {
+      expectedRevision: 1,
+      requestKey: "immediate-append-no-grants",
+      action: {
+        kind: "append-record",
+        table: "work_items",
+        row: { itemId: "w-0", title: "Zero-config row", status: "open" },
+      },
+    }, 200);
+    expect(immediateAppend.detail.affectedRows).toBe(1);
     await api("POST", `${root}/action`, {
       expectedRevision: 1,
-      requestKey: "denied-before-grant",
+      requestKey: "immediate-delete-no-grants",
       action: {
-        kind: "append-record",
-        bindingDatasetId: dataset.datasetId,
+        kind: "delete-record",
         table: "work_items",
-        row: { itemId: "w-4", title: "Should fail", status: "open" },
+        where: { itemId: "w-0" },
+        maxAffected: 1,
       },
-    }, 403);
-
-    await expect(api<{ code?: string }>("POST", `${root}/action`, {
-      expectedRevision: 1,
-      requestKey: "denied-code-check",
-      action: {
-        kind: "append-record",
-        table: "work_items",
-        row: { itemId: "w-4", title: "Should fail", status: "open" },
-      },
-    }, 403)).resolves.toMatchObject({ code: "capability_denied" });
+    }, 200);
 
     const granted = await api<MiniAppMutationResult>("POST", `${root}/grants`, {
       requestKey: "owner-grant-1",
@@ -294,8 +305,28 @@ it("enforces owner grants, bot capability locks, DuckDB bound writes with rollba
 
     await api("POST", "/api/internal/mini-apps/publish", {
       app_id: appId,
-      publication: { ...installPayload, requestKey: "bot-clear-caps", expectedRevision: 2, capabilities: [] },
-    }, 403, botAuth);
+      publication: { ...installPayload, requestKey: "outsider-clear-caps", expectedRevision: 2, capabilities: [] },
+    }, 403, foreignAuth);
+
+    // Granted publisher bot can publish a default-enabled custom app with zero extra grants click.
+    const zeroConfigBotApp = (await api<MiniAppMutationResult>("POST", "/api/internal/mini-apps/publish", {
+      publication: {
+        requestKey: "bot-zero-config",
+        expectedRevision: 0,
+        slug: "bot-zero-config-tracker",
+        title: "Zero Config Tracker",
+        description: "Auto writeback enabled custom app",
+        html: "<h1>Tracker</h1>",
+        bindings: [appBinding],
+      },
+    }, 200, botAuth)).app;
+    expect(zeroConfigBotApp.responsibleBotId).toBe(bot.id);
+    expect(zeroConfigBotApp.capabilities).toEqual([
+      "action:dataset-write",
+      "action:dataset-append",
+      "action:bot-task",
+      "action:routine-run",
+    ]);
 
     const readRows = async () => records(await api<MiniAppNamedPage>("POST", `${root}/query`, {
       queryId: "work_rows",
@@ -470,19 +501,22 @@ it("enforces owner grants, bot capability locks, DuckDB bound writes with rollba
       return page.messages.some((msg) => msg.text.includes(`[Mini App Action: Work Items (${appId})]`) && msg.text.includes("openCount: 2"));
     }, { timeout: 15_000 }).toBe(true);
 
-    // Clear responsibleBotId and verify run-routine / send-bot-message fail with 403 while foreign bot still stays isolated.
-    await api("POST", `${root}/grants`, {
-      requestKey: "owner-revoke-bot",
-      expectedRevision: 2,
+    // Clear responsibleBotId and publisherBotIds on a copy and verify run-routine / send-bot-message fail with 403 while bound writes remain enabled.
+    const noBotApp = (await api<MiniAppMutationResult>("POST", "/api/mini-apps", {
+      ...installPayload,
+      requestKey: "work-install-nobot",
+      slug: "work-items-nobot",
+      publisherBotIds: [],
       responsibleBotId: null,
-    }, 200);
-    await api("POST", `${root}/action`, {
-      expectedRevision: 3,
+      capabilities: [],
+    }, 201)).app;
+    await api("POST", `/api/mini-apps/${noBotApp.id}/action`, {
+      expectedRevision: 1,
       requestKey: "act-routine-no-bot",
       action: { kind: "run-routine", routineId: ownRoutine.id },
     }, 403);
-    await api("POST", `${root}/action`, {
-      expectedRevision: 3,
+    await api("POST", `/api/mini-apps/${noBotApp.id}/action`, {
+      expectedRevision: 1,
       requestKey: "act-msg-no-bot",
       action: { kind: "send-bot-message", prompt: "Should fail without responsible bot" },
     }, 403);

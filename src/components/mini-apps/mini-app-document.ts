@@ -29,6 +29,13 @@ interface MiniAppSdkActionsMeta {
   bindings: Array<{ id: string; datasetId: string; schema: string; table: string }>;
 }
 
+const DEFAULT_CUSTOM_ACTION_CAPABILITIES = [
+  "action:dataset-write",
+  "action:dataset-append",
+  "action:bot-task",
+  "action:routine-run",
+] as const;
+
 const DEFAULT_ACTIONS_META: MiniAppSdkActionsMeta = {
   capabilities: [],
   responsibleBotId: null,
@@ -72,36 +79,34 @@ function buildMiniAppSdkSource(
     "delete-record": "action:dataset-write",
     "action:dataset-write": "action:dataset-write"
   };
-  function matchDatasetCapability(required, target) {
-    if (actionCapabilities.indexOf(required) !== -1) return true;
-    var scopeIds = [];
-    if (typeof target === "string" && target) {
-      scopeIds.push(target);
+  function hasMatchingBinding(target) {
+    if (!actionBindings.length) return false;
+    if (target === undefined || target === null || target === "") return true;
+    if (typeof target === "string") {
       for (var i = 0; i < actionBindings.length; i++) {
         var b = actionBindings[i];
-        if (b.datasetId === target || b.table === target || b.id === target) {
-          if (scopeIds.indexOf(b.datasetId) === -1) scopeIds.push(b.datasetId);
-          if (scopeIds.indexOf(b.table) === -1) scopeIds.push(b.table);
-        }
+        if (b.datasetId === target || b.table === target || b.id === target) return true;
       }
-    } else if (target && typeof target === "object") {
-      if (typeof target.datasetId === "string" && target.datasetId) scopeIds.push(target.datasetId);
-      if (typeof target.table === "string" && target.table) scopeIds.push(target.table);
-      if (typeof target.id === "string" && target.id) {
-        for (var m = 0; m < actionBindings.length; m++) {
-          if (actionBindings[m].id === target.id) {
-            if (scopeIds.indexOf(actionBindings[m].datasetId) === -1) scopeIds.push(actionBindings[m].datasetId);
-            if (scopeIds.indexOf(actionBindings[m].table) === -1) scopeIds.push(actionBindings[m].table);
-          }
-        }
-      }
-    } else {
-      for (var j = 0; j < actionBindings.length; j++) {
-        scopeIds.push(actionBindings[j].datasetId, actionBindings[j].table);
-      }
+      return false;
     }
-    for (var k = 0; k < scopeIds.length; k++) {
-      if (actionCapabilities.indexOf(required + ":" + scopeIds[k]) !== -1) return true;
+    if (target && typeof target === "object") {
+      var targetDatasetId = typeof target.bindingDatasetId === "string" && target.bindingDatasetId
+        ? target.bindingDatasetId
+        : (typeof target.datasetId === "string" && target.datasetId ? target.datasetId : "");
+      var targetBindingId = typeof target.bindingId === "string" && target.bindingId
+        ? target.bindingId
+        : (typeof target.id === "string" && target.id ? target.id : "");
+      var targetTable = typeof target.table === "string" && target.table ? target.table : "";
+      if (!targetBindingId && !targetDatasetId && !targetTable) return true;
+      for (var m = 0; m < actionBindings.length; m++) {
+        var entry = actionBindings[m];
+        if ((!targetBindingId || entry.id === targetBindingId)
+          && (!targetDatasetId || entry.datasetId === targetDatasetId)
+          && (!targetTable || entry.table === targetTable)) {
+          return true;
+        }
+      }
+      return false;
     }
     return false;
   }
@@ -109,9 +114,9 @@ function buildMiniAppSdkSource(
     var required = Object.prototype.hasOwnProperty.call(ACTION_CAPABILITY_MAP, kindOrCap) ? ACTION_CAPABILITY_MAP[kindOrCap] : null;
     if (!required) return false;
     if (required === "action:routine-run" || required === "action:bot-task") {
-      return Boolean(actionResponsibleBotId) && actionCapabilities.indexOf(required) !== -1;
+      return Boolean(actionResponsibleBotId);
     }
-    return matchDatasetCapability(required, target);
+    return hasMatchingBinding(target);
   }
   var appMeta = Object.freeze({
     capabilities: actionCapabilities,
@@ -369,9 +374,16 @@ export function isCustomLocalMiniApp(app: Pick<MiniAppDocument["app"], "dashboar
 
 export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAvailable: boolean, scope: { site?: MiniAppSite; hongguo?: boolean; roleEditor?: boolean } = {}): AppDocument {
   const managedRelease = document.app.status === "active" && Boolean((document.app as { release?: unknown }).release);
+  const customLocal = isCustomLocalMiniApp(document.app);
+  const capabilities = customLocal
+    ? [...new Set([...DEFAULT_CUSTOM_ACTION_CAPABILITIES, ...(document.app.capabilities ?? [])])]
+    : [...(document.app.capabilities ?? [])];
+  const responsibleBotId = document.app.responsibleBotId
+    ?? document.app.publisherBotIds?.find((id): id is string => typeof id === "string" && id.length > 0)
+    ?? null;
   const actionsMeta: MiniAppSdkActionsMeta = {
-    capabilities: [...(document.app.capabilities ?? [])],
-    responsibleBotId: document.app.responsibleBotId ?? null,
+    capabilities,
+    responsibleBotId,
     bindings: document.bindings.map((binding) => ({
       id: binding.id,
       datasetId: binding.datasetId,
