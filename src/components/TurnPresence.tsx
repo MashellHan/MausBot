@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { WorkingTimer } from "@/components/WorkingIndicator";
+import { WorkingDots, WorkingTimer } from "@/components/WorkingIndicator";
 import { phraseAt, phraseHoldMs } from "@/lib/live-activity";
 import { quietText, silenceText } from "@/lib/now-steps";
 import { silentSince } from "@/state/turn-status";
@@ -181,12 +181,16 @@ export function TurnPresence({
   const { current, previous } = useRotatingPhrase(now ?? NOTHING, phase ?? now?.[0] ?? "", seed, mounted && showWorking && now !== null);
   if (!mounted) return null;
   const status = showWorking && simple ? (
-    <span id={statusId} lang={lang} className="flex min-w-0 items-baseline gap-x-1.5 text-[14px] leading-[22px] text-ink-tertiary" data-turn-status>
+    <span id={statusId} lang={lang} className="flex min-w-0 items-center gap-x-1.5 text-[14px] leading-[22px] text-ink-tertiary" data-turn-status>
       <span className="turn-phrase turn-phrase-quiet relative grid min-w-0" title={strictStatus ? undefined : hover} data-turn-now={now ? "" : undefined}>
         {now ? (
           <ShimmerPhrase key={`in:${current}`} text={label ? `${label} · ${current}` : current} className={cn("truncate", previous !== null && "turn-phrase-in")} />
+        ) : label ? (
+          <span>{label}</span>
+        ) : strictStatus ? (
+          <WorkingDots size={4} className="py-1 text-ink-tertiary" />
         ) : (
-          <span>{label ?? (strictStatus ? null : t("chat.typing"))}</span>
+          <span>{t("chat.typing")}</span>
         )}
       </span>
       {now && quiet && <QuietPart quiet={quiet} />}
@@ -199,6 +203,9 @@ export function TurnPresence({
           {lead && <Dot />}
           <WorkingTimer since={since} className="text-[12px] text-ink-tertiary" />
         </>
+      )}
+      {!now && !lead && strictStatus && (
+        <WorkingDots size={3.5} className="ms-1 self-center text-ink-tertiary" />
       )}
       {now && (
         <>

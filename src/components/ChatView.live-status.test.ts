@@ -490,4 +490,20 @@ describe("live execution plan steps in the working indicator and card", () => {
       "pending: 验证检索与对比能力",
     ]);
   });
+
+  it("shows animated thinking dots while waiting for the first step and maps named MCP tools past generic Using a tool", () => {
+    mode.advanced = false;
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    render(busyBot([ask]));
+    expect(statusLine()).toBe("");
+    expect(mascot()?.querySelectorAll(".animate-status-pulse")).toHaveLength(3);
+
+    engine({ type: "item.started", itemType: "tool", itemId: "s1", title: "Run mcp_agents_session_search" } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("Searching");
+    expect(mascot()?.querySelectorAll(".animate-status-pulse")).toHaveLength(0);
+
+    engine({ type: "item.completed", itemType: "tool", itemId: "s1", ok: true } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("");
+    expect(mascot()?.querySelectorAll(".animate-status-pulse")).toHaveLength(3);
+  });
 });
