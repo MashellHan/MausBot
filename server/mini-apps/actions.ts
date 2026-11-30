@@ -167,6 +167,14 @@ function normalizeBoundColumns(
   return resolved;
 }
 
+function parseStoredJson<T>(raw: string): { ok: true; value: T } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(raw) as T };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export class MiniAppActionBridge {
   private readonly dbAccess: { database(): DatabaseSync; write<T>(work: (db: DatabaseSync) => T): T };
   private readonly handlers: MiniAppActionHandlers;
@@ -204,8 +212,11 @@ export class MiniAppActionBridge {
       if (existingReceipt.content_hash !== contentHash) {
         throw appFailure(409, "This requestKey was already used with a different action payload.", "idempotency_conflict");
       }
-      const saved = JSON.parse(existingReceipt.result) as MiniAppActionResult;
-      return { ...saved, replayed: true };
+      const saved = parseStoredJson<MiniAppActionResult>(existingReceipt.result);
+      if (!saved.ok || !saved.value || typeof saved.value !== "object" || Array.isArray(saved.value)) {
+        throw appFailure(500, "Stored Mini App action receipt is corrupt.", "corrupt_action_receipt");
+      }
+      return { ...saved.value, replayed: true };
     }
 
     const appRow = db.prepare(
@@ -225,13 +236,10 @@ export class MiniAppActionBridge {
       throw appFailure(409, "Mini App revision changed. Refresh and try again.", "revision_conflict");
     }
 
-    let publishers: string[] = [];
-    try {
-      const parsedPublishers = JSON.parse(appRow.publishers || "[]");
-      if (Array.isArray(parsedPublishers)) {
-        publishers = parsedPublishers.filter((item): item is string => typeof item === "string" && item.length > 0);
-      }
-    } catch {}
+    const parsedPublishers = parseStoredJson<unknown>(appRow.publishers || "[]");
+    const publishers = parsedPublishers.ok && Array.isArray(parsedPublishers.value)
+      ? parsedPublishers.value.filter((item): item is string => typeof item === "string" && item.length > 0)
+      : [];
     const effectiveResponsibleBotId = appRow.responsible_bot_id ?? publishers[0] ?? null;
 
     let boundTarget: MiniAppDataBinding | undefined;
@@ -239,7 +247,14 @@ export class MiniAppActionBridge {
       const versionRow = db.prepare(
         "SELECT bindings FROM mini_app_versions WHERE app_id = ? AND version = ?",
       ).get(appId, appRow.template_version) as { bindings: string } | undefined;
-      const bindings = versionRow ? (JSON.parse(versionRow.bindings) as MiniAppDataBinding[]) : [];
+      let bindings: MiniAppDataBinding[] = [];
+      if (versionRow) {
+        const parsedBindings = parseStoredJson<MiniAppDataBinding[]>(versionRow.bindings);
+        if (!parsedBindings.ok || !Array.isArray(parsedBindings.value)) {
+          throw appFailure(500, "Stored Mini App bindings are corrupt.", "corrupt_bindings");
+        }
+        bindings = parsedBindings.value;
+      }
       boundTarget = findMatchingBinding(bindings, input.action.table, input.action.bindingDatasetId, input.action.bindingId);
     }
 

@@ -3,10 +3,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  APP_BUNDLE_ID,
+  DEFAULT_LOCAL_CODESIGN_IDENTITY,
   assertDedicatedWorktreeForReset,
   buildCodesignVerifyArgs,
   buildCompilePlan,
   buildOuterCodesignArgs,
+  buildStableDesignatedRequirement,
   canReuseResidentWorktree,
   classifyDeliveryChanges,
   isPackageJsonDependencySame,
@@ -14,6 +17,7 @@ import {
   parseDeliveryArgs,
   pruneOldDeliveryDirs,
   readElectronVersion,
+  resolveCodesignIdentity,
   resolveDefaultDeliveryWorktree,
   resolveOsxSignPath,
   shouldSwitchAfterBuild,
@@ -162,10 +166,14 @@ describe("fast desktop delivery orchestration", () => {
     expect(shouldSwitchAfterBuild({ noSwitch: false, buildOk: true })).toBe(true);
     expect(shouldSwitchAfterBuild({ noSwitch: true, buildOk: true })).toBe(false);
 
-    const parsed = parseDeliveryArgs(["deliver", "--no-switch", "--full-tsc", "--worktree", "/tmp/wt"]);
+    const parsed = parseDeliveryArgs(["deliver", "--no-switch", "--full-tsc", "--worktree", "/tmp/wt", "--sign-identity", "Custom Sign Cert"]);
     expect(parsed.noSwitch).toBe(true);
     expect(parsed.skipTsc).toBe(false);
     expect(parsed.worktree).toBe("/tmp/wt");
+    expect(parsed.signIdentity).toBe("Custom Sign Cert");
+
+    const parsedDefault = parseDeliveryArgs(["deliver"]);
+    expect(parsedDefault.signIdentity).toBeNull();
 
     const siblingDefault = resolveDefaultDeliveryWorktree("/workspace/OpenMausBot", {});
     expect(siblingDefault).toBe(join(dirname("/workspace/OpenMausBot"), `${basename("/workspace/OpenMausBot")}-desktop-delivery-worktree`));
@@ -210,5 +218,149 @@ describe("fast desktop delivery orchestration", () => {
     }
     const removed = pruneOldDeliveryDirs(scratch, 3);
     expect(removed).toHaveLength(2);
+  });
+
+  it("resolves codesign identity priority (cli > env > detected local cert > adhoc) and fails safe", () => {
+    expect(DEFAULT_LOCAL_CODESIGN_IDENTITY).toBe("mymausbot Local Sign");
+    expect(APP_BUNDLE_ID).toBe("com.openmausbot.app");
+
+    let detectCalled = false;
+    expect(
+      resolveCodesignIdentity({
+        cliIdentity: "  CLI Cert  ",
+        env: { MAUSBOT_CODESIGN_IDENTITY: "Env Cert", CSC_NAME: "Csc Cert" },
+        findIdentities: () => {
+          detectCalled = true;
+          return [DEFAULT_LOCAL_CODESIGN_IDENTITY];
+        },
+      }),
+    ).toEqual({ identity: "CLI Cert", stable: true, source: "cli" });
+    expect(detectCalled).toBe(false);
+
+    expect(
+      resolveCodesignIdentity({
+        cliIdentity: "-",
+        env: { MAUSBOT_CODESIGN_IDENTITY: "Env Cert" },
+        findIdentities: () => [DEFAULT_LOCAL_CODESIGN_IDENTITY],
+      }),
+    ).toEqual({ identity: "-", stable: false, source: "cli" });
+
+    expect(
+      resolveCodesignIdentity({
+        cliIdentity: "   ",
+        env: { MAUSBOT_CODESIGN_IDENTITY: "  Env Cert  ", CSC_NAME: "Csc Cert" },
+        findIdentities: () => [DEFAULT_LOCAL_CODESIGN_IDENTITY],
+      }),
+    ).toEqual({ identity: "Env Cert", stable: true, source: "env" });
+
+    expect(
+      resolveCodesignIdentity({
+        env: { MAUSBOT_CODESIGN_IDENTITY: "   ", CSC_NAME: "  Csc Cert  " },
+        findIdentities: () => [DEFAULT_LOCAL_CODESIGN_IDENTITY],
+      }),
+    ).toEqual({ identity: "Csc Cert", stable: true, source: "env" });
+
+    expect(
+      resolveCodesignIdentity({
+        env: { CSC_NAME: "-" },
+        findIdentities: () => [DEFAULT_LOCAL_CODESIGN_IDENTITY],
+      }),
+    ).toEqual({ identity: "-", stable: false, source: "env" });
+
+    expect(
+      resolveCodesignIdentity({
+        env: {},
+        findIdentities: () => ["Other Cert", DEFAULT_LOCAL_CODESIGN_IDENTITY],
+      }),
+    ).toEqual({ identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "detected" });
+
+    expect(
+      resolveCodesignIdentity({
+        env: {},
+        findIdentities: () => ["Other Cert"],
+      }),
+    ).toEqual({ identity: "-", stable: false, source: "adhoc" });
+
+    expect(
+      resolveCodesignIdentity({
+        env: {},
+        findIdentities: () => {
+          throw new Error("security failed");
+        },
+      }),
+    ).toEqual({ identity: "-", stable: false, source: "adhoc" });
+  });
+
+  it("builds stable designated requirements and outer codesign args safely", () => {
+    expect(buildStableDesignatedRequirement(DEFAULT_LOCAL_CODESIGN_IDENTITY)).toBe(
+      `=designated => identifier "${APP_BUNDLE_ID}" and certificate leaf[subject.CN] = "${DEFAULT_LOCAL_CODESIGN_IDENTITY}"`,
+    );
+    expect(buildStableDesignatedRequirement("Custom Cert", "com.example.app")).toBe(
+      '=designated => identifier "com.example.app" and certificate leaf[subject.CN] = "Custom Cert"',
+    );
+    expect(buildStableDesignatedRequirement("-")).toBeNull();
+    expect(buildStableDesignatedRequirement("")).toBeNull();
+    expect(buildStableDesignatedRequirement("0123456789abcdef0123456789abcdef01234567")).toBeNull();
+    expect(buildStableDesignatedRequirement("ABCDEF0123456789ABCDEF0123456789ABCDEF01")).toBeNull();
+    expect(buildStableDesignatedRequirement('Bad "Quoted" Cert')).toBeNull();
+    expect(buildStableDesignatedRequirement("Bad\\Slash Cert")).toBeNull();
+    expect(buildStableDesignatedRequirement("Bad\nControl")).toBeNull();
+
+    expect(
+      buildOuterCodesignArgs({
+        appPath: "/tmp/stage/mymausbot.app",
+        entitlementsPath: "/tmp/entitlements.mac.plist",
+        identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      }),
+    ).toEqual([
+      "--force",
+      "--sign",
+      DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      "--requirements",
+      `=designated => identifier "${APP_BUNDLE_ID}" and certificate leaf[subject.CN] = "${DEFAULT_LOCAL_CODESIGN_IDENTITY}"`,
+      "--entitlements",
+      "/tmp/entitlements.mac.plist",
+      "--options",
+      "runtime",
+      "--timestamp=none",
+      "/tmp/stage/mymausbot.app",
+    ]);
+
+    const sha1Identity = "0123456789abcdef0123456789abcdef01234567";
+    expect(
+      buildOuterCodesignArgs({
+        appPath: "/tmp/stage/mymausbot.app",
+        entitlementsPath: "/tmp/entitlements.mac.plist",
+        identity: sha1Identity,
+      }),
+    ).toEqual([
+      "--force",
+      "--sign",
+      sha1Identity,
+      "--entitlements",
+      "/tmp/entitlements.mac.plist",
+      "--options",
+      "runtime",
+      "--timestamp=none",
+      "/tmp/stage/mymausbot.app",
+    ]);
+
+    expect(
+      buildOuterCodesignArgs({
+        appPath: "/tmp/stage/mymausbot.app",
+        entitlementsPath: "/tmp/entitlements.mac.plist",
+        identity: 'Unsafe "Cert"',
+      }),
+    ).toEqual([
+      "--force",
+      "--sign",
+      'Unsafe "Cert"',
+      "--entitlements",
+      "/tmp/entitlements.mac.plist",
+      "--options",
+      "runtime",
+      "--timestamp=none",
+      "/tmp/stage/mymausbot.app",
+    ]);
   });
 });

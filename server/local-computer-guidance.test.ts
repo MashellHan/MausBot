@@ -64,13 +64,13 @@ describe("localComputerResultLine", () => {
     expect(OWN_PROFILE_UNAVAILABLE).not.toMatch(/--grant|authorization host/u);
   });
 
-  it("puts the person's own screen last, and keeps the plumbing out of what the bot tells them", () => {
-    const ownBrowser = OWN_PROFILE_UNAVAILABLE.indexOf("use your own browser");
+  it("puts the person's own browser and screen before fallback browsers, and keeps plumbing out of what the bot tells them", () => {
+    const screen = OWN_PROFILE_UNAVAILABLE.indexOf("Prefer this computer's own default browser and screen tools first");
+    const fallback = OWN_PROFILE_UNAVAILABLE.indexOf("Only as a fallback if screen control is unavailable or declined, use your own browser");
     const cloud = OWN_PROFILE_UNAVAILABLE.indexOf("a cloud computer if select_computer offers one, or a connected app");
-    const screen = OWN_PROFILE_UNAVAILABLE.indexOf("Only when the task needs the person's own signed-in session and nothing else works");
-    expect(ownBrowser).toBeGreaterThan(-1);
-    expect(cloud).toBeGreaterThan(ownBrowser);
-    expect(screen).toBeGreaterThan(cloud);
+    expect(screen).toBeGreaterThan(-1);
+    expect(fallback).toBeGreaterThan(screen);
+    expect(cloud).toBeGreaterThan(fallback);
     expect(OWN_PROFILE_UNAVAILABLE).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
   });
 

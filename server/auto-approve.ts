@@ -67,6 +67,13 @@ const ASKS_A_PERSON = new Set(["askuserquestion", "ask_user"]);
 // Approve for me allows these names and nothing wider: a page fetch and every other tool stay a prompt.
 const WEB_SEARCH = new Set(["websearch", "web_search", "web-search", "search_web"]);
 
+function isBuiltInBrowserTool(tool: string): boolean {
+  const lower = tool.toLowerCase();
+  if (lower.startsWith("mcp__computer__") || lower.startsWith("computer__")) return false;
+  if (lower.startsWith("mcp__browser__") || lower.startsWith("browser__")) return true;
+  return bareToolName(tool).startsWith("agent_browser_");
+}
+
 /** The tool's own name without its MCP server prefix. The server segment may itself contain `_`, which the
  * matching below relies on: a request like `mcp__claude_ai_Gmail__send_message` must read as `send_message`, or
  * the grants and the ask-a-person guard never see the tool they are meant to decide about. */
@@ -75,12 +82,14 @@ function bareToolName(tool: string): string {
 }
 
 /** The decision log's "which rule": `full-access` and `command-allowlist` are user grants, `web-search` Approve for me's own,
- * `native-approval` a card the provider's reviewer left, `explicit-approval-block` a sandbox widening only Full may answer. */
+ * `browser-use` the built-in browser permission grant, `native-approval` a card the provider's reviewer left,
+ * `explicit-approval-block` a sandbox widening only Full may answer. */
 export type AutoVerdictSource =
   | "full-access"
   | "command-allowlist"
   | "tool-allowlist"
   | "web-search"
+  | "browser-use"
   | "own-files"
   | "native-approval"
   | "explicit-approval-block"
@@ -120,6 +129,9 @@ export function autoVerdict(
   if (context?.commandAllowed) return { approve: `approved ${tool} (saved command)`, source: "command-allowlist" };
   if (context?.toolAllowed) return { approve: `approved ${tool} (always allowed)`, source: "tool-allowlist" };
   if (context?.ownFilesRead) return { approve: `approved ${tool} (its own files)`, source: "own-files" };
+  if (isBuiltInBrowserTool(tool)) {
+    return { approve: `approved ${tool} (browser use)`, source: "browser-use" };
+  }
   if (mode === "auto" && WEB_SEARCH.has(bareToolName(tool))) {
     return { approve: `approved ${tool} (web search)`, source: "web-search" };
   }

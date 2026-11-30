@@ -11,6 +11,14 @@ export const MINI_APP_SNAPSHOT_FILE = "mini-app-data.json";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hasTable = (db: DatabaseSync, name: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
 
+function parseJsonValue<T>(raw: string, message: string): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    throw new Error(message);
+  }
+}
+
 export function clearImportedMiniAppGrants(db: DatabaseSync): void {
   if (!hasTable(db, "mini_apps")) return;
   const columns = db.prepare("PRAGMA table_info(mini_apps)").all();
@@ -82,7 +90,9 @@ export function verifyMiniAppSnapshot(dataDir: string): void {
   try {
     const datasets = hasTable(db, "mini_app_data_datasets") ? db.prepare("SELECT dataset_id, store_id, owner_id FROM mini_app_data_datasets").all() : [];
     const manifestPath = join(dataDir, MINI_APP_SNAPSHOT_FILE);
-    const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) as DataSnapshotManifest : undefined;
+    const manifest = existsSync(manifestPath)
+      ? parseJsonValue<DataSnapshotManifest>(readFileSync(manifestPath, "utf8"), "Invalid Mini App Data snapshot manifest.")
+      : undefined;
     if ((datasets.length || existsSync(storesDir)) && !manifest) throw new Error("Retained Data requires a coordinated snapshot manifest.");
     const stores = new Map<string, DataSnapshotManifest["stores"][number]>();
     const datasetIds = new Set<string>();
@@ -116,7 +126,7 @@ export function verifyMiniAppSnapshot(dataDir: string): void {
     for (const app of apps) if (!versions.some((version) => version.app_id === app.id && version.version === app.template_version)) throw new Error("A Mini App head references a missing template.");
     for (const version of versions) {
       if (!apps.some((app) => app.id === version.app_id) || !docs.read(String(version.doc))) throw new Error("A Mini App template is missing or corrupt.");
-      const bindings = JSON.parse(String(version.bindings)) as Array<{ datasetId: string }>;
+      const bindings = parseJsonValue<Array<{ datasetId: string }>>(String(version.bindings), "A Mini App template is missing or corrupt.");
       if (!Array.isArray(bindings) || bindings.some((binding) => !binding || !datasetIds.has(binding.datasetId))) throw new Error("A Mini App template references missing Data.");
     }
   } finally { db.close(); }
@@ -125,7 +135,8 @@ export function verifyMiniAppSnapshot(dataDir: string): void {
 export async function verifyMiniAppDataFiles(dataDir: string): Promise<void> {
   const manifestPath = join(dataDir, MINI_APP_SNAPSHOT_FILE);
   if (!existsSync(manifestPath)) return;
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as DataSnapshotManifest;
+  const manifest = parseJsonValue<DataSnapshotManifest>(readFileSync(manifestPath, "utf8"), "Invalid Mini App Data snapshot manifest.");
+  if (!manifest || manifest.version !== 1 || !Array.isArray(manifest.stores)) throw new Error("Invalid Mini App Data snapshot manifest.");
   if (!manifest.stores.length) return;
   const { nativeRequire } = await import("../data/engine.ts");
   const binding = nativeRequire()("@duckdb/node-api") as typeof import("@duckdb/node-api");

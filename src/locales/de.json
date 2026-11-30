@@ -4219,5 +4219,16 @@
   "server.teammateSkills.on": "@{bot}: „{name}“ einschalten",
   "server.teammateSkills.off": "@{bot}: „{name}“ ausschalten",
   "skills.request.reviewTeammates": "Prüfe jede Änderung, bevor du sie anwendest",
-  "activity.tool.team.chatFolders": "Chat-Ordner"
+  "activity.tool.team.chatFolders": "Chat-Ordner",
+  "server.restartRecovery.queued": "Automatische Wiederherstellung nach Neustart für {count} unterbrochene Aufgabe(n) in die Warteschlange gestellt.",
+  "server.restartRecovery.resuming": "Automatische Fortsetzung nach Neustart ({count} unterbrochene Aufgabe(n)).",
+  "server.restartRecovery.blocked.limitReached": "Beim Neustart wurden unterbrochene Hintergrundaufgaben erkannt, aber die automatische Wiederherstellung hat ihr Wiederholungslimit erreicht:",
+  "server.restartRecovery.blocked.expired": "Beim Neustart wurden unterbrochene Hintergrundaufgaben erkannt, aber sie haben das Zeitfenster für die Wiederherstellung überschritten:",
+  "server.restartRecovery.blocked.disabled": "Beim Neustart wurden unterbrochene Hintergrundaufgaben erkannt, und die automatische Wiederherstellung ist hier deaktiviert:",
+  "server.restartRecovery.blocked.defaultFolder": "Standardordner",
+  "server.restartRecovery.blocked.replyToContinue": "Antworte in diesem Thread, wenn der Bot sie fortsetzen soll.",
+  "automations.pauseAll": "Alle pausieren",
+  "automations.resumeAll": "Alle fortsetzen",
+  "automations.pausedAll.one": "1 Automatisierung pausiert.",
+  "automations.pausedAll.other": "{count} Automatisierungen pausiert."
 }

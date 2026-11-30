@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cardOwner, McpOAuthError, McpOAuthManager, mcpCallbackOrigin, mcpOAuthRedirectUri, type McpSignInPhase, type McpSignInStatus, withMcpSignIn, withoutPendingSignIn } from "./mcp-oauth.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
@@ -686,6 +686,35 @@ describe("MCP sign-in from another computer", () => {
     release.resolve();
     await rejected;
     expect(manager.authState("docs", mcp.url)).toBe("none");
+  });
+
+  it("aborts dynamic client registration when the authorization server stalls past requestTimeoutMs", async () => {
+    await setup();
+    let sawRegister!: () => void;
+    let releaseRegister!: () => void;
+    const registered = new Promise<void>((resolve) => { sawRegister = resolve; });
+    const release = new Promise<void>((resolve) => { releaseRegister = resolve; });
+    await oauth.close();
+    oauth = await startFakeOAuth({ beforeRegister: async () => { sawRegister(); await release; } });
+    await mcp.close();
+    mcp = await startFakeHttpMcp({ acceptBearer: oauth.isValid, wwwAuthenticate: oauth.challenge });
+    manager.dispose();
+    manager = new McpOAuthManager({
+      file: join(dir, "mcp-oauth.json"),
+      requestTimeoutMs: 50,
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const started = manager.start("docs", mcp.url);
+      const rejected = expect(started).rejects.toMatchObject({ name: "TimeoutError" });
+      await registered;
+      await rejected;
+      const registerCall = fetchSpy.mock.calls.find(([url]) => String(url).endsWith("/register"));
+      expect(registerCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      vi.restoreAllMocks();
+      releaseRegister();
+    }
   });
 
   it("spends one code when pasted and listener callbacks race, and discards tokens on logout", async () => {

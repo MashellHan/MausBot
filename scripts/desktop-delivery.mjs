@@ -28,6 +28,8 @@ export function resolveDefaultDeliveryWorktree(repo = process.cwd(), env = proce
 export const DEFAULT_TARGET_APP = join(homedir(), "Applications", "mymausbot.app");
 export const OFFICIAL_APP = "/Applications/OpenMausBot.app";
 export const DEFAULT_STATE_PATH = join(homedir(), ".openmausbot", "desktop-delivery-state.json");
+export const DEFAULT_LOCAL_CODESIGN_IDENTITY = "mymausbot Local Sign";
+export const APP_BUNDLE_ID = "com.openmausbot.app";
 export const MAX_DELIVERY_BACKUPS = 3;
 export const USAGE_HELPER_NAMES = [
   "refresh-local-usage.py",
@@ -159,18 +161,96 @@ export function buildCompilePlan({ mode, layers, skipTsc = true }) {
   return steps;
 }
 
-export function buildOuterCodesignArgs({ appPath, entitlementsPath }) {
-  return [
+export function defaultFindCodesignIdentities() {
+  try {
+    const res = spawnSync("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    if (res.error || res.status !== 0 || !res.stdout) return [];
+    const names = [];
+    for (const line of res.stdout.split("\n")) {
+      const match = /^\s*\d+\)\s+[0-9A-Fa-f]{40}\s+"([^"]+)"/.exec(line);
+      if (match?.[1]) names.push(match[1]);
+    }
+    return names;
+  } catch {
+    return [];
+  }
+}
+
+export function resolveCodesignIdentity({
+  cliIdentity,
+  env = process.env,
+  findIdentities = defaultFindCodesignIdentities,
+} = {}) {
+  const fromCli = typeof cliIdentity === "string" ? cliIdentity.trim() : "";
+  if (fromCli) {
+    return { identity: fromCli, stable: fromCli !== "-", source: "cli" };
+  }
+  const fromEnv = [env?.MAUSBOT_CODESIGN_IDENTITY, env?.CSC_NAME]
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .find(Boolean);
+  if (fromEnv) {
+    return { identity: fromEnv, stable: fromEnv !== "-", source: "env" };
+  }
+  let available = [];
+  try {
+    const detected = findIdentities();
+    if (Array.isArray(detected)) available = detected;
+  } catch {
+    available = [];
+  }
+  if (available.some((name) => name === DEFAULT_LOCAL_CODESIGN_IDENTITY)) {
+    return { identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "detected" };
+  }
+  return { identity: "-", stable: false, source: "adhoc" };
+}
+
+function hasUnsafeRequirementChars(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x22 || code === 0x5c) return true;
+  }
+  return false;
+}
+
+export function buildStableDesignatedRequirement(identity, bundleId = APP_BUNDLE_ID) {
+  if (typeof identity !== "string") return null;
+  const trimmed = identity.trim();
+  if (!trimmed || trimmed === "-") return null;
+  if (/^[0-9a-fA-F]{40}$/.test(trimmed)) return null;
+  if (hasUnsafeRequirementChars(trimmed)) return null;
+  if (typeof bundleId !== "string") return null;
+  const trimmedBundleId = bundleId.trim();
+  if (!trimmedBundleId || hasUnsafeRequirementChars(trimmedBundleId)) return null;
+  return `=designated => identifier "${trimmedBundleId}" and certificate leaf[subject.CN] = "${trimmed}"`;
+}
+
+export function buildOuterCodesignArgs({
+  appPath,
+  entitlementsPath,
+  identity = "-",
+  bundleId = APP_BUNDLE_ID,
+}) {
+  const args = [
     "--force",
     "--sign",
-    "-",
+    identity,
+  ];
+  const designatedRequirement = buildStableDesignatedRequirement(identity, bundleId);
+  if (designatedRequirement) {
+    args.push("--requirements", designatedRequirement);
+  }
+  args.push(
     "--entitlements",
     entitlementsPath,
     "--options",
     "runtime",
     "--timestamp=none",
     appPath,
-  ];
+  );
+  return args;
 }
 
 export function buildCodesignVerifyArgs({ appPath }) {
@@ -198,6 +278,7 @@ export function parseDeliveryArgs(argv) {
     targetApp: DEFAULT_TARGET_APP,
     jobDir: null,
     statePath: DEFAULT_STATE_PATH,
+    signIdentity: null,
     skipTsc: true,
     forceFull: false,
     forceFresh: false,
@@ -216,6 +297,7 @@ export function parseDeliveryArgs(argv) {
     else if (arg === "--app" && argv[i + 1]) opts.targetApp = resolve(argv[++i]);
     else if (arg === "--job-dir" && argv[i + 1]) opts.jobDir = resolve(argv[++i]);
     else if (arg === "--state-file" && argv[i + 1]) opts.statePath = resolve(argv[++i]);
+    else if (arg === "--sign-identity" && argv[i + 1]) opts.signIdentity = argv[++i];
     else if (arg === "--keep-backups" && argv[i + 1]) opts.keepBackups = Math.max(1, Number(argv[++i]) || MAX_DELIVERY_BACKUPS);
     else if (arg === "--full-tsc") opts.skipTsc = false;
     else if (arg === "--ci-green") opts.skipTsc = true;
@@ -352,7 +434,7 @@ export function syncResidentWorktree({ repo, worktree, targetCommit, donor = nul
   return { reusedNodeModules: check.reuse, lockfileSha256: targetLockSha, reason: check.reason };
 }
 
-function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir }) {
+function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signing }) {
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: targetApp }), { cwd: worktree, timeout: 120_000 });
   rmSync(stagedApp, { recursive: true, force: true });
   mkdirSync(dirname(stagedApp), { recursive: true });
@@ -397,13 +479,17 @@ function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir }) {
 
   run(
     "/usr/bin/codesign",
-    buildOuterCodesignArgs({ appPath: stagedApp, entitlementsPath: join(worktree, "build", "entitlements.mac.plist") }),
+    buildOuterCodesignArgs({
+      appPath: stagedApp,
+      entitlementsPath: join(worktree, "build", "entitlements.mac.plist"),
+      identity: signing.identity,
+    }),
     { cwd: worktree, timeout: 120_000 },
   );
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: stagedApp }), { cwd: worktree, timeout: 120_000 });
 }
 
-function stageFullPackage({ worktree, stagedApp, jobDir }) {
+function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
   const pkgOut = join(jobDir, "package");
   rmSync(pkgOut, { recursive: true, force: true });
   run("pnpm", ["exec", "electron-builder", "--mac", "--arm64", "--dir", "--publish", "never", `-c.directories.output=${pkgOut}`], {
@@ -412,11 +498,13 @@ function stageFullPackage({ worktree, stagedApp, jobDir }) {
     timeout: 600_000,
   });
   const builtApp = join(pkgOut, "mac-arm64", "mymausbot.app");
+  const entitlements = join(worktree, "build", "entitlements.mac.plist");
   const signArgs = {
     osxSignPath: resolveOsxSignPath(worktree),
     app: builtApp,
     electronVersion: readElectronVersion(worktree),
-    entitlements: join(worktree, "build", "entitlements.mac.plist"),
+    entitlements,
+    identity: signing.identity,
   };
   run(
     "node",
@@ -428,12 +516,23 @@ function stageFullPackage({ worktree, stagedApp, jobDir }) {
         "const opts = JSON.parse(process.argv[1]);",
         "const require = createRequire(import.meta.url);",
         "const { signAsync } = require(opts.osxSignPath);",
-        'await signAsync({ app: opts.app, identity: "-", identityValidation: false, platform: "darwin", version: opts.electronVersion, preAutoEntitlements: false, preEmbedProvisioningProfile: false, strictVerify: true, optionsForFile: () => ({ entitlements: opts.entitlements, hardenedRuntime: true, timestamp: "none" }) });',
+        'await signAsync({ app: opts.app, identity: opts.identity, identityValidation: false, platform: "darwin", version: opts.electronVersion, preAutoEntitlements: false, preEmbedProvisioningProfile: false, strictVerify: true, optionsForFile: () => ({ entitlements: opts.entitlements, hardenedRuntime: true, timestamp: "none" }) });',
       ].join(" "),
       JSON.stringify(signArgs),
     ],
     { cwd: worktree, timeout: 300_000 },
   );
+  if (signing.stable && buildStableDesignatedRequirement(signing.identity)) {
+    run(
+      "/usr/bin/codesign",
+      buildOuterCodesignArgs({
+        appPath: builtApp,
+        entitlementsPath: entitlements,
+        identity: signing.identity,
+      }),
+      { cwd: worktree, timeout: 120_000 },
+    );
+  }
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: builtApp }), { cwd: worktree, timeout: 120_000 });
   rmSync(stagedApp, { recursive: true, force: true });
   mkdirSync(dirname(stagedApp), { recursive: true });
@@ -626,6 +725,7 @@ export async function runDesktopDelivery(opts) {
     plan.reasons.push("live-app-missing");
   }
   const compileSteps = buildCompilePlan({ mode: plan.mode, layers: plan.layers, skipTsc: opts.skipTsc });
+  const signing = resolveCodesignIdentity({ cliIdentity: opts.signIdentity });
 
   const scratchRoot = join(opts.repo, ".omb-scratch");
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -638,6 +738,8 @@ export async function runDesktopDelivery(opts) {
     reasons: plan.reasons,
     layers: plan.layers,
     compileSteps,
+    signingIdentity: signing.identity,
+    signingSource: signing.source,
     switchAfterBuild: shouldSwitchAfterBuild({ noSwitch: opts.noSwitch }),
     jobDir,
   };
@@ -661,9 +763,9 @@ export async function runDesktopDelivery(opts) {
     }
     const stagedApp = join(jobDir, "stage", "mymausbot.app");
     if (plan.mode === "fast-patch") {
-      stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir });
+      stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing });
     } else {
-      stageFullPackage({ worktree: opts.worktree, stagedApp, jobDir });
+      stageFullPackage({ worktree: opts.worktree, stagedApp, jobDir, signing });
     }
     const stagedCdHash = codesignCdHash(stagedApp);
     let switchResult = null;
@@ -680,7 +782,14 @@ export async function runDesktopDelivery(opts) {
       mkdirSync(dirname(opts.statePath), { recursive: true, mode: 0o700 });
       writeFileSync(
         opts.statePath,
-        `${JSON.stringify({ sourceCommit: targetCommit, cdhash: stagedCdHash, mode: plan.mode, updatedAt: new Date().toISOString() }, null, 2)}\n`,
+        `${JSON.stringify({
+          sourceCommit: targetCommit,
+          cdhash: stagedCdHash,
+          mode: plan.mode,
+          signingIdentity: signing.identity,
+          signingSource: signing.source,
+          updatedAt: new Date().toISOString(),
+        }, null, 2)}\n`,
         { mode: 0o600 },
       );
       pruneOldDeliveryDirs(scratchRoot, opts.keepBackups);

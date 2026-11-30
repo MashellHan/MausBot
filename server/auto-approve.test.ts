@@ -144,6 +144,37 @@ describe("autoVerdict", () => {
     expect(autoVerdict("full", "Read", { ownFilesRead: true }).source).toBe("full-access");
     expect(autoVerdict("ask", "Bash", { ownFilesRead: false })).toEqual({ approve: null, source: "no-grant" });
   });
+
+  it("allows built-in browser tools by default in ask, edits, auto, and custom without lowering sandbox or outbound guards", () => {
+    for (const tool of [
+      "mcp__browser__agent_browser_open",
+      "mcp__browser__agent_browser_click",
+      "mcp__browser__browser_navigate",
+      "browser__agent_browser_snapshot",
+      "agent_browser_open",
+      "agent_browser_fill",
+    ]) {
+      for (const mode of ["ask", "edits", "auto", "custom"] as const) {
+        expect(autoVerdict(mode, tool), `${mode}:${tool}`).toEqual({
+          approve: `approved ${tool} (browser use)`,
+          source: "browser-use",
+        });
+      }
+      expect(autoVerdict("full", tool).source).toBe("full-access");
+      expect(autoVerdict("ask", tool, { requiresExplicitApproval: true })).toEqual({
+        approve: null,
+        source: "explicit-approval-block",
+      });
+    }
+    for (const nonBrowser of [
+      "mcp__computer__browser_click",
+      "mcp__computer__browser_fill",
+      "computer__click",
+      "mcp__composio__GMAIL_SEND_EMAIL",
+    ]) {
+      expect(autoVerdict("ask", nonBrowser).source).not.toBe("browser-use");
+    }
+  });
 });
 
 describe("approvalModeForOrigin", () => {
