@@ -83,7 +83,7 @@ export function MiniAppLibraryEntries({
   const availableCandidate = selectedUpdate?.status === "available" ? selectedUpdate.available : null;
 
   return <div ref={libraryRef} data-mini-app-library className="space-y-4">
-    <ul className="grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-2" aria-label={t("computer.miniApps.catalog.included") }>
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5" aria-label={t("computer.miniApps.catalog.included") }>
       {DEFAULT_MINI_APP_KINDS.map((kind) => {
         const text = kind === "hongguo" ? hongguoText : t;
         const matches = kind === "mojo" && legacyMojo ? [legacyMojo] : inventory.filter((app) => iconKindForApp(app) === kind);
@@ -149,7 +149,7 @@ export function MiniAppLibraryEntries({
     </ul>
     {custom.length > 0 && <section aria-labelledby="mini-app-custom-title">
       <h3 id="mini-app-custom-title" className="text-[12px] font-semibold text-ink">{t("computer.miniApps.catalog.other")}</h3>
-      <ul className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-2">
+      <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5">
         {custom.map((app) => {
           const canUpdateSelected = Boolean(app.status === "active" && app.id === selectedId && owner === true && nativeGuard && availableCandidate && onUpdate);
           const isUpdating = updatingAppId === app.id;

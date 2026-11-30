@@ -65,8 +65,8 @@ export function MiniAppLibraryPopover({
       className="inline-flex items-center gap-1 rounded-lg bg-control px-2.5 py-1.5 text-[12px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">
       <LayoutGrid size={14} aria-hidden="true" />{t("computer.miniApps.allApps")}</button>
     {open && <div ref={menu} id="mini-app-library-popover" role="dialog" aria-modal="false" aria-label={t("computer.miniApps.libraryTitle")}
-      data-mini-app-popover className="absolute end-0 top-full z-30 mt-2 max-h-[min(70vh,560px)] overflow-y-auto rounded-xl border border-hairline/60 bg-panel p-3 text-ink shadow-xl"
-      style={{ width: "min(420px, calc(100cqw - 24px))" }}>
+      data-mini-app-popover className="absolute end-0 top-full z-30 mt-2 max-h-[min(70vh,560px)] overflow-y-auto rounded-xl border border-hairline/60 bg-panel p-3.5 text-ink shadow-xl"
+      style={{ width: "min(640px, calc(100cqw - 24px))" }}>
       <MiniAppLibraryEntries
         inventory={inventory}
         issues={issues}
