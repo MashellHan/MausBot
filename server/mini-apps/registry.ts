@@ -505,6 +505,9 @@ export class MiniApps {
       const invalidCap = input.capabilities.find((cap) => !ACTION_CAPABILITY_RE.test(cap));
       if (invalidCap) throw appFailure(400, "Invalid Mini App capability.");
     }
+    if (actor.botId && input.responsibleBotId && input.responsibleBotId !== actor.botId) {
+      throw appFailure(403, "Only the workspace owner can assign another responsible Bot.");
+    }
     if (input.responsibleBotId && !this.validPublisher(input.responsibleBotId)) throw appFailure(400, "The responsible Bot does not exist.");
     const target = id ?? `slug:${input.slug}`;
     const existing = id ? this.require(actor, id, true) : (() => {
@@ -624,6 +627,9 @@ export class MiniApps {
   updateGrants(actor: MiniAppActor, id: string, raw: unknown): MiniAppMutationResult {
     this.authorize(actor, undefined, true);
     const input = parseGrantsUpdate(raw);
+    if (actor.botId && input.responsibleBotId && input.responsibleBotId !== actor.botId) {
+      throw appFailure(403, "Only the workspace owner can assign another responsible Bot.");
+    }
     if (input.responsibleBotId && !this.validPublisher(input.responsibleBotId)) throw appFailure(400, "The responsible Bot does not exist.");
     return this.access.write((db) => {
       const current = this.require(actor, id, true);

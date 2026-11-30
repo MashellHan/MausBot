@@ -769,8 +769,12 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   selectionRef.current = githubSelection ?? null;
   selectionChangeRef.current = onGithubSelectionChange;
   const bindings = JSON.stringify(document.bindings);
+  const effectiveResponsibleBotId = document.app.responsibleBotId
+    ?? document.app.publisherBotIds?.find((id): id is string => typeof id === "string" && id.length > 0)
+    ?? null;
   const actionsMeta = JSON.stringify({
-    responsibleBotId: document.app.responsibleBotId ?? null,
+    responsibleBotId: effectiveResponsibleBotId,
+    publisherBotIds: document.app.publisherBotIds ?? [],
     capabilities: document.app.capabilities ?? [],
   });
   const nativeGuard = miniAppNativeFrameGuard();

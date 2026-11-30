@@ -275,13 +275,22 @@ describe("persistent Mini Apps", () => {
       responsibleBotId: "publisher", capabilities: ["Review inventory quantities"] }), ownerMade.app.id);
     expect(assigned.app.responsibleBotId).toBe("publisher");
     expect(assigned.app.capabilities).toEqual(["Review inventory quantities"]);
-    const botUpdated = await apps.publish(bot(), publication({ requestKey: "bot-set-cap", expectedRevision: 3,
-      responsibleBotId: "other", capabilities: ["action:dataset-write", "action:bot-task"] }), ownerMade.app.id);
-    expect(botUpdated.app.responsibleBotId).toBe("other");
+    await expect(apps.publish(bot(), publication({ requestKey: "bot-cross-assign", expectedRevision: 3,
+      responsibleBotId: "other" }), ownerMade.app.id)).rejects.toMatchObject({ status: 403 });
+    const botCleared = await apps.publish(bot(), publication({ requestKey: "bot-clear-resp", expectedRevision: 3,
+      responsibleBotId: null, capabilities: ["action:dataset-write"] }), ownerMade.app.id);
+    expect(botCleared.app.responsibleBotId).toBeNull();
+    expect(botCleared.app.capabilities).toEqual(["action:dataset-write"]);
+    const botUpdated = await apps.publish(bot(), publication({ requestKey: "bot-set-cap", expectedRevision: 4,
+      responsibleBotId: "publisher", capabilities: ["action:dataset-write", "action:bot-task"] }), ownerMade.app.id);
+    expect(botUpdated.app.responsibleBotId).toBe("publisher");
     expect(botUpdated.app.capabilities).toEqual(["action:dataset-write", "action:bot-task"]);
-    await expect(apps.publish(owner, publication({ requestKey: "unknown", expectedRevision: 4,
+    await expect(apps.publish(owner, publication({ requestKey: "unknown", expectedRevision: 5,
       responsibleBotId: "unknown" }), ownerMade.app.id)).rejects.toMatchObject({ status: 400 });
-    const revised = await apps.publish(bot(), publication({ requestKey: "real-layout", expectedRevision: 4,
+    const ownerCrossAssigned = await apps.publish(owner, publication({ requestKey: "owner-assign-other", expectedRevision: 5,
+      responsibleBotId: "other" }), ownerMade.app.id);
+    expect(ownerCrossAssigned.app.responsibleBotId).toBe("other");
+    const revised = await apps.publish(bot(), publication({ requestKey: "real-layout", expectedRevision: 6,
       html: "<h1>Updated inventory</h1>" }), ownerMade.app.id);
     expect(revised.app.responsibleBotId).toBe("other");
     expect(revised.app.capabilities).toEqual(["action:dataset-write", "action:bot-task"]);
@@ -765,6 +774,10 @@ describe("persistent Mini Apps", () => {
       expect(() => apps.updateGrants(owner, app.id, invalid)).toThrow();
     }
 
+    expect(() => apps.updateGrants(bot(), app.id, {
+      requestKey: "bot-cross-grant", expectedRevision: 1, responsibleBotId: "other",
+    })).toThrow(/workspace owner/);
+
     const granted = apps.updateGrants(bot(), app.id, {
       requestKey: "grant-1",
       expectedRevision: 1,
@@ -798,9 +811,19 @@ describe("persistent Mini Apps", () => {
     });
     expect(capsOnly.app).toMatchObject({ revision: 3, responsibleBotId: "publisher", capabilities: ["action:bot-task"] });
 
-    const cleared = apps.updateGrants(owner, app.id, {
-      requestKey: "grant-3", expectedRevision: 3, responsibleBotId: null, capabilities: [],
+    const botClearedGrants = apps.updateGrants(bot(), app.id, {
+      requestKey: "grant-bot-clear", expectedRevision: 3, responsibleBotId: null,
     });
-    expect(cleared.app).toMatchObject({ revision: 4, responsibleBotId: null, capabilities: [] });
+    expect(botClearedGrants.app).toMatchObject({ revision: 4, responsibleBotId: null, capabilities: ["action:bot-task"] });
+
+    const ownerReassignedGrants = apps.updateGrants(owner, app.id, {
+      requestKey: "grant-owner-other", expectedRevision: 4, responsibleBotId: "other",
+    });
+    expect(ownerReassignedGrants.app).toMatchObject({ revision: 5, responsibleBotId: "other", capabilities: ["action:bot-task"] });
+
+    const cleared = apps.updateGrants(owner, app.id, {
+      requestKey: "grant-3", expectedRevision: 5, responsibleBotId: null, capabilities: [],
+    });
+    expect(cleared.app).toMatchObject({ revision: 6, responsibleBotId: null, capabilities: [] });
   });
 });

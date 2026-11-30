@@ -1159,6 +1159,22 @@ describe("persistent Mini App frame", () => {
       const iframe2 = container.querySelector("iframe")!;
       expect(iframe2).not.toBe(iframe1);
       expect(iframe2.srcdoc).toContain("action:routine-run");
+
+      // Updating publisherBotIds while responsibleBotId is null also rebuilds iframe with the resolved fallback bot.
+      const fallbackDoc: MiniAppDocument = {
+        ...updatedDoc,
+        app: { ...updatedDoc.app, revision: 5, responsibleBotId: null, publisherBotIds: ["bot_fallback_next"] },
+      };
+      await act(async () => {
+        root.render(createElement(MiniAppFrame, {
+          document: fallbackDoc,
+          state: { ...state, revision: 5 },
+          onRevoked,
+        }));
+      });
+      const iframe3 = container.querySelector("iframe")!;
+      expect(iframe3).not.toBe(iframe2);
+      expect(iframe3.srcdoc).toContain("bot_fallback_next");
     } finally {
       await act(async () => root.unmount());
       focused.mockRestore();
