@@ -1,0 +1,372 @@
+// @vitest-environment happy-dom
+// @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
+import { setLocale } from "@/lib/i18n";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
+
+const fixture = vi.hoisted(() => ({
+  api: vi.fn(),
+  dispatch: vi.fn(),
+  requestedMiniAppId: null as string | null,
+  visible: true,
+  liveHandler: null as null | {
+    onAppChanged: (e: { appId: string; revision: number; templateVersion: number; status: "active" | "archived" }) => void;
+    onDataChanged: (e: { datasetId: string; revision: number }) => void;
+    onMissed: () => void;
+  },
+}));
+
+vi.mock("@/state/store", () => ({
+  api: fixture.api,
+  ApiError: class ApiError extends Error {
+    constructor(message: string, readonly status: number, readonly body?: Record<string, unknown>) {
+      super(message);
+    }
+  },
+  useStore: () => ({
+    state: { requestedMiniAppId: fixture.requestedMiniAppId },
+    dispatch: fixture.dispatch,
+  }),
+}));
+
+vi.mock("@/lib/page-visible", () => ({ usePageVisible: () => fixture.visible }));
+
+vi.mock("./mini-app-live-sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mini-app-live-sync")>()),
+  useMiniAppLiveSync: (options: typeof fixture.liveHandler & { enabled: boolean }) => {
+    fixture.liveHandler = options.enabled ? options : null;
+  },
+}));
+
+vi.mock("./HongguoView", () => ({
+  HongguoView: ({ document }: { document: MiniAppDocument }) =>
+    createElement("div", { "data-testid": "hongguo-view", "data-app-id": document.app.id }),
+}));
+
+vi.mock("./MiniAppDashboard", () => ({
+  MiniAppDashboard: ({ document }: { document: MiniAppDocument }) =>
+    createElement("div", { "data-testid": "mini-app-dashboard", "data-kind": document.app.dashboard?.kind ?? "" }),
+}));
+
+import { PwaMiniAppsView } from "./PwaMiniAppsView";
+
+const appOne: MiniAppSummary = {
+  id: "ashare-paper-portfolio",
+  slug: "ashare-paper-portfolio",
+  title: "Paper Portfolio",
+  description: "Track A-share positions and very long description that should not appear on the grid card",
+  status: "active",
+  revision: 4,
+  templateVersion: 1,
+  publisherBotIds: ["finance-bot"],
+  createdAt: 1,
+  updatedAt: 2,
+};
+
+const appTwo: MiniAppSummary = {
+  id: "bookkeeping",
+  slug: "bookkeeping",
+  title: "Bookkeeping",
+  description: "Personal ledger",
+  status: "active",
+  revision: 2,
+  templateVersion: 1,
+  publisherBotIds: [],
+  createdAt: 1,
+  updatedAt: 2,
+};
+
+const usageSummary: MiniAppSummary = {
+  id: "usage-app",
+  slug: "usage",
+  title: "Activities",
+  description: "Local PR, commit and token activity.",
+  status: "active",
+  revision: 5,
+  templateVersion: 1,
+  dashboardIdentity: "usage",
+  dashboard: {
+    kind: "usage",
+    renderer: "native",
+    htmlRole: "fallback-only",
+    editableFields: ["title", "description"],
+    resources: ["usage"],
+  },
+  publisherBotIds: [],
+  createdAt: 1,
+  updatedAt: 2,
+};
+
+const hongguoSummary: MiniAppSummary = {
+  id: "hongguo-app",
+  slug: "hongguo",
+  title: "Hongguo",
+  description: "Short dramas",
+  status: "active",
+  revision: 1,
+  templateVersion: 1,
+  nativeIdentity: "hongguo",
+  nativeKind: "hongguo",
+  publisherBotIds: [],
+  createdAt: 1,
+  updatedAt: 2,
+};
+
+const docOne: MiniAppDocument = {
+  app: appOne,
+  html: "<!DOCTYPE html><html><body><p>Portfolio</p></body></html>",
+  versions: [{ version: 1, createdAt: 1, title: "Paper Portfolio" }],
+  bindings: [],
+};
+
+const docTwo: MiniAppDocument = {
+  app: appTwo,
+  html: "<!DOCTYPE html><html><body><p>Ledger</p></body></html>",
+  versions: [{ version: 1, createdAt: 1, title: "Bookkeeping" }],
+  bindings: [],
+};
+
+const stateOne: MiniAppState = {
+  appId: appOne.id,
+  revision: appOne.revision,
+  templateVersion: appOne.templateVersion,
+  status: "active",
+  data: [{ datasetId: "ds_1", revision: 3 }],
+};
+
+const stateTwo: MiniAppState = {
+  appId: appTwo.id,
+  revision: appTwo.revision,
+  templateVersion: appTwo.templateVersion,
+  status: "active",
+  data: [],
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+const renderView = async () => {
+  await act(async () => root.render(createElement(PwaMiniAppsView)));
+};
+
+beforeEach(() => {
+  setLocale("en");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  setActivePwaAuth({
+    ownerKey: "https://relay.mxhan.com::env::s1",
+    relayUrl: "https://relay.mxhan.com",
+    token: "omb_sess_1",
+    deviceId: "d1",
+    environmentId: "env",
+    sessionId: "s1",
+    serverName: "Mac",
+    scopes: ["client"],
+    pairedAt: 1,
+  });
+  fixture.api.mockReset();
+  fixture.dispatch.mockReset();
+  fixture.requestedMiniAppId = null;
+  fixture.visible = true;
+  fixture.liveHandler = null;
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  setActivePwaAuth(null);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("PwaMiniAppsView", () => {
+  it("renders a flat 2-column grid (<=3 data points, no shadows) and fullscreen runner with SidebarPopoverMenu switcher", async () => {
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne, appTwo] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      if (path === `/api/mini-apps/${appTwo.id}/state`) return stateTwo;
+      if (path === `/api/mini-apps/${appTwo.id}`) return docTwo;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+
+    const main = container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!;
+    expect(main.dataset.view).toBe("grid");
+    const gridHeader = main.querySelector("header")!;
+    expect(gridHeader.className).toContain("pl-14");
+    expect(gridHeader.className).toContain("pr-4");
+
+    const openOne = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!;
+    expect(openOne.textContent).toContain("Paper Portfolio");
+    expect(openOne.textContent).toContain("Data app");
+    expect(openOne.textContent).not.toContain("Track A-share positions");
+    expect(openOne.className).toContain("min-h-[44px]");
+
+    const cardOne = container.querySelector<HTMLElement>(`[data-pwa-mini-app-card="${appOne.id}"]`)!;
+    expect(cardOne.className).not.toContain("shadow-");
+    expect(cardOne.innerHTML).not.toContain("font-bold");
+
+    await act(async () => openOne.click());
+
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps", appId: appOne.id });
+    expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!.dataset.view).toBe("runner");
+    const runnerHeader = container.querySelector("header")!;
+    expect(runnerHeader.className).toContain("px-3");
+    expect(runnerHeader.className).not.toContain("pl-14");
+    expect(runnerHeader.textContent).toContain("Paper Portfolio");
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+    expect(runnerHeader.querySelector("select")).toBeNull();
+
+    // Open SidebarPopoverMenu app switcher and switch directly to appTwo
+    const switcherTrigger = runnerHeader.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    await act(async () => switcherTrigger.click());
+    const menu = document.body.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    const switchToTwo = menu.querySelector<HTMLButtonElement>(`[data-menu-key="${appTwo.id}"]`)!;
+    await act(async () => switchToTwo.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps", appId: appTwo.id });
+    expect(container.querySelector("header")!.textContent).toContain("Bookkeeping");
+
+    // Back via SidebarPopoverMenu item ("All Mini Apps") returns to grid and clears appId
+    await act(async () => container.querySelector<HTMLButtonElement>('header button[aria-haspopup="menu"]')!.click());
+    const backMenuItem = document.body.querySelector<HTMLButtonElement>('[data-menu-key="__back_to_grid__"]')!;
+    await act(async () => backMenuItem.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps", appId: null });
+    expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!.dataset.view).toBe("grid");
+  });
+
+  it("opens requestedMiniAppId directly in runner view and returns via back button", async () => {
+    fixture.requestedMiniAppId = appOne.id;
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+    expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!.dataset.view).toBe("runner");
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+
+    const back = container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-back]")!;
+    expect(back.className).toContain("size-11");
+    await act(async () => back.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps", appId: null });
+    expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!.dataset.view).toBe("grid");
+  });
+
+  it("pins an app to top, supports explicit Sort mode with move-up/down, and rolls back on failure", async () => {
+    let failOrder = false;
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne, appTwo] };
+      if (path === "/api/mini-apps/order" && init?.method === "PUT") {
+        if (failOrder) throw new Error("Network error");
+        const parsed = JSON.parse(String(init.body)) as { appIds: string[] };
+        const byId = new Map([[appOne.id, appOne], [appTwo.id, appTwo]]);
+        return { apps: parsed.appIds.map((id) => byId.get(id)!) };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+    const cardIds = () => [...container.querySelectorAll<HTMLElement>("[data-pwa-mini-app-card]")].map((el) => el.dataset.pwaMiniAppCard);
+    expect(cardIds()).toEqual([appOne.id, appTwo.id]);
+
+    const pinBtn = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-pin="${appTwo.id}"]`)!;
+    await act(async () => pinBtn.click());
+    expect(cardIds()).toEqual([appTwo.id, appOne.id]);
+
+    // Enter explicit Sort mode and move appOne back up
+    const sortBtn = container.querySelector<HTMLButtonElement>("[data-pwa-mini-apps-sort]")!;
+    await act(async () => sortBtn.click());
+    expect(sortBtn.getAttribute("aria-pressed")).toBe("true");
+    const moveUp = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-move-up="${appOne.id}"]`)!;
+    await act(async () => moveUp.click());
+    expect(cardIds()).toEqual([appOne.id, appTwo.id]);
+
+    // Exit Sort mode back to normal pin buttons and test rollback on order error
+    await act(async () => sortBtn.click());
+    failOrder = true;
+    const pinTwoBtn = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-pin="${appTwo.id}"]`)!;
+    await act(async () => pinTwoBtn.click());
+    expect(cardIds()).toEqual([appOne.id, appTwo.id]);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Could not update Mini App order.");
+  });
+
+  it("renders empty state, retryable errors, and runs hongguo & native usage apps without desktopRequired block in Remote PWA", async () => {
+    let phase: "error" | "empty" | "apps" = "error";
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") {
+        if (phase === "error") throw new Error("Gateway unreachable");
+        if (phase === "empty") return { apps: [] };
+        return { apps: [hongguoSummary, usageSummary] };
+      }
+      if (path === `/api/mini-apps/${hongguoSummary.id}/state`) {
+        return { appId: hongguoSummary.id, revision: 1, templateVersion: 1, status: "active", data: [] };
+      }
+      if (path === `/api/mini-apps/${hongguoSummary.id}`) {
+        return { app: hongguoSummary, html: "<html></html>", versions: [], bindings: [] };
+      }
+      if (path === `/api/mini-apps/${usageSummary.id}/state`) {
+        return { appId: usageSummary.id, revision: 5, templateVersion: 1, status: "active", data: [] };
+      }
+      if (path === `/api/mini-apps/${usageSummary.id}`) {
+        return { app: usageSummary, html: "<html></html>", versions: [], bindings: [] };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Gateway unreachable");
+
+    phase = "empty";
+    const retryBtn = [...container.querySelectorAll("button")].find((b) => b.textContent === "Try again")!;
+    await act(async () => retryBtn.click());
+    expect(container.querySelector("[data-pwa-mini-apps-empty]")).not.toBeNull();
+    expect(container.textContent).toContain("No Mini Apps yet");
+
+    phase = "apps";
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-pwa-mini-apps-refresh]")!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${hongguoSummary.id}"]`)!.click());
+    expect(container.querySelector('[data-testid="hongguo-view"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("Open the desktop app to view or install Mini Apps.");
+
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-back]")!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${usageSummary.id}"]`)!.click());
+    expect(container.querySelector('[data-testid="mini-app-dashboard"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("Open the desktop app to view or install Mini Apps.");
+  });
+
+  it("responds to live data-changed events while viewing a Mini App", async () => {
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    const iframe = container.querySelector("iframe")!;
+    const posted = vi.spyOn(iframe.contentWindow!, "postMessage");
+
+    act(() => {
+      fixture.liveHandler?.onDataChanged({ datasetId: "ds_1", revision: 9 });
+    });
+
+    expect(posted).toHaveBeenCalledWith({ mausMiniApp: 1, type: "data-changed" }, "*");
+  });
+});

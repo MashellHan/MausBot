@@ -385,4 +385,40 @@ describe("engagement", () => {
     expect(engagement.engaged()).toBe(true);
     engagement.dispose();
   });
+
+  it("recognizes touch tap engagement on mobile / PWA without pointerenter", () => {
+    const { iframe, engagement } = setup();
+    vi.spyOn(iframe, "getBoundingClientRect").mockReturnValue({ left: 0, top: 60, right: 390, bottom: 760, width: 390, height: 700, x: 0, y: 60, toJSON() {} } as DOMRect);
+    expect(engagement.engaged()).toBe(false);
+    document.dispatchEvent(Object.assign(new Event("pointerdown", { bubbles: true }), {
+      pointerType: "touch",
+      clientX: 120,
+      clientY: 200,
+    }));
+    iframe.focus();
+    iframe.dispatchEvent(new Event("focus"));
+    expect(engagement.engaged()).toBe(true);
+    engagement.dispose();
+  });
+
+  it("recognizes touchstart on the frame element and coarse pointer fallback on touch devices", async () => {
+    const origMatchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    try {
+      const { iframe, engagement } = setup();
+      iframe.focus();
+      iframe.dispatchEvent(new Event("focus"));
+      await tick();
+      expect(engagement.engaged()).toBe(true);
+      iframe.dispatchEvent(new Event("blur"));
+      expect(engagement.engaged()).toBe(false);
+      iframe.dispatchEvent(new Event("touchstart", { bubbles: true }));
+      iframe.focus();
+      iframe.dispatchEvent(new Event("focus"));
+      expect(engagement.engaged()).toBe(true);
+      engagement.dispose();
+    } finally {
+      vi.stubGlobal("matchMedia", origMatchMedia);
+    }
+  });
 });

@@ -6,7 +6,7 @@ import { retainUsageSnapshot } from "@/lib/local-usage-view";
 import { api, ApiError } from "@/state/store";
 import { AgentTeamView } from "../AgentTeamPanel";
 import { LocalUsageView } from "../LocalUsagePanel";
-import { miniAppNativeFrameGuard } from "./native-frame-guard";
+import { canRunMiniAppFrame } from "./native-frame-guard";
 
 const TEAM_REFRESH_MS = 2_000;
 const USAGE_REFRESH_MS = 5_000;
@@ -29,23 +29,24 @@ export function MiniAppDashboard({ document, state, refreshKey, onRevoked, onCha
   const teamsRef = useRef(teams);
   teamsRef.current = teams;
   const [usage, setUsage] = useState<LocalUsageResponse | null>(null);
-  const valid = miniAppNativeFrameGuard() && document.app.status === "active" && state.status === "active"
+  const canRun = canRunMiniAppFrame();
+  const valid = canRun && document.app.status === "active" && state.status === "active"
     && state.appId === appId && state.revision === revision && document.app.dashboard?.renderer === "native"
     && document.app.dashboard.htmlRole === "fallback-only";
 
   const read = useCallback(async (body: MiniAppDashboardRead, signal: AbortSignal): Promise<MiniAppDashboardReadResult> => {
-    if (!miniAppNativeFrameGuard()) throw new Error("This Mini App requires the guarded desktop window.");
+    if (!canRunMiniAppFrame()) throw new Error("This Mini App requires the guarded desktop window.");
     const result = await api<MiniAppDashboardReadResult>(`/api/mini-apps/${encodeURIComponent(appId)}/dashboard`, {
       method: "POST", body: JSON.stringify(body), background: true, signal, timeoutMs: 5_000,
     });
-    if (!miniAppNativeFrameGuard() || result.appId !== appId || result.revision !== revision || result.resource !== body.resource) {
+    if (!canRunMiniAppFrame() || result.appId !== appId || result.revision !== revision || result.resource !== body.resource) {
       throw new Error("This app changed while its dashboard was being read.");
     }
     return result;
   }, [appId, revision]);
 
   const stopFor = useCallback((error: unknown) => {
-    if (!miniAppNativeFrameGuard()) { callbacks.current.onRevoked(); return true; }
+    if (!canRunMiniAppFrame()) { callbacks.current.onRevoked(); return true; }
     if (!(error instanceof ApiError)) return false;
     if (error.status === 401 || error.status === 403 || error.status === 404) { callbacks.current.onRevoked(); return true; }
     if (error.status === 409) { callbacks.current.onChanged(); return true; }

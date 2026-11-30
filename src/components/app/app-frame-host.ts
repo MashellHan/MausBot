@@ -9,6 +9,9 @@ export const APP_FRAME_SANDBOX = "allow-scripts allow-forms";
 /** Focus that entered the frame within this long after a Tab press came
  * from the keyboard. */
 const TAB_ENTRY_MS = 1_000;
+/** Focus that entered the frame within this long after a touch tap came
+ * from the person touching it. */
+const TOUCH_ENTRY_MS = 1_500;
 /** How close to the frame the host last saw the pointer, for a frame in a
  * process of its own (px). */
 const NEAR_PX = 40;
@@ -34,36 +37,58 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
    * once it left the window. */
   let last: { x: number; y: number } | null = null;
   let tabAt = -Infinity;
+  let touchAt = -Infinity;
   let entered = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const now = () => Date.now();
+  const coarseTouch = () => typeof win?.matchMedia === "function" && win.matchMedia("(pointer: coarse)").matches;
   const check = () => {
     timer = undefined;
     if (doc.activeElement !== iframe) return;
     if (entered) return;
-    entered = over || near() || now() - tabAt <= TAB_ENTRY_MS;
+    entered = over || near() || now() - tabAt <= TAB_ENTRY_MS || now() - touchAt <= TOUCH_ENTRY_MS || (!last && coarseTouch());
   };
-  const near = () => {
-    if (!last) return false;
+  const pointNearOrInside = (x: number, y: number) => {
     const box = iframe.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return false;
-    return last.x >= box.left - NEAR_PX && last.x <= box.right + NEAR_PX && last.y >= box.top - NEAR_PX && last.y <= box.bottom + NEAR_PX;
+    return x >= box.left - NEAR_PX && x <= box.right + NEAR_PX && y >= box.top - NEAR_PX && y <= box.bottom + NEAR_PX;
   };
+  const near = () => last !== null && pointNearOrInside(last.x, last.y);
   // The active element settles after the event: look on the next turn.
   const soon = () => {
     if (timer === undefined) timer = setTimeout(check, 0);
   };
   const onEnter = () => { over = true; };
   const onLeave = () => { over = false; };
+  const onFrameTouch = () => { over = true; touchAt = now(); };
+  const onPointerDown = (event: PointerEvent) => {
+    last = { x: event.clientX, y: event.clientY };
+    if (event.pointerType === "touch" || event.pointerType === "pen") {
+      if (event.target === iframe || pointNearOrInside(event.clientX, event.clientY)) touchAt = now();
+    }
+  };
+  const onDocTouchStart = (event: TouchEvent) => {
+    const touch = event.touches?.[0] ?? event.changedTouches?.[0];
+    if (touch) {
+      last = { x: touch.clientX, y: touch.clientY };
+      if (event.target === iframe || pointNearOrInside(touch.clientX, touch.clientY)) touchAt = now();
+    } else if (event.target === iframe) {
+      touchAt = now();
+    }
+  };
   const onKey = (event: KeyboardEvent) => { if (event.key === "Tab") tabAt = now(); };
   const onMove = (event: PointerEvent) => { last = { x: event.clientX, y: event.clientY }; };
   const onGone = () => { last = null; };
-  const onLeft = () => { entered = false; };
+  const onLeft = () => { entered = false; over = false; touchAt = -Infinity; };
   iframe.addEventListener("pointerenter", onEnter);
   iframe.addEventListener("pointerleave", onLeave);
+  iframe.addEventListener("pointerdown", onFrameTouch);
+  iframe.addEventListener("touchstart", onFrameTouch, { passive: true });
   iframe.addEventListener("focus", soon);
   iframe.addEventListener("blur", onLeft);
   doc.addEventListener("keydown", onKey, true);
+  doc.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+  doc.addEventListener("touchstart", onDocTouchStart, { capture: true, passive: true });
   doc.addEventListener("pointermove", onMove, { capture: true, passive: true });
   doc.documentElement.addEventListener("mouseleave", onGone);
   win?.addEventListener("blur", soon);
@@ -84,9 +109,13 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
       if (timer !== undefined) clearTimeout(timer);
       iframe.removeEventListener("pointerenter", onEnter);
       iframe.removeEventListener("pointerleave", onLeave);
+      iframe.removeEventListener("pointerdown", onFrameTouch);
+      iframe.removeEventListener("touchstart", onFrameTouch);
       iframe.removeEventListener("focus", soon);
       iframe.removeEventListener("blur", onLeft);
       doc.removeEventListener("keydown", onKey, true);
+      doc.removeEventListener("pointerdown", onPointerDown, true);
+      doc.removeEventListener("touchstart", onDocTouchStart, true);
       doc.removeEventListener("pointermove", onMove, { capture: true });
       doc.documentElement.removeEventListener("mouseleave", onGone);
       win?.removeEventListener("blur", soon);
