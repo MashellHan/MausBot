@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadLocalePack, locales, type LocaleKey } from "@/locales";
 import type { Message } from "@/state/store";
 import type { TurnLive } from "@/state/turn-status";
-import type { TurnAutomationAction, TurnProgressActivity } from "../../shared/turn-progress";
+import type { TurnAutomationAction, TurnPlanStep, TurnProgressActivity } from "../../shared/turn-progress";
 import { activeLocale } from "./i18n";
 import { peerLine } from "./peer-message";
 
@@ -20,6 +20,36 @@ const AUTOMATION_LABEL: Record<TurnAutomationAction, LocaleKey> = {
   run_now: "chat.activity.runningAutomation",
   delete: "chat.activity.deletingAutomation",
 };
+
+export interface ActivePlanSummary {
+  text: string;
+  stepIndex: number;
+  total: number;
+  phase: string;
+}
+
+/** Picks the current step from a live execution plan for the single-line working indicator. */
+export function activePlanSummary(plan: readonly TurnPlanStep[] | undefined): ActivePlanSummary | null {
+  if (!plan?.length) return null;
+  const total = plan.length;
+  const inProgressIndex = plan.findIndex((step) => step.status === "in_progress");
+  const pendingIndex = inProgressIndex === -1 ? plan.findIndex((step) => step.status === "pending") : -1;
+  const index = inProgressIndex !== -1 ? inProgressIndex : pendingIndex !== -1 ? pendingIndex : total - 1;
+  const current = plan[index]!;
+  const label = (current.status === "in_progress" ? current.activeLabel : undefined) ?? current.label;
+  const stepIndex = index + 1;
+  const text = total > 1 ? `${label} (${stepIndex}/${total})` : label;
+  return { text, stepIndex, total, phase: `plan:${stepIndex}/${total}:${label}` };
+}
+
+/** Whether a higher-priority live status (blocking wait, host automation, or streaming reply) should override the plan line. */
+export function hasPriorityLiveStatus(live: TurnLive): boolean {
+  if (live.ended) return false;
+  if (live.waiting === "resource" || live.waiting === "retry") return true;
+  if (live.automation?.length) return true;
+  if (live.recentAutomation && live.recentAutomation.expiresAt > Date.now()) return true;
+  return live.status?.activity === "reply";
+}
 
 export function chatLiveStatusKey(live: TurnLive): LocaleKey | undefined {
   if (live.ended) return undefined;

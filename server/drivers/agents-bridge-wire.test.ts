@@ -87,37 +87,37 @@ const FULL = "skills+shared+voice+x+team+images+hosting";
  * either: lock a saving in by lowering the number. A Chief's list is longer
  * than another bot's only by the Chief-only names in find_tool's description. */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 18119,
-  "voice": 18900,
-  "shared": 18159,
-  "shared+voice": 18940,
-  "skills": 18146,
-  "skills+voice": 18927,
-  "skills+shared": 18186,
-  "skills+shared+voice": 18967,
-  "non-chief": 18002,
-  "voice+non-chief": 18783,
-  "shared+non-chief": 18042,
-  "shared+voice+non-chief": 18823,
-  "skills+non-chief": 18029,
-  "skills+voice+non-chief": 18810,
-  "skills+shared+non-chief": 18069,
-  "skills+shared+voice+non-chief": 18850,
-  "skills+shared+voice+cloud-home": 18878,
-  "skills+shared+voice+non-chief+cloud-home": 18761,
-  "skills+shared+voice+x": 19028,
-  "skills+shared+voice+x+team": 19028,
-  "skills+shared+voice+x+team+images": 19056,
-  "default+legacy-switches": 18119,
-  "default+mausbot": 18171,
-  "skills+shared+voice+mausbot": 19019,
-  "default+no-computer-pick": 16907,
-  "default+room": 16823,
-  "non-chief+room": 16706,
-  "default+images": 18147,
-  "skills+shared+voice+x+team+images+hosting": 20258,
-  "default+hosting": 19321,
-  "default+tools-off": 16462,
+  "default": 18786,
+  "voice": 19567,
+  "shared": 18826,
+  "shared+voice": 19607,
+  "skills": 18813,
+  "skills+voice": 19594,
+  "skills+shared": 18853,
+  "skills+shared+voice": 19634,
+  "non-chief": 18669,
+  "voice+non-chief": 19450,
+  "shared+non-chief": 18709,
+  "shared+voice+non-chief": 19490,
+  "skills+non-chief": 18696,
+  "skills+voice+non-chief": 19477,
+  "skills+shared+non-chief": 18736,
+  "skills+shared+voice+non-chief": 19517,
+  "skills+shared+voice+cloud-home": 19545,
+  "skills+shared+voice+non-chief+cloud-home": 19428,
+  "skills+shared+voice+x": 19695,
+  "skills+shared+voice+x+team": 19695,
+  "skills+shared+voice+x+team+images": 19723,
+  "default+legacy-switches": 18786,
+  "default+mausbot": 18838,
+  "skills+shared+voice+mausbot": 19686,
+  "default+no-computer-pick": 17574,
+  "default+room": 17464,
+  "non-chief+room": 17347,
+  "default+images": 18814,
+  "skills+shared+voice+x+team+images+hosting": 20925,
+  "default+hosting": 19988,
+  "default+tools-off": 17129,
 };
 
 type RpcAnswer = { id: number; result?: { tools?: unknown[]; content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };
@@ -286,7 +286,7 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
   it("keeps the same hot tools whatever the role and features, except the ones a profile does not have", () => {
     const hotOf = (name: string) => toolsOf(wires[name]!).slice(0, -2).map((tool) => tool.name);
     const base = hotOf("default");
-    expect(base).toEqual(["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "select_computer", "attach_file", "publish_page", "post_to_room", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "message_person", "share", "memory_update"]);
+    expect(base).toEqual(["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "select_computer", "attach_file", "publish_page", "post_to_room", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "set_plan", "message_person", "share", "memory_update"]);
     for (const name of Object.keys(PROFILES)) {
       const selects = PROFILES[name]!.OMB_COMPUTER_SELECTION === "1";
       const off = toolsOffNames(toolsOffFromEnv(PROFILES[name]!.OMB_TOOLS_OFF));

@@ -85,6 +85,7 @@ describe("what a bridged turn is listed", () => {
       "request_credential",
       "request_sign_in",
       "fill_login",
+      "set_plan",
       "message_person",
       "share",
       "memory_update",
@@ -108,6 +109,7 @@ describe("what a bridged turn is listed", () => {
       "request_sign_in",
       "fill_login",
       "send_voice_note",
+      "set_plan",
       "message_person",
       "share",
       "memory_update",
@@ -119,12 +121,12 @@ describe("what a bridged turn is listed", () => {
   it("names every hot tool the catalog really has, so a renamed tool cannot fall out of the list unnoticed", () => {
     const everyName = new Set(everyProfile().flatMap(({ profile: turn }) => names(availableTools(turn))));
     for (const hot of BRIDGE_HOT_TOOL_NAMES) expect(everyName.has(hot), hot).toBe(true);
-    // 12 to 17 of them on any one turn, always fewer than the turn has
+    // 12 to 18 of them on any one turn, always fewer than the turn has
     for (const { name, profile: turn } of everyProfile()) {
       const tools = availableTools(turn);
       const hot = createToolBridge(tools as BridgeTool[]).listed.length - 2;
       expect(hot, name).toBeGreaterThanOrEqual(12);
-      expect(hot, name).toBeLessThanOrEqual(17);
+      expect(hot, name).toBeLessThanOrEqual(18);
       expect(hot, name).toBeLessThan(tools.length / 2);
     }
   });

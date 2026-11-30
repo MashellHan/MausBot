@@ -5,18 +5,78 @@ import { useStoreDispatch } from "@/state/store-select";
 import type { TurnLive } from "@/state/turn-status";
 import { cn } from "@/lib/cn";
 import { focusActivityRun } from "@/lib/activity-focus";
-import { useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
+import { activePlanSummary, hasPriorityLiveStatus, useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
 import { t } from "@/lib/i18n";
 import { nowSteps, type NowStep, type NowStepState } from "@/lib/now-steps";
+import type { TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
 
 const MARK: Record<NowStepState, string> = { done: "✓", failed: "✕", now: "●" };
 const STATE: Record<NowStepState, LocaleKey> = { done: "chat.now.stateDone", failed: "chat.now.stateFailed", now: "chat.now.stateNow" };
+const PLAN_MARK: Record<TurnPlanStepStatus, string> = { completed: "✓", in_progress: "●", pending: "○" };
+const PLAN_STATE: Record<TurnPlanStepStatus, LocaleKey> = {
+  completed: "chat.now.stateDone",
+  in_progress: "chat.now.stateNow",
+  pending: "chat.now.statePending",
+};
 
-export function NowCard({ steps, tail, onOpenActivity }: { steps: readonly NowStep[]; tail?: readonly string[]; onOpenActivity?: () => void }) {
+export function NowCard({
+  plan,
+  steps,
+  tail,
+  onOpenActivity,
+}: {
+  plan?: readonly TurnPlanStep[];
+  steps: readonly NowStep[];
+  tail?: readonly string[];
+  onOpenActivity?: () => void;
+}) {
+  const hasPlan = Boolean(plan && plan.length > 0);
+  const completedCount = hasPlan ? plan!.filter((step) => step.status === "completed").length : 0;
   return (
     <div className="flex flex-col gap-2" data-now-card="">
+      {hasPlan && (
+        <div className="flex flex-col gap-1" data-now-plan="">
+          <div className="flex items-baseline justify-between gap-2 text-[11px] leading-4 text-ink-tertiary">
+            <span>{t("chat.now.planHeading")}</span>
+            <span className="tabular-nums" data-now-plan-count="">{completedCount}/{plan!.length}</span>
+          </div>
+          <ol className="flex flex-col gap-1">
+            {plan!.map((step, index) => (
+              <li
+                key={`${index}:${step.label}`}
+                className="flex min-w-0 items-baseline gap-2 text-[13px] leading-5"
+                data-now-plan-step={step.status}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "w-3 shrink-0 text-center text-[11px]",
+                    step.status === "in_progress" ? "text-ink" : "text-ink-tertiary",
+                  )}
+                >
+                  {PLAN_MARK[step.status]}
+                </span>
+                <span
+                  dir="auto"
+                  className={cn(
+                    "min-w-0 truncate",
+                    step.status === "in_progress"
+                      ? "font-medium text-ink"
+                      : step.status === "completed"
+                        ? "text-ink-tertiary"
+                        : "text-ink-secondary",
+                  )}
+                >
+                  {step.status === "in_progress" ? (step.activeLabel ?? step.label) : step.label}
+                </span>
+                <span className="sr-only">{t(PLAN_STATE[step.status])}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {steps.length > 0 && (
-        <ol className="flex flex-col gap-1">
+        <ol className={cn("flex flex-col gap-1", hasPlan && "border-t border-hairline/40 pt-2")}>
           {steps.map((step) => (
             <li key={step.id} className="flex min-w-0 items-baseline gap-2 text-[13px] leading-5" data-now-step={step.state}>
               <span aria-hidden="true" className="w-3 shrink-0 text-center text-[11px] text-ink-tertiary">{MARK[step.state]}</span>
@@ -47,6 +107,8 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
   const dispatch = useStoreDispatch();
   const { language, pack } = useTurnStatusLanguage(messages, live.requestMessageId);
   const phase = useChatLiveStatusKey(live);
+  const plan = live.ended ? undefined : live.plan;
+  const planSummary = useMemo(() => (hasPriorityLiveStatus(live) ? null : activePlanSummary(plan)), [live, plan]);
   const status = live.status?.itemId && live.startedTools?.some((tool) => tool.id === live.status?.itemId) ? live.status : null;
   const steps = useMemo(() => nowSteps(messages, status), [messages, status]);
   const tail = status?.activity === "command" && "tail" in status ? status.tail : undefined;
@@ -56,12 +118,13 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
     focusActivityRun({ botId: bot.id, threadId: bot.threadId, ...(turnId ? { turnId } : {}) });
     dispatch({ type: "toggleActivity", open: true });
   };
+  const phrases = planSummary ? [planSummary.text] : phase && pack ? [t(phase, undefined, pack)] : undefined;
   return {
-    phrases: phase && pack ? [t(phase, undefined, pack)] : undefined,
-    phase,
+    phrases,
+    phase: planSummary?.phase ?? phase,
     lang: language,
     pack,
     cardLabel: t("chat.now.title", { name: bot.name }),
-    card: steps.length > 0 || tail?.length ? <NowCard steps={steps} tail={tail} onOpenActivity={openActivity} /> : undefined,
+    card: plan?.length || steps.length > 0 || tail?.length ? <NowCard plan={plan} steps={steps} tail={tail} onOpenActivity={openActivity} /> : undefined,
   };
 }

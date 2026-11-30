@@ -29,6 +29,7 @@ import { requestedContextWindowSchema } from "../model-selection-schema.ts";
 import { codexContextWindowSupported, extendShellExclusions } from "./codex-thread-config.ts";
 import { codexLaunch, codexLaunchesStarting, codexLaunchSlot, codexRpcTimeoutMs, keepStopping, RELAUNCH_EXIT_WAIT_MS, spawnHoldingSlot, tryCodexLaunchSlot } from "./codex-process.ts";
 import { perTurnCustomMcp } from "../mcp-registry.ts";
+import { normalizeTurnPlan } from "../turn-plan.ts";
 
 import type {
   DriverCreateInput,
@@ -968,6 +969,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           }
           case "item/fileChange/patchUpdated": { const draft = codexPatchProgress(p); if (draft) emit({ ...base(threadId, turnId), ...draft }); break; }
           case "item/commandExecution/outputDelta": { const output = codexCommandOutput(p); if (output) emit({ ...base(threadId, turnId), ...output }); break; }
+          case "turn/plan/updated": {
+            const plan = normalizeTurnPlan(p.plan);
+            if (plan) emit({ ...base(threadId, turnId), type: "turn.progress", activity: "tool", plan });
+            break;
+          }
           case "item/started": {
             const item = p.item ?? {};
             const runs = item.type === "mcpToolCall" && item.tool === CALL_TOOL && typeof item.server === "string" && directoryMounts.has(item.server)

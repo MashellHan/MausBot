@@ -96,4 +96,35 @@ describe("a thread's live turn", () => {
     expect(turnLive("x")).toBe(first);
     expect(turnLive("y")).toEqual({ ended: false, status: null });
   });
+
+  it("retains live plan steps across tool calls in the same turn and clears them on turn boundaries", () => {
+    note({ type: "turn.started" });
+    const plan = [
+      { label: "寻找 mini app", status: "completed" as const },
+      { label: "检查布局", status: "in_progress" as const },
+      { label: "修改 mini app 布局", status: "pending" as const },
+    ];
+    note({ type: "turn.progress", activity: "tool", plan } as Partial<RuntimeEvent>);
+    const withPlan = turnLive("t");
+    expect(withPlan.plan).toEqual(plan);
+
+    // Repeating the same plan does not produce a new snapshot.
+    note({ type: "turn.progress", activity: "tool", plan: plan.map((s) => ({ ...s })) } as Partial<RuntimeEvent>);
+    expect(turnLive("t")).toBe(withPlan);
+
+    // Tool calls starting and completing keep the active plan intact.
+    note({ type: "item.started", itemType: "tool", itemId: "b1", title: "Bash" } as Partial<RuntimeEvent>);
+    note({ type: "turn.progress", activity: "command", itemId: "b1", target: "ls" } as Partial<RuntimeEvent>);
+    note({ type: "item.completed", itemType: "tool", itemId: "b1", ok: true } as Partial<RuntimeEvent>);
+    expect(turnLive("t").plan).toEqual(plan);
+
+    // Retrying or finishing clears the plan.
+    note({ type: "turn.retrying" } as Partial<RuntimeEvent>);
+    expect(turnLive("t").plan).toBeUndefined();
+
+    note({ type: "turn.progress", activity: "tool", plan } as Partial<RuntimeEvent>);
+    expect(turnLive("t").plan).toEqual(plan);
+    note({ type: "turn.completed", ok: true } as Partial<RuntimeEvent>);
+    expect(turnLive("t").plan).toBeUndefined();
+  });
 });

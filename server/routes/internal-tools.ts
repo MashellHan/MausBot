@@ -9,10 +9,11 @@ import { createHelperToolRoutes, type HelperToolContext, type HelperToolDeps } f
 import { createMausBotNotificationRoutes, type LiveNotificationsDeps } from "./mausbot-notifications.ts";
 import { PASS } from "./table.ts";
 import { createWhatChangedRoutes, type WhatChangedDeps } from "./what-changed.ts";
+import { createTurnPlanRoutes, type TurnPlanDeps } from "./turn-plan.ts";
 import { createXResearchInternalRoutes, type XResearchDeps } from "./x-research.ts";
 
-export function createInternalToolRoutes(deps: { helpers: HelperToolDeps; xResearch: XResearchDeps; notifications: LiveNotificationsDeps; engineLimits: EngineLimitsDeps; appPublisher: AppPublisher; whatChanged: WhatChangedDeps }) {
-  const routes = [createXResearchInternalRoutes(deps.xResearch), createHelperToolRoutes(deps.helpers), createWhatChangedRoutes(deps.whatChanged), createMausBotNotificationRoutes(deps.notifications), createEngineLimitsRoutes(deps.engineLimits), createAppHostingInternalRoutes(deps.appPublisher)];
+export function createInternalToolRoutes(deps: { helpers: HelperToolDeps; xResearch: XResearchDeps; notifications: LiveNotificationsDeps; engineLimits: EngineLimitsDeps; appPublisher: AppPublisher; whatChanged: WhatChangedDeps; turnPlan?: TurnPlanDeps }) {
+  const routes = [createXResearchInternalRoutes(deps.xResearch), createHelperToolRoutes(deps.helpers), createWhatChangedRoutes(deps.whatChanged), ...(deps.turnPlan ? [createTurnPlanRoutes(deps.turnPlan)] : []), createMausBotNotificationRoutes(deps.notifications), createEngineLimitsRoutes(deps.engineLimits), createAppHostingInternalRoutes(deps.appPublisher)];
   return async (ctx: HelperToolContext & Pick<AppHostingContext, "requireActive" | "signal"> & { threadId: string }): Promise<typeof PASS | void> => {
     for (const route of routes) if (await route(ctx) !== PASS) return;
     return PASS;

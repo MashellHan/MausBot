@@ -31,6 +31,7 @@ import {
 } from "./quiet-status.ts";
 import { acpMissingSession } from "./rpc-error.ts";
 import { readSessionReport } from "./session-reports.ts";
+import { normalizeTurnPlan } from "../../turn-plan.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
 import { advertisedCommands, turnSteering, type AcpSteerSupport } from "./steer.ts";
 import { pickSessionModel, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
@@ -848,11 +849,16 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             case "plan": {
               const report = readSessionReport(u, p._meta, current.state, session);
               if (report.context) emit({ ...base(threadId, current.turnId), type: "thread.token-usage.updated", input: 0, output: 0, ...report.context });
-              if (!report.step) break;
-              current.flushAssistantText();
-              const itemId = `plan-${newId()}`;
-              emit({ ...base(threadId, current.turnId), type: "item.started", itemType: "tool", itemId, ...report.step, toolState: "pending" });
-              emit({ ...base(threadId, current.turnId), type: "item.completed", itemType: "tool", itemId, ok: true });
+              if (report.step) {
+                current.flushAssistantText();
+                const itemId = `plan-${newId()}`;
+                emit({ ...base(threadId, current.turnId), type: "item.started", itemType: "tool", itemId, ...report.step, toolState: "pending" });
+                emit({ ...base(threadId, current.turnId), type: "item.completed", itemType: "tool", itemId, ok: true });
+              }
+              if (u.sessionUpdate === "plan") {
+                const plan = normalizeTurnPlan(u.entries);
+                if (plan) emit({ ...base(threadId, current.turnId), type: "turn.progress", activity: "tool", plan });
+              }
               break;
             }
           }

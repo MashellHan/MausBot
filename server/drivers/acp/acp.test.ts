@@ -885,6 +885,13 @@ describe("ACP turns (fake CLI)", () => {
     expect(planSteps(lastTurn())).toEqual([]);
     // the fake's own tool call is the turn's only step
     expect(lastTurn().filter((event) => event.type === "item.started")).toHaveLength(1);
+    expect(lastTurn().find((event) => event.type === "turn.progress" && "plan" in event && event.plan)).toMatchObject({
+      type: "turn.progress",
+      plan: [
+        { label: "Read the brief", status: "in_progress" },
+        { label: "Write the tests", status: "pending" },
+      ],
+    });
   });
 
   it("shows one finished step each time an agent's plan reads differently", async () => {

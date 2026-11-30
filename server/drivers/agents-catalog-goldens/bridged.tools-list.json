@@ -401,6 +401,45 @@
       }
     },
     {
+      "name": "set_plan",
+      "description": "Update the live step checklist shown to the user during multi-step work (2-6 short, plain-language steps in the user's language, no tool names, commands or file paths). Update statuses as you progress.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "steps"
+        ]
+      }
+    },
+    {
       "name": "message_person",
       "description": "Reach a person in their Inbox, never a bot (bots: coordinate_bots): news they may miss, or when asked to tell them something. Their answer comes back here; only what you write goes.",
       "inputSchema": {
