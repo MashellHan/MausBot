@@ -44,6 +44,7 @@ const STEP_KEYS: Record<string, LocaleKey> = {
   computer_batch: "toolStep.useComputer",
   todowrite: "toolStep.updatePlan",
   update_plan: "toolStep.updatePlan",
+  set_plan: "toolStep.updatePlan",
   task: "toolStep.askHelper",
   agent: "toolStep.askHelper",
   think: "toolStep.think",

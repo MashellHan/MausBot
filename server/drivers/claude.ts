@@ -23,6 +23,7 @@ import { claudeElicitations } from "./claude-elicitation.ts"; import { claudePre
 import { readCostHistory, recordCostState } from "./claude-cost-history.ts";
 import { classifyResumeFailure, mayReplay, rebuiltSessionNotice, recoveryPromptFor } from "../resume-recovery.ts"; import { CLAUDE_REPLAY_FLOOR, type ClaudeCliVersion, claudeCliSupports, claudeCliUpdate, parseClaudeCliVersion } from "./claude-cli-version.ts";
 import { ClaudeLoginController } from "./claude-login-auth.ts";
+import { normalizeTurnPlan } from "../turn-plan.ts";
 
 import type {
   DriverCreateInput,
@@ -1506,6 +1507,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
             for (const b of Array.isArray(msg.content) ? msg.content : []) {
               if (b.type === "tool_use") {
                 emit({ ...base(threadId, currentTurnId()), type: "item.started", itemType: "tool", itemId: b.id, title: b.name, summary: commandSummary(b.input), input: toolDetailPreview(b.input) });
+                if (b.name === "TodoWrite") {
+                  const plan = normalizeTurnPlan(b.input?.todos);
+                  if (plan) emit({ ...base(threadId, currentTurnId()), type: "turn.progress", activity: "tool", itemId: b.id, plan });
+                }
               }
             }
             if (msg.usage) {

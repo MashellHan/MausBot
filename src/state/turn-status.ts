@@ -4,10 +4,10 @@
 import { useSyncExternalStore } from "react";
 
 import type { RuntimeEvent } from "../../shared/runtime-events";
-import { isTurnAutomationAction, progressKey, type TurnAutomationAction, type TurnProgressActivity, type TurnProgressFields } from "../../shared/turn-progress";
+import { isTurnAutomationAction, planKey, progressKey, type TurnAutomationAction, type TurnPlanStep, type TurnProgressActivity, type TurnProgressFields } from "../../shared/turn-progress";
 
 export type LiveStatus =
-  | ({ activity: TurnProgressActivity } & Omit<TurnProgressFields, "type" | "activity" | "automation">)
+  | ({ activity: TurnProgressActivity } & Omit<TurnProgressFields, "type" | "activity" | "automation" | "plan">)
   | { activity: "thinking" | "reply"; itemId?: undefined };
 
 type StartedTool = { id: string; activity: TurnProgressActivity };
@@ -24,6 +24,7 @@ export interface TurnLive {
   automation?: readonly { id: string; action: TurnAutomationAction }[];
   recentAutomation?: { id: string; action: TurnAutomationAction; expiresAt: number };
   waiting?: "resource" | "retry";
+  plan?: readonly TurnPlanStep[];
   /** The newest turn this thread showed has completed, failed or stopped. */
   ended: boolean;
   status: LiveStatus | null;
@@ -42,12 +43,17 @@ function sameStatus(a: LiveStatus | null, b: LiveStatus | null): boolean {
   return ("bytes" in a ? a.bytes : undefined) === ("bytes" in b ? b.bytes : undefined) && progressKey(a) === progressKey(b);
 }
 
+function samePlan(a: readonly TurnPlanStep[] | undefined, b: readonly TurnPlanStep[] | undefined): boolean {
+  if (a === b) return true;
+  return planKey(a) === planKey(b);
+}
+
 function put(threadId: string, next: TurnLive): void {
   const current = threads.get(threadId);
   if (current && current.turnId === next.turnId && current.ended === next.ended && sameStatus(current.status, next.status) &&
       current.requestMessageId === next.requestMessageId && current.startedTools === next.startedTools &&
       current.automation === next.automation && current.recentAutomation === next.recentAutomation &&
-      current.waiting === next.waiting) return;
+      current.waiting === next.waiting && samePlan(current.plan, next.plan)) return;
   threads.delete(threadId);
   threads.set(threadId, next);
   if (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
@@ -78,7 +84,7 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       if (event.terminal) put(threadId, { turnId, ended: true, status: null });
       return;
     case "turn.progress": {
-      const { activity, tool, file, bytes, itemId, target, detail, quiet, tail, automation } = event;
+      const { activity, tool, file, bytes, itemId, target, detail, quiet, tail, automation, plan } = event;
       if (automation) {
         if (!sameTurn || !event.turnId || !itemId || !isTurnAutomationAction(automation.action)) return;
         const actions = live.automation ?? [];
@@ -93,6 +99,9 @@ export function noteTurnEvent(event: RuntimeEvent): void {
           put(threadId, { ...live, automation: remaining, recentAutomation });
         }
         return;
+      }
+      if (plan?.length) {
+        return put(threadId, { ...live, ended: false, plan });
       }
       const startedTools = itemId && event.toolState === "running" ? startTool(live.startedTools, itemId, activity)
         : itemId && event.toolState === "pending" ? live.startedTools?.filter((step) => step.id !== itemId) : live.startedTools;
@@ -132,7 +141,7 @@ export function noteTurnEvent(event: RuntimeEvent): void {
     case "turn.wait_ended":
       return put(threadId, { ...live, waiting: undefined });
     case "turn.retrying":
-      return put(threadId, { ...live, status: null, startedTools: undefined, automation: undefined, recentAutomation: undefined, waiting: "retry" });
+      return put(threadId, { ...live, status: null, startedTools: undefined, automation: undefined, recentAutomation: undefined, plan: undefined, waiting: "retry" });
     default:
       if (live !== current) put(threadId, live);
   }

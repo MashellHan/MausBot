@@ -7,6 +7,7 @@
 const EXACT: ReadonlySet<string> = new Set([
   "POST /api/internal/hook",
   "POST /api/internal/tool-timing",
+  "POST /api/internal/turn-plan",
   "GET /api/internal/tool-result",
   "POST /api/internal/tool-result",
   "POST /api/internal/options-card",

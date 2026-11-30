@@ -27,6 +27,18 @@ export interface LiveStep {
  * its processes show: holding a network connection, using the CPU, or neither. */
 export type StepQuiet = { kind: "output"; at: number } | { kind: "network" | "busy" | "idle" };
 
+/** Execution status of one step in a turn's live plan checklist. */
+export type TurnPlanStepStatus = "pending" | "in_progress" | "completed";
+
+/** One human-readable step in the turn's live execution plan. Server-redacted and bounded in length. */
+export interface TurnPlanStep {
+  /** Short plain-language step label, at most 80 characters. */
+  label: string;
+  /** Optional present-tense label shown while this step is in progress, at most 80 characters. */
+  activeLabel?: string;
+  status: TurnPlanStepStatus;
+}
+
 export interface TurnProgressFields {
   type: "turn.progress";
   activity: TurnProgressActivity;
@@ -49,6 +61,8 @@ export interface TurnProgressFields {
   quiet?: StepQuiet;
   /** A running command's last lines of output, redacted, oldest first. */
   tail?: string[];
+  /** Ordered execution plan steps for this turn, redacted and bounded. */
+  plan?: TurnPlanStep[];
 }
 
 const KB = 1024;
@@ -69,10 +83,16 @@ export function progressFile(path: unknown): string | undefined {
   return name.length > 60 ? `${name.slice(0, 57)}…` : name;
 }
 
+/** Stable wire key for a plan list, used to coalesce identical plan updates. */
+export function planKey(plan: readonly TurnPlanStep[] | undefined): string {
+  if (!plan?.length) return "";
+  return plan.map((step) => `${step.status}:${step.label}:${step.activeLabel ?? ""}`).join("\u001f");
+}
+
 /** Two reports that read the same on screen share a key, so only a visible change is worth a frame. */
 export function progressKey(event: Omit<TurnProgressFields, "type" | "activity"> & { activity: string; turnId?: string }): string {
   const size = progressSize(event.bytes);
   const quiet = event.quiet ? `${event.quiet.kind}${event.quiet.kind === "output" ? `@${event.quiet.at}` : ""}` : "";
   return [event.turnId ?? "", event.itemId ?? "", event.activity, event.toolState ?? "", event.tool ?? "", event.file ?? "", size ? `${size.count}${size.unit}` : "",
-    event.target ?? "", event.detail ?? "", quiet, (event.tail ?? []).join("\n")].join("|");
+    event.target ?? "", event.detail ?? "", quiet, (event.tail ?? []).join("\n"), planKey(event.plan)].join("|");
 }

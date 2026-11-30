@@ -146,6 +146,11 @@ export class EventBus {
     const raw = this.textItems.stamp(unstamped);
     if (!raw) return;
     if (raw.type === "turn.progress") {
+      if (raw.plan?.length) {
+        if (this.pendingText.has(raw.threadId)) this.flushThread(raw.threadId);
+        this.deliver(raw);
+        return;
+      }
       this.progress.offer(this.steps.progress(raw));
       return;
     }

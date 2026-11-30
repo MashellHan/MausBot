@@ -390,3 +390,63 @@ describe("verified automation updates in the accepted turn language", () => {
     expect(statusLine()).toBe("");
   });
 });
+
+describe("live execution plan steps in the working indicator and card", () => {
+  const toggle = () => host.querySelector<HTMLButtonElement>(".turn-presence button[aria-expanded]");
+  const planRows = () => [...host.querySelectorAll("[data-now-plan-step]")].map((row) =>
+    `${row.getAttribute("data-now-plan-step")}: ${row.querySelector("[dir=auto]")?.textContent}`);
+
+  it("shows the active plan step instead of generic tool labels and expands the full checklist", () => {
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    render(busyBot([ask]));
+    engine({
+      type: "turn.progress",
+      activity: "tool",
+      plan: [
+        { label: "寻找 mini app", status: "completed" },
+        { label: "检查布局", status: "completed" },
+        { label: "修改 mini app 布局", activeLabel: "正在修改 mini app 布局", status: "in_progress" },
+        { label: "验证结果", status: "pending" },
+      ],
+    } as Partial<RuntimeEvent>);
+    engine({ type: "item.started", itemType: "tool", itemId: "b1", title: "Bash" } as Partial<RuntimeEvent>);
+    engine({ type: "turn.progress", activity: "command", itemId: "b1", target: "scrape.py" } as Partial<RuntimeEvent>);
+
+    expect(statusLine()).toBe("1m 12s · 正在修改 mini app 布局 (3/4)");
+    expect(mascot()?.outerHTML).not.toContain("scrape.py");
+    expect(toggle()).not.toBeNull();
+
+    act(() => toggle()!.click());
+    expect(host.querySelector("[data-now-plan-count]")?.textContent).toBe("2/4");
+    expect(planRows()).toEqual([
+      "completed: 寻找 mini app",
+      "completed: 检查布局",
+      "in_progress: 正在修改 mini app 布局",
+      "pending: 验证结果",
+    ]);
+
+    // Streaming the final reply takes priority over the plan step.
+    engine({ type: "content.delta", streamKind: "assistant_text", delta: "Done" } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("1m 12s · Writing a reply");
+  });
+
+  it("shows the active plan step in Simple mode too and lets blocking waits take precedence", () => {
+    mode.advanced = false;
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    render(busyBot([ask]));
+    engine({
+      type: "turn.progress",
+      activity: "tool",
+      plan: [
+        { label: "寻找 mini app", status: "in_progress" },
+        { label: "验证结果", status: "pending" },
+      ],
+    } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("寻找 mini app (1/2)");
+
+    engine({ type: "turn.wait_started", resource: "browser:seat" } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("Waiting for computer access");
+    engine({ type: "turn.wait_ended", resource: "browser:seat", outcome: "acquired", waitedMs: 50 } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("寻找 mini app (1/2)");
+  });
+});

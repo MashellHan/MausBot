@@ -141,6 +141,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   select_computer: "activity.tool.team.selectComputer",
   send: "activity.tool.team.send",
   send_voice_note: "activity.tool.team.sendVoiceNote",
+  set_plan: "activity.tool.team.setPlan",
   session_read: "activity.tool.team.sessionRead",
   session_search: "activity.tool.team.sessionSearch",
   share: "activity.tool.team.share",

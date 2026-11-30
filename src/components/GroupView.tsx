@@ -61,7 +61,7 @@ import { roomNeedsSetup, setupResponderMode, type RoomResponderMode } from "@/li
 import { useComposerDockPad } from "@/lib/composer-dock";
 import { GlassBar, GlassScrollFrame } from "./GlassScrollFrame";
 import { awaitedMemberId, showWorkingDots } from "@/lib/turn-tail";
-import { turnNowPhrases } from "@/lib/live-activity"; import { useTurnLive } from "@/state/turn-status"; import { isLiveReply, roomLiveSpeaker, StreamingReplyContext, useLiveRow, useLiveTranscriptLayout } from "@/state/live-reply";
+import { turnNowPhrases } from "@/lib/live-activity"; import { activePlanSummary, hasPriorityLiveStatus } from "@/lib/chat-live-status"; import { useTurnLive } from "@/state/turn-status"; import { isLiveReply, roomLiveSpeaker, StreamingReplyContext, useLiveRow, useLiveTranscriptLayout } from "@/state/live-reply";
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport"; import { staysInView } from "../../shared/person-wait";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { unreadMessageIds } from "@/lib/unread-divider";
@@ -697,6 +697,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   const lastGroupMessage = group.messages.at(-1);
   const toolInFlight = lastGroupMessage?.kind === "activity" && lastGroupMessage.tool?.ok === undefined;
   const live = useTurnLive(group.threadId), activity = turnNowPhrases(live.status, lastGroupMessage);
+  const planSummary = hasPriorityLiveStatus(live) ? null : activePlanSummary(live.ended ? undefined : live.plan);
   const awaited = members.find(
     (b) => b.id === awaitedMemberId(threadWorking, group.busyBotId, lastGroupMessage),
   );
@@ -914,8 +915,8 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
                 />
               }
               visible={presenceVisible} threadId={group.threadId}
-              phrases={activity?.phrases}
-              phase={activity?.phase}
+              phrases={planSummary ? [planSummary.text] : activity?.phrases}
+              phase={planSummary?.phase ?? activity?.phase}
               size={activity?.size} hover={activity?.hover} quiet={live.status && "quiet" in live.status ? live.status.quiet : undefined}
               seed={`${group.id}:${group.turnStartedAt ?? ""}:${speaker?.id ?? ""}`}
               answering={popping !== null}
