@@ -33,14 +33,25 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
     });
   });
 
-  it("accounts for Safari visualViewport.offsetTop and Android resizes-content", () => {
+  it("accounts for Safari visualViewport.offsetTop and iOS standalone pan without dropping keyboardOpen", () => {
     expect(
       computeViewportMetrics({ layoutHeight: 852, visualHeight: 500, offsetTop: 24 }),
     ).toEqual({
       visualHeight: 500,
-      keyboardInset: 328,
+      keyboardInset: 352,
       keyboardOpen: true,
       offsetTop: 24,
+    });
+
+    // iOS standalone PWA: WebKit pans visualViewport upward so offsetTop ≈ keyboardHeight
+    // (`layoutHeight - visualHeight - offsetTop === 0`). Must STILL report keyboardOpen: true.
+    expect(
+      computeViewportMetrics({ layoutHeight: 852, visualHeight: 492, offsetTop: 360 }),
+    ).toEqual({
+      visualHeight: 492,
+      keyboardInset: 360,
+      keyboardOpen: true,
+      offsetTop: 360,
     });
 
     // Android interactive-widget=resizes-content resizes layoutHeight alongside visualHeight without focus baseline
@@ -87,7 +98,7 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
     );
     expect(props.get("--omb-vvh")).toBe("492px");
     expect(props.get("--omb-vv-top")).toBe("18px");
-    expect(props.get("--omb-kb-inset")).toBe("342px");
+    expect(props.get("--omb-kb-inset")).toBe("360px");
     expect(dataset.kbOpen).toBe("true");
 
     applyViewportMetricsToRoot(
