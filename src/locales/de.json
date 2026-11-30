@@ -4219,5 +4219,19 @@
   "server.teammateSkills.on": "@{bot}: „{name}“ einschalten",
   "server.teammateSkills.off": "@{bot}: „{name}“ ausschalten",
   "skills.request.reviewTeammates": "Prüfe jede Änderung, bevor du sie anwendest",
-  "activity.tool.team.chatFolders": "Chat-Ordner"
+  "activity.tool.team.chatFolders": "Chat-Ordner",
+  "computer.miniApps.permissions.capabilities": "Erlaubte Aktionen",
+  "computer.miniApps.permissions.cap.botTask": "Nachrichten an den zuständigen Bot senden",
+  "computer.miniApps.permissions.cap.datasetAppend": "Einträge an verknüpfte Data anhängen",
+  "computer.miniApps.permissions.cap.datasetWrite": "Einträge in verknüpften Data aktualisieren und löschen",
+  "computer.miniApps.permissions.cap.routineRun": "Automatisierungen des zuständigen Bots ausführen",
+  "computer.miniApps.permissions.description": "Wähle aus, welcher lokale Bot Anfragen bearbeitet und welche Schreibaktionen diese Mini App ausführen darf.",
+  "computer.miniApps.permissions.loadBotsFailed": "Verfügbare Bots konnten nicht geladen werden.",
+  "computer.miniApps.permissions.loadingBots": "Bots werden geladen…",
+  "computer.miniApps.permissions.noBot": "Keine",
+  "computer.miniApps.permissions.responsibleBot": "Zuständiger Bot",
+  "computer.miniApps.permissions.save": "Berechtigungen speichern",
+  "computer.miniApps.permissions.saveFailed": "Berechtigungen konnten nicht gespeichert werden.",
+  "computer.miniApps.permissions.saving": "Wird gespeichert…",
+  "computer.miniApps.permissions.title": "App-Berechtigungen"
 }

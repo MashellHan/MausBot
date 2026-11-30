@@ -11462,5 +11462,19 @@
   "attach.openOutsideFile": "Apri questo file",
   "attach.saveOutsideFile": "Salva questo file",
   "team.moveUp": "Sposta in alto",
-  "team.moveDown": "Sposta in basso"
+  "team.moveDown": "Sposta in basso",
+  "computer.miniApps.permissions.capabilities": "Azioni consentite",
+  "computer.miniApps.permissions.cap.botTask": "Invia messaggi al Bot responsabile",
+  "computer.miniApps.permissions.cap.datasetAppend": "Aggiungi record ai Data collegati",
+  "computer.miniApps.permissions.cap.datasetWrite": "Aggiorna ed elimina record nei Data collegati",
+  "computer.miniApps.permissions.cap.routineRun": "Esegui le automazioni del Bot responsabile",
+  "computer.miniApps.permissions.description": "Scegli quale Bot locale gestisce le richieste e quali azioni di scrittura può eseguire questa Mini App.",
+  "computer.miniApps.permissions.loadBotsFailed": "Impossibile caricare i Bot disponibili.",
+  "computer.miniApps.permissions.loadingBots": "Caricamento dei Bot…",
+  "computer.miniApps.permissions.noBot": "Nessuno",
+  "computer.miniApps.permissions.responsibleBot": "Bot responsabile",
+  "computer.miniApps.permissions.save": "Salva autorizzazioni",
+  "computer.miniApps.permissions.saveFailed": "Impossibile salvare le autorizzazioni.",
+  "computer.miniApps.permissions.saving": "Salvataggio…",
+  "computer.miniApps.permissions.title": "Autorizzazioni dell’app"
 }

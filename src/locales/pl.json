@@ -7217,5 +7217,19 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek jest twoim głosem, więc tryb Po kolei słyszy cię przez rozpoznawanie mowy DeepSeek. Dodaj klucz DeepSeek w Ustawienia → Klucze API.",
   "serverError.voice.deepseekKeyRequired": "Dodaj klucz API DeepSeek w Ustawienia → Klucze API, aby rozmawiać z botami głosem DeepSeek.",
   "notifications.clearAll": "Wyczyść wszystko",
-  "notifications.cleared": "Powiadomienia wyczyszczone"
+  "notifications.cleared": "Powiadomienia wyczyszczone",
+  "computer.miniApps.permissions.capabilities": "Dozwolone działania",
+  "computer.miniApps.permissions.cap.botTask": "Wysyłaj wiadomości do odpowiedzialnego Bota",
+  "computer.miniApps.permissions.cap.datasetAppend": "Dodawaj rekordy do powiązanych Data",
+  "computer.miniApps.permissions.cap.datasetWrite": "Aktualizuj i usuwaj rekordy w powiązanych Data",
+  "computer.miniApps.permissions.cap.routineRun": "Uruchamiaj automatyzacje odpowiedzialnego Bota",
+  "computer.miniApps.permissions.description": "Wybierz, który lokalny Bot obsługuje żądania oraz jakie operacje zapisu może wykonywać ta Mini App.",
+  "computer.miniApps.permissions.loadBotsFailed": "Nie udało się wczytać dostępnych Botów.",
+  "computer.miniApps.permissions.loadingBots": "Wczytywanie Botów…",
+  "computer.miniApps.permissions.noBot": "Brak",
+  "computer.miniApps.permissions.responsibleBot": "Odpowiedzialny Bot",
+  "computer.miniApps.permissions.save": "Zapisz uprawnienia",
+  "computer.miniApps.permissions.saveFailed": "Nie udało się zapisać uprawnień.",
+  "computer.miniApps.permissions.saving": "Zapisywanie…",
+  "computer.miniApps.permissions.title": "Uprawnienia aplikacji"
 }

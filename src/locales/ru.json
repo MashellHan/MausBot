@@ -7271,5 +7271,19 @@
   "call.capability.turnsNeedDeepSeekKeyReason": "Ваш голос — DeepSeek, поэтому режим «По очереди» слушает вас через распознавание речи DeepSeek. Добавьте ключ DeepSeek в разделе Настройки → API-ключи.",
   "serverError.voice.deepseekKeyRequired": "Добавьте API-ключ DeepSeek в разделе Настройки → API-ключи, чтобы разговаривать с ботами голосом DeepSeek.",
   "notifications.clearAll": "Очистить всё",
-  "notifications.cleared": "Уведомления удалены"
+  "notifications.cleared": "Уведомления удалены",
+  "computer.miniApps.permissions.capabilities": "Разрешённые действия",
+  "computer.miniApps.permissions.cap.botTask": "Отправлять сообщения ответственному боту",
+  "computer.miniApps.permissions.cap.datasetAppend": "Добавлять записи в связанные Data",
+  "computer.miniApps.permissions.cap.datasetWrite": "Обновлять и удалять записи в связанных Data",
+  "computer.miniApps.permissions.cap.routineRun": "Запускать автоматизации ответственного бота",
+  "computer.miniApps.permissions.description": "Выберите локального бота для обработки запросов и разрешённые действия записи для этого Mini App.",
+  "computer.miniApps.permissions.loadBotsFailed": "Не удалось загрузить доступных ботов.",
+  "computer.miniApps.permissions.loadingBots": "Загрузка ботов…",
+  "computer.miniApps.permissions.noBot": "Нет",
+  "computer.miniApps.permissions.responsibleBot": "Ответственный бот",
+  "computer.miniApps.permissions.save": "Сохранить разрешения",
+  "computer.miniApps.permissions.saveFailed": "Не удалось сохранить разрешения.",
+  "computer.miniApps.permissions.saving": "Сохранение…",
+  "computer.miniApps.permissions.title": "Разрешения приложения"
 }

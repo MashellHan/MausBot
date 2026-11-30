@@ -23,7 +23,26 @@ export const MINI_APP_CSP = [
   "form-action 'none'",
 ].join("; ");
 
-function buildMiniAppSdkSource(githubActivity: boolean, managedRelease: boolean, site: MiniAppSite | undefined, hongguo: boolean, roleEditor: boolean): string {
+interface MiniAppSdkActionsMeta {
+  capabilities: string[];
+  responsibleBotId: string | null;
+  bindings: Array<{ id: string; datasetId: string; schema: string; table: string }>;
+}
+
+const DEFAULT_ACTIONS_META: MiniAppSdkActionsMeta = {
+  capabilities: [],
+  responsibleBotId: null,
+  bindings: [],
+};
+
+function buildMiniAppSdkSource(
+  githubActivity: boolean,
+  managedRelease: boolean,
+  site: MiniAppSite | undefined,
+  hongguo: boolean,
+  roleEditor: boolean,
+  actionsMeta: MiniAppSdkActionsMeta = DEFAULT_ACTIONS_META,
+): string {
   return `(function () {
   "use strict";
   var parent = window.parent;
@@ -39,6 +58,66 @@ function buildMiniAppSdkSource(githubActivity: boolean, managedRelease: boolean,
   var closed = false;
   var markedReady = false;
   var canOpenSources = false;
+  var actionCapabilities = Object.freeze(${JSON.stringify(actionsMeta.capabilities)});
+  var actionResponsibleBotId = ${JSON.stringify(actionsMeta.responsibleBotId)};
+  var actionBindings = Object.freeze(${JSON.stringify(actionsMeta.bindings)}.map(function (b) { return Object.freeze(b); }));
+  var ACTION_CAPABILITY_MAP = {
+    "run-routine": "action:routine-run",
+    "action:routine-run": "action:routine-run",
+    "send-bot-message": "action:bot-task",
+    "action:bot-task": "action:bot-task",
+    "append-record": "action:dataset-append",
+    "action:dataset-append": "action:dataset-append",
+    "update-record": "action:dataset-write",
+    "delete-record": "action:dataset-write",
+    "action:dataset-write": "action:dataset-write"
+  };
+  function matchDatasetCapability(required, target) {
+    if (actionCapabilities.indexOf(required) !== -1) return true;
+    var scopeIds = [];
+    if (typeof target === "string" && target) {
+      scopeIds.push(target);
+      for (var i = 0; i < actionBindings.length; i++) {
+        var b = actionBindings[i];
+        if (b.datasetId === target || b.table === target || b.id === target) {
+          if (scopeIds.indexOf(b.datasetId) === -1) scopeIds.push(b.datasetId);
+          if (scopeIds.indexOf(b.table) === -1) scopeIds.push(b.table);
+        }
+      }
+    } else if (target && typeof target === "object") {
+      if (typeof target.datasetId === "string" && target.datasetId) scopeIds.push(target.datasetId);
+      if (typeof target.table === "string" && target.table) scopeIds.push(target.table);
+      if (typeof target.id === "string" && target.id) {
+        for (var m = 0; m < actionBindings.length; m++) {
+          if (actionBindings[m].id === target.id) {
+            if (scopeIds.indexOf(actionBindings[m].datasetId) === -1) scopeIds.push(actionBindings[m].datasetId);
+            if (scopeIds.indexOf(actionBindings[m].table) === -1) scopeIds.push(actionBindings[m].table);
+          }
+        }
+      }
+    } else {
+      for (var j = 0; j < actionBindings.length; j++) {
+        scopeIds.push(actionBindings[j].datasetId, actionBindings[j].table);
+      }
+    }
+    for (var k = 0; k < scopeIds.length; k++) {
+      if (actionCapabilities.indexOf(required + ":" + scopeIds[k]) !== -1) return true;
+    }
+    return false;
+  }
+  function canInvokeAction(kindOrCap, target) {
+    var required = Object.prototype.hasOwnProperty.call(ACTION_CAPABILITY_MAP, kindOrCap) ? ACTION_CAPABILITY_MAP[kindOrCap] : null;
+    if (!required) return false;
+    if (required === "action:routine-run" || required === "action:bot-task") {
+      return Boolean(actionResponsibleBotId) && actionCapabilities.indexOf(required) !== -1;
+    }
+    return matchDatasetCapability(required, target);
+  }
+  var appMeta = Object.freeze({
+    capabilities: actionCapabilities,
+    responsibleBotId: actionResponsibleBotId,
+    bindings: actionBindings
+  });
   function makeAppError(message, code, status) {
     var err = new Error(String(message || "The host refused this request."));
     err.name = "MausAppError";
@@ -130,7 +209,12 @@ function buildMiniAppSdkSource(githubActivity: boolean, managedRelease: boolean,
       siteListeners.forEach(function (listener) {
         listener({ site: message.site, opening: message.opening, phase: message.phase });
       });
-    } else if ((message.type === "query-result" || message.type === "query-batch-result" || message.type === "dashboard-result" || message.type === "site-result" || message.type === "kv-result" || message.type === "action-result") && pending.has(message.id)) {
+    } else if (message.type === "action-result" && pending.has(message.id)) {
+      var actionAnswer = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) actionAnswer.reject(makeAppError(message.error, message.code, message.status));
+      else actionAnswer.resolve(message.result);
+    } else if ((message.type === "query-result" || message.type === "query-batch-result" || message.type === "dashboard-result" || message.type === "site-result" || message.type === "kv-result") && pending.has(message.id)) {
       var answer = pending.get(message.id);
       pending.delete(message.id);
       if (message.error) answer.reject(new Error(String(message.error)));
@@ -189,7 +273,12 @@ function buildMiniAppSdkSource(githubActivity: boolean, managedRelease: boolean,
         return ready.then(function () { return request({ mausMiniApp: 1, type: "kv-delete", keys: Array.isArray(keys) ? keys : [], namespace: namespace || "prefs" }); });
       }
     }),
+    meta: appMeta,
     actions: Object.freeze({
+      capabilities: actionCapabilities,
+      responsibleBotId: actionResponsibleBotId,
+      bindings: actionBindings,
+      can: canInvokeAction,
       invoke: function (action, requestKey) {
         return ready.then(function () {
           return request({ mausMiniApp: 1, type: "action-invoke", action: action, requestKey: requestKey });
@@ -280,7 +369,17 @@ export function isCustomLocalMiniApp(app: Pick<MiniAppDocument["app"], "dashboar
 
 export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAvailable: boolean, scope: { site?: MiniAppSite; hongguo?: boolean; roleEditor?: boolean } = {}): AppDocument {
   const managedRelease = document.app.status === "active" && Boolean((document.app as { release?: unknown }).release);
-  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, scope.site, scope.hongguo === true, scope.roleEditor === true);
+  const actionsMeta: MiniAppSdkActionsMeta = {
+    capabilities: [...(document.app.capabilities ?? [])],
+    responsibleBotId: document.app.responsibleBotId ?? null,
+    bindings: document.bindings.map((binding) => ({
+      id: binding.id,
+      datasetId: binding.datasetId,
+      schema: binding.source.schema,
+      table: binding.source.table,
+    })),
+  };
+  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, scope.site, scope.hongguo === true, scope.roleEditor === true, actionsMeta);
   const uiStyle = hasMausUiOptIn(document.html) ? `<style>${MAUS_MINI_APP_UI_CSS}</style>` : "";
   const html = `<style>${APP_THEME_STYLE}</style>${uiStyle}<script>${sdk}</script>${stripDocumentPreamble(document.html)}`;
   return {

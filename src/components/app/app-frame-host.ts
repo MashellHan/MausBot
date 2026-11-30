@@ -70,7 +70,14 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   win?.addEventListener("focus", onLeft);
   return {
     engaged: () => {
-      if (doc.activeElement !== iframe) entered = false;
+      if (doc.activeElement !== iframe) {
+        entered = false;
+        return false;
+      }
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        check();
+      }
       return entered && doc.activeElement === iframe && doc.hasFocus();
     },
     dispose() {

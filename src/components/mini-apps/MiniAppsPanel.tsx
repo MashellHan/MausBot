@@ -47,7 +47,6 @@ function rememberBarCollapsed(storageKey: string | null, collapsed: boolean): vo
   const value = collapsed ? "1" : "0";
   try { localStorage.setItem(DEFAULT_BAR_COLLAPSED_KEY, value); if (storageKey) localStorage.setItem(barKey(storageKey), value); } catch {}
 }
-
 function changedState(left: MiniAppState | null, right: MiniAppState): boolean {
   return !left || left.appId !== right.appId || left.revision !== right.revision || left.templateVersion !== right.templateVersion || left.status !== right.status
     || left.data.length !== right.data.length || right.data.some((entry, index) => entry.datasetId !== left.data[index]?.datasetId || entry.revision !== left.data[index]?.revision);
@@ -530,14 +529,15 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
         if (staleAppIds.has(target)) return;
         const currentDocument = documentRef.current;
         const listed = activeApps.find((app) => app.id === target)!;
-        const lostHongguoGrant = currentDocument?.app.nativeIdentity === "hongguo"
-          && (listed.nativeIdentity !== "hongguo" || listed.nativeKind !== "hongguo");
+        const lostHongguoGrant = currentDocument?.app.nativeIdentity === "hongguo" && (listed.nativeIdentity !== "hongguo" || listed.nativeKind !== "hongguo");
         if (lostHongguoGrant) forgetHongguoHome(storageKey, target);
         const grantChanged = (currentDocument?.app.dashboard?.kind ?? null) !== (listed.dashboard?.kind ?? null)
           || (currentDocument?.app.dashboard?.renderer ?? null) !== (listed.dashboard?.renderer ?? null)
           || (currentDocument?.app.dashboardIdentity ?? null) !== (listed.dashboardIdentity ?? null)
           || (currentDocument?.app.nativeKind ?? null) !== (listed.nativeKind ?? null)
-          || (currentDocument?.app.nativeIdentity ?? null) !== (listed.nativeIdentity ?? null);
+          || (currentDocument?.app.nativeIdentity ?? null) !== (listed.nativeIdentity ?? null)
+          || (currentDocument?.app.responsibleBotId ?? null) !== (listed.responsibleBotId ?? null)
+          || JSON.stringify(currentDocument?.app.capabilities ?? []) !== JSON.stringify(listed.capabilities ?? []);
         const clientCache = panelDocCacheRef.current!;
         const cachedDoc = grantChanged ? null : clientCache.getDocument(target, listed.revision, listed.templateVersion);
         const needDocFetch = !cachedDoc && (!currentDocument || currentDocument.app.id !== target
@@ -965,12 +965,18 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
       onReorder={owner === true ? reorderApps : undefined} />
   );
 
+  const permissionsSaved = (updated: MiniAppSummary) => {
+    mutationEpochRef.current += 1; updateInventoryEntry(updated);
+    if (documentRef.current?.app.id === updated.id) { const d = { ...documentRef.current, app: updated }; documentRef.current = d; setDocument(d); panelDocCacheRef.current?.setDocument(d); }
+    setFrameEpochByApp((prev) => ({ ...prev, [updated.id]: (prev[updated.id] ?? 0) + 1 })); setRefreshKey((current) => current + 1);
+  };
+
   return (
     <div ref={panelRef} className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
       <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
         archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
-        canReorder={owner === true} libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
-        onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
+        canManagePermissions={owner === true && nativeGuard} canReorder={owner === true} libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
+        onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()} onPermissionsSaved={permissionsSaved}
         onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }} />
       <>
         {defaultsError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{defaultsError}</p>}

@@ -3916,5 +3916,19 @@
   "engineSetup.device.enableNote": "Si OpenAI indique que la connexion par code d’appareil n’est pas autorisée, activez-la dans ChatGPT → Paramètres → Sécurité (votre administrateur ChatGPT devra peut-être le faire), puis réessayez.",
   "engineSetup.device.interrupted": "Cette connexion a été interrompue. Recommencez.",
   "call.capability.turnsNeedDeepSeekKeyReason": "DeepSeek est votre voix : les appels à tour de rôle vous entendent donc via la reconnaissance vocale de DeepSeek. Ajoutez une clé DeepSeek dans Paramètres → Clés API.",
-  "serverError.voice.deepseekKeyRequired": "Ajoutez une clé API DeepSeek dans Paramètres → Clés API pour parler à vos bots avec la voix DeepSeek."
+  "serverError.voice.deepseekKeyRequired": "Ajoutez une clé API DeepSeek dans Paramètres → Clés API pour parler à vos bots avec la voix DeepSeek.",
+  "computer.miniApps.permissions.capabilities": "Actions autorisées",
+  "computer.miniApps.permissions.cap.botTask": "Envoyer des messages au Bot responsable",
+  "computer.miniApps.permissions.cap.datasetAppend": "Ajouter des enregistrements aux Data liés",
+  "computer.miniApps.permissions.cap.datasetWrite": "Mettre à jour et supprimer des enregistrements dans les Data liés",
+  "computer.miniApps.permissions.cap.routineRun": "Exécuter les automatisations du Bot responsable",
+  "computer.miniApps.permissions.description": "Choisissez quel Bot local traite les demandes et quelles actions d’écriture cette Mini App peut exécuter.",
+  "computer.miniApps.permissions.loadBotsFailed": "Impossible de charger les Bots disponibles.",
+  "computer.miniApps.permissions.loadingBots": "Chargement des Bots…",
+  "computer.miniApps.permissions.noBot": "Aucun",
+  "computer.miniApps.permissions.responsibleBot": "Bot responsable",
+  "computer.miniApps.permissions.save": "Enregistrer les autorisations",
+  "computer.miniApps.permissions.saveFailed": "Impossible d’enregistrer les autorisations.",
+  "computer.miniApps.permissions.saving": "Enregistrement…",
+  "computer.miniApps.permissions.title": "Autorisations de l’app"
 }

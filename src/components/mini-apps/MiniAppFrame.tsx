@@ -240,9 +240,20 @@ export function mountMiniAppFrame(options: {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "kv-result", id, ...(error ? { error } : { result }) }, "*");
   };
-  const replyAction = (id: string, result?: unknown, error?: string) => {
+  const replyAction = (id: string, result?: unknown, error?: string, code?: string, status?: number) => {
     if (!active) return;
-    host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "action-result", id, ...(error ? { error } : { result }) }, "*");
+    host?.iframe.contentWindow?.postMessage({
+      mausMiniApp: 1,
+      type: "action-result",
+      id,
+      ...(error
+        ? {
+            error,
+            ...(code ? { code } : {}),
+            ...(typeof status === "number" ? { status } : {}),
+          }
+        : { result }),
+    }, "*");
   };
   const handle = (event: MessageEvent) => {
     if (!active || !host || !host.iframe.contentWindow || event.source !== host.iframe.contentWindow) return;
@@ -361,14 +372,17 @@ export function mountMiniAppFrame(options: {
       const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
       if (!id) return;
       if (event.origin !== "null" || !miniAppNativeFrameGuard() || !frameInitialized
-        || state.status !== "active" || document.app.status !== "active" || state.revision !== document.app.revision) {
-        return replyAction(id, undefined, "Mini App actions are unavailable.");
+        || state.status !== "active" || document.app.status !== "active") {
+        return replyAction(id, undefined, "Mini App actions are unavailable.", "action_unavailable", 503);
+      }
+      if (state.revision !== document.app.revision) {
+        return replyAction(id, undefined, "Mini App actions are unavailable.", "revision_conflict", 409);
       }
       const engaged = typeof (host as { engaged?: () => boolean }).engaged === "function"
         ? (host as { engaged: () => boolean }).engaged()
         : false;
       if (!engaged) {
-        return replyAction(id, undefined, "Interact with this Mini App before invoking an action.");
+        return replyAction(id, undefined, "Interact with this Mini App before invoking an action.", "not_engaged", 403);
       }
       const requestKey = typeof event.data.requestKey === "string" && event.data.requestKey.length >= 4
         ? event.data.requestKey
@@ -386,8 +400,14 @@ export function mountMiniAppFrame(options: {
         replyAction(id, res);
       }).catch((err: unknown) => {
         if (!active) return;
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
-        replyAction(id, undefined, err instanceof Error ? err.message : "The Mini App action failed.");
+        const apiError = err instanceof ApiError ? err : null;
+        const errorCode = apiError && typeof apiError.body?.code === "string" ? apiError.body.code : undefined;
+        const errorStatus = apiError?.status;
+        const actionDenied = apiError?.status === 403
+          && (errorCode === "capability_denied" || errorCode === "missing_responsible_bot" || errorCode === "dataset_not_bound");
+        if (apiError && (apiError.status === 401 || (apiError.status === 403 && !actionDenied))) options.onRevoked();
+        const structuredCode = errorCode ?? (errorStatus === 409 ? "revision_conflict" : errorStatus === 403 ? "write_refused" : undefined);
+        replyAction(id, undefined, err instanceof Error ? err.message : "The Mini App action failed.", structuredCode, errorStatus);
       });
       return;
     }
@@ -749,6 +769,10 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   selectionRef.current = githubSelection ?? null;
   selectionChangeRef.current = onGithubSelectionChange;
   const bindings = JSON.stringify(document.bindings);
+  const actionsMeta = JSON.stringify({
+    responsibleBotId: document.app.responsibleBotId ?? null,
+    capabilities: document.app.capabilities ?? [],
+  });
   const nativeGuard = miniAppNativeFrameGuard();
   const scopeRevision = site || hongguo || isAgentRoleEditorApp(document.app) ? document.app.revision : null;
 
@@ -776,7 +800,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
     sized?.observe(box.current);
     window.addEventListener("resize", changed);
     return () => { skin?.disconnect(); sized?.disconnect(); window.removeEventListener("resize", changed); current.retire(); if (mount.current === current) mount.current = null; };
-  }, [document.app.id, document.app.templateVersion, document.html, bindings, nativeGuard, site, hongguo, scopeRevision]);
+  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, nativeGuard, site, hongguo, scopeRevision]);
 
   useLayoutEffect(() => { mount.current?.update(state, document); }, [state, document]);
   useEffect(() => { mount.current?.refresh(refreshKey); }, [refreshKey]);

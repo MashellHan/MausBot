@@ -10,12 +10,15 @@ import { HongguoView } from "./HongguoView";
 import { MiniAppDashboard } from "./MiniAppDashboard";
 import { MiniAppFrame } from "./MiniAppFrame";
 import { MiniAppIcon, iconKindForApp } from "./MiniAppIcon";
+import { MiniAppPermissionsPopover } from "./MiniAppPermissionsPopover";
 import { MojoWholePage } from "./MojoWholePage";
 import { dailyXHostEligible } from "./daily-x-host";
 import { githubActivityHostEligible } from "./github-activity-host";
 import { hongguoText } from "./hongguo-copy";
 import { isManagedHongguoDocument } from "./hongguo-frame-host";
+import { isCustomLocalMiniApp } from "./mini-app-document";
 import { miniAppDisplayDescription, miniAppDisplayName } from "./mini-app-display";
+import { LEGACY_MINI_APP_IDS } from "../../../shared/mini-app-release-packages";
 import { managedMiniAppSite } from "./mini-app-site";
 import { readAppReleaseMeta, shortCommit, type MiniAppUpdateInfo } from "./mini-app-update";
 import { mojoHostEligible } from "./mojo-host";
@@ -26,7 +29,7 @@ function stamp(value: number): string {
 }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
-  canRestore, canReorder = false, libraryPopover, tabListRef, choose, toggleBar, onAddArchived, onRefresh, onRestorePrevious, onReorder }: {
+  canRestore, canManagePermissions = false, canReorder = false, libraryPopover, tabListRef, choose, toggleBar, onAddArchived, onRefresh, onRestorePrevious, onPermissionsSaved, onReorder }: {
   apps: MiniAppSummary[] | null;
   selected: MiniAppSummary | null;
   selectedId: string | null;
@@ -36,6 +39,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   actionsBusy: boolean;
   checking: boolean;
   canRestore: boolean;
+  canManagePermissions?: boolean;
   canReorder?: boolean;
   libraryPopover: ReactNode;
   tabListRef: RefObject<HTMLDivElement | null>;
@@ -44,8 +48,17 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   onAddArchived(): void;
   onRefresh(): void;
   onRestorePrevious(): void;
+  onPermissionsSaved?(updated: MiniAppSummary): void;
   onReorder?(appIds: string[]): void;
 }) {
+  const showPermissions = Boolean(
+    canManagePermissions
+    && onPermissionsSaved
+    && selected
+    && selected.status === "active"
+    && isCustomLocalMiniApp(selected)
+    && !(selected.id === LEGACY_MINI_APP_IDS.mojo && selected.slug === "mojo"),
+  );
   const appIds = apps?.map((app) => app.id) ?? [];
   const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
     appIds,
@@ -99,6 +112,9 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             && <button type="button" data-mini-app-add className="rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
               onClick={onAddArchived}>{t("computer.miniApps.add")}</button>}
           {apps && barCollapsed && libraryPopover}
+          {showPermissions && selected && onPermissionsSaved && (
+            <MiniAppPermissionsPopover app={selected} disabled={actionsBusy} onSaved={onPermissionsSaved} />
+          )}
           {canRestore && selected && <button type="button" data-mini-app-restore-version
             disabled={actionsBusy}
             aria-label={t("computer.miniApps.update.restorePrevious")} title={t("computer.miniApps.update.restorePrevious")}
