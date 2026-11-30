@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
 import { createAppBrowserSession } from "./browser-session.mjs";
+import { SUPPORTED_ELECTRON_VERSION } from "./private-cookie-fuse.mjs";
 import { configureDesktopCredentialMode } from "./private-credential-store.mjs";
 
 const main = fs.readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
@@ -29,7 +30,7 @@ test("private file mode selects protected persistent browser data before the bro
   const launch = () => {
     const context = vm.createContext({ fs, path, configureDesktopCredentialMode,
       createAppBrowserSession, createSessionConfigMemory: () => ({}),
-      process: { platform: "darwin", versions: { electron: "43.7.9" }, execPath: executable,
+      process: { platform: "darwin", versions: { electron: SUPPORTED_ELECTRON_VERSION }, execPath: executable,
         umask: mode => calls.push(["umask", mode]) },
       app: { getPath: name => { assert.equal(name, "userData"); return userData; },
         setPath: (name, value) => calls.push([name, value]) },

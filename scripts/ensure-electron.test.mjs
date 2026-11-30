@@ -16,19 +16,19 @@ const checksums = JSON.parse(readFileSync(join(packageDir, "checksums.json"), "u
 
 describe("original Electron runtime recovery", () => {
   it.each([
-    ["darwin", "arm64", "dcf13726bbf45646c968bb67f48d24ecfb941af1b3c01217f84edaf50fee632a"],
-    ["linux", "x64", "684c0beebab080d079c9ae26ba1f2e7af97c95e27772e8ded45ff02f25db17ec"],
-    ["win32", "x64", "92171b4a51c8547e48c8cfeca63c655841994031aabf79db80658319d95fafe5"],
+    ["darwin", "arm64", "82ed76b2e3e1c8c670e135e081aa6e3b72015e72b3829cc88427c272e5489d5e"],
+    ["linux", "x64", "eeffe4c07910744a3548adf718e54a8275c067c66d734901788967466830ad11"],
+    ["win32", "x64", "305bc5a79c5f0c67918a6a368a71755c780f6160a679a9dfc815c8aa79c00e52"],
   ])("uses the published %s-%s bytes and the locked package checksum", (platform, arch, digest) => {
-    const recovery = electronRecovery("43.7.9", platform, arch, checksums);
+    const recovery = electronRecovery("43.8.13", platform, arch, checksums);
     expect(recovery).toEqual({
-      archive: `electron-v43.7.9-${platform}-${arch}.zip`, digest, platform, arch,
+      archive: `electron-v43.8.13-${platform}-${arch}.zip`, digest, platform, arch,
       mirror: "https://npmmirror.com/mirrors/electron/", directory: "{{ version }}",
     });
   });
 
   it("pins the fallback child to the verified target and local checksums", () => {
-    const recovery = electronRecovery("43.7.9", "linux", "x64", checksums);
+    const recovery = electronRecovery("43.8.13", "linux", "x64", checksums);
     const inherited = {
       PATH: "/fixture/bin",
       electron_use_remote_checksums: "1",
@@ -73,18 +73,19 @@ describe("original Electron runtime recovery", () => {
     expect(JSON.parse(readFileSync(join(getDirectory, "..", "package.json"), "utf8")).version).toBe("5.1.0");
     const artifactUtils = pathToFileURL(join(getDirectory, "artifact-utils.js")).href;
     const version = spawnSync(process.execPath, ["--input-type=module", "-e",
-      `import { getArtifactVersion } from ${JSON.stringify(artifactUtils)}; process.stdout.write(getArtifactVersion({ version: "43.7.9" }));`,
+      `import { getArtifactVersion } from ${JSON.stringify(artifactUtils)}; process.stdout.write(getArtifactVersion({ version: "43.8.13" }));`,
     ], { env, encoding: "utf8" });
     expect(version.error).toBeUndefined();
     expect(version.status).toBe(0);
-    expect(version.stdout).toBe("v43.7.9");
+    expect(version.stdout).toBe("v43.8.13");
   });
 
   it("refuses an unreviewed version or a changed checksum", () => {
-    expect(electronRecovery("43.7.10", "linux", "x64", checksums)).toBeNull();
-    expect(electronRecovery("43.7.9", "linux", "arm64", checksums)).toBeNull();
-    expect(() => electronRecovery("43.7.9", "linux", "x64", {
-      ...checksums, "electron-v43.7.9-linux-x64.zip": "0".repeat(64),
+    expect(electronRecovery("43.7.9", "linux", "x64", checksums)).toBeNull();
+    expect(electronRecovery("43.8.0", "linux", "x64", checksums)).toBeNull();
+    expect(electronRecovery("43.8.13", "linux", "arm64", checksums)).toBeNull();
+    expect(() => electronRecovery("43.8.13", "linux", "x64", {
+      ...checksums, "electron-v43.8.13-linux-x64.zip": "0".repeat(64),
     })).toThrow(/locked Electron checksum differs/);
   });
 
