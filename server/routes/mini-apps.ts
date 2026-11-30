@@ -38,7 +38,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
 const REPORT_SOURCE = `${ROOT}/report-source`;
-const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|rollback|archive|update|agent-md|kv|action))?$/;
+const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|agent-md|kv|action))?$/;
 const HONGGUO_ACTION = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/(catalog|series|playback|history|preferences)$/;
 const HONGGUO_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/media\/([A-Za-z0-9_-]{1,256})$/;
 const HONGGUO_COVER = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/cover$/;
@@ -403,6 +403,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       if (action === "query-batch") return json(res, 200, await deps.apps.queryBatch(owner, id, body));
       if (action === "action") return json(res, 200, await actionBridge.invoke(owner, id, body));
       if (action === "publish") return json(res, 200, await deps.apps.publish(owner, body, id));
+      if (action === "grants") return json(res, 200, deps.apps.updateGrants(owner, id, body));
       if (action === "rollback") return json(res, 200, await deps.apps.rollback(owner, id, body));
       if (action === "archive") return json(res, 200, deps.apps.archive(owner, id, body));
       if (action === "update") {

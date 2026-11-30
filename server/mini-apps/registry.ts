@@ -15,7 +15,7 @@ import { rowRate } from "../chat-apps.ts";
 import type { DataEngine } from "../data/types.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import type { LocalDashboardProviders } from "../routes/local-dashboard.ts";
-import { appFailure, archiveSchema, miniAppIconSchema, parseDashboardRead, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, rollbackSchema } from "./validation.ts";
+import { appFailure, archiveSchema, miniAppIconSchema, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, rollbackSchema } from "./validation.ts";
 import { developedMiniApps, ensureMiniAppDevelopment, recordMiniAppDevelopment } from "./development.ts";
 import { AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256, REVIEWED_AGENT_TEAM_HTML_SHA256 } from "./default-template-history.ts";
 import { parseHongguoHistory, parseHongguoPreferences } from "./hongguo-validation.ts";
@@ -456,7 +456,7 @@ export class MiniApps {
     const row = this.db().prepare("SELECT content_hash, result FROM mini_app_receipts WHERE actor = ? AND target = ? AND operation = ? AND request_key = ?")
       .get(actor.botId ?? MINI_APPS_OWNER, target, operation, input.requestKey) as { content_hash: string; result: string } | undefined;
     if (!row) return null;
-    if (row.content_hash !== this.hash(input)) throw appFailure(409, "This request key was already used with different content.");
+    if (row.content_hash !== this.hash(input)) throw appFailure(409, "This request key was already used with different content.", "idempotency_conflict");
     const app = JSON.parse(row.result) as MiniAppSummary;
     return { app: { ...app, dashboard: app.dashboard ?? null, dashboardIdentity: app.dashboardIdentity ?? app.dashboard?.kind ?? null,
       shippedTemplateKind: app.shippedTemplateKind ?? null, icon: app.icon ?? null, responsibleBotId: app.responsibleBotId ?? null,
@@ -472,7 +472,7 @@ export class MiniApps {
   }
 
   private expected(app: MiniAppSummary | undefined, revision: number): void {
-    if ((app?.revision ?? 0) !== revision) throw appFailure(409, "The Mini App changed. Read its current version before publishing again.");
+    if ((app?.revision ?? 0) !== revision) throw appFailure(409, "The Mini App changed. Read its current version before publishing again.", "revision_conflict");
   }
 
   private requireNativeBindings(native: boolean, bindings: MiniAppDataBinding[]): void {
@@ -496,6 +496,7 @@ export class MiniApps {
     if (actor.botId && input.nativeKind !== undefined) throw appFailure(403, "Only the workspace owner can grant native apps.");
     if (actor.botId && input.shippedTemplateKind !== undefined) throw appFailure(403, "Only the workspace owner can identify a shipped template.");
     if (actor.botId && input.responsibleBotId !== undefined) throw appFailure(403, "Only the workspace owner can assign responsibility.");
+    if (actor.botId && input.capabilities !== undefined) throw appFailure(403, "Only the workspace owner can grant Mini App capabilities.");
     if (input.responsibleBotId && !this.validPublisher(input.responsibleBotId)) throw appFailure(400, "The responsible Bot does not exist.");
     const target = id ?? `slug:${input.slug}`;
     const existing = id ? this.require(actor, id, true) : (() => {
@@ -595,6 +596,32 @@ export class MiniApps {
         .run(appId, app.templateVersion, stored.doc, app.title, app.description, JSON.stringify(input.bindings), now, dashboardHtml ? 1 : 0, releaseProvenanceJson, iconJson);
       if (actor.botId && developed) recordMiniAppDevelopment(db, appId, actor.botId, now);
       return this.receipt(db, actor, target, "publish", input, app);
+    });
+  }
+
+  updateGrants(actor: MiniAppActor, id: string, raw: unknown): MiniAppMutationResult {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can grant Mini App capabilities.");
+    const input = parseGrantsUpdate(raw);
+    if (input.responsibleBotId && !this.validPublisher(input.responsibleBotId)) throw appFailure(400, "The responsible Bot does not exist.");
+    return this.access.write((db) => {
+      const current = this.require(actor, id, true);
+      const replay = this.replay(actor, id, "grants", input);
+      if (replay) return replay;
+      this.expected(current, input.expectedRevision);
+      const responsibleBotId = input.responsibleBotId === undefined ? current.responsibleBotId ?? null : input.responsibleBotId;
+      if (responsibleBotId && !this.validPublisher(responsibleBotId)) throw appFailure(409, "The responsible Bot no longer exists.");
+      const capabilities = input.capabilities === undefined ? current.capabilities ?? [] : input.capabilities;
+      const app: MiniAppSummary = {
+        ...current,
+        responsibleBotId,
+        capabilities,
+        revision: current.revision + 1,
+        updatedAt: Date.now(),
+      };
+      db.prepare("UPDATE mini_apps SET responsible_bot_id = ?, capabilities = ?, revision = ?, updated_at = ? WHERE id = ?")
+        .run(responsibleBotId, JSON.stringify(capabilities), app.revision, app.updatedAt, id);
+      return this.receipt(db, actor, id, "grants", input, app);
     });
   }
 

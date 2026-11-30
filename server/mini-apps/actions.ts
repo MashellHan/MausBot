@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
+import type { MiniAppActionResult } from "../../shared/mini-apps.ts";
 import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
 import { appFailure } from "./validation.ts";
 
@@ -8,9 +10,15 @@ export const MINI_APP_ACTION_CAPABILITIES = {
   "run-routine": "action:routine-run",
   "send-bot-message": "action:bot-task",
   "append-record": "action:dataset-append",
+  "update-record": "action:dataset-write",
+  "delete-record": "action:dataset-write",
 } as const;
 
+export type MiniAppScalarValue = string | number | boolean | null;
+
+const identifierSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
 const scalarValueSchema = z.union([z.string().max(4096), z.number().finite(), z.boolean(), z.null()]);
+const columnMapSchema = z.record(identifierSchema, scalarValueSchema);
 
 export const miniAppActionRequestSchema = z.object({
   expectedRevision: z.number().int().min(1),
@@ -28,41 +36,158 @@ export const miniAppActionRequestSchema = z.object({
     }).strict(),
     z.object({
       kind: z.literal("append-record"),
-      bindingDatasetId: z.string().uuid(),
-      table: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/),
-      row: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), scalarValueSchema),
+      bindingDatasetId: z.string().uuid().optional(),
+      bindingId: z.string().min(1).max(64).optional(),
+      table: identifierSchema,
+      row: columnMapSchema,
+    }).strict(),
+    z.object({
+      kind: z.literal("update-record"),
+      bindingDatasetId: z.string().uuid().optional(),
+      bindingId: z.string().min(1).max(64).optional(),
+      table: identifierSchema,
+      where: columnMapSchema,
+      set: columnMapSchema,
+      maxAffected: z.number().int().min(1).max(20).optional(),
+    }).strict(),
+    z.object({
+      kind: z.literal("delete-record"),
+      bindingDatasetId: z.string().uuid().optional(),
+      bindingId: z.string().min(1).max(64).optional(),
+      table: identifierSchema,
+      where: columnMapSchema,
+      maxAffected: z.number().int().min(1).max(20).optional(),
     }).strict(),
   ]),
 }).strict();
 
 export type MiniAppActionRequest = z.infer<typeof miniAppActionRequestSchema>;
+export type { MiniAppActionResult };
 
-export interface MiniAppActionResult {
+export interface MiniAppBoundWriteContext {
   appId: string;
-  revision: number;
-  kind: MiniAppActionRequest["action"]["kind"];
-  replayed: boolean;
-  receiptKey: string;
-  detail: Record<string, unknown>;
+  datasetId: string;
+  schema: string;
+  table: string;
 }
 
 export interface MiniAppActionHandlers {
   runRoutine?(input: { appId: string; responsibleBotId: string | null; routineId: string }): Promise<Record<string, unknown>>;
-  sendBotMessage?(input: { appId: string; responsibleBotId: string; threadId?: string; prompt: string; context?: Record<string, unknown> }): Promise<Record<string, unknown>>;
-  appendRecord?(input: { appId: string; datasetId: string; table: string; row: Record<string, string | number | boolean | null> }): Promise<Record<string, unknown>>;
+  sendBotMessage?(input: { appId: string; appTitle: string; responsibleBotId: string; threadId?: string; prompt: string; context?: Record<string, unknown> }): Promise<Record<string, unknown>>;
+  appendRecord?(input: MiniAppBoundWriteContext & { row: Record<string, MiniAppScalarValue> }): Promise<Record<string, unknown>>;
+  updateRecord?(input: MiniAppBoundWriteContext & { where: Record<string, MiniAppScalarValue>; set: Record<string, MiniAppScalarValue>; maxAffected: number }): Promise<Record<string, unknown>>;
+  deleteRecord?(input: MiniAppBoundWriteContext & { where: Record<string, MiniAppScalarValue>; maxAffected: number }): Promise<Record<string, unknown>>;
 }
 
 function canonicalHash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function hasActionCapability(capabilities: string[], action: MiniAppActionRequest["action"]): boolean {
+function hasActionCapability(
+  capabilities: string[],
+  action: MiniAppActionRequest["action"],
+  resolvedDatasetId?: string,
+): boolean {
   const required = MINI_APP_ACTION_CAPABILITIES[action.kind];
   if (capabilities.includes(required)) return true;
-  if (action.kind === "append-record") {
-    return capabilities.includes(`${required}:${action.bindingDatasetId}`) || capabilities.includes(`${required}:${action.table}`);
+  if (action.kind === "append-record" || action.kind === "update-record" || action.kind === "delete-record") {
+    const datasetId = resolvedDatasetId ?? action.bindingDatasetId;
+    return (datasetId ? capabilities.includes(`${required}:${datasetId}`) : false)
+      || capabilities.includes(`${required}:${action.table}`);
   }
   return false;
+}
+
+function findMatchingBinding(
+  bindings: MiniAppDataBinding[],
+  table: string,
+  datasetId?: string,
+  bindingId?: string,
+): MiniAppDataBinding {
+  const hasSchema = (binding: MiniAppDataBinding): boolean =>
+    typeof binding.source?.schema === "string" && binding.source.schema.length > 0;
+
+  if (datasetId) {
+    const forDataset = bindings.filter((binding) => binding.datasetId === datasetId);
+    if (forDataset.length === 0) {
+      throw appFailure(403, "Dataset is not bound to this Mini App.", "dataset_not_bound");
+    }
+    const tableMatches = forDataset.filter((binding) => binding.source?.table === table);
+    const matches = bindingId ? tableMatches.filter((binding) => binding.id === bindingId) : tableMatches;
+    if (matches.length === 0) {
+      throw appFailure(403, "Table is not bound to this Mini App.", "dataset_not_bound");
+    }
+    if (matches.length > 1) {
+      throw appFailure(400, "Multiple bindings match this table; pass bindingId to select one.", "ambiguous_binding");
+    }
+    const matching = matches[0]!;
+    if (!hasSchema(matching)) {
+      throw appFailure(403, "Table is not bound to this Mini App.", "dataset_not_bound");
+    }
+    return matching;
+  }
+
+  if (bindingId) {
+    const matches = bindings.filter((binding) => binding.id === bindingId && binding.source?.table === table);
+    if (matches.length === 0) {
+      throw appFailure(403, "Table binding is not declared by this Mini App.", "dataset_not_bound");
+    }
+    if (matches.length > 1) {
+      throw appFailure(400, "Multiple bindings match this bindingId and table.", "ambiguous_binding");
+    }
+    const matching = matches[0]!;
+    if (!hasSchema(matching)) {
+      throw appFailure(403, "Table binding is not declared by this Mini App.", "dataset_not_bound");
+    }
+    return matching;
+  }
+
+  const matches = bindings.filter((binding) => binding.source?.table === table);
+  if (matches.length === 0) {
+    throw appFailure(403, "Table is not bound to this Mini App.", "dataset_not_bound");
+  }
+  const distinctDatasets = new Set(matches.map((binding) => binding.datasetId));
+  if (distinctDatasets.size > 1 || matches.length > 1) {
+    throw appFailure(400, "Multiple bindings target this table; pass bindingId to select one.", "ambiguous_binding");
+  }
+  const matching = matches[0]!;
+  if (!hasSchema(matching)) {
+    throw appFailure(403, "Table is not bound to this Mini App.", "dataset_not_bound");
+  }
+  return matching;
+}
+
+function normalizeBoundColumns(
+  binding: MiniAppDataBinding,
+  rawMap: Record<string, MiniAppScalarValue>,
+  minKeys: number,
+  maxKeys: number,
+  label: string,
+): Record<string, MiniAppScalarValue> {
+  const entries = Object.entries(rawMap);
+  if (entries.length < minKeys || entries.length > maxKeys) {
+    throw appFailure(400, `${label} must include between ${minKeys} and ${maxKeys} columns.`);
+  }
+  const physicalByColumn = new Set<string>();
+  const physicalByAlias = new Map<string, string>();
+  for (const [alias, field] of Object.entries(binding.fields ?? {})) {
+    if (field && typeof field.column === "string" && field.column) {
+      physicalByColumn.add(field.column);
+      physicalByAlias.set(alias, field.column);
+    }
+  }
+  const resolved: Record<string, MiniAppScalarValue> = {};
+  for (const [key, value] of entries) {
+    const physical = physicalByColumn.has(key) ? key : physicalByAlias.get(key);
+    if (!physical) {
+      throw appFailure(403, `Column '${key}' is not declared in the Mini App binding.`, "undeclared_column");
+    }
+    if (Object.hasOwn(resolved, physical)) {
+      throw appFailure(400, `Duplicate column reference '${physical}' in ${label}.`);
+    }
+    resolved[physical] = value;
+  }
+  return resolved;
 }
 
 export class MiniAppActionBridge {
@@ -107,8 +232,9 @@ export class MiniAppActionBridge {
     }
 
     const appRow = db.prepare(
-      "SELECT status, revision, template_version, responsible_bot_id, capabilities FROM mini_apps WHERE owner_id = ? AND id = ?",
+      "SELECT title, status, revision, template_version, responsible_bot_id, capabilities FROM mini_apps WHERE owner_id = ? AND id = ?",
     ).get(MINI_APPS_OWNER, appId) as {
+      title: string;
       status: string;
       revision: number;
       template_version: number;
@@ -123,13 +249,30 @@ export class MiniAppActionBridge {
     }
 
     const capabilities = JSON.parse(appRow.capabilities || "[]") as string[];
-    if (!hasActionCapability(capabilities, input.action)) {
+    let boundTarget: MiniAppDataBinding | undefined;
+    if (input.action.kind === "append-record" || input.action.kind === "update-record" || input.action.kind === "delete-record") {
+      const versionRow = db.prepare(
+        "SELECT bindings FROM mini_app_versions WHERE app_id = ? AND version = ?",
+      ).get(appId, appRow.template_version) as { bindings: string } | undefined;
+      const bindings = versionRow ? (JSON.parse(versionRow.bindings) as MiniAppDataBinding[]) : [];
+      boundTarget = findMatchingBinding(bindings, input.action.table, input.action.bindingDatasetId, input.action.bindingId);
+    }
+
+    if (!hasActionCapability(capabilities, input.action, boundTarget?.datasetId)) {
       throw appFailure(403, `This Mini App lacks the required capability (${MINI_APP_ACTION_CAPABILITIES[input.action.kind]}).`, "capability_denied");
+    }
+
+    if (input.action.kind !== "run-routine" && input.action.kind !== "send-bot-message") {
+      const handlerKey = input.action.kind === "append-record" ? "appendRecord"
+        : input.action.kind === "update-record" ? "updateRecord" : "deleteRecord";
+      if (!this.handlers[handlerKey]) {
+        throw appFailure(503, "Dataset writes are unavailable for Mini Apps.", "action_unavailable");
+      }
     }
 
     let detail: Record<string, unknown>;
     if (input.action.kind === "run-routine") {
-      if (!this.handlers.runRoutine) throw appFailure(503, "Routine execution is unavailable for Mini Apps.");
+      if (!this.handlers.runRoutine) throw appFailure(503, "Routine execution is unavailable for Mini Apps.", "action_unavailable");
       detail = await this.handlers.runRoutine({
         appId,
         responsibleBotId: appRow.responsible_bot_id,
@@ -139,33 +282,55 @@ export class MiniAppActionBridge {
       if (!appRow.responsible_bot_id) {
         throw appFailure(403, "This Mini App has no assigned responsible Bot.", "missing_responsible_bot");
       }
-      if (!this.handlers.sendBotMessage) throw appFailure(503, "Bot messaging is unavailable for Mini Apps.");
+      if (!this.handlers.sendBotMessage) throw appFailure(503, "Bot messaging is unavailable for Mini Apps.", "action_unavailable");
       detail = await this.handlers.sendBotMessage({
         appId,
+        appTitle: appRow.title,
         responsibleBotId: appRow.responsible_bot_id,
         threadId: input.action.threadId,
         prompt: input.action.prompt,
         context: input.action.context,
       });
     } else {
-      const appendAction = input.action;
-      const versionRow = db.prepare(
-        "SELECT bindings FROM mini_app_versions WHERE app_id = ? AND version = ?",
-      ).get(appId, appRow.template_version) as { bindings: string } | undefined;
-      const bindings = versionRow ? (JSON.parse(versionRow.bindings) as Array<{ datasetId: string }>) : [];
-      if (!bindings.some((binding) => binding.datasetId === appendAction.bindingDatasetId)) {
-        throw appFailure(403, "Dataset is not bound to this Mini App.", "unbound_dataset");
+      const binding = boundTarget!;
+      const datasetId = binding.datasetId;
+      const schema = binding.source.schema;
+
+      if (input.action.kind === "append-record") {
+        const row = normalizeBoundColumns(binding, input.action.row, 1, 64, "row");
+        if (!this.handlers.appendRecord) throw appFailure(503, "Dataset append is unavailable for Mini Apps.", "action_unavailable");
+        detail = await this.handlers.appendRecord({
+          appId,
+          datasetId,
+          schema,
+          table: input.action.table,
+          row,
+        });
+      } else if (input.action.kind === "update-record") {
+        const where = normalizeBoundColumns(binding, input.action.where, 1, 8, "where");
+        const set = normalizeBoundColumns(binding, input.action.set, 1, 20, "set");
+        if (!this.handlers.updateRecord) throw appFailure(503, "Dataset update is unavailable for Mini Apps.", "action_unavailable");
+        detail = await this.handlers.updateRecord({
+          appId,
+          datasetId,
+          schema,
+          table: input.action.table,
+          where,
+          set,
+          maxAffected: input.action.maxAffected ?? 1,
+        });
+      } else {
+        const where = normalizeBoundColumns(binding, input.action.where, 1, 8, "where");
+        if (!this.handlers.deleteRecord) throw appFailure(503, "Dataset delete is unavailable for Mini Apps.", "action_unavailable");
+        detail = await this.handlers.deleteRecord({
+          appId,
+          datasetId,
+          schema,
+          table: input.action.table,
+          where,
+          maxAffected: input.action.maxAffected ?? 1,
+        });
       }
-      if (Object.keys(appendAction.row).length === 0) {
-        throw appFailure(400, "Record row must include at least one column.");
-      }
-      if (!this.handlers.appendRecord) throw appFailure(503, "Dataset append is unavailable for Mini Apps.");
-      detail = await this.handlers.appendRecord({
-        appId,
-        datasetId: appendAction.bindingDatasetId,
-        table: appendAction.table,
-        row: appendAction.row,
-      });
     }
 
     const result: MiniAppActionResult = {

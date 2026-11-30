@@ -164,3 +164,330 @@ it("keeps a reusable local library through Data refresh, publication, restart, b
     await api("POST", "/api/internal/mini-apps/info", { app_id: installed.app.id }, 200, restoredAuth);
   } finally { await fixture.close(); }
 }, 120_000);
+
+it("enforces owner grants, bot capability locks, DuckDB bound writes with rollback, and responsible bot dispatch", async () => {
+  const fixture = await launchMiniAppsFixture({ scripted: true });
+  const { api, dataCall, bot, dataset, url } = fixture;
+  try {
+    await dataCall("data_sql", {
+      sql: `CREATE TABLE work_items AS SELECT * FROM (VALUES
+        ('w-1', 'Triage inbox', 'open'),
+        ('w-2', 'Review PR', 'open'),
+        ('w-3', 'Archive logs', 'open')
+      ) AS items("item_id", "title", "status")`,
+    });
+    const refreshedSources = await api<MiniAppSources>("GET", "/api/mini-apps/sources");
+    const datasetInfo = refreshedSources.datasets.find((candidate) => candidate.datasetId === dataset.datasetId)!;
+    const datasetRevBefore = datasetInfo.revision;
+
+    const { bot: outsider } = await runControlOmb(["new-bot", "--name", "Outside helper", "--url", url]) as {
+      bot: { id: string; activeTaskId: string; threadId: string };
+    };
+    const foreignAuth = { authorization: `Bearer ${(await fixture.mint("agents", outsider.id, outsider.activeTaskId)).token}` };
+
+    const appBinding = {
+      id: "work",
+      datasetId: dataset.datasetId,
+      source: { schema: "main", table: "work_items" },
+      fields: {
+        itemId: { column: "item_id", sourceType: "VARCHAR", as: "text" },
+        title: { column: "title", sourceType: "VARCHAR", as: "text" },
+        status: { column: "status", sourceType: "VARCHAR", as: "text" },
+      },
+      queries: {
+        work_rows: {
+          kind: "rows",
+          columns: ["itemId", "title", "status"],
+          parameters: {},
+          filters: [],
+          orderBy: [{ field: "itemId", direction: "asc" }],
+          pageSize: 20,
+        },
+      },
+    };
+    const installPayload = {
+      requestKey: "work-install",
+      expectedRevision: 0,
+      slug: "work-items-tracker",
+      title: "Work Items",
+      description: "Owner action write-back fixture",
+      html: "<h1>Work Items</h1>",
+      bindings: [appBinding],
+      publisherBotIds: [bot.id],
+    };
+    const created = await api<MiniAppMutationResult>("POST", "/api/mini-apps", installPayload, 201);
+    const appId = created.app.id;
+    const root = `/api/mini-apps/${appId}`;
+    const botAuth = { authorization: `Bearer ${(await fixture.mint("agents", bot.id, bot.activeTaskId)).token}` };
+
+    await api("POST", "/api/internal/mini-apps/publish", {
+      app_id: appId,
+      publication: { ...installPayload, requestKey: "bot-grant-attempt", expectedRevision: 1, capabilities: ["action:dataset-write"] },
+    }, 403, botAuth);
+
+    const pairing = await api<{ code: string }>("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
+    const paired = await api<{ token: string }>("POST", "/api/auth/pair", { code: pairing.code, label: "Paired device" });
+    await api("POST", `${root}/grants`, {
+      requestKey: "paired-grant",
+      expectedRevision: 1,
+      capabilities: ["action:dataset-write"],
+    }, 403, { authorization: `Bearer ${paired.token}` });
+
+    await api("POST", `${root}/action`, {
+      expectedRevision: 1,
+      requestKey: "denied-before-grant",
+      action: {
+        kind: "append-record",
+        bindingDatasetId: dataset.datasetId,
+        table: "work_items",
+        row: { itemId: "w-4", title: "Should fail", status: "open" },
+      },
+    }, 403);
+
+    await expect(api<{ code?: string }>("POST", `${root}/action`, {
+      expectedRevision: 1,
+      requestKey: "denied-code-check",
+      action: {
+        kind: "append-record",
+        table: "work_items",
+        row: { itemId: "w-4", title: "Should fail", status: "open" },
+      },
+    }, 403)).resolves.toMatchObject({ code: "capability_denied" });
+
+    const granted = await api<MiniAppMutationResult>("POST", `${root}/grants`, {
+      requestKey: "owner-grant-1",
+      expectedRevision: 1,
+      responsibleBotId: bot.id,
+      capabilities: [
+        "action:routine-run",
+        "action:bot-task",
+        `action:dataset-append:${dataset.datasetId}`,
+        "action:dataset-write:work_items",
+      ],
+    }, 200);
+    expect(granted.replayed).toBe(false);
+    expect(granted.app).toMatchObject({
+      revision: 2,
+      responsibleBotId: bot.id,
+      capabilities: [
+        "action:routine-run",
+        "action:bot-task",
+        `action:dataset-append:${dataset.datasetId}`,
+        "action:dataset-write:work_items",
+      ],
+    });
+    expect((await api<MiniAppMutationResult>("POST", `${root}/grants`, {
+      requestKey: "owner-grant-1",
+      expectedRevision: 1,
+      responsibleBotId: bot.id,
+      capabilities: [
+        "action:routine-run",
+        "action:bot-task",
+        `action:dataset-append:${dataset.datasetId}`,
+        "action:dataset-write:work_items",
+      ],
+    }, 200)).replayed).toBe(true);
+    expect((await api<MiniAppDocument>("GET", root)).app).toMatchObject({
+      revision: 2,
+      responsibleBotId: bot.id,
+    });
+
+    await api("POST", "/api/internal/mini-apps/publish", {
+      app_id: appId,
+      publication: { ...installPayload, requestKey: "bot-clear-caps", expectedRevision: 2, capabilities: [] },
+    }, 403, botAuth);
+
+    const readRows = async () => records(await api<MiniAppNamedPage>("POST", `${root}/query`, {
+      queryId: "work_rows",
+      parameters: {},
+      expectedRevision: 2,
+    }));
+    expect(await readRows()).toHaveLength(3);
+
+    const appended = await api<{
+      appId: string; revision: number; kind: string; replayed: boolean;
+      detail: { datasetId: string; table: string; affectedRows: number; dataRevision: number; revision: number };
+    }>("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-append-1",
+      action: {
+        kind: "append-record",
+        bindingId: "work",
+        table: "work_items",
+        row: { itemId: "w-4", title: "Follow up", status: "open" },
+      },
+    }, 200);
+    expect(appended).toMatchObject({
+      appId,
+      revision: 2,
+      kind: "append-record",
+      replayed: false,
+      detail: { datasetId: dataset.datasetId, table: "work_items", affectedRows: 1 },
+    });
+    expect(appended.detail.dataRevision).toBe(appended.detail.revision);
+    expect(appended.detail.dataRevision).toBeGreaterThan(datasetRevBefore);
+
+    await api("POST", `${root}/query`, {
+      queryId: "work_rows",
+      parameters: {},
+      expectedRevision: 2,
+      expectedDataRevision: datasetRevBefore,
+    }, 409);
+
+    const rowsAfterAppend = await readRows();
+    expect(rowsAfterAppend).toHaveLength(4);
+    expect(rowsAfterAppend[3]).toEqual({ itemId: "w-4", title: "Follow up", status: "open" });
+
+    await api("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-update-too-many",
+      action: {
+        kind: "update-record",
+        table: "work_items",
+        where: { status: "open" },
+        set: { status: "done" },
+        maxAffected: 1,
+      },
+    }, 409);
+    expect((await readRows()).every((row) => row.status === "open")).toBe(true);
+
+    const updated = await api<{ detail: { affectedRows: number; dataRevision: number; revision: number } }>("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-update-one",
+      action: {
+        kind: "update-record",
+        table: "work_items",
+        where: { itemId: "w-2" },
+        set: { status: "done" },
+      },
+    }, 200);
+    expect(updated.detail.affectedRows).toBe(1);
+    expect(updated.detail.dataRevision).toBe(updated.detail.revision);
+    expect(updated.detail.dataRevision).toBeGreaterThan(appended.detail.dataRevision);
+    expect((await readRows()).find((row) => row.itemId === "w-2")?.status).toBe("done");
+
+    await api("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-delete-too-many",
+      action: {
+        kind: "delete-record",
+        bindingDatasetId: dataset.datasetId,
+        table: "work_items",
+        where: { status: "open" },
+        maxAffected: 2,
+      },
+    }, 409);
+    expect(await readRows()).toHaveLength(4);
+
+    const deleted = await api<{ detail: { affectedRows: number; dataRevision: number; revision: number } }>("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-delete-one",
+      action: {
+        kind: "delete-record",
+        bindingId: "work",
+        table: "work_items",
+        where: { itemId: "w-4" },
+        maxAffected: 1,
+      },
+    }, 200);
+    expect(deleted.detail.affectedRows).toBe(1);
+    expect(deleted.detail.dataRevision).toBe(deleted.detail.revision);
+    expect(await readRows()).toHaveLength(3);
+
+    await api("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-unbound-table",
+      action: {
+        kind: "update-record",
+        table: "ledger_master",
+        where: { status: "open" },
+        set: { status: "done" },
+      },
+    }, 403);
+
+    const ownRoutine = (await api<{ routine: { id: string } }>("POST", "/api/routines", {
+      name: "Work tracker sync",
+      prompt: "Summarize open work items.",
+      botId: bot.id,
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+    }, 201)).routine;
+    const outsiderRoutine = (await api<{ routine: { id: string } }>("POST", "/api/routines", {
+      name: "Outsider sync",
+      prompt: "Should not run from unrelated app.",
+      botId: outsider.id,
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+    }, 201)).routine;
+
+    await api("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-routine-foreign",
+      action: { kind: "run-routine", routineId: outsiderRoutine.id },
+    }, 403);
+
+    const routineRun = await api<{ replayed: boolean; detail: { routineId: string; started: boolean; runId: string } }>("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-routine-own",
+      action: { kind: "run-routine", routineId: ownRoutine.id },
+    }, 200);
+    expect(routineRun).toMatchObject({
+      replayed: false,
+      detail: { routineId: ownRoutine.id, started: true },
+    });
+    expect(typeof routineRun.detail.runId).toBe("string");
+    expect((await api<{ replayed: boolean; detail: { runId: string } }>("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-routine-own",
+      action: { kind: "run-routine", routineId: ownRoutine.id },
+    }, 200))).toMatchObject({
+      replayed: true,
+      detail: { runId: routineRun.detail.runId },
+    });
+
+    await api("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-msg-foreign-thread",
+      action: {
+        kind: "send-bot-message",
+        threadId: outsider.activeTaskId,
+        prompt: "Cross-bot thread must be rejected",
+      },
+    }, 403);
+
+    const sentMsg = await api<{
+      detail: { botId: string; threadId: string; queued: boolean; messageId?: string };
+    }>("POST", `${root}/action`, {
+      expectedRevision: 2,
+      requestKey: "act-msg-own",
+      action: {
+        kind: "send-bot-message",
+        prompt: "Review triage queue",
+        context: { openCount: 2, filter: "high" },
+      },
+    }, 200);
+    expect(sentMsg.detail).toMatchObject({ botId: bot.id, threadId: bot.activeTaskId });
+    await expect.poll(async () => {
+      const page = await api<{ messages: Array<{ role: string; text: string }> }>("GET", `/api/threads/${bot.activeTaskId}/messages?limit=20`);
+      return page.messages.some((msg) => msg.text.includes(`[Mini App Action: Work Items (${appId})]`) && msg.text.includes("openCount: 2"));
+    }, { timeout: 15_000 }).toBe(true);
+
+    // Clear responsibleBotId and verify run-routine / send-bot-message fail with 403 while foreign bot still stays isolated.
+    await api("POST", `${root}/grants`, {
+      requestKey: "owner-revoke-bot",
+      expectedRevision: 2,
+      responsibleBotId: null,
+    }, 200);
+    await api("POST", `${root}/action`, {
+      expectedRevision: 3,
+      requestKey: "act-routine-no-bot",
+      action: { kind: "run-routine", routineId: ownRoutine.id },
+    }, 403);
+    await api("POST", `${root}/action`, {
+      expectedRevision: 3,
+      requestKey: "act-msg-no-bot",
+      action: { kind: "send-bot-message", prompt: "Should fail without responsible bot" },
+    }, 403);
+    await api("POST", "/api/internal/mini-apps/info", { app_id: appId }, 403, foreignAuth);
+  } finally {
+    await fixture.close();
+  }
+}, 120_000);
