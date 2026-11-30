@@ -130,7 +130,12 @@ export function rememberAnnouncedUpdateVersion(storageKey: string | null, appId:
     if (existing.includes(appVersion)) return;
     const next = [...existing, appVersion].slice(-20);
     localStorage.setItem(updateAnnouncementStorageKey(storageKey, appId), JSON.stringify(next));
-  } catch {}
+  } catch (error) {
+    // Non-fatal: announcement dedupe falls back to in-memory/per-session prompt if storage is blocked or full.
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn("[mini-app-update] Failed to persist announced update version.", error);
+    }
+  }
 }
 
 export const MINI_APP_RUNTIME_READY_TIMEOUT_MS = 10_000;
@@ -272,7 +277,12 @@ export function clearPendingUpdateRecovery(storageKey: string | null, appId: str
     } else {
       localStorage.setItem(key, "");
     }
-  } catch {}
+  } catch (error) {
+    // Non-fatal: clearing recovery metadata is best-effort when storage is unavailable or restricted.
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn("[mini-app-update] Failed to clear pending update recovery.", error);
+    }
+  }
 }
 
 export function readAppPackageId(app: MiniAppSummary): string | null {

@@ -330,4 +330,60 @@ describe("MiniAppActionBridge", () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("rejects corrupted action receipts and corrupted stored bindings with structured errors", async () => {
+    const corruptBridgeDb = new DatabaseSync(":memory:");
+    try {
+      ensureMiniApps(corruptBridgeDb);
+      const now = Date.now();
+      const appId = "eeeeeeee-eeee-4eee-8eee-111111111111";
+      const datasetId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+      const bindings: MiniAppDataBinding[] = [{
+        id: "expenses",
+        datasetId,
+        source: { schema: "main", table: "expenses" },
+        fields: { id: { column: "id", sourceType: "VARCHAR", as: "text" } },
+        queries: {},
+      }];
+      corruptBridgeDb.prepare(`
+        INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, responsible_bot_id, capabilities, created_at, updated_at)
+        VALUES (?, ?, 'bookkeeping', 'Bookkeeping', 'desc', 'active', 1, 1, '{corrupt-publishers', 'bot-finance', '[]', ?, ?)
+      `).run(appId, MINI_APPS_OWNER, now, now);
+      corruptBridgeDb.prepare(`
+        INSERT INTO mini_app_versions (app_id, version, doc, title, description, bindings, created_at)
+        VALUES (?, 1, 'sha256:doc', 'Bookkeeping', 'desc', ?, ?)
+      `).run(appId, JSON.stringify(bindings), now);
+
+      const isolatedBridge = new MiniAppActionBridge(
+        { database: () => corruptBridgeDb, write: (fn) => fn(corruptBridgeDb) },
+        { runRoutine: async () => ({ started: true }), updateRecord: async () => ({ affectedRows: 1 }) },
+      );
+      const ownerActor: MiniAppActor = { writeAllowed: true, assertActive: () => {}, canBind: () => true };
+
+      const first = await isolatedBridge.invoke(ownerActor, appId, {
+        expectedRevision: 1,
+        requestKey: "req-corrupt-1",
+        action: { kind: "run-routine", routineId: "rt-1" },
+      });
+      expect(first.replayed).toBe(false);
+      corruptBridgeDb.prepare("UPDATE mini_app_receipts SET result = ? WHERE request_key = ?")
+        .run("{broken-json", "req-corrupt-1");
+
+      await expect(isolatedBridge.invoke(ownerActor, appId, {
+        expectedRevision: 1,
+        requestKey: "req-corrupt-1",
+        action: { kind: "run-routine", routineId: "rt-1" },
+      })).rejects.toMatchObject({ status: 500, code: "corrupt_action_receipt" });
+
+      corruptBridgeDb.prepare("UPDATE mini_app_versions SET bindings = ? WHERE app_id = ? AND version = 1")
+        .run("{corrupt-bindings", appId);
+      await expect(isolatedBridge.invoke(ownerActor, appId, {
+        expectedRevision: 1,
+        requestKey: "req-corrupt-bindings",
+        action: { kind: "update-record", table: "expenses", where: { id: "1" }, set: { id: "2" } },
+      })).rejects.toMatchObject({ status: 500, code: "corrupt_bindings" });
+    } finally {
+      corruptBridgeDb.close();
+    }
+  });
 });

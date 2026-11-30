@@ -1180,4 +1180,91 @@ describe("persistent Mini App frame", () => {
       focused.mockRestore();
     }
   });
+
+  it("logs and isolates errors from visibility listeners and media URL revocation during SDK teardown", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const child = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
+    const sent: Array<Record<string, unknown>> = [];
+    const parent = { postMessage: (message: Record<string, unknown>) => sent.push(message) };
+    Object.defineProperty(child, "parent", { value: parent });
+    Object.defineProperty(child, "console", { value: console });
+
+    const ghDoc: MiniAppDocument = {
+      ...document,
+      app: {
+        ...app,
+        id: "0643df6c-24ea-4076-87b6-572d3637a4d9",
+        slug: "github-activity",
+        shippedTemplateKind: "github_activity",
+      },
+      bindings: [{
+        id: "github_activity_items",
+        datasetId: "dataset_gh",
+        source: { schema: "main", table: "github_activity_items" },
+        fields: {},
+        queries: {},
+      }],
+    };
+    const createObjUrl = vi.spyOn(child.URL, "createObjectURL").mockReturnValue("blob:null/gh-media-fail");
+    const revokeObjUrl = vi.spyOn(child.URL, "revokeObjectURL").mockImplementation(() => {
+      throw new Error("revoke boom");
+    });
+
+    try {
+      child.eval(/<script>([\s\S]*?)<\/script>/.exec(miniAppFrameDocument(ghDoc, false).srcdoc)![1]!);
+      const init = sent.find((m) => m.method === "ui/initialize")!;
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: { jsonrpc: "2.0", id: init.id, result: { hostCapabilities: {} } },
+      }));
+      await Promise.resolve();
+
+      const sdk = (child as unknown as {
+        mausApp: {
+          readMedia(input: { url: string; sha256: string }): Promise<unknown>;
+          onVisibilityChanged(listener: (info: { visible: boolean }) => void): () => void;
+        };
+      }).mausApp;
+
+      const goodListener = vi.fn();
+      sdk.onVisibilityChanged(() => {
+        throw new Error("visibility listener boom");
+      });
+      sdk.onVisibilityChanged(goodListener);
+
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: { jsonrpc: "2.0", method: "ui/notifications/visibility-changed", params: { visible: true } },
+      }));
+      expect(goodListener).toHaveBeenCalledWith({ visible: true });
+      expect(warnSpy).toHaveBeenCalledWith("[mausApp] Visibility listener failed:", expect.any(Error));
+
+      const pendingMedia = sdk.readMedia({ url: "https://mxhan.com/github/media/1.png", sha256: "a".repeat(64) });
+      await vi.waitFor(() => expect(sent.some((m) => m.type === "media-read")).toBe(true));
+      const mediaReq = sent.find((m) => m.type === "media-read")!;
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: {
+          mausMiniApp: 1,
+          type: "media-result",
+          id: mediaReq.id,
+          bytes: new Uint8Array([1, 2, 3]).buffer,
+          mimeType: "image/png",
+          sha256: "a".repeat(64),
+        },
+      }));
+      await expect(pendingMedia).resolves.toMatchObject({ blobUrl: "blob:null/gh-media-fail" });
+
+      child.dispatchEvent(new child.MessageEvent("message", {
+        source: parent as unknown as HappyWindow,
+        data: { jsonrpc: "2.0", id: "teardown-1", method: "ui/resource-teardown", params: {} },
+      }));
+      expect(revokeObjUrl).toHaveBeenCalledWith("blob:null/gh-media-fail");
+      expect(warnSpy).toHaveBeenCalledWith("[mausApp] Failed to revoke media blob URL:", expect.any(Error));
+    } finally {
+      createObjUrl.mockRestore();
+      revokeObjUrl.mockRestore();
+      await child.happyDOM.abort();
+    }
+  });
 });
