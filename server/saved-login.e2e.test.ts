@@ -228,7 +228,7 @@ it.skipIf(process.platform === "win32")("fills a login kept to one bot on its gu
 }, 120_000);
 
 // Auto mounts this computer only on macOS and Windows, and the stand-in browser is a shebang script.
-it.runIf(process.platform === "darwin")("on Auto, signs in in the bot's own browser beside this computer, never on the person's screen", async () => {
+it.runIf(process.platform === "darwin")("on Auto, prioritizes this computer beside the built-in browser and moves to the bot's own browser when fill_login needs it", async () => {
   // What the desktop app hands its own server once computer control is ready; the driver itself never runs here.
   const record = join(mkdtempSync(join(tmpdir(), "omb-saved-login-cua-")), "cua-connection.json");
   writeFileSync(record, JSON.stringify({
@@ -243,16 +243,18 @@ it.runIf(process.platform === "darwin")("on Auto, signs in in the bot's own brow
     expect((await api("PATCH", `/api/bots/${bot.id}`, { browserProfile: "guest" })).status).toBe(200);
     expect((await api("POST", "/api/logins", { site: "example.com", username: USERNAME, password: PASSWORD, bots: [bot.id] })).status).toBe(201);
     writeFileSync(browser.planPath, JSON.stringify({ [bot.id]: { turns: [
+      { steps: [{ tool: "fill_login", arguments: {}, expectError: true }], reply: "Moving to my browser to sign in." },
       { steps: [{ tool: "fill_login", arguments: {} }], reply: "Signed in." },
     ] } }));
 
     await runControlOmb(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Sign in to example.com and get the invoices.", "--url", browser.base]);
-    await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(1);
-    const [turn] = evidence();
-    expect(turn.system).toContain("Two surfaces are mounted");
-    expect(turn.system).toContain("Web tasks → the built-in browser");
-    expect(turn.system).toContain("use, in this order: a connected app that does it, your built-in browser, a cloud computer if select_computer offers one");
-    const [filled] = answered(0, "fill_login");
+    await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(2);
+    const [firstTurn, secondTurn] = evidence();
+    expect(firstTurn.system).toContain("Two surfaces are mounted");
+    expect(firstTurn.system).toContain("always prefer this computer over the built-in browser");
+    expect(answered(0, "fill_login")[0].content[0].text).toContain("is moving this conversation to your own browser");
+    expect(secondTurn.system).toContain("Everything you do on screen happens in the built-in browser tab");
+    const [filled] = answered(1, "fill_login");
     expect(filled.isError).toBeFalsy();
     expect(filled.content[0].text).toBe(`Filled the username and the password for ${USERNAME} on example.com and submitted it; the page is now https://example.com/invoices (“Invoices”). Check you are signed in.`);
     expect(page.sent).toEqual([{ email: USERNAME, password: PASSWORD, csrf: "token-not-a-secret" }]);

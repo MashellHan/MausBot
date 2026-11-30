@@ -306,6 +306,20 @@ export interface EnvelopeNames {
   answerer?: string;
 }
 
+/** Structured summary of interrupted work attached to a Runtime restartNote. */
+export interface RestartRecoveryTaskSummary {
+  role: string;
+  kind: string;
+  summary: string;
+  workingDir: string;
+}
+
+export interface RestartRecoveryMeta {
+  workingDir?: string;
+  brief?: string;
+  interruptedTasks?: readonly RestartRecoveryTaskSummary[];
+}
+
 /** What the runtime needs from the server. No method may throw into the runtime: a throw is logged and read as "not now". */
 export interface TurnRunner {
   /** Recheck addresses and routes right before every dispatch. A string
@@ -335,6 +349,8 @@ export interface TurnRunner {
   /** The assignee lives in a place that cannot be reached now (a computer that is off or asleep). Queued work for it is
    * held by no window: neither the queue bound nor the tree's stall window runs while this is true. */
   away?(a: Assignment): boolean;
+  /** Additional workspace and interrupted-subtask context for a restart wakeup note. */
+  restartMeta?(a: Assignment, children: readonly Assignment[]): RestartRecoveryMeta | undefined;
 }
 
 export interface Clock {

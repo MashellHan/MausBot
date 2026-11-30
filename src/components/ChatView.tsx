@@ -39,6 +39,8 @@ import { CODEX_USAGE_URL, codexUsageLimitReached } from "../../shared/codex-usag
 import { ClaudeUpdatePrompt } from "./ClaudeUpdatePrompt";
 import { MacCuaRecoveryActions } from "./MacCuaRecoveryActions";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
+import { detectMissingPermissions } from "../../shared/permissions";
+import { openSystemPermissionsModal } from "@/lib/system-permissions-modal";
 import { claudeUpdateTarget, connectionFailureText, failedTurnCause, failedTurnNotice, signedOutEngine } from "@/lib/failed-turn";
 import { plainErrorLine } from "@/lib/plain-error";
 import { openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
@@ -194,6 +196,12 @@ export function ErrorRow({
     ? macCuaPermissionMessage(currentPermissions)
     : null;
   const headline = macCuaReason ?? plainHeadline ?? message;
+  const detectedMissing = detectMissingPermissions({
+    platform: capabilities.host.platform,
+    remote: isRemoteClientSession() || capabilities.localComputer?.reasonCode === "remote-server",
+    message,
+    localComputer: capabilities.localComputer,
+  });
   const usageUrl = action ? null : message.includes("subscription_sharing_usage_limit_exceeded") ? CHATGPT_USAGE_URL : codexUsageLimitReached(message) ? CODEX_USAGE_URL : null;
   return (
     <div className="flex justify-start">
@@ -205,6 +213,9 @@ export function ErrorRow({
         {headline !== message && <details className="mt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words">{message}</p></details>}
         {macCuaReason &&
           <MacCuaRecoveryActions reason={message} />}
+        {detectedMissing.length > 0 && (
+          <div className="mt-2"><button type="button" data-review-permissions="" onClick={() => openSystemPermissionsModal({ focusPermissions: detectedMissing, reason: headline })} className="ui-button ui-button-md rounded-full border-danger/30 bg-transparent text-danger hover:bg-danger/15">{t("systemPermissions.settings.manage")}</button></div>
+        )}
         {usageUrl ? (
           <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2 border-transparent bg-ink text-app hover:brightness-110" />
         ) : claudeUpdateInstance ? (
