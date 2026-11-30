@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v1`;
 const MAX_CACHED_ASSETS = 96;

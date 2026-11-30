@@ -3921,9 +3921,23 @@ button:disabled.bg-danger {
   animation: none !important;
 }
 
-/* Mobile PWA safe-area composer dock: pins #root to the active visualViewport while the OS keyboard is open
-   (fixing iOS Safari/standalone blank gap above the keyboard) and collapses home-indicator padding cleanly. */
+/* Mobile PWA safe-area composer dock: pins #root to the active visualViewport on phones
+   (fixing iOS Safari/standalone blank gap above the keyboard even when innerHeight shrinks in sync)
+   and collapses home-indicator padding cleanly when the OS keyboard is open. */
 @media (max-width: 767.98px) {
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  #root {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--omb-vv-top, 0px);
+    height: var(--omb-vvh, 100dvh);
+    overflow: hidden;
+  }
   :root[data-kb-open="true"],
   :root[data-kb-open="true"] body {
     overflow: hidden;
@@ -3939,16 +3953,28 @@ button:disabled.bg-danger {
     overflow: hidden;
   }
   .pwa-composer-dock {
-    padding-bottom: max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.375rem));
+    padding-bottom: max(0.5rem, calc(env(safe-area-inset-bottom, 0px) * 0.4 + 0.25rem));
   }
   .pwa-composer-dock [data-composer-backdrop] {
-    bottom: calc(-1 * max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.375rem)));
+    bottom: calc(-1 * max(0.5rem, calc(env(safe-area-inset-bottom, 0px) * 0.4 + 0.25rem)));
   }
   :root[data-kb-open="true"] .pwa-composer-dock {
     padding-bottom: 0.25rem;
   }
   :root[data-kb-open="true"] .pwa-composer-dock [data-composer-backdrop] {
     bottom: -0.25rem;
+  }
+  /* On narrow mobile screens, let bot/user chat bubbles breathe wider (instead of reserving 82px + 20%
+     for desktop hover chrome) and use normal line wrapping so CJK text fills cleanly to the right edge
+     instead of leaving ragged trailing gaps caused by `text-wrap: pretty`. */
+  :root {
+    --chat-bubble-pct: 92%;
+    --chat-card-pct: 96%;
+    --chat-bubble-edge: 20px;
+  }
+  [data-chat-bubble="simple"],
+  .chat-md :is(p, li, blockquote) {
+    text-wrap: wrap;
   }
 }
 
