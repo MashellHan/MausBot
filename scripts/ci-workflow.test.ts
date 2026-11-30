@@ -104,8 +104,12 @@ describe("CI concurrency", () => {
     ]) expect(decision(context)).toMatchObject({ cancel: true, static: true, gateName: "CI", gate: true });
   });
 
-  it("runs the full lane once daily at 05:00 China time", () => {
-    expect(workflow.on.schedule).toEqual([{ cron: "0 21 * * *" }]);
+  it("runs the full lane three times daily at 05:00, 13:00 and 21:00 China time", () => {
+    expect(workflow.on.schedule).toEqual([
+      { cron: "0 21 * * *" },
+      { cron: "0 5 * * *" },
+      { cron: "0 13 * * *" },
+    ]);
   });
 
   it("stops a closed PR's run by joining ci.yml's PR group", () => {
@@ -499,14 +503,18 @@ describe("trusted CI follow-up", () => {
     workflow_run: { event, conclusion, run_attempt, head_branch, head_sha: sha, path: ".github/workflows/ci.yml", display_title, head_repository: { full_name: repo } },
   });
 
-  it("uses one completion listener, one full schedule, and no contributor or Boat automation", () => {
+  it("uses one completion listener, three daily full schedules, and no contributor or Boat automation", () => {
     const directory = ".github/workflows";
     const listeners = readdirSync(directory).filter((file) => file.endsWith(".yml")).filter((file) =>
       parse(readFileSync(`${directory}/${file}`, "utf8")).on?.workflow_run?.workflows?.includes("CI"));
     expect(listeners).toEqual(["qa-report.yml"]);
     expect(listener.on.workflow_run).toEqual({ workflows: ["CI"], types: ["completed"] });
     expect(listener.on.schedule).toBeUndefined();
-    expect(workflow.on.schedule).toEqual([{ cron: "0 21 * * *" }]);
+    expect(workflow.on.schedule).toEqual([
+      { cron: "0 21 * * *" },
+      { cron: "0 5 * * *" },
+      { cron: "0 13 * * *" },
+    ]);
     expect(existsSync(`${directory}/contributors.yml`)).toBe(false);
     expect(workflow.jobs.static).toMatchObject({ name: "typecheck + lint", "runs-on": "ubuntu-latest", "timeout-minutes": 15 });
     expect(readFileSync(`${directory}/ci.yml`, "utf8")).not.toMatch(/BOAT_CI|boat-xlarge|linux_lanes/);
