@@ -41,12 +41,16 @@ describe("which computer select_computer picks", () => {
     expect(pickComputer(options, "browser", "cloud", true)).toMatchObject({ option: { surface: "browser" }, current: false });
   });
 
-  it("on Auto with nothing current prefers a ready Local VM, then anything ready, then one it can start or create", () => {
+  it("on Auto with nothing current prefers this computer, then a ready Local VM, then anything ready, then one it can start or create", () => {
+    expect(pickComputer([option("browser", "ready"), option("local", "ready")], "auto", "off", false).option?.surface).toBe("local");
+    expect(pickComputer([option("browser", "ready"), option("local", "ready")], "auto", "browser", true).option?.surface).toBe("local");
+    expect(pickComputer([option("browser", "ready"), option("vm", "ready")], "auto", "browser", true).option?.surface).toBe("vm");
     expect(pickComputer([option("browser", "ready"), option("vm", "ready")], "auto", "off", false).option?.surface).toBe("vm");
     expect(pickComputer([option("cloud", "asleep"), option("browser", "ready")], "auto", "off", false).option?.surface).toBe("browser");
     expect(pickComputer([option("cloud", "missing"), option("vm", "asleep")], "auto", "off", false).option?.surface).toBe("vm");
     expect(pickComputer([option("cloud", "missing"), option("vm", "missing")], "auto", "off", false).option?.surface).toBe("vm");
     expect(pickComputer([option("cloud", "off")], "auto", "off", false).option).toBeUndefined();
+    expect(pickComputer([option("browser", "ready"), option("local", "ready")], "browser", "off", false).option?.surface).toBe("browser");
   });
 
   it("on Auto starts a stopped private desktop before waking or creating a cloud computer", () => {

@@ -310,10 +310,10 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
       explicitPanelView.current = true;
       return;
     }
-    if (previous === panelTargetKey && (explicitPanelView.current || !(bot.computer === "browser" && browserEnabled))) return;
+    if (previous === panelTargetKey && (explicitPanelView.current || !(livePlace === "browser" && browserEnabled))) return;
     if (previous !== panelTargetKey) explicitPanelView.current = false;
     previousPanelTarget.current = panelTargetKey;
-    setPanelView(bot.computer === "browser" && browserEnabled ? "browser" : "computer");
+    setPanelView(livePlace === "browser" && browserEnabled ? "browser" : "computer");
   }, [panelTargetKey, bot.id, bot.computer, browserEnabled]);
 
   useEffect(() => {
