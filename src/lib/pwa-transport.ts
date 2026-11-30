@@ -17,8 +17,43 @@ export interface PwaAuthRecord {
 
 let activeAuth: PwaAuthRecord | null = null;
 let activeDpopPrivateKey: CryptoKey | null = null;
+let dpopClockOffsetMs = 0;
 let macOffline = false;
 const macOfflineListeners = new Set<() => void>();
+
+export function setDpopClockOffsetMs(offsetMs: number): void {
+  dpopClockOffsetMs = Number.isFinite(offsetMs) ? offsetMs : 0;
+}
+
+export function getDpopClockOffsetMs(): number {
+  return dpopClockOffsetMs;
+}
+
+export function requestPersistentPwaStorage(): void {
+  try {
+    const storage = globalThis.navigator?.storage;
+    if (storage && typeof storage.persist === "function") {
+      void storage.persist().catch(() => undefined);
+    }
+  } catch {}
+}
+
+function parseServerDateOffsetMs(res: Pick<Response, "headers">, nowMs = Date.now()): number | null {
+  const rawDate = res.headers.get("date");
+  if (!rawDate) return null;
+  const parsed = Date.parse(rawDate);
+  return Number.isFinite(parsed) ? parsed - nowMs : null;
+}
+
+async function isDpopTimestampRejection(res: Response): Promise<boolean> {
+  if (res.status !== 401 || !isJsonResponse(res) || typeof res.clone !== "function") return false;
+  try {
+    const body = (await res.clone().json()) as { error?: unknown } | null;
+    return typeof body?.error === "string" && /dpop.*timestamp/i.test(body.error);
+  } catch {
+    return false;
+  }
+}
 
 export function setActiveDpopKey(key: CryptoKey | null): void {
   activeDpopPrivateKey = key;
@@ -60,9 +95,13 @@ export function setActivePwaAuth(
   activeAuth = record;
   if (!record) {
     activeDpopPrivateKey = null;
+    dpopClockOffsetMs = 0;
     setMacOffline(false);
   } else if (dpopPrivateKey !== undefined) {
     activeDpopPrivateKey = dpopPrivateKey;
+    requestPersistentPwaStorage();
+  } else {
+    requestPersistentPwaStorage();
   }
 }
 
@@ -148,11 +187,22 @@ export function remoteFetch(
   if (dpopKey === null) {
     return fetchImpl(resolvedUrl, baseInit).then(handleResponse);
   }
-  return prepareDpopSignedFetch({
-    privateKey: dpopKey,
-    url: resolvedUrl,
-    init: baseInit,
-  })
-    .then((signedInit) => fetchImpl(resolvedUrl, signedInit))
+  const sendSigned = (clockOffsetMs: number): Promise<Response> =>
+    prepareDpopSignedFetch({
+      privateKey: dpopKey,
+      url: resolvedUrl,
+      init: baseInit,
+      nowMs: Date.now() + clockOffsetMs,
+    }).then((signedInit) => fetchImpl(resolvedUrl, signedInit));
+
+  return sendSigned(dpopClockOffsetMs)
+    .then(async (res) => {
+      if (res.status !== 401) return res;
+      const offsetMs = parseServerDateOffsetMs(res);
+      if (offsetMs === null || !(await isDpopTimestampRejection(res))) return res;
+      if (Math.abs(offsetMs - dpopClockOffsetMs) < 1000) return res;
+      dpopClockOffsetMs = offsetMs;
+      return sendSigned(dpopClockOffsetMs);
+    })
     .then(handleResponse);
 }
