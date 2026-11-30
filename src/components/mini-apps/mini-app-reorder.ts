@@ -2,10 +2,51 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 
 export const MINI_APP_LONG_PRESS_MS = 220;
 export const MINI_APP_PRESS_CANCEL_PX = 8;
+export const MINI_APP_MOUSE_DRAG_PX = 6;
 
 export interface MiniAppDropTarget {
   id: string;
   place: "before" | "after";
+}
+
+function getItemRects(
+  container: HTMLElement,
+): Array<{ id: string; left: number; right: number; top: number; bottom: number }> {
+  return [...container.querySelectorAll<HTMLElement>("[data-mini-app-item]")].map((node) => {
+    const rect = node.getBoundingClientRect();
+    return {
+      id: node.dataset.miniAppItem ?? "",
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+    };
+  }).filter((entry) => entry.id.length > 0 && entry.right > entry.left);
+}
+
+export function miniAppDropTargetAtPoint2D(
+  clientX: number,
+  clientY: number,
+  movedId: string,
+  items: ReadonlyArray<{ id: string; left: number; right: number; top: number; bottom: number }>,
+  rtl = false,
+): MiniAppDropTarget | null {
+  const candidates = items.filter((item) => item.id !== movedId);
+  if (!candidates.length) return null;
+  let best = candidates[0]!;
+  let bestDistance = Infinity;
+  for (const item of candidates) {
+    const midX = (item.left + item.right) / 2;
+    const midY = (item.top + item.bottom) / 2;
+    const distance = Math.hypot(clientX - midX, (clientY - midY) * 1.4);
+    if (distance < bestDistance) {
+      best = item;
+      bestDistance = distance;
+    }
+  }
+  const midX = (best.left + best.right) / 2;
+  const before = rtl ? clientX >= midX : clientX < midX;
+  return { id: best.id, place: before ? "before" : "after" };
 }
 
 export function reorderMiniAppIds(
@@ -105,6 +146,7 @@ export function useMiniAppLongPressReorder({
     const current = {
       appId,
       pointerId: event.pointerId,
+      pointerType: event.pointerType || "mouse",
       startX: event.clientX,
       startY: event.clientY,
       active: false,
@@ -113,16 +155,28 @@ export function useMiniAppLongPressReorder({
     };
     stateRef.current = current;
 
-    const updateDrop = (clientX: number) => {
+    const updateDrop = (clientX: number, clientY?: number) => {
       const container = tabListRef.current;
       if (!container) return;
-      const rects = [...container.querySelectorAll<HTMLElement>("[data-mini-app-item]")].map((node) => {
-        const rect = node.getBoundingClientRect();
-        return { id: node.dataset.miniAppItem ?? "", left: rect.left, right: rect.right };
-      }).filter((entry) => entry.id.length > 0 && entry.right > entry.left);
-      const next = miniAppDropTargetAtPoint(clientX, current.appId, rects, document.documentElement.dir === "rtl");
+      const rects = getItemRects(container);
+      const rtl = document.documentElement.dir === "rtl";
+      const hasMultiRow = rects.length > 1 && rects.some((r) => Math.abs(r.top - rects[0]!.top) > 12);
+      const next = hasMultiRow && clientY !== undefined
+        ? miniAppDropTargetAtPoint2D(clientX, clientY, current.appId, rects, rtl)
+        : miniAppDropTargetAtPoint(clientX, current.appId, rects, rtl);
       current.drop = next;
       setDropTarget(next);
+    };
+
+    const activateDrag = (clientX: number, clientY: number) => {
+      if (current.active) return;
+      if (current.timer !== null) {
+        clearTimeout(current.timer);
+        current.timer = null;
+      }
+      current.active = true;
+      setDraggingId(current.appId);
+      updateDrop(clientX, clientY);
     };
 
     const finish = (commit: boolean) => {
@@ -155,16 +209,24 @@ export function useMiniAppLongPressReorder({
       if (!current.active) {
         const dx = moveEvent.clientX - current.startX;
         const dy = moveEvent.clientY - current.startY;
-        if (Math.hypot(dx, dy) > MINI_APP_PRESS_CANCEL_PX) finish(false);
+        const distance = Math.hypot(dx, dy);
+        if (current.pointerType === "touch") {
+          if (distance > MINI_APP_PRESS_CANCEL_PX) finish(false);
+          return;
+        }
+        if (distance >= MINI_APP_MOUSE_DRAG_PX) {
+          moveEvent.preventDefault();
+          activateDrag(moveEvent.clientX, moveEvent.clientY);
+        }
         return;
       }
       moveEvent.preventDefault();
-      updateDrop(moveEvent.clientX);
+      updateDrop(moveEvent.clientX, moveEvent.clientY);
     };
 
     const onUp = (upEvent: PointerEvent) => {
       if (upEvent.pointerId !== current.pointerId) return;
-      if (current.active) updateDrop(upEvent.clientX);
+      if (current.active) updateDrop(upEvent.clientX, upEvent.clientY);
       finish(true);
     };
 
@@ -186,9 +248,7 @@ export function useMiniAppLongPressReorder({
     current.timer = setTimeout(() => {
       current.timer = null;
       if (stateRef.current !== current) return;
-      current.active = true;
-      setDraggingId(current.appId);
-      updateDrop(current.startX);
+      activateDrag(current.startX, current.startY);
     }, MINI_APP_LONG_PRESS_MS);
   };
 

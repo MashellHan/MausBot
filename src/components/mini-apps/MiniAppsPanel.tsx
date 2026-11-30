@@ -961,7 +961,8 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
       restoreFocusOnError={updateSource === "library"}
       onToggle={() => { setLibraryFocus(null); setLibraryOpen((current) => !current); }} onClose={() => setLibraryOpen(false)}
       onOpen={installed} onAdd={(kind) => void addDefault(kind)} onRemove={(app) => void removeDefault(app)}
-      onUpdate={(app, candidate) => void performUpdate(app, candidate, "library")} />
+      onUpdate={(app, candidate) => void performUpdate(app, candidate, "library")}
+      onReorder={owner === true ? reorderApps : undefined} />
   );
 
   return (

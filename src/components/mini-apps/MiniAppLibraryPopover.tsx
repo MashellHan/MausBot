@@ -25,6 +25,7 @@ export function MiniAppLibraryPopover({
   onAdd,
   onRemove,
   onUpdate,
+  onReorder,
 }: {
   open: boolean;
   inventory: MiniAppSummary[];
@@ -44,6 +45,7 @@ export function MiniAppLibraryPopover({
   onAdd(kind: DefaultMiniAppKind): void;
   onRemove(app: MiniAppSummary): void;
   onUpdate?(app: MiniAppSummary, candidate: MiniAppUpdateCandidate): void;
+  onReorder?(orderedIds: string[]): void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -80,6 +82,7 @@ export function MiniAppLibraryPopover({
         onAdd={onAdd}
         onRemove={onRemove}
         onUpdate={onUpdate}
+        onReorder={onReorder}
       />
     </div>}
   </div>;
