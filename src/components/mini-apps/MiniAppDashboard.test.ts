@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalAgentTeamsResponse, LocalUsageCounts, LocalUsageRepositories, LocalUsageResponse, LocalUsageTrendDay, LocalUsageWindow } from "../../../shared/local-dashboard";
 import type { MiniAppDashboardDeclaration, MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
 import { setLocale, t } from "@/lib/i18n";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { withGithubUsageFixture } from "../../../scripts/testing/merged-usage-fixture";
 import { primaryUsageFixture } from "../../../scripts/testing/primary-usage-fixture";
 
@@ -98,7 +99,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); setActivePwaAuth(null); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("installed native Mini App dashboards", () => {
   it("reads team metadata and folded member activity only through the app-scoped revision", async () => {
@@ -254,5 +255,28 @@ describe("installed native Mini App dashboards", () => {
     calls.api.mockRejectedValueOnce(new ApiError("changed", 409));
     await render("usage", 4);
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders native dashboards in Remote PWA mode without requiring window.ogb, while blocking unauthenticated browsers", async () => {
+    vi.stubGlobal("ogb", undefined);
+    await render("usage");
+    expect(host.innerHTML).toBe("");
+
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const snapshot = { ...usage, github: profile, contributions: primaryUsageFixture(endDay) };
+    calls.api.mockResolvedValue({ appId, revision: 3, resource: "usage", snapshot });
+    await render("usage");
+    await vi.waitFor(() => expect(host.querySelectorAll("[data-usage-trend]")).toHaveLength(3));
+    expect(host.textContent).toContain("1-day window");
   });
 });

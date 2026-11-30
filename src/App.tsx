@@ -22,7 +22,7 @@ import { SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQue
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, CloudAddDialog, ComputerPanel, FilesView, GroupComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
-  PluginsPanel, preloadScreens, PublishedAppsPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  PluginsPanel, preloadScreens, PublishedAppsPage, PwaMiniAppsView, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
   DeferredMiniAppsHost,
@@ -201,6 +201,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const sidePanelOpen = (Boolean(bot) && (state.settingsOpen || (!remotePwa && state.computerOpen) || (!remoteClient && state.inspectorOpen) || ((remotePwa || !remoteClient) && state.activityOpen))) || (Boolean(group) && !remoteClient && state.computerOpen) || Boolean(state.forkPanel) || roomPanelOpen || (notificationFeed && state.notificationsOpen) || inboxShown;
   const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
   const calendarFocus = state.activeView === "routines" && state.routinesFocus.view === "calendar";
+  const miniAppRunnerFocus = state.activeView === "mini-apps" && Boolean(state.requestedMiniAppId);
   const notificationTray = notificationFeed && !calendarFocus;
 
   const noEngines =
@@ -437,7 +438,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {desktopCloudChrome && <LazyConversationShareDialogs />}
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip" {...drawerSwipe.touchHandlers}>
-      {!calendarFocus && <button
+      {!calendarFocus && !miniAppRunnerFocus && <button
         type="button"
         ref={menuButtonRef}
         aria-label={t("app.openBotList")}
@@ -481,6 +482,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       >
       {state.activeView === "team-map" ? (
         <TeamMapPage />
+      ) : state.activeView === "mini-apps" ? (
+        <PwaMiniAppsView />
       ) : state.activeView === "files" ? (
         <FilesView />
       ) : state.activeView === "web-panel" ? (
@@ -570,7 +573,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {inboxShown && <InboxPanel />}
       {notificationTray && state.notificationsOpen && <NotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}
-      {remotePwa && !calendarFocus && state.activeView !== "chat" && (
+      {remotePwa && !calendarFocus && state.activeView !== "chat" && state.activeView !== "mini-apps" && (
         <div className="hidden max-md:block absolute right-3 top-3 z-30">
           <NotificationBell
             bar={PHONE_TOP_BUTTON}
@@ -606,7 +609,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {/* After the modals: same z-50 tier, so DOM order keeps the palette on top. */}
       {desktopCloudChrome && <LazyCommandPalette onOpenChange={setPaletteOpen} />}
       {/* Blink resolves -webkit-app-region in DOM order, so this no-drag twin after the headers cuts the drawer button back out. */}
-      {!calendarFocus && <span
+      {!calendarFocus && !miniAppRunnerFocus && <span
         aria-hidden
         data-drawer-button-no-drag
         style={captionChrome.noDragStyle}

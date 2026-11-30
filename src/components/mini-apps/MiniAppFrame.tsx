@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { appVersion } from "@/lib/app-links";
 import { activeLocale } from "@/lib/i18n";
+import { isRemotePwaMode, remoteFetch } from "@/lib/pwa-transport";
 import { api, ApiError } from "@/state/store";
 import { utf8Bytes } from "../../../shared/app";
 import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR } from "../../../shared/local-dashboard";
@@ -17,7 +18,7 @@ import { MiniAppSiteOverlay } from "./MiniAppSiteOverlay";
 import { isCustomLocalMiniApp, miniAppFrameDocument } from "./mini-app-document";
 import { createMiniAppSitePresentation, managedMiniAppSite, type MiniAppSite, type MiniAppSiteView } from "./mini-app-site";
 import { miniAppClientCache } from "./mini-app-client-cache";
-import { miniAppNativeFrameGuard } from "./native-frame-guard";
+import { canRunMiniAppFrame, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { miniAppPerfTelemetry } from "./mini-app-telemetry";
 import {
   buildMausRpcError,
@@ -141,7 +142,7 @@ export function mountMiniAppFrame(options: {
   githubSelection?: GithubActivitySelection | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
 }): MiniAppFrameMount {
-  if (!miniAppNativeFrameGuard()) throw new Error("This Mini App requires the guarded desktop window.");
+  if (!canRunMiniAppFrame()) throw new Error("This Mini App requires the guarded desktop window.");
   const { container } = options;
   let document = options.document;
   let state = options.state;
@@ -155,7 +156,8 @@ export function mountMiniAppFrame(options: {
   const site = localWindow() && options.site === managedMiniAppSite(document) ? options.site : undefined;
   const hongguo = localWindow() && options.hongguo === true && isManagedHongguoDocument(document);
   const roleEditor = localWindow() && window.ogb?.platform === "darwin" && !!options.onAgentRoleEdit && isAgentRoleEditorApp(installed);
-  const frameDocument = miniAppFrameDocument(document, typeof window.ogb?.openExternal === "function", { site, hongguo, roleEditor });
+  const openerAvailable = typeof window.ogb?.openExternal === "function" || isRemotePwaMode();
+  const frameDocument = miniAppFrameDocument(document, openerAvailable, { site, hongguo, roleEditor });
   let hongguoMount: ReturnType<typeof mountManagedHongguoFrame> | undefined;
   let refreshKey = options.refreshKey ?? 0;
   const scopeCurrent = () => active && localWindow() && !!host && host.iframe.parentNode === container && host.iframe.srcdoc === frameDocument.srcdoc
@@ -170,7 +172,7 @@ export function mountMiniAppFrame(options: {
     && container.clientWidth > 0 && container.clientHeight > 0;
   let recentReads: number[] = [];
   const postHostSelection = (selection: GithubActivitySelection | null) => {
-    if (!active || !frameInitialized || !selection || !isEligibleGithubActivityDocument(document) || !miniAppNativeFrameGuard()) return;
+    if (!active || !frameInitialized || !selection || !isEligibleGithubActivityDocument(document) || !canRunMiniAppFrame()) return;
     host?.iframe.contentWindow?.postMessage({
       mausMiniApp: 1,
       type: "host-selection",
@@ -198,12 +200,12 @@ export function mountMiniAppFrame(options: {
   const acceptsDashboardRequest = (resource: MiniAppDashboardResource) => {
     const { app, bindings } = document;
     const dashboard = app.dashboard;
-    return miniAppNativeFrameGuard() && state.appId === app.id && state.status === "active"
+    return canRunMiniAppFrame() && state.appId === app.id && state.status === "active"
       && app.status === "active" && state.revision === app.revision && state.templateVersion === app.templateVersion
       && dashboard?.renderer === "html" && dashboard.kind === app.dashboardIdentity
       && (dashboard.resources as readonly MiniAppDashboardResource[]).includes(resource)
       && (resource !== "usage" || frameInitialized && usageFrameVisible() && bindings.length === 0 && state.data.length === 0
-        && window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true);
+        && (isRemotePwaMode() || (window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true)));
   };
   const replyDashboard = (id: string, result?: MiniAppDashboardReadResult, error?: string) => {
     if (!active) return;
@@ -269,7 +271,7 @@ export function mountMiniAppFrame(options: {
       const notification = parseMausRpcNotification(event.data);
       if (notification) {
         if (notification.method === "maus/notifications/ready") {
-          if (!runtimeReadyNotified && miniAppNativeFrameGuard() && frameInitialized
+          if (!runtimeReadyNotified && canRunMiniAppFrame() && frameInitialized
             && state.status === "active" && document.app.status === "active"
             && state.appId === document.app.id && state.revision === document.app.revision
             && state.templateVersion === document.app.templateVersion
@@ -326,7 +328,7 @@ export function mountMiniAppFrame(options: {
     if (record(event.data) && event.data.mausMiniApp === 1 && (event.data.type === "kv-get" || event.data.type === "kv-set" || event.data.type === "kv-delete")) {
       const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
       if (!id) return;
-      if (event.origin !== "null" || !miniAppNativeFrameGuard() || state.status !== "active" || document.app.status !== "active" || state.revision !== document.app.revision) {
+      if (event.origin !== "null" || !canRunMiniAppFrame() || state.status !== "active" || document.app.status !== "active" || state.revision !== document.app.revision) {
         return replyKv(id, undefined, "Preferences storage is unavailable.");
       }
       const namespace = event.data.namespace === "view-state" ? "view-state" : "prefs";
@@ -371,7 +373,7 @@ export function mountMiniAppFrame(options: {
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "action-invoke") {
       const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
       if (!id) return;
-      if (event.origin !== "null" || !miniAppNativeFrameGuard() || !frameInitialized
+      if (event.origin !== "null" || !canRunMiniAppFrame() || !frameInitialized
         || state.status !== "active" || document.app.status !== "active") {
         return replyAction(id, undefined, "Mini App actions are unavailable.", "action_unavailable", 503);
       }
@@ -425,7 +427,7 @@ export function mountMiniAppFrame(options: {
     }
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "runtime-ready") {
       if (event.origin !== "null" || Object.keys(event.data).length !== 2) return;
-      if (runtimeReadyNotified || !miniAppNativeFrameGuard() || !frameInitialized
+      if (runtimeReadyNotified || !canRunMiniAppFrame() || !frameInitialized
         || state.status !== "active" || document.app.status !== "active"
         || state.appId !== document.app.id || state.revision !== document.app.revision
         || state.templateVersion !== document.app.templateVersion
@@ -442,7 +444,7 @@ export function mountMiniAppFrame(options: {
       return;
     }
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "selection") {
-      if (!miniAppNativeFrameGuard() || !isEligibleGithubActivityDocument(document) || state.status !== "active"
+      if (!canRunMiniAppFrame() || !isEligibleGithubActivityDocument(document) || state.status !== "active"
         || state.appId !== document.app.id || state.revision !== document.app.revision) return;
       if (sitePresentation && (event.origin !== "null" || !scopeCurrent() || !usageFrameVisible())) return;
       const parsedSelection = parseGithubSelection(event.data);
@@ -458,7 +460,7 @@ export function mountMiniAppFrame(options: {
         if (typeof event.data.id === "string") replyMedia(event.data.id, undefined, "This media request is unavailable.");
         return;
       }
-      if (!miniAppNativeFrameGuard() || !isEligibleGithubActivityDocument(document) || state.status !== "active"
+      if (!canRunMiniAppFrame() || !isEligibleGithubActivityDocument(document) || state.status !== "active"
         || state.appId !== document.app.id || state.revision !== document.app.revision
         || (sitePresentation && (!scopeCurrent() || !usageFrameVisible() || event.origin !== "null"))) {
         return replyMedia(request.id, undefined, "GitHub Activity media is unavailable.");
@@ -474,7 +476,7 @@ export function mountMiniAppFrame(options: {
       const timeoutSignal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(20_000) : undefined;
       const signal = timeoutSignal && typeof AbortSignal.any === "function"
         ? AbortSignal.any([controller.signal, timeoutSignal]) : controller.signal;
-      void fetch(mediaEndpoint, { method: "GET", signal }).then(async (response) => {
+      void remoteFetch(mediaEndpoint, { method: "GET", signal }).then(async (response) => {
         if (!response.ok) {
           const rawBody: unknown = await response.json().catch(() => null);
           const errorBody = record(rawBody) ? rawBody : undefined;
@@ -485,7 +487,7 @@ export function mountMiniAppFrame(options: {
         if (!ALLOWED_GITHUB_MEDIA_MIME.has(mimeType)) throw new Error("Unsupported media content type.");
         const bytes = await response.arrayBuffer();
         if (!active || state.revision !== revision || controller.signal.aborted) return;
-        if (!miniAppNativeFrameGuard()) return replyMedia(request.id, undefined, "This Mini App requires the guarded desktop window.");
+        if (!canRunMiniAppFrame()) return replyMedia(request.id, undefined, "This Mini App requires the guarded desktop window.");
         if (sitePresentation && (!scopeCurrent() || !usageFrameVisible())) return replyMedia(request.id, undefined, "GitHub Activity media is unavailable.");
         replyMedia(request.id, { mimeType, bytes, sha256: request.sha256 });
       }).catch((error: unknown) => {
@@ -540,7 +542,7 @@ export function mountMiniAppFrame(options: {
       if (!Array.isArray(event.data.queries) || event.data.queries.length < 1 || event.data.queries.length > 16) {
         return replyBatch(reqId, undefined, "This query batch is invalid.");
       }
-      if (!miniAppNativeFrameGuard()) return replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
+      if (!canRunMiniAppFrame()) return replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
       if (state.appId !== document.app.id || state.status !== "active" || document.app.status !== "active") {
         return replyBatch(reqId, undefined, "This app is archived and cannot read data.");
       }
@@ -577,7 +579,7 @@ export function mountMiniAppFrame(options: {
         method: "POST", body: JSON.stringify(body), signal: controller.signal, timeoutMs: 15_000,
       }).then((response) => {
         if (!active || state.revision !== revision || controller.signal.aborted) return;
-        if (!miniAppNativeFrameGuard()) return replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
+        if (!canRunMiniAppFrame()) return replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
         const pages: MiniAppQueryResult[] = [];
         for (let i = 0; i < items.length; i += 1) {
           const item = items[i]!;
@@ -608,7 +610,7 @@ export function mountMiniAppFrame(options: {
       return;
     }
     const { request, binding } = parsed;
-    if (!miniAppNativeFrameGuard()) return reply(request.id, undefined, "This Mini App requires the guarded desktop window.");
+    if (!canRunMiniAppFrame()) return reply(request.id, undefined, "This Mini App requires the guarded desktop window.");
     if (state.appId !== document.app.id || state.status !== "active" || document.app.status !== "active") {
       return reply(request.id, undefined, "This app is archived and cannot read data.");
     }
@@ -650,7 +652,7 @@ export function mountMiniAppFrame(options: {
       method: "POST", body: JSON.stringify(body), signal: controller.signal, timeoutMs: 15_000,
     }).then((result) => {
       if (!active || state.revision !== revision || state.data.find((entry) => entry.datasetId === binding.datasetId)?.revision !== dataRevision) return;
-      if (!miniAppNativeFrameGuard()) return reply(request.id, undefined, "This Mini App requires the guarded desktop window.");
+      if (!canRunMiniAppFrame()) return reply(request.id, undefined, "This Mini App requires the guarded desktop window.");
       if (!Array.isArray(result.columns) || !Array.isArray(result.rows) || result.rows.length > 100 || result.revision !== dataRevision
         || utf8Bytes(JSON.stringify(result)) > MAX_RESULT_BYTES) return reply(request.id, undefined, "This result is too large. Narrow the query or use the next page.");
       queryCache.setQuery(cacheKey, { appId: document.app.id, datasetId: binding.datasetId, dataRevision }, result);
@@ -672,14 +674,22 @@ export function mountMiniAppFrame(options: {
       callRpc: async () => { throw new Error("Generic app tools are unavailable."); },
       sendMessage: async () => { throw new Error("Chat is unavailable from a Mini App."); },
       openLink: async (url) => {
-        if (!active || !frameDocument.can.openLinks || state.status !== "active" || !miniAppNativeFrameGuard() || !window.ogb?.openExternal)
+        const canOpenExternal = typeof window.ogb?.openExternal === "function";
+        if (!active || !frameDocument.can.openLinks || state.status !== "active" || !canRunMiniAppFrame() || (!canOpenExternal && !isRemotePwaMode()))
           throw new Error("Links are unavailable from this Mini App.");
-        if (isCustomLocalMiniApp(document.app)) {
-          let parsed: URL;
-          try { parsed = new URL(url); } catch { throw new Error("Only HTTPS links can be opened from this Mini App."); }
-          if (parsed.protocol !== "https:") throw new Error("Only HTTPS links can be opened from this Mini App.");
+        let parsed: URL;
+        try { parsed = new URL(url); } catch { throw new Error(isCustomLocalMiniApp(document.app) ? "Only HTTPS links can be opened from this Mini App." : "Only http and https links can be opened."); }
+        if (parsed.username || parsed.password || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
+          throw new Error("Only http and https links can be opened.");
         }
-        if (!await window.ogb.openExternal(url)) throw new Error("The source link could not be opened.");
+        if (isCustomLocalMiniApp(document.app) && parsed.protocol !== "https:") {
+          throw new Error("Only HTTPS links can be opened from this Mini App.");
+        }
+        if (canOpenExternal) {
+          if (!await window.ogb!.openExternal!(url)) throw new Error("The source link could not be opened.");
+        } else {
+          if (!window.open(url, "_blank", "noopener,noreferrer")) throw new Error("The source link could not be opened.");
+        }
       },
       setContext: async () => { throw new Error("Model context is unavailable from a Mini App."); },
       resize: () => {},
@@ -777,12 +787,12 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
     publisherBotIds: document.app.publisherBotIds ?? [],
     capabilities: document.app.capabilities ?? [],
   });
-  const nativeGuard = miniAppNativeFrameGuard();
+  const frameAllowed = canRunMiniAppFrame();
   const scopeRevision = site || hongguo || isAgentRoleEditorApp(document.app) ? document.app.revision : null;
 
   useLayoutEffect(() => {
     setRoleEditor(null);
-    if (!nativeGuard || !box.current) return;
+    if (!frameAllowed || !box.current) return;
     const current = mountMiniAppFrame({
       container: box.current,
       document,
@@ -804,12 +814,12 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
     sized?.observe(box.current);
     window.addEventListener("resize", changed);
     return () => { skin?.disconnect(); sized?.disconnect(); window.removeEventListener("resize", changed); current.retire(); if (mount.current === current) mount.current = null; };
-  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, nativeGuard, site, hongguo, scopeRevision]);
+  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, frameAllowed, site, hongguo, scopeRevision]);
 
   useLayoutEffect(() => { mount.current?.update(state, document); }, [state, document]);
   useEffect(() => { mount.current?.refresh(refreshKey); }, [refreshKey]);
   useEffect(() => { mount.current?.setGithubSelection(githubSelection ?? null); }, [githubSelection?.editionKey, githubSelection?.repo]);
-  if (!nativeGuard) return null;
+  if (!frameAllowed) return null;
   const contents = <div ref={box} className="min-h-0 min-w-0 flex-1" data-testid="mini-app-frame" />;
   return site ? <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     {contents}
