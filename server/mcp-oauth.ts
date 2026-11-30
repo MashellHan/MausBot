@@ -174,6 +174,7 @@ async function postForm(
   url: string,
   form: Record<string, string>,
   client?: ClientAuth,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   const fields = { ...form };
@@ -185,10 +186,10 @@ async function postForm(
   }
   const response = await fetch(url, {
     method: "POST",
+    signal: AbortSignal.timeout(timeoutMs),
     headers,
     body: new URLSearchParams(fields).toString(),
     redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   let body: Record<string, unknown> = {};
   try {
@@ -230,6 +231,7 @@ function registrationRefusal(response: Response, description: unknown): string {
 export class McpOAuthManager {
   private readonly store: McpOAuthStore;
   private readonly lifetimeMs: number;
+  private readonly requestTimeoutMs: number;
   private readonly isOwnerLive: (owner: string) => boolean;
   private readonly flows = new Map<string, Flow>();
   private readonly listeners = new Map<number, Promise<Listener>>();
@@ -244,7 +246,7 @@ export class McpOAuthManager {
   /** `clients` is read when needed: an app's secret is never copied into this store. `onSettled` hears each sign-in end
    * once, except when the server shuts down. `onRefresh` hears how each refresh ended. */
   constructor(options: {
-    file: string; lifetimeMs?: number; clients?: (name: string, url: string) => McpOAuthClientConfig | undefined; isOwnerLive?: (owner: string) => boolean;
+    file: string; lifetimeMs?: number; requestTimeoutMs?: number; clients?: (name: string, url: string) => McpOAuthClientConfig | undefined; isOwnerLive?: (owner: string) => boolean;
     onSettled?(name: string, phase: McpSignInPhase, owner: string): void;
     onRefresh?(name: string, outcome: McpRefreshOutcome): void;
   }) {
@@ -253,6 +255,7 @@ export class McpOAuthManager {
     this.onSettled = options.onSettled ?? (() => {});
     this.onRefresh = options.onRefresh ?? (() => {});
     this.lifetimeMs = options.lifetimeMs ?? DEFAULT_LIFETIME_MS;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
     this.clients = options.clients ?? (() => undefined);
   }
 
@@ -394,7 +397,7 @@ export class McpOAuthManager {
     this.store.delete(name);
     const token = record?.tokens?.refresh ?? record?.tokens?.access;
     if (record?.revocationEndpoint && token) {
-      await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).catch(() => undefined);
+      await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined, this.requestTimeoutMs).catch(() => undefined);
     }
   }
 
@@ -492,7 +495,7 @@ export class McpOAuthManager {
         grant_type: "refresh_token",
         refresh_token: tokens.refresh,
         resource: record.url,
-      }, client);
+      }, client, this.requestTimeoutMs);
     } catch (error) {
       // A connection that never opened sent nothing, so the token is still good. Any other lost answer keeps it spent,
       // because the server may have rotated it.
@@ -525,10 +528,10 @@ export class McpOAuthManager {
     try {
       const response = await fetch(url, {
         method: "POST",
+        signal: AbortSignal.timeout(this.requestTimeoutMs),
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "OpenMausBot", version: "1" } } }),
         redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       void response.body?.cancel().catch(() => {});
       return response.status === 401 ? response.headers.get("www-authenticate") : null;
@@ -547,6 +550,7 @@ export class McpOAuthManager {
     }
     const response = await fetch(meta.registrationEndpoint, {
       method: "POST",
+      signal: AbortSignal.timeout(this.requestTimeoutMs),
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
         client_name: "OpenMausBot",
@@ -556,7 +560,6 @@ export class McpOAuthManager {
         token_endpoint_auth_method: registrationAuthMethod(meta),
       }),
       redirect: "error",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const parsed: unknown = await response.json().catch(() => null);
     const body = (parsed && typeof parsed === "object" ? parsed : {}) as {
@@ -782,14 +785,14 @@ export class McpOAuthManager {
         redirect_uri: flow.redirectUri,
         code_verifier: flow.verifier,
         resource: flow.meta.resource,
-      }, flow.client);
+      }, flow.client, this.requestTimeoutMs);
       const tokens = answer.status >= 200 && answer.status < 300 ? tokensFrom(answer.body) : null;
       if (!tokens) return "The server did not accept this sign-in. Start again.";
       // Ended while the code was being spent: hand the tokens back rather than resurrect a sign-in.
       if (!this.isOwnerLive(flow.owner)) this.finish(flow, "cancelled", "Your session ended. Start again.");
       if (this.flows.get(flow.name) !== flow || flow.status.phase !== "waiting") {
         if (flow.meta.revocationEndpoint) {
-          void postForm(flow.meta.revocationEndpoint, { token: tokens.refresh ?? tokens.access }, flow.client).catch(() => undefined);
+          void postForm(flow.meta.revocationEndpoint, { token: tokens.refresh ?? tokens.access }, flow.client, this.requestTimeoutMs).catch(() => undefined);
         }
         return DISCARDED;
       }
