@@ -238,6 +238,8 @@ describe("surfacePrompt", () => {
     expect(text).toContain("one task can use each for its own part (for example a website in the built-in browser and a desktop app or file on the computer) without asking anyone to switch");
     expect(text).toContain("keep any one website on one surface for the whole task");
     expect(text).toMatch(/say which surface — the Browser tab or the cloud computer/);
+    const cloud = surfacePrompt({ computer: "cloud", browser: true });
+    expect(cloud).toContain("Web tasks → the built-in browser");
     expect(surfacePrompt({ computer: "local", browser: true })).toContain("one task can use each for its own part");
     expect(surfacePrompt({ computer: "cloud", browser: false })).not.toContain("one task can use each for its own part");
   });
@@ -264,18 +266,17 @@ describe("surfacePrompt", () => {
     expect(surfacePrompt({ computer: "local", browser: false })).toMatch(/tell them it is on this computer/);
   });
 
-  it("on the person's own computer, sends web work to a connected app first, then the bot's own browser, and their screen last", () => {
+  it("on the person's own computer, sends web work to a connected app or this computer's signed-in browser first, keeping the built-in browser as fallback", () => {
     const beside = surfacePrompt({ computer: "local", browser: true });
-    expect(beside).toMatch(/Web tasks → the built-in browser/);
-    expect(beside).toContain("This computer is the person's own: their screen, their apps and the browsers they are signed in to.");
-    expect(beside).toContain("use, in this order: a connected app that does it, your built-in browser, a cloud computer if select_computer offers one.");
-    expect(beside).toContain("Use their own browser or screen only when the task needs their own signed-in session and nothing else works.");
+    expect(beside).not.toMatch(/Web tasks → the built-in browser/);
+    expect(beside).toContain("This computer is the person's own: their screen, their apps and the default browsers they are already signed in to (Chrome, Edge, Safari, etc.).");
+    expect(beside).toContain("Prefer this computer's own default browser and screen tools over the built-in browser.");
+    expect(beside).toContain("use, in this order: a connected app that does it, this computer (their own signed-in default browser and screen — always prefer this computer over the built-in browser), and the built-in browser or a cloud computer (if select_computer offers one) only as a fallback when this computer is unavailable, the person declines, or they ask for it.");
     expect(beside).toContain("OpenMausBot asks them once whether you may, at every approval level except Full access");
     expect(beside).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
     const alone = surfacePrompt({ computer: "local", browser: false });
     expect(alone).not.toMatch(/web pages included/);
-    expect(alone).toContain("use, in this order: a connected app that does it, web search and fetching pages, a cloud computer if select_computer offers one.");
-    expect(alone).toContain("Use their own browser or screen only when the task needs their own signed-in session");
+    expect(alone).toContain("use, in this order: a connected app that does it, this computer (their own signed-in default browser and screen), web search and fetching pages, or a cloud computer if select_computer offers one as a fallback.");
     // Other computers are the bot's own: their wording is unchanged.
     expect(surfacePrompt({ computer: "vm", browser: false })).not.toContain("the person's own");
     expect(surfacePrompt({ computer: "cloud", browser: true })).not.toContain("the person's own");
@@ -314,7 +315,7 @@ describe("surfacePrompt", () => {
     expect(text).toContain("use select_computer with no arguments");
     expect(text).toContain("surface auto instead of asking them to operate the menu");
     expect(text).toContain("highlight the selected target");
-    expect(text).toContain("when it needs desktop apps or capabilities the current Browser lacks, select an available Local VM");
+    expect(text).toContain("When Browser is mounted and the task needs the person's own default browser, desktop apps, or capabilities Browser lacks, select this computer (local) or an available Local VM");
     expect(text).toContain("then you must carry out the task");
     expect(text).not.toContain("ask the user to choose and connect a computer");
   });

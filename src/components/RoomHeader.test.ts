@@ -109,6 +109,34 @@ describe("the room header in Simple mode", () => {
     expect(markup).toContain(BULLETIN);
   });
 
+  it("declutters the room header to title + ⋯ menu in remote PWA mode without affecting desktop or remote clients", async () => {
+    const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      const markup = view(room());
+      const head = header(markup);
+      expect(shown(head)).toEqual(["members"]);
+      expect(head).not.toContain("data-notification-bell");
+      expect(head).not.toContain("The recruiting desk");
+      expect(head).toContain(">Desk HQ</span>");
+      expect(head).toContain("whitespace-nowrap");
+      expect(head).toContain(">+7</span>");
+      expect(head).toContain('data-testid="room-more"');
+    } finally {
+      setActivePwaAuth(null);
+    }
+  });
+
   it("also offers Computer in a DM", () => {
     const markup = view(room({ dm: true, memberIds: ["bot-0"], name: "Desk Manager" }));
     expect(shown(header(markup))).toEqual(["find", "export", "turnLimit", "usage", "computer"]);

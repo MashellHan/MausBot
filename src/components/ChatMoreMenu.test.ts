@@ -316,6 +316,8 @@ describe("ChatMoreMenu in remote PWA mode", () => {
     try {
       const itemKeys = keys(menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items);
       expect(itemKeys).toContain("profile");
+      expect(itemKeys).toContain("pin-bot");
+      expect(itemKeys).toContain("notifications");
       expect(itemKeys).toContain("find");
       expect(itemKeys).toContain("start-fresh");
       expect(itemKeys).toContain("copy");
@@ -324,6 +326,12 @@ describe("ChatMoreMenu in remote PWA mode", () => {
       expect(itemKeys).not.toContain("model");
       expect(itemKeys).not.toContain("computer");
       expect(itemKeys).not.toContain("inspector");
+      const extraMenu = menuOf(createElement(ChatMoreMenu, {
+        bot,
+        phoneHeader: true,
+        extraItems: [{ key: "mini-apps", label: "Mini Apps", onSelect: vi.fn() }],
+      }));
+      expect(keys(extraMenu.items)).toContain("mini-apps");
     } finally {
       setActivePwaAuth(null);
     }

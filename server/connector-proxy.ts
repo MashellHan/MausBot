@@ -1,5 +1,6 @@
 // Connection requests become OpenMausBot chat cards: the agent never authors an auth URL and credentials never pass
 // through its transcript. stdout is the MCP transport: never log there.
+import { pathToFileURL } from "node:url";
 import readline from "node:readline";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -120,10 +121,15 @@ function parseUpstream(text: string, id: unknown): Json | null {
   return frames.findLast((frame) => frame.id === id) ?? frames.at(-1) ?? null;
 }
 
-async function relay(message: Json, timeoutMs = RELAY_TIMEOUT_MS): Promise<Json | null> {
-  if (!UPSTREAM) throw new Error("connected apps are unavailable");
-  const response = await fetch(UPSTREAM, {
+export async function relay(
+  message: Json,
+  timeoutMs = RELAY_TIMEOUT_MS,
+  upstream = UPSTREAM,
+): Promise<Json | null> {
+  if (!upstream) throw new Error("connected apps are unavailable");
+  const response = await fetch(upstream, {
     method: "POST",
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
@@ -131,7 +137,6 @@ async function relay(message: Json, timeoutMs = RELAY_TIMEOUT_MS): Promise<Json 
       ...(upstreamSessionId ? { "mcp-session-id": upstreamSessionId } : {}),
     },
     body: JSON.stringify(message),
-    signal: AbortSignal.timeout(timeoutMs),
   });
   const nextSession = response.headers.get("mcp-session-id");
   if (nextSession) upstreamSessionId = nextSession;
@@ -390,41 +395,47 @@ async function handle(received: Json): Promise<void> {
   }
 }
 
-const input = readline.createInterface({ input: process.stdin, terminal: false });
-input.on("line", (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
-  let message: Json;
-  const unsafeContainers = new WeakSet<object>();
-  const unsafeArgumentOwners = new WeakSet<object>();
-  try {
-    message = JSON.parse(trimmed, function (key: string, value: unknown, context?: { source?: string }) {
-      const unsafe = typeof value === "number"
-        ? context?.source === undefined || !preservesNumericText(context.source, value)
-        : value !== null && typeof value === "object" && unsafeContainers.has(value);
-      if (unsafe) {
-        unsafeContainers.add(this);
-        if (key === "arguments") unsafeArgumentOwners.add(this);
-      }
-      return value;
-    }) as Json;
-  } catch {
-    return;
-  }
-  if (message.method === "tools/call" && message.params !== null && typeof message.params === "object"
-    && unsafeArgumentOwners.has(message.params)) {
-    if (message.id !== undefined) send(textResult(message.id,
-      'This connected-app call was not sent: an argument contains a numeric literal that cannot be preserved. '
-      + 'Send precision-sensitive IDs as JSON strings when the tool schema accepts strings, for example '
-      + '{"record_id":"9007199254740993"}; otherwise check the original value before retrying.', true));
-    return;
-  }
-  void handle(message).catch((error) => {
-    if (message.id === undefined) return;
-    const method = String(message.method ?? "");
-    const messageText = error instanceof Error ? error.message : String(error);
-    if (method === "tools/call") send(textResult(message.id, messageText, true));
-    else send(jsonRpcError(message.id, messageText));
+export function runConnectorProxy(): void {
+  const input = readline.createInterface({ input: process.stdin, terminal: false });
+  input.on("line", (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let message: Json;
+    const unsafeContainers = new WeakSet<object>();
+    const unsafeArgumentOwners = new WeakSet<object>();
+    try {
+      message = JSON.parse(trimmed, function (key: string, value: unknown, context?: { source?: string }) {
+        const unsafe = typeof value === "number"
+          ? context?.source === undefined || !preservesNumericText(context.source, value)
+          : value !== null && typeof value === "object" && unsafeContainers.has(value);
+        if (unsafe) {
+          unsafeContainers.add(this);
+          if (key === "arguments") unsafeArgumentOwners.add(this);
+        }
+        return value;
+      }) as Json;
+    } catch {
+      return;
+    }
+    if (message.method === "tools/call" && message.params !== null && typeof message.params === "object"
+      && unsafeArgumentOwners.has(message.params)) {
+      if (message.id !== undefined) send(textResult(message.id,
+        'This connected-app call was not sent: an argument contains a numeric literal that cannot be preserved. '
+        + 'Send precision-sensitive IDs as JSON strings when the tool schema accepts strings, for example '
+        + '{"record_id":"9007199254740993"}; otherwise check the original value before retrying.', true));
+      return;
+    }
+    void handle(message).catch((error) => {
+      if (message.id === undefined) return;
+      const method = String(message.method ?? "");
+      const messageText = error instanceof Error ? error.message : String(error);
+      if (method === "tools/call") send(textResult(message.id, messageText, true));
+      else send(jsonRpcError(message.id, messageText));
+    });
   });
-});
-input.on("close", () => process.exit(0));
+  input.on("close", () => process.exit(0));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runConnectorProxy();
+}

@@ -6,6 +6,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import readline from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { relay } from "./connector-proxy.ts";
 import { createPageSchema } from "./testing/oversized-tool-schema.ts";
 import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
 import { TOOL_LIMIT_ENV } from "./tool-count-limit.ts";
@@ -572,6 +573,19 @@ describe("connector MCP bridge", () => {
     expect(reply.id).toBe(5);
     expect(reply.result.tools.map((tool: { name: string }) => tool.name)).toEqual(SERVICE_TOOLS);
     expect(listings).toBe(2);
+  });
+
+  it("aborts relay calls that exceed their timeout when the upstream stops responding", async () => {
+    let sawRequest!: () => void;
+    const requested = new Promise<void>((resolve) => { sawRequest = resolve; });
+    const upstream = await listen((request) => {
+      request.resume();
+      request.on("end", sawRequest);
+    });
+    const pending = relay({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "TEST", arguments: {} } }, 50, upstream);
+    const rejected = expect(pending).rejects.toMatchObject({ name: "TimeoutError" });
+    await requested;
+    await rejected;
   });
 
   it("still lists the service's own tools beside the Gmail and Calendar app tools when discovery fails, and sends their calls on", async () => {
