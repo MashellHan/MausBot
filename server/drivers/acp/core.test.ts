@@ -792,7 +792,7 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     expect(instance.adapter.hasSession("t-dispose")).toBe(false);
     expect(killSpy).toHaveBeenCalled();
     expect(recorder.events.find((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({
-      ok: true,
+      ok: false,
       stopReason: "cancelled",
     });
   });

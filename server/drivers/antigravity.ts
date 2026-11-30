@@ -182,6 +182,7 @@ const support: AcpSupport = {
   resumeMethod: "resume",
   clientFileSystem: true,
   trustedContextReading: true,
+  drainAsyncToolsOnEndTurn: true,
   clientReadRoots: (turn) => (turn.skillFiles ?? []).map(dirname),
   sanitizeToolPayload: true,
   updateFilter: antigravityUpdateFilter,

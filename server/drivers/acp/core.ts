@@ -72,6 +72,7 @@ import { AcpHost } from "./host.ts"; import { LiveSwitchRefused, SignInRequests,
 import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } from "./node-version.ts";
 import { decodeAcpConfig } from "./config-decode.ts";
 import { endTurn, trackAssistantImage, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts";
+import { drainPostEndTurnAsyncTools, type AsyncToolDrainOption } from "./async-tool-drain.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
 import { noticeFailure } from "../../chat-notices.ts";
 import { armIdleClose, engineIdleMs, sessionIdlePolicy, stopIdleClose } from "../session-idle.ts";
@@ -188,6 +189,7 @@ export interface AcpSupport extends AcpDriverHooks {
   /** True when the ACP agent's `usage_update` context reading is accurate enough to time auto-compaction
    *  (e.g. Antigravity's live token meter) rather than being display-only. */
   trustedContextReading?: boolean;
+  drainAsyncToolsOnEndTurn?: AsyncToolDrainOption;
   /** How the agent takes a person's message into its running turn; without it a message sent mid-turn waits for the next. */
   steer?: AcpSteerSupport;
   /** hermes-agent 0.22.4 re-sends a streamed reply whole under its messageId, as its `💭` reasoning block, a blank line,
@@ -567,6 +569,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const current = session.current;
         if (!current || current.state.settled) return;
         current.state.settled = true;
+        current.onPostEndActivity?.();
+        current.onPostEndActivity = undefined;
         current.acknowledge();
         current.stopQuietWatch?.();
         if (current.interruptTimer) clearTimeout(current.interruptTimer);
@@ -870,6 +874,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           }
           // A call still running (its kind, file and diff so far) feeds the chat's status line.
           for (const live of [acpToolProgress(u), acpToolOutput(u)]) if (live) emit({ ...base(threadId, current.turnId), ...live });
+          current.onPostEndActivity?.(u);
         };
         const session: AcpSession = {
           child: host.child,
@@ -1433,7 +1438,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
             const final = answers.at(-1);
             const reason = final?.stopReason, reported = await promptOutcome?.(final); if (reported) throw reported;
-            if (reason === "end_turn") settle(threadId, session, true, null);
+            if (reason === "end_turn") {
+              await drainPostEndTurnAsyncTools(support.drainAsyncToolsOnEndTurn, session, current, promptIdleMs);
+              settle(threadId, session, true, null);
+            }
             else if (reason === "cancelled" || state.stopped) settle(threadId, session, true, "cancelled");
             else {
               emit({
@@ -1627,7 +1635,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           for (const { stop } of active.values()) stop();
           for (const [threadId, session] of disposingSessions) {
             closeSession(threadId, "dispose");
-            settle(threadId, session, true, "cancelled");
+            settle(threadId, session, false, "cancelled");
           }
           listeners.clear();
           // Engines lead sessions of their own, so nothing stops them once this server exits.
