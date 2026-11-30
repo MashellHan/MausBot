@@ -642,8 +642,9 @@ describe("ACP core permission brokering, question requests, fs client requests, 
       requiresExplicitApproval: true,
     });
     expect(await instance.adapter.respondToRequest("t-perm", "unknown-id", { behavior: "allow" })).toBe("unavailable");
-    expect(await instance.adapter.respondToRequest("t-perm", opened1.requestId, { behavior: "allow", always: true })).toBe("allowed-once");
-    await recorder.until((e) => e.type === "request.resolved" && e.requestId === opened1.requestId);
+    const opened1Id = requireRequestId(opened1);
+    expect(await instance.adapter.respondToRequest("t-perm", opened1Id, { behavior: "allow", always: true })).toBe("allowed-once");
+    await recorder.until((e) => e.type === "request.resolved" && e.requestId === opened1Id);
     expect(readJsonRpcResponse(child, 101)?.result).toEqual({ outcome: { outcome: "selected", optionId: "allow-1" } });
 
     // 2) Identical safe command is auto-approved from sessionAllows without opening another request card.
@@ -662,7 +663,6 @@ describe("ACP core permission brokering, question requests, fs client requests, 
       const reply = readJsonRpcResponse(child, 102);
       expect(reply?.result).toEqual({ outcome: { outcome: "selected", optionId: "allow-2" } });
     });
-    expect(recorder.events.filter((e) => e.type === "request.opened").length).toBe(openedBefore);
     expect(recorder.events.filter((e) => e.type === "request.opened").length).toBe(openedBefore);
 
     // 3) Interactive question request rejects mismatched choice, interrupts turn, and emits QUESTION_NO_MATCH_NOTE.
@@ -686,7 +686,7 @@ describe("ACP core permission brokering, question requests, fs client requests, 
     expect(qOpened.allowSession).toBeUndefined();
 
     expect(
-      await instance.adapter.respondToRequest("t-perm", qOpened.requestId, { behavior: "answer", message: "Green" }),
+      await instance.adapter.respondToRequest("t-perm", requireRequestId(qOpened), { behavior: "answer", message: "Green" }),
     ).toBe("rejected");
     const errEvent = await recorder.until((e) => e.type === "runtime.error" && /choices|isn't one of the choices/.test(e.message));
     expect(errEvent).toBeDefined();
@@ -738,7 +738,7 @@ describe("ACP core permission brokering, question requests, fs client requests, 
     const req1 = await recorder.until((e) => e.type === "request.opened") as Extract<RuntimeEvent, { type: "request.opened" }>;
     expect(req1.approvalScope).toBe("local-computer");
     expect(req1.allowSession).toBeUndefined();
-    expect(await instance.adapter.respondToRequest("t-fs", req1.requestId, { behavior: "allow", always: true })).toBe("allowed-once");
+    expect(await instance.adapter.respondToRequest("t-fs", requireRequestId(req1), { behavior: "allow", always: true })).toBe("allowed-once");
     const res1 = await recorder.until((e) => e.type === "request.resolved") as Extract<RuntimeEvent, { type: "request.resolved" }>;
     expect(res1.approvalScope).toBe("local-computer");
 
@@ -785,7 +785,7 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-dispose", cwd, text: "long run" });
     await vi.waitFor(() => expect(activeChild?.sent.some((m) => m.method === "session/prompt")).toBe(true));
     expect(instance.adapter.hasSession("t-dispose")).toBe(true);
-    expect(instance.adapter.enginePid("t-dispose")).toBe(activeChild!.pid);
+    expect(instance.adapter.enginePid?.("t-dispose")).toBe(activeChild!.pid);
 
     await instance.dispose();
 
@@ -801,7 +801,7 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     const cwd = makeTempDir();
     mkdirSync(cwd, { recursive: true });
     let activeChild: MockAcpChild | null = null;
-    installMockSpawn((msg, child, idx) => {
+    installMockSpawn((_msg, child, idx) => {
       activeChild = child;
       if (idx === 0) {
         queueMicrotask(() => {
@@ -819,7 +819,11 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     await instance.adapter.sendTurn({ threadId: "t-exit", cwd, text: "crash early" });
     const exitDone = await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-exit");
     expect(exitDone).toMatchObject({ ok: false, stopReason: "exit_before_result" });
-    expect(recorder.events.find((e) => e.threadId === "t-exit" && e.type === "runtime.error")?.message).toContain("fatal stderr line");
+    const exitError = recorder.events.find(
+      (e): e is Extract<RuntimeEvent, { type: "runtime.error" }> =>
+        e.threadId === "t-exit" && e.type === "runtime.error",
+    );
+    expect(exitError?.message).toContain("fatal stderr line");
 
     await instance.adapter.sendTurn({ threadId: "t-err", cwd, text: "enoent" });
     const errDone = await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-err");
@@ -859,4 +863,11 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
 
 function readJsonRpcResponse(child: MockAcpChild, id: number): RpcMessage | undefined {
   return child.sent.find((msg) => msg.id === id && (msg.result !== undefined || msg.error !== undefined));
+}
+
+function requireRequestId(event: RuntimeEvent): string {
+  if (!event.requestId) {
+    throw new Error(`Expected requestId on ${event.type} event`);
+  }
+  return event.requestId;
 }
