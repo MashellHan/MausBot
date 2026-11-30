@@ -31,7 +31,8 @@ export function getDpopClockOffsetMs(): number {
 
 export function requestPersistentPwaStorage(): void {
   try {
-    const storage = globalThis.navigator?.storage;
+    const nav = globalThis.navigator as { storage?: { persist?: () => Promise<boolean> } } | undefined;
+    const storage = nav?.storage;
     if (storage && typeof storage.persist === "function") {
       void storage.persist().catch(() => undefined);
     }
