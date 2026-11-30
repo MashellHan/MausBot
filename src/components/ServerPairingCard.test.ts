@@ -130,4 +130,8 @@ describe("pairing devices from a hosted server's settings", () => {
     }
     expect(phoneRefusedHost(null)).toBeNull();
   });
+
+  it("never refuses native openmausbot:// links, even though phoneAppAcceptsLink checks http(s) origins", () => {
+    expect(phoneRefusedHost("openmausbot://pair?address=https%3A%2F%2Fcomputer.tail123.ts.net&token=omb_pair_x")).toBeNull();
+  });
 });
