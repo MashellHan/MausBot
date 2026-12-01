@@ -103,13 +103,24 @@ export class MiniAppSuggestions {
           Promise.resolve().then(() => { actor.assertActive(); return writer.generateText(prompt, { signal: abort.signal, timeoutMs: 8_000 }); }),
           deadline,
         ]).then((raw) => {
-          const parsed = modelSchema.parse(JSON.parse(raw));
-          const matches = parsed.matches.filter((match) => {
+          let json: unknown;
+          try {
+            json = JSON.parse(raw);
+          } catch {
+            this.retryLater(key);
+            return;
+          }
+          const parsed = modelSchema.safeParse(json);
+          if (!parsed.success) {
+            this.retryLater(key);
+            return;
+          }
+          const matches = parsed.data.matches.filter((match) => {
             const app = byId.get(match.appId);
             return app && capabilities(app).includes(match.capability) && taskTitle.includes(match.taskPhrase)
               && match.taskPhrase.trim().length >= 4;
           });
-          if (parsed.matches.length && !matches.length) {
+          if (parsed.data.matches.length && !matches.length) {
             this.retryLater(key);
             return;
           }
