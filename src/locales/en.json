@@ -2602,6 +2602,7 @@
   "chat.notice.waitDone.urlMissing": "{label}: done. {url} no longer says “{text}”.",
   "chat.notice.waitExpiredMany": "Stopped waiting for {label} after {hours} hours.",
   "chat.notice.waitExpiredOne": "Stopped waiting for {label} after {hours} hour.",
+  "chat.notice.waitFollowUpLost": "{label}: its follow-up could not be started, so the work did not run.",
   "chat.notice.waitingAnswerElsewhere": "Waiting on your answer in @{name}",
   "chat.notice.waitingApprovalElsewhere": "Waiting on your approval in @{name}",
   "chat.notice.waitingConnectElsewhere": "Waiting on you to connect {label} in @{name}",
