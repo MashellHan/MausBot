@@ -170,12 +170,24 @@ describe("public/sw.js v6 bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v9", shell);
+    harness.storeMap.set("omb-pwa-shell-v10", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
     expect(shell.entries.has("/")).toBe(false);
     expect(harness.postedMessages).toEqual([{ type: "omb:stale-asset-reload" }]);
     expect(harness.navigated).toEqual(["https://mausbot.mxhan.com/"]);
+  });
+
+  it("bypasses /mini-app-frame.html so navigation does not serve cached '/' SPA shell", async () => {
+    const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
+    const shell = makeMockCache();
+    await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
+    harness.storeMap.set("omb-pwa-shell-v10", shell);
+
+    const direct = await harness.dispatchFetch({ method: "GET", mode: "navigate", url: "https://mausbot.mxhan.com/mini-app-frame.html" } as Request);
+    const withQuery = await harness.dispatchFetch({ method: "GET", mode: "navigate", url: "https://mausbot.mxhan.com/mini-app-frame.html?v=1" } as Request);
+    expect(direct).toBeNull();
+    expect(withQuery).toBeNull();
   });
 });
