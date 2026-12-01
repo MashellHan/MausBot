@@ -250,11 +250,11 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === null ? "computer.miniApps.opening" : owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard ? mojoCurrent
-            ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
+            ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
-            : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
+            : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
-            : githubActivityCurrent ? <GitHubActivityWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
+            : githubActivityCurrent ? <GitHubActivityWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
             : <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onRuntimeReady={handleRuntimeReady} />
           : appState.status === "active" ? <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t("computer.miniApps.desktopRequired")}</p>

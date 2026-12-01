@@ -59,6 +59,15 @@ describe("the frame element", () => {
     expect(container.querySelector("iframe")).toBeNull();
   });
 
+  it("sets an explicit iframe name when frameName is provided and leaves default frames unnamed", () => {
+    const named = mountAppFrame({ container, doc, title: "Mini App", frameName: "maus-mini-app:demo", height: 200, hostContext: { theme: "light" }, hostVersion: "test", adapter: adapter() });
+    const unnamed = mountAppFrame({ container, doc, title: "Chat Widget", height: 200, hostContext: { theme: "light" }, hostVersion: "test", adapter: adapter() });
+    expect(named.iframe.getAttribute("name")).toBe("maus-mini-app:demo");
+    expect(unnamed.iframe.hasAttribute("name")).toBe(false);
+    named.destroy();
+    unnamed.destroy();
+  });
+
   it("follows a skin change: the frame's color scheme becomes the new theme", () => {
     // A View that adopts the dark theme inside a frame still marked light gets
     // an opaque canvas from Chromium (the schemes differ), a dark slab on the
