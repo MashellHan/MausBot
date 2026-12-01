@@ -23,6 +23,7 @@ import {
   resolveOsxSignPath,
   shouldSwitchAfterBuild,
   syncResidentWorktree,
+  unlockDedicatedCodesignKeychain,
 } from "./desktop-delivery.mjs";
 import { acquireDesktopBuildLock, inspectLocalConcurrency, releaseDesktopBuildLock } from "./local-concurrency.mjs";
 
@@ -309,6 +310,66 @@ describe("fast desktop delivery orchestration", () => {
         },
       }),
     ).toEqual({ identity: "-", stable: false, source: "adhoc" });
+
+    expect(() =>
+      resolveCodesignIdentity({
+        cliKeychain: "/Users/tester/Library/Keychains/login.keychain-db",
+      }),
+    ).toThrow(/login\.keychain-db/);
+    expect(() =>
+      resolveCodesignIdentity({
+        env: { MAUSBOT_CODESIGN_KEYCHAIN: "/Users/tester/Library/Keychains/login.keychain" },
+      }),
+    ).toThrow(/login\.keychain/);
+    expect(() =>
+      resolveCodesignIdentity({
+        dedicatedKeychainPath: "/Users/tester/Library/Keychains/login.keychain-db",
+      }),
+    ).toThrow(/login\.keychain-db/);
+  });
+
+  it("refuses login keychains and sanitizes unlock errors without leaking passwords", () => {
+    expect(() =>
+      unlockDedicatedCodesignKeychain({
+        keychain: "/Users/tester/Library/Keychains/login.keychain-db",
+        passFile: "/tmp/unused.pass",
+      }),
+    ).toThrow(/login\.keychain-db/);
+    expect(() =>
+      unlockDedicatedCodesignKeychain({
+        keychain: "/Users/tester/Library/Keychains/login.keychain",
+      }),
+    ).toThrow(/login\.keychain/);
+
+    const dir = mkdtempSync(join(tmpdir(), "omb-unlock-keychain-"));
+    tempDirs.push(dir);
+    const keychainPath = join(dir, "local-codesign.keychain-db");
+    const passFile = join(dir, "local-codesign.pass");
+    const secret = "super-secret-codesign-passphrase-123";
+    writeFileSync(keychainPath, "");
+    writeFileSync(passFile, secret);
+
+    let thrown: unknown = null;
+    try {
+      unlockDedicatedCodesignKeychain(
+        { keychain: keychainPath, passFile },
+        {
+          spawn: () => ({
+            status: 50,
+            stderr: `security: failed with -p ${secret}`,
+            stdout: "",
+            error: undefined,
+          }) as never,
+        },
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const message = (thrown as Error).message;
+    expect(message).toContain(`Failed to unlock dedicated codesign keychain ${keychainPath} (exit 50)`);
+    expect(message).not.toContain(secret);
+    expect(String(thrown)).not.toContain(secret);
   });
 
   it("builds stable designated requirements and outer codesign args safely", () => {

@@ -198,6 +198,16 @@ export function defaultFindCodesignIdentities(keychainPath = null) {
   }
 }
 
+const RESTRICTED_KEYCHAIN_NAMES = new Set(["login.keychain", "login.keychain-db"]);
+
+function assertNonLoginKeychain(keychainPath) {
+  if (typeof keychainPath !== "string" || !keychainPath.trim()) return;
+  const trimmed = keychainPath.trim();
+  if (RESTRICTED_KEYCHAIN_NAMES.has(basename(trimmed).toLowerCase())) {
+    throw new Error(`Refusing login keychain path for codesigning: ${trimmed}`);
+  }
+}
+
 export function resolveCodesignIdentity({
   cliIdentity,
   cliKeychain,
@@ -207,6 +217,9 @@ export function resolveCodesignIdentity({
   dedicatedPassFile = DEFAULT_LOCAL_CODESIGN_PASS_FILE,
   fileExists = existsSync,
 } = {}) {
+  assertNonLoginKeychain(cliKeychain);
+  assertNonLoginKeychain(env?.MAUSBOT_CODESIGN_KEYCHAIN);
+  assertNonLoginKeychain(dedicatedKeychainPath);
   const explicitKeychain = [cliKeychain, env?.MAUSBOT_CODESIGN_KEYCHAIN]
     .map((value) => (typeof value === "string" ? value.trim() : ""))
     .find(Boolean) || null;
@@ -263,10 +276,20 @@ export function resolveCodesignIdentity({
   return { identity: "-", stable: false, source: "adhoc" };
 }
 
-export function unlockDedicatedCodesignKeychain(signing) {
-  if (!signing?.keychain || !signing?.passFile || !existsSync(signing.keychain) || !existsSync(signing.passFile)) return;
-  const pass = readFileSync(signing.passFile, "utf8");
-  run("/usr/bin/security", ["unlock-keychain", "-p", pass, signing.keychain], { timeout: 15_000 });
+export function unlockDedicatedCodesignKeychain(
+  signing,
+  { fileExists = existsSync, readFile = readFileSync, spawn = spawnSync } = {},
+) {
+  assertNonLoginKeychain(signing?.keychain);
+  if (!signing?.keychain || !signing?.passFile || !fileExists(signing.keychain) || !fileExists(signing.passFile)) return;
+  const pass = readFile(signing.passFile, "utf8");
+  const res = spawn("/usr/bin/security", ["unlock-keychain", "-p", pass, signing.keychain], {
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  if (res?.error || res?.status !== 0) {
+    throw new Error(`Failed to unlock dedicated codesign keychain ${signing.keychain} (exit ${res?.status ?? "unknown"})`);
+  }
 }
 
 function hasUnsafeRequirementChars(value) {
