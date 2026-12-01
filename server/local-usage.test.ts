@@ -1202,4 +1202,46 @@ describe("daily model attribution and Activities list estimates", () => {
     }
     expect(JSON.stringify(response)).not.toContain(unsafe);
   });
+
+  it("attaches valid teamPr snapshots when present and omits the field when absent", async () => {
+    const asOf = Date.parse("2026-11-20T08:00:00Z");
+    const { file } = await fixture(asOf);
+    const baseline = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    expect("teamPr" in baseline).toBe(false);
+
+    const teamPrFile = join(dirname(file), "team-pr-latest.json");
+    const windowSummary = (key: "7d" | "14d" | "30d" | "60d" | "90d" | "mtd", days: number) => ({
+      key,
+      days,
+      startDay: "2026-11-14",
+      endDay: "2026-11-20",
+      distribution: { memberCount: 1, activeMemberCount: 1, totalPrs: 3, median: 3, mean: 3, max: 3, min: 3 },
+      self: { alias: "alice", displayName: "Alice One", prs: 3, rank: 1, percentile: 100 },
+      members: [{ alias: "alice", displayName: "Alice One", jobTitle: "Engineer", isVendor: false, prs: 3, activeDays: 1 }],
+    });
+    const cohort = {
+      daily: [{ day: "2026-11-20", selfPrs: 3, totalPrs: 3, activeMemberCount: 1, median: 3, mean: 3, max: 3, min: 3 }],
+      windows: [
+        windowSummary("7d", 7),
+        windowSummary("14d", 14),
+        windowSummary("30d", 30),
+        windowSummary("60d", 60),
+        windowSummary("90d", 90),
+        windowSummary("mtd", 20),
+      ],
+    };
+    await writeFile(teamPrFile, JSON.stringify({
+      status: "ready",
+      asOf,
+      timeZone: "Asia/Shanghai",
+      defaultScopeId: "team-alpha",
+      defaultCohort: "fte",
+      scopes: [{ id: "team-alpha", label: "Team Alpha", levelField: "OrgLevel6", cohorts: { fte: cohort, all: cohort } }],
+      unavailableReason: null,
+      error: null,
+    }));
+    const attached = await createLocalUsageProvider({ file, teamPrFile, now: () => asOf }).get();
+    expect(attached.teamPr?.status).toBe("ready");
+    expect(attached.teamPr?.scopes[0]?.id).toBe("team-alpha");
+  });
 });

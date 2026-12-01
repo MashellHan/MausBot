@@ -199,5 +199,8 @@ export function retainUsageSnapshot(previous: LocalUsageResponse | null, next: L
   const github = !next.github?.windows && previous?.github?.windows ? { ...previous.github, status: "stale" as const } : next.github;
   const contributions = transportFailure && !next.contributions && previous?.contributions?.windows
     ? { ...previous.contributions, status: "stale" as const } : next.contributions;
-  return { ...local, merged, github, contributions };
+  const teamPr = !next.teamPr && previous?.teamPr
+    ? { ...previous.teamPr, status: "stale" as const }
+    : next.teamPr !== undefined ? next.teamPr : previous?.teamPr;
+  return { ...local, merged, github, contributions, ...(teamPr !== undefined ? { teamPr } : {}) };
 }

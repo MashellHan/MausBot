@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { LocalUsageCategory, LocalUsageResponse } from "../../shared/local-dashboard";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { LocalTeamPrSnapshot, LocalUsageCategory, LocalUsageResponse } from "../../shared/local-dashboard";
 import { cn } from "@/lib/cn";
 import { localUsageView, retainUsageSnapshot, type UsageTrendDay, type UsageWindow } from "@/lib/local-usage-view";
 import { tokenTrendStacks, weeklyUsageTrend, type TokenTrendMode, type TokenTrendRow, type TokenTrendSeries, type UsageTrendBucket } from "@/lib/local-usage-trends";
@@ -7,6 +7,7 @@ import { usageTrendRanges, type UsageTrendRange } from "../../shared/local-usage
 import { compactMetricText, metricText, UsageCount, UsageChange, useUsageMetricHint, UsageSourceContext, usageMetrics as metrics, type UsageMetric as Metric } from "./LocalUsageValues";
 import { UsageDailyTable, UsageRepositoryTable, shortUsagePeriods } from "./LocalUsageTables";
 import { CostAmount, UsageModelPanel } from "./LocalUsageModels";
+import { LocalTeamPrTab } from "./LocalTeamPrTab";
 import { InfoHint } from "./InfoHint";
 import { Select } from "./Select";
 import { activeLocale, t } from "@/lib/i18n";
@@ -14,7 +15,10 @@ import { usePageVisible } from "@/lib/page-visible";
 import { api, ApiError } from "@/state/store";
 
 const ROUTE = "/api/local-dashboard/usage";
+const TEAM_PR_ROUTE = "/api/local-dashboard/team-pr";
+const TEAM_PR_REFRESH_ROUTE = "/api/local-dashboard/team-pr/refresh";
 const REFRESH_MS = 5_000;
+type UsagePanelTab = "overview" | "team-pr";
 const unavailable: LocalUsageResponse = {
   status: "unavailable", asOf: null, timeZone: "Asia/Shanghai", sourceCoverage: null,
   prSourceCoverage: null, prCoverage: null, windows: null, trend: [],
@@ -371,13 +375,38 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
   );
 }
 
-export function LocalUsageView({ snapshot }: { snapshot: LocalUsageResponse | null }) {
+export function LocalUsageView({
+  snapshot,
+  teamPrOverride,
+  teamPrLoading,
+  teamPrRefreshing,
+  teamPrRefreshError,
+  onSelectTab,
+  onRefreshTeamPr,
+}: {
+  snapshot: LocalUsageResponse | null;
+  teamPrOverride?: LocalTeamPrSnapshot | null;
+  teamPrLoading?: boolean;
+  teamPrRefreshing?: boolean;
+  teamPrRefreshError?: string | null;
+  onSelectTab?: (tab: UsagePanelTab) => void;
+  onRefreshTeamPr?: () => void;
+}) {
+  const [tab, setTab] = useState<UsagePanelTab>("overview");
   const [range, setRange] = useState<UsageTrendRange>("30");
+  const tabListId = useId();
+  const overviewTabRef = useRef<HTMLButtonElement>(null);
+  const teamPrTabRef = useRef<HTMLButtonElement>(null);
   const view = snapshot && localUsageView(snapshot, range);
   const chartDays = view ? range === "6m" ? weeklyUsageTrend(view.trend) : view.trend : [];
   const windows = view?.windows;
   const showUnclassified = view?.trend.some((day) => (day.categories.unclassified.prs ?? day.categories.unclassified.knownPrs ?? 0) > 0
     || (day.categories.unclassified.commits ?? day.categories.unclassified.knownCommits ?? 0) > 0) ?? false;
+  const effectiveTeamPr = teamPrOverride ?? snapshot?.teamPr ?? null;
+  const switchTab = (next: UsagePanelTab) => {
+    setTab(next);
+    onSelectTab?.(next);
+  };
   return (
     <UsageSourceContext.Provider value="repositories">
     <div className="@container/usage min-h-0 flex-1 overflow-y-auto px-4 pb-5" data-testid="local-usage-panel">
@@ -402,34 +431,82 @@ export function LocalUsageView({ snapshot }: { snapshot: LocalUsageResponse | nu
           {t("computer.usage.latestUpdate", { time: "—" })}
         </span>}
       </header>
-      {snapshot === null ? <p role="status" className="text-[14px] text-ink-secondary">{t("computer.usage.loading")}</p> : null}
-      {view?.status === "unavailable" ? <p role="status" className="rounded-lg bg-inset px-3 py-3 text-[14px] text-ink-secondary">{t("computer.usage.noData")}</p> : null}
-      {snapshot && windows && <>
-        <div className="grid grid-cols-1 gap-2 @min-[42rem]/usage:grid-cols-3">
-          {shortUsagePeriods.map((key) => <WindowCard key={key} window={windows[key]} />)}
-        </div>
-        <section className="mt-4">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="text-[16px] font-semibold text-ink">{t("computer.usage.trend")}</h3>
-            <span data-usage-trend-range className="text-[13px] tabular-nums text-ink-secondary">{view.period?.startDay} – {view.period?.endDay}</span>
-            <Select size="lg" aria-label={t("computer.usage.trendRange")} value={range} onChange={(event) => setRange(event.target.value as UsageTrendRange)}
-              className="ml-auto max-w-full">
-              {usageTrendRanges.map((value) => <option key={value} value={value}>{value === "6m"
-                ? t("computer.usage.sixMonths") : t("computer.usage.periodDays", { days: value })}</option>)}
-            </Select>
+      <div
+        role="tablist"
+        aria-label={t("computer.usage.heading")}
+        data-usage-primary-tabs
+        className="mb-3 inline-flex rounded-lg border border-hairline/60 bg-inset p-0.5"
+      >
+        {(["overview", "team-pr"] as const).map((key) => {
+          const selected = tab === key;
+          const labelKey = key === "overview" ? "computer.usage.tabOverview" : "computer.usage.tabTeamPr";
+          return (
+            <button
+              key={key}
+              ref={key === "overview" ? overviewTabRef : teamPrTabRef}
+              id={`${tabListId}-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              data-usage-tab={key}
+              onClick={() => switchTab(key)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+                event.preventDefault();
+                const next: UsagePanelTab = event.key === "Home" ? "overview" : event.key === "End" ? "team-pr"
+                  : key === "overview" ? "team-pr" : "overview";
+                switchTab(next);
+                (next === "overview" ? overviewTabRef : teamPrTabRef).current?.focus();
+              }}
+              className={cn(
+                "min-h-7 rounded-md px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                selected ? "bg-card font-medium text-ink shadow-xs" : "text-ink-secondary hover:bg-ink/[0.06]",
+              )}
+            >
+              {t(labelKey)}
+            </button>
+          );
+        })}
+      </div>
+      {tab === "team-pr" ? (
+        <LocalTeamPrTab
+          snapshot={effectiveTeamPr}
+          loading={teamPrLoading}
+          refreshing={teamPrRefreshing}
+          refreshError={teamPrRefreshError}
+          onRefresh={onRefreshTeamPr}
+        />
+      ) : <>
+        {snapshot === null ? <p role="status" className="text-[14px] text-ink-secondary">{t("computer.usage.loading")}</p> : null}
+        {view?.status === "unavailable" ? <p role="status" className="rounded-lg bg-inset px-3 py-3 text-[14px] text-ink-secondary">{t("computer.usage.noData")}</p> : null}
+        {snapshot && windows && <>
+          <div className="grid grid-cols-1 gap-2 @min-[42rem]/usage:grid-cols-3">
+            {shortUsagePeriods.map((key) => <WindowCard key={key} window={windows[key]} />)}
           </div>
-          <div data-usage-category-legend className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-secondary">
-            {categoryOrder.filter((category) => category !== "unclassified" || showUnclassified).map((category) => <span key={category} className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className={cn("size-2 rounded-sm", categoryTone[category])} />{t(`computer.usage.category.${category}`)}
-            </span>)}
-          </div>
-          <div className="mt-2 grid grid-cols-1 gap-3">
-            {metrics.map((metric) => <TrendChart key={metric} days={chartDays} metric={metric} weekly={range === "6m"} range={range} tokenDays={metric === "totalTokens" ? view.trend : undefined} />)}
-          </div>
-        </section>
-        <UsageModelPanel windows={windows} />
-        <UsageRepositoryTable key={range} windows={windows} historyWindow={view.sixtyDayRepositories} defaultPeriod={range === "60" ? "60" : "1"} />
-        <UsageDailyTable days={view.trend} />
+          <section className="mt-4">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h3 className="text-[16px] font-semibold text-ink">{t("computer.usage.trend")}</h3>
+              <span data-usage-trend-range className="text-[13px] tabular-nums text-ink-secondary">{view.period?.startDay} – {view.period?.endDay}</span>
+              <Select size="lg" aria-label={t("computer.usage.trendRange")} value={range} onChange={(event) => setRange(event.target.value as UsageTrendRange)}
+                className="ml-auto max-w-full">
+                {usageTrendRanges.map((value) => <option key={value} value={value}>{value === "6m"
+                  ? t("computer.usage.sixMonths") : t("computer.usage.periodDays", { days: value })}</option>)}
+              </Select>
+            </div>
+            <div data-usage-category-legend className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-secondary">
+              {categoryOrder.filter((category) => category !== "unclassified" || showUnclassified).map((category) => <span key={category} className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className={cn("size-2 rounded-sm", categoryTone[category])} />{t(`computer.usage.category.${category}`)}
+              </span>)}
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-3">
+              {metrics.map((metric) => <TrendChart key={metric} days={chartDays} metric={metric} weekly={range === "6m"} range={range} tokenDays={metric === "totalTokens" ? view.trend : undefined} />)}
+            </div>
+          </section>
+          <UsageModelPanel windows={windows} />
+          <UsageRepositoryTable key={range} windows={windows} historyWindow={view.sixtyDayRepositories} defaultPeriod={range === "60" ? "60" : "1"} />
+          <UsageDailyTable days={view.trend} />
+        </>}
       </>}
     </div>
     </UsageSourceContext.Provider>
@@ -439,6 +516,10 @@ export function LocalUsageView({ snapshot }: { snapshot: LocalUsageResponse | nu
 export function LocalUsagePanel() {
   const visible = usePageVisible();
   const [snapshot, setSnapshot] = useState<LocalUsageResponse | null>(null);
+  const [teamPrOverride, setTeamPrOverride] = useState<LocalTeamPrSnapshot | null>(null);
+  const [teamPrLoading, setTeamPrLoading] = useState(false);
+  const [teamPrRefreshing, setTeamPrRefreshing] = useState(false);
+  const [teamPrRefreshError, setTeamPrRefreshError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -461,5 +542,47 @@ export function LocalUsagePanel() {
     return () => { active = false; controller.abort(); clearTimeout(timer); };
   }, [visible]);
 
-  return <LocalUsageView snapshot={snapshot} />;
+  const handleSelectTab = useCallback((nextTab: UsagePanelTab) => {
+    if (nextTab !== "team-pr" || snapshot?.teamPr || teamPrOverride) return;
+    setTeamPrLoading(true);
+    void api<LocalTeamPrSnapshot>(TEAM_PR_ROUTE, { background: true, timeoutMs: 5_000 })
+      .then((data) => {
+        setTeamPrOverride(data);
+        setTeamPrRefreshError(null);
+      })
+      .catch((error) => {
+        setTeamPrRefreshError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        setTeamPrLoading(false);
+      });
+  }, [snapshot?.teamPr, teamPrOverride]);
+
+  const handleRefreshTeamPr = useCallback(() => {
+    setTeamPrRefreshing(true);
+    setTeamPrRefreshError(null);
+    void api<LocalTeamPrSnapshot>(TEAM_PR_REFRESH_ROUTE, { method: "POST", timeoutMs: 90_000 })
+      .then((data) => {
+        setTeamPrOverride(data);
+        setSnapshot((previous) => (previous ? { ...previous, teamPr: data } : previous));
+      })
+      .catch((error) => {
+        setTeamPrRefreshError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        setTeamPrRefreshing(false);
+      });
+  }, []);
+
+  return (
+    <LocalUsageView
+      snapshot={snapshot}
+      teamPrOverride={teamPrOverride}
+      teamPrLoading={teamPrLoading}
+      teamPrRefreshing={teamPrRefreshing}
+      teamPrRefreshError={teamPrRefreshError}
+      onSelectTab={handleSelectTab}
+      onRefreshTeamPr={handleRefreshTeamPr}
+    />
+  );
 }

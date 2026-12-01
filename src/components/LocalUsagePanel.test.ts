@@ -2,7 +2,13 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalUsageResponse, LocalUsageTrendDay, LocalUsageWindow } from "../../shared/local-dashboard";
+import type {
+  LocalTeamPrDailyPoint,
+  LocalTeamPrSnapshot,
+  LocalUsageResponse,
+  LocalUsageTrendDay,
+  LocalUsageWindow,
+} from "../../shared/local-dashboard";
 import { UsageChange } from "./LocalUsageValues";
 import { setLocale } from "@/lib/i18n";
 import { withGithubUsageFixture, withMergedUsageFixture } from "../../scripts/testing/merged-usage-fixture";
@@ -1113,4 +1119,209 @@ it("selects sixty-day repository detail with the trend and preserves source iden
   expect(host.querySelector('[data-usage-period="repositories"] [role="tab"][aria-selected="true"]')!.textContent).toBe("1d");
   expect(host.querySelector('select[aria-label="Activity source"]')).toBeNull();
   expect(range.value).toBe("60");
+});
+
+const teamPrDaily = (selfBase: number, maxBase: number): LocalTeamPrDailyPoint[] =>
+  Array.from({ length: 30 }, (_, index) => ({
+    day: shiftDay("2026-10-05", index),
+    selfPrs: selfBase + (index % 2),
+    totalPrs: maxBase + selfBase + 1,
+    activeMemberCount: 2,
+    median: 1.5,
+    mean: 2,
+    max: maxBase,
+    min: 1,
+  }));
+
+const sampleTeamPr = (): LocalTeamPrSnapshot => ({
+  status: "ready",
+  asOf,
+  timeZone: "Asia/Shanghai",
+  defaultScopeId: "level6:team-alpha",
+  defaultCohort: "fte",
+  unavailableReason: null,
+  scopes: [
+    {
+      id: "level6:team-alpha",
+      label: "Team Alpha",
+      levelField: "Level6",
+      cohorts: {
+        fte: {
+          daily: teamPrDaily(1, 3),
+          windows: [
+            {
+              key: "7d",
+              days: 7,
+              startDay: "2026-10-28",
+              endDay: "2026-11-03",
+              distribution: { memberCount: 2, activeMemberCount: 2, totalPrs: 9, median: 4.5, mean: 4.5, max: 6, min: 3 },
+              self: { alias: "alice", displayName: "Alice Example", prs: 3, rank: 2, percentile: 50 },
+              members: [
+                { alias: "bob", displayName: "Bob Example", jobTitle: "Principal", isVendor: false, prs: 6, activeDays: 4 },
+                { alias: "alice", displayName: "Alice Example", jobTitle: "Engineer", isVendor: false, prs: 3, activeDays: 3 },
+              ],
+            },
+            {
+              key: "30d",
+              days: 30,
+              startDay: "2026-10-05",
+              endDay: "2026-11-03",
+              distribution: { memberCount: 2, activeMemberCount: 2, totalPrs: 15, median: 7.5, mean: 7.5, max: 10, min: 5 },
+              self: { alias: "alice", displayName: "Alice Example", prs: 10, rank: 1, percentile: 100 },
+              members: [
+                { alias: "alice", displayName: "Alice Example", jobTitle: "Engineer", isVendor: false, prs: 10, activeDays: 8 },
+                { alias: "bob", displayName: "Bob Example", jobTitle: "Principal", isVendor: false, prs: 5, activeDays: 4 },
+              ],
+            },
+          ],
+        },
+        all: {
+          daily: teamPrDaily(2, 5),
+          windows: [
+            {
+              key: "30d",
+              days: 30,
+              startDay: "2026-10-05",
+              endDay: "2026-11-03",
+              distribution: { memberCount: 3, activeMemberCount: 3, totalPrs: 27, median: 10, mean: 9, max: 12, min: 5 },
+              self: { alias: "alice", displayName: "Alice Example", prs: 10, rank: 2, percentile: 66.7 },
+              members: [
+                { alias: "v-carol", displayName: "Carol Vendor", jobTitle: null, isVendor: true, prs: 12, activeDays: 9 },
+                { alias: "alice", displayName: "Alice Example", jobTitle: "Engineer", isVendor: false, prs: 10, activeDays: 8 },
+                { alias: "bob", displayName: "Bob Example", jobTitle: "Principal", isVendor: false, prs: 5, activeDays: 4 },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    {
+      id: "level5:org-parent",
+      label: "Parent Org",
+      levelField: "Level5",
+      cohorts: {
+        fte: {
+          daily: teamPrDaily(1, 6),
+          windows: [
+            {
+              key: "30d",
+              days: 30,
+              startDay: "2026-10-05",
+              endDay: "2026-11-03",
+              distribution: { memberCount: 4, activeMemberCount: 4, totalPrs: 40, median: 10, mean: 10, max: 14, min: 6 },
+              self: { alias: "alice", displayName: "Alice Example", prs: 10, rank: 3, percentile: 50 },
+              members: [
+                { alias: "alice", displayName: "Alice Example", jobTitle: "Engineer", isVendor: false, prs: 10, activeDays: 8 },
+              ],
+            },
+          ],
+        },
+        all: {
+          daily: teamPrDaily(1, 6),
+          windows: [
+            {
+              key: "30d",
+              days: 30,
+              startDay: "2026-10-05",
+              endDay: "2026-11-03",
+              distribution: { memberCount: 5, activeMemberCount: 5, totalPrs: 52, median: 10, mean: 10.4, max: 14, min: 6 },
+              self: { alias: "alice", displayName: "Alice Example", prs: 10, rank: 4, percentile: 40 },
+              members: [
+                { alias: "alice", displayName: "Alice Example", jobTitle: "Engineer", isVendor: false, prs: 10, activeDays: 8 },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  ],
+});
+
+describe("LocalUsagePanel Team PR tab", () => {
+  it("switches to the Team PR tab, updates scope/cohort/timeframe, and supports keyboard trend tooltips", async () => {
+    await render({ ...sample, teamPr: sampleTeamPr() });
+
+    expect(host.querySelector('[data-usage-primary-tabs] [data-usage-tab="overview"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-team-pr-panel]")).toBeNull();
+
+    const teamPrTab = host.querySelector<HTMLButtonElement>('[data-usage-primary-tabs] [data-usage-tab="team-pr"]')!;
+    await act(async () => teamPrTab.click());
+
+    expect(teamPrTab.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-team-pr-summary]")?.textContent).toContain("#1 / 2");
+    expect(host.querySelector('[data-team-pr-member="alice"]')?.getAttribute("data-team-pr-self")).toBe("true");
+    expect(host.querySelector('[data-team-pr-member="v-carol"]')).toBeNull();
+
+    const cohortButtons = [...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Cohort"] button')];
+    await act(async () => cohortButtons[1]!.click());
+    expect(cohortButtons[1]!.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector('[data-team-pr-member="v-carol"]')?.textContent).toContain("Vendor");
+    expect(host.querySelector("[data-team-pr-summary]")?.textContent).toContain("#2 / 3");
+
+    const scopeSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Team scope"]')!;
+    await act(async () => {
+      scopeSelect.value = "level5:org-parent";
+      scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.querySelector("[data-team-pr-summary]")?.textContent).toContain("52");
+
+    await act(async () => {
+      scopeSelect.value = "level6:team-alpha";
+      scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      cohortButtons[0]!.click();
+    });
+    const timeframe = host.querySelector<HTMLSelectElement>('select[aria-label="Timeframe"]')!;
+    await act(async () => {
+      timeframe.value = "7d";
+      timeframe.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.querySelectorAll("[data-team-pr-day]")).toHaveLength(7);
+
+    const firstDay = host.querySelector<HTMLButtonElement>('[data-team-pr-day]')!;
+    await act(async () => firstDay.focus());
+    expect(host.querySelector('[data-team-pr-trend] [role="tooltip"]')?.textContent).toContain("2026-10-28");
+    await act(async () => firstDay.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(host.querySelector('[data-team-pr-trend] [role="tooltip"]')?.textContent).toContain("2026-10-29");
+    await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(host.querySelector('[data-team-pr-trend] [role="tooltip"]')).toBeNull();
+  });
+
+  it("shows unavailable state when Team PR is missing, fetches on demand, and refreshes via POST", async () => {
+    calls.api.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === "/api/local-dashboard/usage") return withGithubUsageFixture(sample);
+      if (path === "/api/local-dashboard/team-pr") {
+        return {
+          status: "unavailable",
+          asOf: null,
+          timeZone: "Asia/Shanghai",
+          defaultScopeId: null,
+          defaultCohort: "fte",
+          scopes: [],
+          unavailableReason: "not_configured",
+          error: null,
+        } satisfies LocalTeamPrSnapshot;
+      }
+      if (path === "/api/local-dashboard/team-pr/refresh" && init?.method === "POST") {
+        return sampleTeamPr();
+      }
+      throw new Error(`Unexpected call: ${path}`);
+    });
+
+    await renderRaw(null, true);
+    expect(calls.api).toHaveBeenCalledTimes(1);
+    expect(calls.api.mock.calls[0]![0]).toBe("/api/local-dashboard/usage");
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-usage-tab="team-pr"]')!.click());
+    expect(calls.api).toHaveBeenCalledWith("/api/local-dashboard/team-pr", expect.objectContaining({ background: true }));
+    expect(host.querySelector("[data-team-pr-unavailable]")?.textContent).toContain("Team PR benchmark not configured");
+    expect(host.querySelector("[data-team-pr-error]")).toBeNull();
+
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-team-pr-refresh]")!.click());
+    expect(calls.api).toHaveBeenCalledWith("/api/local-dashboard/team-pr/refresh", expect.objectContaining({ method: "POST" }));
+    expect(host.querySelector("[data-team-pr-summary]")?.textContent).toContain("#1 / 2");
+
+    calls.api.mockRejectedValueOnce(new Error("collector failed"));
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-team-pr-refresh]")!.click());
+    expect(host.querySelector("[data-team-pr-error]")?.textContent).toContain("collector failed");
+  });
 });
