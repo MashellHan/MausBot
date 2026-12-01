@@ -124,8 +124,11 @@ export function useBotPinnedMiniAppSelection(options: {
     appliedForBot.current = botId;
     if (isFreshRequest) return;
     const pinned = readPinnedMiniApp(botId);
-    if (pinned && apps.some((app) => app.id === pinned)) {
+    if (!pinned) return;
+    if (apps.some((app) => app.id === pinned)) {
       onSelectRef.current(pinned);
+    } else {
+      writePinnedMiniApp(botId, null);
     }
   }, [botId, apps, requestedApp]);
 }

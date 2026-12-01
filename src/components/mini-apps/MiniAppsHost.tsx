@@ -40,8 +40,10 @@ function useMiniAppsHostController(enabled: boolean) {
   }, [enabled]);
   const attach = useCallback<MiniAppsAttach>((slot, request, bot) => {
     if (!enabled) return () => {};
-    activeSlot.current = slot;
-    moveContainer(container, slot);
+    if (activeSlot.current !== slot) {
+      activeSlot.current = slot;
+      moveContainer(container, slot);
+    }
     setActiveBot((current) => current?.id === bot?.id && current?.name === bot?.name ? current : bot);
     if (request && request !== lastRequest.current) {
       lastRequest.current = request;
@@ -87,8 +89,16 @@ export function MiniAppsSlot({ requestedApp, bot }: { requestedApp?: MiniAppsReq
   const slot = useRef<HTMLDivElement>(null);
   const botId = bot?.id;
   const botName = bot?.name;
+  const latestBot = useRef(bot);
+  latestBot.current = bot;
   useLayoutEffect(() => {
-    if (attach && slot.current) return attach(slot.current, requestedApp, botId && botName !== undefined ? { id: botId, name: botName } : undefined);
-  }, [attach, requestedApp, botId, botName]);
+    if (attach && slot.current) return attach(slot.current, requestedApp, latestBot.current);
+  }, [attach, requestedApp, botId]);
+  useLayoutEffect(() => {
+    if (attach && slot.current && botId && botName !== undefined) {
+      // Update bot metadata in place without parking/unmounting the active slot on rename.
+      attach(slot.current, undefined, { id: botId, name: botName });
+    }
+  }, [attach, botId, botName]);
   return attach ? <div ref={slot} className="flex min-h-0 flex-1 flex-col" /> : <Apps requestedApp={requestedApp} bot={bot} />;
 }

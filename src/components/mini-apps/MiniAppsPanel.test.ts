@@ -2008,7 +2008,7 @@ describe("Mini App independent release updates", () => {
   it("pins the selected mini app to the current bot with an icon-only tooltip button and auto-selects it on bot switch", async () => {
     fixture.apps = [app("app_a", "First report"), app("app_b", "Wealth planner")];
     const renderForBot = async (bot?: { id: string; name: string }) => {
-      await act(async () => { root.render(createElement(MiniAppsPanel, { bot })); });
+      await act(async () => { root.render(createElement<NonNullable<Parameters<typeof MiniAppsPanel>[0]>>(MiniAppsPanel, { bot })); });
       await settle();
     };
 
@@ -2049,5 +2049,10 @@ describe("Mini App independent release updates", () => {
     await act(async () => { pinButton().click(); });
     expect(pinButton().getAttribute("aria-pressed")).toBe("false");
     expect(stored.has("omb-mini-app-bot-pin:bot-wealth")).toBe(false);
+
+    // A stale pin to an archived/removed app is cleared automatically when the bot loads.
+    stored.set("omb-mini-app-bot-pin:bot-stale", "deleted_app");
+    await renderForBot({ id: "bot-stale", name: "Stale Bot" });
+    await vi.waitFor(() => expect(stored.has("omb-mini-app-bot-pin:bot-stale")).toBe(false));
   });
 });
