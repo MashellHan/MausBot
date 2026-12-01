@@ -42,11 +42,14 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     const maxHeight = Math.ceil(line * 6);
     if (!input.value) {
       const targetHeight = Math.min(Math.ceil(line + (parseFloat(getComputedStyle(input).paddingTop) || 0) + (parseFloat(getComputedStyle(input).paddingBottom) || 0)), maxHeight);
-      // Still allow empty field to honor multiline placeholder via scrollHeight when needed, without re-writing identical px.
-      input.style.height = "auto";
+      const previousHeight = heightRef.current;
+      // Only collapse back to auto when shrinking from a non-empty or resized height, avoiding redundant initial "auto" writes.
+      if (previousHeight !== null && canShrink) {
+        input.style.height = "auto";
+      }
       const nextEmpty = Math.min(input.scrollHeight, maxHeight);
-      if (nextEmpty > 0 || targetHeight > 0) {
-        const finalHeight = nextEmpty > 0 ? nextEmpty : targetHeight;
+      const finalHeight = nextEmpty > 0 ? nextEmpty : targetHeight;
+      if (finalHeight > 0 && (previousHeight !== finalHeight || input.style.height === "auto")) {
         input.style.height = `${finalHeight}px`;
         heightRef.current = finalHeight;
       }

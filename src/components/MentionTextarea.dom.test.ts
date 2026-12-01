@@ -81,6 +81,36 @@ it("avoids collapsing height to auto or rewriting mirror styles when content gro
   expect(textarea.style.height).toBe("32px");
   expect(heightWrites).toEqual(["auto", "32px"]);
 
+  // Clearing to empty shrinks back via auto, while initial empty render does not write "auto"
+  heightWrites.length = 0;
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], className: "dock", value: "", onChange: () => {} }));
+  });
+  expect(heightWrites[0]).toBe("auto");
+
+  const emptyInputRef = createRef<HTMLTextAreaElement>();
+  const emptyHeightWrites: string[] = [];
+  vi.restoreAllMocks();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => 32);
+  const origStyleGet = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "style")!.get!;
+  vi.spyOn(HTMLElement.prototype, "style", "get").mockImplementation(function (this: HTMLElement) {
+    const style = origStyleGet.call(this) as CSSStyleDeclaration;
+    if (this !== emptyInputRef.current) return style;
+    return new Proxy(style, {
+      set(target, prop, value) {
+        if (prop === "height") emptyHeightWrites.push(String(value));
+        return Reflect.set(target, prop, value);
+      },
+    });
+  });
+  const emptyRoot = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => {
+    emptyRoot.render(createElement(MentionTextarea, { inputRef: emptyInputRef, peers: [], className: "dock", value: "", onChange: () => {} }));
+  });
+  expect(emptyHeightWrites).not.toContain("auto");
+  act(() => emptyRoot.unmount());
+
   scrollSpy.mockRestore();
   act(() => root.unmount());
 });

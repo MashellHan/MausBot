@@ -388,7 +388,7 @@ describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButt
     const buttons = actionsTyping.querySelectorAll<HTMLButtonElement>("button");
     const sendBtn = buttons[buttons.length - 1] ?? null;
     expect(sendBtn).not.toBeNull();
-    expect(sendBtn!.className.split(" ")).toContain("size-7");
+    expect(sendBtn!.className.split(" ")).toEqual(expect.arrayContaining(["size-7", "touch:size-10"]));
     expect(actionsTyping.children).toHaveLength(2);
 
     // Group room in remote PWA keeps Stop in composer when idle and while typing, without Call or Context clutter while typing

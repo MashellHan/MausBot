@@ -89,7 +89,7 @@ export function usePwaViewportVars(): void {
     if (!vv) return;
     const root = document.documentElement;
     let rafId: number | null = null;
-    let settleTimers: Array<ReturnType<typeof setTimeout>> = [];
+    const settleTimers = new Set<ReturnType<typeof setTimeout>>();
     let lastOrientationWidth = Math.round(vv.width || window.innerWidth);
     let baselineHeight = Math.max(
       Math.round(window.innerHeight || 0),
@@ -101,7 +101,7 @@ export function usePwaViewportVars(): void {
 
     const clearSettleTimers = () => {
       for (const id of settleTimers) clearTimeout(id);
-      settleTimers = [];
+      settleTimers.clear();
     };
 
     const sync = (options?: { allowScrollReset?: boolean }) => {
@@ -173,28 +173,31 @@ export function usePwaViewportVars(): void {
 
     // iOS Safari animates the keyboard and predictive/accessory bar in stages after focus/blur,
     // sometimes settling visualViewport.height without a final resize event.
-    const scheduleSettle = () => {
+    const scheduleSettle = (force = false) => {
       const focused = isEditableFocused();
       // Ignore focusin churn when focus simply stays or moves within editable fields with no keyboard state change.
-      if (focused && lastFocused && settleTimers.length > 0) return;
+      if (!force && focused && lastFocused && settleTimers.size > 0) return;
       schedule(true);
       clearSettleTimers();
-      settleTimers = [
-        setTimeout(() => sync({ allowScrollReset: true }), 60),
-        setTimeout(() => sync({ allowScrollReset: true }), 180),
-        setTimeout(() => sync({ allowScrollReset: true }), 380),
-        setTimeout(() => sync({ allowScrollReset: true }), 650),
-      ];
+      for (const delay of [60, 180, 380, 650]) {
+        const id = setTimeout(() => {
+          settleTimers.delete(id);
+          sync({ allowScrollReset: true });
+        }, delay);
+        settleTimers.add(id);
+      }
     };
+    const onOrientationChange = () => scheduleSettle(true);
+    const onFocusChange = () => scheduleSettle(false);
 
     sync({ allowScrollReset: true });
     vv.addEventListener("resize", onViewportChange);
     vv.addEventListener("scroll", onViewportScroll);
     window.addEventListener("resize", onViewportChange);
     window.addEventListener("scroll", onViewportScroll, { passive: true });
-    window.addEventListener("orientationchange", scheduleSettle);
-    document.addEventListener("focusin", scheduleSettle);
-    document.addEventListener("focusout", scheduleSettle);
+    window.addEventListener("orientationchange", onOrientationChange);
+    document.addEventListener("focusin", onFocusChange);
+    document.addEventListener("focusout", onFocusChange);
 
     return () => {
       clearSettleTimers();
@@ -205,9 +208,9 @@ export function usePwaViewportVars(): void {
       vv.removeEventListener("scroll", onViewportScroll);
       window.removeEventListener("resize", onViewportChange);
       window.removeEventListener("scroll", onViewportScroll);
-      window.removeEventListener("orientationchange", scheduleSettle);
-      document.removeEventListener("focusin", scheduleSettle);
-      document.removeEventListener("focusout", scheduleSettle);
+      window.removeEventListener("orientationchange", onOrientationChange);
+      document.removeEventListener("focusin", onFocusChange);
+      document.removeEventListener("focusout", onFocusChange);
       root.style.removeProperty("--omb-vvh");
       root.style.removeProperty("--omb-vv-top");
       root.style.removeProperty("--omb-kb-inset");

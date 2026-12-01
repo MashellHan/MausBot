@@ -504,7 +504,7 @@ export function Composer({
   const stopShown = (simpleDock || remotePwa ? stoppable : (busy || needsInputStop) && mayStop) && !locked;
   const callShown = (!remotePwa && !(singleRow && hasContent) && (!simpleDock || busy || Boolean(!group && bot?.waitingForTeammates) || (!hasContent && !stopInSlot))) || calling;
   const contextMenuShown = !locked && !((remotePwa && singleRow) && hasContent);
-  const effectiveMicShown = micShown && !(singleRow && hasContent);
+  const effectiveMicShown = micShown && (!(singleRow && hasContent) || recording);
   const slot = raw && bot?.defaultBot && !group
     ? { fill: "#1c1c1c", ink: "#ffffff", button: { className: "hover:brightness-110 disabled:opacity-40", style: { backgroundColor: "#1c1c1c", color: "#ffffff" } } }
     : slotColors(bot?.color, Boolean(group));

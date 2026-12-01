@@ -199,4 +199,84 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
 
     flushSync(() => root.unmount());
   });
+
+  it("clears finished settle timers and always re-settles on orientationchange after 650ms while focused", () => {
+    vi.useFakeTimers();
+    const vvListeners = new Map<string, Set<() => void>>();
+    const winListeners = new Map<string, Set<() => void>>();
+    const docListeners = new Map<string, Set<() => void>>();
+    const vv = {
+      width: 390,
+      height: 500,
+      offsetTop: 0,
+      addEventListener: (name: string, cb: () => void) => {
+        if (!vvListeners.has(name)) vvListeners.set(name, new Set());
+        vvListeners.get(name)!.add(cb);
+      },
+      removeEventListener: (name: string, cb: () => void) => {
+        vvListeners.get(name)?.delete(cb);
+      },
+    };
+    const origWinAdd = window.addEventListener.bind(window);
+    const origWinRemove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+      if (typeof cb === "function" && (name === "orientationchange" || name === "resize" || name === "scroll")) {
+        if (!winListeners.has(name)) winListeners.set(name, new Set());
+        winListeners.get(name)!.add(cb as () => void);
+      }
+      return origWinAdd(name, cb, opts);
+    }) as typeof window.addEventListener);
+    vi.spyOn(window, "removeEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") winListeners.get(name)?.delete(cb as () => void);
+      return origWinRemove(name, cb);
+    }) as typeof window.removeEventListener);
+    const origDocAdd = document.addEventListener.bind(document);
+    const origDocRemove = document.removeEventListener.bind(document);
+    vi.spyOn(document, "addEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+      if (typeof cb === "function" && (name === "focusin" || name === "focusout")) {
+        if (!docListeners.has(name)) docListeners.set(name, new Set());
+        docListeners.get(name)!.add(cb as () => void);
+      }
+      return origDocAdd(name, cb, opts);
+    }) as typeof document.addEventListener);
+    vi.spyOn(document, "removeEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") docListeners.get(name)?.delete(cb as () => void);
+      return origDocRemove(name, cb);
+    }) as typeof document.removeEventListener);
+
+    vi.stubGlobal("window", Object.assign(window, { visualViewport: vv, innerWidth: 390, innerHeight: 852, scrollY: 0, scrollTo: vi.fn() }));
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    textarea.focus();
+
+    function Host() {
+      usePwaViewportVars();
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    flushSync(() => root.render(createElement(Host)));
+
+    // First focus settles through 650ms without leaving stale active timer entries
+    for (const cb of docListeners.get("focusin") ?? []) cb();
+    vi.advanceTimersByTime(700);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("500px");
+
+    // Subsequent focusin after >650ms settles again (not stuck permanently returned)
+    vv.height = 470;
+    for (const cb of docListeners.get("focusin") ?? []) cb();
+    vi.advanceTimersByTime(60);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("470px");
+
+    // Even immediately while settle timers are active, orientationchange forces a fresh settle
+    vv.width = 852;
+    vv.height = 240;
+    vi.stubGlobal("window", Object.assign(window, { innerWidth: 852, innerHeight: 390 }));
+    for (const cb of winListeners.get("orientationchange") ?? []) cb();
+    vi.advanceTimersByTime(60);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("240px");
+
+    flushSync(() => root.unmount());
+  });
 });
