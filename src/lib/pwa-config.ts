@@ -112,6 +112,10 @@ export function makePwaOwnerKey(relayUrl: string, environmentId: string, session
   return `${relayUrl}::${environmentId}::${sessionId}`;
 }
 
+function ignoreWebStorageError(op: string, error: unknown): void {
+  if (typeof console !== "undefined" && typeof console.debug === "function") console.debug(`[pwa-config] ${op} ignored`, error instanceof Error ? error.message : String(error));
+}
+
 function isLoopbackHost(hostname: string): boolean {
   const lower = hostname.toLowerCase();
   return lower === "127.0.0.1" || lower === "localhost" || lower === "::1" || lower === "[::1]";
@@ -124,10 +128,7 @@ function configuredRelayOrigins(): string[] {
     for (const part of envRaw.split(",")) {
       const trimmed = part.trim();
       if (!trimmed) continue;
-      try {
-        out.add(new URL(trimmed).origin);
-      } catch {
-      }
+      try { out.add(new URL(trimmed).origin); } catch (err) { ignoreWebStorageError("allowed relay env", err); }
     }
   }
   if (typeof location !== "undefined" && typeof location.origin === "string" && location.origin !== "null") {
@@ -136,8 +137,7 @@ function configuredRelayOrigins(): string[] {
       if (loc.protocol === "https:" || (loc.protocol === "http:" && isLoopbackHost(loc.hostname))) {
         out.add(loc.origin);
       }
-    } catch {
-    }
+    } catch (err) { ignoreWebStorageError("location origin", err); }
   }
   return [...out];
 }
@@ -272,8 +272,7 @@ async function getOrCreatePairRequestId(relayUrl: string, credential: string): P
       storage.setItem(key, created);
       return created;
     }
-  } catch {
-  }
+  } catch (err) { ignoreWebStorageError("read pair request", err); }
   const existing = memoryPairRequests.get(key);
   if (existing) return existing;
   const created = randomUuid();
@@ -286,8 +285,7 @@ async function clearPairRequestId(relayUrl: string, credential: string): Promise
   memoryPairRequests.delete(key);
   try {
     globalThis.sessionStorage?.removeItem(key);
-  } catch {
-  }
+  } catch (err) { ignoreWebStorageError("clear pair request", err); }
 }
 
 function resolveIdbFactory(override?: IDBFactory): IDBFactory | null {
@@ -366,15 +364,12 @@ export function openPwaDb(
     req.onsuccess = () => {
       const db = req.result;
       if (settled) {
-        try { db?.close?.(); } catch {}
+        try { db?.close?.(); } catch (err) { ignoreWebStorageError("close settled idb", err); }
         return;
       }
       if (db && typeof db === "object") {
         db.onversionchange = () => {
-          try {
-            db.close();
-          } catch {
-          }
+          try { db.close(); } catch (err) { ignoreWebStorageError("close versionchange idb", err); }
         };
       }
       finishResolve(db);
@@ -419,17 +414,11 @@ function readBackupAuth(): PwaAuthRecord | null {
 }
 
 function writeBackupAuth(record: PwaAuthRecord): void {
-  try {
-    globalThis.localStorage?.setItem(OMB_PWA_AUTH_BACKUP_KEY, JSON.stringify(record));
-  } catch {
-  }
+  try { globalThis.localStorage?.setItem(OMB_PWA_AUTH_BACKUP_KEY, JSON.stringify(record)); } catch (err) { ignoreWebStorageError("write backup auth", err); }
 }
 
 function deleteBackupAuth(): void {
-  try {
-    globalThis.localStorage?.removeItem(OMB_PWA_AUTH_BACKUP_KEY);
-  } catch {
-  }
+  try { globalThis.localStorage?.removeItem(OMB_PWA_AUTH_BACKUP_KEY); } catch (err) { ignoreWebStorageError("delete backup auth", err); }
 }
 
 function withIdbTimeout<T>(fallback: T, run: (finish: (val: T) => void) => void): Promise<T> {
@@ -598,7 +587,7 @@ async function clearAllStoredPwaData(idbFactory?: IDBFactory): Promise<void> {
           const store = tx.objectStore(name);
           if (typeof store.clear === "function") store.clear();
           else if (name === OMB_PWA_AUTH_STORE) store.delete(OMB_PWA_AUTH_ACTIVE_KEY);
-        } catch {}
+        } catch (err) { ignoreWebStorageError(`clear store ${name}`, err); }
       }
       tx.oncomplete = () => done(undefined);
       tx.onerror = () => done(undefined);

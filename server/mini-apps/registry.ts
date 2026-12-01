@@ -575,6 +575,10 @@ export class MiniApps {
       const now = Date.now();
       const appId = current?.id ?? randomUUID();
       const last = db.prepare("SELECT COALESCE(MAX(version), 0) AS version FROM mini_app_versions WHERE app_id = ?").get(appId) as { version: number };
+      const lastCreated = current
+        ? current.createdAt
+        : (db.prepare("SELECT COALESCE(MAX(created_at), 0) AS createdAt FROM mini_apps WHERE owner_id = ?").get(MINI_APPS_OWNER) as { createdAt: number }).createdAt + 1;
+      const createdAt = current?.createdAt ?? Math.max(now, lastCreated);
       const dashboardKind = input.dashboardKind === undefined ? current?.dashboard?.kind ?? null : input.dashboardKind;
       const dashboardIdentity = current?.dashboardIdentity ?? dashboardKind;
       const nativeKind = input.nativeKind === undefined ? current?.nativeKind ?? null : input.nativeKind;
@@ -619,7 +623,7 @@ export class MiniApps {
         status: "active", revision: (current?.revision ?? 0) + 1, templateVersion: last.version + 1,
         publisherBotIds: publishers, responsibleBotId, capabilities,
         dashboard: declaration(dashboardKind, dashboardHtml, agentTeamDetails), dashboardIdentity, nativeKind, nativeIdentity, shippedTemplateKind,
-        icon, release: releaseProvenance, createdAt: current?.createdAt ?? now, updatedAt: now };
+        icon, release: releaseProvenance, createdAt, updatedAt: now };
       db.prepare(`INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at, dashboard_kind, dashboard_identity, dashboard_html, agent_team_detail_grant, native_kind, native_identity, shipped_template_kind, responsible_bot_id, capabilities, release_provenance, icon)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description, status=excluded.status,
