@@ -1848,7 +1848,7 @@
   "call.live.voice": "語音",
   "call.live.voiceNext": "新的語音會從下一通通話開始使用。",
   "call.live.with": "與 {name} 即時通話",
-  "call.mode.live": "即時",
+  "call.mode.live": "即時通話",
   "call.mode.liveHint": "自然交談，隨時可以插話；工作仍由機器人完成。",
   "call.mode.menu": "通話模式",
   "call.mode.turns": "輪流對話",
