@@ -428,10 +428,11 @@ const Bubble = memo(function Bubble({
     dispatch({ type: "updateTask", botId, threadId, patch: { pinnedMessageId: pinned ? "" : message.id } });
   const replyAllowed = canReplyToMessage(message);
   const { contextItems, moreItems } = bubbleReplyMenus(() => onReply(message), user ? visibleText : text, { simple, replyAllowed });
+  const canReactToMessage = canReact && !peer && !message.id.startsWith("optimistic-") ? { threadId, message } : undefined;
   const botActions = !user && (
-    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...moreItems, ...botMenu, ...forkAction]} contextItems={contextItems}>
+    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...moreItems, ...botMenu, ...forkAction]} contextItems={contextItems} reactionTarget={canReactToMessage}>
       {replyAllowed && <ReplyAction onReply={() => onReply(message)} />}
-      {canReact && !peer && <ReactAction threadId={threadId} message={message} />}
+      {canReactToMessage && <ReactAction threadId={threadId} message={message} />}
       {!simple && text && <CopyButton text={text} className={messageActionClass} />}
       {text && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
       {text && (speaking || (message.kind === "text" && !peer && speakReady(tts, voiceId, localVoice))) && <SpeakButton text={text} botId={botId} messageId={message.id} voiceId={voiceId} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
@@ -447,6 +448,7 @@ const Bubble = memo(function Bubble({
         {user && (
           <MessageActions
             side="user" contextItems={contextItems}
+            reactionTarget={canReact && !message.id.startsWith("optimistic-") ? { threadId, message } : undefined}
             menu={[
               ...moreItems,
               ...userMessageMenu({

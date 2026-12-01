@@ -128,10 +128,11 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const tabled = Boolean(blocks?.some((block) => block.kind === "table"));
   const replyAllowed = canReplyToMessage(m);
   const replyMenu = (body: string) => replyAndCopy(() => onReply(m), body).filter((item) => replyAllowed || item.key !== "reply");
+  const canReactToMessage = canReact && m.from && !m.id.startsWith("optimistic-") ? { threadId, message: m } : undefined;
   const botActions = !user && (
-    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={replyMenu(botText)}>
+    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={replyMenu(botText)} reactionTarget={canReactToMessage}>
       {replyAllowed && <ReplyAction onReply={() => onReply(m)} />}
-      {canReact && m.from && <ReactAction threadId={threadId} message={m} />}
+      {canReactToMessage && <ReactAction threadId={threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
       {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
       {botText && (speaking || speakReady(tts, speakerBot?.voice, localVoice)) && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
@@ -143,7 +144,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
       <div className={cn("flex w-full items-end gap-1.5", user ? "justify-end" : "justify-start")}>
         {user && (
-          <MessageActions side="user" menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={replyMenu(display)}>
+          <MessageActions side="user" reactionTarget={canReact && !m.id.startsWith("optimistic-") ? { threadId, message: m } : undefined} menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={replyMenu(display)}>
             {replyAllowed && <ReplyAction onReply={() => onReply(m)} />}
             {Boolean(display.trim()) && <CopyButton text={display} className={messageActionClass} />}
           </MessageActions>

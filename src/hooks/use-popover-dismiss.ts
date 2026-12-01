@@ -13,7 +13,7 @@ export function popoverClosesOnPointer(target: EventTarget | null, root: Contain
   return !root.contains(target);
 }
 
-export function usePopoverDismiss(open: boolean, rootRef: RefObject<Containing | null>, close: () => void) {
+export function usePopoverDismiss(open: boolean, rootRef: RefObject<Containing | null>, close: (target?: EventTarget | null) => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
@@ -24,7 +24,7 @@ export function usePopoverDismiss(open: boolean, rootRef: RefObject<Containing |
       closeRef.current();
     };
     const onDown = (event: PointerEvent) => {
-      if (popoverClosesOnPointer(event.target, rootRef.current)) closeRef.current();
+      if (popoverClosesOnPointer(event.target, rootRef.current)) closeRef.current(event.target);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onDown);

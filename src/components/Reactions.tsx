@@ -33,7 +33,7 @@ function withOwn(message: Message, by: string, entry: Entry | null | undefined):
 const newestTap = new Map<string, number>();
 let taps = 0;
 
-function useReaction(threadId: string, message: Message) {
+export function useReaction(threadId: string, message: Message) {
   const { dispatch } = useStoreRef();
   const me = useReactor();
   const latest = useRef(message);
@@ -61,6 +61,45 @@ function useReaction(threadId: string, message: Message) {
       .finally(() => { if (newest()) newestTap.delete(key); });
   };
   return { me, mine, react };
+}
+
+export function ReactionQuickBar({
+  threadId,
+  message,
+  onPicked,
+}: {
+  threadId: string;
+  message: Message;
+  onPicked?: () => void;
+}) {
+  const { mine, react } = useReaction(threadId, message);
+  return (
+    <div
+      role="group"
+      aria-label={t("chat.reactions")}
+      className="flex items-center justify-between gap-0.5 border-b border-hairline/40 px-0.5 pb-1.5"
+    >
+      {REACTIONS.map((emoji) => (
+        <button
+          key={emoji}
+          type="button"
+          aria-pressed={mine === emoji}
+          aria-label={labelOf(emoji)}
+          title={labelOf(emoji)}
+          onClick={() => {
+            react(emoji);
+            onPicked?.();
+          }}
+          className={cn(
+            "flex size-8 items-center justify-center rounded-full text-[18px] leading-none transition-transform hover:scale-110 hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none motion-reduce:hover:scale-100",
+            mine === emoji && "bg-accent/15",
+          )}
+        >
+          <span aria-hidden="true">{emoji}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function ReactAction({ threadId, message }: { threadId: string; message: Message }) {
