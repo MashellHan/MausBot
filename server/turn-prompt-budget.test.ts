@@ -73,7 +73,7 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "memory-rules": 2048,
   "setup": 2396,
   "meetings": 296,
-  "computer-selection": 1269,
+  "computer-selection": 1381,
   "credential": 895,
   "routine": 2624,
   "profile": 931,
