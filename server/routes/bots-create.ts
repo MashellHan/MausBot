@@ -213,6 +213,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           peers: ordinary.peers ?? undefined, mcpServers: ordinary.mcpServers ?? undefined,
           browserProfile: ordinary.browserProfile || undefined,
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
+          voicePlaybackRate: ordinary.voicePlaybackRate ?? undefined,
           autoApprove: ordinary.approvalMode === "auto",
         });
       } });
