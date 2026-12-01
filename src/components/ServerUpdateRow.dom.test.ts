@@ -20,8 +20,8 @@ it("keeps the app title, current server version and usable check action in the e
   document.body.append(host);
   const root = createRoot(host);
   try {
-    await act(async () => { root.render(createElement(ServerUpdateRow, { title: `mymausbot v${version}` })); });
-    expect(host.textContent).toContain(`mymausbot v${version}`);
+    await act(async () => { root.render(createElement(ServerUpdateRow, { title: `MausBot v${version}` })); });
+    expect(host.textContent).toContain(`MausBot v${version}`);
     expect(host.textContent).toContain("You're up to date");
     const check = [...host.querySelectorAll("button")].find(button => button.textContent === "Check for updates")!;
     expect(check).toBeDefined();

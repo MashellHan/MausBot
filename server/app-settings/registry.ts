@@ -303,7 +303,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   ];
 
   const provider = (id: string, label: string, synonyms: string[], current: () => string | undefined, patch: (text: string) => Record<string, unknown>, keySaved?: () => boolean): SettingEntry => writable({
-    id, label, help: `${label}: the address mymausbot sends requests to. Empty uses the provider's own.`, where: "Settings → AI", synonyms: [...synonyms, "url", "base url", "endpoint", "address", "proxy"],
+    id, label, help: `${label}: the address MausBot sends requests to. Empty uses the provider's own.`, where: "Settings → AI", synonyms: [...synonyms, "url", "base url", "endpoint", "address", "proxy"],
     tier: "confirm", value: url, allowed: "an http(s) address, or empty to clear", current: () => current() ?? "",
     write: async (text: string) => {
       // Security: this address decides where the saved key is sent, so once one is saved only the person moves it.
@@ -334,7 +334,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       describe: (shown: boolean) => {
         const current = deps.window.read("appearance.runCard");
         return typeof current === "boolean" ? { change: `${shown ? "Show" : "Hide"} the card that follows each run; currently ${current ? "shown" : "hidden"}` }
-          : { refusal: "Open mymausbot on this computer first; this setting lives in the app window." };
+          : { refusal: "Open MausBot on this computer first; this setting lives in the app window." };
       },
       write: async (shown: boolean) => deps.window.write("appearance.runCard", shown),
     }),
@@ -383,10 +383,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "appearance.showThreads", label: "Threads in the sidebar", help: "Show each bot's conversations beneath it in the sidebar when Advanced mode is on; Simple mode keeps them hidden without changing this choice.", where: "Settings → Appearance",
       synonyms: ["show threads", "sidebar threads", "conversations", "thread list"], tier: "confirm", value: z.boolean(), allowed: "true or false",
       current: () => deps.window.read("appearance.showThreads"),
-      read: () => { const choice = deps.window.read("appearance.showThreads"); return typeof choice === "boolean" ? display(choice) : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const choice = deps.window.read("appearance.showThreads"); return typeof choice === "boolean" ? display(choice) : "unavailable until MausBot is open on this computer"; },
       describe: (shown: boolean) => {
         const choice = deps.window.read("appearance.showThreads");
-        if (typeof choice !== "boolean") return { refusal: "Open mymausbot on this computer before changing sidebar threads." };
+        if (typeof choice !== "boolean") return { refusal: "Open MausBot on this computer before changing sidebar threads." };
         if (choice === shown) return { refusal: `Sidebar threads are already ${shown ? "shown" : "hidden"} when Advanced mode is on.` };
         return { change: `${shown ? "Show" : "Hide"} each bot's conversations in the sidebar when Advanced mode is on; currently ${choice ? "shown" : "hidden"}` };
       },
@@ -396,10 +396,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "appearance.userBubbles", label: "Coloured messages", help: `In Simple and Advanced, on uses each bot's colour for your messages; off uses normal theme bubbles. ${rawBubbleNote}.`, where: "Settings → Appearance",
       synonyms: ["message color", "message colour", "my messages", "user bubbles"], tier: "confirm", value: z.boolean(), allowed: "true or false",
       current: () => deps.window.read("appearance.userBubbles"),
-      read: () => { const choice = deps.window.read("appearance.userBubbles"); return typeof choice === "boolean" ? `saved ${choice ? "on" : "off"} for Simple and Advanced; ${rawBubbleNote}` : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const choice = deps.window.read("appearance.userBubbles"); return typeof choice === "boolean" ? `saved ${choice ? "on" : "off"} for Simple and Advanced; ${rawBubbleNote}` : "unavailable until MausBot is open on this computer"; },
       describe: (coloured: boolean) => {
         const choice = deps.window.read("appearance.userBubbles");
-        if (typeof choice !== "boolean") return { refusal: "Open mymausbot on this computer before changing message colours." };
+        if (typeof choice !== "boolean") return { refusal: "Open MausBot on this computer before changing message colours." };
         if (choice === coloured) return { refusal: `The saved Simple/Advanced colour choice is already ${coloured ? "on" : "off"}; ${rawBubbleNote}.` };
         return { change: `Save ${coloured ? "bot-coloured" : "normal theme"} message bubbles for Simple and Advanced; ${rawBubbleNote}; currently saved ${choice ? "on" : "off"}` };
       },
@@ -409,10 +409,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "general.notificationFeed", label: "Notification feed", help: "Keep a feed of bot updates in the notifications panel on this device. Remote clients do not display the feed.", where: "Settings → General",
       synonyms: ["notification feed", "updates feed", "notification history", "inbox"], tier: "confirm", value: z.boolean(), allowed: "true or false",
       current: () => deps.window.read("general.notificationFeed"),
-      read: () => { const choice = deps.window.read("general.notificationFeed"); return typeof choice === "boolean" ? display(choice) : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const choice = deps.window.read("general.notificationFeed"); return typeof choice === "boolean" ? display(choice) : "unavailable until MausBot is open on this computer"; },
       describe: (enabled: boolean) => {
         const choice = deps.window.read("general.notificationFeed");
-        if (typeof choice !== "boolean") return { refusal: "Open mymausbot on this computer before changing the notification feed." };
+        if (typeof choice !== "boolean") return { refusal: "Open MausBot on this computer before changing the notification feed." };
         if (choice === enabled) return { refusal: `The notification feed is already ${enabled ? "on" : "off"}.` };
         return { change: `${enabled ? "Keep a feed of bot updates" : "Turn off the feed of bot updates"}; currently ${choice ? "on" : "off"}` };
       },
@@ -422,10 +422,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "appearance.toolsLayout", label: "Sidebar tools layout", help: "Choose rows or toolbar icons for sidebar tools in Advanced mode with the sidebar expanded. Simple, Raw, and icon-only keep their own layout.", where: "Settings → Appearance",
       synonyms: ["tools layout", "toolbar", "sidebar tools", "tool rows"], tier: "confirm", value: z.enum(["rows", "toolbar"]), allowed: "rows or toolbar",
       current: () => deps.window.read("appearance.toolsLayout"),
-      read: () => { const layout = deps.window.read("appearance.toolsLayout"); return layout === "rows" || layout === "toolbar" ? `saved ${layout}; applies in Advanced with expanded sidebar; Simple, Raw, and icon-only keep their own layout` : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const layout = deps.window.read("appearance.toolsLayout"); return layout === "rows" || layout === "toolbar" ? `saved ${layout}; applies in Advanced with expanded sidebar; Simple, Raw, and icon-only keep their own layout` : "unavailable until MausBot is open on this computer"; },
       describe: (layout: "rows" | "toolbar") => {
         const current = deps.window.read("appearance.toolsLayout");
-        if (current !== "rows" && current !== "toolbar") return { refusal: "Open mymausbot on this computer before changing sidebar tools layout." };
+        if (current !== "rows" && current !== "toolbar") return { refusal: "Open MausBot on this computer before changing sidebar tools layout." };
         if (current === layout) return { refusal: `The saved Advanced sidebar tools layout is already ${layout}; Simple, Raw, and icon-only keep their own layout.` };
         return { change: `Save ${layout === "toolbar" ? "toolbar icons" : "rows"} for sidebar tools in Advanced with expanded sidebar; currently saved ${current}; Simple, Raw, and icon-only keep their own layout` };
       },
@@ -435,10 +435,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "appearance.pinnedCircles", label: "Pinned bots as circles", help: "Show pinned bots as a circle grid where their roster appears in an expanded sidebar. Icons-only layout and Simple desktop tiles keep their own presentation; with no pinned bots there is no visible change.", where: "Settings → Appearance",
       synonyms: ["pinned circles", "pinned bots", "circle grid", "pins"], tier: "confirm", value: z.boolean(), allowed: "true or false",
       current: () => deps.window.read("appearance.pinnedCircles"),
-      read: () => { const enabled = deps.window.read("appearance.pinnedCircles"); return typeof enabled === "boolean" ? `saved ${enabled ? "on" : "off"}; pinned bots use ${enabled ? "a circle grid" : "rows"} where their roster appears in an expanded sidebar; icons-only and Simple desktop tiles keep their own presentation` : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const enabled = deps.window.read("appearance.pinnedCircles"); return typeof enabled === "boolean" ? `saved ${enabled ? "on" : "off"}; pinned bots use ${enabled ? "a circle grid" : "rows"} where their roster appears in an expanded sidebar; icons-only and Simple desktop tiles keep their own presentation` : "unavailable until MausBot is open on this computer"; },
       describe: (enabled: boolean) => {
         const current = deps.window.read("appearance.pinnedCircles");
-        if (typeof current !== "boolean") return { refusal: "Open mymausbot on this computer before changing pinned bot circles." };
+        if (typeof current !== "boolean") return { refusal: "Open MausBot on this computer before changing pinned bot circles." };
         if (current === enabled) return { refusal: `Pinned bot circles are already ${enabled ? "on" : "off"}; icons-only and Simple desktop tiles keep their own presentation.` };
         return { change: `Show pinned bots as ${enabled ? "a circle grid" : "rows"} where their roster appears in an expanded sidebar; currently saved ${current ? "on" : "off"}; icons-only and Simple desktop tiles keep their own presentation` };
       },
@@ -448,10 +448,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "appearance.universalPins", label: "Universal pins", help: "Keep visible, already-pinned bots from every group, including a pinned main Chief, in a top sidebar roster above the scrolling list. This changes neither who is pinned nor who can see a bot; Simple desktop tiles keep their own layout.", where: "Settings → Appearance",
       synonyms: ["universal pins", "pins everywhere", "pinned bots", "top sidebar"], tier: "confirm", value: z.boolean(), allowed: "true or false",
       current: () => deps.window.read("appearance.universalPins"),
-      read: () => { const enabled = deps.window.read("appearance.universalPins"); return typeof enabled === "boolean" ? `saved ${enabled ? "on" : "off"}; ${enabled ? "visible pinned bots from every group use the fixed top roster" : "pinned bots use their normal sidebar placement"}; no bot's pin or visibility changes, and Simple desktop tiles keep their own layout` : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const enabled = deps.window.read("appearance.universalPins"); return typeof enabled === "boolean" ? `saved ${enabled ? "on" : "off"}; ${enabled ? "visible pinned bots from every group use the fixed top roster" : "pinned bots use their normal sidebar placement"}; no bot's pin or visibility changes, and Simple desktop tiles keep their own layout` : "unavailable until MausBot is open on this computer"; },
       describe: (enabled: boolean) => {
         const current = deps.window.read("appearance.universalPins");
-        if (typeof current !== "boolean") return { refusal: "Open mymausbot on this computer before changing universal pins." };
+        if (typeof current !== "boolean") return { refusal: "Open MausBot on this computer before changing universal pins." };
         if (current === enabled) return { refusal: `Universal pins are already ${enabled ? "on" : "off"}; no bot's pin or visibility changes, and Simple desktop tiles keep their own layout.` };
         return { change: `${enabled ? "Keep visible pinned bots from every group, including a pinned main Chief, in the fixed top sidebar roster" : "Use the normal sidebar placement for pinned bots"}; currently saved ${current ? "on" : "off"}; no bot's pin or visibility changes, and Simple desktop tiles keep their own layout` };
       },
@@ -461,10 +461,10 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "general.followUp", label: "Follow-up while a bot works", help: "On this device, choose whether a typed follow-up steers a bot's running turn or queues behind it. A turn that cannot be steered always queues; the alternate send key can choose the other action when steering is available.", where: "Settings → General",
       synonyms: ["follow up", "steer", "queue", "while working"], tier: "confirm", value: WINDOW_PREFS["general.followUp"], allowed: "steer or queue",
       current: () => deps.window.read("general.followUp"),
-      read: () => { const choice = deps.window.read("general.followUp"); return choice === "steer" || choice === "queue" ? `saved ${choice} on this device; turns that cannot be steered always queue` : "unavailable until mymausbot is open on this computer"; },
+      read: () => { const choice = deps.window.read("general.followUp"); return choice === "steer" || choice === "queue" ? `saved ${choice} on this device; turns that cannot be steered always queue` : "unavailable until MausBot is open on this computer"; },
       describe: (choice: "steer" | "queue") => {
         const current = deps.window.read("general.followUp");
-        if (current !== "steer" && current !== "queue") return { refusal: "Open mymausbot on this computer before changing follow-ups." };
+        if (current !== "steer" && current !== "queue") return { refusal: "Open MausBot on this computer before changing follow-ups." };
         if (current === choice) return { refusal: `Follow-ups already ${choice} on this device; turns that cannot be steered still queue.` };
         return { change: `On this device, ${choice === "steer" ? "steer typed follow-ups into a bot's running turn" : "queue typed follow-ups behind a bot's running turn"}; currently ${current}. Turns that cannot be steered always queue, and the alternate send key can choose the other action when steering is available.` };
       },

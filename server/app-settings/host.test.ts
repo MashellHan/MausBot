@@ -128,7 +128,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
     removeEngine: async (instanceId) => { engineCalls.push({ remove: instanceId }); await options.engineGate; return null; },
     window: {
       read: (id) => windowValues.get(id),
-      write: (id, value) => { if (!windowValues.size) return "Open mymausbot on this computer first."; windowWrites.push({ id, value }); windowValues.set(id, value); return null; },
+      write: (id, value) => { if (!windowValues.size) return "Open MausBot on this computer first."; windowWrites.push({ id, value }); windowValues.set(id, value); return null; },
     },
   });
   const notified: unknown[] = [];
@@ -372,7 +372,7 @@ describe("safe tier", () => {
     const closed = fixture({ window: false });
     const refused = await closed.set("appearance.skin", "midnight");
     expect(refused.status).toBe(409);
-    expect(refused.body.error).toContain("Open mymausbot on this computer first");
+    expect(refused.body.error).toContain("Open MausBot on this computer first");
     const open = fixture();
     expect((await open.set("appearance.skin", "midnight")).status).toBe(200);
     expect(open.windowValues.get("appearance.skin")).toBe("midnight");
@@ -1099,7 +1099,7 @@ describe("confirm tier", () => {
     await vi.waitFor(() => expect(fx.cards()).toHaveLength(3));
     fx.windowValues.delete("general.notificationFeed");
     fx.answer(String(fx.cards()[2]!.card.requestId), "allow");
-    expect((await disappeared).body.error).toContain("Open mymausbot");
+    expect((await disappeared).body.error).toContain("Open MausBot");
     expect(fx.windowWrites).toEqual([]);
 
     const closed = fixture({ window: false });
@@ -1157,7 +1157,7 @@ describe("confirm tier", () => {
     await vi.waitFor(() => expect(fx.cards()).toHaveLength(3));
     fx.windowValues.delete("appearance.toolsLayout");
     fx.answer(String(fx.cards()[2]!.card.requestId), "allow");
-    expect((await disconnected).body.error).toContain("Open mymausbot");
+    expect((await disconnected).body.error).toContain("Open MausBot");
     expect(fx.windowWrites).toEqual([]);
 
     const closed = fixture({ window: false });
@@ -1220,7 +1220,7 @@ describe("confirm tier", () => {
     await vi.waitFor(() => expect(fx.cards()).toHaveLength(3));
     fx.windowValues.delete("appearance.pinnedCircles");
     fx.answer(String(fx.cards()[2]!.card.requestId), "allow");
-    expect((await disconnected).body.error).toContain("Open mymausbot");
+    expect((await disconnected).body.error).toContain("Open MausBot");
     expect(fx.windowWrites).toEqual([]);
 
     const closed = fixture({ window: false });
@@ -1283,7 +1283,7 @@ describe("confirm tier", () => {
     await vi.waitFor(() => expect(fx.cards()).toHaveLength(3));
     fx.windowValues.delete("appearance.universalPins");
     fx.answer(String(fx.cards()[2]!.card.requestId), "allow");
-    expect((await disconnected).body.error).toContain("Open mymausbot");
+    expect((await disconnected).body.error).toContain("Open MausBot");
     expect(fx.windowWrites).toEqual([]);
 
     const closed = fixture({ window: false });
@@ -1345,7 +1345,7 @@ describe("confirm tier", () => {
     await vi.waitFor(() => expect(fx.cards()).toHaveLength(3));
     fx.windowValues.delete("general.followUp");
     fx.answer(String(fx.cards()[2]!.card.requestId), "allow");
-    expect((await disconnected).body.error).toContain("Open mymausbot");
+    expect((await disconnected).body.error).toContain("Open MausBot");
     expect(fx.windowWrites).toEqual([]);
 
     const closed = fixture({ window: false });

@@ -5,8 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { configureProductIdentity } from "./product-identity.mjs";
 
-function fixture(t, { name = "mymausbot", packaged = true, custom = false, explicit = false, legacy = true, customSession = false, legacyName = "OpenMausBot" } = {}) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "mymausbot-identity-"));
+function fixture(t, { name = "MausBot", packaged = true, custom = false, explicit = false, legacy = true, customSession = false, legacyName = "OpenMausBot" } = {}) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "MausBot-identity-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const appData = path.join(root, "Application Support");
   const legacyProfile = path.join(appData, legacyName);
@@ -30,11 +30,11 @@ function fixture(t, { name = "mymausbot", packaged = true, custom = false, expli
 test("the renamed installed app retains the existing desktop profile and preferences", t => {
   const { app, appData, legacyProfile } = fixture(t);
   configureProductIdentity(app);
-  assert.equal(app.getName(), "mymausbot");
+  assert.equal(app.getName(), "MausBot");
   assert.equal(app.getPath("userData"), legacyProfile);
   assert.equal(app.getPath("sessionData"), legacyProfile);
   assert.deepEqual(JSON.parse(readFileSync(path.join(legacyProfile, "desktop-prefs.json"), "utf8")), { credentialMode: "session", language: "zh" });
-  assert.equal(existsSync(path.join(appData, "mymausbot")), false);
+  assert.equal(existsSync(path.join(appData, "MausBot")), false);
 });
 
 test("an explicitly separated browser session directory is preserved", t => {
@@ -75,7 +75,7 @@ for (const options of [{ custom: true }, { explicit: true }, { packaged: false }
   test(`an isolated or development profile never adopts the installed profile: ${JSON.stringify(options)}`, t => {
     const { app, initialProfile } = fixture(t, options);
     configureProductIdentity(app);
-    assert.equal(app.getName(), "mymausbot");
+    assert.equal(app.getName(), "MausBot");
     assert.equal(app.getPath("userData"), initialProfile);
     assert.equal(existsSync(path.join(initialProfile, "desktop-prefs.json")), false);
   });

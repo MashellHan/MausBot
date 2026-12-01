@@ -35,7 +35,7 @@ describe("desktop release destinations", () => {
     const run = release.jobs.assemble.steps.find((step: { name?: string }) => step.name === "Prove release drafts contain the exact staged bytes").run;
     const script = /<<'EOF'\n([\s\S]*?)\nEOF/.exec(run)![1].replace(/^import .*;\n/gm, "");
     const bytes = Buffer.from("fixture desktop package");
-    const name = "mymausbot-0.1.0-arm64.zip";
+    const name = "MausBot-0.1.0-arm64.zip";
     const repos: string[] = [];
     runInNewContext(script, {
       createHash,

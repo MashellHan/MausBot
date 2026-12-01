@@ -19,9 +19,11 @@ import {
   readElectronVersion,
   resolveCodesignIdentity,
   resolveDefaultDeliveryWorktree,
+  resolveDefaultTargetApp,
   resolveOsxSignPath,
   shouldSwitchAfterBuild,
   syncResidentWorktree,
+  unlockDedicatedCodesignKeychain,
 } from "./desktop-delivery.mjs";
 import { acquireDesktopBuildLock, inspectLocalConcurrency, releaseDesktopBuildLock } from "./local-concurrency.mjs";
 
@@ -143,7 +145,7 @@ describe("fast desktop delivery orchestration", () => {
 
   it("constructs outer-only codesign commands, resolves dynamic electron/@electron/osx-sign paths, and guards worktree resets", () => {
     expect(
-      buildOuterCodesignArgs({ appPath: "/tmp/stage/mymausbot.app", entitlementsPath: "/tmp/entitlements.mac.plist" }),
+      buildOuterCodesignArgs({ appPath: "/tmp/stage/MausBot.app", entitlementsPath: "/tmp/entitlements.mac.plist" }),
     ).toEqual([
       "--force",
       "--sign",
@@ -153,14 +155,14 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
-    expect(buildCodesignVerifyArgs({ appPath: "/tmp/stage/mymausbot.app" })).toEqual([
+    expect(buildCodesignVerifyArgs({ appPath: "/tmp/stage/MausBot.app" })).toEqual([
       "--verify",
       "--deep",
       "--strict",
       "--verbose=2",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     expect(shouldSwitchAfterBuild({ noSwitch: false, buildOk: true })).toBe(true);
@@ -181,10 +183,10 @@ describe("fast desktop delivery orchestration", () => {
 
     const psSample = [
       "101 /Applications/OpenMausBot.app/Contents/MacOS/OpenMausBot",
-      "202 /Users/tester/Applications/mymausbot.app/Contents/MacOS/mymausbot",
-      "303 /Users/tester/Applications/mymausbot.app/Contents/Frameworks/mymausbot Helper.app/Contents/MacOS/mymausbot Helper",
+      "202 /Users/tester/Applications/MausBot.app/Contents/MacOS/MausBot",
+      "303 /Users/tester/Applications/MausBot.app/Contents/Frameworks/MausBot Helper.app/Contents/MacOS/MausBot Helper",
     ].join("\n");
-    expect(matchTargetAppPids(psSample, "/Users/tester/Applications/mymausbot.app")).toEqual([202]);
+    expect(matchTargetAppPids(psSample, "/Users/tester/Applications/MausBot.app")).toEqual([202]);
 
     const fakeWt = mkdtempSync(join(tmpdir(), "omb-delivery-wt-guard-"));
     tempDirs.push(fakeWt);
@@ -270,6 +272,23 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       resolveCodesignIdentity({
         env: {},
+        fileExists: (p) => p === "/tmp/custom.keychain-db" || p === "/tmp/custom.pass",
+        dedicatedKeychainPath: "/tmp/custom.keychain-db",
+        dedicatedPassFile: "/tmp/custom.pass",
+        findIdentities: (kc) => (kc === "/tmp/custom.keychain-db" ? [DEFAULT_LOCAL_CODESIGN_IDENTITY] : []),
+      }),
+    ).toEqual({
+      identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      stable: true,
+      source: "dedicated-keychain",
+      keychain: "/tmp/custom.keychain-db",
+      passFile: "/tmp/custom.pass",
+    });
+
+    expect(
+      resolveCodesignIdentity({
+        env: {},
+        fileExists: () => false,
         findIdentities: () => ["Other Cert", DEFAULT_LOCAL_CODESIGN_IDENTITY],
       }),
     ).toEqual({ identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "detected" });
@@ -277,6 +296,7 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       resolveCodesignIdentity({
         env: {},
+        fileExists: () => false,
         findIdentities: () => ["Other Cert"],
       }),
     ).toEqual({ identity: "-", stable: false, source: "adhoc" });
@@ -284,11 +304,72 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       resolveCodesignIdentity({
         env: {},
+        fileExists: () => false,
         findIdentities: () => {
           throw new Error("security failed");
         },
       }),
     ).toEqual({ identity: "-", stable: false, source: "adhoc" });
+
+    expect(() =>
+      resolveCodesignIdentity({
+        cliKeychain: "/Users/tester/Library/Keychains/login.keychain-db",
+      }),
+    ).toThrow(/login\.keychain-db/);
+    expect(() =>
+      resolveCodesignIdentity({
+        env: { MAUSBOT_CODESIGN_KEYCHAIN: "/Users/tester/Library/Keychains/login.keychain" },
+      }),
+    ).toThrow(/login\.keychain/);
+    expect(() =>
+      resolveCodesignIdentity({
+        dedicatedKeychainPath: "/Users/tester/Library/Keychains/login.keychain-db",
+      }),
+    ).toThrow(/login\.keychain-db/);
+  });
+
+  it("refuses login keychains and sanitizes unlock errors without leaking passwords", () => {
+    expect(() =>
+      unlockDedicatedCodesignKeychain({
+        keychain: "/Users/tester/Library/Keychains/login.keychain-db",
+        passFile: "/tmp/unused.pass",
+      }),
+    ).toThrow(/login\.keychain-db/);
+    expect(() =>
+      unlockDedicatedCodesignKeychain({
+        keychain: "/Users/tester/Library/Keychains/login.keychain",
+      }),
+    ).toThrow(/login\.keychain/);
+
+    const dir = mkdtempSync(join(tmpdir(), "omb-unlock-keychain-"));
+    tempDirs.push(dir);
+    const keychainPath = join(dir, "local-codesign.keychain-db");
+    const passFile = join(dir, "local-codesign.pass");
+    const secret = "super-secret-codesign-passphrase-123";
+    writeFileSync(keychainPath, "");
+    writeFileSync(passFile, secret);
+
+    let thrown: unknown = null;
+    try {
+      unlockDedicatedCodesignKeychain(
+        { keychain: keychainPath, passFile },
+        {
+          spawn: () => ({
+            status: 50,
+            stderr: `security: failed with -p ${secret}`,
+            stdout: "",
+            error: undefined,
+          }) as never,
+        },
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const message = (thrown as Error).message;
+    expect(message).toContain(`Failed to unlock dedicated codesign keychain ${keychainPath} (exit 50)`);
+    expect(message).not.toContain(secret);
+    expect(String(thrown)).not.toContain(secret);
   });
 
   it("builds stable designated requirements and outer codesign args safely", () => {
@@ -308,7 +389,30 @@ describe("fast desktop delivery orchestration", () => {
 
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
+        entitlementsPath: "/tmp/entitlements.mac.plist",
+        identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+        keychain: "/tmp/local-codesign.keychain-db",
+      }),
+    ).toEqual([
+      "--force",
+      "--keychain",
+      "/tmp/local-codesign.keychain-db",
+      "--sign",
+      DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      "--requirements",
+      `=designated => identifier "${APP_BUNDLE_ID}" and certificate leaf[subject.CN] = "${DEFAULT_LOCAL_CODESIGN_IDENTITY}"`,
+      "--entitlements",
+      "/tmp/entitlements.mac.plist",
+      "--options",
+      "runtime",
+      "--timestamp=none",
+      "/tmp/stage/MausBot.app",
+    ]);
+
+    expect(
+      buildOuterCodesignArgs({
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
       }),
@@ -323,13 +427,13 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     const sha1Identity = "0123456789abcdef0123456789abcdef01234567";
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: sha1Identity,
       }),
@@ -342,12 +446,12 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: 'Unsafe "Cert"',
       }),
@@ -360,7 +464,13 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
+    expect(resolveDefaultTargetApp({ fileExists: (p) => p === "/Applications/MausBot.app" }))
+      .toBe("/Applications/MausBot.app");
+    expect(resolveDefaultTargetApp({ fileExists: (p) => p.endsWith("/Applications/MausBot.app") && p !== "/Applications/MausBot.app" }))
+      .toMatch(/\/Applications\/MausBot\.app$/);
+    expect(resolveDefaultTargetApp({ fileExists: () => false }))
+      .toBe("/Applications/MausBot.app");
   });
 });

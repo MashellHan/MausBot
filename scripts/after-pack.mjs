@@ -120,7 +120,7 @@ async function thinMacPlatformTools(resources, arch) {
 export default async function afterPack(context) {
   const resources = context.packager?.getResourcesDir?.(context.appOutDir) ?? (
     context.electronPlatformName === "darwin"
-      ? path.join(context.appOutDir, `${context.packager?.appInfo?.productFilename ?? "mymausbot"}.app`, "Contents", "Resources")
+      ? path.join(context.appOutDir, `${context.packager?.appInfo?.productFilename ?? "MausBot"}.app`, "Contents", "Resources")
       : path.join(context.appOutDir, "resources")
   );
   await validateCloudflared(resources, context.electronPlatformName, Boolean(context.packager));

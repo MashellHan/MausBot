@@ -19,7 +19,7 @@ const { AgentTeamView } = await import("./AgentTeamPanel");
 const member = { kind: "codex", role: "Designer", model: "sample-model", reasoningEffort: "high",
   contextUsed: 1_000, contextWindow: 2_000, state: "working" as const, taskHint: "Synthetic work" };
 const snapshot: LocalAgentTeamsResponse = { status: "ready", updatedAt: 1_000, teamCount: 2, teams: [
-  { id: "w6", name: "mymausbot", agentCount: 2, activeAgentCount: 1, agents: [
+  { id: "w6", name: "MausBot", agentCount: 2, activeAgentCount: 1, agents: [
     { ...member, id: "w6:p2", name: "Designer", occupantId: "o1111111111111111" },
     { ...member, id: "w6:p3", name: "Frontend", occupantId: "o3333333333333333", state: "idle" },
   ] },
@@ -124,7 +124,7 @@ it("shows a verified playbook read error and recovers only by retrying that team
   calls.api.mockImplementation(async (path: string) => {
     if (path === "/api/local-dashboard/teams/w6/rules") return ++reads <= 2
       ? { teamId: "w6", status: "error", markdown: null }
-      : { teamId: "w6", status: "ready", markdown: "# Exact mymausbot playbook" };
+      : { teamId: "w6", status: "ready", markdown: "# Exact MausBot playbook" };
     return configuration;
   });
   await render();
@@ -132,7 +132,7 @@ it("shows a verified playbook read error and recovers only by retrying that team
   await act(async () => teamRulesButton()!.click());
   await vi.waitFor(() => expect(viewer()?.textContent).toContain("The referenced file could not be read"));
   await act(async () => [...viewer()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Retry read")!.click());
-  await vi.waitFor(() => expect(viewer()?.textContent).toContain("Exact mymausbot playbook"));
+  await vi.waitFor(() => expect(viewer()?.textContent).toContain("Exact MausBot playbook"));
   expect(reads).toBe(3);
   expect(viewer()?.querySelector('[role="tablist"]')).toBeNull();
 });
