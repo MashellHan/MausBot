@@ -946,4 +946,20 @@ process.exit(1);
       available: null,
     });
   });
+
+  it("rejects corrupted JSON in sealed synthetic release fixtures with a structured 503 failure", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-corrupt-fixture-"));
+    const fixtureFile = join(dir, "releases.json");
+    writeFileSync(fixtureFile, "{corrupt-json", "utf8");
+    const prevSealed = process.env.OMB_TEST_SEALED_PATH;
+    process.env.OMB_TEST_SEALED_PATH = "1";
+    try {
+      const reader = createFixtureFileReader(fixtureFile);
+      await expect(reader.listReleases("MashellHan/mymausbotminiapps", "agent-team")).rejects.toMatchObject({ status: 503 });
+    } finally {
+      if (prevSealed === undefined) delete process.env.OMB_TEST_SEALED_PATH;
+      else process.env.OMB_TEST_SEALED_PATH = prevSealed;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

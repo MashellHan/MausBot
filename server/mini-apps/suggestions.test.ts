@@ -119,7 +119,11 @@ describe("Mini App suggestions", () => {
     ]);
   });
 
-  it.each([["empty", '{"matches":[]}', "ready"], ["malformed", '{"wrong":[]}', "unavailable"]] as const)(
+  it.each([
+    ["empty", '{"matches":[]}', "ready"],
+    ["malformed", '{"wrong":[]}', "unavailable"],
+    ["invalid-json", "{bad-json", "unavailable"],
+  ] as const)(
     "distinguishes a valid %s model answer from unavailable output",
     async (_name, text, status) => {
       const f = fixture(() => ({ via: "engine", generateText: async () => text }));

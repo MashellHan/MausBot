@@ -173,16 +173,27 @@ type AppRow = {
   icon: string | null;
 };
 type VersionRow = { version: number; doc: string; title: string; description: string; bindings: string; created_at: number; dashboard_html: number; release_provenance: string | null; icon: string | null };
-const parseProvenance = (raw: string | null | undefined): MiniAppReleaseProvenance | null =>
-  raw ? JSON.parse(raw) as MiniAppReleaseProvenance : null;
+const parseJson = (raw: string): { ok: true; value: unknown } | { ok: false } => {
+  try { return { ok: true, value: JSON.parse(raw) }; } catch { return { ok: false }; }
+};
+const parseStringList = (raw: string): string[] => {
+  const parsed = parseJson(raw);
+  return parsed.ok && Array.isArray(parsed.value) ? parsed.value.filter((item): item is string => typeof item === "string") : [];
+};
+const parseBindings = (raw: string): MiniAppDataBinding[] => {
+  const parsed = parseJson(raw);
+  if (!parsed.ok || !Array.isArray(parsed.value)) throw appFailure(500, "Stored Mini App bindings are corrupt.", "corrupt_bindings");
+  return parsed.value as MiniAppDataBinding[];
+};
+const parseProvenance = (raw: string | null | undefined): MiniAppReleaseProvenance | null => {
+  const parsed = raw ? parseJson(raw) : null;
+  return parsed?.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)
+    ? parsed.value as MiniAppReleaseProvenance : null;
+};
 const parseIcon = (raw: string | null | undefined): MiniAppCustomIcon | null => {
-  if (!raw) return null;
-  try {
-    const parsed = miniAppIconSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
+  const json = raw ? parseJson(raw) : null;
+  const parsed = json?.ok ? miniAppIconSchema.safeParse(json.value) : null;
+  return parsed?.success ? parsed.data : null;
 };
 function declaration(kind: MiniAppDashboardKind | null, html: boolean, agentTeamDetails: boolean): MiniAppDashboardDeclaration | null {
   if (kind === null) return null;
@@ -197,8 +208,8 @@ function declaration(kind: MiniAppDashboardKind | null, html: boolean, agentTeam
 }
 const summary = (row: AppRow): MiniAppSummary => ({
   id: row.id, slug: row.slug, title: row.title, description: row.description, status: row.status,
-  revision: row.revision, templateVersion: row.template_version, publisherBotIds: JSON.parse(row.publishers) as string[],
-  responsibleBotId: row.responsible_bot_id, capabilities: JSON.parse(row.capabilities) as string[],
+  revision: row.revision, templateVersion: row.template_version, publisherBotIds: parseStringList(row.publishers),
+  responsibleBotId: row.responsible_bot_id, capabilities: parseStringList(row.capabilities),
   dashboard: declaration(row.dashboard_kind, row.dashboard_html === 1, row.agent_team_detail_grant === 1), dashboardIdentity: row.dashboard_identity,
   nativeKind: row.native_kind, nativeIdentity: row.native_identity,
   shippedTemplateKind: row.shipped_template_kind,
@@ -285,7 +296,7 @@ export class MiniApps {
   private authorizeTemplate(actor: MiniAppActor, app?: MiniAppSummary, bindings: MiniAppDataBinding[] = []): void {
     this.authorize(actor, app, true);
     if (actor.botId && app?.status === "archived") throw appFailure(403, "Only the workspace owner can restore an archived Mini App.");
-    const granted: MiniAppDataBinding[] = app ? JSON.parse(this.version(app.id, app.templateVersion).bindings) : [];
+    const granted = app ? parseBindings(this.version(app.id, app.templateVersion).bindings) : [];
     for (const binding of bindings) {
       if (!actor.canBind(binding.datasetId) && !granted.some((candidate) => canonical(candidate) === canonical(binding))) {
         throw appFailure(403, "This turn can only reuse the target app's current binding or bind its own Data source.");
@@ -427,7 +438,7 @@ export class MiniApps {
   private versionBindings(actor: MiniAppActor, id: string): { app: MiniAppSummary; bindings: MiniAppDataBinding[] } {
     const app = this.require(actor, id);
     const version = this.version(id, app.templateVersion);
-    return { app, bindings: JSON.parse(version.bindings) as MiniAppDataBinding[] };
+    return { app, bindings: parseBindings(version.bindings) };
   }
 
   documentMeta(actor: MiniAppActor, id: string): { app: MiniAppSummary; docId: string; etag: string } {
@@ -443,7 +454,7 @@ export class MiniApps {
     if (!doc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
     const versionRows = this.db().prepare("SELECT version, title, created_at AS createdAt, release_provenance FROM mini_app_versions WHERE app_id = ? ORDER BY version DESC")
       .all(id) as Array<{ version: number; title: string; createdAt: number; release_provenance: string | null }>;
-    return { app, html: doc.html, bindings: JSON.parse(version.bindings) as MiniAppDataBinding[],
+    return { app, html: doc.html, bindings: parseBindings(version.bindings),
       versions: versionRows.map((row) => ({
         version: row.version,
         title: row.title,
@@ -463,7 +474,11 @@ export class MiniApps {
       .get(actor.botId ?? MINI_APPS_OWNER, target, operation, input.requestKey) as { content_hash: string; result: string } | undefined;
     if (!row) return null;
     if (row.content_hash !== this.hash(input)) throw appFailure(409, "This request key was already used with different content.", "idempotency_conflict");
-    const app = JSON.parse(row.result) as MiniAppSummary;
+    const saved = parseJson(row.result);
+    if (!saved.ok || !saved.value || typeof saved.value !== "object" || Array.isArray(saved.value)) {
+      throw appFailure(500, "Stored Mini App receipt is corrupt.", "corrupt_receipt");
+    }
+    const app = saved.value as MiniAppSummary;
     return { app: { ...app, dashboard: app.dashboard ?? null, dashboardIdentity: app.dashboardIdentity ?? app.dashboard?.kind ?? null,
       shippedTemplateKind: app.shippedTemplateKind ?? null, icon: app.icon ?? null, responsibleBotId: app.responsibleBotId ?? null,
       capabilities: app.capabilities ?? [], release: app.release ?? null }, replayed: true };
@@ -595,7 +610,7 @@ export class MiniApps {
         || dashboardIdentity === "usage" && previousVersion?.dashboard_html === 1 && previousVersion.doc === stored.doc;
       const agentTeamDetails = dashboardKind === "agent-team" && (this.row(appId)?.agent_team_detail_grant === 1 || (!current && trustedAgentTeamHtml));
       const developed = !current || previousVersion?.doc !== stored.doc ||
-        !isDeepStrictEqual(JSON.parse(previousVersion.bindings) as MiniAppDataBinding[], input.bindings);
+        !isDeepStrictEqual(parseBindings(previousVersion.bindings), input.bindings);
       const releaseProvenance = developed ? null : parseProvenance(previousVersion?.release_provenance);
       const releaseProvenanceJson = releaseProvenance ? JSON.stringify(releaseProvenance) : null;
       const icon: MiniAppCustomIcon | null = input.icon === undefined ? current?.icon ?? null : input.icon;
@@ -675,7 +690,7 @@ export class MiniApps {
     const existingVersion = this.version(id, existing.templateVersion);
     const existingDoc = this.docs.read(existingVersion.doc);
     if (!existingDoc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
-    const existingBindings = JSON.parse(existingVersion.bindings) as MiniAppDataBinding[];
+    const existingBindings = parseBindings(existingVersion.bindings);
     const verified = await this.releaseSource.fetchVerifiedUpdate(
       existing,
       existingDoc.html,
@@ -700,7 +715,7 @@ export class MiniApps {
       const currentVersion = this.version(id, current.templateVersion);
       const currentDoc = this.docs.read(currentVersion.doc);
       if (!currentDoc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
-      const currentBindings = JSON.parse(currentVersion.bindings) as MiniAppDataBinding[];
+      const currentBindings = parseBindings(currentVersion.bindings);
       if (!mapping || isCustomAppTemplate(current, mapping, currentDoc.html, currentBindings)) {
         throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
       }
@@ -748,12 +763,12 @@ export class MiniApps {
       throw appFailure(403, "Only the owner can change this dashboard page.");
     }
     if (!this.docs.read(version.doc)) throw appFailure(503, "The requested template is unavailable.");
-    const bindings = JSON.parse(version.bindings) as MiniAppDataBinding[];
+    const bindings = parseBindings(version.bindings);
     const managed = Boolean(current.release || version.release_provenance || this.db()
       .prepare("SELECT 1 FROM mini_app_versions WHERE app_id = ? AND release_provenance IS NOT NULL LIMIT 1").get(id));
     if (managed) {
       if (actor.botId) throw appFailure(403, "Only the workspace owner can restore Mini App releases.");
-      const currentBindings = JSON.parse(this.version(id, current.templateVersion).bindings) as MiniAppDataBinding[];
+      const currentBindings = parseBindings(this.version(id, current.templateVersion).bindings);
       if (!isDeepStrictEqual(currentBindings, bindings)) {
         throw appFailure(409, "This template uses different Data bindings. The current Mini App was kept unchanged.");
       }

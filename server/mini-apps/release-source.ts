@@ -430,8 +430,19 @@ export function createFixtureFileReader(filePath: string): MiniAppReleaseReader 
     throw appFailure(503, "Synthetic release fixture reader is only allowed in sealed test fixtures.");
   }
   const load = (): FixtureReleasesFile => {
-    const raw = JSON.parse(readFileSync(filePath, "utf8")) as FixtureReleasesFile;
+    const content = readFileSync(filePath, "utf8");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      throw appFailure(503, "Synthetic release fixture file is invalid JSON.");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw appFailure(503, "Synthetic release fixture file is invalid.");
+    }
+    const raw = parsed as FixtureReleasesFile;
     if (raw.mode === "unavailable") throw appFailure(503, "Synthetic release source is unavailable.");
+    if (!Array.isArray(raw.releases)) throw appFailure(503, "Synthetic release fixture file is missing releases.");
     return raw;
   };
   const bytesFor = (value: string | { base64: string; reportedSize?: number }): Buffer =>
