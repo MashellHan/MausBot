@@ -47,8 +47,9 @@ function appTypeLabel(app: MiniAppSummary): string {
   return t("computer.miniApps.pwa.typeData");
 }
 
-const GRID_HEADER_CLASS = "shrink-0 min-h-14 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] pb-3 pl-14 pr-4 border-b border-hairline/40 bg-app flex items-center justify-between gap-2";
-const RUNNER_HEADER_CLASS = "shrink-0 min-h-14 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] pb-2.5 px-3 border-b border-hairline/40 bg-app flex items-center gap-2";
+// #root already applies env(safe-area-inset-*) on standalone mobile PWAs; repeating it here would double the notch/home-indicator insets.
+const GRID_HEADER_CLASS = "shrink-0 min-h-14 py-2.5 pl-14 pr-4 md:pl-4 border-b border-hairline/40 bg-app flex items-center justify-between gap-2";
+const RUNNER_HEADER_CLASS = "shrink-0 min-h-14 py-2 px-3 border-b border-hairline/40 bg-app flex items-center gap-2";
 
 export function PwaMiniAppsView() {
   const { state, dispatch } = useStore();
@@ -444,7 +445,7 @@ export function PwaMiniAppsView() {
           </button>
         </header>
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom,0px)]">
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
           {stale && (
             <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
               {t("computer.miniApps.stale")}
@@ -543,7 +544,7 @@ export function PwaMiniAppsView() {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
         {stale && (
           <p role="status" className="mb-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
             {t("computer.miniApps.stale")}
@@ -603,7 +604,7 @@ export function PwaMiniAppsView() {
                       if (consumeSuppressedClick()) return;
                       if (!sortMode) openApp(app.id);
                     }}
-                    className={`flex min-h-[44px] flex-1 flex-col items-start gap-2.5 rounded-xl p-3.5 text-left transition-colors active:bg-raised focus-visible:outline-2 focus-visible:outline-accent ${sortMode ? "cursor-grab select-none pr-10" : !isPinnedFirst && apps.length > 1 ? "pr-10" : ""}`}
+                    className={`flex min-h-[44px] flex-1 flex-col items-start gap-2.5 rounded-xl p-3.5 text-left transition-colors active:bg-raised focus-visible:outline-2 focus-visible:outline-accent ${sortMode ? "cursor-grab select-none pr-10 touch:pr-12" : !isPinnedFirst && apps.length > 1 ? "pr-10 touch:pr-12" : ""}`}
                   >
                     <MiniAppIcon kind={iconKindForApp(app)} app={app} launcher />
                     <span className="line-clamp-2 w-full text-[14px] font-medium leading-5 text-ink">{title}</span>

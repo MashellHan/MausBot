@@ -74,6 +74,50 @@ describe("the frame element", () => {
     expect(host.iframe.style.colorScheme).toBe("light");
     host.destroy();
   });
+
+  it("loads via sandboxShellUrl token handshake without srcdoc and ignores bad or replayed shell messages", () => {
+    const host = mountAppFrame({
+      container,
+      doc,
+      title: "Coffee counter",
+      height: 200,
+      sandboxShellUrl: "/mini-app-frame.html",
+      hostContext: { theme: "dark" },
+      hostVersion: "9.9.9",
+      adapter: adapter(),
+    });
+    const iframe = host.iframe;
+    const rawSrc = iframe.getAttribute("src") ?? "";
+    expect(iframe.hasAttribute("srcdoc")).toBe(false);
+    expect(rawSrc.startsWith("/mini-app-frame.html#shell=")).toBe(true);
+    const token = decodeURIComponent(rawSrc.split("#shell=")[1] ?? "");
+    expect(token.length).toBeGreaterThan(8);
+
+    // happy-dom disables external iframe page loading, so attach a mock contentWindow when absent.
+    const view = iframe.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+    if (!iframe.contentWindow) Object.defineProperty(iframe, "contentWindow", { value: view, configurable: true });
+    const posted = vi.spyOn(view, "postMessage");
+    // Unmatched origin / token / source are rejected without sending HTML payload.
+    window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "https://evil.invalid", data: { mausMiniAppShell: 1, type: "ready", token } }));
+    window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { mausMiniAppShell: 1, type: "ready", token: "wrong" } }));
+    window.dispatchEvent(new MessageEvent("message", { source: window, origin: "null", data: { mausMiniAppShell: 1, type: "ready", token } }));
+    expect(posted).not.toHaveBeenCalled();
+
+    // Valid ready signal delivers doc.srcdoc once; replays and RPC before load are dropped.
+    window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { jsonrpc: "2.0", id: 9, method: "ui/initialize", params: {} } }));
+    expect(posted).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { mausMiniAppShell: 1, type: "ready", token } }));
+    expect(posted).toHaveBeenCalledTimes(1);
+    expect(posted).toHaveBeenCalledWith({ mausMiniAppShell: 1, type: "load", token, html: doc.srcdoc }, "*");
+
+    window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { mausMiniAppShell: 1, type: "ready", token } }));
+    expect(posted).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin: "null", data: { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: {} } }));
+    expect(posted).toHaveBeenCalledTimes(2);
+    host.destroy();
+  });
 });
 
 describe("the bridge on the desktop", () => {
@@ -401,12 +445,16 @@ describe("engagement", () => {
     engagement.dispose();
   });
 
-  it("does not trust unactivated focus on coarse-pointer devices and engages only after touch or active userActivation", async () => {
+  it("does not trust self-focus from window userActivation on coarse-pointer devices and engages only after direct touch", async () => {
     const origMatchMedia = window.matchMedia;
     const origUserActivation = Object.getOwnPropertyDescriptor(window.navigator, "userActivation");
     vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
     try {
       const { iframe, engagement } = setup();
+      Object.defineProperty(window.navigator, "userActivation", {
+        configurable: true,
+        get: () => ({ isActive: true, hasBeenActive: true }),
+      });
       iframe.focus();
       iframe.dispatchEvent(new Event("focus"));
       await tick();
@@ -420,15 +468,6 @@ describe("engagement", () => {
 
       iframe.dispatchEvent(new Event("blur"));
       expect(engagement.engaged()).toBe(false);
-
-      Object.defineProperty(window.navigator, "userActivation", {
-        configurable: true,
-        get: () => ({ isActive: true, hasBeenActive: true }),
-      });
-      iframe.focus();
-      iframe.dispatchEvent(new Event("focus"));
-      await tick();
-      expect(engagement.engaged()).toBe(true);
       engagement.dispose();
     } finally {
       if (origUserActivation) Object.defineProperty(window.navigator, "userActivation", origUserActivation);
