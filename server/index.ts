@@ -276,6 +276,7 @@ import {
   sendFingerprint,
   SendSequencer,
 } from "./send-idempotency.ts";
+import { stripThoughtTags } from "../shared/thought-tags.ts";
 import { EventBus } from "./harness/bus.ts"; import { publicReplyEvent } from "./harness/public-reply.ts";
 import { ENGINE_LIST_REUSE_MS, engineMemory, enginesByUse, ProviderRegistry } from "./harness/registry.ts"; import { afterFirstEngineRead, holdUntilFirstEngineRead } from "./first-engine-read.ts"; import { HANDOFF_BROWSER_NOTE, HANDOFF_BROWSER_ONLY, handoffSurface, StoppedHandoffs, stoppedHandoffResult } from "./host/handoff-browser.ts";
 import { ManagedDesktopProviders } from "./managed-desktop.ts";
@@ -6402,7 +6403,9 @@ bus.subscribe((event: RuntimeEvent) => {
     if (row) pushMessage(row);
   };
   const pushAssistantText = (text: string, turnId: string | undefined) => {
-    const spoken = assistantTranscript(text);
+    const cleaned = stripThoughtTags(text);
+    if (!cleaned.trim()) return;
+    const spoken = assistantTranscript(cleaned);
     if (spoken.kind === "stopped") {
       pushStoppedTurn(turnId);
       return;

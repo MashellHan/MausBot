@@ -7,6 +7,7 @@ import type { TranscriptItem } from "@/lib/activity-runs";
 import type { Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard.ts";
+import { isPureThoughtMessage } from "../../shared/thought-tags.ts";
 
 /** Simple mode's message text: 15/22, the size whose cap height matches the design. */
 export const SIMPLE_BUBBLE_TEXT = "text-[15px] leading-[22px]";
@@ -57,7 +58,7 @@ export function bubbleGroup(message: Message, botId: string): "bot" | "user" | n
   if (message.kind !== "text" || message.publishedPage || message.template || message.automation || message.helperFollowup) return null;
   if (message.role === "user") return peerLine(message) ? null : "user";
   if (message.role !== "bot" || peerRequest(message, botId)) return null;
-  return isPureLeakedSystemHarnessMessage(message.text) && !message.attachments?.length ? null : "bot";
+  return (isPureLeakedSystemHarnessMessage(message.text) || isPureThoughtMessage(message.text)) && !message.attachments?.length ? null : "bot";
 }
 
 export function isBotTextRow(message: Message, botId: string): boolean {
@@ -136,7 +137,7 @@ export function simpleRowLayout(items: readonly TranscriptItem[], { botId, showT
     if (item.kind !== "message") return { group: null, hidden: !showToolCalls, breakBefore: stamped || i === 0, breakAfter: false, stamped };
     const m = item.message;
     const group = isCancelledTranscriptRow(m) ? null : bubbleGroup(m, botId);
-    const hidden = !group && (quietRow(m, showToolCalls) || (m.role === "bot" && m.kind === "text" && !m.publishedPage && !m.template && !peerRequest(m, botId) && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length));
+    const hidden = !group && (quietRow(m, showToolCalls) || (m.role === "bot" && m.kind === "text" && !m.publishedPage && !m.template && !peerRequest(m, botId) && (isPureLeakedSystemHarnessMessage(m.text) || isPureThoughtMessage(m.text)) && !m.attachments?.length));
     const sender = m.role === "bot" && !peerLine(m) && !peerRequest(m, botId) ? botId : null;
     return { group, hidden, breakBefore: stamped || i === 0 || Boolean(m.automation), breakAfter: Boolean(m.setupOffer), stamped, sender };
   });
