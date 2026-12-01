@@ -4,6 +4,7 @@ import { AudioLines, Check, Minus, X } from "lucide-react";
 
 import { formatCallDuration } from "../../shared/live-call";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard";
+import { stripThoughtTags } from "../../shared/thought-tags";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { callConversation, type CallConversationEntry, type CallRecordLine } from "@/lib/call-record";
 import { intlLocale, t } from "@/lib/i18n";
@@ -169,7 +170,7 @@ function SheetBlock({ block, busy, threadId }: { block: Block; busy: boolean; th
       </div>
     );
   }
-  const text = stripLeakedSystemHarnessMessages(block.message.text);
+  const text = stripThoughtTags(stripLeakedSystemHarnessMessages(block.message.text));
   if (!text.trim()) return null;
   return (
     <div className="flex justify-start">

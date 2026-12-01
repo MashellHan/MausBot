@@ -4,6 +4,7 @@ import type { RequestOutcome, SendTurnInput } from "../../contracts.ts";
 import type { spawnCli } from "../../procs.ts";
 import { noticeFailure } from "../../chat-notices.ts";
 import { errorReplyFailure, type ErrorReplyFailure } from "../engine-errors.ts";
+import type { ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import type { AcpConfig } from "./core.ts";
 import type { AcpHost, AcpLink } from "./host.ts";
 import type { AcpTurnSteering } from "./steer.ts";
@@ -41,6 +42,7 @@ export interface AcpTurn {
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
   flushAssistantText: () => void;
+  thoughtStream?: ThoughtTagStreamParser;
   receiveModelVariants: (result: any) => void;
   steering?: AcpTurnSteering;
 }
