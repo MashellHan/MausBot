@@ -164,6 +164,7 @@ export interface AppFrameHostOptions {
   container: HTMLElement;
   doc: AppDocument;
   title: string;
+  frameName?: string;
   height: number;
   hostContext: AppHostContext;
   hostVersion: string;
@@ -230,6 +231,7 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   const ownerDocument = container.ownerDocument;
   const win = ownerDocument.defaultView;
   const iframe = createAppIframe(ownerDocument, options.title, options.height, options.hostContext.theme);
+  if (options.frameName) iframe.name = options.frameName;
   if (options.fill) iframe.style.height = "100%";
   const engagement = trackAppEngagement(iframe);
   let gone = false;

@@ -169,6 +169,7 @@ function mediaItems(params, { webContents, downloads, t }) {
   return items;
 }
 
+const MINI_APP_FRAME_NAME_PREFIX = "maus-mini-app:";
 const MINI_APP_FRAME_NAMES = new Set([
   "openmausbot-daily-x",
   "openmausbot-github-activity",
@@ -195,8 +196,7 @@ export function reloadSubframeTarget(frame, webContents) {
   const url = typeof frame.url === "string" ? frame.url : "";
   const name = typeof frame.name === "string" ? frame.name : "";
   const isMiniAppHostFrame =
-    url === "about:srcdoc"
-    || url === "about:blank"
+    name.startsWith(MINI_APP_FRAME_NAME_PREFIX)
     || url.includes("/mini-app-frame")
     || MINI_APP_FRAME_NAMES.has(name);
   if (isMiniAppHostFrame && typeof webContents?.send === "function") {

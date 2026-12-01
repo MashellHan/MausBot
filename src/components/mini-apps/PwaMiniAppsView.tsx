@@ -70,6 +70,8 @@ export function PwaMiniAppsView() {
   const [frameEpoch, setFrameEpoch] = useState(0);
 
   const selectedRef = useRef(selectedId);
+  const visibleRef = useRef(visible);
+  const viewRef = useRef<HTMLElement>(null);
   const appsRef = useRef(apps);
   const documentRef = useRef(documentData);
   const stateRef = useRef(appState);
@@ -81,6 +83,7 @@ export function PwaMiniAppsView() {
   if (!docCacheRef.current) docCacheRef.current = new MiniAppClientCache();
 
   selectedRef.current = selectedId;
+  visibleRef.current = visible;
   appsRef.current = apps;
   documentRef.current = documentData;
   stateRef.current = appState;
@@ -329,7 +332,10 @@ export function PwaMiniAppsView() {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
-  useEffect(() => window.ogb?.onMiniAppReload?.(() => refreshRef.current()), []);
+  useEffect(() => window.ogb?.onMiniAppReload?.(() => {
+    if (!visibleRef.current || !selectedRef.current || !viewRef.current || viewRef.current.closest("[hidden]")) return;
+    refreshRef.current();
+  }), []);
 
   const commitOrder = async (orderedIds: string[], focusAppId: string) => {
     if (!apps || reorderingId !== null) return;
@@ -414,7 +420,7 @@ export function PwaMiniAppsView() {
     ];
 
     return (
-      <main data-testid="pwa-mini-apps-view" data-view="runner" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
+      <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
         <header className={RUNNER_HEADER_CLASS}>
           <button
             type="button"
@@ -525,7 +531,7 @@ export function PwaMiniAppsView() {
   }
 
   return (
-    <main data-testid="pwa-mini-apps-view" data-view="grid" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
+    <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="grid" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
       <header className={GRID_HEADER_CLASS}>
         <h1 className="min-w-0 truncate text-[17px] font-semibold text-ink">{t("sidebar.nav.miniApps")}</h1>
         <div className="flex shrink-0 items-center gap-1">

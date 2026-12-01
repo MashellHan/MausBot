@@ -33,6 +33,7 @@ import {
 const MAX_ARGUMENT_BYTES = 64 * 1024;
 const MAX_RESULT_BYTES = 1_000_000;
 const MAX_READS_PER_MINUTE = 240;
+export const MINI_APP_FRAME_NAME_PREFIX = "maus-mini-app:";
 const ALLOWED_GITHUB_MEDIA_MIME = new Set([
   "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "video/mp4", "video/webm",
 ]);
@@ -668,7 +669,7 @@ export function mountMiniAppFrame(options: {
   };
   window.addEventListener("message", handle);
   host = mountAppFrame({
-    container, doc: frameDocument, title: document.app.title, height: 160, fill: true,
+    container, doc: frameDocument, title: document.app.title, frameName: `${MINI_APP_FRAME_NAME_PREFIX}${document.app.id}`, height: 160, fill: true,
     hostContext: appHostContext({ width: container.clientWidth || 400, maxHeight: appMaxHeight() }), hostVersion: appVersion(),
     adapter: {
       callRpc: async () => { throw new Error("Generic app tools are unavailable."); },

@@ -110,7 +110,9 @@ test("a plain spot answers with Copy, Select All and Reload", () => {
 test("Reload inside an embedded subframe reloads only the subframe and never the whole window", () => {
   const calls = [];
   const mainFrame = { url: `${CLOUD}/`, parent: null };
-  const srcdocFrame = { url: "about:srcdoc", name: "", parent: mainFrame, reload: () => calls.push(["frame.reload"]) };
+  const chatSrcdocFrame = { url: "about:srcdoc", name: "", parent: mainFrame, reload: () => calls.push(["chat.reload"]) };
+  const miniAppFrame = { url: "about:srcdoc", name: "maus-mini-app:app_a", parent: mainFrame, reload: () => calls.push(["mini.reload"]) };
+  const pwaMiniAppFrame = { url: `${CLOUD}/mini-app-frame.html`, name: "", parent: mainFrame, reload: () => calls.push(["pwa-mini.reload"]) };
   const externalFrame = { url: "https://example.com/embed", name: "web-panel", parent: mainFrame, reload: () => calls.push(["external.reload"]) };
   const dailyXFrame = { url: "https://mxhan.com/x/", name: "openmausbot-daily-x", parent: mainFrame, reload: () => calls.push(["dailyx.reload"]) };
   const webContents = {
@@ -125,8 +127,16 @@ test("Reload inside an embedded subframe reloads only the subframe and never the
   const clipboard = { writeText: () => {}, availableFormats: () => [], readImage: () => ({ isEmpty: () => true }) };
   const downloads = { start: () => true };
 
-  click(contextMenuTemplate({ ...base, frame: srcdocFrame }, { webContents, clipboard, downloads }), "Reload");
-  assert.deepEqual(calls, [["send", "mini-app:reload-active", { url: "about:srcdoc", name: "" }]]);
+  click(contextMenuTemplate({ ...base, frame: chatSrcdocFrame }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [["chat.reload"]]);
+
+  calls.length = 0;
+  click(contextMenuTemplate({ ...base, frame: miniAppFrame }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_a" }]]);
+
+  calls.length = 0;
+  click(contextMenuTemplate({ ...base, frame: pwaMiniAppFrame }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [["send", "mini-app:reload-active", { url: `${CLOUD}/mini-app-frame.html`, name: "" }]]);
 
   calls.length = 0;
   click(contextMenuTemplate({ ...base, frame: dailyXFrame }, { webContents, clipboard, downloads }), "Reload");

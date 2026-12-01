@@ -421,4 +421,47 @@ describe("PwaMiniAppsView", () => {
     expect(secondIframe).not.toBe(firstIframe);
     expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')?.dataset.view).toBe("runner");
   });
+
+  it("reloads the active Mini App only when the view is visible in runner mode and mounted", async () => {
+    const listeners = new Set<() => void>();
+    const prevOgb = window.ogb;
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
+      onMiniAppReload: (cb: () => void) => {
+        listeners.add(cb);
+        return () => { listeners.delete(cb); };
+      },
+    });
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    try {
+      await renderView();
+      for (const cb of listeners) await act(async () => cb());
+      expect(container.querySelector("iframe")).toBeNull();
+
+      await act(async () => container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!.click());
+      const firstIframe = container.querySelector("iframe");
+      expect(firstIframe?.getAttribute("name")).toBe(`maus-mini-app:${appOne.id}`);
+
+      container.setAttribute("hidden", "");
+      for (const cb of listeners) await act(async () => cb());
+      expect(container.querySelector("iframe")).toBe(firstIframe);
+
+      container.removeAttribute("hidden");
+      for (const cb of listeners) await act(async () => cb());
+      const secondIframe = container.querySelector("iframe");
+      expect(secondIframe).not.toBeNull();
+      expect(secondIframe).not.toBe(firstIframe);
+    } finally {
+      container.removeAttribute("hidden");
+      vi.stubGlobal("ogb", prevOgb);
+    }
+  });
 });

@@ -39,10 +39,7 @@ type Inventory = { apps: MiniAppSummary[] };
 function savedApp(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 function rememberApp(key: string | null, id: string): void { if (!key) return; try { localStorage.setItem(key, id); } catch {} }
 function barKey(storageKey: string | null): string { return storageKey ? `${storageKey}:bar-collapsed` : DEFAULT_BAR_COLLAPSED_KEY; }
-
-function savedBarCollapsed(storageKey: string | null): boolean {
-  try { const raw = (storageKey ? localStorage.getItem(barKey(storageKey)) : null) ?? localStorage.getItem(DEFAULT_BAR_COLLAPSED_KEY); return raw === "1" || raw === "true"; } catch { return false; }
-}
+function savedBarCollapsed(storageKey: string | null): boolean { try { const raw = (storageKey ? localStorage.getItem(barKey(storageKey)) : null) ?? localStorage.getItem(DEFAULT_BAR_COLLAPSED_KEY); return raw === "1" || raw === "true"; } catch { return false; } }
 function rememberBarCollapsed(storageKey: string | null, collapsed: boolean): void {
   const value = collapsed ? "1" : "0";
   try { localStorage.setItem(DEFAULT_BAR_COLLAPSED_KEY, value); if (storageKey) localStorage.setItem(barKey(storageKey), value); } catch {}
@@ -701,14 +698,8 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
     rememberApp(storageKey, id);
     if (id === selectedRef.current) return;
     delete updateCheckedAtRef.current[id];
-    setSelectedId(id);
-    setDocument(null);
-    setAppState(null);
-    setError("");
-    setStale(false);
-    setUpdateError("");
-    setUpdateCheckError("");
-    setToast(null);
+    setSelectedId(id); setDocument(null); setAppState(null);
+    setError(""); setStale(false); setUpdateError(""); setUpdateCheckError(""); setToast(null);
   };
 
   const addDefault = async (kind: DefaultMiniAppKind) => {
@@ -917,31 +908,19 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
   };
 
   const dismissToast = () => {
-    setToast(null);
-    setUpdateError("");
-    const tab = [...panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []]
-      .find((entry) => entry.dataset.appId === selectedRef.current);
-    const fallback = panelRef.current?.querySelector<HTMLButtonElement>("[data-mini-app-collapsed-current], [data-mini-app-all]");
-    (tab ?? fallback)?.focus();
+    setToast(null); setUpdateError("");
+    const tab = [...panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []].find((entry) => entry.dataset.appId === selectedRef.current);
+    (tab ?? panelRef.current?.querySelector<HTMLButtonElement>("[data-mini-app-collapsed-current], [data-mini-app-all]"))?.focus();
   };
-
   const installed = (id: string) => {
-    focusAfter.current = "selected";
-    choose(id);
-    setLibraryOpen(false);
-    setRefreshKey((current) => current + 1);
+    focusAfter.current = "selected"; choose(id); setLibraryOpen(false); setRefreshKey((current) => current + 1);
   };
-
-
   const revoked = () => {
     panelDocCacheRef.current?.clear(); clearMiniAppClientCache(storageKey);
     documentRef.current = null; stateRef.current = null; setDocument(null); setAppState(null);
     setError(t("computer.miniApps.accessEnded"));
   };
-  const changed = () => {
-    documentRef.current = null; stateRef.current = null; setDocument(null); setAppState(null);
-    setRefreshKey((current) => current + 1);
-  };
+  const changed = () => { documentRef.current = null; stateRef.current = null; setDocument(null); setAppState(null); setRefreshKey((c) => c + 1); };
 
   const toggleBar = () => { setBarCollapsed((current) => { const next = !current; rememberBarCollapsed(storageKey, next); return next; }); };
 
