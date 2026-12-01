@@ -500,6 +500,17 @@ describe("pwa-cache", () => {
       waitUntil: () => {},
     });
     expect(apiHandled).toBe(false);
+
+    // Neither pretty-URL /mini-app-frame nor /mini-app-frame.html may be intercepted or served from cached '/'.
+    for (const framePath of ["/mini-app-frame", "/mini-app-frame.html"]) {
+      let frameHandled = false;
+      listeners.get("fetch")!({
+        request: { method: "GET", mode: "navigate", url: `https://mausbot.mxhan.com${framePath}` },
+        respondWith: () => { frameHandled = true; },
+        waitUntil: () => {},
+      });
+      expect(frameHandled, framePath).toBe(false);
+    }
   });
 
   it("handles Web Push events, replaces activity tags in place, syncs app badge, deep-links clicks, and notifies on subscription change", async () => {

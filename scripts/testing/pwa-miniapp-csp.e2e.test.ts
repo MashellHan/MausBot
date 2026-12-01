@@ -198,230 +198,254 @@ if (!browserBin) {
   console.log("skipping real-browser CSP verification: no Chromium/Edge binary found");
 }
 
+async function verifyMiniAppCspInBrowser({ redirectPrettyUrl }: { redirectPrettyUrl: boolean }) {
+  const rules = parseCloudflareHeadersFile(readFileSync(HEADERS_PATH, "utf8"));
+  const shellHtml = readFileSync(SHELL_HTML_PATH, "utf8");
+  const frameDoc = miniAppFrameDocument(SAMPLE_DOC, true);
+  const encodedSrcdoc = JSON.stringify(frameDoc.srcdoc);
+  let exfilHits = 0;
+
+  const hostHarnessJs = `
+    window.__topInlineRan = false;
+    window.__results = {
+      legacyRan: false,
+      shellReady: false,
+      initialized: false,
+      rendered: null,
+      isolation: null,
+    };
+    const token = "e2e-token-12345";
+    const srcdocFrame = document.getElementById("legacy-srcdoc");
+    srcdocFrame.srcdoc = "<!DOCTYPE html><script>window.parent.postMessage({ type: 'legacy-ran' }, '*');<\\/script>";
+
+    const shellFrame = document.getElementById("isolated-shell");
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "legacy-ran") {
+        window.__results.legacyRan = true;
+        return;
+      }
+      if (event.source !== shellFrame.contentWindow) return;
+      if (data.mausMiniAppShell === 1 && data.type === "ready" && data.token === token && event.origin === "null") {
+        window.__results.shellReady = true;
+        shellFrame.contentWindow.postMessage({
+          mausMiniAppShell: 1,
+          type: "load",
+          token,
+          html: ${encodedSrcdoc},
+        }, "*");
+        return;
+      }
+      if (data.jsonrpc === "2.0" && data.method === "ui/initialize") {
+        shellFrame.contentWindow.postMessage({
+          jsonrpc: "2.0",
+          id: data.id,
+          result: {
+            protocolVersion: "2026-01-26",
+            hostInfo: { name: "mausbot", version: "test" },
+            hostCapabilities: { openLinks: {} },
+            hostContext: { theme: "dark" },
+          },
+        }, "*");
+        return;
+      }
+      if (data.jsonrpc === "2.0" && data.method === "ui/notifications/initialized") {
+        window.__results.initialized = true;
+        return;
+      }
+      if (data.mausMiniApp === 1 && data.type === "query") {
+        shellFrame.contentWindow.postMessage({
+          mausMiniApp: 1,
+          type: "query-result",
+          id: data.id,
+          result: {
+            columns: [{ name: "ticker", type: "text" }, { name: "pnl", type: "text" }],
+            rows: [["600519.SH", "+1280.50"]],
+            revision: 7,
+          },
+        }, "*");
+        return;
+      }
+      if (data.type === "isolation-probe") {
+        window.__results.isolation = data.checks;
+        return;
+      }
+      if (data.type === "app-rendered") {
+        window.__results.rendered = data;
+      }
+    });
+    shellFrame.src = "/mini-app-frame.html#shell=" + encodeURIComponent(token);
+  `;
+
+  const hostPageHtml = `<!DOCTYPE html>
+    <meta charset="utf-8">
+    <title>Host CSP Test</title>
+    <script>window.__topInlineRan = true;</script>
+    <iframe id="legacy-srcdoc" sandbox="allow-scripts allow-forms"></iframe>
+    <iframe id="isolated-shell" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
+    <script src="/host.js"></script>
+  `;
+
+  const server: Server = createServer((req, res) => {
+    const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (reqUrl.pathname === "/exfil") {
+      exfilHits += 1;
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    const headers = resolveHeadersForPath(rules, reqUrl.pathname);
+    if (redirectPrettyUrl && reqUrl.pathname === "/mini-app-frame.html") {
+      res.writeHead(308, { location: "/mini-app-frame", ...headers });
+      res.end();
+      return;
+    }
+    if (reqUrl.pathname === "/mini-app-frame" || reqUrl.pathname === "/mini-app-frame.html") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...headers });
+      res.end(shellHtml);
+      return;
+    }
+    if (reqUrl.pathname === "/host.js") {
+      res.writeHead(200, { "content-type": "application/javascript; charset=utf-8", ...headers });
+      res.end(hostHarnessJs);
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...headers });
+    res.end(hostPageHtml);
+  });
+
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once("error", rejectListen);
+    server.listen(0, "127.0.0.1", () => resolveListen());
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Server failed to bind");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  const tempRoot = mkdtempSync(join(tmpdir(), "omb-miniapp-csp-e2e-"));
+  let browser: ChildProcess | undefined;
+  let cdp: Awaited<ReturnType<typeof connectCdp>> | undefined;
+
+  try {
+    // Double-check HTTP response header resolution itself before launching browser.
+    const rootRes = await fetch(`${baseUrl}/`);
+    expect(rootRes.headers.get("content-security-policy")).toContain("script-src 'self'");
+    expect(rootRes.headers.get("content-security-policy")).not.toContain("script-src 'unsafe-inline'");
+    expect(rootRes.headers.get("x-frame-options")).toBe("DENY");
+
+    if (redirectPrettyUrl) {
+      const redirectRes = await fetch(`${baseUrl}/mini-app-frame.html`, { redirect: "manual" });
+      expect(redirectRes.status).toBe(308);
+      expect(redirectRes.headers.get("location")).toBe("/mini-app-frame");
+    }
+
+    const shellRes = await fetch(`${baseUrl}/mini-app-frame.html`);
+    expect(shellRes.status).toBe(200);
+    if (redirectPrettyUrl) {
+      expect(shellRes.redirected).toBe(true);
+      expect(new URL(shellRes.url).pathname).toBe("/mini-app-frame");
+    }
+    expect(shellRes.headers.get("content-security-policy")).toContain("script-src 'unsafe-inline'");
+    expect(shellRes.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    expect(shellRes.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
+    expect(shellRes.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+
+    const profileDir = join(tempRoot, "profile");
+    browser = spawn(
+      browserBin!,
+      [
+        "--headless=new",
+        "--no-sandbox",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--password-store=basic",
+        ...credentialStoreFlags(),
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profileDir}`,
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    );
+
+    const portFile = join(profileDir, "DevToolsActivePort");
+    await expect.poll(() => existsSync(portFile), { timeout: 20_000 }).toBe(true);
+    const [port, endpoint] = readFileSync(portFile, "utf8").trim().split("\n");
+    cdp = await connectCdp(`ws://127.0.0.1:${port}${endpoint}`);
+
+    const { browserContextId } = (await cdp.request("Target.createBrowserContext")) as { browserContextId: string };
+    const { targetId } = (await cdp.request("Target.createTarget", { url: "about:blank", browserContextId })) as { targetId: string };
+    const { sessionId } = (await cdp.request("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
+    const req = (method: string, params: unknown = {}) => cdp!.request(method, params, sessionId);
+    await req("Page.enable");
+    await req("Runtime.enable");
+    await req("Page.navigate", { url: `${baseUrl}/` });
+
+    const evalJs = async <T = unknown>(expression: string): Promise<T> => {
+      const out = await req("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (out.exceptionDetails) {
+        throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text);
+      }
+      return out.result.value as T;
+    };
+
+    await expect
+      .poll(() => evalJs("window.__results && window.__results.rendered"), { timeout: 15_000 })
+      .toMatchObject({ status: "rendered", text: 'ROWS:[["600519.SH","+1280.50"]]' });
+
+    const summary = await evalJs<{
+      topInlineRan: boolean;
+      results: {
+        legacyRan: boolean;
+        shellReady: boolean;
+        initialized: boolean;
+        rendered: { status: string; text: string };
+        isolation: {
+          origin: string;
+          localStorage: string;
+          cookie: string;
+          indexedDB: string;
+          parentDom: string;
+          externalFetch: string;
+        };
+      };
+    }>("({ topInlineRan: window.__topInlineRan, results: window.__results })");
+
+    expect(summary.topInlineRan).toBe(false);
+    expect(summary.results.legacyRan).toBe(false);
+    expect(summary.results.shellReady).toBe(true);
+    expect(summary.results.initialized).toBe(true);
+    expect(summary.results.isolation).toEqual({
+      origin: "null",
+      localStorage: "blocked",
+      cookie: "blocked",
+      indexedDB: "blocked",
+      parentDom: "blocked",
+      externalFetch: "blocked",
+    });
+    expect(exfilHits).toBe(0);
+  } finally {
+    cdp?.close();
+    if (browser && browser.exitCode === null) {
+      browser.kill("SIGKILL");
+      await waitForExit(browser, 5_000).catch(() => undefined);
+    }
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    await removeTempDir(tempRoot);
+  }
+}
+
 describe("Remote PWA Mini App HTTP CSP sandbox isolation (real browser)", () => {
   (browserBin ? it : it.skip)(
     "blocks inline script on '/' and legacy srcdoc iframe, while executing mini-app-frame.html with opaque sandbox & mausApp query",
-    async () => {
-      const rules = parseCloudflareHeadersFile(readFileSync(HEADERS_PATH, "utf8"));
-      const shellHtml = readFileSync(SHELL_HTML_PATH, "utf8");
-      const frameDoc = miniAppFrameDocument(SAMPLE_DOC, true);
-      const encodedSrcdoc = JSON.stringify(frameDoc.srcdoc);
-      let exfilHits = 0;
+    async () => verifyMiniAppCspInBrowser({ redirectPrettyUrl: false }),
+    30_000,
+  );
 
-      const hostHarnessJs = `
-        window.__topInlineRan = false;
-        window.__results = {
-          legacyRan: false,
-          shellReady: false,
-          initialized: false,
-          rendered: null,
-          isolation: null,
-        };
-        const token = "e2e-token-12345";
-        const srcdocFrame = document.getElementById("legacy-srcdoc");
-        srcdocFrame.srcdoc = "<!DOCTYPE html><script>window.parent.postMessage({ type: 'legacy-ran' }, '*');<\\/script>";
-
-        const shellFrame = document.getElementById("isolated-shell");
-        window.addEventListener("message", (event) => {
-          const data = event.data;
-          if (!data || typeof data !== "object") return;
-          if (data.type === "legacy-ran") {
-            window.__results.legacyRan = true;
-            return;
-          }
-          if (event.source !== shellFrame.contentWindow) return;
-          if (data.mausMiniAppShell === 1 && data.type === "ready" && data.token === token && event.origin === "null") {
-            window.__results.shellReady = true;
-            shellFrame.contentWindow.postMessage({
-              mausMiniAppShell: 1,
-              type: "load",
-              token,
-              html: ${encodedSrcdoc},
-            }, "*");
-            return;
-          }
-          if (data.jsonrpc === "2.0" && data.method === "ui/initialize") {
-            shellFrame.contentWindow.postMessage({
-              jsonrpc: "2.0",
-              id: data.id,
-              result: {
-                protocolVersion: "2026-01-26",
-                hostInfo: { name: "mausbot", version: "test" },
-                hostCapabilities: { openLinks: {} },
-                hostContext: { theme: "dark" },
-              },
-            }, "*");
-            return;
-          }
-          if (data.jsonrpc === "2.0" && data.method === "ui/notifications/initialized") {
-            window.__results.initialized = true;
-            return;
-          }
-          if (data.mausMiniApp === 1 && data.type === "query") {
-            shellFrame.contentWindow.postMessage({
-              mausMiniApp: 1,
-              type: "query-result",
-              id: data.id,
-              result: {
-                columns: [{ name: "ticker", type: "text" }, { name: "pnl", type: "text" }],
-                rows: [["600519.SH", "+1280.50"]],
-                revision: 7,
-              },
-            }, "*");
-            return;
-          }
-          if (data.type === "isolation-probe") {
-            window.__results.isolation = data.checks;
-            return;
-          }
-          if (data.type === "app-rendered") {
-            window.__results.rendered = data;
-          }
-        });
-        shellFrame.src = "/mini-app-frame.html#shell=" + encodeURIComponent(token);
-      `;
-
-      const hostPageHtml = `<!DOCTYPE html>
-        <meta charset="utf-8">
-        <title>Host CSP Test</title>
-        <script>window.__topInlineRan = true;</script>
-        <iframe id="legacy-srcdoc" sandbox="allow-scripts allow-forms"></iframe>
-        <iframe id="isolated-shell" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
-        <script src="/host.js"></script>
-      `;
-
-      const server: Server = createServer((req, res) => {
-        const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-        if (reqUrl.pathname === "/exfil") {
-          exfilHits += 1;
-          res.writeHead(204);
-          res.end();
-          return;
-        }
-        const headers = resolveHeadersForPath(rules, reqUrl.pathname);
-        if (reqUrl.pathname === "/mini-app-frame.html") {
-          res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...headers });
-          res.end(shellHtml);
-          return;
-        }
-        if (reqUrl.pathname === "/host.js") {
-          res.writeHead(200, { "content-type": "application/javascript; charset=utf-8", ...headers });
-          res.end(hostHarnessJs);
-          return;
-        }
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...headers });
-        res.end(hostPageHtml);
-      });
-
-      await new Promise<void>((resolveListen, rejectListen) => {
-        server.once("error", rejectListen);
-        server.listen(0, "127.0.0.1", () => resolveListen());
-      });
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Server failed to bind");
-      const baseUrl = `http://127.0.0.1:${address.port}`;
-
-      const tempRoot = mkdtempSync(join(tmpdir(), "omb-miniapp-csp-e2e-"));
-      let browser: ChildProcess | undefined;
-      let cdp: Awaited<ReturnType<typeof connectCdp>> | undefined;
-
-      try {
-        // Double-check HTTP response header resolution itself before launching browser.
-        const rootRes = await fetch(`${baseUrl}/`);
-        expect(rootRes.headers.get("content-security-policy")).toContain("script-src 'self'");
-        expect(rootRes.headers.get("content-security-policy")).not.toContain("script-src 'unsafe-inline'");
-        expect(rootRes.headers.get("x-frame-options")).toBe("DENY");
-
-        const shellRes = await fetch(`${baseUrl}/mini-app-frame.html`);
-        expect(shellRes.headers.get("content-security-policy")).toContain("script-src 'unsafe-inline'");
-        expect(shellRes.headers.get("content-security-policy")).toContain("connect-src 'none'");
-        expect(shellRes.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
-        expect(shellRes.headers.get("x-frame-options")).toBe("SAMEORIGIN");
-
-        const profileDir = join(tempRoot, "profile");
-        browser = spawn(
-          browserBin!,
-          [
-            "--headless=new",
-            "--no-sandbox",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-background-networking",
-            "--password-store=basic",
-            ...credentialStoreFlags(),
-            "--remote-debugging-port=0",
-            `--user-data-dir=${profileDir}`,
-            "about:blank",
-          ],
-          { stdio: "ignore" },
-        );
-
-        const portFile = join(profileDir, "DevToolsActivePort");
-        await expect.poll(() => existsSync(portFile), { timeout: 20_000 }).toBe(true);
-        const [port, endpoint] = readFileSync(portFile, "utf8").trim().split("\n");
-        cdp = await connectCdp(`ws://127.0.0.1:${port}${endpoint}`);
-
-        const { browserContextId } = (await cdp.request("Target.createBrowserContext")) as { browserContextId: string };
-        const { targetId } = (await cdp.request("Target.createTarget", { url: "about:blank", browserContextId })) as { targetId: string };
-        const { sessionId } = (await cdp.request("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
-        const req = (method: string, params: unknown = {}) => cdp!.request(method, params, sessionId);
-        await req("Page.enable");
-        await req("Runtime.enable");
-        await req("Page.navigate", { url: `${baseUrl}/` });
-
-        const evalJs = async <T = unknown>(expression: string): Promise<T> => {
-          const out = await req("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-          if (out.exceptionDetails) {
-            throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text);
-          }
-          return out.result.value as T;
-        };
-
-        await expect
-          .poll(() => evalJs("window.__results && window.__results.rendered"), { timeout: 15_000 })
-          .toMatchObject({ status: "rendered", text: 'ROWS:[["600519.SH","+1280.50"]]' });
-
-        const summary = await evalJs<{
-          topInlineRan: boolean;
-          results: {
-            legacyRan: boolean;
-            shellReady: boolean;
-            initialized: boolean;
-            rendered: { status: string; text: string };
-            isolation: {
-              origin: string;
-              localStorage: string;
-              cookie: string;
-              indexedDB: string;
-              parentDom: string;
-              externalFetch: string;
-            };
-          };
-        }>("({ topInlineRan: window.__topInlineRan, results: window.__results })");
-
-        expect(summary.topInlineRan).toBe(false);
-        expect(summary.results.legacyRan).toBe(false);
-        expect(summary.results.shellReady).toBe(true);
-        expect(summary.results.initialized).toBe(true);
-        expect(summary.results.isolation).toEqual({
-          origin: "null",
-          localStorage: "blocked",
-          cookie: "blocked",
-          indexedDB: "blocked",
-          parentDom: "blocked",
-          externalFetch: "blocked",
-        });
-        expect(exfilHits).toBe(0);
-      } finally {
-        cdp?.close();
-        if (browser && browser.exitCode === null) {
-          browser.kill("SIGKILL");
-          await waitForExit(browser, 5_000).catch(() => undefined);
-        }
-        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-        await removeTempDir(tempRoot);
-      }
-    },
+  (browserBin ? it : it.skip)(
+    "survives Cloudflare Pages 308 Permanent Redirect from /mini-app-frame.html to /mini-app-frame with SAMEORIGIN, isolated CSP, hash token, and mausApp query",
+    async () => verifyMiniAppCspInBrowser({ redirectPrettyUrl: true }),
     30_000,
   );
 });

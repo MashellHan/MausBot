@@ -63,6 +63,7 @@ function isApiOrDynamicPath(rawPathname) {
   const pathname = String(rawPathname || "").toLowerCase();
   return (
     pathname === "/sw.js" ||
+    pathname === "/mini-app-frame" ||
     pathname === "/mini-app-frame.html" ||
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
