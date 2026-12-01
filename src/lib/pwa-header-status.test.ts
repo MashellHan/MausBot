@@ -50,9 +50,10 @@ describe("pwa-header-status & mobile header touch ergonomics", () => {
     ).toMatchObject({ tone: "streaming" });
   });
 
-  it("enforces 44px coarse-pointer touch targets and safe-area top positioning", () => {
+  it("enforces 44px coarse-pointer touch targets without duplicating #root safe-area-inset-top", () => {
     expect(MOBILE_HEADER_BUTTON_CLASS).toContain("touch:size-11");
-    expect(MOBILE_DRAWER_TRIGGER_CLASS).toContain("env(safe-area-inset-top");
+    expect(MOBILE_DRAWER_TRIGGER_CLASS).not.toContain("env(safe-area-inset-top");
+    expect(MOBILE_DRAWER_TRIGGER_CLASS).toContain("top-2.5");
     expect(MOBILE_DRAWER_TRIGGER_CLASS).toContain("touch:size-11");
   });
 });
