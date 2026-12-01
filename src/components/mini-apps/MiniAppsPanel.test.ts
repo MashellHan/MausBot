@@ -2008,14 +2008,14 @@ describe("Mini App independent release updates", () => {
   it("reloads only the active Mini App frame when desktop context-menu Reload fires", async () => {
     let triggerMiniAppReload: (() => void) | null = null;
     const prevOgb = window.ogb;
-    window.ogb = {
-      ...prevOgb,
-      platform: prevOgb?.platform ?? "darwin",
-      onMiniAppReload: (cb) => {
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
+      onMiniAppReload: (cb: () => void) => {
         triggerMiniAppReload = cb;
         return () => { triggerMiniAppReload = null; };
       },
-    };
+    });
     try {
       fixture.htmlByApp = { app_a: "<p>frame-a</p>", app_b: "<p>frame-b</p>" };
       await render();
@@ -2030,7 +2030,7 @@ describe("Mini App independent release updates", () => {
       ]));
       expect(frame()?.dataset.id).toBe("app_a");
     } finally {
-      window.ogb = prevOgb;
+      vi.stubGlobal("ogb", prevOgb);
     }
   });
 });
