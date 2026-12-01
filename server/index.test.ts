@@ -1736,7 +1736,7 @@ describe("harness HTTP API", () => {
       req.end();
     });
     expect(brand.status).toBe(200);
-    expect(Reflect.get(Object(Reflect.get(Object(brand.body), "brand")), "name")).toBe("mymausbot");
+    expect(Reflect.get(Object(Reflect.get(Object(brand.body), "brand")), "name")).toBe("MausBot");
     expect(brand.body).not.toHaveProperty("file");
     expect(brand.body).not.toHaveProperty("notice");
     expect(await statusWithHeaders({ origin: "https://example.com" })).toBe(403);

@@ -73,7 +73,7 @@ function createNativeText({ dir = LOCALES_DIR, saved = null, system = () => "", 
     language,
     t(key, params) {
       const own = pack(language())[key];
-      const template = (own ?? pack(ENGLISH)[key] ?? key).replaceAll("OpenMausBot", "mymausbot").replaceAll("OpenMaus Bot", "mymausbot");
+      const template = (own ?? pack(ENGLISH)[key] ?? key).replaceAll("OpenMausBot", "MausBot").replaceAll("OpenMaus Bot", "MausBot");
       return fill(template, params);
     },
     set(code) {

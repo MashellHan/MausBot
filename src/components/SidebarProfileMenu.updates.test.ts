@@ -23,23 +23,23 @@ it("offers no update entry on a page the desktop app doesn't answer, such as ano
 it("offers the restart once an update has downloaded by itself", () => {
   expect(entry({ status: "idle" })?.label).toBe("Check for updates");
   const ready = entry({ status: "downloaded", version: "0.2.0" });
-  expect(ready?.label).toBe("Restart to update to mymausbot 0.2.0");
+  expect(ready?.label).toBe("Restart to update to MausBot 0.2.0");
   expect(ready?.item.attention).toBe(true);
 });
 
 it("opens only the personal releases for a local manual install, without retrying its absent feed", () => {
-  const manual = entry({ status: "idle", manualReleaseUrl: "https://github.com/MashellHan/mymausbot/releases" });
-  expect(manual?.label).toBe("Get updates from mymausbot releases");
+  const manual = entry({ status: "idle", manualReleaseUrl: "https://github.com/MashellHan/MausBot/releases" });
+  expect(manual?.label).toBe("Get updates from MausBot releases");
   expect(manual?.item.disabled).toBe(false);
   manual?.item.onSelect?.();
-  expect(window.ogb?.openExternal).toHaveBeenCalledWith("https://github.com/MashellHan/mymausbot/releases");
+  expect(window.ogb?.openExternal).toHaveBeenCalledWith("https://github.com/MashellHan/MausBot/releases");
   expect(window.ogb?.updater?.check).not.toHaveBeenCalled();
 
-  const broken = entry({ status: "error", manualReleaseUrl: "https://github.com/MashellHan/mymausbot/releases", retryable: false, messageCode: "feed" });
+  const broken = entry({ status: "error", manualReleaseUrl: "https://github.com/MashellHan/MausBot/releases", retryable: false, messageCode: "feed" });
   expect(broken?.label).toBe("Update setup unavailable · open releases");
   expect(broken?.item.attention).toBe(true);
   expect(broken?.item.disabled).toBe(false);
   broken?.item.onSelect?.();
-  expect(window.ogb?.openExternal).toHaveBeenCalledWith("https://github.com/MashellHan/mymausbot/releases");
+  expect(window.ogb?.openExternal).toHaveBeenCalledWith("https://github.com/MashellHan/MausBot/releases");
   expect(window.ogb?.updater?.check).not.toHaveBeenCalled();
 });

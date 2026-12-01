@@ -7,7 +7,7 @@ export function configureProductIdentity(app) {
   const sessionData = app.getPath("sessionData");
   const defaultProfile = path.join(app.getPath("appData"), name);
   const legacyProfile = path.join(app.getPath("appData"), "OpenMausBot");
-  const renamedDefault = app.isPackaged && name === "mymausbot"
+  const renamedDefault = app.isPackaged && (name === "MausBot" || name === "mymausbot")
     && !app.commandLine.hasSwitch("user-data-dir") && userData === defaultProfile;
   const profile = renamedDefault
     ? [legacyProfile, path.join(app.getPath("appData"), "openmausbot")].find(existsSync) ?? legacyProfile
@@ -15,5 +15,5 @@ export function configureProductIdentity(app) {
   mkdirSync(profile, { recursive: true });
   app.setPath("userData", profile);
   if (sessionData === userData) app.setPath("sessionData", profile);
-  app.setName("mymausbot");
+  app.setName("MausBot");
 }
