@@ -11,13 +11,19 @@ describe("Stage 8 Cloudflare Pages headers & optional Worker proxy", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defines no-cache for sw.js, immutable for assets, and strict CSP allowing relay.mxhan.com + blob:", () => {
+  it("defines no-cache for sw.js, immutable for assets, isolated /mini-app-frame(.html) CSP, and strict top-level CSP allowing relay.mxhan.com + blob:", () => {
     const headersPath = resolve(ROOT, "deploy/pwa-cf/public/_headers");
     const rootHeadersPath = resolve(ROOT, "public/_headers");
+    const shellHtmlPath = resolve(ROOT, "public/mini-app-frame.html");
+    const caddyPath = resolve(ROOT, "pwa-relay/deploy/Caddyfile.pwa-site.example");
     expect(existsSync(headersPath)).toBe(true);
     expect(existsSync(rootHeadersPath)).toBe(true);
+    expect(existsSync(shellHtmlPath)).toBe(true);
+    expect(existsSync(caddyPath)).toBe(true);
     const content = readFileSync(headersPath, "utf8");
     const rootContent = readFileSync(rootHeadersPath, "utf8");
+    const shellHtml = readFileSync(shellHtmlPath, "utf8");
+    const caddy = readFileSync(caddyPath, "utf8");
     expect(rootContent.trimEnd()).toBe(content.trimEnd());
     expect(content).toContain("https://relay.mxhan.com");
     expect(content).toContain("wss://relay.mxhan.com");
@@ -27,6 +33,25 @@ describe("Stage 8 Cloudflare Pages headers & optional Worker proxy", () => {
     expect(content).toContain("Referrer-Policy: no-referrer");
     expect(content).toMatch(/\/sw\.js[\s\S]*?Cache-Control:\s*no-cache/);
     expect(content).toMatch(/\/assets\/\*[\s\S]*?Cache-Control:[^\n]*immutable/);
+    expect(content).toMatch(/\/\*\n[\s\S]*?Content-Security-Policy:\s*default-src 'self'; script-src 'self' 'wasm-unsafe-eval';/);
+    const prettySection = content.match(/\/mini-app-frame\n([\s\S]*?)\n\/mini-app-frame\.html\n/)?.[1] ?? "";
+    const htmlSection = content.match(/\/mini-app-frame\.html\n([\s\S]*)$/)?.[1] ?? "";
+    for (const miniAppSection of [prettySection, htmlSection]) {
+      expect(miniAppSection).toContain("! Content-Security-Policy");
+      expect(miniAppSection).toContain("! X-Frame-Options");
+      expect(miniAppSection).toContain("script-src 'unsafe-inline'");
+      expect(miniAppSection).toContain("connect-src 'none'");
+      expect(miniAppSection).toContain("frame-ancestors 'self'");
+      expect(miniAppSection).toContain("X-Frame-Options: SAMEORIGIN");
+      expect(miniAppSection).toContain("Cache-Control: no-cache");
+    }
+    expect(shellHtml).toContain("mausMiniAppShell");
+    expect(shellHtml).toContain("document.write(data.html)");
+    expect(caddy).toContain("@notMiniAppFrame not path /mini-app-frame /mini-app-frame.html");
+    expect(caddy).toContain("@miniAppFrame path /mini-app-frame /mini-app-frame.html");
+    expect(caddy).toContain("handle @miniAppFrame {");
+    expect(caddy).toContain("rewrite * /mini-app-frame.html");
+    expect(caddy).toContain('header X-Frame-Options "SAMEORIGIN"');
   });
 
   it("proxies /api/* without caching or leaking cookies and rejects non-/api/* paths", async () => {
