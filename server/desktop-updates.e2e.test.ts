@@ -205,6 +205,9 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     expect(after.problem).toBeNull();
     console.info(`automatic update after the image was ready: ${updateMs} ms`);
 
+    // Once the updated Local VM is healthy, an Auto turn when this computer is connected prefers this computer; verify
+    // the updated desktop itself works and kept its sign-ins via its own surface before returning to Auto.
+    await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "vm" });
     const nextThread = await send(bot.id, "Now check the dashboard again.");
     const next = await dumpFor("Now check the dashboard again.");
     const computer = next.mcpConfig.mcpServers.computer;

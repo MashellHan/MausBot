@@ -262,12 +262,14 @@ describe("remote PWA mode filtering", () => {
       const comfortable = render("comfortable").html;
       expect(comfortable).toContain('data-sidebar-nav="automations"');
       expect(comfortable).toContain('data-sidebar-nav="team-map"');
+      expect(comfortable).not.toContain('data-sidebar-nav="mini-apps"');
       expect(comfortable).not.toContain('data-sidebar-nav="published-apps"');
       expect(comfortable).not.toContain('data-sidebar-nav="apps"');
 
       const icons = render("icons").html;
       expect(icons).toContain('data-sidebar-nav="automations"');
       expect(icons).toContain('data-sidebar-nav="team-map"');
+      expect(icons).not.toContain('data-sidebar-nav="mini-apps"');
       expect(icons).not.toContain('data-sidebar-nav="published-apps"');
       expect(icons).not.toContain('data-sidebar-nav="apps"');
 

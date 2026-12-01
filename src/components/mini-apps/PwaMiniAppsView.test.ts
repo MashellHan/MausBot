@@ -393,7 +393,9 @@ describe("PwaMiniAppsView", () => {
     await renderView();
 
     const iframe = container.querySelector("iframe")!;
-    const posted = vi.spyOn(iframe.contentWindow!, "postMessage");
+    const view = iframe.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+    if (!iframe.contentWindow) Object.defineProperty(iframe, "contentWindow", { value: view, configurable: true });
+    const posted = vi.spyOn(view, "postMessage");
 
     act(() => {
       fixture.liveHandler?.onDataChanged({ datasetId: "ds_1", revision: 9 });

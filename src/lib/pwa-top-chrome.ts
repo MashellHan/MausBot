@@ -4,47 +4,6 @@ export const BANNER_MAX_PULL_DOWN_PX = 12;
 
 export type ConnectionNoticeKind = "offline" | "mac-offline" | "reconnecting" | "connecting" | null;
 
-export interface TopChromeStackInput {
-  connected: boolean;
-  cachedHydrated: boolean;
-  online: boolean;
-  macOffline: boolean;
-  hasWaitingActivity: boolean;
-}
-
-export interface TopChromeStackMode {
-  suppressWorkingActivity: boolean;
-  compactActivityBar: boolean;
-  hideActivityBar: boolean;
-}
-
-/**
- * Coordinates `LiveConnectionStrip` and `PwaLiveActivityBar` on small phones so disconnected/offline
- * states never stack redundant working spinners over the connection banner.
- */
-export function resolveMobileTopChromeMode(input: TopChromeStackInput): TopChromeStackMode {
-  const disconnectedNotice = !input.online || (input.macOffline && !input.connected);
-  if (disconnectedNotice) {
-    return {
-      suppressWorkingActivity: true,
-      compactActivityBar: true,
-      hideActivityBar: !input.hasWaitingActivity,
-    };
-  }
-  if (!input.connected && input.cachedHydrated) {
-    return {
-      suppressWorkingActivity: true,
-      compactActivityBar: true,
-      hideActivityBar: !input.hasWaitingActivity,
-    };
-  }
-  return {
-    suppressWorkingActivity: false,
-    compactActivityBar: false,
-    hideActivityBar: false,
-  };
-}
-
 export interface BannerSwipeState {
   offsetY: number;
   opacity: number;
