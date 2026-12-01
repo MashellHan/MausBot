@@ -370,9 +370,22 @@ async function verifyMiniAppCspInBrowser({ redirectPrettyUrl }: { redirectPretty
     );
 
     const portFile = join(profileDir, "DevToolsActivePort");
-    await expect.poll(() => existsSync(portFile), { timeout: 20_000 }).toBe(true);
-    const [port, endpoint] = readFileSync(portFile, "utf8").trim().split("\n");
-    cdp = await connectCdp(`ws://127.0.0.1:${port}${endpoint}`);
+    let wsUrl: string | undefined;
+    await expect.poll(() => {
+      try {
+        const [rawPort, rawEndpoint] = readFileSync(portFile, "utf8").trim().split(/\r?\n/);
+        const port = Number(rawPort?.trim());
+        const endpoint = rawEndpoint?.trim() ?? "";
+        if (Number.isInteger(port) && port > 0 && port <= 65535 && /^\/devtools\/browser\/[^\s/]+$/i.test(endpoint)) {
+          wsUrl = `ws://127.0.0.1:${port}${endpoint}`;
+          return true;
+        }
+      } catch {
+        return false;
+      }
+      return false;
+    }, { timeout: 20_000 }).toBe(true);
+    cdp = await connectCdp(wsUrl!);
 
     const { browserContextId } = (await cdp.request("Target.createBrowserContext")) as { browserContextId: string };
     const { targetId } = (await cdp.request("Target.createTarget", { url: "about:blank", browserContextId })) as { targetId: string };
