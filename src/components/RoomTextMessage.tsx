@@ -16,6 +16,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { isLiveReply, streamedReply, useLiveRow } from "@/state/live-reply";
 import { useTeammates } from "@/state/team-people";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
+import { stripThoughtTags } from "../../shared/thought-tags.ts";
 import { ThreadRefText } from "./ThreadRefs";
 import { BugReportNote } from "./BugReportNote";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -93,7 +94,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const user = m.role === "user";
   const reactor = useReactor();
   const speaker = otherSpeaker(m, reactor !== "user" ? reactor : null);
-  const rawText = user ? (m.text ?? "") : stripLeakedSystemHarnessMessages(m.text ?? "");
+  const rawText = user ? (m.text ?? "") : stripThoughtTags(stripLeakedSystemHarnessMessages(m.text ?? ""));
   const cited = user && m.text ? splitTranscriptCitations(m.text) : null;
   const attachments = useUserMessageAttachments(cited?.display ?? m.text, m.sendId, user);
   const display = attachments?.display ?? rawText;

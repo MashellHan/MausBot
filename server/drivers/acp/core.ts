@@ -25,6 +25,7 @@ import { applyOneShotEnv, runAcpOneShot } from "./background-text.ts"; import ty
 import { acpCapabilities } from "./capabilities.ts";
 import { acpNativeLogMessage } from "./tool-log.ts";
 import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
+import { stripThoughtTags, ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import {
   classifyQuiet, describeQuiet, formatQuietLimit, quietNoticeText, lastSeenPhrase, LIMIT_WORDS, LogTail, promptIdleTimeoutMs, quietKey, quietNoticeMs, quietTickMs, quietVerdict, sampleProcessTree,
   type LogSignal, type ProcessSample, type QuietState,
@@ -808,12 +809,19 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 if (support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
                     && isHermesReasoningReplay(delta, current.state.text)) break;
                 current.state.textMessageId = messageId;
-                current.state.text += delta;
-                const trimmed = current.state.text.trimStart();
-                if (!trimmed.startsWith("<SYSTEM_MESSAGE") &&
-                    !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
-                    !trimmed.startsWith("<SYSTEM_NOTIFICATION")) {
-                  emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta });
+                const split = current.thoughtStream?.push(delta) ?? { assistant: delta, reasoning: "" };
+                if (split.reasoning) {
+                  trackThoughtAfterTool(current.state);
+                  emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta: split.reasoning });
+                }
+                if (split.assistant) {
+                  current.state.text += split.assistant;
+                  const trimmed = current.state.text.trimStart();
+                  if (!trimmed.startsWith("<SYSTEM_MESSAGE") &&
+                      !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
+                      !trimmed.startsWith("<SYSTEM_NOTIFICATION")) {
+                    emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: split.assistant });
+                  }
                 }
               }
               break;
@@ -1079,10 +1087,17 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const receiveModelVariants = (result: any, replace = false) => modelControls.receive(result, replace);
         const requestedVariantOption = () => modelControls.variant(variant);
 
+        const thoughtStream = new ThoughtTagStreamParser();
         const flushAssistantText = () => {
-          const raw = state.text;
+          const tail = thoughtStream.flush();
+          if (tail.reasoning) {
+            trackThoughtAfterTool(state);
+            emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "reasoning_text", delta: tail.reasoning });
+          }
+          const raw = state.text + tail.assistant;
           state.text = "";
-          const text = stripLeakedSystemHarnessMessages(raw);
+          thoughtStream.resetForNextMessage();
+          const text = stripThoughtTags(stripLeakedSystemHarnessMessages(raw));
           if (!text.trim()) return;
           trackAssistantWords(state);
           emit({ ...base(threadId, turnId), type: "item.completed", itemType: "assistant_text", text });
@@ -1093,6 +1108,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           turnConfig,
           controlsHost,
           state,
+          thoughtStream,
           acknowledge,
           asks,
           runningTools: new Set(),

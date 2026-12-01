@@ -6181,5 +6181,7 @@
   "server.restartRecovery.blocked.expired": "Khi khởi động lại đã phát hiện tác vụ nền bị gián đoạn, nhưng chúng đã vượt quá khoảng thời gian cho phép khôi phục:",
   "server.restartRecovery.blocked.disabled": "Khi khởi động lại đã phát hiện tác vụ nền bị gián đoạn, nhưng tính năng tự động khôi phục đang tắt tại đây:",
   "server.restartRecovery.blocked.defaultFolder": "thư mục mặc định",
-  "server.restartRecovery.blocked.replyToContinue": "Hãy trả lời trong chuỗi này nếu bạn muốn bot tiếp tục các tác vụ đó."
+  "server.restartRecovery.blocked.replyToContinue": "Hãy trả lời trong chuỗi này nếu bạn muốn bot tiếp tục các tác vụ đó.",
+  "computer.miniApps.pinToBot": "Ghim vào {name} (mở mặc định)",
+  "computer.miniApps.unpinFromBot": "Bỏ ghim khỏi {name} (đang ghim mặc định)"
 }

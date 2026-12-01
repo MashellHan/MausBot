@@ -12,6 +12,7 @@ import { initAnalytics } from "@/lib/analytics";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { COMPUTER_PANEL_DEFAULT_WIDTH } from "@/components/computer-panel-resize";
 import { writeComputerPanelView } from "@/lib/computer-panel-view";
+import { useAutoOpenPinnedMiniApp } from "@/components/mini-apps/mini-app-bot-pin";
 import { useFilePreviewScope } from "@/lib/file-preview";
 import { viewerClosedRelease } from "@/components/computer-takeover";
 import { Sidebar } from "@/components/Sidebar";
@@ -187,6 +188,15 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const chiefStep = useChiefStepOpen();
   const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
   const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
+  useAutoOpenPinnedMiniApp({
+    botId: bot?.id,
+    activeView: state.activeView,
+    hydrated: state.hydrated === true,
+    enabled: sidebarInline && !remotePwa && !remoteClient,
+    blocked: Boolean(state.appSettingsOpen || state.pluginsOpen || state.settingsOpen || state.forkPanel || localVmWorkspaceBotId),
+    computerOpen: state.computerOpen,
+    dispatch,
+  });
   useFilePreviewScope(bot?.id, chatBot?.threadId ?? bot?.threadId, state.computerOpen);
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId: state.selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });

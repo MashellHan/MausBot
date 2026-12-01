@@ -364,4 +364,18 @@ describe("concurrent primary and read-only worker streams in one thread", () => 
     note({ type: "turn.started", turnId: "main-2" });
     expect(shown(), "still-open main-1 stays until its own turn ends").toEqual(["Working through step one. Continuing main "]);
   });
+
+  it("strips leaked <thought> tags in live preview without creating empty bubbles", () => {
+    expect(liveReplyText({ text: "<thought>internal only</thought>", done: true })).toBe("");
+    expect(liveReplyText({ text: "Hello <tho", done: false })).toBe("Hello ");
+    expect(liveReplyText({ text: "<thought> </thought> Let's wait ", done: false })).toBe("Let's wait ");
+
+    delta("<thought>hidden monologue</thought>  ");
+    expect(hasLiveReply("t")).toBe(false);
+    expect(shown()).toEqual([]);
+
+    delta("Visible answer ");
+    expect(hasLiveReply("t")).toBe(true);
+    expect(shown()).toEqual(["Visible answer "]);
+  });
 });

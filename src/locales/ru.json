@@ -7278,5 +7278,7 @@
   "server.restartRecovery.blocked.expired": "После перезапуска обнаружены прерванные фоновые задачи, но они превысили допустимое время для восстановления:",
   "server.restartRecovery.blocked.disabled": "После перезапуска обнаружены прерванные фоновые задачи, но автоматическое восстановление здесь отключено:",
   "server.restartRecovery.blocked.defaultFolder": "папка по умолчанию",
-  "server.restartRecovery.blocked.replyToContinue": "Ответьте в этой ветке, если хотите, чтобы бот продолжил их."
+  "server.restartRecovery.blocked.replyToContinue": "Ответьте в этой ветке, если хотите, чтобы бот продолжил их.",
+  "computer.miniApps.pinToBot": "Закрепить за {name} (открывать по умолчанию)",
+  "computer.miniApps.unpinFromBot": "Открепить от {name} (закреплено по умолчанию)"
 }
