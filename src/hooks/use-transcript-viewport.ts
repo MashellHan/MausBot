@@ -404,7 +404,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const el = scrollRef.current;
     if (!el) return;
     if (!followRef.current) return noteLeftEnd();
-    programmaticScrollTop.current = maxScrollTopOf(el);
+    const maxTop = maxScrollTopOf(el);
+    if (Math.abs(el.scrollTop - maxTop) <= 0.5) {
+      lastTop.current = clampScrollTop(el);
+      return;
+    }
+    programmaticScrollTop.current = maxTop;
     el.scrollTo({ top: el.scrollHeight });
     lastTop.current = clampScrollTop(el);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list

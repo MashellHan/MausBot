@@ -48,7 +48,7 @@ import type { PlaceRow } from "../../shared/place-view";
 import { trialCreditKind, type TrialCreditRefusal } from "../../shared/trial-credit";
 import { TrialCreditNotice } from "./TrialCreditNotice";
 import { PartlyDoneRow } from "./PartlyDoneRow";
-import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
+import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts"; import { isPureThoughtMessage, stripThoughtTags } from "../../shared/thought-tags.ts";
 import { ConversationalReply, QuickModelNote, isConversational, useReplySegments, useThreadOpenedAt } from "./ConversationalReply";
 import type { LocaleKey } from "@/locales";
 import { isProviderSafetyBlock, PROVIDER_SAFETY_HELP_URL } from "../../shared/provider-safety";
@@ -356,7 +356,7 @@ const Bubble = memo(function Bubble({
   const speech = useSpeech();
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : botLineText(message);
-  const text = user ? rawText : stripLeakedSystemHarnessMessages(rawText);
+  const text = user ? rawText : stripThoughtTags(stripLeakedSystemHarnessMessages(rawText));
   const botMenu = useBotMessageMenu({
     text,
     botId, threadId,
@@ -754,7 +754,7 @@ const MessagesList = memo(function MessagesList({
               if (m.publishedPage || m.template) return m.template ? <TemplateChatCard message={m} botId={botId} threadId={threadId} /> : <PublishedPageCard message={m} />;
               const peer = peerLine(m) ?? peerRequest(m, botId);
               const user = m.role === "user" && !peer;
-              if (!user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length) return null;
+              if (!user && (isPureLeakedSystemHarnessMessage(m.text) || isPureThoughtMessage(m.text)) && !m.attachments?.length) return null;
               return (
                 <Bubble
                   message={m}
@@ -1085,7 +1085,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           data-chathead-controls
           className={cn("flex shrink-0 items-center gap-2", !phone && !remotePwa && "@max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end", !phone && !remotePwa && !rawComputerDirect && "@max-[30rem]/chathead:flex-wrap")}
         >{sharedChat && <ThreadPresenceFaces threadId={bot.threadId} />}
-          {(remotePwa || !simpleHead) && (bot.busy || bot.waitingForTeammates || needsInputStop) && (
+          {!remotePwa && !simpleHead && (bot.busy || bot.waitingForTeammates || needsInputStop) && (
             <ChatStopButton onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })} />
           )}
           <ThreadContextWarning bot={bot} messages={messages} />

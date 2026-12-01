@@ -1,14 +1,32 @@
+// @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { composerActionSizeClass, composerDockClass } from "./pwa-composer-dock";
 import {
   applyViewportMetricsToRoot,
   computeViewportMetrics,
   KEYBOARD_INSET_THRESHOLD_PX,
+  usePwaViewportVars,
 } from "./pwa-viewport";
 
 const ROOT = resolve(__dirname, "../..");
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  if (typeof document !== "undefined") {
+    document.body.innerHTML = "";
+    document.documentElement.style.removeProperty("--omb-vvh");
+    document.documentElement.style.removeProperty("--omb-vv-top");
+    document.documentElement.style.removeProperty("--omb-kb-inset");
+    delete document.documentElement.dataset.kbOpen;
+  }
+});
 
 describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
   it("distinguishes Safari URL bar collapse from an open virtual keyboard on iPhone", () => {
@@ -114,5 +132,151 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
     expect(styles).toContain("height: var(--omb-vvh, 100%)");
     expect(styles).toContain("top: var(--omb-vv-top, 0px)");
     expect(styles).toContain("padding-bottom: 0px");
+  });
+
+  it("skips redundant style and dataset writes when viewport metrics do not change", () => {
+    const props = new Map<string, string>();
+    const setCalls: string[] = [];
+    const dataset: Record<string, string | undefined> = {};
+    const fakeRoot = {
+      style: {
+        getPropertyValue: (k: string) => props.get(k) ?? "",
+        setProperty: (k: string, v: string) => {
+          setCalls.push(k);
+          props.set(k, v);
+        },
+      },
+      dataset,
+    } as unknown as HTMLElement;
+
+    const openMetrics = computeViewportMetrics({ layoutHeight: 852, visualHeight: 500, offsetTop: 0 });
+    applyViewportMetricsToRoot(fakeRoot, openMetrics);
+    expect(setCalls).toEqual(["--omb-vvh", "--omb-vv-top", "--omb-kb-inset"]);
+
+    setCalls.length = 0;
+    applyViewportMetricsToRoot(fakeRoot, openMetrics);
+    expect(setCalls).toEqual([]);
+  });
+
+  it("ignores sub-threshold offsetTop typing jitter while keyboard stays open in usePwaViewportVars", async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const vv = {
+      width: 390,
+      height: 500,
+      offsetTop: 0,
+      addEventListener: (name: string, cb: () => void) => {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name)!.add(cb);
+      },
+      removeEventListener: (name: string, cb: () => void) => {
+        listeners.get(name)?.delete(cb);
+      },
+    };
+    const scrollToSpy = vi.fn();
+    vi.stubGlobal("window", Object.assign(window, { visualViewport: vv, innerWidth: 390, innerHeight: 852, scrollY: 0, scrollTo: scrollToSpy }));
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    textarea.focus();
+
+    function Host() {
+      usePwaViewportVars();
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    flushSync(() => root.render(createElement(Host)));
+
+    expect(document.documentElement.dataset.kbOpen).toBe("true");
+    expect(document.documentElement.style.getPropertyValue("--omb-vv-top")).toBe("0px");
+
+    // Simulate tiny WebKit caret pan jitter (<= 4px) on vv.scroll while typing
+    vv.offsetTop = 2;
+    scrollToSpy.mockClear();
+    for (const cb of listeners.get("scroll") ?? []) cb();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(document.documentElement.style.getPropertyValue("--omb-vv-top")).toBe("0px");
+
+    flushSync(() => root.unmount());
+  });
+
+  it("clears finished settle timers and always re-settles on orientationchange after 650ms while focused", () => {
+    vi.useFakeTimers();
+    const vvListeners = new Map<string, Set<() => void>>();
+    const winListeners = new Map<string, Set<() => void>>();
+    const docListeners = new Map<string, Set<() => void>>();
+    const vv = {
+      width: 390,
+      height: 500,
+      offsetTop: 0,
+      addEventListener: (name: string, cb: () => void) => {
+        if (!vvListeners.has(name)) vvListeners.set(name, new Set());
+        vvListeners.get(name)!.add(cb);
+      },
+      removeEventListener: (name: string, cb: () => void) => {
+        vvListeners.get(name)?.delete(cb);
+      },
+    };
+    const origWinAdd = window.addEventListener.bind(window);
+    const origWinRemove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+      if (typeof cb === "function" && (name === "orientationchange" || name === "resize" || name === "scroll")) {
+        if (!winListeners.has(name)) winListeners.set(name, new Set());
+        winListeners.get(name)!.add(cb as () => void);
+      }
+      return origWinAdd(name, cb, opts);
+    }) as typeof window.addEventListener);
+    vi.spyOn(window, "removeEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") winListeners.get(name)?.delete(cb as () => void);
+      return origWinRemove(name, cb);
+    }) as typeof window.removeEventListener);
+    const origDocAdd = document.addEventListener.bind(document);
+    const origDocRemove = document.removeEventListener.bind(document);
+    vi.spyOn(document, "addEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+      if (typeof cb === "function" && (name === "focusin" || name === "focusout")) {
+        if (!docListeners.has(name)) docListeners.set(name, new Set());
+        docListeners.get(name)!.add(cb as () => void);
+      }
+      return origDocAdd(name, cb, opts);
+    }) as typeof document.addEventListener);
+    vi.spyOn(document, "removeEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") docListeners.get(name)?.delete(cb as () => void);
+      return origDocRemove(name, cb);
+    }) as typeof document.removeEventListener);
+
+    vi.stubGlobal("window", Object.assign(window, { visualViewport: vv, innerWidth: 390, innerHeight: 852, scrollY: 0, scrollTo: vi.fn() }));
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    textarea.focus();
+
+    function Host() {
+      usePwaViewportVars();
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    flushSync(() => root.render(createElement(Host)));
+
+    // First focus settles through 650ms without leaving stale active timer entries
+    for (const cb of docListeners.get("focusin") ?? []) cb();
+    vi.advanceTimersByTime(700);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("500px");
+
+    // Subsequent focusin after >650ms settles again (not stuck permanently returned)
+    vv.height = 470;
+    for (const cb of docListeners.get("focusin") ?? []) cb();
+    vi.advanceTimersByTime(60);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("470px");
+
+    // Even immediately while settle timers are active, orientationchange forces a fresh settle
+    vv.width = 852;
+    vv.height = 240;
+    vi.stubGlobal("window", Object.assign(window, { innerWidth: 852, innerHeight: 390 }));
+    for (const cb of winListeners.get("orientationchange") ?? []) cb();
+    vi.advanceTimersByTime(60);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("240px");
+
+    flushSync(() => root.unmount());
   });
 });

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** Must equal Tailwind `gap-3` on the transcript stack. */
 export const TRANSCRIPT_GAP = "0.75rem";
@@ -19,13 +19,22 @@ export function messageBoxHeight(dock: Pick<DOMRect, "bottom">, box: Pick<DOMRec
 export function useComposerDockPad(ref: RefObject<HTMLElement | null>) {
   const [height, setHeight] = useState(0);
   const [box, setBox] = useState(0);
+  const sizeRef = useRef({ height: 0, box: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const apply = () => {
       const dock = el.getBoundingClientRect();
-      setHeight(dock.height);
-      setBox(messageBoxHeight(dock, el.querySelector("[data-look=composer]")?.getBoundingClientRect()));
+      const nextHeight = Math.ceil(Math.max(0, dock.height));
+      const nextBox = Math.ceil(messageBoxHeight(dock, el.querySelector("[data-look=composer]")?.getBoundingClientRect()));
+      if (nextHeight !== sizeRef.current.height) {
+        sizeRef.current.height = nextHeight;
+        setHeight(nextHeight);
+      }
+      if (nextBox !== sizeRef.current.box) {
+        sizeRef.current.box = nextBox;
+        setBox(nextBox);
+      }
     };
     apply();
     const observer = new ResizeObserver(apply);

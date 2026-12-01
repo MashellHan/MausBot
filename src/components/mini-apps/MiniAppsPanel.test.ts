@@ -2005,6 +2005,35 @@ describe("Mini App independent release updates", () => {
     expect(host.querySelector("[data-mini-app-permissions]")).toBeNull();
   });
 
+  it("reloads only the active Mini App frame when desktop context-menu Reload fires", async () => {
+    let triggerMiniAppReload: (() => void) | null = null;
+    const prevOgb = window.ogb;
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
+      onMiniAppReload: (cb: () => void) => {
+        triggerMiniAppReload = cb;
+        return () => { triggerMiniAppReload = null; };
+      },
+    });
+    try {
+      fixture.htmlByApp = { app_a: "<p>frame-a</p>", app_b: "<p>frame-b</p>" };
+      await render();
+      await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+      expect(fixture.frameLifecycleMounts).toEqual(["app_a@2:<p>frame-a</p>"]);
+      expect(triggerMiniAppReload).not.toBeNull();
+
+      await act(async () => { triggerMiniAppReload!(); });
+      await vi.waitFor(() => expect(fixture.frameLifecycleMounts).toEqual([
+        "app_a@2:<p>frame-a</p>",
+        "app_a@2:<p>frame-a</p>",
+      ]));
+      expect(frame()?.dataset.id).toBe("app_a");
+    } finally {
+      vi.stubGlobal("ogb", prevOgb);
+    }
+  });
+
   it("pins the selected mini app to the current bot with an icon-only tooltip button and auto-selects it on bot switch", async () => {
     fixture.apps = [app("app_a", "First report"), app("app_b", "Wealth planner")];
     const renderForBot = async (bot?: { id: string; name: string }) => {
