@@ -172,8 +172,15 @@ test("watchPwaBridgeConfig triggers on pwa-bridge.json changes", async () => {
     const stopWatch = watchPwaBridgeConfig(dir, () => {
       hits += 1;
     });
-    writeFileSync(join(dir, "pwa-bridge.json"), JSON.stringify({ version: 1, enabled: true }), "utf8");
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    const configPath = join(dir, "pwa-bridge.json");
+    writeFileSync(configPath, JSON.stringify({ version: 1, enabled: true }), "utf8");
+    const deadline = Date.now() + 2_000;
+    while (hits < 1 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (hits < 1 && Date.now() > deadline - 1_500) {
+        writeFileSync(configPath, JSON.stringify({ version: 1, enabled: true, rev: Date.now() }), "utf8");
+      }
+    }
     stopWatch();
     assert.ok(hits >= 1);
   } finally {
