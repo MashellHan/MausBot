@@ -445,12 +445,16 @@ describe("engagement", () => {
     engagement.dispose();
   });
 
-  it("does not trust unactivated focus on coarse-pointer devices and engages only after touch or active userActivation", async () => {
+  it("does not trust self-focus from window userActivation on coarse-pointer devices and engages only after direct touch", async () => {
     const origMatchMedia = window.matchMedia;
     const origUserActivation = Object.getOwnPropertyDescriptor(window.navigator, "userActivation");
     vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
     try {
       const { iframe, engagement } = setup();
+      Object.defineProperty(window.navigator, "userActivation", {
+        configurable: true,
+        get: () => ({ isActive: true, hasBeenActive: true }),
+      });
       iframe.focus();
       iframe.dispatchEvent(new Event("focus"));
       await tick();
@@ -464,15 +468,6 @@ describe("engagement", () => {
 
       iframe.dispatchEvent(new Event("blur"));
       expect(engagement.engaged()).toBe(false);
-
-      Object.defineProperty(window.navigator, "userActivation", {
-        configurable: true,
-        get: () => ({ isActive: true, hasBeenActive: true }),
-      });
-      iframe.focus();
-      iframe.dispatchEvent(new Event("focus"));
-      await tick();
-      expect(engagement.engaged()).toBe(true);
       engagement.dispose();
     } finally {
       if (origUserActivation) Object.defineProperty(window.navigator, "userActivation", origUserActivation);
