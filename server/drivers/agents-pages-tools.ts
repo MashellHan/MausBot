@@ -26,6 +26,7 @@ export const PAGE_TOOL_DEFINITIONS = [
         title: { type: "string", maxLength: 200, description: "A short name for the page." },
         page_id: PAGE_ID,
         live: { type: "boolean", description: "True republishes it when its folder changes; open copies reload." },
+        visibility: { type: "string", enum: ["public", "owner"] },
       },
       required: ["path", "title"],
     },

@@ -11,6 +11,7 @@ import { personOnly, requesterDecides, withDefault } from "./runtime/questions.t
 import { isStatusOnly, mayBeStatusOnly, statusReplyPrompt } from "./runtime/status-reply.ts";
 import { answersSender, childrenSince, clip, isTerminal, ownThread, path } from "./runtime/tree.ts";
 import type { Answerer, Assignee, Assignment, EndResult, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
+import { STOPPED_BY_USER, TURN_CUT } from "./runtime/types.ts";
 import { sameRequest } from "./same-request.ts";
 
 const NOT_RUNNING = "The originating room task is no longer running";
@@ -23,8 +24,6 @@ const TOTAL_BUDGET = /^Request budget exhausted: \d+ turns in all/;
 const totalRefusal = (limit: number): string => `This request has started ${limit} turns in all, the most one request may take, so this one was not sent. Nobody can reset that, the person included, so don't ask them to, and don't send it another way. Finish with what you have and say what is left undone.`;
 const budgetRefusal = (limit: number): string => `This request reached its limit of ${limit} hand-offs since any work last came back, so this one was not sent. The limit belongs to the request: nobody can reset it, the person included, so don't ask them to, and don't send it another way. If work is still out, end your turn: each result that comes back renews the limit and resumes you. If nothing is out, finish with what you have and say what is left undone.`;
 const NO_TURN = "The requesting turn has no root (no turn)";
-/** A stop with no other cause is the person's own. */
-const STOPPED_BY_USER = "Stopped by user";
 /** How long a person's stop holds against the same request coming back. */
 const STOP_MEMORY_MS = 24 * 60 * 60_000;
 const STOPPED_AGAIN = "The person stopped this teammate's work on this request. It isn't handed out again until the person asks again: tell them what you still wanted done, and don't send it another way.";
@@ -165,9 +164,11 @@ export class RuntimeCoordinator implements Coordinator {
   private readonly now: () => number;
   private readonly log: (line: string) => void;
   /** The person's stops, remembered: which bots' work on which request they stopped, and when. */
-  private readonly stops: Array<{ at: number; request: string; bots: Set<string> }> = [];
+  private readonly stops: Array<{ at: number; request: string; bots: Set<string>; rootId?: string }> = [];
   /** The cause of the stop running now, if any (stopFor). */
   private stopCause: string | undefined;
+  /** A single hand-off is being stopped (stopHandoff): its thread's other work is not part of that stop. */
+  private stoppingHandoff = false;
   private opened = false;
   private prunedAt: number | undefined;
 
@@ -487,14 +488,33 @@ export class RuntimeCoordinator implements Coordinator {
     this.stopFor(reason, () => { for (const n of this.live()) if (this.direct(n, threadId)) this.runtime.cancel(n.id, reason, "stopped"); });
   }
 
-  /** With no reason given, the stop is the person's, unless it is part of a stop already under way: see stopFor. */
+  /** With no reason given, the stop is the person's, unless it is part of a stop already under way: see stopFor. TURN_CUT,
+   * a coordinated turn's own abort, is that stop too, and with none under way the system's cut. */
   stopAwaitingDirect(threadId: string, reason?: string): void {
     this.ready();
-    const cause = reason ?? this.stopCause ?? STOPPED_BY_USER;
+    // The host stops a teammate's whole thread when one of its turns is aborted; when that turn is one hand-off the person
+    // stopped, the runtime already ends that hand-off and what it handed on, and other requests queued there go on.
+    const inner = reason === undefined || reason === TURN_CUT;
+    if (inner && this.stoppingHandoff) return;
+    const cause = (inner ? this.stopCause : undefined) ?? reason ?? STOPPED_BY_USER;
     const stopping = cause === STOPPED_BY_USER ? this.live().filter(n => n.assignee.destination.threadId === threadId) : [];
     const trees = stopping.map(n => ({ root: this.store.get(n.rootId), work: this.subtree(n).filter(a => !isTerminal(a)) }));
     this.stopFor(cause, () => this.runtime.stopRequester({ threadId }, cause));
     for (const { root, work } of trees) if (root) this.rememberStop(root, work);
+  }
+
+  stopHandoff(id: string): "stopped" | "ended" | undefined {
+    this.ready();
+    const n = this.store.get(id);
+    if (!n?.parentId) return undefined;
+    if (isTerminal(n)) return "ended";
+    const root = this.store.get(n.rootId);
+    const work = this.subtree(n).filter(a => !isTerminal(a));
+    const outer = this.stoppingHandoff;
+    this.stoppingHandoff = true;
+    try { this.stopFor(STOPPED_BY_USER, () => this.runtime.cancel(id, STOPPED_BY_USER, "stopped")); } finally { this.stoppingHandoff = outer; }
+    if (root) this.rememberStop(root, work, true);
+    return "stopped";
   }
 
   /** Runs a stop with its cause. A teammate's turn it ends stops that teammate's thread as well (the host's abort handler
@@ -507,19 +527,24 @@ export class RuntimeCoordinator implements Coordinator {
   }
 
   /** The person's stop, remembered (scoped to that request): the bots whose work on it the stop ended don't take the same
-   * request from another bot again, unless the person asked again after the stop. In memory only, for a day. */
-  private rememberStop(root: Assignment, work: readonly Assignment[]): void {
+   * request from another bot again, unless the person asked again after the stop. In memory only, for a day. A `scoped`
+   * stop holds for that one request's tree only, never for another request in the same words, and needs no person's words:
+   * a routine run's tree is held the same way. */
+  private rememberStop(root: Assignment, work: readonly Assignment[], scoped = false): void {
     const request = requestKey(root);
     const bots = new Set(work.filter(a => this.store.get(a.id)?.status === "cancelled").map(a => a.assignee.botId));
     const at = this.now();
     while (this.stops.length && at - this.stops[0]!.at > STOP_MEMORY_MS) this.stops.shift();
-    if (request && bots.size) this.stops.push({ at, request, bots });
+    if (!bots.size) return;
+    if (scoped) this.stops.push({ at, request, bots, rootId: root.id });
+    else if (request) this.stops.push({ at, request, bots });
   }
 
   /** Work for `root`'s request was stopped for `botId`, and this request is not one the person made after that stop. */
   private stoppedFor(root: Assignment, botId: string): boolean {
     const request = requestKey(root);
-    return request !== "" && this.stops.some(stop => stop.request === request && stop.bots.has(botId) && root.createdAt <= stop.at && this.now() - stop.at <= STOP_MEMORY_MS);
+    return this.stops.some(stop => stop.bots.has(botId) && this.now() - stop.at <= STOP_MEMORY_MS
+      && (stop.rootId !== undefined ? stop.rootId === root.id : request !== "" && stop.request === request && root.createdAt <= stop.at));
   }
 
   activeDirect(threadId: string): boolean {

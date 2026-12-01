@@ -73,6 +73,7 @@ function profiles(): Record<string, Record<string, string>> {
   all["skills+shared+voice+x+team+images+hosting"] = { ...all["skills+shared+voice+x+team+images"]!, OMB_APP_HOSTING: "1" };
   all["default+hosting"] = { ...all.default!, OMB_APP_HOSTING: "1" };
   all["default+tools-off"] = { ...all.default!, OMB_TOOLS_OFF: "pages,meetings" };
+  all["skills+teammates-off"] = { ...all.skills!, OMB_TEAMMATE_SKILLS: "0" };
   return all;
 }
 
@@ -118,6 +119,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images+hosting": 20925,
   "default+hosting": 19988,
   "default+tools-off": 17129,
+  "skills+teammates-off": 18870,
 };
 
 type RpcAnswer = { id: number; result?: { tools?: unknown[]; content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };

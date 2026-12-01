@@ -48,6 +48,7 @@ export interface ChromeEngineOptions {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   egressPort(key: string): Promise<number>;
+  releaseEgress?(key: string, options?: { forget?: boolean }): Promise<void> | void;
   idleMs(): number;
   held?(session: string): boolean;
   egressNotice(key: string): string | null;
@@ -110,6 +111,7 @@ export class ChromeEngine {
       idleMs: options.idleMs,
       held: options.held,
       egressNotice: options.egressNotice,
+      ...(options.releaseEgress ? { releaseEgress: options.releaseEgress } : {}),
       ...(options.log ? { log: options.log } : {}),
     });
     this.live = new LiveV1({ service: this.service, target: (session) => this.target(session) });

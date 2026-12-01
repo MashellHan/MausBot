@@ -42,9 +42,10 @@ export function summaryPrompt(history: readonly ReplayEntry[]): string {
 
 /** Timeout aborts the helper; Stop aborts the whole operation rather than commit a late summary. */
 export async function draftSummary(history: readonly ReplayEntry[], options: {
-  generateText?: (prompt: string, options?: { signal?: AbortSignal }) => Promise<string>;
+  generateText?: (prompt: string, options?: { signal?: AbortSignal; threadId?: string }) => Promise<string>;
   signal: AbortSignal;
   timeoutMs?: number;
+  threadId?: string;
 }): Promise<string> {
   options.signal.throwIfAborted();
   const fallback = deterministicSummary(history);
@@ -58,7 +59,7 @@ export async function draftSummary(history: readonly ReplayEntry[], options: {
     model = await new Promise<string>((resolve, reject) => {
       abort = () => reject(signal.reason);
       signal.addEventListener("abort", abort, { once: true });
-      Promise.resolve().then(() => options.generateText!(summaryPrompt(history), { signal }))
+      Promise.resolve().then(() => options.generateText!(summaryPrompt(history), { signal, ...(options.threadId ? { threadId: options.threadId } : {}) }))
         .then(resolve, reject);
     });
   } catch {}

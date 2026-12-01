@@ -181,6 +181,8 @@ export const mistralVibeSupport: AcpSupport = {
   },
   // Model is a session config option (see header); ids pass through unchanged.
   selectModel: { configId: "model" },
+  // vibe-acp 3.1.2's `thinking` select is its reasoning effort for the chosen model.
+  modelVariants: true,
   shareProcess: true,
   resolveModels: resolveMistralVibeModels,
   resolveModelsOnCreate: false,

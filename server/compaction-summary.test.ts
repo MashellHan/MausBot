@@ -184,3 +184,17 @@ it("falls back to the excerpt summary, without failing the turn, when the helper
   expect(aborted).toBe(true);
   expect(hanging.booked).toEqual([]);
 });
+
+it("forwards threadId to generateText when compacting a conversation thread", async () => {
+  const received: Array<{ threadId?: string }> = [];
+  const summary = await draftSummary(history, {
+    signal: new AbortController().signal,
+    threadId: "thr-compact-1",
+    generateText: async (_prompt, options) => {
+      received.push({ threadId: options?.threadId });
+      return "Thread summary.";
+    },
+  });
+  expect(summary).toContain("Thread summary.");
+  expect(received).toEqual([{ threadId: "thr-compact-1" }]);
+});

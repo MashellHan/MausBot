@@ -117,11 +117,12 @@ describe("which AI carries on while one is limited", () => {
     expect(told[0]!.text).toMatch(/^Codex reached its limit until .+, so Kai waits until then: no backup you chose can take over\.$/);
   });
 
-  it("for one model's own limit tries that AI's default model first, and never the limited model", () => {
+  it("for one model's own limit offers that AI's default model only after the backups the person chose, and never the limited model", () => {
     const { instance } = takeover({ chosen: () => [on("codex", "gpt-6")] });
-    expect(instance.backups("kai", on("claude", "claude-sonnet-5"), "model")).toEqual([on("claude", "claude-opus-5-5"), on("codex", "gpt-6")]);
+    expect(instance.backups("kai", on("claude", "claude-sonnet-5"), "model")).toEqual([on("codex", "gpt-6"), on("claude", "claude-opus-5-5")]);
     expect(instance.backups("kai", on("claude", "claude-opus-5-5"), "credits")).toEqual([on("codex", "gpt-6")]);
-    expect(takeover().instance.backups("kai", on("claude", "claude-sonnet-5"), "model"), "the same AI's default model, with no backup chosen").toEqual([on("claude", "claude-opus-5-5")]);
+    expect(takeover().instance.backups("kai", on("claude", "claude-sonnet-5"), "model"), "no backup chosen: no other model is picked").toEqual([]);
+    expect(takeover().instance.backups("kai", on("claude", "claude-sonnet-5"), "credits"), "no backup chosen: none for credits either").toEqual([]);
   });
 
   it("leaves out an AI that is signed out, held by its own limit, short of this AI's tools, or another sign-in to the same plan", () => {

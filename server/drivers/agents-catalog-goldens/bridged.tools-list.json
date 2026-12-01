@@ -208,6 +208,13 @@
           "live": {
             "type": "boolean",
             "description": "True republishes it when its folder changes; open copies reload."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "owner"
+            ]
           }
         },
         "required": [
