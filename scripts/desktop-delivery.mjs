@@ -18,6 +18,16 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireDesktopBuildLock } from "./local-concurrency.mjs";
 
+export function resolveDefaultTargetApp({
+  fileExists = existsSync,
+  systemApp = SYSTEM_TARGET_APP,
+  userApp = USER_TARGET_APP,
+} = {}) {
+  if (fileExists(systemApp)) return systemApp;
+  if (fileExists(userApp)) return userApp;
+  return systemApp;
+}
+
 export function resolveDefaultDeliveryWorktree(repo = process.cwd(), env = process.env) {
   const override = env.OMB_DELIVERY_WORKTREE?.trim();
   if (override) return resolve(override);
@@ -25,7 +35,11 @@ export function resolveDefaultDeliveryWorktree(repo = process.cwd(), env = proce
   return join(dirname(resolvedRepo), `${basename(resolvedRepo)}-desktop-delivery-worktree`);
 }
 
-export const DEFAULT_TARGET_APP = join(homedir(), "Applications", "mymausbot.app");
+export const SYSTEM_TARGET_APP = "/Applications/mymausbot.app";
+export const USER_TARGET_APP = join(homedir(), "Applications", "mymausbot.app");
+export const DEFAULT_TARGET_APP = existsSync(SYSTEM_TARGET_APP) || !existsSync(USER_TARGET_APP)
+  ? SYSTEM_TARGET_APP
+  : USER_TARGET_APP;
 export const OFFICIAL_APP = "/Applications/OpenMausBot.app";
 export const DEFAULT_STATE_PATH = join(homedir(), ".openmausbot", "desktop-delivery-state.json");
 export const DEFAULT_LOCAL_CODESIGN_IDENTITY = "mymausbot Local Sign";
@@ -324,7 +338,7 @@ export function parseDeliveryArgs(argv) {
     donor: null,
     targetRef: "origin/main",
     baseCommit: null,
-    targetApp: DEFAULT_TARGET_APP,
+    targetApp: resolveDefaultTargetApp(),
     jobDir: null,
     statePath: DEFAULT_STATE_PATH,
     signIdentity: null,

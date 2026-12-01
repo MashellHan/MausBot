@@ -19,6 +19,7 @@ import {
   readElectronVersion,
   resolveCodesignIdentity,
   resolveDefaultDeliveryWorktree,
+  resolveDefaultTargetApp,
   resolveOsxSignPath,
   shouldSwitchAfterBuild,
   syncResidentWorktree,
@@ -404,5 +405,11 @@ describe("fast desktop delivery orchestration", () => {
       "--timestamp=none",
       "/tmp/stage/mymausbot.app",
     ]);
+    expect(resolveDefaultTargetApp({ fileExists: (p) => p === "/Applications/mymausbot.app" }))
+      .toBe("/Applications/mymausbot.app");
+    expect(resolveDefaultTargetApp({ fileExists: (p) => p.endsWith("/Applications/mymausbot.app") && p !== "/Applications/mymausbot.app" }))
+      .toMatch(/\/Applications\/mymausbot\.app$/);
+    expect(resolveDefaultTargetApp({ fileExists: () => false }))
+      .toBe("/Applications/mymausbot.app");
   });
 });
