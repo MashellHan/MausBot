@@ -826,4 +826,38 @@ describe("persistent Mini Apps", () => {
     });
     expect(cleared.app).toMatchObject({ revision: 6, responsibleBotId: null, capabilities: [] });
   });
+
+  it("handles corrupted persisted JSON metadata gracefully and fails closed on corrupt bindings or receipts", async () => {
+    const { apps } = fixture();
+    const created = await apps.publish(owner, publication({
+      requestKey: "corrupt-json-seed",
+      slug: "corrupt-json-seed",
+      publisherBotIds: ["publisher"],
+    }));
+    const id = created.app.id;
+    const db = applicationDatabase();
+
+    db.prepare("UPDATE mini_apps SET publishers = ?, capabilities = ?, release_provenance = ? WHERE id = ?")
+      .run("{corrupt-publishers", "not-an-array", "{corrupt-provenance", id);
+    const listed = apps.list(owner).find((item) => item.id === id);
+    expect(listed).toMatchObject({ publisherBotIds: [], capabilities: [], release: null });
+    expect(apps.list(bot("publisher")).some((item) => item.id === id)).toBe(false);
+
+    db.prepare("UPDATE mini_app_versions SET release_provenance = ? WHERE app_id = ? AND version = 1")
+      .run("[1,2,3]", id);
+    expect(apps.document(owner, id).versions[0]?.release).toBeNull();
+
+    db.prepare("UPDATE mini_app_receipts SET result = ? WHERE target = ? AND request_key = ?")
+      .run("{corrupt-receipt", `slug:${created.app.slug}`, "corrupt-json-seed");
+    await expect(apps.publish(owner, publication({
+      requestKey: "corrupt-json-seed",
+      slug: "corrupt-json-seed",
+      publisherBotIds: ["publisher"],
+    }))).rejects.toMatchObject({ status: 500, code: "corrupt_receipt" });
+
+    db.prepare("UPDATE mini_app_versions SET bindings = ? WHERE app_id = ? AND version = 1")
+      .run("{corrupt-bindings", id);
+    expect(() => apps.document(owner, id)).toThrowError(expect.objectContaining({ status: 500, code: "corrupt_bindings" }));
+    await expect(apps.state(owner, id)).rejects.toMatchObject({ status: 500, code: "corrupt_bindings" });
+  });
 });
