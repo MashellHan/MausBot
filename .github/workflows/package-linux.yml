@@ -51,20 +51,20 @@ jobs:
         run: |
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
-          appimage="release/mymausbot-${version}-x86_64.AppImage"
-          deb="release/mymausbot-${version}-amd64.deb"
+          appimage="release/MausBot-${version}-x86_64.AppImage"
+          deb="release/MausBot-${version}-amd64.deb"
           test -f "$appimage"
           test -f "$deb"
-          cp "$appimage" release/mymausbot.AppImage
-          cp "$deb" release/mymausbot-amd64.deb
-          chmod 0755 release/mymausbot.AppImage
+          cp "$appimage" release/MausBot.AppImage
+          cp "$deb" release/MausBot-amd64.deb
+          chmod 0755 release/MausBot.AppImage
           (
             cd release
             sha256sum \
               "$(basename "$appimage")" \
               "$(basename "$deb")" \
-              mymausbot.AppImage \
-              mymausbot-amd64.deb > SHA256SUMS-ubuntu-x64.txt
+              MausBot.AppImage \
+              MausBot-amd64.deb > SHA256SUMS-ubuntu-x64.txt
           )
           echo "artifact-name=openmausbot-ubuntu-${version}-x64" >> "$GITHUB_OUTPUT"
           echo "version: $version"
@@ -74,10 +74,10 @@ jobs:
         with:
           name: ${{ steps.release.outputs.artifact-name }}
           path: |
-            release/mymausbot-*-amd64.deb
-            release/mymausbot-*-x86_64.AppImage
-            release/mymausbot-amd64.deb
-            release/mymausbot.AppImage
+            release/MausBot-*-amd64.deb
+            release/MausBot-*-x86_64.AppImage
+            release/MausBot-amd64.deb
+            release/MausBot.AppImage
             release/SHA256SUMS-ubuntu-x64.txt
           if-no-files-found: error
           retention-days: 14

@@ -193,7 +193,7 @@ jobs:
 
       - name: "Gate: both packaged apps use the canonical updater feed"
         run: |
-          for app in release/mac-arm64/mymausbot.app release/mac/mymausbot.app; do
+          for app in release/mac-arm64/MausBot.app release/mac/MausBot.app; do
             update="$app/Contents/Resources/app-update.yml"
             test -f "$update" || { echo "::error::missing $update"; exit 1; }
             grep -Eq '^owner: MashellHan$' "$update" || { echo "::error::wrong update owner in $update"; exit 1; }
@@ -202,7 +202,7 @@ jobs:
 
       - name: "Gate: the signature must verify BEFORE notarization"
         run: |
-          for app in release/mac-arm64/mymausbot.app release/mac/mymausbot.app; do
+          for app in release/mac-arm64/MausBot.app release/mac/MausBot.app; do
             codesign --verify --deep --strict "$app"
             bin="$app/Contents/Resources/cloudflared/cloudflared"
             test -x "$bin" || { echo "::error::missing executable $bin"; exit 1; }
@@ -227,8 +227,8 @@ jobs:
       - name: "Gate: signed native browser works with an empty home"
         run: |
           case "$(node -p process.arch)" in
-            arm64) resources="$PWD/release/mac-arm64/mymausbot.app/Contents/Resources" ;;
-            x64) resources="$PWD/release/mac/mymausbot.app/Contents/Resources" ;;
+            arm64) resources="$PWD/release/mac-arm64/MausBot.app/Contents/Resources" ;;
+            x64) resources="$PWD/release/mac/MausBot.app/Contents/Resources" ;;
             *) exit 1 ;;
           esac
           node scripts/smoke-browser-bundle.mjs --resources "$resources"
@@ -236,7 +236,7 @@ jobs:
 
       - name: "Gate: both packaged servers start and every helper path resolves"
         run: |
-          for app in release/mac-arm64/mymausbot.app release/mac/mymausbot.app; do
+          for app in release/mac-arm64/MausBot.app release/mac/MausBot.app; do
             res="$app/Contents/Resources"
             # the server tree is plain JS — runnable on the runner's node
             # regardless of the app binary's arch
@@ -320,16 +320,16 @@ jobs:
             echo "::error::could not staple $1 after 6 attempts"
             return 1
           }
-          for f in release/mymausbot-*-arm64.dmg release/mymausbot-*-x64.dmg release/mac-arm64/mymausbot.app release/mac/mymausbot.app; do
+          for f in release/MausBot-*-arm64.dmg release/MausBot-*-x64.dmg release/mac-arm64/MausBot.app release/mac/MausBot.app; do
             staple "$f"
           done
           v=$(node -p "require('./package.json').version")
-          rm -f "release/mymausbot-$v-arm64.zip" "release/mymausbot-$v-x64.zip"
-          ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/mymausbot.app "release/mymausbot-$v-arm64.zip"
-          ditto -c -k --sequesterRsrc --keepParent release/mac/mymausbot.app "release/mymausbot-$v-x64.zip"
+          rm -f "release/MausBot-$v-arm64.zip" "release/MausBot-$v-x64.zip"
+          ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/MausBot.app "release/MausBot-$v-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent release/mac/MausBot.app "release/MausBot-$v-x64.zip"
           node scripts/regenerate-blockmaps.mjs \
-            "release/mymausbot-$v-arm64.zip" "release/mymausbot-$v-x64.zip" \
-            "release/mymausbot-$v-arm64.dmg" "release/mymausbot-$v-x64.dmg"
+            "release/MausBot-$v-arm64.zip" "release/MausBot-$v-x64.zip" \
+            "release/MausBot-$v-arm64.dmg" "release/MausBot-$v-x64.dmg"
           # refreshes every hash from the post-staple bytes and refuses to
           # finish unless the feed matches the files on disk
           node scripts/regenerate-mac-feed.mjs
@@ -337,8 +337,8 @@ jobs:
       - name: Stable-named copies for the README's /latest/download links
         run: |
           v=$(node -p "require('./package.json').version")
-          cp "release/mymausbot-$v-arm64.dmg" release/mymausbot.dmg
-          cp "release/mymausbot-$v-x64.dmg" release/mymausbot-intel.dmg
+          cp "release/MausBot-$v-arm64.dmg" release/MausBot.dmg
+          cp "release/MausBot-$v-x64.dmg" release/MausBot-intel.dmg
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -375,15 +375,15 @@ jobs:
         run: |
           required=(
             latest-mac.yml
-            "mymausbot-$VERSION-arm64.dmg"
-            "mymausbot-$VERSION-arm64.dmg.blockmap"
-            "mymausbot-$VERSION-arm64.zip"
-            "mymausbot-$VERSION-arm64.zip.blockmap"
-            "mymausbot-$VERSION-x64.dmg"
-            "mymausbot-$VERSION-x64.dmg.blockmap"
-            "mymausbot-$VERSION-x64.zip"
-            "mymausbot-$VERSION-x64.zip.blockmap"
-            mymausbot-intel.dmg mymausbot.dmg
+            "MausBot-$VERSION-arm64.dmg"
+            "MausBot-$VERSION-arm64.dmg.blockmap"
+            "MausBot-$VERSION-arm64.zip"
+            "MausBot-$VERSION-arm64.zip.blockmap"
+            "MausBot-$VERSION-x64.dmg"
+            "MausBot-$VERSION-x64.dmg.blockmap"
+            "MausBot-$VERSION-x64.zip"
+            "MausBot-$VERSION-x64.zip.blockmap"
+            MausBot-intel.dmg MausBot.dmg
           )
           for file in "${required[@]}"; do
             test -s "assets/$file" || { echo "::error::missing or empty release asset: $file"; exit 1; }
@@ -399,10 +399,10 @@ jobs:
           const sha512 = (f) => createHash("sha512").update(readFileSync(f)).digest("base64");
           const expected = new Map([
             ["latest-mac.yml", [
-              "mymausbot-${{ needs.prepare.outputs.version }}-x64.zip",
-              "mymausbot-${{ needs.prepare.outputs.version }}-arm64.zip",
-              "mymausbot-${{ needs.prepare.outputs.version }}-x64.dmg",
-              "mymausbot-${{ needs.prepare.outputs.version }}-arm64.dmg",
+              "MausBot-${{ needs.prepare.outputs.version }}-x64.zip",
+              "MausBot-${{ needs.prepare.outputs.version }}-arm64.zip",
+              "MausBot-${{ needs.prepare.outputs.version }}-x64.dmg",
+              "MausBot-${{ needs.prepare.outputs.version }}-arm64.dmg",
             ]],
           ]);
           let bad = 0;
@@ -454,7 +454,7 @@ jobs:
             done
           }
           ensure_draft "$GITHUB_REPOSITORY" --target "$SHA" \
-            --draft --title "mymausbot $VERSION" --generate-notes
+            --draft --title "MausBot $VERSION" --generate-notes
           target=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
           target_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$target" --jq .sha)
           test "$target_sha" = "$SHA" || {

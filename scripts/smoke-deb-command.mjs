@@ -84,7 +84,7 @@ const installed = inContainer(
     prepare,
     command,
     'dpkg-query -W -f="INSTALLED=\\${Version} \\${db:Status-Abbrev}\\n" openmausbot',
-    'test -x /opt/mymausbot/openmausbot && echo "EXECUTABLE=yes"',
+    'test -x /opt/MausBot/openmausbot && echo "EXECUTABLE=yes"',
   ].join("\n"),
 );
 

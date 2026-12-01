@@ -16,7 +16,7 @@ export interface BrandStatus {
   notice?: string;
 }
 
-export const PRODUCT_NAME = "mymausbot";
+export const PRODUCT_NAME = "MausBot";
 export const DEFAULT_BRAND: Brand = { name: PRODUCT_NAME };
 
 let current: BrandStatus = { brand: DEFAULT_BRAND, source: "default", file: "" };

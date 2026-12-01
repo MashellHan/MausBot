@@ -126,7 +126,7 @@ test("opens a profile on its partition, behind its egress gate, with Electron's 
 
 test("can give one host Electron's own user agent, and every other the stripped one", () => {
   const electronAgent = "Mozilla/5.0 Chrome/146.0.7680.0 Electron/43.7.9 OpenMausBot/0.1.175 Safari/537.36";
-  const mymausbotAgent = "Mozilla/5.0 Chrome/146.0.7680.0 Electron/43.7.9 mymausbot/0.1.169 Safari/537.36";
+  const mymausbotAgent = "Mozilla/5.0 Chrome/146.0.7680.0 Electron/43.7.9 MausBot/0.1.169 Safari/537.36";
   const hosts = new Map([["accounts.example", "electron"]]);
   assert.equal(paneUserAgent(electronAgent, "Accounts.Example", hosts), electronAgent);
   assert.equal(paneUserAgent(electronAgent, "example.com", hosts), "Mozilla/5.0 Chrome/146.0.7680.0 Safari/537.36");

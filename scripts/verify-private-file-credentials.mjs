@@ -15,7 +15,7 @@ const { values } = parseArgs({ options: { app: { type: "string" }, evidence: { t
 assert(values.app && isAbsolute(values.app), "Supply --app with an absolute signed package path");
 const app = realpathSync(values.app);
 assert(app.endsWith(".app") && !app.startsWith("/Applications/"), "Use an isolated packaged App, not the live installation");
-const executable = join(app, "Contents/MacOS/mymausbot");
+const executable = join(app, "Contents/MacOS/MausBot");
 assert(existsSync(executable));
 const evidence = values.evidence ? resolve(values.evidence) : realpathSync(mkdtempSync(join(tmpdir(), "omb-private-file-evidence-")));
 if (values.evidence && !existsSync(evidence)) mkdirSync(evidence, { mode: 0o700, recursive: false });
