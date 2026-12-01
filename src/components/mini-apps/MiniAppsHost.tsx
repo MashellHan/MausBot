@@ -2,12 +2,13 @@ import { lazy, Suspense, useCallback, useContext, useLayoutEffect, useRef, useSt
 import { createPortal } from "react-dom";
 import { t } from "@/lib/i18n";
 import { MiniAppsHostContext, type MiniAppsAttach, type MiniAppsRequest } from "./mini-apps-host-context";
+import type { MiniAppsBotContext } from "./mini-app-bot-pin";
 
 const MiniAppsPanel = lazy(() => import("./MiniAppsPanel").then((module) => ({ default: module.MiniAppsPanel })));
 
-function Apps({ requestedApp }: { requestedApp?: MiniAppsRequest }) {
+function Apps({ requestedApp, bot }: { requestedApp?: MiniAppsRequest; bot?: MiniAppsBotContext }) {
   return <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-ink-secondary" role="status">{t("computer.miniApps.loading")}</div>}>
-    <MiniAppsPanel requestedApp={requestedApp} />
+    <MiniAppsPanel requestedApp={requestedApp} bot={bot} />
   </Suspense>;
 }
 
@@ -26,19 +27,22 @@ function useMiniAppsHostController(enabled: boolean) {
   const activeSlot = useRef<HTMLDivElement | null>(null);
   const [opened, setOpened] = useState(false);
   const [requestedApp, setRequestedApp] = useState<MiniAppsRequest>();
+  const [activeBot, setActiveBot] = useState<MiniAppsBotContext>();
   const lastRequest = useRef<MiniAppsRequest>(undefined);
   const requestNonce = useRef(0);
   useLayoutEffect(() => {
     if (!enabled) {
       setOpened(false);
       setRequestedApp(undefined);
+      setActiveBot(undefined);
       lastRequest.current = undefined;
     }
   }, [enabled]);
-  const attach = useCallback<MiniAppsAttach>((slot, request) => {
+  const attach = useCallback<MiniAppsAttach>((slot, request, bot) => {
     if (!enabled) return () => {};
     activeSlot.current = slot;
     moveContainer(container, slot);
+    setActiveBot((current) => current?.id === bot?.id && current?.name === bot?.name ? current : bot);
     if (request && request !== lastRequest.current) {
       lastRequest.current = request;
       setRequestedApp({ id: request.id, nonce: ++requestNonce.current });
@@ -53,7 +57,7 @@ function useMiniAppsHostController(enabled: boolean) {
   const portal = (
     <>
       <div ref={parking} hidden aria-hidden="true" />
-      {enabled && opened && createPortal(<Apps requestedApp={requestedApp} />, container)}
+      {enabled && opened && createPortal(<Apps requestedApp={requestedApp} bot={activeBot} />, container)}
     </>
   );
   return { attach, portal };
@@ -78,11 +82,13 @@ export function MiniAppsHostRuntime({ enabled, onAttach }: { enabled: boolean; o
   return portal;
 }
 
-export function MiniAppsSlot({ requestedApp }: { requestedApp?: MiniAppsRequest }) {
+export function MiniAppsSlot({ requestedApp, bot }: { requestedApp?: MiniAppsRequest; bot?: MiniAppsBotContext }) {
   const attach = useContext(MiniAppsHostContext);
   const slot = useRef<HTMLDivElement>(null);
+  const botId = bot?.id;
+  const botName = bot?.name;
   useLayoutEffect(() => {
-    if (attach && slot.current) return attach(slot.current, requestedApp);
-  }, [attach, requestedApp]);
-  return attach ? <div ref={slot} className="flex min-h-0 flex-1 flex-col" /> : <Apps requestedApp={requestedApp} />;
+    if (attach && slot.current) return attach(slot.current, requestedApp, botId && botName !== undefined ? { id: botId, name: botName } : undefined);
+  }, [attach, requestedApp, botId, botName]);
+  return attach ? <div ref={slot} className="flex min-h-0 flex-1 flex-col" /> : <Apps requestedApp={requestedApp} bot={bot} />;
 }

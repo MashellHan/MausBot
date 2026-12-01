@@ -4196,5 +4196,7 @@
   "server.restartRecovery.blocked.expired": "Після перезапуску виявлено перервані фонові завдання, але вони перевищили допустиме вікно часу для відновлення:",
   "server.restartRecovery.blocked.disabled": "Після перезапуску виявлено перервані фонові завдання, але автоматичне відновлення тут вимкнено:",
   "server.restartRecovery.blocked.defaultFolder": "типова тека",
-  "server.restartRecovery.blocked.replyToContinue": "Відповідайте в цій гілці, якщо хочете, щоб бот їх продовжив."
+  "server.restartRecovery.blocked.replyToContinue": "Відповідайте в цій гілці, якщо хочете, щоб бот їх продовжив.",
+  "computer.miniApps.pinToBot": "Закріпити за {name} (відкривати за замовчуванням)",
+  "computer.miniApps.unpinFromBot": "Відкріпити від {name} (закріплено за замовчуванням)"
 }

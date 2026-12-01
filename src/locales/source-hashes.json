@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "computer.miniApps.pinToBot": "766644d3c809",
+  "computer.miniApps.unpinFromBot": "39910f3a9dad",
   "locales": {
     "de": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -110643,5 +110644,6 @@
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
     }
-  }
+  },
+  "version": 1
 }

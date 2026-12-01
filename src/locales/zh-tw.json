@@ -10353,5 +10353,7 @@
   "server.restartRecovery.blocked.expired": "重啟後偵測到中斷的背景工作，但已超過恢復有效期限：",
   "server.restartRecovery.blocked.disabled": "重啟後偵測到中斷的背景工作，但此處已停用自動恢復：",
   "server.restartRecovery.blocked.defaultFolder": "預設資料夾",
-  "server.restartRecovery.blocked.replyToContinue": "如果你想讓機器人繼續這些工作，請在此對話中回覆。"
+  "server.restartRecovery.blocked.replyToContinue": "如果你想讓機器人繼續這些工作，請在此對話中回覆。",
+  "computer.miniApps.pinToBot": "釘選到 {name}（開啟此機器人時預設載入）",
+  "computer.miniApps.unpinFromBot": "取消釘選到 {name}（目前已設為預設）"
 }
