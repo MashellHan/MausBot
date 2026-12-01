@@ -390,6 +390,78 @@ export interface LocalUsageGithubResponse extends Omit<LocalUsageMergedResponse,
   }[];
 }
 
+export type LocalTeamPrCohort = "fte" | "all";
+export type LocalTeamPrWindowKey = "7d" | "14d" | "30d" | "60d" | "90d" | "mtd";
+
+export interface LocalTeamPrDistribution {
+  memberCount: number;
+  activeMemberCount: number;
+  totalPrs: number;
+  median: number;
+  mean: number;
+  max: number;
+  min: number;
+}
+
+export interface LocalTeamPrSelfSummary {
+  alias: string;
+  displayName: string;
+  prs: number;
+  rank: number | null;
+  percentile: number | null;
+}
+
+export interface LocalTeamPrMemberRow {
+  alias: string;
+  displayName: string;
+  jobTitle: string | null;
+  isVendor: boolean;
+  prs: number;
+  activeDays: number;
+}
+
+export interface LocalTeamPrDailyPoint {
+  day: string;
+  selfPrs: number;
+  totalPrs: number;
+  activeMemberCount: number;
+  median: number;
+  mean: number;
+  max: number;
+  min: number;
+}
+
+export interface LocalTeamPrWindowSummary {
+  key: LocalTeamPrWindowKey;
+  days: number;
+  startDay: string;
+  endDay: string;
+  distribution: LocalTeamPrDistribution;
+  self: LocalTeamPrSelfSummary;
+  members: LocalTeamPrMemberRow[];
+}
+
+export interface LocalTeamPrScopeData {
+  id: string;
+  label: string;
+  levelField: string;
+  cohorts: Record<LocalTeamPrCohort, {
+    daily: LocalTeamPrDailyPoint[];
+    windows: LocalTeamPrWindowSummary[];
+  }>;
+}
+
+export interface LocalTeamPrSnapshot {
+  status: LocalUsageStatus;
+  asOf: number | null;
+  timeZone: string;
+  defaultScopeId: string | null;
+  defaultCohort: LocalTeamPrCohort;
+  scopes: LocalTeamPrScopeData[];
+  unavailableReason?: string | null;
+  error?: string | null;
+}
+
 /** Windows include the capture date through asOf. The trend contains exactly the same 30 dates as window 30. */
 export interface LocalUsageResponse {
   status: LocalUsageStatus;
@@ -408,4 +480,6 @@ export interface LocalUsageResponse {
   github?: LocalUsageGithubResponse;
   /** Primary source-qualified contribution contract; legacy views remain explicit diagnostics. */
   contributions?: import("./local-contributions.ts").LocalContributionsResponse;
+  /** Optional Team PR benchmark snapshot collected locally; absent when unconfigured or omitted by host. */
+  teamPr?: LocalTeamPrSnapshot | null;
 }

@@ -33,6 +33,7 @@ export const APP_BUNDLE_ID = "com.openmausbot.app";
 export const MAX_DELIVERY_BACKUPS = 3;
 export const USAGE_HELPER_NAMES = [
   "refresh-local-usage.py",
+  "refresh-local-team-pr.py",
   "local_usage_models.py",
   "local_usage_contributions.py",
   "local_usage_profile.py",

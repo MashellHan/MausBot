@@ -10,6 +10,7 @@ import type {
 import { redactSecretsInText } from "../shared/redact.ts";
 import { createLocalUsageMergedReader } from "./local-usage-merged.ts";
 import { createLocalUsageGithubReader } from "./local-usage-github.ts";
+import { createLocalTeamPrProvider, type LocalTeamPrProvider } from "./local-team-pr.ts";
 import { retainedAgentTokens } from "./local-usage-agents.ts";
 import {
   createLocalTokenProjector, retainedTokenObservation, sameTokenAmounts, type DailyTokenObservation,
@@ -729,14 +730,20 @@ const unavailable: LocalUsageResponse = { status: "unavailable", asOf: null, tim
 export function createLocalUsageProvider({ file = DEFAULT_LOCAL_FILE,
   mergedFile = join(homedir(), ".local", "share", "mymausbot", "usage", "merged-v1.json"),
   githubFile = join(homedir(), ".local", "share", "mymausbot", "usage", "github-profile-v1.json"),
-  contributionsFile, now = Date.now }: {
-  file?: string; mergedFile?: string; githubFile?: string; contributionsFile?: string; now?: () => number;
+  contributionsFile, teamPrProvider, teamPrFile, now = Date.now }: {
+  file?: string; mergedFile?: string; githubFile?: string; contributionsFile?: string;
+  teamPrProvider?: Pick<LocalTeamPrProvider, "getOptional">; teamPrFile?: string; now?: () => number;
 } = {}) {
   let lastGood: LocalUsageResponse | null = null;
   const readMerged = createLocalUsageMergedReader(mergedFile, now);
   const readGithub = createLocalUsageGithubReader(githubFile, now);
   const readContributions = createLocalContributionsReader(contributionsFile ??
     (file === DEFAULT_LOCAL_FILE ? DEFAULT_CONTRIBUTIONS_FILE : join(dirname(file), "contributions-v2.json")), now);
+  const effectiveTeamPr = teamPrProvider ?? createLocalTeamPrProvider({
+    ...(teamPrFile ? { file: teamPrFile } : file !== DEFAULT_LOCAL_FILE ? { file: join(dirname(file), "team-pr-latest.json") } : {}),
+    autoRefreshOnStale: file === DEFAULT_LOCAL_FILE && !teamPrFile,
+    now,
+  });
   return {
     async get(): Promise<LocalUsageResponse> {
       let local: LocalUsageResponse;
@@ -769,7 +776,14 @@ export function createLocalUsageProvider({ file = DEFAULT_LOCAL_FILE,
       const merged = await readMerged();
       const github = await readGithub();
       const contributions = await readContributions();
-      return { ...local, ...(merged ? { merged } : {}), ...(github ? { github } : {}), contributions };
+      const teamPr = await effectiveTeamPr.getOptional();
+      return {
+        ...local,
+        ...(merged ? { merged } : {}),
+        ...(github ? { github } : {}),
+        contributions,
+        ...(teamPr ? { teamPr } : {}),
+      };
     },
   };
 }

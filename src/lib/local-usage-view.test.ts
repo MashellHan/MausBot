@@ -338,3 +338,27 @@ it("keeps remote PR history source-qualified with its own dates and no local or 
   expect(mergedUsageView({ ...snapshot, merged: undefined }, "60").sixtyDayRepositories!.repositories.coverage).toBe("unavailable");
   expect(remote.windows!["1"].comparison.prs).toBe(snapshot.merged!.windows!["1"].comparison.prs);
 });
+
+it("retains previous teamPr snapshot as stale when a refresh omits it", () => {
+  const previous = fixture("2026-11-09");
+  previous.teamPr = {
+    status: "ready",
+    asOf: Date.parse("2026-11-09T08:00:00Z"),
+    timeZone: "Asia/Shanghai",
+    defaultScopeId: "team-alpha",
+    defaultCohort: "fte",
+    scopes: [{
+      id: "team-alpha",
+      label: "Team Alpha",
+      levelField: "OrgLevel6",
+      cohorts: {
+        fte: { daily: [], windows: [] },
+        all: { daily: [], windows: [] },
+      },
+    }],
+    unavailableReason: null,
+    error: null,
+  };
+  const next = fixture("2026-11-09");
+  expect(retainUsageSnapshot(previous, next).teamPr).toEqual({ ...previous.teamPr, status: "stale" });
+});
