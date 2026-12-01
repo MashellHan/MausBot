@@ -4233,7 +4233,9 @@
       "whatsNew.team.sales": "8de4e0ea7370e4e60a521379c9edf3253afcba7660e647f3aa788e49e8993d1a",
       "whatsNew.team.start": "c0210f0f43ba481f584dfa73f12f1475312574a260c091cf0e390ce0e8f96672",
       "whatsNew.team.support": "be91940b79f469101df9a50544b6873aa5509a12f1f93f1cb5e3be3990d344b3",
-      "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9"
+      "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -10761,7 +10763,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -14688,7 +14692,9 @@
       "whatsNew.team.sales": "8de4e0ea7370e4e60a521379c9edf3253afcba7660e647f3aa788e49e8993d1a",
       "whatsNew.team.start": "c0210f0f43ba481f584dfa73f12f1475312574a260c091cf0e390ce0e8f96672",
       "whatsNew.team.support": "be91940b79f469101df9a50544b6873aa5509a12f1f93f1cb5e3be3990d344b3",
-      "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9"
+      "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18467,7 +18473,9 @@
       "whatsNew.team.sales": "8de4e0ea7370e4e60a521379c9edf3253afcba7660e647f3aa788e49e8993d1a",
       "whatsNew.team.start": "c0210f0f43ba481f584dfa73f12f1475312574a260c091cf0e390ce0e8f96672",
       "whatsNew.team.support": "be91940b79f469101df9a50544b6873aa5509a12f1f93f1cb5e3be3990d344b3",
-      "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9"
+      "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -29940,7 +29948,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -38009,7 +38019,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45769,7 +45781,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -52997,7 +53011,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -64504,7 +64520,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -71786,7 +71804,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -77808,7 +77828,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82008,7 +82030,9 @@
       "workspaces.upgradeAll": "d9e9587f4384745206d6f5f5ab25a8624465e7a006e81ff629a228ddf276c5bf",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -88193,7 +88217,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -100284,7 +100310,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -110641,7 +110669,9 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd"
     }
   }
 }
