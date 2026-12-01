@@ -12,6 +12,7 @@ import { writeFileAtomic } from "./atomic.ts";
 export const APP_DOCS_MAX_BYTES = 512 * 1024 * 1024;
 export const APP_DOCS_SWEEP_GRACE_MS = 10 * 60_000;
 export const APP_DOCS_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const META_CACHE_MAX = 64;
 
 const ID = /^[0-9a-f]{64}$/;
 const KINDS = { html: ".html", data: ".json", doc: ".json", file: ".bin" } as const;
@@ -59,6 +60,7 @@ export class AppDocs {
   private readonly maxBytes: number;
   private readonly cacheMaxBytes: number;
   private readonly cache = new Map<string, { stored: StoredAppDoc; bytes: number }>();
+  private readonly metaCache = new Map<string, { manifest: Manifest; data?: AppDocData }>();
   private cacheBytes = 0;
   private used: number | null = null;
 
@@ -89,10 +91,41 @@ export class AppDocs {
   }
 
   private cacheDelete(doc: string): void {
+    this.metaCache.delete(doc);
     const existing = this.cache.get(doc);
     if (!existing) return;
     this.cache.delete(doc);
     this.cacheBytes = Math.max(0, this.cacheBytes - existing.bytes);
+  }
+
+  private readMeta(doc: string): { manifest: Manifest; data?: AppDocData } | null {
+    if (!ID.test(doc)) return null;
+    const cached = this.cacheGet(doc);
+    if (cached) {
+      const hit = this.metaCache.get(doc);
+      if (hit) return hit;
+    }
+    const hit = this.metaCache.get(doc);
+    if (hit) {
+      this.metaCache.delete(doc);
+      this.metaCache.set(doc, hit);
+      return hit;
+    }
+    try {
+      const manifest = JSON.parse(readFileSync(this.path("doc", doc), "utf8")) as Manifest;
+      if (manifest.v !== 1 || !ID.test(manifest.html) || (manifest.data !== null && !ID.test(manifest.data))) return null;
+      if (manifest.source !== "html" && manifest.source !== "mcp") return null;
+      if (sha256(JSON.stringify({ html: manifest.html, data: manifest.data })) !== doc) return null;
+      const dataText = manifest.data ? readFileSync(this.path("data", manifest.data), "utf8") : null;
+      if (dataText !== null && sha256(dataText) !== manifest.data) return null;
+      const data = dataText ? JSON.parse(dataText) as AppDocData : undefined;
+      const entry = data ? { manifest, data } : { manifest };
+      this.metaCache.set(doc, entry);
+      while (this.metaCache.size > META_CACHE_MAX) this.metaCache.delete(this.metaCache.keys().next().value!);
+      return entry;
+    } catch {
+      return null;
+    }
   }
 
   private cacheSize(stored: StoredAppDoc): number {
@@ -162,14 +195,14 @@ export class AppDocs {
 
   /** A file beside a folder page's index.html, by its path in the folder; null when the document has none by that path. */
   readFile(doc: string, path: string): Buffer | null {
-    const id = this.read(doc)?.data?.files?.[path];
+    const id = this.readMeta(doc)?.data?.files?.[path];
     if (!id || !ID.test(id)) return null;
     try { return readFileSync(this.path("file", id)); } catch { return null; }
   }
 
   /** A video this document recorded when it was shown; nothing else is ever a video of this page. */
   video(doc: string, path: string): PageVideo | null {
-    const videos = this.read(doc)?.data?.videos;
+    const videos = this.readMeta(doc)?.data?.videos;
     return videos && Object.hasOwn(videos, path) ? videos[path]! : null;
   }
 
@@ -224,6 +257,7 @@ export class AppDocs {
         removed += 1;
         if (this.used !== null) this.used = Math.max(0, this.used - size);
         if (kind === "doc") this.cacheDelete(name.slice(0, -KINDS.doc.length));
+        else if (kind === "data") this.metaCache.clear();
       } catch { /* gone meanwhile */ }
     };
     const keepHtml = new Set<string>();

@@ -2,6 +2,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { drainPostEndTurnAsyncTools, hasVisibleReplyAfterThoughtTags } from "./async-tool-drain.ts";
 import type { AcpSession, AcpTurn } from "./turn-state.ts";
+import { ToolCallDetails } from "./tool-call-details.ts";
 
 function makeTurnAndSession() {
   const state: AcpTurn["state"] = {
@@ -31,6 +32,9 @@ function makeTurnAndSession() {
     runningTools: new Set(["tc-1"]),
     unkeyedToolIds: [],
     endedToolIds: new Set(),
+    ownScreenToolIds: new Set(),
+    ownScreen: new Set(),
+    toolDetails: new ToolCallDetails(),
     interruptTimer: null,
     stopQuietWatch: null,
     flushAssistantText: () => {},

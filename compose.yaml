@@ -36,7 +36,7 @@ services:
         - node
         - -e
         - "fetch('http://127.0.0.1:8799/api/health', { signal: AbortSignal.timeout(4000) }).then(async r => { if (!r.ok || !(await r.text()).includes('openmausbot')) process.exit(1); }).catch(() => process.exit(1))"
-      interval: 15s
+      interval: 30s
       timeout: 5s
       start_period: 30s
       retries: 5

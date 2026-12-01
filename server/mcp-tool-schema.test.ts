@@ -202,6 +202,14 @@ describe("a tool list under a provider's schema profile", () => {
     expect(fitToolListResult({ content: [] }, MOONSHOT)).toEqual({ content: [] });
   });
 
+  it("adds items to a connected tool's array field in Gemini's tools/list", () => {
+    const tool = { name: "create_event", inputSchema: { type: "object", properties: { attendees: { type: "array" }, title: { type: "string" } } } };
+    const [fitted] = fitToolList([tool], toolSchemaProfile("gemini")!) as Array<{ inputSchema: Record<string, any> }>;
+    expect(fitted!.inputSchema.properties.attendees).toEqual({ type: "array", items: { type: "string" } });
+    expect(fitted!.inputSchema.properties.title).toEqual({ type: "string" });
+    expect(tool.inputSchema.properties.attendees).not.toHaveProperty("items");
+  });
+
   it("fits the response a bridge relays under a profile, and only roots it without one", () => {
     const list = JSON.stringify({ jsonrpc: "2.0", id: 4, result: { tools: [small, { name: "create_page", inputSchema: createPageSchema() }] } });
     const request = JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list" });

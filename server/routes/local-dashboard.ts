@@ -10,7 +10,7 @@ import { createLocalAgentConfigurationProvider } from "../local-agent-configurat
 import { createLocalAgentTeamsProvider } from "../local-agent-teams.ts";
 import { createLocalTeamPrProvider } from "../local-team-pr.ts";
 import { createLocalUsageProvider } from "../local-usage.ts";
-import { PASS, type RouteHandler } from "./table.ts";
+import { PASS, type RouteHandler } from "./pass.ts";
 
 export interface LocalDashboardProviders {
   agents: {

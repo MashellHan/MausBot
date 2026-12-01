@@ -61,6 +61,7 @@ function fixture(extra: Partial<BotPatchRouteDeps> = {}) {
     levelOf: () => "chat",
     mainThreadTasks: (botId: string) => store.tasks(botId).filter((task) => !privateThreads.has(task.threadId)),
     activeGroupTurnForBot: () => null,
+    groupTurnsForBot: () => [],
     ...extra,
   } as unknown as BotPatchRouteDeps;
   const handler = createBotPatchRoutes(deps);
@@ -321,6 +322,23 @@ describe("PATCH /api/bots/:id toolsOff", () => {
     await patch(bot.id, { toolsOff: ["data"] });
     expect((await patch(bot.id, { toolsOff: null })).status).toBe(200);
     expect(store.bot(bot.id)?.toolsOff).toBeUndefined();
+  });
+});
+
+describe("PATCH /api/bots/:id localVm", () => {
+  it("stores keepDesktopRunning, clears it with null, and refuses a malformed value", async () => {
+    const { store, bot, patch } = fixture();
+    expect((await patch(bot.id, { localVm: { keepDesktopRunning: true } })).status).toBe(200);
+    expect(store.bot(bot.id)?.localVm).toEqual({ keepDesktopRunning: true });
+    const other = store.createBot({ name: "Echo" });
+    expect(store.bot(other.id)?.localVm).toBeUndefined();
+    expect((await patch(bot.id, { localVm: { keepDesktopRunning: false } })).status).toBe(200);
+    expect(store.bot(bot.id)?.localVm).toEqual({ keepDesktopRunning: false });
+    expect((await patch(bot.id, { localVm: null })).status).toBe(200);
+    expect(store.bot(bot.id)?.localVm).toBeUndefined();
+    const refused = await patch(bot.id, { localVm: { keepDesktopRunning: "yes" } });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("localVm must be { keepDesktopRunning?: boolean }");
   });
 });
 
@@ -608,5 +626,18 @@ describe("PATCH /api/bots/:id fallback", () => {
     const saved = await patch(bot.id, { fallback: [{ instanceId: "openai", model: "gpt-5" }, { instanceId: "claude", model: "claude-haiku-5" }] });
     expect(saved.status).toBe(200);
     expect(store.bot(bot.id)?.fallback).toEqual([{ instanceId: "openai", model: "gpt-5" }, { instanceId: "claude", model: "claude-haiku-5" }]);
+  });
+});
+
+describe("PATCH /api/bots/:id memoryLearnAboutMe", () => {
+  it("saves the switch for learning into About me only as true or false, and leaves what was saved on a bad value", async () => {
+    const { store, bot, patch } = fixture();
+    expect(store.bot(bot.id)?.memoryLearnAboutMe).toBeUndefined();
+    expect((await patch(bot.id, { memoryLearnAboutMe: false })).status).toBe(200);
+    expect(store.bot(bot.id)?.memoryLearnAboutMe).toBe(false);
+    expect((await patch(bot.id, { memoryLearnAboutMe: "off" })).status).toBe(400);
+    expect(store.bot(bot.id)?.memoryLearnAboutMe).toBe(false);
+    expect((await patch(bot.id, { memoryLearnAboutMe: true })).status).toBe(200);
+    expect(store.bot(bot.id)?.memoryLearnAboutMe).toBe(true);
   });
 });

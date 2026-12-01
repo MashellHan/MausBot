@@ -170,6 +170,34 @@ function valueType(value: unknown): string {
   return typeof value === "object" ? "object" : typeof value;
 }
 
+function hasReferencedType(node: Json, root: Json): boolean {
+  const seen = new Set<Json>();
+  let current = node;
+  while (typeof current.$ref === "string" && !seen.has(current)) {
+    seen.add(current);
+    const target = pointer(root, current.$ref);
+    if (!isObject(target)) return false;
+    if ("type" in target) return true;
+    current = target;
+  }
+  return false;
+}
+
+/** Kimi Code 2.7.2 tries to infer a single type from each untyped enum, even for a nullable field. */
+function withTypedMixedEnums(schema: Json): Json {
+  const copy = structuredClone(schema);
+  let changed = false;
+  walk(copy, 0, (node) => {
+    if ("type" in node || !Array.isArray(node.enum) || hasReferencedType(node, copy)) return;
+    const types = new Set(node.enum.map(valueType));
+    if (types.has("number")) types.delete("integer");
+    if (types.size < 2) return;
+    node.type = [...types];
+    changed = true;
+  });
+  return changed ? copy : schema;
+}
+
 function typesOf(node: Json, root: Json, hops = 0, visits?: TypeVisits): string[] {
   if (hops > 16) return [];
   if (visits?.spent) return [];
@@ -206,7 +234,7 @@ const ITEM_TYPE_VISITS = 4_096;
 
 type TypeVisits = { left: number; spent: boolean };
 
-function includesArray(type: string | readonly unknown[]): boolean {
+function includesArray(type: unknown): boolean {
   return type === "array" || (Array.isArray(type) && type.includes("array"));
 }
 
@@ -234,6 +262,18 @@ function schemaItems(node: Json, root: Json, seen: Set<string>, hops: number): u
   if (!isObject(target)) return undefined;
   seen.add(ref);
   return schemaItems(target, root, seen, hops + 1);
+}
+
+/** Gemini rejects any array schema without `items`, which many connected tools leave out. */
+function withArrayItems(schema: Json): Json {
+  const copy = structuredClone(schema);
+  let changed = false;
+  walk(copy, 0, (node) => {
+    if ("items" in node || !includesArray(node.type)) return;
+    node.items = itemsOf(node, copy);
+    changed = true;
+  });
+  return changed ? copy : schema;
 }
 
 /** A subschema's type and nothing inside it, valid where Moonshot wants every subschema typed; a free-form object names
@@ -290,14 +330,28 @@ export type SchemaFit =
   | { outcome: "trimmed" | "loosened" | "minimal"; schema: Json; bytes: number; from: number }
   | { outcome: "dropped"; bytes: number; from: number };
 
+/** The Gemini Schema subset the Antigravity and Gemini CLIs convert: an `x-*` extension such as
+ * `x-google-enum-descriptions`, or a local `$ref` it cannot resolve, makes the engine drop the whole tool from its call
+ * registry with no refusal, the way an oversized schema does: the model still reads the tool's definition, but every
+ * call fails as an unknown tool. Cleaning the schema before it is fitted keeps those tools registered; keywords the
+ * engine accepts pass through untouched. A schema whose refs do not all inline (a cycle, a ref that resolves to
+ * nothing) keeps its refs as they were rather than half-inline them. */
+function geminiSafeSchema(schema: Json): Json {
+  const clean = structuredClone(schema);
+  stripAnnotations(clean);
+  const inlined = inlineRefs(clean);
+  return inlined && !JSON.stringify(inlined).includes('"$ref"') ? inlined : clean;
+}
+
 /** Least loss first, stopping at the first form that fits. */
 export function fitToolSchema(schema: Json, profile: ToolSchemaProfile): SchemaFit {
-  const measured = profile.measureInlined ? inlineRefs(schema) : schema;
-  const from = schemaBytes(measured ?? schema);
-  if (measured && fits(measured, profile)) return { outcome: "kept", schema, bytes: from };
+  const typed = profile.id === "moonshot" ? withTypedMixedEnums(schema) : profile.id === "gemini" ? withArrayItems(geminiSafeSchema(schema)) : schema;
+  const measured = profile.measureInlined ? inlineRefs(typed) : typed;
+  const from = schemaBytes(measured ?? typed);
+  if (measured && fits(measured, profile)) return { outcome: "kept", schema: typed, bytes: from };
   const fitted = (outcome: "trimmed" | "loosened" | "minimal", form: Json): SchemaFit => ({ outcome, schema: form, bytes: schemaBytes(form), from });
 
-  const working = structuredClone(measured ?? schema);
+  const working = structuredClone(measured ?? typed);
   if (measured) {
     stripAnnotations(working);
     if (fits(working, profile)) return fitted("trimmed", working);

@@ -191,10 +191,12 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     return engine.models.default === selection.model || engine.models.options.some((model) => model.id === selection.model) ? null : { why: "unknown-model" };
   };
 
-  /** The AIs that may carry on while `from` is limited or signed out, best first: for one model's limit the same AI's own
-   * default model, then the backups the person chose. No other AI is picked for them: with none of those usable the bot
-   * waits for the reset or a sign-in. `approval`: the thread's level, when known. `chosen`: the backups to weigh instead of
-   * the bot's and the installation's. `skipped`: each backup left out, and why. */
+  /** The AIs that may carry on while `from` is limited or signed out, best first: the backups the person chose, in their
+   * order, then for one model's limit or its credits the same AI's own default model, so the person's explicit picks are
+   * never overridden. A bot with no backup chosen gets
+   * none, and no other AI is picked for it: with none usable the bot waits for the reset or a sign-in. `approval`: the thread's
+   * level, when known. `chosen`: the backups to weigh instead of the bot's and the installation's. `skipped`: each backup
+   * left out, and why. */
   function weighBackups(botId: string, from: ModelSelection, scope: TakeoverScope = "engine", approval?: ApprovalMode, chosen?: readonly ModelSelection[]): { backups: ModelSelection[]; skipped: SkippedBackup[] } {
     const engines = deps.engines();
     const current = engines.find((engine) => engine.instanceId === from.instanceId);
@@ -213,8 +215,10 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
       if (why) left.push({ selection: pick, ...why });
       else out.push(pick);
     };
-    if (scope === "model" || scope === "credits") add({ instanceId: current.instanceId, model: current.models.default });
-    for (const selection of chosen ?? (scope === "signed-out" ? deps.signedOutChosen?.(botId) ?? deps.chosen(botId) : deps.chosen(botId))) add(selection);
+    const picked = chosen ?? deps.chosen(botId);
+    for (const selection of chosen ?? (scope === "signed-out" ? deps.signedOutChosen?.(botId) ?? picked : picked)) add(selection);
+    // The same AI's own default model may carry on for one model's limit or its credits, but only after the backups the person chose, in their order.
+    if ((scope === "model" || scope === "credits") && picked.length) add({ instanceId: current.instanceId, model: current.models.default });
     return { backups: out, skipped: left };
   }
 

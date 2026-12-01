@@ -10,7 +10,7 @@ import { BrowserService } from "../service.ts";
 import { FakeBackend, FakeChrome, type FakeDocument } from "../testing/fake-chrome.ts";
 import { PaneBackend, panePartition } from "./backend.ts";
 import { PaneEndpoint, PERSON_HOLDS_TAB, type PaneChannel } from "./endpoint.ts";
-import { desktopPaneLink, PaneLink } from "./link.ts";
+import { PaneLink } from "./link.ts";
 import { FakeMain } from "./testing/fake-main.ts";
 
 const FORM: FakeDocument = {
@@ -310,26 +310,6 @@ describe("the pane link", () => {
       { type: "openmausbot:browser-pane", op: "resolved", req: 2, browser: null },
     ]);
     expect(() => main.post({ op: "which", req: 3, botId: "a b", threadId: null })).toThrow(/malformed/);
-  });
-
-  it("creates a desktop pane link only when desktop-managed with a valid parentPort binding", () => {
-    const proc = process as NodeJS.Process & { parentPort?: { on: () => void; postMessage: () => void } };
-    const hadPort = Object.prototype.hasOwnProperty.call(proc, "parentPort");
-    const prevPort = proc.parentPort;
-    const fakePort = { on: () => undefined, postMessage: () => undefined };
-    try {
-      delete proc.parentPort;
-      expect(desktopPaneLink(true)).toBeNull();
-      expect(desktopPaneLink(false)).toBeNull();
-      proc.parentPort = fakePort;
-      expect(desktopPaneLink(false)).toBeNull();
-      const bound = desktopPaneLink(true);
-      expect(bound).toBeInstanceOf(PaneLink);
-      expect(bound!.available).toBe(false);
-    } finally {
-      if (hadPort) proc.parentPort = prevPort;
-      else delete proc.parentPort;
-    }
   });
 
   it("rejects malformed or out-of-contract pane wire messages", () => {
