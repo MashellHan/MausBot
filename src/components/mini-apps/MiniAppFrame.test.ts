@@ -1215,9 +1215,24 @@ describe("persistent Mini App frame", () => {
     };
     const pwaState: MiniAppState = { ...state, appId: pwaDoc.app.id };
     const mount = mountMiniAppFrame({ container, document: pwaDoc, state: pwaState, onRevoked: vi.fn() });
-    const view = mount.iframe.contentWindow!;
+    const view = mount.iframe.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+    if (!mount.iframe.contentWindow) Object.defineProperty(mount.iframe, "contentWindow", { value: view, configurable: true });
     const posted = vi.spyOn(view, "postMessage");
     expect(mount.iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(mount.iframe.hasAttribute("srcdoc")).toBe(false);
+    expect(mount.iframe.getAttribute("src") ?? "").toMatch(/^\/mini-app-frame\.html#shell=/);
+    const token = decodeURIComponent((mount.iframe.getAttribute("src") ?? "").split("#shell=")[1] ?? "");
+    window.dispatchEvent(new MessageEvent("message", {
+      source: view as unknown as MessageEventSource,
+      origin: "null",
+      data: { mausMiniAppShell: 1, type: "ready", token },
+    }));
+    expect(posted).toHaveBeenCalledWith({
+      mausMiniAppShell: 1,
+      type: "load",
+      token,
+      html: expect.stringContaining('"mausApp"'),
+    }, "*");
 
     const focused = vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
     try {

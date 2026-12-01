@@ -4234,6 +4234,8 @@
       "whatsNew.team.start": "c0210f0f43ba481f584dfa73f12f1475312574a260c091cf0e390ce0e8f96672",
       "whatsNew.team.support": "be91940b79f469101df9a50544b6873aa5509a12f1f93f1cb5e3be3990d344b3",
       "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -10765,6 +10767,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -14695,6 +14699,8 @@
       "whatsNew.team.start": "c0210f0f43ba481f584dfa73f12f1475312574a260c091cf0e390ce0e8f96672",
       "whatsNew.team.support": "be91940b79f469101df9a50544b6873aa5509a12f1f93f1cb5e3be3990d344b3",
       "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -18477,6 +18483,8 @@
       "whatsNew.team.start": "c0210f0f43ba481f584dfa73f12f1475312574a260c091cf0e390ce0e8f96672",
       "whatsNew.team.support": "be91940b79f469101df9a50544b6873aa5509a12f1f93f1cb5e3be3990d344b3",
       "whatsNew.team.title": "a12b07b6e8b2ced9f7ef1e920da7f445c9e40847cc79a1df6129abba933824a9",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -29953,6 +29961,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -38025,6 +38035,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -45788,6 +45800,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -53019,6 +53033,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -64529,6 +64545,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -71814,6 +71832,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -77839,6 +77859,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -82042,6 +82064,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -88230,6 +88254,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"
@@ -100324,6 +100350,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
@@ -110715,6 +110743,8 @@
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
       "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
+      "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "chat.selectAll": "1fc9a387654d410febd202b81bddbe62d38368260b69b9f73ee6630164536bdf",
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359"

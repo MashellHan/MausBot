@@ -11472,5 +11472,7 @@
   "server.restartRecovery.blocked.expired": "Il riavvio ha rilevato attività in background interrotte, ma hanno superato la finestra temporale di ripristino:",
   "server.restartRecovery.blocked.disabled": "Il riavvio ha rilevato attività in background interrotte e il ripristino automatico è disattivato qui:",
   "server.restartRecovery.blocked.defaultFolder": "cartella predefinita",
-  "server.restartRecovery.blocked.replyToContinue": "Rispondi in questa discussione se vuoi che il bot le continui."
+  "server.restartRecovery.blocked.replyToContinue": "Rispondi in questa discussione se vuoi che il bot le continui.",
+  "computer.miniApps.pinToBot": "Fissa su {name} (apri per impostazione predefinita)",
+  "computer.miniApps.unpinFromBot": "Rimuovi da {name} (fissato come predefinito)"
 }

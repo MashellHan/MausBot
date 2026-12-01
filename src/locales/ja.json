@@ -8068,5 +8068,7 @@
   "server.restartRecovery.blocked.expired": "再起動時に中断されたバックグラウンドタスクを検出しましたが、復旧の有効期限を超えています：",
   "server.restartRecovery.blocked.disabled": "再起動時に中断されたバックグラウンドタスクを検出しましたが、ここでは自動復旧が無効になっています：",
   "server.restartRecovery.blocked.defaultFolder": "デフォルトのフォルダー",
-  "server.restartRecovery.blocked.replyToContinue": "ボットにこれらを続行させたい場合は、このスレッドで返信してください。"
+  "server.restartRecovery.blocked.replyToContinue": "ボットにこれらを続行させたい場合は、このスレッドで返信してください。",
+  "computer.miniApps.pinToBot": "{name} にピン留め（デフォルトで開く）",
+  "computer.miniApps.unpinFromBot": "{name} のピン留めを解除（デフォルト設定中）"
 }

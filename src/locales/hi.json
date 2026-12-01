@@ -3778,5 +3778,7 @@
   "server.restartRecovery.blocked.expired": "रीस्टार्ट ने बाधित बैकग्राउंड कार्यों का पता लगाया, लेकिन वे पुनर्प्राप्ति समय-सीमा से अधिक पुराने हो चुके हैं:",
   "server.restartRecovery.blocked.disabled": "रीस्टार्ट ने बाधित बैकग्राउंड कार्यों का पता लगाया, और यहाँ स्वचालित पुनर्प्राप्ति अक्षम है:",
   "server.restartRecovery.blocked.defaultFolder": "डिफ़ॉल्ट फ़ोल्डर",
-  "server.restartRecovery.blocked.replyToContinue": "यदि आप चाहते हैं कि बॉट इन्हें जारी रखे, तो इस थ्रेड में उत्तर दें।"
+  "server.restartRecovery.blocked.replyToContinue": "यदि आप चाहते हैं कि बॉट इन्हें जारी रखे, तो इस थ्रेड में उत्तर दें।",
+  "computer.miniApps.pinToBot": "{name} पर पिन करें (डिफ़ॉल्ट रूप से खोलें)",
+  "computer.miniApps.unpinFromBot": "{name} से अनपिन करें (डिफ़ॉल्ट के रूप में पिन किया गया)"
 }

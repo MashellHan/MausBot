@@ -4135,6 +4135,8 @@
   "computer.miniApps.pwa.typeDrama": "Drama",
   "computer.miniApps.pwa.typeReport": "Report",
   "computer.miniApps.refresh": "Check for updates",
+  "computer.miniApps.pinToBot": "Pin to {name} (open by default)",
+  "computer.miniApps.unpinFromBot": "Unpin from {name} (pinned as default)",
   "computer.miniApps.report.archived": "This report is archived and cannot be installed again here.",
   "computer.miniApps.report.choose": "Choose",
   "computer.miniApps.report.dataConnection": "Data connection",

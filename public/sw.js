@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v9`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v1`;
 const MAX_CACHED_ASSETS = 96;
@@ -63,6 +63,8 @@ function isApiOrDynamicPath(rawPathname) {
   const pathname = String(rawPathname || "").toLowerCase();
   return (
     pathname === "/sw.js" ||
+    pathname === "/mini-app-frame" ||
+    pathname === "/mini-app-frame.html" ||
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/.well-known/") ||

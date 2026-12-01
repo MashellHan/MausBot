@@ -3926,5 +3926,7 @@
   "server.restartRecovery.blocked.expired": "Le redémarrage a détecté des tâches en arrière-plan interrompues, mais elles ont dépassé le délai de récupération :",
   "server.restartRecovery.blocked.disabled": "Le redémarrage a détecté des tâches en arrière-plan interrompues et la récupération automatique est désactivée ici :",
   "server.restartRecovery.blocked.defaultFolder": "dossier par défaut",
-  "server.restartRecovery.blocked.replyToContinue": "Répondez dans ce fil si vous voulez que le bot les poursuive."
+  "server.restartRecovery.blocked.replyToContinue": "Répondez dans ce fil si vous voulez que le bot les poursuive.",
+  "computer.miniApps.pinToBot": "Épingler à {name} (ouvrir par défaut)",
+  "computer.miniApps.unpinFromBot": "Détacher de {name} (épinglé par défaut)"
 }

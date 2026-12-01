@@ -6527,5 +6527,7 @@
   "server.restartRecovery.blocked.expired": "El reinicio detectó tareas en segundo plano interrumpidas, pero superaron el plazo máximo de recuperación:",
   "server.restartRecovery.blocked.disabled": "El reinicio detectó tareas en segundo plano interrumpidas y la recuperación automática está desactivada aquí:",
   "server.restartRecovery.blocked.defaultFolder": "carpeta predeterminada",
-  "server.restartRecovery.blocked.replyToContinue": "Responde en este hilo si quieres que el bot las continúe."
+  "server.restartRecovery.blocked.replyToContinue": "Responde en este hilo si quieres que el bot las continúe.",
+  "computer.miniApps.pinToBot": "Fijar en {name} (abrir por defecto)",
+  "computer.miniApps.unpinFromBot": "Desfijar de {name} (fijado por defecto)"
 }

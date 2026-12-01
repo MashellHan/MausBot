@@ -128,15 +128,6 @@ export function SidebarFooterNav({
   const tone = (active: boolean) => (active ? "text-accent" : "text-ink-secondary");
   const remotePwa = isRemotePwaMode();
   const automationsNeedYou = useAutomationsNeedYou();
-  const miniAppsRow = remotePwa && <NavRow
-    id="mini-apps"
-    label={t("sidebar.nav.miniApps")}
-    iconsOnly={iconsOnly || toolbar}
-    rail={rail}
-    active={state.activeView === "mini-apps"}
-    icon={(active) => <AppWindow size={iconSize} className={tone(active)} />}
-    onClick={() => dispatch({ type: "showMiniApps" })}
-  />;
   const automationsRow = <NavRow
     id="automations"
     label={t("sidebar.nav.automations")}
@@ -171,7 +162,6 @@ export function SidebarFooterNav({
 
   const rows = (
     <>
-      {miniAppsRow}
       {automationsRow}
       {appsRow}
       {(advanced || iconsOnly) && (

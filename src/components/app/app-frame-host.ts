@@ -41,12 +41,11 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   let entered = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const now = () => Date.now();
-  const userActivated = () => (win?.navigator as { userActivation?: { isActive?: boolean } } | undefined)?.userActivation?.isActive === true;
   const check = () => {
     timer = undefined;
     if (doc.activeElement !== iframe) return;
     if (entered) return;
-    entered = over || near() || now() - tabAt <= TAB_ENTRY_MS || now() - touchAt <= TOUCH_ENTRY_MS || (!last && userActivated());
+    entered = over || near() || now() - tabAt <= TAB_ENTRY_MS || now() - touchAt <= TOUCH_ENTRY_MS;
   };
   const pointNearOrInside = (x: number, y: number) => {
     const box = iframe.getBoundingClientRect();
@@ -168,6 +167,8 @@ export interface AppFrameHostOptions {
   hostContext: AppHostContext;
   hostVersion: string;
   adapter: AppFrameAdapter;
+  /** Dedicated same-origin sandbox shell URL used instead of inline srcdoc when top-level CSP lacks 'unsafe-inline'. */
+  sandboxShellUrl?: string;
   log?(params: unknown): void;
   /** The frame fills its container and the page scrolls inside it: the size the View reports is ignored. */
   fill?: boolean;
@@ -225,6 +226,11 @@ export function createAppIframe(doc: Document, title: string, height: number, th
   return iframe;
 }
 
+function createShellToken(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   const { container, doc } = options;
   const ownerDocument = container.ownerDocument;
@@ -232,6 +238,9 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   const iframe = createAppIframe(ownerDocument, options.title, options.height, options.hostContext.theme);
   if (options.fill) iframe.style.height = "100%";
   const engagement = trackAppEngagement(iframe);
+  const shellUrl = options.sandboxShellUrl;
+  const shellToken = shellUrl ? createShellToken() : null;
+  let shellLoaded = shellToken === null;
   let gone = false;
   let leaving = false;
   let said: boolean | null | undefined;
@@ -254,7 +263,19 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
       now: () => Date.now(),
     },
   });
+  // Ignore frame-level events before the sandbox shell receives its HTML payload, and ignore shell control frames afterward.
   const onMessage = (event: MessageEvent) => {
+    if (shellToken && !shellLoaded) {
+      if (event.source !== iframe.contentWindow || event.origin !== "null") return;
+      const msg = event.data as { mausMiniAppShell?: unknown; type?: unknown; token?: unknown } | null;
+      if (msg && typeof msg === "object" && msg.mausMiniAppShell === 1 && msg.type === "ready" && msg.token === shellToken) {
+        shellLoaded = true;
+        iframe.contentWindow?.postMessage({ mausMiniAppShell: 1, type: "load", token: shellToken, html: doc.srcdoc }, "*");
+      }
+      return;
+    }
+    const raw = event.data as { mausMiniAppShell?: unknown } | null;
+    if (raw && typeof raw === "object" && raw.mausMiniAppShell === 1) return;
     const heading = event.source === iframe.contentWindow ? readPageHeading(event.data) : undefined;
     if (heading !== undefined) {
       // The size first, in the same turn, so the card is laid out once.
@@ -274,8 +295,13 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
     options.onSelection({ text: selection.text, left: box.left + selection.left, bottom: box.top + selection.bottom });
   };
   win?.addEventListener("message", onMessage);
-  // The router listens before the frame can speak: it loads on insertion.
-  iframe.srcdoc = doc.srcdoc;
+  if (shellUrl && shellToken) {
+    const joiner = shellUrl.includes("#") ? "&" : "#";
+    iframe.src = `${shellUrl}${joiner}shell=${encodeURIComponent(shellToken)}`;
+  } else {
+    // The router listens before the frame can speak: it loads on insertion.
+    iframe.srcdoc = doc.srcdoc;
+  }
   container.appendChild(iframe);
 
   const destroy = () => {

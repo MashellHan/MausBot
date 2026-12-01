@@ -50,4 +50,4 @@ export const MOBILE_HEADER_BUTTON_CLASS =
   "flex size-9 touch:size-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink hover:bg-raised active:scale-95 transition-[transform,background-color] duration-100 motion-reduce:transition-none";
 
 export const MOBILE_DRAWER_TRIGGER_CLASS =
-  "absolute left-3 top-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-9 max-md:touch:size-11 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink max-md:active:scale-95 md:hidden";
+  "absolute left-3 top-2.5 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-9 max-md:touch:size-11 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink max-md:active:scale-95 md:hidden";
