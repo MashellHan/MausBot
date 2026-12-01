@@ -669,6 +669,7 @@ export function mountMiniAppFrame(options: {
   window.addEventListener("message", handle);
   host = mountAppFrame({
     container, doc: frameDocument, title: document.app.title, height: 160, fill: true,
+    ...(isRemotePwaMode() ? { sandboxShellUrl: "/mini-app-frame.html" } : {}),
     hostContext: appHostContext({ width: container.clientWidth || 400, maxHeight: appMaxHeight() }), hostVersion: appVersion(),
     adapter: {
       callRpc: async () => { throw new Error("Generic app tools are unavailable."); },
