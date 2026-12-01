@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ADAPTERS, attribute, chunkStream, noteQuestion, runSession, teamsSafeName, type CallPage, type MeetbotConfig, type SessionParts } from "./meetbot.ts";
+import { ADAPTERS, attribute, chunkStream, listDevToolsTargets, noteQuestion, runSession, teamsSafeName, type CallPage, type MeetbotConfig, type SessionParts } from "./meetbot.ts";
 
 const config: MeetbotConfig = {
   url: "https://meet.systemli.org/room", platform: "jitsi", name: "Ada (notes)", consent: "Hi, I'm Ada (notes). Ask me with @notes.",
@@ -174,5 +174,36 @@ describe("speech-to-text done by the server", () => {
     replies.push({ start: audio.start, words: [{ w: "Hello", s: 100, e: 400 }] });
     await stream.stop();
     expect(heard).toEqual([{ w: "Hello", s: audio.start + 100, e: audio.start + 400 }]);
+  });
+});
+
+describe("DevTools target polling", () => {
+  it("attaches a bounded AbortSignal timeout and returns an empty list on failure", async () => {
+    const fetcher = vi.fn(async (url: unknown, init?: RequestInit) => {
+      expect(url).toBe("http://127.0.0.1:9222/json/list");
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.signal?.aborted).toBe(false);
+      return new Response(JSON.stringify([{ type: "page", webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/page/1" }]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      await expect(listDevToolsTargets(9222)).resolves.toEqual([
+        { type: "page", webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/page/1" },
+      ]);
+
+      const caller = new AbortController();
+      fetcher.mockImplementationOnce(async (_url: unknown, init?: RequestInit) => {
+        expect(init?.signal).toBeInstanceOf(AbortSignal);
+        expect(init?.signal?.aborted).toBe(true);
+        throw init?.signal?.reason ?? new Error("aborted");
+      });
+      caller.abort();
+      await expect(listDevToolsTargets(9222, caller.signal)).resolves.toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

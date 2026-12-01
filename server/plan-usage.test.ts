@@ -759,4 +759,47 @@ describe("plan usage fetcher", () => {
     expect((await load({ authMode: "chatgpt-plan" })).providers).toEqual([]);
     expect((await load({})).providers.map((row) => row.id)).toEqual(["codex"]);
   });
+
+  it("passes an AbortSignal timeout to globalThis.fetch when no custom fetcher is supplied", async () => {
+    const fetcher = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.signal?.aborted).toBe(false);
+      return new Response(JSON.stringify({ rate_limit: { primary_window: { used_percent: 42, limit_window_seconds: 18_000 } } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const report = await loadPlanUsage({
+        accounts: [account("codex")],
+        now: NOW,
+        timeoutMs: 2_500,
+        credentials: { read: () => ({ token: SECRET, accountId: null, expired: false }) },
+      });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(report.providers[0]).toMatchObject({ driver: "codex", ok: true, fiveHour: { usedPercent: 42 } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("aborts stalled globalThis.fetch usage requests when timeoutMs expires", async () => {
+    const fetcher = vi.fn((_input: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")), { once: true });
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const report = await loadPlanUsage({
+        accounts: [account("codex")],
+        now: NOW,
+        timeoutMs: 15,
+        credentials: { read: () => ({ token: SECRET, accountId: null, expired: false }) },
+      });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(report.providers[0]).toMatchObject({ driver: "codex", ok: false, error: "Could not reach Codex" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
