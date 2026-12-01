@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import type { Bot, Message } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
 import { t } from "@/lib/i18n";
@@ -35,5 +36,10 @@ export function SidebarWorkingStep({ bot, last }: { bot: Pick<Bot, "threadId" | 
   const live = useTurnLive(threadId);
   const phrase = turnNowPhrases(sidebarStatus(live.status), threadId === bot.threadId ? sidebarMessage(last) : undefined)?.phrases[0];
   const shown = useHeldText(phrase ?? t("chat.activity.thinking"));
-  return <span dir="auto" data-sidebar-working-phrase="" className="truncate">{shown}</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Loader2 size={12} aria-hidden="true" data-testid="working-icon" className="shrink-0 animate-spin motion-reduce:animate-none text-accent" />
+      <span dir="auto" data-sidebar-working-phrase="" className="truncate">{shown}</span>
+    </span>
+  );
 }

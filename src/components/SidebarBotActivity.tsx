@@ -35,8 +35,9 @@ export function runningRoutineRuns(bot: Bot): Array<Task & { queued: boolean }> 
  * start, both end on the failed-turn row), the bot is `failed` (red), kept apart from `waiting` (orange, it needs your answer). */
 export function sidebarBotStatus(bot: Bot, queued: Record<string, unknown[]>, visible?: Bot["messages"]) {
   const tasks = sidebarBotActivityTasks(bot, queued);
+  const routineWorking = (bot.tasks ?? []).some(runningRoutineRun);
   const waiting = bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you");
-  const working = !waiting && (Boolean(bot.busy) || tasks.some((task) => task.busy || task.activity === "working"));
+  const working = !waiting && (Boolean(bot.busy) || tasks.some((task) => task.busy || task.activity === "working") || routineWorking);
   const failed = !waiting && !working && endedOnFailure(visible);
   const teammateWait = !waiting && !working && !failed && (Boolean(bot.waitingForTeammates) || tasks.some((task) => Boolean(task.waitingForTeammates)));
   return { waiting, working, failed, teammateWait, queued: tasks.some((task) => task.queued) };

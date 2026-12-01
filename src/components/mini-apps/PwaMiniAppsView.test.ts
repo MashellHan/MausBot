@@ -202,7 +202,9 @@ describe("PwaMiniAppsView", () => {
     expect(main.dataset.view).toBe("grid");
     const gridHeader = main.querySelector("header")!;
     expect(gridHeader.className).toContain("pl-14");
+    expect(gridHeader.className).toContain("md:pl-4");
     expect(gridHeader.className).toContain("pr-4");
+    expect(gridHeader.className).not.toContain("env(safe-area-inset-top");
 
     const openOne = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!;
     expect(openOne.textContent).toContain("Paper Portfolio");
@@ -221,6 +223,8 @@ describe("PwaMiniAppsView", () => {
     const runnerHeader = container.querySelector("header")!;
     expect(runnerHeader.className).toContain("px-3");
     expect(runnerHeader.className).not.toContain("pl-14");
+    expect(runnerHeader.className).not.toContain("env(safe-area-inset-top");
+    expect(container.innerHTML).not.toContain("env(safe-area-inset-bottom");
     expect(runnerHeader.textContent).toContain("Paper Portfolio");
     expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
     expect(runnerHeader.querySelector("select")).toBeNull();
@@ -389,7 +393,9 @@ describe("PwaMiniAppsView", () => {
     await renderView();
 
     const iframe = container.querySelector("iframe")!;
-    const posted = vi.spyOn(iframe.contentWindow!, "postMessage");
+    const view = iframe.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+    if (!iframe.contentWindow) Object.defineProperty(iframe, "contentWindow", { value: view, configurable: true });
+    const posted = vi.spyOn(view, "postMessage");
 
     act(() => {
       fixture.liveHandler?.onDataChanged({ datasetId: "ds_1", revision: 9 });

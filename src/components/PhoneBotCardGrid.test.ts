@@ -83,12 +83,31 @@ describe("PhoneBotCardGrid", () => {
     expect(html).toContain('data-testid="card-unread-dot"');
     expect(html).toContain("bg-accent");
     expect(html).toContain('data-testid="working-dot"');
+    expect(html).toContain('data-testid="working-icon"');
+    expect(html).toContain("animate-spin");
     expect(html).toContain("Ready to ship");
     expect(html).toContain("Working");
     expect(html).toContain("bg-card");
     expect(html).toContain("border-hairline");
     expect(html).toContain("rounded-2xl");
     expect(html).toContain("active:scale-[0.98]");
+  });
+
+  it("shows a spinning working icon for waitingForTeammates and running routine runs on phone cards", () => {
+    const teammateBot = makeBot({ id: "bot-tm", name: "Mate", waitingForTeammates: true });
+    const routineBot = makeBot({
+      id: "bot-run",
+      name: "Runner",
+      tasks: [{ threadId: "t-run", title: "Routine", createdAt: 1, routineRunId: "r-1", busy: true, activity: "working" }],
+    });
+    const teammateHtml = renderToStaticMarkup(createElement(PhoneBotCardGrid, { bots: [teammateBot], row: (bot) => makeRowProps(bot) }));
+    expect(teammateHtml).toContain('data-testid="working-icon"');
+    expect(teammateHtml).toContain("animate-spin");
+
+    const routineHtml = renderToStaticMarkup(createElement(PhoneBotCardGrid, { bots: [routineBot], row: (bot) => makeRowProps(bot) }));
+    expect(routineHtml).toContain('data-testid="working-dot"');
+    expect(routineHtml).toContain('data-testid="working-icon"');
+    expect(routineHtml).toContain("animate-spin");
   });
 
   it("renders a waiting badge when a bot is waiting for approval", () => {
