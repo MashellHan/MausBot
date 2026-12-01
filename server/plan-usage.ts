@@ -325,8 +325,13 @@ export async function loadPlanUsage(input: {
     if (cachedReport.key === key) return cachedReport.report;
     if (accountKeys.every((accountKey) => cachedReport!.accounts.has(accountKey))) return { ...cachedReport.report, providers: cachedReport.report.providers.filter((row) => accounts.some((account) => account.id === row.id)) };
   }
+  const timeoutMs = input.timeoutMs ?? PROVIDER_TIMEOUT_MS;
   const report = await fetchPlanUsage(accounts, {
-    fetch: input.fetch ?? ((url, init) => globalThis.fetch(url, init)),
+    fetch: input.fetch ?? ((url, init) => {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+      return globalThis.fetch(url, { ...init, signal });
+    }),
     credentials: input.credentials ?? defaultCredentialReader(input.env),
     now: () => now,
     timeoutMs: input.timeoutMs,
