@@ -44,7 +44,8 @@ describe("Browser panel installation access", () => {
   });
 
   it("retains the global and per-bot opt-in gates", () => {
-    expect(render({ browserEngine: missing })).not.toContain("Install the browser");
+    expect(render({ browserEngine: missing })).toContain("Install the browser");
+    expect(render({ features: { browser: false }, browserEngine: missing })).not.toContain("Install the browser");
     expect(render({ features: { browser: true }, browserEngine: missing }, false)).not.toContain("Install the browser");
   });
 
@@ -124,7 +125,7 @@ describe("Computer panel Works on", () => {
 
   it("lists this computer and a private desktop on a desktop or self-hosted server", async () => {
     const { places, text } = await computerTab({});
-    expect(places).toEqual(["Auto", "Cloud desktop", "Private desktop", "This computer", "Browser", "Off"]);
+    expect(places).toEqual(["Auto", "This computer", "Private desktop", "Cloud desktop", "Browser", "Off"]);
     expect(text).toContain("Choose where this bot works.");
   });
 

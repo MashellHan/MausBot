@@ -53,32 +53,39 @@ afterEach(async () => {
 
 describe("SidebarMiniAppsRow", () => {
   it("renders nothing outside Remote PWA mode", async () => {
-    await act(async () => root.render(createElement(SidebarMiniAppsRow, { icons: false, large: true })));
+    await act(async () => root.render(createElement(SidebarMiniAppsRow, { phone: true })));
     expect(container.querySelector("[data-sidebar-mini-apps]")).toBeNull();
   });
 
-  it("renders the entry in Remote PWA mode, dispatches showMiniApps, calls onOpened, and marks active page", async () => {
+  it("renders a top-bar icon button in Remote PWA phone mode, dispatches showMiniApps, calls onOpened, and marks pressed state", async () => {
     setActivePwaAuth(PWA_AUTH);
     fixture.activeView = "mini-apps";
     const onOpened = vi.fn();
-    await act(async () => root.render(createElement(SidebarMiniAppsRow, { icons: false, large: true, onOpened })));
+    await act(async () => root.render(createElement(SidebarMiniAppsRow, { phone: true, onOpened })));
     const button = container.querySelector<HTMLButtonElement>("[data-sidebar-mini-apps]")!;
     expect(button).not.toBeNull();
-    expect(button.getAttribute("aria-current")).toBe("page");
-    expect(button.textContent).toContain("Mini Apps");
-    expect(button.className).toContain("min-h-[44px]");
+    expect(button.getAttribute("aria-label")).toBe("Mini Apps");
+    expect(button.getAttribute("title")).toBe("Mini Apps");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.className).toContain("rounded-full");
+    expect(button.className).toContain("bg-raised");
+    expect(button.className).toContain("text-ink");
+    expect(button.querySelector("svg.lucide-app-window")).not.toBeNull();
 
     await act(async () => button.click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps" });
     expect(onOpened).toHaveBeenCalledTimes(1);
   });
 
-  it("renders compact icon button in icon and rail densities", async () => {
+  it("renders compact top-bar icon styling for simple, rail, and icon densities", async () => {
     setActivePwaAuth(PWA_AUTH);
-    await act(async () => root.render(createElement(SidebarMiniAppsRow, { icons: true, rail: true, large: false })));
-    const button = container.querySelector<HTMLButtonElement>("[data-sidebar-mini-apps]")!;
-    expect(button.getAttribute("aria-label")).toBe("Mini Apps");
-    expect(button.getAttribute("title")).toBe("Mini Apps");
-    expect(button.className).toContain("size-9");
+    await act(async () => root.render(createElement(SidebarMiniAppsRow, { rail: true, icons: true })));
+    const railButton = container.querySelector<HTMLButtonElement>("[data-sidebar-mini-apps]")!;
+    expect(railButton.getAttribute("aria-pressed")).toBe("false");
+    expect(railButton.className).toContain("size-9");
+
+    await act(async () => root.render(createElement(SidebarMiniAppsRow, { icons: true })));
+    const iconsButton = container.querySelector<HTMLButtonElement>("[data-sidebar-mini-apps]")!;
+    expect(iconsButton.className).toContain("size-[46px]");
   });
 });

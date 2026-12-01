@@ -1842,7 +1842,7 @@
   "call.live.voice": "语音",
   "call.live.voiceNext": "新语音从下一通通话开始生效。",
   "call.live.with": "与 {name} 实时通话",
-  "call.mode.live": "实时",
+  "call.mode.live": "实时通话",
   "call.mode.liveHint": "像平常一样对话，随时可以打断；工作仍由机器人完成。",
   "call.mode.menu": "通话模式",
   "call.mode.turns": "轮流说话",

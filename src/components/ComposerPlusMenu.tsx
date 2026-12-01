@@ -15,6 +15,7 @@ import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
 import { requestCallStart } from "@/lib/call-start-request";
 import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
+import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -209,7 +210,8 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, goal, teach, approva
   const turnsHelp = turnsHere ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(state.config)?.speechStart), missingListenKey(capabilities, state.config));
   // As the call button, which hides while Live is the mode and its line is held on another device.
   const lineHeldElsewhere = callMode === "live" && liveLineHeldElsewhere(media, state.liveCall);
-  const calling = callBotId !== undefined && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);
+  const showCallModes = callBotId !== undefined && !isRemotePwaMode();
+  const calling = showCallModes && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);
   const simple = !useAdvancedMode();
   const items: SidebarMenuItem[] = [
     ...(onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
@@ -225,15 +227,18 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, goal, teach, approva
     ...(teach ? [{ key: "teach", label: t("composer.teachTask"), icon: <GraduationCap size={16} />, onSelect: teach } satisfies SidebarMenuItem] : []),
     ...extraItems,
     ...(approval ? [approvalItem(approval.name, approval.choice, simple)] : []),
-    ...(callBotId === undefined ? [] : CALL_MODES.map((entry, index): SidebarMenuItem => {
+    ...(!showCallModes ? [] : CALL_MODES.map((entry, index): SidebarMenuItem => {
       const unavailable = entry.id === "turns" ? turnsHelp : null;
       return {
         key: `call:${entry.id}`,
         heading: index === 0 ? t("call.mode.menu") : undefined,
         separatorBefore: index === 0,
         label: t(entry.label),
-        // Only a reason it can't be used: the modes' long hints would make the + menu a page.
-        note: unavailable ? `${unavailable.label}. ${unavailable.reason}` : undefined,
+        note: unavailable
+          ? `${unavailable.label}. ${unavailable.reason}`
+          : entry.id === "live"
+            ? t("call.mode.liveHint")
+            : undefined,
         icon: entry.id === "live" ? <Phone size={16} /> : <AudioLines size={16} />,
         trailing: callMode === entry.id ? check : undefined,
         disabled: calling || Boolean(unavailable),
