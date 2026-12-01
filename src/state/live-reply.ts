@@ -8,6 +8,7 @@ import type { RuntimeEvent } from "../../shared/runtime-events";
 import { isClientCancellation } from "../../shared/client-cancel";
 import { redactSecretsInText } from "../../shared/redact";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard";
+import { stripThoughtTags } from "../../shared/thought-tags";
 import type { ConcurrentWorkerMeta, RuntimeEventWithIntake } from "@/lib/progressive-intake-ui";
 import type { Message } from "@/state/store";
 
@@ -268,8 +269,9 @@ export function isLiveReply(message: Pick<Message, "id">): boolean {
 
 /** What a streaming item shows. The last word waits for the space after it, so a secret is masked whole or not shown. */
 export function liveReplyText(item: Pick<LiveReplyItem, "text" | "done">): string {
-  const end = item.done ? item.text.length : Math.max(item.text.lastIndexOf(" "), item.text.lastIndexOf("\n")) + 1;
-  const text = item.text.slice(0, end);
+  const cleaned = stripThoughtTags(item.text, { streaming: !item.done });
+  const end = item.done ? cleaned.length : Math.max(cleaned.lastIndexOf(" "), cleaned.lastIndexOf("\n")) + 1;
+  const text = cleaned.slice(0, end);
   return isClientCancellation(text) ? "" : redactSecretsInText(text);
 }
 
