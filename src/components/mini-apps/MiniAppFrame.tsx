@@ -730,8 +730,12 @@ export function mountMiniAppFrame(options: {
       host?.contextChanged({ ...appThemeContext(), locale: activeLocale(), containerDimensions: { width, maxHeight: appMaxHeight() } });
     },
     refresh(next) {
+      if (next === refreshKey) return;
       refreshKey = next;
       hongguoMount?.update({ visible: true, refreshKey });
+      if (active && frameInitialized && !hongguo) {
+        host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "data-changed" }, "*");
+      }
     },
     agentRoleChanged() {
       if (roleEditor && scopeCurrent()) host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "data-changed" }, "*");

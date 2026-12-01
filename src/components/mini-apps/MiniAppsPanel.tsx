@@ -965,6 +965,13 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
       onReorder={owner === true ? reorderApps : undefined} />
   );
 
+  useEffect(() => window.ogb?.onMiniAppReload?.(() => {
+    if (!panelRef.current || panelRef.current.closest("[hidden]")) return;
+    const activeId = selectedRef.current; manualRefreshRef.current = true; setRollbackNotice(null);
+    if (activeId) { panelDocCacheRef.current?.invalidateApp(activeId); setFrameEpochByApp((prev) => ({ ...prev, [activeId]: (prev[activeId] ?? 0) + 1 })); }
+    setRefreshKey((current) => current + 1);
+  }), []);
+
   return (
     <div ref={panelRef} className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
       <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}

@@ -397,4 +397,28 @@ describe("PwaMiniAppsView", () => {
 
     expect(posted).toHaveBeenCalledWith({ mausMiniApp: 1, type: "data-changed" }, "*");
   });
+
+  it("remounts only the active Mini App iframe when the runner Refresh button is clicked", async () => {
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    const firstIframe = container.querySelector("iframe");
+    expect(firstIframe).not.toBeNull();
+
+    const refreshBtn = container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-refresh]")!;
+    await act(async () => refreshBtn.click());
+
+    const secondIframe = container.querySelector("iframe");
+    expect(secondIframe).not.toBeNull();
+    expect(secondIframe).not.toBe(firstIframe);
+    expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')?.dataset.view).toBe("runner");
+  });
 });

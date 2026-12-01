@@ -317,7 +317,19 @@ export function PwaMiniAppsView() {
     setRefreshKey((k) => k + 1);
   };
 
-  const refresh = () => setRefreshKey((k) => k + 1);
+  const refresh = () => {
+    const activeId = selectedRef.current;
+    if (activeId) {
+      docCacheRef.current?.invalidateApp(activeId);
+      setFrameEpoch((k) => k + 1);
+    }
+    setRefreshKey((k) => k + 1);
+  };
+
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
+  useEffect(() => window.ogb?.onMiniAppReload?.(() => refreshRef.current()), []);
 
   const commitOrder = async (orderedIds: string[], focusAppId: string) => {
     if (!apps || reorderingId !== null) return;

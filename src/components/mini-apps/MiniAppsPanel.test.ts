@@ -2004,4 +2004,32 @@ describe("Mini App independent release updates", () => {
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe("custom_app"));
     expect(host.querySelector("[data-mini-app-permissions]")).toBeNull();
   });
+
+  it("reloads only the active Mini App frame when desktop context-menu Reload fires", async () => {
+    let triggerMiniAppReload: (() => void) | null = null;
+    const prevOgb = window.ogb;
+    window.ogb = {
+      ...prevOgb,
+      onMiniAppReload: (cb) => {
+        triggerMiniAppReload = cb;
+        return () => { triggerMiniAppReload = null; };
+      },
+    };
+    try {
+      fixture.htmlByApp = { app_a: "<p>frame-a</p>", app_b: "<p>frame-b</p>" };
+      await render();
+      await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+      expect(fixture.frameLifecycleMounts).toEqual(["app_a@2:<p>frame-a</p>"]);
+      expect(triggerMiniAppReload).not.toBeNull();
+
+      await act(async () => { triggerMiniAppReload!(); });
+      await vi.waitFor(() => expect(fixture.frameLifecycleMounts).toEqual([
+        "app_a@2:<p>frame-a</p>",
+        "app_a@2:<p>frame-a</p>",
+      ]));
+      expect(frame()?.dataset.id).toBe("app_a");
+    } finally {
+      window.ogb = prevOgb;
+    }
+  });
 });
