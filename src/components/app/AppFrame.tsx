@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { appVersion, openExternalLink } from "@/lib/app-links";
+import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { useStore } from "@/state/store";
 import type { AppBlockedReason, AppDocument } from "../../../shared/app";
 import { RPC_HOST_REFUSED, type JsonRpcError } from "../../../shared/app-frame/bridge";
@@ -55,11 +56,13 @@ export function AppFrame(props: AppFrameProps) {
     const messageId = doc.messageId;
     const cap = () => Math.min(appMaxHeight(), latest.current.maxHeight ?? Infinity);
     let maxHeight = cap();
+    const isPwa = isRemotePwaMode();
     const host = mountAppFrame({
       container,
       doc,
       title: latest.current.title,
       height: latest.current.height,
+      ...(isPwa ? { sandboxShellUrl: "/mini-app-frame.html" } : {}),
       hostContext: appHostContext({ width: container.clientWidth || 600, maxHeight }),
       hostVersion: appVersion(),
       ...(import.meta.env?.DEV ? { log: (params: unknown) => console.info("[app]", params) } : {}),

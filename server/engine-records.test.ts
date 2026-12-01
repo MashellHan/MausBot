@@ -221,4 +221,16 @@ describe("what of an earlier run is still running", () => {
     expect(leftBehind([row(10, { start: at(40) }), row(11, { pgid: 10, sid: 10, start: at(41) })], tag, new Map([[10, { start: at(40), at: null }]]), self)).toEqual([]);
     expect(leftBehind([row(11, { pgid: 10, sid: 10, env: env(self.tag) })], tag, leaders, self)).toEqual([]);
   });
+
+  it("matches single-digit lstart dates regardless of double vs collapsed whitespace", () => {
+    const padded = "Tue Dec  1 10:17:20 2026";
+    const collapsed = "Tue Dec 1 10:17:20 2026";
+    const result = leftBehind(
+      [row(10, { start: collapsed, env: null }), row(11, { pgid: 10, sid: 10, start: collapsed })],
+      tag,
+      new Map([[10, { start: padded, at: null }]]),
+      { ...self, start: null },
+    );
+    expect(result.sort()).toEqual([10, 11]);
+  });
 });

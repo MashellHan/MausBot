@@ -44,14 +44,14 @@ function FilesWithLibrary({ bot, filePreview, onPreviewClose }: { bot: Bot; file
   </div>;
 }
 
-export function ComputerPanelInfoTab({ view, bot, filePreview, onPreviewClose, requestedApp }: {
+export function ComputerPanelInfoTab({ view, bot, filePreview, onPreviewClose, requestedApp, allowBotPin = true }: {
   view: "files" | "mini-apps"; bot: Bot; filePreview?: PanelFilePreview | null; onPreviewClose?: () => void;
-  requestedApp?: { id: string; nonce: number };
+  requestedApp?: { id: string; nonce: number }; allowBotPin?: boolean;
 }) {
   return (
     <div {...tabPanelProps(view)} className={cn("flex min-h-0 flex-1 flex-col", TAB_PANEL_FOCUS)}>
       {view === "files" && <FilesWithLibrary key={bot.id} bot={bot} filePreview={filePreview} onPreviewClose={onPreviewClose} />}
-      {view === "mini-apps" && !isRemotePwaMode() && <MiniAppsSlot requestedApp={requestedApp} />}
+      {view === "mini-apps" && !isRemotePwaMode() && <MiniAppsSlot requestedApp={requestedApp} bot={allowBotPin ? { id: bot.id, name: bot.name } : undefined} />}
     </div>
   );
 }

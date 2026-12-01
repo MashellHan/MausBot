@@ -257,6 +257,28 @@ describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButt
     expect(clicked[0]!.accept).toBe("image/*");
   });
 
+  it("omits the Call mode group from the phone + menu in remote PWA mode", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    fixture.connected = true;
+    flushSync(() => root.render(createElement(Composer, { bot })));
+
+    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]');
+    expect(plusBtn).not.toBeNull();
+    flushSync(() => plusBtn!.click());
+
+    const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]');
+    expect(menu).not.toBeNull();
+    const keys = [...menu!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
+    expect(keys).toEqual(expect.arrayContaining(["photo", "attach", "goal", "approval"]));
+    expect(keys).not.toContain("call:turns");
+    expect(keys).not.toContain("call:live");
+    expect(menu!.textContent).not.toContain(t("call.mode.menu"));
+  });
+
   it("compresses oversized online photos and HEIC images in PWA composer before uploading with Bearer auth", async () => {
     fixture.connected = true;
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/compressed-preview");

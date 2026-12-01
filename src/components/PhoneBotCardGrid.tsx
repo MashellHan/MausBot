@@ -10,6 +10,7 @@ import { visibleMessages, type Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { botPreview, lastLine } from "./sidebar-preview";
 import { sidebarBotStatus } from "./SidebarBotActivity";
+import { WorkingActivityIcon } from "./SidebarRowMarkers";
 import { useBotUnread } from "./unread-notice";
 import type { BotRowProps } from "./Sidebar";
 
@@ -72,8 +73,10 @@ const PhoneBotCard = memo(function PhoneBotCard(props: BotRowProps) {
           <span
             data-testid="working-dot"
             aria-label={t("chat.activity.working")}
-            className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card bg-success"
-          />
+            className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border-2 border-card bg-success text-panel"
+          >
+            <Loader2 size={10} strokeWidth={2.5} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          </span>
         )}
         {!working && waiting && (
           <span
@@ -100,8 +103,12 @@ const PhoneBotCard = memo(function PhoneBotCard(props: BotRowProps) {
       </span>
       <span className="flex w-full min-w-0 flex-col gap-0.5">
         <span className="truncate text-[14px] font-semibold leading-5 text-ink">{bot.name}</span>
-        <span className={cn("flex min-w-0 items-center gap-1 truncate text-[12px] leading-4", waiting ? "font-medium text-warning" : "text-ink-secondary")}>
-          {deleting && <Loader2 size={11} className="shrink-0 animate-spin" aria-hidden="true" />}
+        <span className={cn("flex min-w-0 items-center gap-1 truncate text-[12px] leading-4", waiting ? "font-medium text-warning" : working ? "font-medium text-accent" : "text-ink-secondary")}>
+          {deleting ? (
+            <Loader2 size={11} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          ) : working || teammateWait ? (
+            <WorkingActivityIcon size={12} />
+          ) : null}
           <span className="truncate">{preview}</span>
         </span>
       </span>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script>
+(function () {
+  "use strict";
+  var rawHash = String(location.hash || "").replace(/^#/, "");
+  var token = new URLSearchParams(rawHash).get("shell") || "";
+  var loaded = false;
+  if (!token || window.parent === window) return;
+
+  function onMessage(event) {
+    if (loaded || event.source !== window.parent) return;
+    var data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.mausMiniAppShell !== 1 || data.type !== "load" || data.token !== token || typeof data.html !== "string") return;
+    loaded = true;
+    window.removeEventListener("message", onMessage);
+    document.open();
+    document.write(data.html);
+    document.close();
+  }
+
+  window.addEventListener("message", onMessage);
+  window.parent.postMessage({ mausMiniAppShell: 1, type: "ready", token: token }, "*");
+})();
+</script>

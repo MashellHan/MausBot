@@ -34,6 +34,7 @@ export function engineRunTag(): string | null {
 }
 
 const PS = process.platform === "darwin" ? "/bin/ps" : "ps";
+const normalizeStart = (start: string) => start.trim().replace(/\s+/g, " ");
 
 function psText(args: string[]): Promise<string | null> {
   return new Promise((done) => {
@@ -80,7 +81,7 @@ async function processes(): Promise<Listed[] | null> {
 
 function startOf(pid: number): string | null {
   if (process.platform === "linux") return linuxStat(pid)?.[19] ?? null;
-  try { return execFileSync(PS, ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C" } }).trim() || null; }
+  try { return normalizeStart(execFileSync(PS, ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C" } })) || null; }
   catch { return null; }
 }
 
@@ -106,7 +107,7 @@ function exists(pid: number): boolean {
 
 /** One process from two readings: the start tick (Linux) or lstart string, or on macOS within 2 s of when spawn returned. */
 function sameStart(leader: Leader, listed: string): boolean {
-  if (leader.start) return leader.start === listed;
+  if (leader.start) return normalizeStart(leader.start) === normalizeStart(listed);
   if (leader.at === null) return false;
   const seen = Date.parse(listed);
   return Number.isFinite(seen) && Math.abs(seen - leader.at) < 2_000;
@@ -177,7 +178,7 @@ function serverState(server: ServerRecord, self: { pid: number; boot: string | n
   if (pid === self.pid || !exists(pid)) return "dead";
   if (typeof server.start !== "string" || !server.start) return "unknown";
   const now = startOf(pid);
-  return now === null ? "unknown" : now === server.start ? "alive" : "dead";
+  return now === null ? "unknown" : normalizeStart(now) === normalizeStart(server.start) ? "alive" : "dead";
 }
 
 async function sweepRun(dir: string, tag: string, self: SweepSelf & { boot: string | null; ns: string | null }, log: (line: string) => void): Promise<void> {

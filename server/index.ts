@@ -8167,8 +8167,34 @@ async function beginTurn(
         skipComputer(!namedPlace || !placeSource ? error : await asPlaceFailure(error, namedPlace, placeSource, bot, cloudBackend));
       } setup.lap("computer");
 
-      // Local desktop / default browser comes before a local VM in Auto mode when this computer's driver is connected.
-      const hostBarred = (cloudBackend === "vps" && Boolean(opts?.automationSource)) || autoVpsOutdated || Boolean(vmUpdateNote);
+      // An old desktop is updated, never swapped for this computer: check before deciding whether Auto may mount the host.
+      const localVmAwaitsUpdate = async (): Promise<boolean> => {
+        if (wants !== undefined || integrations.localComputer || computerPlaceRefusal("localVm") || !mountsComputerMcp) return false;
+        if (localVmMode(cfg) === "pool") {
+          const poolCandidate = poolLocalVmTarget(localVmSeatPool.candidate(threadId, localVmPoolSeatHolder));
+          if (!localVmSeen.has(poolCandidate.key) && !opts?.automationSource) return false;
+        }
+        const localVmTarget = { ...localVmTargetForThread(bot.id, threadId) };
+        if (!localVmSeen.has(localVmTarget.key) && !opts?.automationSource) return false;
+        const seen = await containerComputerStatus(undefined, undefined, localVmTarget).catch(() => null);
+        if (!localVmUpdates.observe(localVmTarget, seen)) return false;
+        if (!opts?.automationSource) {
+          vmUpdateNote = localVmUpdates.kick(localVmTarget);
+          return true;
+        }
+        try {
+          await waitForLocalVmUpdate(localVmTarget, threadId, () => directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId));
+        } catch (error) {
+          if (error instanceof DirectTurnSetupCancelled) throw error;
+          skipComputer(error);
+          return true;
+        }
+        if (await attachLocalVm(false)) computerKind = "vm";
+        return true;
+      };
+      const localVmUpdateHandled = await localVmAwaitsUpdate();
+      // Local desktop / default browser comes before a local VM in Auto mode unless the bot's own desktop awaits or just ran an update.
+      const hostBarred = (cloudBackend === "vps" && Boolean(opts?.automationSource)) || autoVpsOutdated || Boolean(vmUpdateNote) || localVmUpdateHandled;
       if (
         !integrations.localComputer &&
         wants === undefined &&
@@ -8197,7 +8223,7 @@ async function beginTurn(
         }
       }
       // Electron owns cua-driver and its TCC attribution; the harness only reads its running connection descriptor.
-      if (wants === undefined && !integrations.localComputer && !computerPlaceRefusal("localVm") && await attachLocalVm(false)) computerKind = "vm";
+      if (!localVmUpdateHandled && wants === undefined && !integrations.localComputer && !computerPlaceRefusal("localVm") && await attachLocalVm(false)) computerKind = "vm";
       setup.lap("localVm");
       let vpsUnavailableNote = "";
       if (
