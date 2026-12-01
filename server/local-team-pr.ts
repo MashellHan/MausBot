@@ -229,7 +229,7 @@ function defaultRunCollector(options: {
     execFile(
       "python3",
       ["-I", "-B", options.script, "--config", options.configFile, "--output", options.outputFile],
-      { timeout: options.timeoutMs, maxBuffer: 512 * 1024 },
+      { timeout: options.timeoutMs, maxBuffer: 512 * 1024, windowsHide: true },
       (error, _stdout, stderr) => {
         if (!error) {
           resolve();

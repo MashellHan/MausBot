@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 const fixture = vi.hoisted(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const view = { current: "browser" };
-  vi.stubGlobal("localStorage", { getItem: () => view.current, setItem: () => {} });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => (key.startsWith("omb-computer-panel-view:") ? view.current : null), setItem: () => {} });
   return { config: {} as FeatureFlagConfig & { cloudHome?: boolean }, view,
     dispatch: vi.fn(), flushBotPatches: vi.fn(async () => null) };
 });

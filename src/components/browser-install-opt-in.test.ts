@@ -7,7 +7,7 @@ import type { Bot, InstanceInfo } from "@/state/store";
 const fixture = vi.hoisted(() => {
   vi.stubGlobal("window", {});
   vi.stubGlobal("document", { visibilityState: "visible" });
-  vi.stubGlobal("localStorage", { getItem: () => "browser" });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => (key.startsWith("omb-computer-panel-view:") ? "browser" : null) });
   return { config: {} as FeatureFlagConfig, browserMcp: true, dispatch: vi.fn() };
 });
 
