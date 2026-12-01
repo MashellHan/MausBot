@@ -15,9 +15,9 @@ const bubble = () => host.querySelector<HTMLElement>("[data-chat-bubble]")!;
 const tray = () => host.querySelector<HTMLElement>('[data-testid="message-actions"]')!;
 const shown = () => tray().dataset.shown === "true";
 const more = () => tray().querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
-const menu = () => host.querySelector<HTMLElement>('[role="menu"]');
-const items = () => [...host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
-const selectBar = () => host.querySelector<HTMLElement>('[data-testid="select-text-toolbar"]');
+const menu = () => document.body.querySelector<HTMLElement>('[role="menu"]');
+const items = () => [...document.body.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+const selectBar = () => document.body.querySelector<HTMLElement>('[data-testid="select-text-toolbar"]');
 
 const pointer = (type: string, target: Element, pointerType: string, coords?: { clientX?: number; clientY?: number }) =>
   act(async () => {
@@ -31,9 +31,9 @@ const pointer = (type: string, target: Element, pointerType: string, coords?: { 
 let picked: string[] = [];
 const dispatch = vi.fn();
 
-async function render(forceOpen = false, withReactions = false) {
+async function render(forceOpen = false, withReactions = false, historicalRow = false) {
   await act(async () => {
-    const content = createElement("div", { [MESSAGE_ROW]: "" },
+    const content = createElement("div", { [MESSAGE_ROW]: "", className: historicalRow ? "chat-row-cv" : undefined },
       createElement("div", { "data-chat-bubble": "" }, createElement("p", null, "an answer"), createElement("video", { "data-media": "" })),
       createElement("span", { "data-outside": "" }, "gap"),
       createElement(MessageActions, {
@@ -118,6 +118,8 @@ describe("message actions row", () => {
     expect(vibrate).toHaveBeenCalledWith(10);
     expect(shown()).toBe(true);
     expect(menu()).not.toBeNull();
+    expect(menu()!.parentElement).toBe(document.body);
+    expect(menu()!.closest(".chat-row-cv")).toBeNull();
     expect(menu()!.querySelectorAll('[role="group"][aria-label="Reactions"] button').length).toBeGreaterThanOrEqual(6);
     expect(items().map((item) => item.textContent)).toEqual([
       "Reply",
@@ -167,15 +169,23 @@ describe("message actions row", () => {
 
   it("enters Select Text mode from the menu, suppresses custom menu on long press while active, and exits cleanly", async () => {
     vi.useFakeTimers();
-    await render();
+    await render(false, false, true);
     await pointer("pointerdown", body(), "touch", { clientX: 40, clientY: 40 });
     await act(async () => { vi.advanceTimersByTime(500); });
+    expect(menu()!.closest(".chat-row-cv")).toBeNull();
     const selectItem = items().find((item) => item.textContent === "Select text")!;
     await act(async () => { selectItem.click(); });
 
     expect(menu()).toBeNull();
+    expect(shown()).toBe(false);
+    expect(tray().className).toContain("max-md:hidden");
+    expect(tray().className).toContain("opacity-0");
     expect(row().getAttribute(SELECTING_TEXT_ATTR)).toBe("true");
     expect(selectBar()).not.toBeNull();
+    expect(selectBar()!.parentElement).toBe(document.body);
+    expect(selectBar()!.closest('[data-testid="message-actions"]')).toBeNull();
+    expect(selectBar()!.closest(".chat-row-cv")).toBeNull();
+    expect(selectBar()!.closest(".opacity-0, .max-md\\:hidden, .pointer-events-none")).toBeNull();
 
     // Long pressing inside Select Text mode lets native selection handle it without reopening custom menu.
     await pointer("pointerdown", body(), "touch", { clientX: 50, clientY: 50 });
@@ -200,6 +210,20 @@ describe("message actions row", () => {
   it("exits Select Text mode on Escape or tapping outside the row", async () => {
     vi.useFakeTimers();
     await render();
+    await pointer("pointerdown", body(), "touch", { clientX: 40, clientY: 40 });
+    await act(async () => { vi.advanceTimersByTime(500); });
+    await act(async () => { items().find((item) => item.textContent === "Select text")!.click(); });
+    expect(row().getAttribute(SELECTING_TEXT_ATTR)).toBe("true");
+
+    // Clicking inside the portaled toolbar keeps Select Text mode active; clicking outside exits it.
+    await pointer("pointerdown", selectBar()!.querySelector("span")!, "touch");
+    expect(row().getAttribute(SELECTING_TEXT_ATTR)).toBe("true");
+    expect(selectBar()).not.toBeNull();
+
+    await pointer("pointerdown", host, "touch");
+    expect(row().hasAttribute(SELECTING_TEXT_ATTR)).toBe(false);
+    expect(selectBar()).toBeNull();
+
     await pointer("pointerdown", body(), "touch", { clientX: 40, clientY: 40 });
     await act(async () => { vi.advanceTimersByTime(500); });
     await act(async () => { items().find((item) => item.textContent === "Select text")!.click(); });

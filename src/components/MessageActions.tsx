@@ -1,4 +1,5 @@
 import { Children, createContext, use, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Check, Copy, Ellipsis, Reply, TextSelect, X } from "lucide-react";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
@@ -384,6 +385,79 @@ export function MessageActions({
       ? { left: pointAt.x, top: pointAt.y, translate: `${menuFlipped ? "-100%" : "0"} ${menuAbove ? "-100%" : "0"}` }
       : undefined;
 
+  const touchPortal = pointAt?.source === "touch";
+  const selectTextBar = selectingText ? (
+    <div
+      ref={selectBarRef}
+      role="region"
+      aria-label={t("chat.selectText")}
+      data-testid="select-text-toolbar"
+      className="pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-50 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-full border border-hairline/50 bg-menu px-3 py-1.5 shadow-xl"
+    >
+      <span className="truncate text-[12px] text-ink-secondary">{t("chat.selectTextHint")}</span>
+      <button
+        type="button"
+        onClick={() => selectAllRowText(rowRef.current)}
+        className="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {t("chat.selectAll")}
+      </button>
+      <button
+        type="button"
+        onClick={() => exitSelectText(true)}
+        className="shrink-0 rounded-full bg-ink px-2.5 py-1 text-[12px] font-medium text-app hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {t("common.done")}
+      </button>
+    </div>
+  ) : null;
+
+  const menuElement = menuOpen ? (
+    <div
+      ref={menuRef}
+      id={menuId}
+      role="menu" data-look="menu"
+      aria-label={t("chat.messageActions")}
+      onKeyDown={moveFocus}
+      style={menuStyle}
+      className={cn(
+        touchPortal ? "fixed z-50" : "absolute z-40",
+        "min-w-52 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto", MENU_SHEET,
+        !pointAt && (menuAbove ? "bottom-full mb-1" : "top-full mt-1"),
+        !pointAt && (mirrored !== menuFlipped ? "end-0" : "start-0"),
+      )}
+    >
+      {pointAt && reactionTarget && (
+        <ReactionQuickBar
+          threadId={reactionTarget.threadId}
+          message={reactionTarget.message}
+          onPicked={() => {
+            triggerTouchHaptic();
+            setMenuOpen(false);
+          }}
+        />
+      )}
+      {menu.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          role="menuitem"
+          disabled={item.disabled}
+          title={item.title}
+          onClick={() => {
+            item.onSelect();
+            setMenuOpen(false);
+            if (item.key !== "select-text") moreRef.current?.focus();
+          }}
+          className={cn(MENU_ITEM, "text-start text-ink hover:bg-menu-hover focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60")}
+        >
+          <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-4" aria-hidden="true">{item.icon ?? menuIconForKey(item.key)}</span>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        </button>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <div
       ref={rootRef}
@@ -422,78 +496,8 @@ export function MessageActions({
           {drawn && <Ellipsis {...ACTION_ICON} aria-hidden="true" />}
         </button>
       )}
-      {selectingText && (
-        <div
-          ref={selectBarRef}
-          role="region"
-          aria-label={t("chat.selectText")}
-          data-testid="select-text-toolbar"
-          className={cn(
-            "pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-40 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-full border border-hairline/50 bg-menu px-3 py-1.5 shadow-xl",
-          )}
-        >
-          <span className="truncate text-[12px] text-ink-secondary">{t("chat.selectTextHint")}</span>
-          <button
-            type="button"
-            onClick={() => selectAllRowText(rowRef.current)}
-            className="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            {t("chat.selectAll")}
-          </button>
-          <button
-            type="button"
-            onClick={() => exitSelectText(true)}
-            className="shrink-0 rounded-full bg-ink px-2.5 py-1 text-[12px] font-medium text-app hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            {t("common.done")}
-          </button>
-        </div>
-      )}
-      {menuOpen && (
-        <div
-          ref={menuRef}
-          id={menuId}
-          role="menu" data-look="menu"
-          aria-label={t("chat.messageActions")}
-          onKeyDown={moveFocus}
-          style={menuStyle}
-          className={cn(
-            pointAt?.source === "touch" ? "fixed z-50" : "absolute z-40",
-            "min-w-52 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto", MENU_SHEET,
-            !pointAt && (menuAbove ? "bottom-full mb-1" : "top-full mt-1"),
-            !pointAt && (mirrored !== menuFlipped ? "end-0" : "start-0"),
-          )}
-        >
-          {pointAt && reactionTarget && (
-            <ReactionQuickBar
-              threadId={reactionTarget.threadId}
-              message={reactionTarget.message}
-              onPicked={() => {
-                triggerTouchHaptic();
-                setMenuOpen(false);
-              }}
-            />
-          )}
-          {menu.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              title={item.title}
-              onClick={() => {
-                item.onSelect();
-                setMenuOpen(false);
-                if (item.key !== "select-text") moreRef.current?.focus();
-              }}
-              className={cn(MENU_ITEM, "text-start text-ink hover:bg-menu-hover focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60")}
-            >
-              <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-4" aria-hidden="true">{item.icon ?? menuIconForKey(item.key)}</span>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {selectTextBar && (typeof document !== "undefined" ? createPortal(selectTextBar, document.body) : selectTextBar)}
+      {menuElement && (touchPortal && typeof document !== "undefined" ? createPortal(menuElement, document.body) : menuElement)}
     </div>
   );
 }
