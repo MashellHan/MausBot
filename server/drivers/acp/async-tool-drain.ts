@@ -1,3 +1,4 @@
+import type { PromptSplitReceipt } from "../prompt-split.ts";
 import type { AcpSession, AcpTurn } from "./turn-state.ts";
 
 /** Options controlling post-`end_turn` async tool drain for Antigravity CLI 1.5.x, which can
@@ -15,6 +16,66 @@ export interface AsyncToolDrainConfig {
 }
 
 export type AsyncToolDrainOption = boolean | AsyncToolDrainConfig;
+
+/** Lightweight streaming tracker for `<thought>` / `<thinking>` tags in post-`end_turn` chunks so
+ *  monologue inside `<thought>...</thought>` does not mark visible reply text as arrived prematurely. */
+export function hasVisibleReplyAfterThoughtTags(
+  chunk: string,
+  state: { inThoughtTag: "thought" | "thinking" | null; carry: string },
+): boolean {
+  let data = state.carry + chunk;
+  state.carry = "";
+  let pos = 0;
+  let visible = false;
+  while (pos < data.length) {
+    if (state.inThoughtTag) {
+      const closeIdx = data.toLowerCase().indexOf(`</${state.inThoughtTag}`, pos);
+      if (closeIdx === -1) {
+        const tailStart = Math.max(pos, data.length - (`</${state.inThoughtTag}>`.length + 4));
+        state.carry = data.slice(tailStart);
+        return visible;
+      }
+      const closeRe = new RegExp(`^<\\/\\s*${state.inThoughtTag}\\s*>`, "i");
+      const m = closeRe.exec(data.slice(closeIdx));
+      if (!m) {
+        const rest = data.slice(closeIdx);
+        if (!rest.includes(">") && !rest.includes("\n") && rest.length < 32) {
+          state.carry = rest;
+          return visible;
+        }
+        pos = closeIdx + 1;
+        continue;
+      }
+      state.inThoughtTag = null;
+      pos = closeIdx + m[0].length;
+      continue;
+    }
+    const lt = data.indexOf("<", pos);
+    if (lt === -1) {
+      if (data.slice(pos).trim().length > 0) visible = true;
+      return visible;
+    }
+    if (data.slice(pos, lt).trim().length > 0) visible = true;
+    const rest = data.slice(lt);
+    const openMatch = /^<\s*(thought|thinking)\b[^>]*>/i.exec(rest);
+    if (openMatch) {
+      state.inThoughtTag = openMatch[1]!.toLowerCase() as "thought" | "thinking";
+      pos = lt + openMatch[0].length;
+      continue;
+    }
+    const compact = rest.toLowerCase().replace(/^<\s+/, "<");
+    if (!rest.includes(">") && !rest.includes("\n") && rest.length < 64) {
+      if ("<thought".startsWith(compact) || "<thinking".startsWith(compact) || /^<(?:thought|thinking)\s[^>]*$/i.test(compact)) {
+        state.carry = rest;
+        return visible;
+      }
+    }
+    // Literal `<` that cannot start `<thought>` / `<thinking>` is visible text.
+    visible = true;
+    pos = lt + 1;
+  }
+  return visible;
+}
 
 export async function drainPostEndTurnAsyncTools(
   option: AsyncToolDrainOption | undefined,
@@ -36,6 +97,10 @@ export async function drainPostEndTurnAsyncTools(
     let capTimer: ReturnType<typeof setTimeout> | null = null;
     let sawPostEndUpdate = false;
     let sawPostEndReplyText = false;
+    const thoughtState: { inThoughtTag: "thought" | "thinking" | null; carry: string } = {
+      inThoughtTag: null,
+      carry: "",
+    };
     const finish = () => {
       if (done) return;
       done = true;
@@ -67,8 +132,10 @@ export async function drainPostEndTurnAsyncTools(
       }
       if (kind === "tool_call") {
         sawPostEndReplyText = false;
-      } else if (kind === "agent_message_chunk" && typeof u?.content?.text === "string" && u.content.text.trim().length > 0) {
-        sawPostEndReplyText = true;
+      } else if (kind === "agent_message_chunk" && typeof u?.content?.text === "string" && u.content.text.length > 0) {
+        if (hasVisibleReplyAfterThoughtTags(u.content.text, thoughtState)) {
+          sawPostEndReplyText = true;
+        }
       }
       armIdleWait(kind);
     };
@@ -77,4 +144,57 @@ export async function drainPostEndTurnAsyncTools(
     current.onPostEndActivity = onActivity;
     armIdleWait();
   });
+}
+
+export interface PostEndTurnSettlement {
+  reason: unknown;
+  final: any;
+  threadId: string;
+  session: AcpSession;
+  current: AcpTurn;
+  promptIdleMs: number;
+  drainOption: AsyncToolDrainOption | undefined;
+  displayName: string;
+  turnId: string;
+  base: (threadId: string, turnId: string) => Record<string, any>;
+  emit: (event: any) => void;
+  settle: (threadId: string, session: AcpSession, ok: boolean, stopReason: string | null) => void;
+  acpStopFailure: (final: any, displayName: string) => { message: string };
+}
+
+/** Helper to record post-`end_turn` reply receipt checks for `session/prompt` results. */
+export function recordSplitReceiptAfterPrompt(
+  pendingSplitReceipt: { key: string; receipt: PromptSplitReceipt; previous: PromptSplitReceipt | null } | null,
+  driverKind: string,
+  state: AcpTurn["state"],
+  deleteReceipt: (driverKind: string, key: string) => void,
+  writeReceipt: (driverKind: string, key: string, receipt: PromptSplitReceipt) => void,
+): void {
+  if (!pendingSplitReceipt) return;
+  if (state.usageCompacted) {
+    deleteReceipt(driverKind, pendingSplitReceipt.key);
+    return;
+  }
+  const previousLastUsed = typeof pendingSplitReceipt.previous?.lastUsed === "number"
+    ? pendingSplitReceipt.previous.lastUsed
+    : undefined;
+  const lastUsed = state.usageLast ?? previousLastUsed;
+  writeReceipt(driverKind, pendingSplitReceipt.key, {
+    ...pendingSplitReceipt.receipt,
+    ...(lastUsed === undefined ? {} : { lastUsed }),
+    ...(state.usagePeak === null ? {} : { peakUsed: state.usagePeak }),
+  });
+}
+
+export async function settlePromptCompletion(input: PostEndTurnSettlement): Promise<void> {
+  const { reason, final, threadId, session, current, promptIdleMs, drainOption, displayName, turnId, base, emit, settle, acpStopFailure } = input;
+  if (reason === "end_turn") {
+    await drainPostEndTurnAsyncTools(drainOption, session, current, promptIdleMs);
+    settle(threadId, session, true, null);
+  } else if (reason === "cancelled" || current.state.stopped) {
+    settle(threadId, session, true, "cancelled");
+  } else {
+    emit({ ...base(threadId, turnId), type: "runtime.error", ...acpStopFailure(final, displayName) });
+    settle(threadId, session, false, typeof reason === "string" ? reason : "failed");
+  }
 }

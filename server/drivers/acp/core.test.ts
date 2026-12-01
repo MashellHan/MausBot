@@ -859,6 +859,41 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     expect(completed).toMatchObject({ ok: true, stopReason: "cancelled" });
     expect(await instance.adapter.steer?.("t-stopall", "after stop")).toBe("refused");
   });
+
+  it("wakes post-end_turn async tool drain immediately on interruptTurn without waiting for the cancel timer", async () => {
+    const cwd = makeTempDir();
+    let activeChild: MockAcpChild | null = null;
+    installMockSpawn((msg, child) => {
+      activeChild = child;
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId: "s-drain-stop" });
+      else if (msg.method === "session/prompt") {
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "s-drain-stop",
+            update: { sessionUpdate: "tool_call", toolCallId: "tc-slow", name: "run_command", status: "in_progress", title: "slow command" },
+          },
+        });
+        child.reply(msg.id, { stopReason: "end_turn" });
+      }
+      // Deliberately ignore session/cancel so only waking onPostEndActivity settles promptly.
+    });
+
+    const { instance, recorder } = await createTestInstance({
+      drainAsyncToolsOnEndTurn: { maxWaitMs: 30_000, modelWaitMs: 30_000, replyQuietMs: 30_000 },
+    });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-drain-stop", cwd, text: "run slow command" });
+    await recorder.until((e) => e.type === "item.started" && e.turnId === turnId && e.itemType === "tool");
+
+    const stoppedAt = Date.now();
+    await instance.adapter.interruptTurn("t-drain-stop");
+    const completed = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId, 2_000);
+    expect(Date.now() - stoppedAt).toBeLessThan(1_500);
+    expect(completed).toMatchObject({ ok: true, stopReason: "cancelled" });
+    expect(activeChild?.sent.some((m) => m.method === "session/cancel")).toBe(true);
+  });
 });
 
 function readJsonRpcResponse(child: MockAcpChild, id: number): RpcMessage | undefined {
