@@ -42,6 +42,16 @@ const FULL_PROFILE: CatalogProfile = {
 
 const toolNames = (profile: CatalogProfile) => availableTools(profile).map((tool) => tool.name);
 const findTool = (profile: CatalogProfile, name: string) => availableTools(profile).find((tool) => tool.name === name);
+type SchemaProperty = {
+  enum?: string[];
+  description?: string;
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
+  maxLength?: number;
+} & Record<string, unknown>;
+const schemaProperties = (schema: unknown): Record<string, SchemaProperty> =>
+  (schema as { properties?: Record<string, SchemaProperty> } | undefined)?.properties ?? {};
 
 describe("agents-catalog", () => {
   it("exports canonical weekdays and shared computer tool names", () => {
@@ -129,7 +139,7 @@ describe("agents-catalog", () => {
 
     for (const tool of fullTools) {
       if (READ_ONLY_AGENT_TOOL_NAMES.has(tool.name)) {
-        expect(tool.annotations, tool.name).toEqual(READ_ONLY_ANNOTATIONS);
+        expect("annotations" in tool ? tool.annotations : undefined, tool.name).toEqual(READ_ONLY_ANNOTATIONS);
       } else {
         expect("annotations" in tool ? tool.annotations : undefined, tool.name).toBeUndefined();
       }
@@ -298,7 +308,7 @@ describe("agents-catalog", () => {
 
   it("adapts select_computer surfaces and local-only tools across cloudHome, localVm=false, and desktop defaults", () => {
     const defaultSelect = findTool({ ...BASE_PROFILE, computerSelection: true, cloudHome: false, localVm: true }, "select_computer")!;
-    expect((defaultSelect.inputSchema as { properties: { surface: { enum: string[] } } }).properties.surface.enum).toEqual([
+    expect(schemaProperties(defaultSelect.inputSchema).surface?.enum).toEqual([
       "auto",
       "cloud",
       "vm",
@@ -311,13 +321,13 @@ describe("agents-catalog", () => {
     expect(noLocalVmNames).not.toContain("vm_exec");
     expect(noLocalVmNames).toContain("mini_app_info");
     const noLocalVmSelect = findTool({ ...BASE_PROFILE, computerSelection: true, cloudHome: false, localVm: false }, "select_computer")!;
-    expect((noLocalVmSelect.inputSchema as { properties: { surface: { enum: string[] } } }).properties.surface.enum).toEqual([
+    expect(schemaProperties(noLocalVmSelect.inputSchema).surface?.enum).toEqual([
       "auto",
       "cloud",
       "local",
       "browser",
     ]);
-    expect(noLocalVmSelect.inputSchema.properties.surface.description).toContain("cannot give a bot a Local VM");
+    expect(schemaProperties(noLocalVmSelect.inputSchema).surface?.description).toContain("cannot give a bot a Local VM");
 
     // cloudHome takes precedence over localVm=false and hides all local-only tools including Mini Apps.
     const cloudHomeNames = toolNames({ ...BASE_PROFILE, computerSelection: true, cloudHome: true, localVm: false });
@@ -325,12 +335,12 @@ describe("agents-catalog", () => {
     expect(cloudHomeNames).not.toContain("mini_app_info");
     expect(cloudHomeNames).not.toContain("mini_app_report");
     const cloudHomeSelect = findTool({ ...BASE_PROFILE, computerSelection: true, cloudHome: true, localVm: false }, "select_computer")!;
-    expect((cloudHomeSelect.inputSchema as { properties: { surface: { enum: string[] } } }).properties.surface.enum).toEqual([
+    expect(schemaProperties(cloudHomeSelect.inputSchema).surface?.enum).toEqual([
       "auto",
       "cloud",
       "browser",
     ]);
-    expect(cloudHomeSelect.inputSchema.properties.surface.description).toContain("runs in the cloud");
+    expect(schemaProperties(cloudHomeSelect.inputSchema).surface?.description).toContain("runs in the cloud");
   });
 
   it("filters out disabled tool groups via toolsOff without dropping unrelated tools", () => {
@@ -350,23 +360,13 @@ describe("agents-catalog", () => {
   it("exposes uncompacted schemas via fullInputSchema and returns undefined for unknown tool names", () => {
     expect(fullInputSchema("non_existent_tool")).toBeUndefined();
 
-    const fullCoordinate = fullInputSchema("coordinate_bots") as {
-      properties: {
-        bot_ids: { minItems?: number; maxItems?: number; uniqueItems?: boolean };
-        message: { maxLength?: number };
-      };
-    };
-    expect(fullCoordinate.properties.bot_ids).toMatchObject({ minItems: 1, maxItems: 4, uniqueItems: true });
-    expect(fullCoordinate.properties.message.maxLength).toBe(12_000);
+    const fullCoordinateProps = schemaProperties(fullInputSchema("coordinate_bots"));
+    expect(fullCoordinateProps.bot_ids).toMatchObject({ minItems: 1, maxItems: 4, uniqueItems: true });
+    expect(fullCoordinateProps.message?.maxLength).toBe(12_000);
 
-    const listedCoordinate = findTool(BASE_PROFILE, "coordinate_bots")!.inputSchema as {
-      properties: {
-        bot_ids: Record<string, unknown>;
-        message: Record<string, unknown>;
-      };
-    };
-    expect(listedCoordinate.properties.bot_ids).not.toHaveProperty("maxItems");
-    expect(listedCoordinate.properties.message).not.toHaveProperty("maxLength");
+    const listedCoordinateProps = schemaProperties(findTool(BASE_PROFILE, "coordinate_bots")!.inputSchema);
+    expect(listedCoordinateProps.bot_ids).not.toHaveProperty("maxItems");
+    expect(listedCoordinateProps.message).not.toHaveProperty("maxLength");
 
     expect(fullInputSchema("list_unread_notifications")).toEqual({
       type: "object",
