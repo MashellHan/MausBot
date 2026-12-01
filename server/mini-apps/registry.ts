@@ -173,26 +173,22 @@ type AppRow = {
   icon: string | null;
 };
 type VersionRow = { version: number; doc: string; title: string; description: string; bindings: string; created_at: number; dashboard_html: number; release_provenance: string | null; icon: string | null };
-const parseJson = (raw: string): { ok: true; value: unknown } | { ok: false } => {
-  try { return { ok: true, value: JSON.parse(raw) }; } catch { return { ok: false }; }
-};
+const parseJson = (raw: string): unknown => { try { return JSON.parse(raw); } catch { return undefined; } };
 const parseStringList = (raw: string): string[] => {
-  const parsed = parseJson(raw);
-  return parsed.ok && Array.isArray(parsed.value) ? parsed.value.filter((item): item is string => typeof item === "string") : [];
+  const value = parseJson(raw);
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 };
 const parseBindings = (raw: string): MiniAppDataBinding[] => {
-  const parsed = parseJson(raw);
-  if (!parsed.ok || !Array.isArray(parsed.value)) throw appFailure(500, "Stored Mini App bindings are corrupt.", "corrupt_bindings");
-  return parsed.value as MiniAppDataBinding[];
+  const value = parseJson(raw);
+  if (!Array.isArray(value)) throw appFailure(500, "Stored Mini App bindings are corrupt.", "corrupt_bindings");
+  return value as MiniAppDataBinding[];
 };
 const parseProvenance = (raw: string | null | undefined): MiniAppReleaseProvenance | null => {
-  const parsed = raw ? parseJson(raw) : null;
-  return parsed?.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)
-    ? parsed.value as MiniAppReleaseProvenance : null;
+  const value = raw ? parseJson(raw) : undefined;
+  return value && typeof value === "object" && !Array.isArray(value) ? value as MiniAppReleaseProvenance : null;
 };
 const parseIcon = (raw: string | null | undefined): MiniAppCustomIcon | null => {
-  const json = raw ? parseJson(raw) : null;
-  const parsed = json?.ok ? miniAppIconSchema.safeParse(json.value) : null;
+  const parsed = raw ? miniAppIconSchema.safeParse(parseJson(raw)) : null;
   return parsed?.success ? parsed.data : null;
 };
 function declaration(kind: MiniAppDashboardKind | null, html: boolean, agentTeamDetails: boolean): MiniAppDashboardDeclaration | null {
@@ -475,10 +471,10 @@ export class MiniApps {
     if (!row) return null;
     if (row.content_hash !== this.hash(input)) throw appFailure(409, "This request key was already used with different content.", "idempotency_conflict");
     const saved = parseJson(row.result);
-    if (!saved.ok || !saved.value || typeof saved.value !== "object" || Array.isArray(saved.value)) {
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
       throw appFailure(500, "Stored Mini App receipt is corrupt.", "corrupt_receipt");
     }
-    const app = saved.value as MiniAppSummary;
+    const app = saved as MiniAppSummary;
     return { app: { ...app, dashboard: app.dashboard ?? null, dashboardIdentity: app.dashboardIdentity ?? app.dashboard?.kind ?? null,
       shippedTemplateKind: app.shippedTemplateKind ?? null, icon: app.icon ?? null, responsibleBotId: app.responsibleBotId ?? null,
       capabilities: app.capabilities ?? [], release: app.release ?? null }, replayed: true };
