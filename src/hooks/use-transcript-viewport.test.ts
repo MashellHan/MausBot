@@ -827,22 +827,18 @@ describe("following a reply and coming back to a conversation", () => {
     });
   };
 
-  it("opens a conversation where the reader left it, and another one at its end", () => {
+  it("opens every switched conversation at its latest message even if previously scrolled up", () => {
     const view = mount({ messages: rows(300) });
     readUpTo(view, 1_000);
     expect(view.current.following).toBe(false);
-    const reading = view.current.windowedMessages[1_000 / ROW]!.id;
 
     view.rerender({ threadId: "other", messages: rows(50, 5_000) });
     expect(view.current.following, "a conversation never read opens at its end").toBe(true);
     expect(scroller.scrollTop).toBe(scroller.bottom);
 
-    scroller.calls = [];
     view.rerender({ threadId: "thread", messages: rows(300) });
-    expect(view.current.following).toBe(false);
-    expect(view.current.windowedMessages.map((row) => row.id)).toContain(reading);
-    expect(view.current.windowedMessages[scroller.scrollTop / ROW]!.id, "the same row is at the top, before any paint").toBe(reading);
-    expect(scroller.calls, "no trip to the end on the way").toEqual([]);
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
     expect(view.current.showJumpToLatest).toBe(false);
   });
 
@@ -961,13 +957,14 @@ describe("a switch draws the newest rows first", () => {
     }
   });
 
-  it("draws a short chat, a remembered position restore, or a jump to an older message at once", () => {
+  it("draws a short chat or a jump to an older message at once, and opens other chats at the latest rows", () => {
     const view = mount({ messages: rows(80) });
     view.rerender({ threadId: "other", messages: rows(15, 500) });
     expect(view.current.drawFrom).toBeUndefined();
     rememberTranscriptPosition("bot:saved", { atEnd: false, rowId: "m720", offsetWithinRow: 12, windowStart: 700, windowEnd: null });
     view.rerender({ threadId: "saved", messages: rows(80, 700) });
-    expect(view.current.drawFrom).toBeUndefined();
+    expect(view.current.following).toBe(true);
+    expect(view.current.drawFrom).toBe("m760");
     store.state.focusMessage = { threadId: "third", messageId: "m900", nonce: 7, consumed: false };
     view.rerender({ threadId: "third", messages: rows(80, 900) });
     expect(view.current.drawFrom).toBeUndefined();
@@ -1019,31 +1016,15 @@ describe("PWA touch scrolling, settle cancellation, and iOS overscroll stability
     expect(view.current.hiddenCount).toBe(initialHidden - TRANSCRIPT_WINDOW_STEP);
   });
 
-  it("cancels settleScroll immediately when the user touches, wheels, or scrolls a restored long thread", () => {
+  it("keeps bottom pinned without treating ResizeObserver bottom-follow writes as user scroll", () => {
     heightOf = (row) => (row.id === "m120" ? 2_500 : ROW);
-    rememberTranscriptPosition("bot:saved", { atEnd: false, rowId: "m120", offsetWithinRow: 1_200, windowStart: 80, windowEnd: null });
     const view = mount({ threadId: "saved", messages: rows(200) });
-    const restoredTop = scroller.scrollTop;
-    expect(frames.length).toBe(1);
-
-    // User touches and scrolls down inside the long message, then ends touch before late layout growth arrives.
-    view.act(() => {
-      view.current.scrollHandlers.onTouchStart({ touches: [{ clientY: 400 }] } as never);
-      scroller.scrollTop = restoredTop + 450;
-      view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 250 }] } as never);
-      view.current.scrollHandlers.onScroll();
-      view.current.scrollHandlers.onTouchEnd();
-    });
-
-    const userPosition = scroller.scrollTop;
-    // Simulate late image/font layout expansion above/inside the message and advance animation frames.
+    expect(view.current.following).toBe(true);
     scroller.extra = 400;
-    for (let i = 0; i < 5 && frames.length > 0; i++) {
-      const queued = frames;
-      frames = [];
-      for (const frame of queued) frame(0);
-    }
-    expect(scroller.scrollTop).toBe(userPosition);
+    for (const callback of resized) callback();
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.following).toBe(true);
   });
 
   it("ignores iOS rubber-band overscroll bounce past top or bottom when checking step triggers and clamping", () => {
