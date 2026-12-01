@@ -641,3 +641,16 @@ describe("PATCH /api/bots/:id memoryLearnAboutMe", () => {
     expect(store.bot(bot.id)?.memoryLearnAboutMe).toBe(true);
   });
 });
+
+describe("PATCH /api/bots/:id voicePlaybackRate", () => {
+  it("saves the per-bot playback speed and clears it back to the workspace setting with null", async () => {
+    const { store, bot, patch } = fixture();
+    expect(store.bot(bot.id)?.voicePlaybackRate).toBeUndefined();
+    expect((await patch(bot.id, { voicePlaybackRate: 1.5 })).status).toBe(200);
+    expect(store.bot(bot.id)?.voicePlaybackRate).toBe(1.5);
+    expect((await patch(bot.id, { voicePlaybackRate: 3 })).status).toBe(400);
+    expect(store.bot(bot.id)?.voicePlaybackRate).toBe(1.5);
+    expect((await patch(bot.id, { voicePlaybackRate: null })).status).toBe(200);
+    expect(store.bot(bot.id)?.voicePlaybackRate).toBeUndefined();
+  });
+});

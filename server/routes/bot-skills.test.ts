@@ -134,6 +134,42 @@ describe("importing a skill from GitHub into a bot", () => {
     expect(readFileSync(join(folder, "assets", "form.pdf"))).toEqual(Buffer.from("%PDF-1.7\n\u0000ÿ"));
     expect(existsSync(join(folder, "shortcut.md"))).toBe(false);
   });
+
+  it("installs a chosen local folder from its uploaded files, keeps scripts disabled and rejects corrupt payloads", async () => {
+    const botId = `bot-${Math.random().toString(36).slice(2, 8)}`;
+    const base = await serve(botId);
+    const skillMd = "---\nname: folder-forms\ndescription: Forms from a local folder.\n---\n\n# folder-forms\n";
+    const post = async (body: unknown, query = "?from=folder") => {
+      const response = await fetch(`${base}/api/bots/${botId}/skills${query}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json() as { error?: string; imported?: unknown; installed?: Array<{ name: string; source: string; enabled: boolean; files?: string[] }> } };
+    };
+    const encoded = (text: string) => Buffer.from(text).toString("base64");
+    const created = await post({
+      files: [
+        { path: "SKILL.md", base64: encoded(skillMd), executable: false },
+        { path: "scripts/fill.py", base64: encoded("print('hi')\n"), executable: true },
+        { path: ".hidden/ignored", base64: encoded("secret"), executable: false },
+      ],
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.imported).toEqual([
+      { name: "folder-forms", files: 2, scripts: 1, skipped: [{ path: ".hidden/ignored", reason: "hidden" }], skippedCount: 1 },
+    ]);
+    expect(created.body.installed).toEqual([expect.objectContaining({
+      name: "folder-forms", source: "Local folder", enabled: false, files: ["scripts/fill.py"],
+    })]);
+    expect(readFileSync(join(workspaceDir(botId), "skills", "folder-forms", "scripts", "fill.py"), "utf8")).toBe("print('hi')\n");
+
+    const bad = await post({ files: [{ path: "SKILL.md", base64: "not-valid-base64!", executable: false }] });
+    expect(bad.status).toBe(400);
+    const missing = await post({ files: [{ path: "notes.txt", base64: encoded("no skill"), executable: false }] });
+    expect(missing.status).toBe(422);
+    expect(missing.body.error).toContain("SKILL.md");
+  });
 });
 
 const learned = (name: string) => `---\nname: ${name}\ndescription: A skill.\n---\n\n# ${name}\n\nSteps.\n`;
