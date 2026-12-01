@@ -1808,4 +1808,80 @@ describe("local agy CLI support", () => {
     expect(log.methods).not.toContain("authenticate");
     expect(log.modes).toEqual(["accept-edits", "default"]);
   }, 20_000);
+
+  it("drains an async in-progress tool and its follow-up reply when Antigravity returns end_turn early", async () => {
+    ensureDirs();
+    const root = mkdtempSync(join(tmpdir(), "omb-agy-async-drain-"));
+    scratch.push(root);
+    const home = join(root, "home");
+    const bin = join(root, "bin");
+    mkdirSync(join(home, ".gemini"), { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(home, ".gemini", ".env"), 'GEMINI_API_KEY="synthetic"\nGOOGLE_GEMINI_BASE_URL="http://127.0.0.1:7024"\n');
+    createFakeLocalAgy(bin, `
+      import { createInterface } from "node:readline";
+      const send = (obj) => console.log(JSON.stringify({ jsonrpc: "2.0", ...obj }));
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") {
+          send({ id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "antigravity-acp", version: "1.5.14" }, authMethods: [] } });
+        } else if (msg.method === "session/new") {
+          send({ id: msg.id, result: { sessionId: "async-drain-session", configOptions: [
+            { id: "model", type: "select", currentValue: "gemini-4-neon", options: [{ value: "gemini-4-neon", name: "Gemini 4 Neon" }] },
+          ] } });
+        } else if (msg.method === "session/prompt") {
+          const sessionId = msg.params.sessionId;
+          send({ method: "session/update", params: { sessionId, update: {
+            sessionUpdate: "tool_call", toolCallId: "tc-async-1", name: "run_command", status: "in_progress", title: "az repos pr set-vote",
+          } } });
+          send({ method: "session/update", params: { sessionId, update: {
+            sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\\n" },
+          } } });
+          // Antigravity CLI 1.5.14 resolves session/prompt while run_command is still running.
+          send({ id: msg.id, result: { stopReason: "end_turn" } });
+          setTimeout(() => {
+            send({ method: "session/update", params: { sessionId, update: {
+              sessionUpdate: "tool_call_update", toolCallId: "tc-async-1", name: "run_command", status: "completed", rawOutput: "approved",
+            } } });
+          }, 80);
+          setTimeout(() => {
+            send({ method: "session/update", params: { sessionId, update: {
+              sessionUpdate: "agent_message_chunk", content: { type: "text", text: "All 3 PRs have been approved." },
+            } } });
+            send({ method: "session/update", params: { sessionId, update: {
+              sessionUpdate: "usage_update", used: 167734, size: 1048576,
+            } } });
+          }, 160);
+        } else {
+          send({ id: msg.id, result: {} });
+        }
+      });
+    `);
+
+    const pathSep = process.platform === "win32" ? ";" : ":";
+    vi.spyOn(envPath, "augmentedPath").mockReturnValue(`${bin}${pathSep}${process.env.PATH ?? ""}`);
+    instance = await AntigravityDriver.create({
+      instanceId: "antigravity-async-drain",
+      displayName: "Antigravity Local",
+      enabled: true,
+      config: { cli: "agy", fullAuto: true },
+      environment: { HOME: home },
+    });
+    await instance.startupModelRefresh;
+
+    recorder = recordEvents(instance.adapter);
+    const turn = await instance.adapter.sendTurn({
+      threadId: "thread-agy-async-drain",
+      text: "approve the PRs",
+      approvalMode: "full",
+      model: "gemini-4-neon",
+      cwd: root,
+    });
+    const completed = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turn.turnId, 15_000);
+    expect(completed).toMatchObject({ ok: true, stopReason: null });
+    expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "tool"))
+      .toContainEqual(expect.objectContaining({ itemId: "tc-async-1", ok: true }));
+    expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_text"))
+      .toContainEqual(expect.objectContaining({ text: "All 3 PRs have been approved." }));
+  }, 20_000);
 });

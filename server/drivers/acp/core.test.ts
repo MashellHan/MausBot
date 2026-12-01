@@ -792,7 +792,7 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     expect(instance.adapter.hasSession("t-dispose")).toBe(false);
     expect(killSpy).toHaveBeenCalled();
     expect(recorder.events.find((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({
-      ok: true,
+      ok: false,
       stopReason: "cancelled",
     });
   });
@@ -858,6 +858,41 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     const completed = await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-stopall");
     expect(completed).toMatchObject({ ok: true, stopReason: "cancelled" });
     expect(await instance.adapter.steer?.("t-stopall", "after stop")).toBe("refused");
+  });
+
+  it("wakes post-end_turn async tool drain immediately on interruptTurn without waiting for the cancel timer", async () => {
+    const cwd = makeTempDir();
+    const children: MockAcpChild[] = [];
+    installMockSpawn((msg, child) => {
+      children.push(child);
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId: "s-drain-stop" });
+      else if (msg.method === "session/prompt") {
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "s-drain-stop",
+            update: { sessionUpdate: "tool_call", toolCallId: "tc-slow", name: "run_command", status: "in_progress", title: "slow command" },
+          },
+        });
+        child.reply(msg.id, { stopReason: "end_turn" });
+      }
+      // Deliberately ignore session/cancel so only waking onPostEndActivity settles promptly.
+    });
+
+    const { instance, recorder } = await createTestInstance({
+      drainAsyncToolsOnEndTurn: { maxWaitMs: 30_000, modelWaitMs: 30_000, replyQuietMs: 30_000 },
+    });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-drain-stop", cwd, text: "run slow command" });
+    await recorder.until((e) => e.type === "item.started" && e.turnId === turnId && e.itemType === "tool");
+
+    const stoppedAt = Date.now();
+    await instance.adapter.interruptTurn("t-drain-stop");
+    const completed = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId, 2_000);
+    expect(Date.now() - stoppedAt).toBeLessThan(1_500);
+    expect(completed).toMatchObject({ ok: true, stopReason: "cancelled" });
+    expect(children.at(-1)?.sent.some((m) => m.method === "session/cancel")).toBe(true);
   });
 
   it("strips cross-chunk <thought>/<thinking> tags from agent_message_chunk and routes them to reasoning_text", async () => {
