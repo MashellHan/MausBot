@@ -59,12 +59,12 @@ import { COMPUTER_PANEL_ID, releaseComputerPanelFocus, useComputerPanelEntry } f
 import { COMPUTER_PANEL_DEFAULT_WIDTH, PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 import {
   computerPanelTabs,
-  readComputerPanelView,
   resolveComputerPanelView,
   useComputerPanelViewRequest,
   writeComputerPanelView,
   type ComputerPanelView,
 } from "@/lib/computer-panel-view";
+import { initialBotPanelView } from "./mini-apps/mini-app-bot-pin";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { openPlaceAction, panelCloudRefusal, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view"; import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-view";
@@ -237,7 +237,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   const advanced = useAdvancedMode();
   const focusId = focusScopeId ?? profileBot.id;
   const viewId = viewScopeId ?? bot.id;
-  const [storedPanelView, setPanelView] = useState<ComputerPanelView>(() => readComputerPanelView(viewId, localStorage, defaultView ?? "computer"));
+  const [storedPanelView, setPanelView] = useState<ComputerPanelView>(() => initialBotPanelView(viewId, bot.id, defaultView, isRemotePwaMode()));
   const requestedDataResult = state.dataResultFocus?.botId === bot.id ? state.dataResultFocus : undefined;
   const [dataRequest, setDataRequest] = useState<{ id: string; requestId: number }>();
   const androidStatus = useAndroidUsbDevices(usbPhoneTakeoverEnabled(state.config));
@@ -1293,7 +1293,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
           </Suspense>
         </div>
       ) : panelView === "files" || (!isRemotePwaMode() && panelView === "mini-apps") ? (
-        <ComputerPanelInfoTab view={panelView} bot={bot} filePreview={filePreview} onPreviewClose={() => setFilePreview(null)} requestedApp={requestedApp} />
+        <ComputerPanelInfoTab view={panelView} bot={bot} filePreview={filePreview} onPreviewClose={() => setFilePreview(null)} requestedApp={requestedApp} allowBotPin={!groupTarget} />
       ) : panelView === "android" && androidConnected ? (
         <div {...tabPanelProps("android")} className={cn("flex-1 overflow-y-auto px-4 pt-2", TAB_PANEL_FOCUS)}>
           <AndroidDevicePanel status={androidStatus} serverPhones={usbPhoneTakeoverEnabled(state.config)} />

@@ -29,6 +29,7 @@ import { miniAppNativeFrameGuard } from "./native-frame-guard";
 import { applyMiniAppOrder } from "./mini-app-reorder";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, shouldCheckMiniAppUpdate, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { clearMiniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
+import { readPinnedMiniApp, togglePinnedMiniApp, useBotPinnedMiniAppSelection, usePinnedMiniApp, type MiniAppsBotContext } from "./mini-app-bot-pin";
 
 const REFRESH_MS = MINI_APP_FALLBACK_POLL_MS;
 const RELEASE_REQUEST_TIMEOUT_MS = 30_000;
@@ -49,7 +50,8 @@ function changedState(left: MiniAppState | null, right: MiniAppState): boolean {
     || left.data.length !== right.data.length || right.data.some((entry, index) => entry.datasetId !== left.data[index]?.datasetId || entry.revision !== left.data[index]?.revision);
 }
 
-export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; nonce: number } } = {}) {
+export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: string; nonce: number }; bot?: MiniAppsBotContext } = {}) {
+  const pinnedAppId = usePinnedMiniApp(bot?.id);
   const owner = useOwnerOrAdmin();
   const nativeGuard = miniAppNativeFrameGuard();
   const visible = usePageVisible();
@@ -438,9 +440,12 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
       rememberApp(storageKey, requestedApp.id);
       return;
     }
+    const preferred = readPinnedMiniApp(bot?.id);
     const saved = savedApp(storageKey);
-    if (saved && apps.some((app) => app.id === saved)) setSelectedId(saved);
-  }, [storageKey, apps, requestedApp]);
+    const initial = preferred && apps.some((app) => app.id === preferred) ? preferred
+      : saved && apps.some((app) => app.id === saved) ? saved : null;
+    if (initial) setSelectedId(initial);
+  }, [storageKey, apps, requestedApp, bot?.id]);
 
   useEffect(() => {
     if (!requestedApp || !apps?.some((app) => app.id === requestedApp.id) || openedRequest.current === requestedApp.nonce) return;
@@ -698,9 +703,10 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
     rememberApp(storageKey, id);
     if (id === selectedRef.current) return;
     delete updateCheckedAtRef.current[id];
-    setSelectedId(id); setDocument(null); setAppState(null);
-    setError(""); setStale(false); setUpdateError(""); setUpdateCheckError(""); setToast(null);
+    setSelectedId(id); setDocument(null); setAppState(null); setError(""); setStale(false);
+    setUpdateError(""); setUpdateCheckError(""); setToast(null);
   };
+  useBotPinnedMiniAppSelection({ botId: bot?.id, apps, requestedApp, onSelect: choose });
 
   const addDefault = async (kind: DefaultMiniAppKind) => {
     if (owner !== true || !nativeGuard || busyKind) return;
@@ -955,7 +961,9 @@ export function MiniAppsPanel({ requestedApp }: { requestedApp?: { id: string; n
     <div ref={panelRef} className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
       <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
         archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
-        canReorder={owner === true} libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
+        canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
+        onTogglePinBot={bot && selected ? () => { togglePinnedMiniApp(bot.id, selected.id); } : undefined}
+        libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
         onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
         onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }} />
       <>
