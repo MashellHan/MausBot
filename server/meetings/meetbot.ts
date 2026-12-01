@@ -344,9 +344,7 @@ class Cdp {
     return result.result?.value;
   }
 
-  close(): void {
-    try { this.socket.close(); } catch { /* already closed */ }
-  }
+  close(): void { try { this.socket.close(); } catch { /* already closed */ } }
 }
 
 type Probe = { inMeeting: boolean; lobby: boolean; /** Meet's home page: the link led to no meeting (or one that ended). */ home?: boolean; knockExpired?: boolean; denied: boolean; removed: boolean; ended: boolean; blocked: boolean; notFound?: boolean; /** Null when the page shows no count: the alone rule then never fires. */ others: number | null; names: string[] };
@@ -357,11 +355,7 @@ export class CallPage {
   private cdp: Cdp;
   readonly platform: MeetbotPlatform;
   readonly self: string;
-  constructor(cdp: Cdp, platform: MeetbotPlatform, self: string) {
-    this.cdp = cdp;
-    this.platform = platform;
-    this.self = self;
-  }
+  constructor(cdp: Cdp, platform: MeetbotPlatform, self: string) { this.cdp = cdp; this.platform = platform; this.self = self; }
   op(a: Record<string, unknown>) { return this.cdp.page({ platform: this.platform, self: this.self, ...a }); }
   probe(): Promise<Probe> { return this.op({ op: "probe" }); }
   exists(spec: Spec): Promise<boolean> { return this.op({ op: "point", spec }).then(Boolean); }
@@ -632,6 +626,12 @@ function nullSink(dir: string): { sink: string; unload(): void } {
   return { sink, unload: () => { try { execFileSync("pactl", ["unload-module", module]); } catch { /* already gone */ } } };
 }
 
+export async function listDevToolsTargets(port: string | number, signal?: AbortSignal): Promise<any[]> {
+  const timeout = AbortSignal.timeout(2_000);
+  return fetch(`http://127.0.0.1:${port}/json/list`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+    .then((r) => r.json() as Promise<any[]>).catch(() => []);
+}
+
 async function launchChrome(dir: string, config: MeetbotConfig, sink: string): Promise<{ chrome: ChildProcess; cdp: Cdp }> {
   const media = join(dir, "media");
   mkdirSync(media, { recursive: true });
@@ -652,8 +652,7 @@ async function launchChrome(dir: string, config: MeetbotConfig, sink: string): P
   const port = readFileSync(portFile, "utf8").split("\n")[0];
   let target: any;
   for (let i = 0; i < 50 && !target; i++) {
-    const targets: any[] = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json() as Promise<any[]>).catch(() => []);
-    target = targets.find((t: any) => t.type === "page");
+    target = (await listDevToolsTargets(port)).find((t: any) => t.type === "page");
     if (!target) await sleep(200);
   }
   const cdp = await Cdp.connect(target.webSocketDebuggerUrl);
@@ -828,12 +827,7 @@ function whisperStream(emit: SessionParts["emit"], onWords: (words: Word[]) => v
       if (worker) worker.stdin!.write(chunk);
       else if (queue.length < 4_000) queue.push(chunk);
     },
-    async stop() {
-      await ready;
-      worker?.stdin?.end();
-      await sleep(4_000);
-      worker?.kill();
-    },
+    async stop() { await ready; worker?.stdin?.end(); await sleep(4_000); worker?.kill(); },
   };
 }
 
@@ -1040,8 +1034,5 @@ if (/meetbot[-\w]*\.(ts|js|mjs)$/.test(process.argv[1] ?? "")) {
   if (command === "run") void run(dir);
   else if (command === "wait") void waitFor(dir, Number(rest[0]) || 0, Number(rest[1]) || 0);
   else if (command === "put") put(dir, rest[0]);
-  else {
-    process.stderr.write("usage: meetbot run|wait|put <dir> ...\n");
-    process.exit(2);
-  }
+  else { process.stderr.write("usage: meetbot run|wait|put <dir> ...\n"); process.exit(2); }
 }
