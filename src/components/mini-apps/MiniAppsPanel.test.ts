@@ -2010,6 +2010,7 @@ describe("Mini App independent release updates", () => {
     const prevOgb = window.ogb;
     window.ogb = {
       ...prevOgb,
+      platform: prevOgb?.platform ?? "darwin",
       onMiniAppReload: (cb) => {
         triggerMiniAppReload = cb;
         return () => { triggerMiniAppReload = null; };
