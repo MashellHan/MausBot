@@ -2447,7 +2447,7 @@ describe("ACP turns (fake CLI)", () => {
     expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_text"))
       .toEqual([expect.objectContaining({ text: "half an answer, then silence" })]);
     expect(recorder.events.filter((event) => event.type === "turn.completed"))
-      .toEqual([expect.objectContaining({ threadId: "t-dispose-partial", stopReason: "cancelled" })]);
+      .toEqual([expect.objectContaining({ threadId: "t-dispose-partial", ok: false, stopReason: "cancelled" })]);
   });
 
   it("rejects turns started by completion listeners during disposal", async () => {

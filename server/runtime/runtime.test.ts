@@ -461,6 +461,12 @@ describe("Runtime: one tree, one lane", () => {
     first.runtime.tick();
     await first.runner.release(lead.id, { kind: "failed", outcome: "provider_error", text: "killed" });
     expect(store.get(lead.id)?.status).toBe("running");
+    // A teardown-cancelled direct root or child turn that reports ok:true/completed during close()
+    // must also stay running so the next open() reconciles and reruns it after restart.
+    first.runtime.end(root.id, { ok: true, text: "cancelled" });
+    expect(store.get(root.id)?.status).toBe("running");
+    await first.runner.release(solo.id, { kind: "completed", text: "cancelled" });
+    expect(store.get(solo.id)?.status).toBe("running");
 
     const second = world(undefined, {}, store);
     expect(store.get(solo.id)).toMatchObject({ status: "queued", restart: "rerun", restarts: 1 });

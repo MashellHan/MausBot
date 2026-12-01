@@ -37,6 +37,8 @@ export interface AcpTurn {
   asks: Map<string, AcpAskFinish>;
   /** Tool calls started and not yet finished: a tool such as `sleep` sends nothing while it runs. */
   runningTools: Set<string>;
+  /** Called on every session/update during post-end_turn async tool drain (Antigravity CLI 1.5.x). */
+  onPostEndActivity?: (update?: Record<string, any>) => void;
   unkeyedToolIds: string[];
   endedToolIds: Set<string>;
   interruptTimer: ReturnType<typeof setTimeout> | null;

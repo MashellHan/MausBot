@@ -199,7 +199,9 @@ export class Runtime {
   end(rootId: string, result: EndResult): void {
     const n = this.store.get(rootId);
     if (!n || n.parentId !== undefined || n.status !== "running") { this.log(`end(${rootId}): not a running root`); return; }
-    if (!result.ok && !result.needsInput && !result.continue && this.closing) return;
+    // Once close() has begun, teardown cancellations/failures must not mark a running root terminal:
+    // the next open() reconciles it as cut by restart and reruns it automatically.
+    if (this.closing) return;
     const live = this.turns.get(rootId);
     // Dropping the handle without an abort makes turnEnded ignore the run() result that follows.
     this.turns.delete(rootId);
@@ -541,7 +543,7 @@ export class Runtime {
       if (this.turns.get(id) !== live) return;
       const n = this.store.get(id);
       if (!n || n.status !== "running") return;
-      if (this.closing && result.kind === "failed") return;
+      if (this.closing) return;
       executions = n.executions;
       this.withBatch(() => this.finishTurn(n, result, live));
     } catch (error) {
