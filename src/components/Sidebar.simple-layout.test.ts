@@ -379,15 +379,10 @@ describe("Simple-mode sidebar layout", () => {
     expect(render().tree.some((node) => node.type === SimpleRailFooter)).toBe(false);
   });
 
-  it("keeps an empty Raw Inbox in the existing + menu", () => {
+  it("hides Inbox from the sidebar and + menu in Raw mode", () => {
     fixture.raw = true;
     const plus = render().tree.find((node) => node.type === "button" && node.props["aria-label"] === "New or share")!;
     (plus.props.onClick as () => void)();
-    const inbox = render().tree.find((node) => node.type === SidebarInboxMenuItem)!;
-    const button = SidebarInboxMenuItem(inbox.props as Parameters<typeof SidebarInboxMenuItem>[0]) as ReactElement<Props>;
-    expect(button.props.role).toBe("menuitem");
-    (button.props.onClick as () => void)();
-    expect(fixture.openInbox).toHaveBeenCalledOnce();
     expect(render().tree.some((node) => node.type === SidebarInboxMenuItem)).toBe(false);
   });
 

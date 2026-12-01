@@ -167,11 +167,10 @@ describe("switching between two long chats", () => {
     expect(rows()[0]!.getAttribute("data-mid")).toBe("b-ask-0");
   });
 
-  it("draws the whole window at once for a remembered position or a jump to an older message", async () => {
+  it("draws the whole window at once for a jump to an older message, while normal bot switches stay pinned to latest", async () => {
     rememberTranscriptPosition("a:a-thread", { atEnd: false, rowId: "a-ask-4", offsetWithinRow: 0, windowStart: 0, windowEnd: null });
-    const restored = await switchTo("a");
-    expect(restored.first.ids).toContain("a-ask-4");
-    expect(restored.first.rows).toBe(72);
+    const reopened = await switchTo("a");
+    expect(reopened.first.ids.at(-1)).toBe("a-digest-23");
     rememberTranscriptPosition("a:a-thread", { atEnd: true });
 
     flushSync(() => dispatch({ type: "focusMessage", threadId: "b-thread", messageId: "b-answer-3" }));
