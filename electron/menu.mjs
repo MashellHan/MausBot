@@ -1,8 +1,17 @@
 // Electron has no role for the macOS Preferences… item, so it is built explicitly.
 import { Menu, app } from "electron";
+import { reloadSubframeTarget } from "./context-menu.mjs";
 import nativeText from "./native-text.cjs";
 
 const role = (t, name, key, params) => ({ role: name, label: t(key, params) });
+
+function reloadTargetWindow(focusedWindow, ignoreCache) {
+  const wc = focusedWindow && !focusedWindow.isDestroyed?.() ? focusedWindow.webContents : null;
+  if (!wc || wc.isDestroyed?.()) return;
+  if (reloadSubframeTarget(wc.focusedFrame, wc)) return;
+  if (ignoreCache) wc.reloadIgnoringCache();
+  else wc.reload();
+}
 
 // Electron 43's role labels are English only (lib/browser/api/menu-item-roles.ts), so each role menu is written out
 // with Electron's own items and order, and a label on every item.
@@ -40,8 +49,8 @@ function roleMenus(t, isMac) {
     role: "viewMenu",
     label: t("native.role.view"),
     submenu: [
-      role(t, "reload", "native.role.reload"),
-      role(t, "forceReload", "native.role.forceReload"),
+      { id: "reload", label: t("native.role.reload"), accelerator: "CmdOrCtrl+R", click: (_item, focusedWindow) => reloadTargetWindow(focusedWindow, false) },
+      { id: "forceReload", label: t("native.role.forceReload"), accelerator: "Shift+CmdOrCtrl+R", click: (_item, focusedWindow) => reloadTargetWindow(focusedWindow, true) },
       role(t, "toggleDevTools", "native.role.toggleDevTools"),
       { type: "separator" },
       role(t, "resetZoom", "native.role.actualSize"),

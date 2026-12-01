@@ -859,6 +859,89 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     expect(completed).toMatchObject({ ok: true, stopReason: "cancelled" });
     expect(await instance.adapter.steer?.("t-stopall", "after stop")).toBe("refused");
   });
+
+  it("strips cross-chunk <thought>/<thinking> tags from agent_message_chunk and routes them to reasoning_text", async () => {
+    const cwd = makeTempDir();
+    let activeChild: MockAcpChild | null = null;
+    installMockSpawn((msg, child) => {
+      activeChild = child;
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId: "s-thought" });
+      else if (msg.method === "session/prompt") {
+        const sid = "s-thought";
+        const sendChunk = (text: string) =>
+          child.pushStdout({ jsonrpc: "2.0", method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
+        sendChunk("<tho");
+        sendChunk("ught> Let's wait for ");
+        sendChunk("background task </thou");
+        sendChunk("ght> Visible reply start.");
+        sendChunk("\n\n```xml\n<thought>code example</thought>\n```\nDone.");
+        sendChunk("<thinking>trailing unclosed");
+        child.reply(msg.id, { stopReason: "end_turn" });
+      }
+    });
+
+    const { instance, recorder } = await createTestInstance();
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-thought", cwd, text: "hi" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+
+    const reasoning = recorder.events
+      .filter((e): e is Extract<RuntimeEvent, { type: "content.delta" }> => e.type === "content.delta" && e.streamKind === "reasoning_text")
+      .map((e) => e.delta)
+      .join("");
+    const assistant = recorder.events
+      .filter((e): e is Extract<RuntimeEvent, { type: "content.delta" }> => e.type === "content.delta" && e.streamKind === "assistant_text")
+      .map((e) => e.delta)
+      .join("");
+    const completed = recorder.events.find(
+      (e): e is Extract<RuntimeEvent, { type: "item.completed"; itemType: "assistant_text" }> =>
+        e.type === "item.completed" && e.itemType === "assistant_text",
+    );
+
+    expect(reasoning).toBe(" Let's wait for background task trailing unclosed");
+    expect(assistant).toBe("Visible reply start.\n\n```xml\n<thought>code example</thought>\n```\nDone.");
+    expect(completed?.text).toBe("Visible reply start.\n\n```xml\n<thought>code example</thought>\n```\nDone.");
+    expect(assistant).not.toContain("background task");
+    expect(activeChild).toBeDefined();
+  });
+
+  it("classifies a turn with only <thought> after tool calls as ended_after_tools without publishing a visible reply", async () => {
+    const cwd = makeTempDir();
+    installMockSpawn((msg, child) => {
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId: "s-thought-tools" });
+      else if (msg.method === "session/prompt") {
+        const sid = "s-thought-tools";
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: { sessionId: sid, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Checking now." } } },
+        });
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: { sessionId: sid, update: { sessionUpdate: "tool_call", toolCallId: "t1", title: "ls", status: "completed" } },
+        });
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: { sessionId: sid, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "<thought>silently deliberating only</thought>" } } },
+        });
+        child.reply(msg.id, { stopReason: "end_turn" });
+      }
+    });
+
+    const { instance, recorder } = await createTestInstance();
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-thought-tools", cwd, text: "check" });
+    const done = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+    expect(done).toMatchObject({ ok: false, stopReason: "ended_after_tools" });
+    const replies = recorder.events.filter(
+      (e): e is Extract<RuntimeEvent, { type: "item.completed"; itemType: "assistant_text" }> =>
+        e.type === "item.completed" && e.itemType === "assistant_text",
+    );
+    expect(replies).toHaveLength(1);
+    expect(replies[0]?.text).toBe("Checking now.");
+  });
 });
 
 function readJsonRpcResponse(child: MockAcpChild, id: number): RpcMessage | undefined {

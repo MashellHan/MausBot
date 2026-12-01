@@ -2495,6 +2495,9 @@
   "chat.secret.supersededShort": "已被較新的請求取代",
   "chat.secret.waiting": "正在等待安全地繼續",
   "chat.secret.whereToGet": "哪裡可以取得這個金鑰",
+  "chat.selectAll": "全選",
+  "chat.selectText": "選取文字",
+  "chat.selectTextHint": "拖曳以選取文字",
   "chat.send": "傳送",
   "chat.sentDirectly": "已直接傳給 {name}：它不在這個聊天室。",
   "chat.sentDirectlyNotInRoom": "已直接傳給 {name}：它不在「{room}」。",
@@ -10353,5 +10356,7 @@
   "server.restartRecovery.blocked.expired": "重啟後偵測到中斷的背景工作，但已超過恢復有效期限：",
   "server.restartRecovery.blocked.disabled": "重啟後偵測到中斷的背景工作，但此處已停用自動恢復：",
   "server.restartRecovery.blocked.defaultFolder": "預設資料夾",
-  "server.restartRecovery.blocked.replyToContinue": "如果你想讓機器人繼續這些工作，請在此對話中回覆。"
+  "server.restartRecovery.blocked.replyToContinue": "如果你想讓機器人繼續這些工作，請在此對話中回覆。",
+  "computer.miniApps.pinToBot": "釘選到 {name}（開啟此機器人時預設載入）",
+  "computer.miniApps.unpinFromBot": "取消釘選到 {name}（目前已設為預設）"
 }
