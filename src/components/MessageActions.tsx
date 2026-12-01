@@ -157,20 +157,18 @@ export function MessageActions({
     }
   }, []);
 
-  const baseOffered = pointAt ? [...contextItems, ...items] : items;
-  const offered = pointAt && rowHasSelectableText(rowRef.current)
-    ? [
-        ...baseOffered,
-        {
-          key: "select-text",
-          icon: <TextSelect {...ACTION_ICON} />,
-          label: t("chat.selectText"),
-          onSelect: () => {
-            setTapped(false);
-            setSelectingText(true);
-          },
-        },
-      ]
+  const baseOffered: MessageMenuItem[] = pointAt ? [...contextItems, ...items] : items;
+  const selectTextItem: MessageMenuItem = {
+    key: "select-text",
+    icon: <TextSelect {...ACTION_ICON} />,
+    label: t("chat.selectText"),
+    onSelect: () => {
+      setTapped(false);
+      setSelectingText(true);
+    },
+  };
+  const offered: MessageMenuItem[] = pointAt && rowHasSelectableText(rowRef.current)
+    ? [...baseOffered, selectTextItem]
     : baseOffered;
   // use() may run conditionally: a closed menu has no reason to follow the turn.
   const busy = menuOpen && offered.some((item) => item.idleOnly) ? use(ChatBusyContext) : false;
