@@ -73,7 +73,7 @@ import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { DesktopWorkspaceSwitcher, endCloudHowTo } from "./DesktopWorkspaceSwitcher"; import { PlaceTint } from "./PlaceTint"; import { ChromeRailToggle } from "./ChromeRailToggle";
 import { useCloudOwner } from "./CloudOwner"; import { OtherPlaceBots, OwnBotHomeMark } from "./OtherPlaceBots"; import { NewBotOtherPlaceItem, useNewBotHereLabel } from "./NewBotPlaceItems";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner"; import { SidebarPeople } from "./SidebarPeople"; import { SidebarInboxMenuItem, SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarMiniAppsRow } from "./SidebarMiniAppsRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { useInboxSupport } from "@/state/inbox";
+import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner"; import { SidebarPeople } from "./SidebarPeople"; import { SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarMiniAppsRow } from "./SidebarMiniAppsRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { useInboxSupport } from "@/state/inbox";
 import { TeamMenuItems } from "./SidebarTeamMenu";
 import { TeamSideSwitch, useTeamSideLists } from "./TeamSideSwitch";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
@@ -1215,7 +1215,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             </button>
           )}
           </>}
-          {raw && inboxSupport !== "no" && <SidebarInboxMenuItem className={plusItem} onOpened={() => setPlusOpen(false)} />}
         </div>
       </>
     )}
@@ -1318,7 +1317,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         </div>
       </div>}
       {!q && <TeamSideSwitch compact={density === "icons"} listOnly={phone} />}
-      {!q && (!phone || rail) && <SidebarInboxRow icons={density === "icons"} large={!advanced} running={attentionHasRunningWork(attention)} hideEmpty={raw} onOpened={phone ? onClose : undefined} />}
+      {!q && !raw && (!phone || rail) && <SidebarInboxRow icons={density === "icons"} large={!advanced} running={attentionHasRunningWork(attention)} onOpened={phone ? onClose : undefined} />}
       {!q && <SidebarMiniAppsRow icons={density === "icons"} rail={rail} large={!advanced} onOpened={phone ? onClose : undefined} />}
       {universalPins && pinnedBots.length > 0 && (!simpleDesk || raw) && (
         <div

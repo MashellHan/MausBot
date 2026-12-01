@@ -24,7 +24,6 @@ import {
   followWindowStart,
   holdRows,
   resolveTranscriptWindow,
-  restoreWindow,
   tailWindowStart,
   windowAfterPrepend,
   windowEarlier,
@@ -44,7 +43,6 @@ import {
 import {
   JUMP_TO_LATEST_DELAY_MS,
   initialTranscriptFollow,
-  readTranscriptPosition,
   rememberTranscriptPosition,
   rowContentTop,
   rowScrollTop,
@@ -81,12 +79,8 @@ interface TranscriptVisit {
 
 type HeldWindow = { key: string; first: string | undefined } & TranscriptWindowBounds;
 
-function openVisit(key: string, messages: readonly { id: string }[]): TranscriptVisit {
-  const remembered = readTranscriptPosition(key);
-  const rowIndex = remembered && !remembered.atEnd && remembered.rowId ? messages.findIndex((message) => message.id === remembered.rowId) : -1;
-  if (!remembered || rowIndex < 0) return { key, follow: initialTranscriptFollow(true) };
-  const window = restoreWindow(messages.length, rowIndex, remembered.windowStart);
-  return { key, follow: initialTranscriptFollow(false), restore: { rowId: remembered.rowId!, offsetWithinRow: remembered.offsetWithinRow ?? 0, ...window } };
+function openVisit(key: string): TranscriptVisit {
+  return { key, follow: initialTranscriptFollow(true) };
 }
 
 /**
@@ -194,15 +188,15 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   const markUserScrolled = useCallback(() => {
     userScrollToken.current += 1;
   }, []);
-  // One visit per conversation: switching back opens where the reader left it, or at the end if they were there.
-  const [visit, setVisit] = useState(() => openVisit(transcriptKey, messages));
+  // Always open a conversation at its latest message so switching bots stays predictable and stable.
+  const [visit, setVisit] = useState(() => openVisit(transcriptKey));
   const [transcriptWindow, setTranscriptWindow] = useState<HeldWindow>(
     () => ({ key: transcriptKey, first: messages[0]?.id, start: visit.restore?.start ?? tailStart, end: visit.restore?.end ?? null }),
   );
   const followNow = useRef<{ key: string; follow: TranscriptFollow }>({ key: visit.key, follow: visit.follow });
   const followRef = useRef(visit.follow.mode === "following");
   const switched = transcriptWindow.key !== transcriptKey;
-  const current = visit.key === transcriptKey ? visit : openVisit(transcriptKey, messages);
+  const current = visit.key === transcriptKey ? visit : openVisit(transcriptKey);
   if (current !== visit) setVisit(current);
   if (followNow.current.key !== transcriptKey) {
     followNow.current = { key: transcriptKey, follow: current.follow };
@@ -322,7 +316,14 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   }, [followEvent]);
   const onTranscriptResize = useCallback(() => {
     const el = scrollRef.current;
-    if (el && !followBottomGrowth(el, followRef.current, smoothFollow())) noteLeftEnd();
+    if (!el) return;
+    if (followRef.current) {
+      programmaticScrollTop.current = maxScrollTopOf(el);
+      followBottomGrowth(el, true, smoothFollow());
+      lastTop.current = clampScrollTop(el);
+      return;
+    }
+    noteLeftEnd();
   }, [noteLeftEnd, smoothFollow]);
   useBottomFollowResize(scrollRef, transcriptRef, transcriptShown ? transcriptKey : null, onTranscriptResize);
 

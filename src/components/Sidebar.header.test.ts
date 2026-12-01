@@ -69,7 +69,7 @@ afterEach(() => {
 describe("sidebar header", () => {
   const collapse = /aria-label="(Collapse sidebar to avatars|Expand sidebar)"|data-sidebar-edge-toggle/;
 
-  it("keeps search and new visible in Raw while an empty Inbox no longer takes a row above the main bot", () => {
+  it("keeps search and new visible in Raw while hiding Inbox completely even when items wait or bots run", () => {
     fixture.advanced = false;
     fixture.raw = true;
     setInboxSupport("yes");

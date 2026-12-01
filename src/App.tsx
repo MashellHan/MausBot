@@ -122,7 +122,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useInboxLoader(`${inboxVersion(state.bots) ?? ""}|${needsYou}`);
   useEffect(() => { if (!remoteClient) refreshPublishedApps(); }, [remoteClient]);
   const inboxReady = useInboxReady();
-  const inboxShown = useInboxPanel().open && inboxReady;
   // A Switch AI pick lands once its stopped turn's chat is idle, wherever the person is by then.
   useAiSwitchKeeper({ bots: state.bots, dispatch });
   const showThreads = useShowThreads();
@@ -197,6 +196,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const notificationFeed = remotePwa || (notificationFeedPref && !remoteClient);
   const interfaceMode = useInterfaceMode();
   const advanced = interfaceMode === "advanced";
+  const inboxShown = useInboxPanel().open && inboxReady && interfaceMode !== "raw";
   const roomPanelOpen = useRoomPanelShown({ group, state, simple: !advanced && !remoteClient });
   const sidePanelOpen = (Boolean(bot) && (state.settingsOpen || (!remotePwa && state.computerOpen) || (!remoteClient && state.inspectorOpen) || ((remotePwa || !remoteClient) && state.activityOpen))) || (Boolean(group) && !remoteClient && state.computerOpen) || Boolean(state.forkPanel) || roomPanelOpen || (notificationFeed && state.notificationsOpen) || inboxShown;
   const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
