@@ -209,13 +209,25 @@ describe("the mascot and its status line through a long turn", () => {
     expect(statusLine(), "the timer can show before the new turn's first frame").toBe("1m 12s");
     engine({ type: "turn.started", turnId: "t2" } as Partial<RuntimeEvent>);
     engine({ type: "content.delta", turnId: "t2", streamKind: "reasoning_text", delta: "Plan the chart" } as Partial<RuntimeEvent>);
-    expect(statusLine()).toBe("1m 12s");
+    expect(statusLine()).toBe("1m 12s · Thinking");
     expect(mascot()?.textContent).not.toContain("Plan the chart");
     engine({ type: "turn.wait_started", turnId: "t2", resource: "browser:private-seat", holder: { name: "private-holder" } });
     expect(statusLine()).toBe("1m 12s · Waiting for computer access");
     expect(mascot()?.outerHTML).not.toContain("private-");
     engine({ type: "turn.wait_ended", turnId: "t2", resource: "browser:private-seat", outcome: "acquired", waitedMs: 200 });
-    expect(statusLine()).toBe("1m 12s");
+    expect(statusLine()).toBe("1m 12s · Thinking");
+  });
+
+  it("shows localized Thinking status in Simple mode without exposing raw reasoning text", async () => {
+    await loadLocalePack("zh");
+    setLocale("zh");
+    mode.advanced = false;
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    render(busyBot([ask]));
+    expect(statusLine()).toBe("");
+    engine({ type: "content.delta", streamKind: "reasoning_text", delta: "secret chain of thought" } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe("思考中");
+    expect(mascot()?.outerHTML).not.toContain("secret chain of thought");
   });
 });
 

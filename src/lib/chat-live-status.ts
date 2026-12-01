@@ -73,6 +73,7 @@ export function chatLiveStatusKey(live: TurnLive): LocaleKey | undefined {
   if (action) return AUTOMATION_LABEL[action];
   if (live.recentAutomation && live.recentAutomation.expiresAt > Date.now()) return AUTOMATION_LABEL[live.recentAutomation.action];
   if (live.status?.activity === "reply") return "chat.activity.reply";
+  if (live.status?.activity === "thinking") return "chat.activity.thinking";
   const tool = live.startedTools?.at(-1);
   if (!tool) return undefined;
   const progress = live.status;

@@ -48,7 +48,7 @@ import type { PlaceRow } from "../../shared/place-view";
 import { trialCreditKind, type TrialCreditRefusal } from "../../shared/trial-credit";
 import { TrialCreditNotice } from "./TrialCreditNotice";
 import { PartlyDoneRow } from "./PartlyDoneRow";
-import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
+import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts"; import { isPureThoughtMessage, stripThoughtTags } from "../../shared/thought-tags.ts";
 import { ConversationalReply, QuickModelNote, isConversational, useReplySegments, useThreadOpenedAt } from "./ConversationalReply";
 import type { LocaleKey } from "@/locales";
 import { isProviderSafetyBlock, PROVIDER_SAFETY_HELP_URL } from "../../shared/provider-safety";
@@ -356,7 +356,7 @@ const Bubble = memo(function Bubble({
   const speech = useSpeech();
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : botLineText(message);
-  const text = user ? rawText : stripLeakedSystemHarnessMessages(rawText);
+  const text = user ? rawText : stripThoughtTags(stripLeakedSystemHarnessMessages(rawText));
   const botMenu = useBotMessageMenu({
     text,
     botId, threadId,
@@ -752,7 +752,7 @@ const MessagesList = memo(function MessagesList({
               if (m.publishedPage || m.template) return m.template ? <TemplateChatCard message={m} botId={botId} threadId={threadId} /> : <PublishedPageCard message={m} />;
               const peer = peerLine(m) ?? peerRequest(m, botId);
               const user = m.role === "user" && !peer;
-              if (!user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length) return null;
+              if (!user && (isPureLeakedSystemHarnessMessage(m.text) || isPureThoughtMessage(m.text)) && !m.attachments?.length) return null;
               return (
                 <Bubble
                   message={m}

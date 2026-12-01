@@ -169,8 +169,61 @@ function mediaItems(params, { webContents, downloads, t }) {
   return items;
 }
 
+const MINI_APP_FRAME_NAME_PREFIX = "maus-mini-app:";
+const MINI_APP_FRAME_NAMES = new Set([
+  "openmausbot-daily-x",
+  "openmausbot-github-activity",
+  "openmausbot-mojo-poetry",
+]);
+
+export function isSubframe(frame, webContents) {
+  if (!frame) return false;
+  if (webContents?.mainFrame && frame === webContents.mainFrame) return false;
+  return Boolean(frame.parent) || (Boolean(webContents?.mainFrame) && frame !== webContents.mainFrame);
+}
+
+export function isSubframeReloadInput(input, platform = process.platform) {
+  if (!input || input.type !== "keyDown" || input.isAutoRepeat) return false;
+  const key = String(input.key ?? "").toLowerCase();
+  if (key === "f5") return !input.alt;
+  if (key !== "r") return false;
+  const mod = platform === "darwin" ? Boolean(input.meta && !input.control) : Boolean(input.control && !input.meta);
+  return mod && !input.alt;
+}
+
+export function reloadSubframeTarget(frame, webContents) {
+  if (!isSubframe(frame, webContents)) return false;
+  const url = typeof frame.url === "string" ? frame.url : "";
+  const name = typeof frame.name === "string" ? frame.name : "";
+  const isMiniAppHostFrame =
+    name.startsWith(MINI_APP_FRAME_NAME_PREFIX)
+    || url.includes("/mini-app-frame")
+    || MINI_APP_FRAME_NAMES.has(name);
+  if (isMiniAppHostFrame && typeof webContents?.send === "function") {
+    webContents.send("mini-app:reload-active", { url, name });
+    return true;
+  }
+  if (typeof frame.reload === "function") {
+    frame.reload();
+    return true;
+  }
+  return false;
+}
+
+function reloadContextTarget(params, webContents, onReloadSubframe) {
+  if (!isSubframe(params?.frame, webContents)) {
+    webContents.reload();
+    return;
+  }
+  if (typeof onReloadSubframe === "function") {
+    onReloadSubframe(params.frame);
+    return;
+  }
+  reloadSubframeTarget(params.frame, webContents);
+}
+
 /** The window's right-click menu, built from Electron's context-menu params: never empty, so right-click always answers. */
-export function contextMenuTemplate(params, { webContents, clipboard, downloads, t = nativeText.englishText.t }) {
+export function contextMenuTemplate(params, { webContents, clipboard, downloads, onReloadSubframe, t = nativeText.englishText.t }) {
   const sections = [];
   if (params.misspelledWord) {
     sections.push((params.dictionarySuggestions ?? []).slice(0, 5).map((suggestion) => ({
@@ -194,7 +247,7 @@ export function contextMenuTemplate(params, { webContents, clipboard, downloads,
       { label: t("native.role.copy"), role: "copy", enabled: params.editFlags.canCopy },
       { label: t("native.role.selectAll"), role: "selectAll" },
       { type: "separator" },
-      { label: t("native.role.reload"), click: () => webContents.reload() },
+      { label: t("native.role.reload"), click: () => reloadContextTarget(params, webContents, onReloadSubframe) },
     ]);
   }
   return sections.filter((section) => section.length > 0).flatMap((section, index) => index === 0 ? section : [{ type: "separator" }, ...section]);

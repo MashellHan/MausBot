@@ -2004,4 +2004,84 @@ describe("Mini App independent release updates", () => {
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe("custom_app"));
     expect(host.querySelector("[data-mini-app-permissions]")).toBeNull();
   });
+
+  it("reloads only the active Mini App frame when desktop context-menu Reload fires", async () => {
+    let triggerMiniAppReload: (() => void) | null = null;
+    const prevOgb = window.ogb;
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
+      onMiniAppReload: (cb: () => void) => {
+        triggerMiniAppReload = cb;
+        return () => { triggerMiniAppReload = null; };
+      },
+    });
+    try {
+      fixture.htmlByApp = { app_a: "<p>frame-a</p>", app_b: "<p>frame-b</p>" };
+      await render();
+      await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+      expect(fixture.frameLifecycleMounts).toEqual(["app_a@2:<p>frame-a</p>"]);
+      expect(triggerMiniAppReload).not.toBeNull();
+
+      await act(async () => { triggerMiniAppReload!(); });
+      await vi.waitFor(() => expect(fixture.frameLifecycleMounts).toEqual([
+        "app_a@2:<p>frame-a</p>",
+        "app_a@2:<p>frame-a</p>",
+      ]));
+      expect(frame()?.dataset.id).toBe("app_a");
+    } finally {
+      vi.stubGlobal("ogb", prevOgb);
+    }
+  });
+
+  it("pins the selected mini app to the current bot with an icon-only tooltip button and auto-selects it on bot switch", async () => {
+    fixture.apps = [app("app_a", "First report"), app("app_b", "Wealth planner")];
+    const renderForBot = async (bot?: { id: string; name: string }) => {
+      await act(async () => { root.render(createElement<NonNullable<Parameters<typeof MiniAppsPanel>[0]>>(MiniAppsPanel, { bot })); });
+      await settle();
+    };
+
+    await renderForBot(undefined);
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+    expect(host.querySelector("[data-mini-app-pin-bot]")).toBeNull();
+
+    await renderForBot({ id: "bot-wealth", name: "Wealth Bot" });
+    const pinButton = () => host.querySelector<HTMLButtonElement>("[data-mini-app-pin-bot]")!;
+    expect(pinButton()).not.toBeNull();
+    expect(pinButton().textContent?.trim()).toBe("");
+    expect(pinButton().getAttribute("aria-pressed")).toBe("false");
+    expect(pinButton().getAttribute("title")).toBe("Pin to Wealth Bot (open by default)");
+
+    await act(async () => { button("Wealth planner").click(); });
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_b"));
+
+    await act(async () => { pinButton().click(); });
+    expect(pinButton().getAttribute("aria-pressed")).toBe("true");
+    expect(pinButton().getAttribute("title")).toBe("Unpin from Wealth Bot (pinned as default)");
+    expect(stored.get("omb-mini-app-bot-pin:bot-wealth")).toBe("app_b");
+
+    // Switching to an unpinned bot keeps the current app selected and shows unpinned state.
+    await renderForBot({ id: "bot-other", name: "Other Bot" });
+    expect(frame()?.dataset.id).toBe("app_b");
+    expect(pinButton().getAttribute("aria-pressed")).toBe("false");
+    expect(pinButton().getAttribute("title")).toBe("Pin to Other Bot (open by default)");
+
+    // Select another app on Other Bot, then switch back to Wealth Bot: its pinned app loads automatically.
+    await act(async () => { button("First report").click(); });
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+
+    await renderForBot({ id: "bot-wealth", name: "Wealth Bot" });
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_b"));
+    expect(pinButton().getAttribute("aria-pressed")).toBe("true");
+
+    // Clicking again unpins from Wealth Bot.
+    await act(async () => { pinButton().click(); });
+    expect(pinButton().getAttribute("aria-pressed")).toBe("false");
+    expect(stored.has("omb-mini-app-bot-pin:bot-wealth")).toBe(false);
+
+    // A stale pin to an archived/removed app is cleared automatically when the bot loads.
+    stored.set("omb-mini-app-bot-pin:bot-stale", "deleted_app");
+    await renderForBot({ id: "bot-stale", name: "Stale Bot" });
+    await vi.waitFor(() => expect(stored.has("omb-mini-app-bot-pin:bot-stale")).toBe(false));
+  });
 });
