@@ -270,6 +270,23 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       resolveCodesignIdentity({
         env: {},
+        fileExists: (p) => p === "/tmp/custom.keychain-db" || p === "/tmp/custom.pass",
+        dedicatedKeychainPath: "/tmp/custom.keychain-db",
+        dedicatedPassFile: "/tmp/custom.pass",
+        findIdentities: (kc) => (kc === "/tmp/custom.keychain-db" ? [DEFAULT_LOCAL_CODESIGN_IDENTITY] : []),
+      }),
+    ).toEqual({
+      identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      stable: true,
+      source: "dedicated-keychain",
+      keychain: "/tmp/custom.keychain-db",
+      passFile: "/tmp/custom.pass",
+    });
+
+    expect(
+      resolveCodesignIdentity({
+        env: {},
+        fileExists: () => false,
         findIdentities: () => ["Other Cert", DEFAULT_LOCAL_CODESIGN_IDENTITY],
       }),
     ).toEqual({ identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "detected" });
@@ -277,6 +294,7 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       resolveCodesignIdentity({
         env: {},
+        fileExists: () => false,
         findIdentities: () => ["Other Cert"],
       }),
     ).toEqual({ identity: "-", stable: false, source: "adhoc" });
@@ -284,6 +302,7 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       resolveCodesignIdentity({
         env: {},
+        fileExists: () => false,
         findIdentities: () => {
           throw new Error("security failed");
         },
@@ -305,6 +324,29 @@ describe("fast desktop delivery orchestration", () => {
     expect(buildStableDesignatedRequirement('Bad "Quoted" Cert')).toBeNull();
     expect(buildStableDesignatedRequirement("Bad\\Slash Cert")).toBeNull();
     expect(buildStableDesignatedRequirement("Bad\nControl")).toBeNull();
+
+    expect(
+      buildOuterCodesignArgs({
+        appPath: "/tmp/stage/mymausbot.app",
+        entitlementsPath: "/tmp/entitlements.mac.plist",
+        identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+        keychain: "/tmp/local-codesign.keychain-db",
+      }),
+    ).toEqual([
+      "--force",
+      "--keychain",
+      "/tmp/local-codesign.keychain-db",
+      "--sign",
+      DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      "--requirements",
+      `=designated => identifier "${APP_BUNDLE_ID}" and certificate leaf[subject.CN] = "${DEFAULT_LOCAL_CODESIGN_IDENTITY}"`,
+      "--entitlements",
+      "/tmp/entitlements.mac.plist",
+      "--options",
+      "runtime",
+      "--timestamp=none",
+      "/tmp/stage/mymausbot.app",
+    ]);
 
     expect(
       buildOuterCodesignArgs({
