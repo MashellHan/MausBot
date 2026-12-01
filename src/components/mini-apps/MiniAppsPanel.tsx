@@ -37,13 +37,14 @@ const ROLLBACK_RETRY_MS = 5_000;
 const DEFAULT_BAR_COLLAPSED_KEY = "omb-mini-apps-bar-collapsed";
 type Inventory = { apps: MiniAppSummary[] };
 
+function ignoreMiniAppStorageWrite(): void { /* QuotaExceededError or private-mode storage denial keeps preference in memory. */ }
 function savedApp(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
-function rememberApp(key: string | null, id: string): void { if (!key) return; try { localStorage.setItem(key, id); } catch {} }
+function rememberApp(key: string | null, id: string): void { if (!key) return; try { localStorage.setItem(key, id); } catch { ignoreMiniAppStorageWrite(); } }
 function barKey(storageKey: string | null): string { return storageKey ? `${storageKey}:bar-collapsed` : DEFAULT_BAR_COLLAPSED_KEY; }
 function savedBarCollapsed(storageKey: string | null): boolean { try { const raw = (storageKey ? localStorage.getItem(barKey(storageKey)) : null) ?? localStorage.getItem(DEFAULT_BAR_COLLAPSED_KEY); return raw === "1" || raw === "true"; } catch { return false; } }
 function rememberBarCollapsed(storageKey: string | null, collapsed: boolean): void {
   const value = collapsed ? "1" : "0";
-  try { localStorage.setItem(DEFAULT_BAR_COLLAPSED_KEY, value); if (storageKey) localStorage.setItem(barKey(storageKey), value); } catch {}
+  try { localStorage.setItem(DEFAULT_BAR_COLLAPSED_KEY, value); if (storageKey) localStorage.setItem(barKey(storageKey), value); } catch { ignoreMiniAppStorageWrite(); }
 }
 function changedState(left: MiniAppState | null, right: MiniAppState): boolean {
   return !left || left.appId !== right.appId || left.revision !== right.revision || left.templateVersion !== right.templateVersion || left.status !== right.status

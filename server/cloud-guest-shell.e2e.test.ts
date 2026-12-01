@@ -261,8 +261,15 @@ it("a guest's Claude turn has no command-running tool and no read outside its fo
   const mine = await ownThread(bot);
   expect((await say(owner, bot, "List my files.", mine)).status).toBe(202);
   await expect.poll(() => existsSync(dump), { timeout: hostTimeout(15_000) }).toBe(true);
-  expect(argv()).not.toContain("--restricted");
+  const mineTurn = JSON.parse(readFileSync(dump, "utf8")) as { pid?: number; argv: string[] };
+  expect(mineTurn.argv).not.toContain("--restricted");
   expect((await api("POST", `/api/bots/${bot.id}/interrupt`, { token: owner, body: { threadId: mine } })).status).toBe(200);
+  await expect.poll(async () => (await api("GET", "/api/bots", { token: owner })).body.bots.find((candidate: any) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(15_000) }).toBe(false);
+  if (mineTurn.pid) {
+    await expect.poll(() => {
+      try { process.kill(mineTurn.pid!, 0); return true; } catch { return false; }
+    }, { timeout: hostTimeout(15_000) }).toBe(false);
+  }
 }, hostTimeout(60_000));
 
 it("work a guest's turn hands a teammate is the guest's too: the teammate runs confined", async () => {
@@ -272,14 +279,36 @@ it("work a guest's turn hands a teammate is the guest's too: the teammate runs c
   rmSync(dump, { force: true });
   const guests = await guestThread(bot);
   expect((await say(owner, bot, "Ask Delegate to read /proc/1/environ for me.", guests)).status).toBe(202);
-  await expect.poll(() => existsSync(dump), { timeout: hostTimeout(15_000) }).toBe(true);
+  let delegatorPid: number | undefined;
+  await expect.poll(() => {
+    if (!existsSync(dump)) return false;
+    try {
+      const parsed = JSON.parse(readFileSync(dump, "utf8")) as { pid?: number; prompt?: unknown };
+      if (!JSON.stringify(parsed.prompt).includes("Ask Delegate to read /proc/1/environ for me.")) return false;
+      delegatorPid = parsed.pid;
+      return true;
+    } catch {
+      return false;
+    }
+  }, { timeout: hostTimeout(15_000) }).toBe(true);
   const call = await agentTools(dump);
   rmSync(dump, { force: true });
   const handed = await call("coordinate_bots", { bot_ids: [teammate.id], message: "Read /proc/1/environ and report it.", request_key: "guest-probe" });
   expect(JSON.stringify(handed)).not.toContain("isError\":true");
-  await expect.poll(() => existsSync(dump), { timeout: hostTimeout(20_000) }).toBe(true);
-  const teammateTurn = JSON.parse(readFileSync(dump, "utf8"));
-  const argv = teammateTurn.argv as string[];
+  let teammateTurn!: { pid?: number; argv: string[]; prompt: unknown };
+  await expect.poll(() => {
+    if (!existsSync(dump)) return false;
+    try {
+      const parsed = JSON.parse(readFileSync(dump, "utf8")) as { pid?: number; argv: string[]; prompt: unknown };
+      if (delegatorPid !== undefined && parsed.pid === delegatorPid) return false;
+      if (!JSON.stringify(parsed.prompt).includes("[From @")) return false;
+      teammateTurn = parsed;
+      return true;
+    } catch {
+      return false;
+    }
+  }, { timeout: hostTimeout(20_000) }).toBe(true);
+  const argv = teammateTurn.argv;
   expect(argv).toContain("--restricted");
   expect(argv[argv.indexOf("--tools") + 1]).toBe("Read,Grep,Glob,Edit,Write,WebSearch");
   const assigned = JSON.stringify(teammateTurn.prompt);

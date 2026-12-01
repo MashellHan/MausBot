@@ -392,7 +392,7 @@ export function MessageActions({
       role="region"
       aria-label={t("chat.selectText")}
       data-testid="select-text-toolbar"
-      className="pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-50 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-full border border-hairline/50 bg-menu px-3 py-1.5 shadow-xl"
+      className="pointer-events-auto fixed left-[calc(var(--rail-beside,0px)+0.75rem)] right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-50 mx-auto flex w-fit max-w-[calc(100vw-var(--rail-beside,0px)-1.5rem)] items-center gap-2 rounded-full border border-hairline/50 bg-menu px-3 py-1.5 shadow-xl"
     >
       <span className="truncate text-[12px] text-ink-secondary">{t("chat.selectTextHint")}</span>
       <button
