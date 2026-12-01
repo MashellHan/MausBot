@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 
@@ -19,6 +20,26 @@ const ACTIVITY = {
   teammate: { tone: "bg-accent", label: () => t("sidebar.preview.waitingOnTeammate"), testId: "teammate-wait-dot" },
   queued: { tone: "bg-ink-secondary", label: () => t("task.queued"), testId: "queued-dot" },
 } as const satisfies Record<RowActivity, { tone: string; label: () => string; testId: string }>;
+
+export function WorkingActivityIcon({
+  size = 13,
+  className,
+  label = t("chat.activity.working"),
+}: {
+  size?: number;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <Loader2
+      size={size}
+      aria-hidden="true"
+      data-testid="working-icon"
+      aria-label={label}
+      className={cn("shrink-0 animate-spin motion-reduce:animate-none text-accent", className)}
+    />
+  );
+}
 
 /** Working, waiting on a teammate or queued: a small dot on the avatar's corner. */
 export function AvatarActivityDot({ activity }: { activity: RowActivity | null }) {
