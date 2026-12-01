@@ -40,6 +40,35 @@ function countBackticks(text: string, index: number): number {
   return count;
 }
 
+/** Finds end index of the current paragraph (before the next blank line or EOF). */
+function findParagraphEnd(text: string, from: number): number {
+  let idx = from;
+  while (idx < text.length) {
+    const nl = text.indexOf("\n", idx);
+    if (nl === -1) return text.length;
+    const nextNl = text.indexOf("\n", nl + 1);
+    const nextLineEnd = nextNl === -1 ? text.length : nextNl;
+    if (/^[ \t\r]*$/.test(text.slice(nl + 1, nextLineEnd))) return nl;
+    idx = nl + 1;
+  }
+  return text.length;
+}
+
+function hasClosingBacktickRun(text: string, from: number, len: number): boolean {
+  const limit = findParagraphEnd(text, from);
+  let i = from;
+  while (i < limit) {
+    if (text[i] === "`") {
+      const run = countBackticks(text, i);
+      if (run === len) return true;
+      i += run;
+      continue;
+    }
+    i++;
+  }
+  return false;
+}
+
 /** Finds matching closing tag `</name>` respecting whitespace, returns bounds if closed. */
 function findClosingThoughtTag(text: string, from: number, tag: "thought" | "thinking"): { contentEnd: number; tagEnd: number } | null {
   const needle = `</${tag}`;
@@ -91,7 +120,7 @@ function cleanStrippedBoundary(before: string, after: string): { before: string;
     const trimmedAfter = after.replace(/^(?:[ \t]*\r?\n)+[ \t]*/, "");
     return { before: trimmedBefore + (trimmedAfter ? keepNewlines : ""), after: trimmedAfter };
   }
-  if (trailingSpaceMatch) {
+  if (trailingSpaceMatch || /(?:^|\n)[ \t]*$/.test(before)) {
     return { before, after: after.replace(/^[ \t]+/, "") };
   }
   return { before, after };
@@ -112,11 +141,13 @@ export function stripThoughtTags(
   let out = "";
   let i = 0;
   let lineStart = true;
+  let currentLinePrefix = "";
   let fence: { char: "`" | "~"; len: number } | null = null;
   let inlineTicks = 0;
 
   while (i < text.length) {
     if (lineStart) {
+      currentLinePrefix = "";
       const nl = text.indexOf("\n", i);
       const lineEnd = nl === -1 ? text.length : nl;
       const line = text.slice(i, lineEnd);
@@ -135,6 +166,9 @@ export function stripThoughtTags(
         lineStart = nl !== -1;
         continue;
       }
+      if (/^[ \t\r]*$/.test(line)) {
+        inlineTicks = 0;
+      }
       lineStart = false;
     }
 
@@ -143,14 +177,23 @@ export function stripThoughtTags(
       out += ch;
       i++;
       lineStart = true;
+      currentLinePrefix = "";
       continue;
     }
 
     if (ch === "`") {
       const len = countBackticks(text, i);
-      if (inlineTicks === 0) inlineTicks = len;
-      else if (inlineTicks === len) inlineTicks = 0;
-      out += text.slice(i, i + len);
+      const indentedCodeStart = /^(?: {4,}|\s*\t)\s*$/.test(currentLinePrefix);
+      if (inlineTicks === 0) {
+        if (!indentedCodeStart && (streaming || hasClosingBacktickRun(text, i + len, len))) {
+          inlineTicks = len;
+        }
+      } else if (inlineTicks === len) {
+        inlineTicks = 0;
+      }
+      const slice = text.slice(i, i + len);
+      out += slice;
+      currentLinePrefix += slice;
       i += len;
       continue;
     }
@@ -171,12 +214,15 @@ export function stripThoughtTags(
         out = cleaned.before;
         text = text.slice(0, closed.tagEnd) + cleaned.after;
         i = closed.tagEnd;
+        const lastNl = out.lastIndexOf("\n");
+        currentLinePrefix = lastNl === -1 ? out : out.slice(lastNl + 1);
         lineStart = out.length === 0 || out.endsWith("\n");
         continue;
       }
     }
 
     out += ch;
+    currentLinePrefix += ch;
     i++;
   }
 
@@ -202,6 +248,7 @@ export class ThoughtTagStreamParser {
   private mode: "assistant" | "thought" = "assistant";
   private activeTag: "thought" | "thinking" | null = null;
   private hold = "";
+  private pendingLeadingWhitespace = "";
   private linePrefix = "";
   private fence: { char: "`" | "~"; len: number } | null = null;
   private inlineTicks = 0;
@@ -211,6 +258,7 @@ export class ThoughtTagStreamParser {
 
   resetForNextMessage(): void {
     this.hold = "";
+    this.pendingLeadingWhitespace = "";
     this.mode = "assistant";
     this.activeTag = null;
     this.linePrefix = "";
@@ -229,32 +277,11 @@ export class ThoughtTagStreamParser {
     this.hold = "";
     let pos = 0;
 
-    const emitAssistant = (segment: string) => {
+    const emitRawAssistant = (segment: string) => {
       if (!segment) return;
-      let text = segment;
-      if (!this.hasEmittedAssistant) {
-        const stripped = text.replace(/^[ \t\r\n]+/, "");
-        if (!stripped) return;
-        text = stripped;
-        this.hasEmittedAssistant = true;
-        this.trimLeadingAssistantWhitespace = false;
-        this.suppressedSpace = false;
-      } else if (this.trimLeadingAssistantWhitespace) {
-        const stripped = text.replace(/^[ \t]+/, "");
-        if (stripped !== text) this.suppressedSpace = true;
-        if (!stripped) return;
-        const prevEndsWhitespace = !this.linePrefix || /\s$/.test(this.linePrefix);
-        if (this.suppressedSpace && !prevEndsWhitespace && !/^[\r\n]/.test(stripped)) {
-          text = " " + stripped;
-        } else {
-          text = stripped;
-        }
-        this.trimLeadingAssistantWhitespace = false;
-        this.suppressedSpace = false;
-      }
-      assistant += text;
-      // Track linePrefix & markdown fence state over emitted assistant text cleanly.
-      const combined = this.linePrefix + text;
+      assistant += segment;
+      this.hasEmittedAssistant = true;
+      const combined = this.linePrefix + segment;
       const lastNl = combined.lastIndexOf("\n");
       if (lastNl === -1) {
         this.linePrefix = combined;
@@ -272,6 +299,41 @@ export class ThoughtTagStreamParser {
         }
         this.linePrefix = combined.slice(cursor);
       }
+    };
+
+    const flushLeadingWhitespace = () => {
+      if (!this.pendingLeadingWhitespace) return;
+      const ws = this.pendingLeadingWhitespace;
+      this.pendingLeadingWhitespace = "";
+      emitRawAssistant(ws);
+    };
+
+    const emitAssistant = (segment: string) => {
+      if (!segment) return;
+      let text = segment;
+      if (this.trimLeadingAssistantWhitespace) {
+        if (!this.hasEmittedAssistant) {
+          const stripped = text.replace(/^[ \t\r\n]+/, "");
+          if (!stripped) return;
+          text = stripped;
+          this.trimLeadingAssistantWhitespace = false;
+          this.suppressedSpace = false;
+        } else {
+          const stripped = text.replace(/^[ \t]+/, "");
+          if (stripped !== text) this.suppressedSpace = true;
+          if (!stripped) return;
+          const prevEndsWhitespace = !this.linePrefix || /\s$/.test(this.linePrefix);
+          if (this.suppressedSpace && !prevEndsWhitespace && !/^[\r\n]/.test(stripped)) {
+            text = " " + stripped;
+          } else {
+            text = stripped;
+          }
+          this.trimLeadingAssistantWhitespace = false;
+          this.suppressedSpace = false;
+        }
+      }
+      flushLeadingWhitespace();
+      emitRawAssistant(text);
     };
 
     while (pos < data.length) {
@@ -306,10 +368,23 @@ export class ThoughtTagStreamParser {
 
       // mode === "assistant"
       const ch = data[pos]!;
+      if (!this.hasEmittedAssistant && !this.trimLeadingAssistantWhitespace && (ch === " " || ch === "\t" || ch === "\r" || ch === "\n")) {
+        let end = pos + 1;
+        while (end < data.length && (data[end] === " " || data[end] === "\t" || data[end] === "\r" || data[end] === "\n")) {
+          end++;
+        }
+        this.pendingLeadingWhitespace += data.slice(pos, end);
+        pos = end;
+        continue;
+      }
+
       if (ch === "\n") {
         // Check fence transition on the line ending here before emitting.
         const currentFenceNow = advanceFence(this.linePrefix, this.fence);
         if (currentFenceNow !== this.fence) {
+          this.inlineTicks = 0;
+        } else if (!currentFenceNow && /^[ \t\r]*$/.test(this.linePrefix)) {
+          // CommonMark inline code spans cannot cross a blank line (paragraph break).
           this.inlineTicks = 0;
         }
         emitAssistant("\n");
@@ -334,6 +409,9 @@ export class ThoughtTagStreamParser {
           this.hold = data.slice(pos);
           break;
         }
+        if (!this.hasEmittedAssistant && !this.trimLeadingAssistantWhitespace) {
+          flushLeadingWhitespace();
+        }
         const len = end - pos;
         // Wait for closing/newline if a line begins with 3+ backticks so `<thought>` on the first code line sees the fence.
         const atFenceStart = this.inlineTicks === 0 && len >= 3 && /^\s{0,3}$/.test(this.linePrefix);
@@ -352,14 +430,18 @@ export class ThoughtTagStreamParser {
             continue;
           }
         }
-        if (this.inlineTicks === 0) this.inlineTicks = len;
-        else if (this.inlineTicks === len) this.inlineTicks = 0;
+        const indentedCodeStart = /^(?: {4,}|\s*\t)\s*$/.test(this.linePrefix);
+        if (this.inlineTicks === 0) {
+          if (!indentedCodeStart) this.inlineTicks = len;
+        } else if (this.inlineTicks === len) {
+          this.inlineTicks = 0;
+        }
         emitAssistant(data.slice(pos, end));
         pos = end;
         continue;
       }
 
-      if (this.inlineTicks === 0 && ch === "~" && /^\s{0,3}$/.test(this.linePrefix)) {
+      if (this.inlineTicks === 0 && ch === "~" && /^\s{0,3}$/.test(this.linePrefix || this.pendingLeadingWhitespace)) {
         const rest = data.slice(pos);
         if (!rest.includes("\n") && /^~+$/.test(rest)) {
           this.hold = rest;
@@ -372,6 +454,7 @@ export class ThoughtTagStreamParser {
         const openMatch = OPEN_TAG_RE.exec(rest);
         if (openMatch) {
           const afterName = openMatch[1]!.toLowerCase() as "thought" | "thinking";
+          this.pendingLeadingWhitespace = "";
           this.mode = "thought";
           this.activeTag = afterName;
           pos += openMatch[0].length;
@@ -403,6 +486,8 @@ export class ThoughtTagStreamParser {
   flush(): ThoughtStreamOutput {
     const held = this.hold;
     this.hold = "";
+    const pendingWs = this.pendingLeadingWhitespace;
+    this.pendingLeadingWhitespace = "";
     if (this.mode === "thought") {
       this.mode = "assistant";
       this.activeTag = null;
@@ -414,6 +499,6 @@ export class ThoughtTagStreamParser {
     }
     this.hasEmittedAssistant = true;
     this.trimLeadingAssistantWhitespace = false;
-    return { assistant: held, reasoning: "" };
+    return { assistant: pendingWs + held, reasoning: "" };
   }
 }

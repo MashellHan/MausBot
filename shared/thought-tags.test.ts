@@ -42,6 +42,15 @@ describe("stripThoughtTags", () => {
     expect(stripThoughtTags(tildeFence)).toBe(tildeFence);
   });
 
+  it("resets unclosed inline backticks across paragraphs and does not treat 4-space indented backticks as a fence", () => {
+    expect(stripThoughtTags("It`s fine.\n\n<thought>secret</thought>After.")).toBe("It`s fine.\n\nAfter.");
+    expect(stripThoughtTags("It`s fine.\n<thought>secret</thought> After.")).toBe("It`s fine.\nAfter.");
+    expect(stripThoughtTags("    ```\n<thought>secret</thought>Hi")).toBe("    ```\nHi");
+    expect(stripThoughtTags("```\n<thought>fenced</thought>\n```\n<thinking>step 3</thinking> Done.")).toBe(
+      "```\n<thought>fenced</thought>\n```\nDone.",
+    );
+  });
+
   it("hides partial trailing open/close tags when streaming is true", () => {
     expect(stripThoughtTags("Hello <tho", { streaming: true })).toBe("Hello ");
     expect(stripThoughtTags("<tho", { streaming: true })).toBe("");
@@ -114,5 +123,15 @@ describe("ThoughtTagStreamParser", () => {
     expect(res.assistantText).toBe(
       "Use `<thought>literal</thought>` or:\n\n```xml\n<thought>sample</thought>\n```\nAfter code. Next sentence.",
     );
+  });
+
+  it("resets stray inline backticks across blank lines and avoids false fences on 4-space indentation", () => {
+    const stray = runChunks(["It`s fine.\n", "\n<thought>", "secret</thought>After."]);
+    expect(stray.reasoningText).toBe("secret");
+    expect(stray.assistantText).toBe("It`s fine.\n\nAfter.");
+
+    const indented = runChunks(["    ", "```", "\n<thought>secret</thought>Hi"]);
+    expect(indented.reasoningText).toBe("secret");
+    expect(indented.assistantText).toBe("    ```\nHi");
   });
 });

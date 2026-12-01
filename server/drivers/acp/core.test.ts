@@ -894,7 +894,8 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
       .map((e) => e.delta)
       .join("");
     const completed = recorder.events.find(
-      (e): e is Extract<RuntimeEvent, { type: "item.completed" }> => e.type === "item.completed" && e.itemType === "assistant_text",
+      (e): e is Extract<RuntimeEvent, { type: "item.completed"; itemType: "assistant_text" }> =>
+        e.type === "item.completed" && e.itemType === "assistant_text",
     );
 
     expect(reasoning).toBe(" Let's wait for background task trailing unclosed");
@@ -934,9 +935,12 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-thought-tools", cwd, text: "check" });
     const done = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
     expect(done).toMatchObject({ ok: false, stopReason: "ended_after_tools" });
-    const replies = recorder.events.filter((e) => e.type === "item.completed" && e.itemType === "assistant_text");
+    const replies = recorder.events.filter(
+      (e): e is Extract<RuntimeEvent, { type: "item.completed"; itemType: "assistant_text" }> =>
+        e.type === "item.completed" && e.itemType === "assistant_text",
+    );
     expect(replies).toHaveLength(1);
-    expect((replies[0] as Extract<RuntimeEvent, { type: "item.completed" }>).text).toBe("Checking now.");
+    expect(replies[0]?.text).toBe("Checking now.");
   });
 });
 
