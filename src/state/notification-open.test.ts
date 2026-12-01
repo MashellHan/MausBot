@@ -216,14 +216,14 @@ describe("opening a bot with threads hidden", () => {
 });
 
 describe("a click on a bot's message", () => {
-  it("lands from a row on the unread thread its dot is about, and reads only that thread", async () => {
+  it("opens the bot's main thread from its row without jumping to an older unread thread", async () => {
     await threadsShown(false);
     flushSync(() => openBotRow(dispatch, scoutNow(), false, false));
     await settle();
     expect(state.selectedId).toBe("scout");
-    expect(scoutNow().threadId).toBe("finished");
-    expect(reads()).toEqual(["finished"]);
+    expect(scoutNow().threadId).toBe("main-chat");
     expect(unread("left-behind")).toBe(true);
+    expect(unread("finished")).toBe(true);
   });
 
   it("lands from the bell on a thread another bot opened, over Settings, and the thread's row is revealed", async () => {

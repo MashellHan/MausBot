@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { Message } from "@/state/store";
 
 export const TRANSCRIPT_EAGER_TAIL_COUNT = 8;
@@ -15,20 +14,12 @@ export interface RowPaintDeferInput {
 }
 
 /**
- * Only older offscreen history rows above the live tail receive `content-visibility: auto`,
- * keeping bottom scroll-pinning, streaming replies, focused jumps, and active editors completely jitter-free.
- * Disabled in remote PWA where `[overflow-anchor:none]` on the touch scroller would let WebKit/Blink
- * collapse tall historical messages back to `contain-intrinsic-size` mid-scroll and yank `scrollTop`.
+ * Content-visibility deferral is disabled when `[overflow-anchor:none]` is active on the transcript scroller
+ * because collapsing offscreen historical messages back to `contain-intrinsic-size` mid-scroll shifts `scrollTop`
+ * on both desktop Chromium/Electron and mobile Safari/WebKit.
  */
-export function shouldDeferRowPaint(input: RowPaintDeferInput): boolean {
-  if (isRemotePwaMode()) return false;
-  if (input.total <= TRANSCRIPT_EAGER_TAIL_COUNT) return false;
-  if (input.index >= input.total - TRANSCRIPT_EAGER_TAIL_COUNT) return false;
-  if (input.live) return false;
-  if (input.focusedId && input.focusedId === input.messageId) return false;
-  if (input.editingId && input.editingId === input.messageId) return false;
-  if (input.emergingId && input.emergingId === input.messageId) return false;
-  return true;
+export function shouldDeferRowPaint(_input: RowPaintDeferInput): boolean {
+  return false;
 }
 
 export function estimateRowIntrinsicBlockSize(message: Pick<Message, "kind" | "text" | "attachments">): number {

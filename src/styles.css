@@ -3999,3 +3999,24 @@ button:disabled.bg-danger {
 .chat-code-block pre {
   -webkit-overflow-scrolling: touch;
 }
+
+/* On touch screens, suppress native iOS/Android callout & accidental drag selection on message bubbles
+   so long-pressing opens the message action menu cleanly; opt back in while Select Text mode is active. */
+@media (hover: none), (pointer: coarse) {
+  [data-message-row]:not([data-selecting-text="true"]) :is([data-chat-bubble], [data-reply-segment]) {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  [data-message-row][data-selecting-text="true"] :is([data-chat-bubble], [data-reply-segment]),
+  [data-message-row][data-selecting-text="true"] :is([data-chat-bubble], [data-reply-segment]) :is(p, div, span, li, pre, code, blockquote, td, th, a) {
+    -webkit-touch-callout: default;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+[data-message-row][data-selecting-text="true"] :is([data-chat-bubble], [data-reply-segment]) {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  outline-offset: 2px;
+}
