@@ -182,6 +182,20 @@ describe("native dictation in the real composer", () => {
     await expect.poll(() => input().value).toBe("元スレッドの文章。");
   });
 
+  it("keeps the Stop button available on phone singleRow in remote PWA even after dictated text makes hasContent true", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    hear("Dictated first words");
+    const stopBtn = button(t("composer.dictation.stop"));
+    expect(stopBtn).not.toBeNull();
+    click(t("composer.dictation.stop"));
+    expect(speechStop).toHaveBeenCalledOnce();
+  });
+
   it("retains text when recognition ends in an error", () => {
     hear("失敗しても残す文章。");
     flushSync(() => end({ code: 1, reason: "recognition-error" }));

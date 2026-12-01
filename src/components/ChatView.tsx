@@ -1083,7 +1083,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           data-chathead-controls
           className={cn("flex shrink-0 items-center gap-2", !phone && !remotePwa && "@max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end", !phone && !remotePwa && !rawComputerDirect && "@max-[30rem]/chathead:flex-wrap")}
         >{sharedChat && <ThreadPresenceFaces threadId={bot.threadId} />}
-          {(remotePwa || !simpleHead) && (bot.busy || bot.waitingForTeammates || needsInputStop) && (
+          {!remotePwa && !simpleHead && (bot.busy || bot.waitingForTeammates || needsInputStop) && (
             <ChatStopButton onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })} />
           )}
           <ThreadContextWarning bot={bot} messages={messages} />
