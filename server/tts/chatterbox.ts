@@ -30,9 +30,13 @@ function message(status: number, what: string, body: any): string {
   return theirs ? `${what} failed: ${theirs}` : `${what} failed (${status})`;
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+
 async function request(url: string, init: RequestInit, what: string, baseUrl: string): Promise<Response> {
+  const timeout = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
-    return await fetch(url, init);
+    return await fetch(url, { ...init, signal });
   } catch (e) {
     if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
       throw new Error(`${what} timed out — the Chatterbox server at ${baseUrl.trim()} did not answer`);

@@ -632,6 +632,16 @@ function nullSink(dir: string): { sink: string; unload(): void } {
   return { sink, unload: () => { try { execFileSync("pactl", ["unload-module", module]); } catch { /* already gone */ } } };
 }
 
+const DEVTOOLS_TARGETS_TIMEOUT_MS = 2_000;
+
+export async function listDevToolsTargets(port: string | number, signal?: AbortSignal): Promise<any[]> {
+  const timeout = AbortSignal.timeout(DEVTOOLS_TARGETS_TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  return await fetch(`http://127.0.0.1:${port}/json/list`, { signal: requestSignal })
+    .then((r) => r.json() as Promise<any[]>)
+    .catch(() => []);
+}
+
 async function launchChrome(dir: string, config: MeetbotConfig, sink: string): Promise<{ chrome: ChildProcess; cdp: Cdp }> {
   const media = join(dir, "media");
   mkdirSync(media, { recursive: true });
@@ -652,7 +662,7 @@ async function launchChrome(dir: string, config: MeetbotConfig, sink: string): P
   const port = readFileSync(portFile, "utf8").split("\n")[0];
   let target: any;
   for (let i = 0; i < 50 && !target; i++) {
-    const targets: any[] = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json() as Promise<any[]>).catch(() => []);
+    const targets = await listDevToolsTargets(port);
     target = targets.find((t: any) => t.type === "page");
     if (!target) await sleep(200);
   }
