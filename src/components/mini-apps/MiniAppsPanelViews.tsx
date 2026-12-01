@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
-import { ChevronDown, ChevronUp, History, Loader2, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronUp, History, Loader2, Pin, RotateCw } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
 import type { DefaultMiniAppKind, MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import { revealSelectedTab, scrollTabsWithWheel } from "../computer-panel-tabs";
 import { InfoHint } from "../InfoHint";
@@ -27,7 +28,7 @@ function stamp(value: number): string {
 }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
-  canRestore, canReorder = false, libraryPopover, tabListRef, choose, toggleBar, onAddArchived, onRefresh, onRestorePrevious, onReorder }: {
+  canRestore, canReorder = false, pinBotName, pinnedToBot = false, libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder }: {
   apps: MiniAppSummary[] | null;
   selected: MiniAppSummary | null;
   selectedId: string | null;
@@ -38,10 +39,13 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   checking: boolean;
   canRestore: boolean;
   canReorder?: boolean;
+  pinBotName?: string | null;
+  pinnedToBot?: boolean;
   libraryPopover: ReactNode;
   tabListRef: RefObject<HTMLDivElement | null>;
   choose(id: string): void;
   toggleBar(): void;
+  onTogglePinBot?(): void;
   onAddArchived(): void;
   onRefresh(): void;
   onRestorePrevious(): void;
@@ -107,6 +111,17 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
             <History size={15} aria-hidden="true" />
           </button>}
+          {pinBotName && selected && onTogglePinBot && (() => {
+            const pinLabel = t(pinnedToBot ? "computer.miniApps.unpinFromBot" : "computer.miniApps.pinToBot", { name: pinBotName });
+            return <button type="button" data-mini-app-pin-bot aria-pressed={pinnedToBot} aria-label={pinLabel} title={pinLabel}
+              onClick={onTogglePinBot}
+              className={cn(
+                "rounded-lg p-1.5 transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
+                pinnedToBot ? "bg-accent/10 text-accent hover:bg-accent/15" : "text-ink-secondary hover:text-ink",
+              )}>
+              <Pin size={15} aria-hidden="true" className={pinnedToBot ? "fill-current" : undefined} />
+            </button>;
+          })()}
           <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
           {apps && <button type="button" data-mini-app-bar-toggle aria-expanded={!barCollapsed} aria-controls="mini-apps-bar"
             aria-label={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}
@@ -235,11 +250,11 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === null ? "computer.miniApps.opening" : owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard ? mojoCurrent
-            ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
+            ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
-            : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
+            : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
-            : githubActivityCurrent ? <GitHubActivityWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}`}
+            : githubActivityCurrent ? <GitHubActivityWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
             : <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onRuntimeReady={handleRuntimeReady} />
           : appState.status === "active" ? <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t("computer.miniApps.desktopRequired")}</p>

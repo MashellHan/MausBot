@@ -669,6 +669,9 @@
   "chat.run.steps": "{count} étapes · {tools}",
   "chat.run.worked": "A travaillé",
   "chat.run.workedFor": "A travaillé pendant {elapsed}",
+  "chat.selectAll": "Tout sélectionner",
+  "chat.selectText": "Sélectionner du texte",
+  "chat.selectTextHint": "Faites glisser pour sélectionner du texte",
   "chat.send": "Envoyer",
   "chat.sentDirectly": "Envoyé directement à {name} : ce bot n'est pas dans ce salon.",
   "chat.sentDirectlyNotInRoom": "Envoyé directement à {name} : ce bot n'est pas dans {room}.",
@@ -3923,5 +3926,7 @@
   "server.restartRecovery.blocked.expired": "Le redémarrage a détecté des tâches en arrière-plan interrompues, mais elles ont dépassé le délai de récupération :",
   "server.restartRecovery.blocked.disabled": "Le redémarrage a détecté des tâches en arrière-plan interrompues et la récupération automatique est désactivée ici :",
   "server.restartRecovery.blocked.defaultFolder": "dossier par défaut",
-  "server.restartRecovery.blocked.replyToContinue": "Répondez dans ce fil si vous voulez que le bot les poursuive."
+  "server.restartRecovery.blocked.replyToContinue": "Répondez dans ce fil si vous voulez que le bot les poursuive.",
+  "computer.miniApps.pinToBot": "Épingler à {name} (ouvrir par défaut)",
+  "computer.miniApps.unpinFromBot": "Détacher de {name} (épinglé par défaut)"
 }

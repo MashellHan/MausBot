@@ -144,23 +144,24 @@ describe("buildApplicationMenu", () => {
   });
 
   // Electron 43.7.9 lib/browser/api/menu-item-roles.ts: each role menu's default items, in order.
+  // Reload and Force Reload use custom click handlers with accelerators so focused subframes reload cleanly.
   const ELECTRON_DEFAULTS = {
     darwin: {
       fileMenu: ["close"],
       editMenu: ["undo", "redo", "-", "cut", "copy", "paste", "pasteAndMatchStyle", "delete", "selectAll", "-",
         ["showSubstitutions", "-", "toggleSmartQuotes", "toggleSmartDashes", "toggleTextReplacement"], ["startSpeaking", "stopSpeaking"]],
-      viewMenu: ["reload", "forceReload", "toggleDevTools", "-", "resetZoom", "zoomIn", "zoomOut", "-", "togglefullscreen"],
+      viewMenu: ["toggleDevTools", "-", "resetZoom", "zoomIn", "zoomOut", "-", "togglefullscreen"],
       windowMenu: ["minimize", "zoom", "-", "front"],
     },
     win32: {
       fileMenu: ["quit"],
       editMenu: ["undo", "redo", "-", "cut", "copy", "paste", "delete", "-", "selectAll"],
-      viewMenu: ["reload", "forceReload", "toggleDevTools", "-", "resetZoom", "zoomIn", "zoomOut", "-", "togglefullscreen"],
+      viewMenu: ["toggleDevTools", "-", "resetZoom", "zoomIn", "zoomOut", "-", "togglefullscreen"],
       windowMenu: ["minimize", "zoom", "close"],
     },
   };
   ELECTRON_DEFAULTS.linux = ELECTRON_DEFAULTS.win32;
-  const roles = (items) => items.filter((item) => item.visible !== false).map((item) => (item.type === "separator" ? "-" : item.submenu ? roles(item.submenu) : item.role));
+  const roles = (items) => items.filter((item) => item.visible !== false && item.id !== "reload" && item.id !== "forceReload").map((item) => (item.type === "separator" ? "-" : item.submenu ? roles(item.submenu) : item.role));
   const labelled = (items) => items.flatMap((item) => (item.type === "separator" ? [] : [item, ...(item.submenu ? labelled(item.submenu) : [])]));
 
   it.each(["darwin", "win32", "linux"])("writes out Electron's own role menus on %s, each item with a label", (platform) => {
@@ -169,9 +170,50 @@ describe("buildApplicationMenu", () => {
       const menu = template.find((entry) => entry.role === role);
       expect(roles(menu.submenu), role).toEqual(expected);
     }
+    const view = template.find((entry) => entry.role === "viewMenu").submenu;
+    expect(view.slice(0, 2).map((item) => ({ id: item.id, label: item.label, accelerator: item.accelerator }))).toEqual([
+      { id: "reload", label: "Reload", accelerator: "CmdOrCtrl+R" },
+      { id: "forceReload", label: "Force Reload", accelerator: "Shift+CmdOrCtrl+R" },
+    ]);
     const items = labelled(template);
     expect(items.filter((item) => typeof item.label !== "string" || !item.label)).toEqual([]);
     expect(items.filter((item) => item.role).length).toBeGreaterThan(15);
+  });
+
+  it("View menu Reload and Force Reload reload only an active Mini App subframe, falling back to the main window when main is focused", () => {
+    const view = build("darwin").find((entry) => entry.role === "viewMenu").submenu;
+    const reloadItem = view.find((entry) => entry.id === "reload");
+    const forceReloadItem = view.find((entry) => entry.id === "forceReload");
+
+    const calls = [];
+    const mainFrame = { url: "https://omb.test/", parent: null };
+    const miniAppFrame = { url: "about:srcdoc", name: "maus-mini-app:app_1", parent: mainFrame, reload: () => calls.push("frame.reload") };
+    const subWindow = {
+      isDestroyed: () => false,
+      webContents: {
+        mainFrame,
+        focusedFrame: miniAppFrame,
+        send: (channel, payload) => calls.push(["send", channel, payload]),
+        reload: () => calls.push("wc.reload"),
+        reloadIgnoringCache: () => calls.push("wc.reloadIgnoringCache"),
+      },
+    };
+
+    reloadItem.click(reloadItem, subWindow);
+    forceReloadItem.click(forceReloadItem, subWindow);
+    expect(calls).toEqual([
+      ["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_1" }],
+      ["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_1" }],
+    ]);
+
+    calls.length = 0;
+    subWindow.webContents.focusedFrame = mainFrame;
+    reloadItem.click(reloadItem, subWindow);
+    forceReloadItem.click(forceReloadItem, subWindow);
+    expect(calls).toEqual(["wc.reload", "wc.reloadIgnoringCache"]);
+
+    reloadItem.click(reloadItem, undefined);
+    forceReloadItem.click(forceReloadItem, { isDestroyed: () => true, webContents: subWindow.webContents });
   });
 
   it.each([["win32", true], ["linux", true], ["darwin", false]])("zooms in with Ctrl+= too on %s, without a second visible Zoom In", (platform, extra) => {

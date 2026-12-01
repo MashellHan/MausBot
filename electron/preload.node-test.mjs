@@ -126,6 +126,17 @@ test("an organisation action arriving before React subscriptions is delivered ex
   late();
 });
 
+test("onMiniAppReload subscribes to mini-app:reload-active, notifies listeners, and unsubscribes cleanly", () => {
+  let hits = 0;
+  const unsubscribe = exposed.api.onMiniAppReload(() => { hits += 1; });
+  emit("mini-app:reload-active");
+  emit("mini-app:reload-active");
+  assert.equal(hits, 2);
+  unsubscribe();
+  emit("mini-app:reload-active");
+  assert.equal(hits, 2);
+});
+
 test("a transient subscription cannot consume a cold-start action before the actual mount", async () => {
   emit("app:open-settings", "organization");
   const calls = [];

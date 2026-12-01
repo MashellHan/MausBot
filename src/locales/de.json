@@ -689,6 +689,9 @@
   "chat.run.steps": "{count} Schritte · {tools}",
   "chat.run.worked": "Gearbeitet",
   "chat.run.workedFor": "Hat {elapsed} gearbeitet",
+  "chat.selectAll": "Alles auswählen",
+  "chat.selectText": "Text auswählen",
+  "chat.selectTextHint": "Zum Auswählen von Text ziehen",
   "chat.send": "Senden",
   "chat.sentDirectly": "Direkt an {name} geschickt: Der Bot ist nicht in diesem Raum.",
   "chat.sentDirectlyNotInRoom": "Direkt an {name} geschickt: Der Bot ist nicht in {room}.",
@@ -4230,5 +4233,7 @@
   "automations.pauseAll": "Alle pausieren",
   "automations.resumeAll": "Alle fortsetzen",
   "automations.pausedAll.one": "1 Automatisierung pausiert.",
-  "automations.pausedAll.other": "{count} Automatisierungen pausiert."
+  "automations.pausedAll.other": "{count} Automatisierungen pausiert.",
+  "computer.miniApps.pinToBot": "An {name} anheften (standardmäßig öffnen)",
+  "computer.miniApps.unpinFromBot": "Von {name} lösen (als Standard angeheftet)"
 }

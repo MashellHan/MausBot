@@ -13,11 +13,11 @@ describe("transcript-perf content-visibility & mobile media sizing", () => {
     setActivePwaAuth(null);
   });
 
-  it("never defers the tail 8 rows, focused targets, active edits, emerging or live rows", () => {
+  it("never defers transcript row paint so historical messages keep stable geometry without scroll jumps", () => {
     expect(TRANSCRIPT_EAGER_TAIL_COUNT).toBe(8);
     expect(shouldDeferRowPaint({ index: 0, total: 6, messageId: "m0" })).toBe(false);
     expect(shouldDeferRowPaint({ index: 12, total: 20, messageId: "m12" })).toBe(false);
-    expect(shouldDeferRowPaint({ index: 11, total: 20, messageId: "m11" })).toBe(true);
+    expect(shouldDeferRowPaint({ index: 11, total: 20, messageId: "m11" })).toBe(false);
     expect(shouldDeferRowPaint({ index: 2, total: 20, messageId: "m2", focusedId: "m2" })).toBe(false);
     expect(shouldDeferRowPaint({ index: 2, total: 20, messageId: "m2", editingId: "m2" })).toBe(false);
     expect(shouldDeferRowPaint({ index: 2, total: 20, messageId: "m2", emergingId: "m2" })).toBe(false);

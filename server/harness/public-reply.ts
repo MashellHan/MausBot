@@ -3,11 +3,13 @@
 // room reply's words naming the member who speaks them. Streamed words themselves go out as the engine writes them.
 import type { RuntimeEvent } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { stripThoughtTags } from "../../shared/thought-tags.ts";
 import { visibleCoordinatorText } from "../group-goal-run.ts";
 
 /** A finished reply as its saved message holds it. */
 export function savedReplyText(text: string): string {
-  return redactSecretsInText(text.includes("openmaus-goal>") ? visibleCoordinatorText(text) : text);
+  const visible = text.includes("openmaus-goal>") ? visibleCoordinatorText(text) : text;
+  return redactSecretsInText(stripThoughtTags(visible));
 }
 
 export function publicReplyEvent(event: RuntimeEvent, speakerId?: string): RuntimeEvent {

@@ -1668,6 +1668,9 @@
   "chat.run.steps": "Kroki: {count} · {tools}",
   "chat.run.worked": "Zadziałało",
   "chat.run.workedFor": "Działało przez {elapsed}",
+  "chat.selectAll": "Zaznacz wszystko",
+  "chat.selectText": "Zaznacz tekst",
+  "chat.selectTextHint": "Przeciągnij, aby zaznaczyć tekst",
   "chat.send": "Wyślij",
   "chat.sentDirectly": "Wysłano bezpośrednio do bota {name}: nie ma go w tym pokoju.",
   "chat.sentDirectlyNotInRoom": "Wysłano bezpośrednio do bota {name}: nie ma go w pokoju {room}.",
@@ -7224,5 +7227,7 @@
   "server.restartRecovery.blocked.expired": "Po restarcie wykryto przerwane zadania w tle, ale przekroczyły one dopuszczalne okno czasowe wznowienia:",
   "server.restartRecovery.blocked.disabled": "Po restarcie wykryto przerwane zadania w tle, ale automatyczne wznawianie jest tutaj wyłączone:",
   "server.restartRecovery.blocked.defaultFolder": "folder domyślny",
-  "server.restartRecovery.blocked.replyToContinue": "Odpowiedz w tym wątku, jeśli chcesz, aby bot je kontynuował."
+  "server.restartRecovery.blocked.replyToContinue": "Odpowiedz w tym wątku, jeśli chcesz, aby bot je kontynuował.",
+  "computer.miniApps.pinToBot": "Przypnij do {name} (otwieraj domyślnie)",
+  "computer.miniApps.unpinFromBot": "Odepnij od {name} (przypięte jako domyślne)"
 }

@@ -1116,6 +1116,9 @@
   "chat.run.steps": "{count} adım · {tools}",
   "chat.run.worked": "Çalıştı",
   "chat.run.workedFor": "{elapsed} boyunca çalıştı",
+  "chat.selectAll": "Tümünü seç",
+  "chat.selectText": "Metni seç",
+  "chat.selectTextHint": "Metni seçmek için sürükleyin",
   "chat.send": "Gönder",
   "chat.sentDirectly": "Doğrudan {name} adlı bota gönderildi: bu odada değil.",
   "chat.sentDirectlyNotInRoom": "Doğrudan {name} adlı bota gönderildi: {room} odasında değil.",
@@ -6018,5 +6021,7 @@
   "server.restartRecovery.blocked.expired": "Yeniden başlatma kesintiye uğrayan arka plan görevleri algıladı, ancak kurtarma süresi penceresini aştılar:",
   "server.restartRecovery.blocked.disabled": "Yeniden başlatma kesintiye uğrayan arka plan görevleri algıladı ve burada otomatik kurtarma devre dışı bırakıldı:",
   "server.restartRecovery.blocked.defaultFolder": "varsayılan klasör",
-  "server.restartRecovery.blocked.replyToContinue": "Botun bunlara devam etmesini istiyorsanız bu konuya yanıt verin."
+  "server.restartRecovery.blocked.replyToContinue": "Botun bunlara devam etmesini istiyorsanız bu konuya yanıt verin.",
+  "computer.miniApps.pinToBot": "{name} için sabitle (varsayılan olarak aç)",
+  "computer.miniApps.unpinFromBot": "{name} sabitlemesini kaldır (varsayılan olarak sabitlendi)"
 }

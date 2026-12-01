@@ -12,7 +12,7 @@ import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs"
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { configureLinuxDesktop, SOFTWARE_RENDERING_ARG } from "./linux-gpu.mjs";
-import { contextMenuTemplate, createMediaDownloads } from "./context-menu.mjs";
+import { contextMenuTemplate, createMediaDownloads, isSubframeReloadInput, reloadSubframeTarget } from "./context-menu.mjs";
 import { attachUpdaterWindow, startUpdater, registerUpdaterIpc, sendUpdaterState, reopenedOutOfSight, quietSignals } from "./updater.mjs";
 import {
   appendDesktopCrashRecord,
@@ -2069,6 +2069,9 @@ function createWindow({ deferNavigation = false } = {}) {
   // Electron has no default context menu.
   win.webContents.on("context-menu", (_event, params) => {
     showContextMenu(win, params);
+  });
+  win.webContents.on("before-input-event", (event, input) => {
+    if (isSubframeReloadInput(input) && reloadSubframeTarget(win.webContents.focusedFrame, win.webContents)) event.preventDefault();
   });
 
   if (process.env.OMB_SMOKE_TEST === "1") {

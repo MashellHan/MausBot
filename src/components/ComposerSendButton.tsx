@@ -40,7 +40,7 @@ export function ComposerSendButton({ compact, waits: _waits = false, label, titl
       style={look.style}
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full disabled:cursor-default",
-        compact ? "size-7 animate-[slot-fade-in_120ms_ease-out]" : "size-8",
+        compact ? "size-7 touch:size-10 animate-[slot-fade-in_120ms_ease-out]" : "size-8 touch:size-10",
         look.className,
       )}
     >
