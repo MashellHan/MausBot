@@ -314,6 +314,8 @@ describe("BotListItem", () => {
   it("says what the bot is doing in place of its preview text while it works, in a line as tall as the preview", () => {
     const markup = renderRow(bot({ busy: true, messages: [{ id: "b1", role: "bot", kind: "text", text: "hello", at: 1 }] as Bot["messages"] }));
 
+    expect(markup).toContain('data-testid="working-icon"');
+    expect(markup).toContain("animate-spin");
     expect(markup).toContain('<span dir="auto" data-sidebar-working-phrase="" class="truncate">Thinking</span>');
     expect(markup).not.toContain(">hello<");
     expect(markup).not.toContain("animate-status-pulse");
@@ -321,6 +323,7 @@ describe("BotListItem", () => {
 
   it("marks the avatar with a green presence dot only while the bot works", () => {
     expect(renderRow(bot({ busy: true }))).toContain('data-testid="working-dot"');
+    expect(renderRow(bot({ busy: false, tasks: [{ threadId: "run-1", title: "Daily report", createdAt: 1, routineRunId: "run-1", busy: true, activity: "working" }] }))).toContain('data-testid="working-icon"');
     expect(renderRow(bot())).not.toContain('data-testid="working-dot"');
     expect(renderRow(bot({ busy: true, activity: "waiting-on-you" }))).not.toContain('data-testid="working-dot"');
   });
