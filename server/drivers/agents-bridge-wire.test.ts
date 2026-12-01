@@ -119,7 +119,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images+hosting": 20925,
   "default+hosting": 19988,
   "default+tools-off": 17129,
-  "skills+teammates-off": 18360,
+  "skills+teammates-off": 18870,
 };
 
 type RpcAnswer = { id: number; result?: { tools?: unknown[]; content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };
