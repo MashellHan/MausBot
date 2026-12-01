@@ -422,15 +422,51 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(topRowMatch?.[1]).toContain("max-md:pt-1");
     expect(topRowMatch?.[1]).not.toContain("max-md:h-16");
     const buttonsStart = html.indexOf("data-sidebar-top-buttons");
-    const buttonsEnd = html.indexOf("data-sidebar-top-slot") > buttonsStart ? html.length : html.indexOf("</div", html.indexOf('aria-label="New or share"'));
-    const topButtons = html.slice(buttonsStart, buttonsEnd);
+    const buttonsEnd = html.indexOf('aria-label="New or share"', buttonsStart);
+    const topButtons = html.slice(buttonsStart, buttonsEnd + 'aria-label="New or share"'.length);
     expect(topButtons).not.toContain("data-sidebar-inbox=");
     expect(html).not.toContain("data-sidebar-inbox=");
+    expect(topButtons).toContain("data-sidebar-mini-apps");
+    expect(topButtons).toContain("lucide-app-window");
+    expect(html.slice(html.indexOf("</button>", buttonsEnd))).not.toContain("data-sidebar-mini-apps");
+    expect(html).not.toContain("data-sidebar-phone-mini-apps");
     expect(topButtons).toContain("data-notification-bell");
     expect(topButtons).toContain("rounded-full");
+    expect(topButtons.indexOf("data-sidebar-mini-apps")).toBeLessThan(topButtons.indexOf("data-notification-bell"));
     expect(topButtons.indexOf("data-notification-bell")).toBeLessThan(topButtons.indexOf('aria-label="New or share"'));
     expect(html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart)).toContain("lucide-user-round");
     expect(html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart)).not.toContain(">?<");
+  });
+
+  it("renders the Mini Apps icon button in the Remote PWA non-phone top toolbar", () => {
+    fixture.phone = false;
+    fixture.advanced = false;
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const html = render();
+    const buttonsStart = html.indexOf("data-sidebar-top-buttons");
+    const buttonsEnd = html.indexOf('aria-label="New or share"', buttonsStart);
+    const topButtons = html.slice(buttonsStart, buttonsEnd + 'aria-label="New or share"'.length);
+    expect(topButtons).toContain("data-sidebar-mini-apps");
+    expect(html.slice(buttonsEnd + 'aria-label="New or share"'.length)).not.toContain("data-sidebar-mini-apps");
+    expect(html).not.toContain('data-sidebar-nav="mini-apps"');
+  });
+
+  it("omits the Remote PWA top-bar Mini Apps icon button outside Remote PWA mode", () => {
+    fixture.phone = true;
+    fixture.advanced = false;
+    vi.stubGlobal("window", { innerWidth: 390, location: { protocol: "http:", search: "" } });
+    const html = render();
+    expect(html).not.toContain("data-sidebar-mini-apps");
   });
 
   it("sets inert and compositor-layer classes on the closed mobile drawer and activates translate-x-0 when open", () => {
@@ -457,6 +493,12 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(heroHtml).toContain("rounded-2xl");
     expect(heroHtml).not.toContain("bg-card");
     expect(heroHtml).toContain("active:scale-[0.97]");
+    expect(heroHtml).not.toContain('data-testid="working-icon"');
+
+    const busyHeroHtml = renderToStaticMarkup(createElement(StoreProvider, null, createElement(PhoneHero, { bot: { ...bot, busy: true } as never, selected: false, onOpen: () => {}, onMenu: () => {} })));
+    expect(busyHeroHtml).toContain('data-testid="working-dot"');
+    expect(busyHeroHtml).toContain('data-testid="working-icon"');
+    expect(busyHeroHtml).toContain("animate-spin");
 
     const botHtml = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotListItem, {
       bot: bot as never, selected: false, deleting: false, mascotMotion: null, reveal: null, pendingQueued: {}, instances: [], liveCall: null, locale: "en", density: "comfortable", query: "", dispatch: () => {}, onMenu: () => {},
