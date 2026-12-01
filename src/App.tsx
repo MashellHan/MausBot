@@ -59,7 +59,6 @@ import { useRoomPanelShown } from "@/lib/room-panel";
 import { NotificationBell, NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { PwaNotificationBanner } from "@/components/PwaNotificationBanner";
-import { PwaLiveActivityBar } from "@/components/PwaLiveActivityBar";
 import { installWebPushSwSync, syncAppBadge, syncPushSubscriptionOnForeground } from "@/lib/web-push";
 import { PHONE_TOP_BUTTON } from "@/components/SidebarSimpleTop";
 import { UpdateBanner } from "@/components/UpdateBanner";
@@ -426,7 +425,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
     <CloudAsleepStrip />
     <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} cachedHydrated={state.cachedHydrated === true} />
-    {remotePwa && <PwaLiveActivityBar onJump={hideDrawer} />}
     <CloudSendStrip cloudHome={state.config?.cloudHome === true} />
     <HomeLine />
     <AppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />

@@ -56,6 +56,7 @@ describe("pwa-shell-gate and App.tsx static dependency split", () => {
       "@/components/WindowCaptionButtons",
       "@/components/WindowFrameBar",
       "@/components/CommandPalette",
+      "@/components/PwaLiveActivityBar",
     ];
     for (const specifier of forbiddenStaticImports) {
       expect(appSource).not.toContain(`"${specifier}"`);
