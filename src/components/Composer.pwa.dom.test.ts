@@ -15,6 +15,8 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   connected: false,
   cachedHydrated: true,
+  call: null as Record<string, unknown> | null,
+  groupCall: null as Record<string, unknown> | null,
   instances: [{ instanceId: "inst-1", driverKind: "claudeAgent", displayName: "Claude", capabilities: { images: true } }] as Array<{
     instanceId: string;
     driverKind: string;
@@ -58,7 +60,18 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
-vi.mock("./CallView", () => ({ CallButton: () => null }));
+vi.mock("./CallView", () => ({
+  CallButton: (props: Record<string, unknown>) => {
+    fixture.call = props;
+    return createElement("button", { type: "button", "data-testid": "mock-call-button", "aria-label": "Voice call" });
+  },
+}));
+vi.mock("./GroupCallView", () => ({
+  GroupCallButton: (props: Record<string, unknown>) => {
+    fixture.groupCall = props;
+    return createElement("button", { type: "button", "data-testid": "mock-group-call-button", "aria-label": "Room call" });
+  },
+}));
 
 import { Composer } from "./Composer";
 import { PwaPinBotButton } from "./PwaPinBotButton";
@@ -74,6 +87,8 @@ describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButt
   beforeEach(() => {
     fixture.connected = false;
     fixture.cachedHydrated = true;
+    fixture.call = null;
+    fixture.groupCall = null;
     fixture.instances = [{ instanceId: "inst-1", driverKind: "claudeAgent", displayName: "Claude", capabilities: { images: true } }];
     fixture.dispatch.mockClear();
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -333,5 +348,75 @@ describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButt
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer tok");
     const img = container.querySelector('img[src="blob:https://mausbot.mxhan.com/screen-thumb"]');
     expect(img).not.toBeNull();
+  });
+
+  it("declutters right-side composer actions on mobile/remote PWA while typing and keeps Stop only inside composer", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    fixture.connected = true;
+
+    // 1-on-1 busy in remote PWA: Stop lives in the composer, Call is hidden, Context stays while idle
+    const busyBot: Bot = { ...bot, busy: true };
+    flushSync(() => root.render(createElement(Composer, { bot: busyBot })));
+    const actionsIdle = container.querySelector("[data-composer-actions]")!;
+    expect(actionsIdle.querySelector('[data-testid="mock-call-button"]')).toBeNull();
+    expect(actionsIdle.querySelector(`button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
+    expect(actionsIdle.querySelector("[data-composer-context]")).not.toBeNull();
+
+    // waitingForTeammates (!busy) fallback is also stoppable in composer
+    const waitingBot: Bot = { ...bot, busy: false, waitingForTeammates: true };
+    flushSync(() => root.render(createElement(Composer, { bot: waitingBot })));
+    expect(container.querySelector(`[data-composer-actions] button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
+    flushSync(() => root.render(createElement(Composer, { bot: busyBot })));
+
+    // Opening + menu on remote PWA also omits Call mode items
+    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]')!;
+    flushSync(() => plusBtn.click());
+    expect(document.body.querySelector('[data-menu-key="call:turns"]')).toBeNull();
+    flushSync(() => plusBtn.click());
+
+    // While typing in remote PWA singleRow when busy: keep Stop + compact Send (no Call, no Context, no follow-up chevron)
+    flushSync(() => restoreComposerDraft(draftId, { text: "Drafting a longer\nmultiline message", attachments: [] }));
+    const actionsTyping = container.querySelector("[data-composer-actions]")!;
+    expect(actionsTyping.querySelector('[data-testid="mock-call-button"]')).toBeNull();
+    expect(actionsTyping.querySelector(`button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
+    expect(actionsTyping.querySelector("[data-composer-context]")).toBeNull();
+    expect(actionsTyping.querySelector("[data-composer-follow-up]")).toBeNull();
+    const buttons = actionsTyping.querySelectorAll<HTMLButtonElement>("button");
+    const sendBtn = buttons[buttons.length - 1] ?? null;
+    expect(sendBtn).not.toBeNull();
+    expect(sendBtn!.className.split(" ")).toContain("size-7");
+    expect(actionsTyping.children).toHaveLength(2);
+
+    // Group room in remote PWA keeps Stop in composer when idle and while typing, without Call or Context clutter while typing
+    const room = {
+      id: "room-1",
+      threadId: "t-room-1",
+      name: "Project",
+      memberIds: [bot.id],
+      defaultResponder: { kind: "member" as const, botId: bot.id },
+      bulletin: "",
+      unread: false,
+      createdAt: 1,
+      setupCompletedAt: 1,
+      busyBotId: bot.id,
+      messages: [],
+    };
+    const roomDraftId = `group:${room.id}:${room.threadId}`;
+    restoreComposerDraft(roomDraftId, { text: "", attachments: [] });
+    flushSync(() => root.render(createElement(Composer, { group: room, members: [busyBot] })));
+    expect(container.querySelector('[data-testid="mock-group-call-button"]')).toBeNull();
+    expect(container.querySelector(`button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
+
+    flushSync(() => restoreComposerDraft(roomDraftId, { text: "Next task", attachments: [] }));
+    const roomActionsTyping = container.querySelector("[data-composer-actions]")!;
+    expect(roomActionsTyping.querySelector('[data-testid="mock-group-call-button"]')).toBeNull();
+    expect(roomActionsTyping.querySelector(`button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
+    expect(roomActionsTyping.querySelector("[data-composer-context]")).toBeNull();
+    expect(roomActionsTyping.children).toHaveLength(2);
+    restoreComposerDraft(roomDraftId, { text: "", attachments: [] });
   });
 });

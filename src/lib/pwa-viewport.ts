@@ -45,13 +45,24 @@ export function computeViewportMetrics(input: ViewportMetricInput): ViewportMetr
 
 export function applyViewportMetricsToRoot(root: HTMLElement, metrics: ViewportMetrics): void {
   if (metrics.visualHeight > 0) {
-    root.style.setProperty("--omb-vvh", `${metrics.visualHeight}px`);
+    const nextVvh = `${metrics.visualHeight}px`;
+    if (root.style.getPropertyValue?.("--omb-vvh") !== nextVvh) {
+      root.style.setProperty("--omb-vvh", nextVvh);
+    }
   }
-  root.style.setProperty("--omb-vv-top", `${metrics.offsetTop}px`);
-  root.style.setProperty("--omb-kb-inset", `${metrics.keyboardInset}px`);
+  const nextVvTop = `${metrics.offsetTop}px`;
+  if (root.style.getPropertyValue?.("--omb-vv-top") !== nextVvTop) {
+    root.style.setProperty("--omb-vv-top", nextVvTop);
+  }
+  const nextInset = `${metrics.keyboardInset}px`;
+  if (root.style.getPropertyValue?.("--omb-kb-inset") !== nextInset) {
+    root.style.setProperty("--omb-kb-inset", nextInset);
+  }
   if (metrics.keyboardOpen) {
-    root.dataset.kbOpen = "true";
-  } else {
+    if (root.dataset.kbOpen !== "true") {
+      root.dataset.kbOpen = "true";
+    }
+  } else if (root.dataset.kbOpen !== undefined) {
     delete root.dataset.kbOpen;
   }
 }
@@ -85,18 +96,22 @@ export function usePwaViewportVars(): void {
       Math.round(root.clientHeight || 0),
       Math.round(vv.height || 0),
     );
+    let lastMetrics: ViewportMetrics | null = null;
+    let lastFocused = isEditableFocused();
 
     const clearSettleTimers = () => {
       for (const id of settleTimers) clearTimeout(id);
       settleTimers = [];
     };
 
-    const sync = () => {
+    const sync = (options?: { allowScrollReset?: boolean }) => {
       rafId = null;
       const currentWidth = Math.round(vv.width || window.innerWidth);
       const layoutHeight = Math.round(window.innerHeight || root.clientHeight);
       const visualHeight = Math.round(vv.height);
       const focused = isEditableFocused();
+      const focusChanged = focused !== lastFocused;
+      lastFocused = focused;
 
       if (Math.abs(currentWidth - lastOrientationWidth) > 80) {
         lastOrientationWidth = currentWidth;
@@ -112,14 +127,27 @@ export function usePwaViewportVars(): void {
         baselineHeight,
         inputFocused: focused,
       });
-      if (rawMetrics.keyboardOpen && (window.scrollY > 0 || root.scrollTop > 0)) {
+      const shouldResetScroll =
+        rawMetrics.keyboardOpen &&
+        (window.scrollY > 0 || root.scrollTop > 0) &&
+        (options?.allowScrollReset !== false || focusChanged || !lastMetrics?.keyboardOpen);
+      if (shouldResetScroll) {
         window.scrollTo(0, 0);
         root.scrollTop = 0;
       }
-      // Re-read after resetting document scroll; if iOS WebKit still reports a large `vv.offsetTop`
-      // while `window.scrollY === 0`, pinning `#root` to `top: vv.offsetTop` pushes the layout box
-      // downward inside the panned visual viewport and keeps the composer pinned directly above the keyboard.
-      const effectiveOffsetTop = Math.max(0, Math.round(vv.offsetTop));
+      // Re-read after resetting document scroll; while an input is already open and settled, ignore tiny 1-2px
+      // WebKit caret-pan jitter on offsetTop/visualHeight so typing in a multiline field cannot bounce `#root`.
+      const rawOffsetTop = Math.max(0, Math.round(vv.offsetTop));
+      const sameStableOpenKeyboard =
+        lastMetrics !== null &&
+        lastMetrics.keyboardOpen &&
+        rawMetrics.keyboardOpen &&
+        focused &&
+        !focusChanged;
+      const effectiveOffsetTop =
+        sameStableOpenKeyboard && Math.abs(rawOffsetTop - lastMetrics!.offsetTop) <= 4
+          ? lastMetrics!.offsetTop
+          : rawOffsetTop;
 
       const metrics = computeViewportMetrics({
         layoutHeight: Math.round(window.innerHeight || root.clientHeight),
@@ -128,34 +156,42 @@ export function usePwaViewportVars(): void {
         baselineHeight,
         inputFocused: focused,
       });
+      lastMetrics = metrics;
       applyViewportMetricsToRoot(root, metrics);
     };
 
-    const schedule = () => {
+    const schedule = (allowScrollReset = false) => {
       if (rafId !== null) return;
+      const run = () => sync({ allowScrollReset });
       rafId = typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame(sync)
-        : (setTimeout(sync, 0) as unknown as number);
+        ? requestAnimationFrame(run)
+        : (setTimeout(run, 0) as unknown as number);
     };
+
+    const onViewportChange = () => schedule(false);
+    const onViewportScroll = () => schedule(true);
 
     // iOS Safari animates the keyboard and predictive/accessory bar in stages after focus/blur,
     // sometimes settling visualViewport.height without a final resize event.
     const scheduleSettle = () => {
-      schedule();
+      const focused = isEditableFocused();
+      // Ignore focusin churn when focus simply stays or moves within editable fields with no keyboard state change.
+      if (focused && lastFocused && settleTimers.length > 0) return;
+      schedule(true);
       clearSettleTimers();
       settleTimers = [
-        setTimeout(sync, 60),
-        setTimeout(sync, 180),
-        setTimeout(sync, 380),
-        setTimeout(sync, 650),
+        setTimeout(() => sync({ allowScrollReset: true }), 60),
+        setTimeout(() => sync({ allowScrollReset: true }), 180),
+        setTimeout(() => sync({ allowScrollReset: true }), 380),
+        setTimeout(() => sync({ allowScrollReset: true }), 650),
       ];
     };
 
-    sync();
-    vv.addEventListener("resize", schedule);
-    vv.addEventListener("scroll", schedule);
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, { passive: true });
+    sync({ allowScrollReset: true });
+    vv.addEventListener("resize", onViewportChange);
+    vv.addEventListener("scroll", onViewportScroll);
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("scroll", onViewportScroll, { passive: true });
     window.addEventListener("orientationchange", scheduleSettle);
     document.addEventListener("focusin", scheduleSettle);
     document.addEventListener("focusout", scheduleSettle);
@@ -165,10 +201,10 @@ export function usePwaViewportVars(): void {
       if (rafId !== null && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
-      vv.removeEventListener("resize", schedule);
-      vv.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule);
+      vv.removeEventListener("resize", onViewportChange);
+      vv.removeEventListener("scroll", onViewportScroll);
+      window.removeEventListener("resize", onViewportChange);
+      window.removeEventListener("scroll", onViewportScroll);
       window.removeEventListener("orientationchange", scheduleSettle);
       document.removeEventListener("focusin", scheduleSettle);
       document.removeEventListener("focusout", scheduleSettle);

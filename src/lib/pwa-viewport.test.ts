@@ -1,14 +1,32 @@
+// @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { composerActionSizeClass, composerDockClass } from "./pwa-composer-dock";
 import {
   applyViewportMetricsToRoot,
   computeViewportMetrics,
   KEYBOARD_INSET_THRESHOLD_PX,
+  usePwaViewportVars,
 } from "./pwa-viewport";
 
 const ROOT = resolve(__dirname, "../..");
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  if (typeof document !== "undefined") {
+    document.body.innerHTML = "";
+    document.documentElement.style.removeProperty("--omb-vvh");
+    document.documentElement.style.removeProperty("--omb-vv-top");
+    document.documentElement.style.removeProperty("--omb-kb-inset");
+    delete document.documentElement.dataset.kbOpen;
+  }
+});
 
 describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
   it("distinguishes Safari URL bar collapse from an open virtual keyboard on iPhone", () => {
@@ -114,5 +132,71 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
     expect(styles).toContain("height: var(--omb-vvh, 100%)");
     expect(styles).toContain("top: var(--omb-vv-top, 0px)");
     expect(styles).toContain("padding-bottom: 0px");
+  });
+
+  it("skips redundant style and dataset writes when viewport metrics do not change", () => {
+    const props = new Map<string, string>();
+    const setCalls: string[] = [];
+    const dataset: Record<string, string | undefined> = {};
+    const fakeRoot = {
+      style: {
+        getPropertyValue: (k: string) => props.get(k) ?? "",
+        setProperty: (k: string, v: string) => {
+          setCalls.push(k);
+          props.set(k, v);
+        },
+      },
+      dataset,
+    } as unknown as HTMLElement;
+
+    const openMetrics = computeViewportMetrics({ layoutHeight: 852, visualHeight: 500, offsetTop: 0 });
+    applyViewportMetricsToRoot(fakeRoot, openMetrics);
+    expect(setCalls).toEqual(["--omb-vvh", "--omb-vv-top", "--omb-kb-inset"]);
+
+    setCalls.length = 0;
+    applyViewportMetricsToRoot(fakeRoot, openMetrics);
+    expect(setCalls).toEqual([]);
+  });
+
+  it("ignores sub-threshold offsetTop typing jitter while keyboard stays open in usePwaViewportVars", async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const vv = {
+      width: 390,
+      height: 500,
+      offsetTop: 0,
+      addEventListener: (name: string, cb: () => void) => {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name)!.add(cb);
+      },
+      removeEventListener: (name: string, cb: () => void) => {
+        listeners.get(name)?.delete(cb);
+      },
+    };
+    const scrollToSpy = vi.fn();
+    vi.stubGlobal("window", Object.assign(window, { visualViewport: vv, innerWidth: 390, innerHeight: 852, scrollY: 0, scrollTo: scrollToSpy }));
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    textarea.focus();
+
+    function Host() {
+      usePwaViewportVars();
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    flushSync(() => root.render(createElement(Host)));
+
+    expect(document.documentElement.dataset.kbOpen).toBe("true");
+    expect(document.documentElement.style.getPropertyValue("--omb-vv-top")).toBe("0px");
+
+    // Simulate tiny WebKit caret pan jitter (<= 4px) on vv.scroll while typing
+    vv.offsetTop = 2;
+    scrollToSpy.mockClear();
+    for (const cb of listeners.get("scroll") ?? []) cb();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(document.documentElement.style.getPropertyValue("--omb-vv-top")).toBe("0px");
+
+    flushSync(() => root.unmount());
   });
 });

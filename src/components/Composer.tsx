@@ -136,6 +136,7 @@ export function Composer({
   const advanced = useAdvancedMode();
   const raw = useRawPresentation();
   const singleRow = useMediaQuery(PHONE_LAYOUT);
+  const remotePwa = isRemotePwaMode();
   const simpleDock = !advanced && !singleRow;
   const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault();
   const sendLabel = sendKeyLabel(sendKey);
@@ -500,7 +501,10 @@ export function Composer({
   const mayAct = useMayAct(), mayStop = !sharedChat || mayAct(profile?.tasks?.find((task) => task.threadId === threadId)?.askedBy);
   const stoppable = (busy || Boolean(!group && bot?.waitingForTeammates) || needsInputStop) && mayStop;
   const stopInSlot = simpleDock && stoppable && !locked && !hasContent && !calling;
-  const callShown = !simpleDock || busy || Boolean(!group && bot?.waitingForTeammates) || calling || (!hasContent && !stopInSlot);
+  const stopShown = (simpleDock || remotePwa ? stoppable : (busy || needsInputStop) && mayStop) && !locked;
+  const callShown = (!remotePwa && !(singleRow && hasContent) && (!simpleDock || busy || Boolean(!group && bot?.waitingForTeammates) || (!hasContent && !stopInSlot))) || calling;
+  const contextMenuShown = !locked && !((remotePwa && singleRow) && hasContent);
+  const effectiveMicShown = micShown && !(singleRow && hasContent);
   const slot = raw && bot?.defaultBot && !group
     ? { fill: "#1c1c1c", ink: "#ffffff", button: { className: "hover:brightness-110 disabled:opacity-40", style: { backgroundColor: "#1c1c1c", color: "#ffffff" } } }
     : slotColors(bot?.color, Boolean(group));
@@ -775,7 +779,7 @@ export function Composer({
               goal={goal}
               teach={canLearn ? teachTask : undefined}
               approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }}
-              callBotId={bot && !group ? bot.id : undefined}
+              callBotId={bot && !group && !remotePwa ? bot.id : undefined}
               place={modeBot && !remoteClient && advanced ? {
                 bot: modeBot,
                 task: composerTask,
@@ -882,7 +886,7 @@ export function Composer({
               onClearReply();
               return;
             }
-            if (micShown && isDictationToggle(e.nativeEvent)) {
+            if (effectiveMicShown && isDictationToggle(e.nativeEvent)) {
               e.preventDefault();
               if (!e.nativeEvent.repeat) toggleMic();
               return;
@@ -928,7 +932,7 @@ export function Composer({
             )}
           />
           <div data-composer-actions className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", !singleRow && !simpleDock && "@max-[30rem]/composer:ml-auto", stacked && "ml-auto")}>
-          {(simpleDock ? stoppable : (busy || needsInputStop) && mayStop) && !locked && (
+          {stopShown && (
           <button
             onClick={interruptTurn}
             aria-label={t("chat.stopTurn")}
@@ -945,8 +949,8 @@ export function Composer({
             <Square size={simpleDock ? 10 : 14} className="fill-current" />
           </button>
         )}
-        {!locked && <ComposerContextMenu bot={bot} group={group} members={members} handle={contextMenu} className={cn(composerActionSizeClass(simpleDock), advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL)} />}
-        {micShown && (
+        {contextMenuShown && <ComposerContextMenu bot={bot} group={group} members={members} handle={contextMenu} className={cn(composerActionSizeClass(simpleDock || (remotePwa && singleRow)), advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL)} />}
+        {effectiveMicShown && (
           <button
             onClick={toggleMic}
             aria-label={recording ? t("composer.dictation.stop") : t("composer.dictation.start")}
@@ -965,11 +969,11 @@ export function Composer({
         {callShown && bot && !group && <CallButton bot={bot} placement="composer" fill={advanced || singleRow ? undefined : slot.fill} ink={slot.ink} inverse={singleRow} />}
         {callShown && group && !advanced && <GroupCallButton group={group} members={members ?? []} placement="composer" fill={slot.fill} ink={slot.ink} />}
         {hasContent && !locked && (
-          <ComposerSendButton compact={simpleDock} waits={false}
+          <ComposerSendButton compact={simpleDock || (remotePwa && singleRow)} waits={false}
             label={unresolvedReply ? t("chat.reply.cancelToSend") : sendNames.label}
             title={unresolvedReply ? t("chat.reply.cancelToSend") : sendNames.title} look={slot.button}
             disabled={attachmentPending || unresolvedReply} onSend={(alternate) => send(followUpFor(alternate))} onChoose={send}
-            menu={unresolvedReply ? undefined : followUpFor(false) && { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) }} />
+            menu={unresolvedReply || (remotePwa && singleRow) ? undefined : followUpFor(false) && { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) }} />
           )}
           </div>
         </div>

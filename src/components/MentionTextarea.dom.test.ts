@@ -27,3 +27,60 @@ it("draws its words in the field's own type and padding, so the caret stays at t
   expect([mirror().fontSize, mirror().lineHeight, mirror().paddingLeft], "and follows the field when its classes change").toEqual(["15px", "24px", "4px"]);
   act(() => root.unmount());
 });
+
+it("avoids collapsing height to auto or rewriting mirror styles when content grows monotonically", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  document.head.appendChild(document.createElement("style")).textContent =
+    ".dock { font-size: 16px; line-height: 24px; padding: 4px }";
+  let measuredHeight = 32;
+  const scrollSpy = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => measuredHeight);
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const inputRef = createRef<HTMLTextAreaElement>();
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], className: "dock", value: "hi", onChange: () => {} }));
+  });
+  const textarea = inputRef.current!;
+  const mirror = document.querySelector<HTMLElement>(".mention-editor-mirror")!;
+  const setPropSpy = vi.spyOn(mirror.style, "setProperty");
+  const heightWrites: string[] = [];
+  const rawStyle = textarea.style;
+  const wrappedStyle = new Proxy(rawStyle, {
+    set(target, prop, value) {
+      if (prop === "height") heightWrites.push(String(value));
+      return Reflect.set(target, prop, value);
+    },
+  });
+  vi.spyOn(HTMLElement.prototype, "style", "get").mockImplementation(function (this: HTMLElement) {
+    return this === textarea ? wrappedStyle : Reflect.get(HTMLElement.prototype, "style", this) as CSSStyleDeclaration;
+  });
+
+  // Same line height keystroke skips height rewrite and skips redundant TEXT_LAYOUT setProperty calls
+  setPropSpy.mockClear();
+  heightWrites.length = 0;
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], className: "dock", value: "hello", onChange: () => {} }));
+  });
+  expect(setPropSpy).not.toHaveBeenCalled();
+  expect(heightWrites).toEqual([]);
+
+  // Growing to a new line updates directly without transiently collapsing height to auto
+  measuredHeight = 56;
+  heightWrites.length = 0;
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], className: "dock", value: "hello\nworld", onChange: () => {} }));
+  });
+  expect(textarea.style.height).toBe("56px");
+  expect(heightWrites).toEqual(["56px"]);
+
+  // Deleting text re-measures downward via auto
+  measuredHeight = 32;
+  heightWrites.length = 0;
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], className: "dock", value: "hi", onChange: () => {} }));
+  });
+  expect(textarea.style.height).toBe("32px");
+  expect(heightWrites).toEqual(["auto", "32px"]);
+
+  scrollSpy.mockRestore();
+  act(() => root.unmount());
+});

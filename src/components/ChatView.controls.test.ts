@@ -265,7 +265,8 @@ describe("the header's right side", () => {
       (HeaderMiniAppsButton({}) as { props: { onClick: () => void } }).props.onClick();
       expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showMiniApps" });
       const busyHeader = header({ ...pwaBot, busy: true, tasks: pwaBot.tasks!.map((task) => ({ ...task, busy: true })) });
-      expect(busyHeader.controls).toContain('title="Stop this turn"');
+      expect(busyHeader.controls).not.toContain('title="Stop this turn"');
+      expect(busyHeader.markup).toContain('aria-label="Stop this turn"');
       expect(busyHeader.controls).toContain('data-header-mini-apps=""');
     } finally {
       setActivePwaAuth(null);
