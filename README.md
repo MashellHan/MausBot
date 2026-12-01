@@ -1,12 +1,12 @@
 <div align="center">
 
-# mymausbot
+# MausBot
 
 **The open-source Grok Bot alternative: your own team of AI bots, in a chat app.**
 
-[**mymausbot**](https://github.com/MashellHan/mymausbot) &nbsp;·&nbsp; [Releases](https://github.com/MashellHan/mymausbot/releases) &nbsp;·&nbsp; [Upstream OpenMausBot](https://github.com/milind-soni/OpenMausBot)
+[**MausBot**](https://github.com/MashellHan/mymausbot) &nbsp;·&nbsp; [Releases](https://github.com/MashellHan/mymausbot/releases) &nbsp;·&nbsp; [Upstream OpenMausBot](https://github.com/milind-soni/OpenMausBot)
 
-This personal edition is named **mymausbot** (all lowercase). It builds on OpenMausBot and retains its licenses and attribution.
+This personal edition is named **MausBot**. It builds on OpenMausBot and retains its licenses and attribution.
 
 <sub>OpenMausBot is an open-source Grok Bot alternative: an independent project inspired by **Grok Bot**, and the open-source alternative to **Meta Muse**, **OpenAI dots** and **Cue by Manus** — bring-your-own-agent, local-first, on the models you already have. Also known as **MausBot**; formerly **OpenGrokBot**. Not affiliated with xAI, Meta, OpenAI or Manus.</sub>
 
@@ -23,12 +23,12 @@ Talk to them like contacts. Watch them work. Approve what matters.
 
 <br>
 
-<a href="https://github.com/MashellHan/mymausbot/releases/latest/download/mymausbot.dmg">
-  <img src="https://img.shields.io/github/v/release/MashellHan/mymausbot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Mac%20%28Apple%20silicon%29&labelColor=070707&color=1084fe&cacheSeconds=300" alt="Download the latest mymausbot for Mac with Apple silicon (.dmg)" height="40">
+<a href="https://github.com/MashellHan/mymausbot/releases/latest/download/MausBot.dmg">
+  <img src="https://img.shields.io/github/v/release/MashellHan/mymausbot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Mac%20%28Apple%20silicon%29&labelColor=070707&color=1084fe&cacheSeconds=300" alt="Download the latest MausBot for Mac with Apple silicon (.dmg)" height="40">
 </a>
 &nbsp;
-<a href="https://github.com/MashellHan/mymausbot/releases/latest/download/mymausbot-intel.dmg">
-  <img src="https://img.shields.io/github/v/release/MashellHan/mymausbot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Mac%20%28Intel%29&labelColor=070707&color=2a9d8f&cacheSeconds=300" alt="Download the latest mymausbot for Intel Macs (.dmg)" height="40">
+<a href="https://github.com/MashellHan/mymausbot/releases/latest/download/MausBot-intel.dmg">
+  <img src="https://img.shields.io/github/v/release/MashellHan/mymausbot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Mac%20%28Intel%29&labelColor=070707&color=2a9d8f&cacheSeconds=300" alt="Download the latest MausBot for Intel Macs (.dmg)" height="40">
 </a>
 
 <sub>[latest release](https://github.com/MashellHan/mymausbot/releases/latest) &nbsp;·&nbsp; macOS: Apple silicon & Intel · .dmg &nbsp;·&nbsp; [all releases](https://github.com/MashellHan/mymausbot/releases)</sub>

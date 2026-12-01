@@ -149,19 +149,19 @@ test("the tray's menu and the startup screen speak the app's language, and the t
   }
   const tray = createSystemTray({ Tray, Menu: { buildFromTemplate: value => value }, nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
     iconPath, getWindow: () => null, onQuit: () => {}, t: text.t });
-  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Open mymausbot", undefined, "Quit mymausbot"]);
+  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Open MausBot", undefined, "Quit MausBot"]);
   text.set("pt-br");
   tray.relabel();
-  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Abrir o mymausbot", undefined, "Sair do mymausbot"]);
-  assert.equal(trayInstance.tooltip, "mymausbot");
+  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Abrir o MausBot", undefined, "Sair do MausBot"]);
+  assert.equal(trayInstance.tooltip, "MausBot");
   const html = startupScreenHtml(iconPath, { t: text.t, lang: text.intlTag() });
   assert.match(html, /<html lang="pt-BR">/);
-  assert.match(html, /<title>mymausbot<\/title>/);
-  assert.match(html, /<h1>mymausbot<\/h1>/);
+  assert.match(html, /<title>MausBot<\/title>/);
+  assert.match(html, /<h1>MausBot<\/h1>/);
   assert.match(html, /<button aria-label="Fechar"/);
   assert.match(startupScreenHtml(iconPath), /<html lang="en">.*<button aria-label="Close"/s);
   const { splash } = fixture();
-  assert.equal(splash.window.options.title, "mymausbot");
+  assert.equal(splash.window.options.title, "MausBot");
   splash.dispose();
 });
 

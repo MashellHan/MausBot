@@ -35,8 +35,8 @@ export function resolveDefaultDeliveryWorktree(repo = process.cwd(), env = proce
   return join(dirname(resolvedRepo), `${basename(resolvedRepo)}-desktop-delivery-worktree`);
 }
 
-export const SYSTEM_TARGET_APP = "/Applications/mymausbot.app";
-export const USER_TARGET_APP = join(homedir(), "Applications", "mymausbot.app");
+export const SYSTEM_TARGET_APP = "/Applications/MausBot.app";
+export const USER_TARGET_APP = join(homedir(), "Applications", "MausBot.app");
 export const DEFAULT_TARGET_APP = existsSync(SYSTEM_TARGET_APP) || !existsSync(USER_TARGET_APP)
   ? SYSTEM_TARGET_APP
   : USER_TARGET_APP;
@@ -564,7 +564,7 @@ function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
     env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" },
     timeout: 600_000,
   });
-  const builtApp = join(pkgOut, "mac-arm64", "mymausbot.app");
+  const builtApp = join(pkgOut, "mac-arm64", "MausBot.app");
   const entitlements = join(worktree, "build", "entitlements.mac.plist");
   unlockDedicatedCodesignKeychain(signing);
   const signArgs = {
@@ -694,7 +694,7 @@ async function atomicSwitchAndVerify({ worktree, stagedApp, targetApp, jobDir, e
 
   let bootedOut = false;
   let switched = false;
-  const parked = join(jobDir, "rollback-after-quit", "mymausbot.app");
+  const parked = join(jobDir, "rollback-after-quit", "MausBot.app");
   try {
     if (hasPlist) {
       spawnSync("/bin/launchctl", ["bootout", `gui/${uid}/com.openmausbot.local-usage-refresh`], { encoding: "utf8" });
@@ -832,7 +832,7 @@ export async function runDesktopDelivery(opts) {
     for (const step of compileSteps) {
       run(step.cmd, step.args, { cwd: opts.worktree, timeout: 600_000 });
     }
-    const stagedApp = join(jobDir, "stage", "mymausbot.app");
+    const stagedApp = join(jobDir, "stage", "MausBot.app");
     if (plan.mode === "fast-patch") {
       stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing });
     } else {

@@ -144,7 +144,7 @@ describe("fast desktop delivery orchestration", () => {
 
   it("constructs outer-only codesign commands, resolves dynamic electron/@electron/osx-sign paths, and guards worktree resets", () => {
     expect(
-      buildOuterCodesignArgs({ appPath: "/tmp/stage/mymausbot.app", entitlementsPath: "/tmp/entitlements.mac.plist" }),
+      buildOuterCodesignArgs({ appPath: "/tmp/stage/MausBot.app", entitlementsPath: "/tmp/entitlements.mac.plist" }),
     ).toEqual([
       "--force",
       "--sign",
@@ -154,14 +154,14 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
-    expect(buildCodesignVerifyArgs({ appPath: "/tmp/stage/mymausbot.app" })).toEqual([
+    expect(buildCodesignVerifyArgs({ appPath: "/tmp/stage/MausBot.app" })).toEqual([
       "--verify",
       "--deep",
       "--strict",
       "--verbose=2",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     expect(shouldSwitchAfterBuild({ noSwitch: false, buildOk: true })).toBe(true);
@@ -182,10 +182,10 @@ describe("fast desktop delivery orchestration", () => {
 
     const psSample = [
       "101 /Applications/OpenMausBot.app/Contents/MacOS/OpenMausBot",
-      "202 /Users/tester/Applications/mymausbot.app/Contents/MacOS/mymausbot",
-      "303 /Users/tester/Applications/mymausbot.app/Contents/Frameworks/mymausbot Helper.app/Contents/MacOS/mymausbot Helper",
+      "202 /Users/tester/Applications/MausBot.app/Contents/MacOS/MausBot",
+      "303 /Users/tester/Applications/MausBot.app/Contents/Frameworks/MausBot Helper.app/Contents/MacOS/MausBot Helper",
     ].join("\n");
-    expect(matchTargetAppPids(psSample, "/Users/tester/Applications/mymausbot.app")).toEqual([202]);
+    expect(matchTargetAppPids(psSample, "/Users/tester/Applications/MausBot.app")).toEqual([202]);
 
     const fakeWt = mkdtempSync(join(tmpdir(), "omb-delivery-wt-guard-"));
     tempDirs.push(fakeWt);
@@ -328,7 +328,7 @@ describe("fast desktop delivery orchestration", () => {
 
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
         keychain: "/tmp/local-codesign.keychain-db",
@@ -346,12 +346,12 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
       }),
@@ -366,13 +366,13 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     const sha1Identity = "0123456789abcdef0123456789abcdef01234567";
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: sha1Identity,
       }),
@@ -385,12 +385,12 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
 
     expect(
       buildOuterCodesignArgs({
-        appPath: "/tmp/stage/mymausbot.app",
+        appPath: "/tmp/stage/MausBot.app",
         entitlementsPath: "/tmp/entitlements.mac.plist",
         identity: 'Unsafe "Cert"',
       }),
@@ -403,13 +403,13 @@ describe("fast desktop delivery orchestration", () => {
       "--options",
       "runtime",
       "--timestamp=none",
-      "/tmp/stage/mymausbot.app",
+      "/tmp/stage/MausBot.app",
     ]);
-    expect(resolveDefaultTargetApp({ fileExists: (p) => p === "/Applications/mymausbot.app" }))
-      .toBe("/Applications/mymausbot.app");
-    expect(resolveDefaultTargetApp({ fileExists: (p) => p.endsWith("/Applications/mymausbot.app") && p !== "/Applications/mymausbot.app" }))
-      .toMatch(/\/Applications\/mymausbot\.app$/);
+    expect(resolveDefaultTargetApp({ fileExists: (p) => p === "/Applications/MausBot.app" }))
+      .toBe("/Applications/MausBot.app");
+    expect(resolveDefaultTargetApp({ fileExists: (p) => p.endsWith("/Applications/MausBot.app") && p !== "/Applications/MausBot.app" }))
+      .toMatch(/\/Applications\/MausBot\.app$/);
     expect(resolveDefaultTargetApp({ fileExists: () => false }))
-      .toBe("/Applications/mymausbot.app");
+      .toBe("/Applications/MausBot.app");
   });
 });

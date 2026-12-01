@@ -38,8 +38,8 @@ export const brandSchema = z
 
 export type Brand = z.infer<typeof brandSchema>;
 
-export const DEFAULT_BRAND: Brand = { name: "mymausbot" };
-export const PRODUCT_NAME = "mymausbot";
+export const DEFAULT_BRAND: Brand = { name: "MausBot" };
+export const PRODUCT_NAME = "MausBot";
 
 export interface BrandStatus {
   brand: Brand;

@@ -131,7 +131,7 @@ describe("Computer panel Works on", () => {
   it("lists neither on My Cloud, and says why", async () => {
     const { places, text } = await computerTab({ cloudHome: true });
     expect(places).toEqual(["Auto", "Cloud desktop", "Browser", "Off"]);
-    expect(text).toContain("Choose where this bot works. It can also use your computer whenever mymausbot is open on it.");
+    expect(text).toContain("Choose where this bot works. It can also use your computer whenever MausBot is open on it.");
   });
 });
 

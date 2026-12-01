@@ -714,7 +714,7 @@ describe("electron/main.mjs remote sender, relaunch, signal quit, and lease rele
       signalQuitRequested: false,
       desktopDataDirLease: lease,
       app: { relaunch, quit },
-      process: { argv: ["/Applications/mymausbot", "--hidden"] },
+      process: { argv: ["/Applications/MausBot", "--hidden"] },
       slog: (m) => logs.push(m),
       setTimeout: (fn) => {
         fn();
