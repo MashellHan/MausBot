@@ -153,6 +153,7 @@ export function usePagePoint(args: { frame(): HTMLIFrameElement | null | undefin
       const heard = readPointEvent({ source: event.source, data: event.data }, latest.current.frame()?.contentWindow ?? null);
       if (!heard || !on.current) return;
       if (heard.kind === "ended") return set(false);
+      if (heard.kind !== "pointed") return;
       const { threadId, appId, rev, title } = latest.current;
       if (addPointedChip(threadId, { appId, rev, title, ...heard.part })) pickedAny.current = true;
       else set(false);
