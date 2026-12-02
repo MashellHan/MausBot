@@ -9,7 +9,8 @@ import { t } from "@/lib/i18n";
 import { cardSaveTarget, saveLoginFromCard } from "@/lib/logins";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
-import { useStore, type Bot, type Message } from "@/state/store";
+import type { Bot, Message } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ASK_CHIP, ASK_CHIP_IDLE, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { LoginForm } from "./LoginForm";
 import { VaultChoices } from "./VaultChoices";
@@ -25,23 +26,27 @@ const WHERE = {
   host: "signIn.where.host",
 } as const;
 
+const sameStrings = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
 export function SignInRequestCard({
   botId,
   botName,
   color,
   threadId,
   message,
+  stays = true,
 }: {
   botId: string;
   botName: string;
   color?: Bot["color"];
   threadId: string;
   message: Message;
+  stays?: boolean;
 }) {
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const card = message.signIn!;
   // A login saved here is kept to every bot this browser signs in (server/bot-logins.ts cardBots).
-  const mates = browserMatesOf(state.bots, botId).flatMap((id) => state.bots.find((bot) => bot.id === id)?.name ?? []);
+  const mates = useStoreSelector((state) => browserMatesOf(state.bots, botId).flatMap((id) => state.bots.find((bot) => bot.id === id)?.name ?? []), sameStrings);
   const [pending, setPending] = useState<"done" | "cancel" | null>(null);
   const [explained, setExplained] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -133,7 +138,7 @@ export function SignInRequestCard({
       ariaLabel={t("signIn.cardLabel", { name: botName, site: card.site })}
       icon={<LogIn size={15} />}
       title={t("signIn.title")}
-      stays
+      stays={stays}
       footer={saving ? undefined : <>
         <button type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
           {pending === "cancel" ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}

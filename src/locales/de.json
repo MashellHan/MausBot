@@ -3493,6 +3493,7 @@
   "settings.talk.subtitle": "{key} halten, sprechen, loslassen. MausBot antwortet in einem kleinen Feld unten am Bildschirm; klick es an, um den Chat zu öffnen.",
   "settings.talk.taken": "{key} wird von einer anderen App benutzt. Wähl ein anderes Kürzel.",
   "settings.talk.title": "Mit MausBot aus jeder App sprechen",
+  "settings.teammateSkills.title": "Lead-Bot darf Skills der Teamkollegen ändern",
   "settings.theme.lightOrDark": "Hell oder dunkel",
   "settings.theme.title": "Theme",
   "settings.threadCleanup.cap.plain": "Das Ereignisprotokoll jedes Threads klein halten. Threads bleiben.",

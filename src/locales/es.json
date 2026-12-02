@@ -5436,6 +5436,7 @@
   "settings.talk.subtitle": "Mantén {key}, habla y suelta. MausBot responde en un cuadro pequeño en la parte inferior de la pantalla; haz clic para abrir el chat.",
   "settings.talk.taken": "{key} lo usa otra app. Elige otro atajo.",
   "settings.talk.title": "Habla con MausBot desde cualquier app",
+  "settings.teammateSkills.title": "El bot líder puede cambiar las habilidades de sus compañeros",
   "settings.theme.lightOrDark": "Claro u oscuro",
   "settings.theme.title": "Tema",
   "settings.threadCleanup.cap.enable": "Recortar cada registro de eventos a",

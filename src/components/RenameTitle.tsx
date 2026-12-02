@@ -123,7 +123,7 @@ export function RenameTitle({
 
   return (
     <span
-      className={cn("cursor-text", className)}
+      className={className}
       title={title ?? t("rename.doubleClick")}
       tabIndex={0}
       role="button"

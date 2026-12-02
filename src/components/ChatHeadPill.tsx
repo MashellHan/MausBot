@@ -8,6 +8,7 @@ import { resolvePwaHeaderStatus } from "@/lib/pwa-header-status";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { Bot } from "@/state/store"; import { useStoreSelector } from "@/state/store-select";
 import { awayFromMainThread } from "@/state/thread-navigation";
+import { useComposerFocused } from "@/lib/composer-focus";
 import { BotAvatar } from "./Avatar";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
@@ -18,6 +19,7 @@ import { sharedChatAudience } from "./TeamPrivateChatsLine";
 /** The factory title a new conversation starts with. */
 const UNTITLED = "New thread";
 const CHEVRON_MOTION = "duration-[140ms] ease-[cubic-bezier(.22,1,.36,1)]";
+const COMPOSER_GLANCE = { x: 0, y: 0.36 } as const;
 
 export type ChatHeadPrivacy = { kind: "private" } | { kind: "ownHelper" } | { kind: "shared"; team: string; onlyPeopleAdded?: boolean; sharedWith?: string } | null;
 
@@ -49,6 +51,8 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
     busy: Boolean(bot.busy),
     waitingOnYou: bot.activity === "waiting-on-you",
   });
+  const composerFocused = useComposerFocused(bot.threadId);
+  const glance = composerFocused && !bot.busy ? COMPOSER_GLANCE : undefined;
   const elsewhere = sidebarBotActivityTasks(bot, pendingQueued).filter((task) => task.threadId !== bot.threadId).length;
   const privacyLabel = privacyLabelOf(privacy);
   const PrivacyIcon = privacy ? PRIVACY_ICONS[privacy.kind] : Users;
@@ -69,7 +73,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
       aria-controls={open ? remoteClient ? BOT_PANEL_ID : COMPUTER_PANEL_ID : undefined}
       className={cn("group flex min-w-0 max-w-full items-center gap-2 rounded-full py-[5.5px] pl-[5.5px] pr-[13.5px] text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
     >
-      <BotAvatar bot={bot} size={28} {...avatar} />
+      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} />
       <span dir="auto" className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
       {pwaStatus.tone !== "none" && (
         <span

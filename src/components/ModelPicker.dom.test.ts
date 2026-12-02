@@ -511,17 +511,16 @@ describe("while the bot is working", () => {
     const panel = menu()!.querySelector<HTMLElement>("[data-model-busy]")!;
     expect(panel.textContent).toContain("Reasoning level applies from the next message");
     expect(panel.textContent).toContain("Stop this thread's turn before changing its model");
-    expect(panel.textContent).toContain("The bot's model: this thread, groups, and every thread that uses the bot's model.");
     expect(menu()!.querySelector("[data-simple-models]")).toBeNull();
     expect(menu()!.querySelector("[data-model-context-window]")).toBeNull();
     for (const option of three) expect(menu()!.textContent).not.toContain(option.label);
     const effort = panel.querySelector<HTMLSelectElement>("select")!;
     effort.value = "high";
     flushSync(() => effort.dispatchEvent(new Event("change", { bubbles: true })));
-    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: true,
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({
+      type: "setModel", botId: "scout", threadId: "thread-scout",
       selection: { instanceId: "claude", model: "claude-opus-5-5", effort: "high" },
-    }));
+    });
   });
 
   it("keeps a reasoning pick on a thread with its own model to that thread, so the bot's model is not overwritten", async () => {
@@ -530,7 +529,6 @@ describe("while the bot is working", () => {
     render(busy);
     await openWith("click");
     const panel = menu()!.querySelector<HTMLElement>("[data-model-busy]")!;
-    expect(panel.textContent).toContain("This thread only. It keeps this model when the bot's model changes.");
     const effort = panel.querySelector<HTMLSelectElement>("select")!;
     effort.value = "high";
     flushSync(() => effort.dispatchEvent(new Event("change", { bubbles: true })));

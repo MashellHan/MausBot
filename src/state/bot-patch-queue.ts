@@ -44,6 +44,7 @@ export type BotUpdatePatch = Partial<
     | "browser"
     | "browserProfile"
     | "memoryUpkeep"
+    | "memoryLearnAboutMe"
     | "cacheKeepWarm"
     | "checkWork"
     | "mcpServers"
@@ -56,6 +57,7 @@ export type BotUpdatePatch = Partial<
   phoneApps?: Bot["phoneApps"] | null;
   /** null: talks to every bot again. */
   peers?: string[] | null;
+  liveOverride?: Bot["liveOverride"] | null;
   /** null requests demotion; the pending UI keeps the mark until the server confirms it. */
   defaultBot?: Bot["defaultBot"] | null;
   /** The server's proof the local-auto warning was shown: wire-only, never folded into bot state. */
@@ -70,7 +72,7 @@ export type BotUpdatePatch = Partial<
 
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
+  "computer" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
 > & {
   mainThreadId?: string;
   peers?: string[];
@@ -78,6 +80,7 @@ export type BotStatePatch = Omit<
   connectorTools?: Bot["connectorTools"];
   connectorScopes?: Bot["connectorScopes"];
   phoneApps?: Bot["phoneApps"];
+  liveOverride?: Bot["liveOverride"];
   defaultBot?: Bot["defaultBot"];
 };
 
@@ -138,6 +141,7 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
     connectorScopes,
     phoneApps,
     peers,
+    liveOverride,
     defaultBot: _defaultBot,
     ...fields
   } = patch;
@@ -151,6 +155,7 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
   if (phoneApps === null) normalized.phoneApps = undefined;
   else if (phoneApps !== undefined) normalized.phoneApps = phoneApps;
   if (peers !== undefined) normalized.peers = peers ?? undefined;
+  if (liveOverride !== undefined) normalized.liveOverride = liveOverride ?? undefined;
   // A pending choice shows as the bot's main thread, so a broadcast during the save does not revert it.
   if (typeof mainThreadChoice === "string") normalized.mainThreadId = mainThreadChoice;
   return normalized;

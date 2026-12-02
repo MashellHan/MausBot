@@ -3,15 +3,18 @@
 import { z } from "zod";
 import {
   CHAT_WIDTH_IDS,
+  COMPOSER_BUTTONS,
   FONT_IDS,
   PLACE_SWATCHES,
   SEND_KEYS,
   SKIN_IDS,
   TALK_KEYS,
+  USAGE_INDICATORS,
 } from "./app-settings-ids.ts";
 
 export {
   CHAT_WIDTH_IDS,
+  COMPOSER_BUTTONS,
   FONT_IDS,
   isSettingsCardId,
   PLACE_SWATCHES,
@@ -19,6 +22,7 @@ export {
   SETTINGS_CARD_IDS,
   SKIN_IDS,
   TALK_KEYS,
+  USAGE_INDICATORS,
   type AppSettingCardField,
   type AppSettingRequest,
   type SettingsCardData,
@@ -45,6 +49,8 @@ export const WINDOW_PREFS = {
   "appearance.pinnedCircles": z.boolean(),
   "appearance.universalPins": z.boolean(),
   "appearance.pinnedPages": z.array(pinnedPage).max(6),
+  "appearance.usageIndicator": z.enum(USAGE_INDICATORS),
+  "appearance.composerOrder": z.array(z.enum(COMPOSER_BUTTONS)).max(COMPOSER_BUTTONS.length).refine((order) => new Set(order).size === order.length, "each button once"),
   "appearance.showComputers": z.boolean(),
   "appearance.windowFrame": z.boolean(),
   "appearance.sidebarColor": z.enum([...PLACE_SWATCHES, "none"]),

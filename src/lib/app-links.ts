@@ -7,6 +7,8 @@ export const PASSKEY_HELP_URL = "https://docs.openmausbot.com/docs/troubleshooti
 export const FEEDBACK_URL = "https://discord.gg/9Wb8MEpXRs";
 export const RELEASES_URL = `${APP_REPOSITORY}/releases`;
 export const PRICING_URL = "https://www.openmausbot.com/pricing";
+/** The website's Team plans: `#teams` opens the pricing page on its Team tab. */
+export const TEAM_PLANS_URL = `${PRICING_URL}#teams`;
 export const CLOUD_PLAN_URL = "https://cloud.openmausbot.com/cloud";
 /** The Admin's team People page (openmaus-cloud docs/team-seats.md): people, seats and roles are managed there, never in
  * the app. `invite` opens its invite box (Owner and Admins); `seats` its seat stepper (the Owner, whose card pays). */
@@ -42,10 +44,31 @@ export function platformLabel(platform?: string): string | null {
 
 export async function openExternalLink(url: string): Promise<void> {
   if (window.ogb?.openExternal) {
-    await window.ogb.openExternal(url);
+    await window.ogb.openExternal(ownerPageId(url) ? await ownerPageOnce(url) : url);
     return;
   }
   window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/** An owner-only page's link, `/api/published-pages/<id>/`, opens only where the owner is signed in, and the system browser
+ * the desktop app hands links to is not. It gets the same link with a one-time code instead, which lets that browser in
+ * for this page alone; anything else, or a server that refuses, keeps the link as it was. */
+function ownerPageId(url: string): string | undefined {
+  let link: URL;
+  try { link = new URL(url); } catch { return undefined; }
+  return link.search || link.hash ? undefined : /^\/api\/published-pages\/([a-z0-9]{20,63})\/$/.exec(link.pathname)?.[1];
+}
+
+async function ownerPageOnce(url: string): Promise<string> {
+  const link = new URL(url);
+  const pageId = ownerPageId(url);
+  try {
+    const { api } = await import("@/state/api");
+    const once = new URL((await api<{ url: string }>(`/api/published-pages/${pageId}/open`, { method: "POST", body: "{}" })).url);
+    return once.origin === link.origin && once.pathname === link.pathname ? once.href : url;
+  } catch {
+    return url;
+  }
 }
 
 /** A browser hands a mailto: link to its own mail app; the desktop app's window may not navigate to one, so main opens it. */

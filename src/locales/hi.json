@@ -3147,6 +3147,7 @@
   "settings.talk.subtitle": "{key} दबाकर रखें, बोलें, छोड़ दें। MausBot स्क्रीन के नीचे एक छोटे बॉक्स में जवाब देता है; चैट खोलने के लिए उस पर क्लिक करें।",
   "settings.talk.taken": "{key} किसी दूसरे ऐप में इस्तेमाल हो रहा है। कोई और शॉर्टकट चुनें।",
   "settings.talk.title": "किसी भी ऐप से MausBot से बात करें",
+  "settings.teammateSkills.title": "लीड बॉट साथियों की स्किल बदल सकता है",
   "settings.theme.lightOrDark": "उजला या गहरा",
   "settings.theme.title": "थीम",
   "settings.threadCleanup.cap.plain": "हर थ्रेड का इवेंट लॉग छोटा रखें। थ्रेड्स बने रहते हैं।",

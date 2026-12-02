@@ -9517,6 +9517,7 @@
   "settings.talk.subtitle": "Segure {key}, fale e solte. O MausBot responde em uma caixa pequena no rodapé da tela. Clique nela para abrir o chat.",
   "settings.talk.taken": "{key} está em uso por outro app. Escolha outro atalho.",
   "settings.talk.title": "Falar com o MausBot em qualquer app",
+  "settings.teammateSkills.title": "O bot líder pode mudar as habilidades dos colegas",
   "settings.theme.dark": "Escuro",
   "settings.theme.light": "Claro",
   "settings.theme.lightOrDark": "Claro ou escuro",

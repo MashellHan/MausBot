@@ -3,8 +3,6 @@ import { Calendar, CalendarPlus, ChevronRight, Sparkles } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { currentTaskBot, type Bot } from "@/state/store";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { approvalModeFor, modelSwitchNeedsAsk } from "../../../shared/approval-mode";
 import { useChatMoreItems } from "../ChatMoreMenu";
 import { EffortRow, ModelPicker } from "../ModelPicker";
 import type { SidebarMenuItem } from "../SidebarPopoverMenu";
@@ -14,7 +12,7 @@ import type { SimplePageId } from "./page-registry";
 import { TryAsking } from "./TryAsking";
 import { Card, CardLabel, LabelAction, panelActionCls, NavRow, RowIcon, rowCls, RowText } from "./rows";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { isNewChatThread, newChatBot } from "@/state/new-chat";
+import { newChatBot } from "@/state/new-chat";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
@@ -51,16 +49,10 @@ export function DetailsTab({ bot, derived, onOpen }: {
 }) {
   const { items } = useChatMoreItems(bot);
   const dispatch = useStoreDispatch();
-  const instances = useStoreSelector((state) => state.instances);
   // While a blank chat is open the chat shows it, not the conversation it covers: the Model and Reasoning rows show and
   // set the blank chat's choices, which the first send applies to the conversation it makes.
   const newChat = useStoreSelector((state) => state.newChat);
   const thread = currentTaskBot(newChatBot(bot, newChat));
-  const ownerOrAdmin = useOwnerOrAdmin();
-  const driverOf = (instanceId: string) => instances.find((instance) => instance.instanceId === instanceId)?.driverKind;
-  // Blank chats resolve on first send without a persistent thread; keep bot default writes off while viewing one.
-  const reasoningSetsDefault = ownerOrAdmin === true && !isNewChatThread(thread.threadId)
-    && !modelSwitchNeedsAsk(approvalModeFor(bot), driverOf(bot.modelSelection.instanceId), driverOf(thread.modelSelection.instanceId));
   const routinesOn = derived.botRoutines.filter((routine) => routine.enabled).length;
   const conversationItems = CONVERSATION_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
 
@@ -81,7 +73,6 @@ export function DetailsTab({ bot, derived, onOpen }: {
         <EffortRow
           bot={thread}
           threadId={thread.threadId}
-          updateBotDefault={reasoningSetsDefault}
           compact
           className={cn(rowCls, "min-w-0 flex-1 rounded-[8px]")}
           label={<span className="flex shrink-0 items-center gap-2.5"><RowIcon icon={Sparkles} /><RowText title={t("model.simple.reasoning")} /></span>}

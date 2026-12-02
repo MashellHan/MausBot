@@ -91,6 +91,7 @@ export type MausAvatarProps = {
   motionKey?: number;
   turn?: number;
   gaze?: { x?: number; y?: number };
+  glance?: { x?: number; y?: number };
   spring?: number;
   eyeScale?: number;
   showMouth?: boolean;
@@ -142,6 +143,7 @@ function GradientAvatarComponent(
     motionKey = 0,
     turn,
     gaze,
+    glance,
     spring,
     eyeScale,
     showMouth,
@@ -198,6 +200,7 @@ function GradientAvatarComponent(
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
         gaze={gaze}
+        glance={glance}
         turn={turn}
         spring={spring}
         eyeScale={eyeScale}

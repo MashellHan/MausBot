@@ -9169,6 +9169,7 @@
   "settings.talk.subtitle": "按住 {key} 说话，松开即可。MausBot 会在屏幕底部的小窗口中回答；点击该窗口即可打开聊天。",
   "settings.talk.taken": "{key} 已被其他应用占用。请换一个快捷键。",
   "settings.talk.title": "在任何应用中对 MausBot 说话",
+  "settings.teammateSkills.title": "负责的机器人可以更改队友的技能",
   "settings.theme.dark": "深色",
   "settings.theme.light": "浅色",
   "settings.theme.lightOrDark": "浅色或深色",

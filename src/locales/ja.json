@@ -6678,6 +6678,7 @@
   "settings.talk.subtitle": "{key} を押したまま話し、話し終えたら離します。MausBot は画面下の小さなボックスで答えます。ボックスをクリックすると、チャットが開きます。",
   "settings.talk.taken": "{key} はほかのアプリで使われています。別のショートカットを選んでください。",
   "settings.talk.title": "どのアプリからでも MausBot に話しかける",
+  "settings.teammateSkills.title": "リードのボットがチームメイトのスキルを変更できる",
   "settings.theme.dark": "ダーク",
   "settings.theme.light": "ライト",
   "settings.theme.lightOrDark": "ライトまたはダーク",

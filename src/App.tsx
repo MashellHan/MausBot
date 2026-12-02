@@ -89,9 +89,10 @@ import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
 import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
-import { isSettingsPage } from "@/components/settings/settings-index";
+import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useMobileDrawerSwipe } from "@/hooks/use-mobile-drawer-swipe";
+import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { useSwNotificationOpens, useDesktopNotificationOpens, useExternalChatLinks } from "@/hooks/use-external-chat-links";
 import { useNewBotFromOtherPlace } from "@/lib/places-together";
@@ -197,6 +198,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     dispatch,
   });
   useFilePreviewScope(bot?.id, chatBot?.threadId ?? bot?.threadId, state.computerOpen);
+  // A switch to a conversation still being read keeps the chat on screen until it lands (hooks/use-switch-hold).
+  const shownChat = useSwitchHold(state.activeView === "chat" ? chatBot : undefined, (id) => state.bots.find((held) => held.id === id)) ?? chatBot;
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId: state.selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });
   useSwNotificationOpens(state, dispatch, hideDrawer);
@@ -524,8 +527,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : group ? (
         <GroupView key={group.id} group={group} />
       ) : bot ? (
-        <HandoffExchangeHost bot={chatBot ?? bot}>
-          <ChatView bot={chatBot ?? bot} />
+        <HandoffExchangeHost bot={shownChat ?? bot}>
+          <ChatView bot={shownChat ?? bot} />
         </HandoffExchangeHost>
       ) : noEngines ? (
         <NoEngines />

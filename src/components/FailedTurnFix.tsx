@@ -23,6 +23,10 @@ export function useFailedTurnFix(tool: NonNullable<Message["tool"]>, botId: stri
   const dispatch = useStoreDispatch();
   const bot = useStoreSelector((state) => (botId ? state.bots.find((candidate) => candidate.id === botId) : undefined));
   const phone = useMediaQuery(PHONE_LAYOUT), admin = useOwnerOrAdmin() !== false, advanced = useAdvancedMode();
+  // A dropped stream keeps Retry (the engine calls it retriable); the line says how to go on without repeating work.
+  if (/^error: (?:(?:Error|Internal error|RetriableError): )*Stream ended without turnEnded\b/i.test(tool.name)) {
+    return { control: line(t("chat.error.streamDroppedContinue")) };
+  }
   const fix = settingFix(tool);
   if (fix === "spend-limit") {
     if (!admin) return { action: null, control: line(t("chat.error.askOwnerSpendLimit")) };
