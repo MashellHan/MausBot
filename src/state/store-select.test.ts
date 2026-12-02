@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "./app-store";
+import * as storeModule from "./store";
 import { initialState, reducer, type Action, type AppState, type Bot } from "./store";
 import { StoreContext, StoreSourceContext, type StoreSource, type StoreValue } from "./store-context";
 import { sameFields, sameItems, useStoreActions, useStoreDispatch, useStoreSelector } from "./store-select";
@@ -112,6 +113,39 @@ describe("useStoreSelector", () => {
     flushSync(() => root!.render(createElement(StoreContext.Provider, { value: value(false) }, createElement(Connected))));
     flushSync(() => root!.render(createElement(StoreContext.Provider, { value: value(true) }, createElement(Connected))));
     expect(seen).toEqual([false, true]);
+  });
+
+  it("falls back to reading state outside React render dispatcher", () => {
+    const contextlessValue: StoreValue = {
+      state: { ...initialState, connected: true },
+      dispatch: vi.fn(),
+      flushBotPatches: vi.fn(),
+      refreshInstances: vi.fn(),
+      refreshModels: vi.fn(),
+    };
+    const seen: boolean[] = [];
+    function Probe() {
+      seen.push(useStoreSelector((state) => state.connected));
+      return null;
+    }
+    mount({ ...storeWith({ connected: true }).source }, createElement(StoreContext.Provider, { value: contextlessValue }, createElement(Probe)));
+    expect(seen).toEqual([true]);
+    // Simulate a unit test passing a fake value without `.subscribe` in StoreSourceContext:
+    seen.length = 0;
+    flushSync(() => root!.render(
+      createElement(StoreSourceContext.Provider, { value: {} as unknown as StoreSource },
+        createElement(StoreContext.Provider, { value: contextlessValue }, createElement(Probe))),
+    ));
+    expect(seen).toEqual([true]);
+    // Also exercise direct invocation outside React (no dispatcher): readStoreSourceContext() catches and
+    // useStoreSelector's useMemo catch block falls back to selector(source.getState()).
+    const spy = vi.spyOn(storeModule, "useStore").mockReturnValue(contextlessValue);
+    try {
+      expect(Probe()).toBeNull();
+      expect(seen).toEqual([true, true]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
