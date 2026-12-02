@@ -33,6 +33,14 @@ describe("AskCard", () => {
     expect(renderToStaticMarkup(createElement(AskCard, { ...base, onDismiss: () => {} }))).not.toContain("<button");
     expect(renderToStaticMarkup(createElement(AskCard, { ...base, onDismiss: () => {}, dismissLabel: "Not now" }))).toContain('aria-label="Not now"');
   });
+
+  it("stays in view below the header and above a later sticky table header", () => {
+    const html = renderToStaticMarkup(createElement(AskCard, { ariaLabel: "Key", title: "API key", stays: true }));
+    const card = classesOf(html, /^<div[^>]*class="([^"]*)"/);
+    // z-20 is above RichTable's sticky thead (z-10) and below ChatView's GlassBar (z-[25]).
+    expect(card).toEqual(expect.arrayContaining(["sticky", "z-20", "top-[60px]"]));
+    expect(card).not.toContain("z-10");
+  });
 });
 
 describe("AskChoices", () => {
