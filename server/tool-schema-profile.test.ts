@@ -6,7 +6,7 @@ import { DATA_TOOLS } from "./data/tools.ts";
 import bridgedAgents from "./drivers/agents-catalog-goldens/bridged.tools-list.json" with { type: "json" };
 import fullAgents from "./drivers/agents-catalog-goldens/full.tools-list.json" with { type: "json" };
 import { createPageSchema, wideSchema } from "./testing/oversized-tool-schema.ts";
-import { fitToolSchema, itemsOf, schemaBytes, toolSchemaProfile, toolSchemaProfileFor, type ToolSchemaProfile } from "./tool-schema-profile.ts";
+import { fitToolListForBudget, fitToolSchema, itemsOf, schemaBytes, toolSchemaProfile, toolSchemaProfileFor, type ToolSchemaProfile } from "./tool-schema-profile.ts";
 
 type Json = Record<string, unknown>;
 const MOONSHOT = toolSchemaProfile("moonshot")!;
@@ -140,26 +140,117 @@ describe("fitting a tool schema to Moonshot's per-tool limit", () => {
       properties: { root: { $ref: "#/$defs/node" } } };
     expect(fitToolSchema(tree, MOONSHOT).outcome).toBe("kept");
   });
+});
 
-  const keys = () => ({ type: "array", items: { type: "integer" }, allOf: Array.from({ length: 900 }, () => ({ maxItems: 16 })) });
+describe("which turns carry a schema profile", () => {
+  it("is Kimi Code's engine, Moonshot's own endpoint, or a Moonshot model on OpenRouter", () => {
+    expect(toolSchemaProfileFor({ engine: "kimiAgent" })).toBe(MOONSHOT);
+    expect(toolSchemaProfileFor({ url: "https://api.moonshot.ai/v1" })).toBe(MOONSHOT);
+    expect(toolSchemaProfileFor({ url: "https://api.moonshot.cn/v1", model: "kimi-k2.6" })).toBe(MOONSHOT);
+    expect(toolSchemaProfileFor({ url: "https://openrouter.ai/api/v1", model: "moonshotai/kimi-k2.6" })).toBe(MOONSHOT);
+  });
+
+  it("is no other engine or endpoint, so their tool lists are unchanged", () => {
+    for (const engine of ["claudeAgent", "codex", "grokAgent", "opencodeGo", "qwenAgent", "cursorAgent", "hermesAgent"]) {
+      expect(toolSchemaProfileFor({ engine, model: "kimi-k2.6" })).toBeUndefined();
+    }
+    expect(toolSchemaProfileFor({ url: "https://api.groq.com/openai/v1", model: "moonshotai/kimi-k2-instruct-0905" })).toBeUndefined();
+    expect(toolSchemaProfileFor({ url: "https://openrouter.ai/api/v1", model: "openai/gpt-5" })).toBeUndefined();
+    expect(toolSchemaProfileFor({ url: "https://moonshot.ai.example.com/v1" })).toBeUndefined();
+    expect(toolSchemaProfileFor({ url: "not a url" })).toBeUndefined();
+    expect(toolSchemaProfile("__proto__")).toBeUndefined();
+  });
+});
+
+describe("fitting a tool list to Gemini's list budget", () => {
+  const GEMINI = toolSchemaProfile("gemini")!;
+  const bytes = (list: unknown) => Buffer.byteLength(JSON.stringify(list));
+  const names = (list: Array<{ name: string }>) => list.map((tool) => tool.name);
+
+  it("the Antigravity and Gemini CLI engines carry the profile", () => {
+    expect(toolSchemaProfileFor({ engine: "antigravityAgent" })).toBe(GEMINI);
+    expect(toolSchemaProfileFor({ engine: "geminiAgent" })).toBe(GEMINI);
+    expect(toolSchemaProfileFor({ engine: "claudeAgent" })).toBeUndefined();
+  });
+
+  it("a list under the budget goes out untouched", () => {
+    const tools = [{ name: "small", inputSchema: { type: "object", properties: { id: { type: "string" } } } }];
+    expect(fitToolListForBudget(tools, GEMINI)).toEqual(tools);
+    expect(fitToolListForBudget(tools, undefined)).toEqual(tools);
+    expect(fitToolListForBudget(tools, { ...GEMINI, maxListBytes: undefined })).toEqual(tools);
+  });
+
+  it("the full agents list fits with every tool's name kept", () => {
+    const tools = fullAgents.tools as Array<{ name: string; description: string; inputSchema: Json }>;
+    expect(bytes(tools)).toBeGreaterThan(GEMINI.maxListBytes!);
+    const fitted = fitToolListForBudget(tools, GEMINI);
+    expect(bytes(fitted)).toBeLessThanOrEqual(GEMINI.maxListBytes!);
+    expect(names(fitted)).toEqual(names(tools));
+  });
+
+  it("each tool keeps its required fields and the trimming loses the deep words first", () => {
+    const required = ["id"];
+    const tools = [
+      { name: "wide", required: [], inputSchema: wideSchema(200) as Json },
+      { name: "page", required, inputSchema: createPageSchema() as Json },
+    ];
+    const fitted = fitToolListForBudget(tools, { ...GEMINI, maxListBytes: bytes(tools) / 2 });
+    expect(bytes(fitted)).toBeLessThanOrEqual(bytes(tools) / 2);
+    const page = fitted.find((tool) => tool.name === "page")!;
+    expect(page.required).toEqual(required);
+    expect(Object.keys((page.inputSchema as Json).properties ?? {})).toEqual(Object.keys((tools[1].inputSchema as Json).properties ?? {}));
+    expect(bytes(fitted)).toBeLessThan(bytes(tools));
+  });
+});
+
+describe("fitting one tool schema to Gemini's per-tool limit", () => {
+  const GEMINI = toolSchemaProfile("gemini")!;
+  const keys = () => ({ type: "array", items: { type: "integer" }, allOf: Array.from({ length: 200 }, () => ({ maxItems: 16 })) });
+
+  it("gives every array without items a string item type in a schema that already fits, and keeps declared items", () => {
+    const schema = { type: "object", $defs: { tags: { type: "array" } }, properties: {
+      attendees: { type: "array", description: "Email addresses" }, include: { type: ["array", "null"] },
+      ids: { type: "array", items: { type: "integer" } }, tags: { $ref: "#/$defs/tags" },
+      group: { type: "object", properties: { domains: { type: "array" } } },
+    } };
+    const original = structuredClone(schema);
+    const fit = fitToolSchema(schema, GEMINI);
+    expect(fit.outcome).toBe("kept");
+    if (fit.outcome !== "kept") return;
+    // Local refs are inlined for Gemini first, so the referenced array gets its items in place.
+    expect(fit.schema).toEqual({ type: "object", properties: {
+      attendees: { type: "array", description: "Email addresses", items: { type: "string" } },
+      include: { type: ["array", "null"], items: { type: "string" } },
+      ids: { type: "array", items: { type: "integer" } }, tags: { type: "array", items: { type: "string" } },
+      group: { type: "object", properties: { domains: { type: "array", items: { type: "string" } } } },
+    } });
+    expect(schema).toEqual(original);
+  });
+
+  it("returns a schema whose arrays all declare items as the same object", () => {
+    const schema = { type: "object", properties: { ids: { type: "array", items: { type: "integer" } }, name: { type: "string" } } };
+    const fit = fitToolSchema(schema, GEMINI);
+    expect(fit.outcome).toBe("kept");
+    if (fit.outcome === "kept") expect(fit.schema).toEqual(schema);
+  });
 
   it("keeps an integer array's items when a nested field is collapsed", () => {
     const schema = { type: "object", properties: { group: { type: "object", properties: { keys: keys() } } } };
-    expect(schemaBytes(schema)).toBeGreaterThan(MOONSHOT.maxSchemaBytes);
-    const fit = fitToolSchema(schema, MOONSHOT);
+    expect(schemaBytes(schema)).toBeGreaterThan(GEMINI.maxSchemaBytes);
+    const fit = fitToolSchema(schema, GEMINI);
     expect(fit.outcome).toBe("loosened");
     if (fit.outcome !== "loosened") return;
-    expect(fit.bytes).toBeLessThanOrEqual(MOONSHOT.maxSchemaBytes);
+    expect(fit.bytes).toBeLessThanOrEqual(GEMINI.maxSchemaBytes);
     expect((fit.schema.properties as Json).group).toEqual({ type: "object", properties: { keys: { type: "array", items: { type: "integer" } } } });
   });
 
   it("keeps an integer array's items and its required name when only the top-level fields remain", () => {
     const schema = { type: "object", required: ["keys"], properties: { keys: keys() } };
-    expect(schemaBytes(schema)).toBeGreaterThan(MOONSHOT.maxSchemaBytes);
-    const fit = fitToolSchema(schema, MOONSHOT);
+    expect(schemaBytes(schema)).toBeGreaterThan(GEMINI.maxSchemaBytes);
+    const fit = fitToolSchema(schema, GEMINI);
     expect(fit.outcome).toBe("minimal");
     if (fit.outcome !== "minimal") return;
-    expect(fit.bytes).toBeLessThanOrEqual(MOONSHOT.maxSchemaBytes);
+    expect(fit.bytes).toBeLessThanOrEqual(GEMINI.maxSchemaBytes);
     expect(fit.schema).toEqual({
       type: "object", properties: { keys: { type: "array", items: { type: "integer" } } }, required: ["keys"], additionalProperties: true,
     });
@@ -180,11 +271,11 @@ describe("fitting a tool schema to Moonshot's per-tool limit", () => {
         tree: { $ref: "#/$defs/node" },
       } } },
     };
-    expect(schemaBytes(schema)).toBeGreaterThan(MOONSHOT.maxSchemaBytes);
-    const fit = fitToolSchema(schema, MOONSHOT);
+    expect(schemaBytes(schema)).toBeGreaterThan(GEMINI.maxSchemaBytes);
+    const fit = fitToolSchema(schema, GEMINI);
     expect(fit.outcome).toBe("loosened");
     if (fit.outcome !== "loosened") return;
-    expect(fit.bytes).toBeLessThanOrEqual(MOONSHOT.maxSchemaBytes);
+    expect(fit.bytes).toBeLessThanOrEqual(GEMINI.maxSchemaBytes);
     expect(fit.schema).toEqual({ type: "object", properties: { group: { type: "object", properties: {
       keys: { type: "array", items: { type: "integer" } },
       nullable: { type: ["array", "null"], items: { type: "integer" } },
@@ -193,7 +284,7 @@ describe("fitting a tool schema to Moonshot's per-tool limit", () => {
       rows: { type: "array", items: { type: "object" } },
       tuple: { type: "array", items: { type: "string" } },
       flag: { type: "array", items: { type: "string" } },
-      tree: { type: "array", items: { type: "array", items: { type: "array", items: { type: "array", items: { type: "string" } } } } },
+      tree: { type: "array", items: { type: "array", items: { type: "string" } } },
     } } } });
   });
 
@@ -211,37 +302,17 @@ describe("fitting a tool schema to Moonshot's per-tool limit", () => {
 
   it("names items when a top-level value has no schema to copy", () => {
     const schema = { type: "object", properties: { keys: keys(), note: null } };
-    expect(schemaBytes(schema)).toBeGreaterThan(MOONSHOT.maxSchemaBytes);
-    const fit = fitToolSchema(schema, MOONSHOT);
+    expect(schemaBytes(schema)).toBeGreaterThan(GEMINI.maxSchemaBytes);
+    const fit = fitToolSchema(schema, GEMINI);
     expect(fit.outcome).toBe("minimal");
     if (fit.outcome !== "minimal") return;
-    expect(fit.bytes).toBeLessThanOrEqual(MOONSHOT.maxSchemaBytes);
+    expect(fit.bytes).toBeLessThanOrEqual(GEMINI.maxSchemaBytes);
     expect(fit.schema).toEqual({
       type: "object", additionalProperties: true, properties: {
         keys: { type: "array", items: { type: "integer" } },
         note: { type: ["string", "number", "integer", "boolean", "object", "array", "null"], items: { type: "string" } },
       },
     });
-  });
-});
-
-describe("which turns carry a schema profile", () => {
-  it("is Kimi Code's engine, Moonshot's own endpoint, or a Moonshot model on OpenRouter", () => {
-    expect(toolSchemaProfileFor({ engine: "kimiAgent" })).toBe(MOONSHOT);
-    expect(toolSchemaProfileFor({ url: "https://api.moonshot.ai/v1" })).toBe(MOONSHOT);
-    expect(toolSchemaProfileFor({ url: "https://api.moonshot.cn/v1", model: "kimi-k2.6" })).toBe(MOONSHOT);
-    expect(toolSchemaProfileFor({ url: "https://openrouter.ai/api/v1", model: "moonshotai/kimi-k2.6" })).toBe(MOONSHOT);
-  });
-
-  it("is no other engine or endpoint, so their tool lists are unchanged", () => {
-    for (const engine of ["claudeAgent", "codex", "grokAgent", "opencodeGo", "qwenAgent", "cursorAgent", "hermesAgent"]) {
-      expect(toolSchemaProfileFor({ engine, model: "kimi-k2.6" })).toBeUndefined();
-    }
-    expect(toolSchemaProfileFor({ url: "https://api.groq.com/openai/v1", model: "moonshotai/kimi-k2-instruct-0905" })).toBeUndefined();
-    expect(toolSchemaProfileFor({ url: "https://openrouter.ai/api/v1", model: "openai/gpt-5" })).toBeUndefined();
-    expect(toolSchemaProfileFor({ url: "https://moonshot.ai.example.com/v1" })).toBeUndefined();
-    expect(toolSchemaProfileFor({ url: "not a url" })).toBeUndefined();
-    expect(toolSchemaProfile("__proto__")).toBeUndefined();
   });
 });
 
@@ -310,34 +381,7 @@ describe("cleaning a tool schema for Gemini's engines", () => {
     expect(fitToolSchema(schema, GEMINI)).toEqual({ outcome: "kept", schema, bytes: schemaBytes(schema) });
   });
 
-  it("compacts verbose descriptions and nested schemas past the turn-wide target without dropping any OpenMausBot tool", () => {
-    const verbose = {
-      type: "object",
-      properties: {
-        pid: { type: "integer", description: "Process id of the target window to inspect and interact with." },
-        window_id: { type: "integer", description: "Native window id returned by list_windows for the target browser or app." },
-        strategy: {
-          type: "object",
-          description: "Attachment strategy options.",
-          properties: { kind: { type: "string", enum: ["existing_profile", "isolated"], description: "Which browser strategy to use." } },
-          required: ["kind"],
-        },
-      },
-      required: ["pid"],
-    };
-    const fit = fitToolSchema(verbose, GEMINI);
-    expect(fit.outcome).toBe("minimal");
-    if (fit.outcome !== "minimal") return;
-    expect(fit.bytes).toBeLessThan(schemaBytes(verbose));
-    expect(fit.schema).toEqual({
-      type: "object",
-      properties: {
-        pid: { type: "integer" },
-        window_id: { type: "integer" },
-        strategy: { type: "object" },
-      },
-      required: ["pid"],
-    });
+  it("fits every OpenMausBot tool catalog under Gemini's per-tool limit without dropping any tool", () => {
     for (const catalog of [fullAgents.tools, BROWSER_TOOLS, DATA_TOOLS, CLOUD_COMPUTER_TOOLS]) {
       for (const tool of catalog) {
         expect([tool.name, fitToolSchema(tool.inputSchema as Json, GEMINI).outcome]).not.toEqual([tool.name, "dropped"]);

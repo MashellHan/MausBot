@@ -25,6 +25,7 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { ANTIGRAVITY_CLI_TOOL_BUDGET } from "../tool-list-budget.ts";
 import { modelContextWindow } from "../model-context-window.ts";
 import { configuredLoopbackOriginRoute, configuredProviderRoute, loopbackOriginTag } from "../model-provider-routes.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
@@ -781,6 +782,17 @@ export function antigravitySessionSetup(initialized: any): { _meta?: { antigravi
   const match = /^1\.4\.(\d+)(?!\d)/u.exec(runtimeVersion(initialized?.agentInfo?.version));
   const patch = match ? Number(match[1]) : -1;
   return patch >= 2 && patch <= 5 ? { _meta: { antigravity: { disabledTools: ["run_workflow"] } } } : {};
+}
+
+/** Antigravity's native CLI (1.5.x over ACP) supports HTTP MCP servers without advertising `mcpCapabilities.http`. */
+export function antigravityCliTakesHttpMcp(initialized: unknown): boolean {
+  return (initialized as { agentInfo?: { name?: unknown } } | null | undefined)?.agentInfo?.name === "Antigravity ACP Server";
+}
+
+/** The native CLI shows the model every MCP tool of a session and, past one budget for all their definitions, leaves out
+ * the largest silently (google-antigravity/antigravity-cli#1530); agy_acp_server lists them lazily and has none. */
+export function antigravityCliToolBudget(initialized: unknown): number | undefined {
+  return antigravityCliTakesHttpMcp(initialized) ? ANTIGRAVITY_CLI_TOOL_BUDGET : undefined;
 }
 
 export function isValidAntigravityInitializeResult(

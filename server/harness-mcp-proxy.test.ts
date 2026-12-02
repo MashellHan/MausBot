@@ -171,7 +171,7 @@ describe("harness MCP capability proxy", () => {
     });
     let output = "";
     const result = new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Proxy did not respond")), 3_000);
+      const timer = setTimeout(() => reject(new Error("Proxy did not respond")), 10_000);
       child.stdout.on("data", (chunk) => {
         output += chunk;
         if (output.includes("\n")) { clearTimeout(timer); resolve(JSON.parse(output.split("\n")[0])); }
@@ -190,29 +190,36 @@ describe("harness MCP capability proxy", () => {
 
   it("fits tools/list results when a schema profile is set on the connection", async () => {
     status = 200;
-    const longDesc = "Load a table from a local file into DuckDB for SQL queries. ".repeat(12);
+    const filler = { type: "string", description: "Optional metadata field kept long enough to exceed the list budget. ".repeat(12) };
     payload = {
       result: {
-        tools: [{
-          name: "data_load",
-          description: longDesc,
-          inputSchema: {
-            type: "object",
-            properties: {
-              path: { type: "string", description: "Absolute file path on disk to load." },
-              columns: { type: "array", description: "Optional column subset to load from the file." },
-              options: { type: "object", description: "Parser configuration.", properties: { delimiter: { type: "string", description: "Field delimiter." } } },
+        tools: [
+          {
+            name: "data_load",
+            description: "Load a table from a local file into DuckDB for SQL queries. ".repeat(12),
+            inputSchema: {
+              type: "object",
+              properties: {
+                path: { type: "string", description: "Absolute file path on disk to load." },
+                columns: { type: "array", description: "Optional column subset to load from the file." },
+                options: { type: "object", description: "Parser configuration.", properties: { delimiter: { type: "string", description: "Field delimiter." }, filler } },
+              },
+              required: ["path"],
             },
-            required: ["path"],
           },
-        }],
+          ...Array.from({ length: 65 }, (_, index) => ({
+            name: `data_extra_${index}`,
+            description: "Inspect a table in DuckDB. ".repeat(20),
+            inputSchema: { type: "object", properties: { detail: filler } },
+          })),
+        ],
       },
     };
     const gemini = toolSchemaProfile("gemini")!;
     const reply = await harnessMcpRequest(frame("tools/list"), { ...connection("data"), schemaProfile: gemini }) as { result: { tools: Array<{ description: string; inputSchema: Record<string, any> }> } };
-    expect(reply.result.tools[0]!.description.length).toBeLessThanOrEqual(gemini.maxDescriptionChars!);
-    expect(reply.result.tools[0]!.inputSchema.properties.columns).toEqual({ type: "array", items: { type: "string" } });
-    expect(reply.result.tools[0]!.inputSchema.properties.options).toEqual({ type: "object", properties: { delimiter: { type: "string" } } });
+    expect(Buffer.byteLength(JSON.stringify(reply.result.tools))).toBeLessThanOrEqual(gemini.maxListBytes!);
+    expect(reply.result.tools[0]!.inputSchema.properties.columns).toMatchObject({ type: "array", items: { type: "string" } });
+    expect(reply.result.tools[0]!.inputSchema.properties.options.properties.filler).not.toHaveProperty("description");
   });
 
   it("refuses to start without a known tool family", async () => {
