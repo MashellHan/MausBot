@@ -3,7 +3,7 @@ import type { MessageAttachmentContext } from "@/components/AttachmentPreview";
 import { useOptionalStoreRef } from "@/state/store-ref";
 import { writeComputerPanelView } from "./computer-panel-view";
 import { rememberComputerPanelOpen } from "./computer-panel-focus";
-import { tableDelimiter } from "./table-data";
+import { tableDelimiter } from "./table-helpers";
 
 export interface MessageFilePreview {
   kind?: "markdown" | "table" | "changes";

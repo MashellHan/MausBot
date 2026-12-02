@@ -18,7 +18,11 @@ vi.mock("./settings/settings-shell", () => ({ useSettingsShell: () => ({
   page: "bots", place: { kind: "here", name: "This computer", color: null, named: true }, go: vi.fn(),
 }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
-vi.mock("@/state/store", async (original) => ({ ...(await original<object>()), api: fixture.api }));
+vi.mock("@/state/store", async (original) => ({
+  ...(await original<object>()),
+  useStore: () => ({ state: { config: fixture.config, instances: [] }, dispatch: fixture.dispatch }),
+  api: fixture.api,
+}));
 vi.mock("@/state/store-select", async (original) => ({
   ...(await original<object>()),
   useStoreSelector: (selector: (state: unknown) => unknown) => selector({ config: fixture.config, instances: [] }),
