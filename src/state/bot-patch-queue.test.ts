@@ -183,6 +183,7 @@ describe("bot patch queue", () => {
           connectorScopes: patch.connectorScopes ?? undefined,
           phoneApps: patch.phoneApps ?? undefined,
           peers: patch.peers ?? undefined,
+          liveOverride: patch.liveOverride ?? undefined,
           defaultBot: patch.defaultBot ?? undefined,
         });
       },

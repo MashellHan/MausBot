@@ -6031,6 +6031,7 @@
   "settings.talk.subtitle": "Удерживайте {key}, говорите, отпустите. MausBot отвечает в небольшом окне внизу экрана; нажмите его, чтобы открыть чат.",
   "settings.talk.taken": "{key} занята другим приложением. Выберите другое сочетание.",
   "settings.talk.title": "Говорить с MausBot из любого приложения",
+  "settings.teammateSkills.title": "Ведущий бот может менять навыки коллег",
   "settings.theme.lightOrDark": "Светлая или тёмная",
   "settings.theme.title": "Тема",
   "settings.threadCleanup.cap.enable": "Ограничивать каждый журнал событий до",

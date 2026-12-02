@@ -1,13 +1,16 @@
 import { SettingsFoldRow, SettingsRows } from "../SettingsPrimitives";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Search } from "lucide-react";
-import { useStore, type ConfigStatus } from "@/state/store";
+import { type ConfigStatus } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { scrollParent, scrollWithin } from "@/lib/scroll-within";
 import { t } from "@/lib/i18n";
 import { BoatOfferPanel } from "../BoatOffer";
 import { LiveProviderSettings } from "../LiveProviderSettings";
 import { VoiceEveryReplySetting } from "../VoiceEveryReplySetting";
+import { VoicePlaybackRateSetting } from "../VoicePlaybackRateSetting";
+import { BuiltInCustomHeaders } from "../OpenAiCompatCustomHeaders";
 import { BuiltInReplyWait, LmStudioServer, OtherOpenAiCompatServers } from "../OpenAiCompatServers";
 import { OllamaServer } from "../OllamaServer";
 import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyEntry, type KeyId, type KeySectionId } from "./key-catalog";
@@ -27,7 +30,7 @@ const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
 
 const EXTRAS: Partial<Record<KeyId, () => ReactNode>> = {
   anthropic: () => <AnthropicEveryClaudeBot />,
-  openaiCompat: () => <><OpenAiCompatUrl /><BuiltInReplyWait /><OtherOpenAiCompatServers /></>,
+  openaiCompat: () => <><OpenAiCompatUrl /><BuiltInReplyWait /><BuiltInCustomHeaders /><OtherOpenAiCompatServers /></>,
   box: () => <BoatOfferPanel />,
   liveKey: () => <LiveProviderSettings />,
 };
@@ -39,7 +42,7 @@ function connected(entry: KeyEntry, config: ConfigStatus | null | undefined): bo
 }
 
 function PanelRow({ entry, visible }: { entry: KeyEntry; visible: boolean }) {
-  const { state } = useStore();
+  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const titleId = useId();
   const saved = savedState(entry, state.config);
   const status: KeyStatus = saved.configured ? { tone: "ok", text: t("keys.connected") } : null;
@@ -52,7 +55,7 @@ function PanelRow({ entry, visible }: { entry: KeyEntry; visible: boolean }) {
 }
 
 function ElsewhereRow({ entry }: { entry: KeyEntry }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const titleId = useId();
   const opens = entry.opens;
   const saved = savedState(entry, state.config);
@@ -83,7 +86,7 @@ export function KeyCatalogRow({ entry, visible }: { entry: KeyEntry; visible: bo
 }
 
 function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyEntry[]; open: boolean; onToggle: () => void }) {
-  const { state } = useStore();
+  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const section = KEY_SECTIONS.find((candidate) => candidate.id === id)!;
   const headId = useId();
   const bodyId = useId();
@@ -106,6 +109,7 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
       </button>
       <div id={bodyId} hidden={!open} className="flex flex-col gap-0.5 border-t border-hairline/40 px-1 py-1.5 in-data-[settings-look=simple]:border-t-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge)">
         {rows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open} />)}
+        {id === "voice" && <VoicePlaybackRateSetting />}
         {id === "voice" && <VoiceEveryReplySetting />}
       </div>
     </section>
@@ -127,7 +131,7 @@ function landOn(page: HTMLElement | null, request: KeyFocusRequest, section: Key
 /** `bare`: inside AI's Other services, every section is a fold row in one card; `exclude`: sections listed elsewhere
  * (AI providers are AI's own Providers list), unless a search or a link asks for a key in one. */
 export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclude?: KeySectionId[] } = {}) {
-  const { state } = useStore();
+  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<KeySectionId>>(() => new Set(
     KEY_SECTIONS.filter((section) => section.id === "ai" || KEY_CATALOG.some((entry) => entry.section === section.id && connected(entry, state.config)))
@@ -179,6 +183,7 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
                 value={count > 0 ? t("keys.section.connected", { count }) : undefined} open={open.has(id)} onToggle={() => toggle(id)}>
                 <div data-keys-section={id} className="flex flex-col gap-0.5 py-1.5">
                   {sectionRows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open.has(id)} />)}
+                  {id === "voice" && <VoicePlaybackRateSetting />}
                   {id === "voice" && <VoiceEveryReplySetting />}
                 </div>
               </SettingsFoldRow>

@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { AboutDialog } from "../../AboutDialog";
 import { AnalyticsRow } from "../../AnalyticsRow";
-import { ChatWidthRow, FontRow, PhoneHomeLayoutRow, SidebarToolsLayoutRow } from "../../AppearanceSelectRows";
+import { ChatWidthRow, FontRow, PhoneHomeLayoutRow, SidebarToolsLayoutRow, UsageIndicatorRow } from "../../AppearanceSelectRows";
 import {
   ColorUserBubblesRow, FollowUpRow, LanguageRow, PinnedCirclesRow, ReplayTourRow, RunCardRow, SendKeyRow, ShowThreadsRow,
   ToolCallsRow, UniversalPinsRow, UpdatesRow,
@@ -208,6 +208,7 @@ export function AppearancePage() {
         {ctx.advanced && <RunCardRow />}
         {ctx.advanced && <ChatWidthRow />}
         {ctx.advanced && <FontRow />}
+        {ctx.advanced && <UsageIndicatorRow />}
       </SettingsRows>
     </SettingsGroup>
     {/* Simple keeps the Look card and Tool calls; the window's layout is Advanced. */}

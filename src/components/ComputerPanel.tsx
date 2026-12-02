@@ -1,3 +1,4 @@
+import { createAdaptiveScheduler } from "@/lib/adaptive-poll";
 import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
 import { viewerTargetId } from "../../shared/desktop-viewer";
@@ -605,8 +606,9 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     threadPath,
   ]);
 
+  const pageVisible = usePageVisible();
   useEffect(() => {
-    if (phase !== "busy-boat") return;
+    if (phase !== "busy-boat" || !pageVisible) return;
     let alive = true;
     const check = () => {
       if (!profileBot.busy && livePlace === "cloud") {
@@ -623,11 +625,8 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
         .catch(() => {});
     };
     const timer = window.setInterval(check, 5_000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [phase, threadPath, profileBot.busy, livePlace]);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [phase, threadPath, profileBot.busy, livePlace, pageVisible]);
 
   const control = state.computerControl[bot.id] ?? { held: false, helpReason: null };
   const liveTarget = !computerStatusCurrent ? null
@@ -654,10 +653,10 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   const liveHere = takeover.here && Boolean(liveTarget);
   useEffect(() => { if (liveTarget) void loadLiveDesktop(); }, [liveTarget]);
 
-  const pageVisible = usePageVisible();
   const lastLiveAt = useRef(0);
   const previewBusy = useRef(bot.busy);
-  useEffect(() => { previewBusy.current = bot.busy; }, [bot.busy]);
+  const previewReschedule = useRef<(() => void) | null>(null);
+  useEffect(() => { previewBusy.current = bot.busy; previewReschedule.current?.(); }, [bot.busy]);
   useEffect(() => {
     lastLiveAt.current = 0;
     if (panelView !== "computer" || !computerExpanded || !cloudPreviewReady) return;
@@ -681,10 +680,13 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     const controller = new AbortController();
     setPreviewError(null);
     setPreviewRefreshing(true);
+    const nextWait = () => Math.max(lastAttemptAt + (retryDelay ?? (previewBusy.current ? 4000 : 30_000)) - Date.now(), previewBusy.current ? lastLiveAt.current + 10_000 - Date.now() : 0);
+    const scheduler = createAdaptiveScheduler(nextWait, () => void shoot());
+    const schedule = () => { if (!controller.signal.aborted && !inFlight) scheduler.schedule(); };
+    previewReschedule.current = schedule;
     const shoot = async () => {
       if (inFlight || controller.signal.aborted) return;
-      if (Date.now() - lastAttemptAt < (retryDelay ?? (previewBusy.current ? 4000 : 30_000))) return;
-      if (previewBusy.current && Date.now() - lastLiveAt.current < 10_000) return;
+      if (nextWait() > 0) { schedule(); return; }
       inFlight = true;
       retryDelay = null;
       const startedAt = Date.now();
@@ -719,15 +721,12 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
       } finally {
         inFlight = false;
         lastAttemptAt = Date.now();
+        schedule();
       }
     };
     void shoot();
-    const timer = setInterval(shoot, 1000);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [panelView, computerExpanded, cloudPreviewReady, threadPath, cloudBackend, viewerOpen, liveHere, pageVisible, pending, controlPending, previewRetry]);
+    return () => { if (previewReschedule.current === schedule) previewReschedule.current = null; controller.abort(); scheduler.cancel(); };
+  }, [panelView, cloudPreviewReady, threadPath, cloudBackend, viewerOpen, liveHere, pageVisible, pending, controlPending, previewRetry]);
 
   useEffect(() => {
     if (panelView !== "computer" || !computerExpanded || phase !== "vm" || !computerStatusCurrent || viewerOpen || liveHere || !pageVisible) return;

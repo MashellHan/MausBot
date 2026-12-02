@@ -9407,6 +9407,7 @@
   "settings.talk.subtitle": "Tieni premuto {key}, parla, rilascia. MausBot risponde in un piccolo riquadro in fondo allo schermo; fai clic per aprire la chat.",
   "settings.talk.taken": "{key} è usato da un'altra app. Scegli un'altra scorciatoia.",
   "settings.talk.title": "Parla con MausBot da qualsiasi app",
+  "settings.teammateSkills.title": "Il bot responsabile può cambiare le competenze dei colleghi",
   "settings.theme.dark": "Scuro",
   "settings.theme.light": "Chiaro",
   "settings.theme.lightOrDark": "Chiaro o scuro",

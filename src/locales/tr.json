@@ -4935,6 +4935,7 @@
   "settings.talk.subtitle": "{key} tuşunu basılı tut, konuş, bırak. MausBot ekranın altındaki küçük bir kutuda yanıt verir; sohbeti açmak için tıkla.",
   "settings.talk.taken": "{key} başka bir uygulama tarafından kullanılıyor. Başka bir kısayol seç.",
   "settings.talk.title": "Her uygulamadan MausBot ile konuş",
+  "settings.teammateSkills.title": "Lider bot ekip arkadaşlarının becerilerini değiştirebilir",
   "settings.theme.lightOrDark": "Açık veya koyu",
   "settings.theme.title": "Tema",
   "settings.threadCleanup.cap.enable": "Her etkinlik günlüğünü şu boyuta kırp:",

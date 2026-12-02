@@ -1,9 +1,8 @@
+import { productName } from "./brand";
 import { t } from "./i18n";
-import { defaultDeviceLabel, isJsonResponse, isRemotePwaMode, remoteFetch } from "./pwa-config";
+import { isJsonResponse, isRemotePwaMode, remoteFetch } from "./pwa-config";
 import { serverErrorText } from "./server-error";
 import { forgetSharedSession } from "./session-reuse";
-
-export { defaultDeviceLabel };
 
 export interface EnvironmentDescriptor {
   environmentId: string;
@@ -129,6 +128,13 @@ export function takeInvitedEmailFromLocation(): string | null {
   const search = params.toString();
   history.replaceState(null, "", location.pathname + (search ? `?${search}` : "") + location.hash);
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null;
+}
+
+/** The desktop app's window is Chromium too, so its user agent alone would name it Chrome. */
+export function defaultDeviceLabel(userAgent: string = navigator.userAgent, desktopApp = typeof window !== "undefined" && Boolean(window.ogb?.workspaces)): string {
+  const browser = desktopApp ? productName() : /Edg\//.test(userAgent) ? "Edge" : /OPR\//.test(userAgent) ? "Opera" : /Chrome\//.test(userAgent) ? "Chrome" : /Firefox\//.test(userAgent) ? "Firefox" : /Safari\//.test(userAgent) ? "Safari" : "Browser";
+  const os = /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) ? "iPad" : /Android/.test(userAgent) ? "Android" : /Mac OS X/.test(userAgent) ? "Mac" : /Windows/.test(userAgent) ? "Windows" : /Linux/.test(userAgent) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
 }
 
 /** A retry with the same id returns the same session, and nobody who merely shares this address can guess it. */

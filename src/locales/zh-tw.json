@@ -8681,6 +8681,7 @@
   "settings.talk.subtitle": "按住 {key}、說話、放開。MausBot 會在畫面底部的小方框中回答；點一下即可開啟聊天。",
   "settings.talk.taken": "{key} 已被其他應用程式使用。請選擇其他快速鍵。",
   "settings.talk.title": "從任何應用程式與 MausBot 對話",
+  "settings.teammateSkills.title": "主導機器人可以變更隊友的技能",
   "settings.theme.dark": "深色",
   "settings.theme.light": "淺色",
   "settings.theme.lightOrDark": "淺色或深色",

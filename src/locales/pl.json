@@ -5976,6 +5976,7 @@
   "settings.talk.subtitle": "Przytrzymaj {key}, mów, puść. MausBot odpowiada w małym okienku na dole ekranu; kliknij je, aby otworzyć czat.",
   "settings.talk.taken": "{key} używa inna aplikacja. Wybierz inny skrót.",
   "settings.talk.title": "Rozmawiaj z MausBot z każdej aplikacji",
+  "settings.teammateSkills.title": "Bot prowadzący może zmieniać umiejętności członków zespołu",
   "settings.theme.lightOrDark": "Jasny czy ciemny",
   "settings.theme.title": "Motyw",
   "settings.threadCleanup.cap.enable": "Przytnij każdy dziennik zdarzeń do",

@@ -1,6 +1,7 @@
 import { Children, createContext, use, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, Ellipsis, Reply, TextSelect, X } from "lucide-react";
+import { Copy, Ellipsis, Reply, TextSelect } from "lucide-react";
+import { CopyFeedbackIcon } from "./CopyFeedbackIcon";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -43,6 +44,19 @@ const OWN_MENU_MEDIA = "img, video, audio";
 const LONG_PRESS_MS = 450;
 const TOUCH_CONTEXT_GUARD_MS = 800;
 const MENU_EDGE_MARGIN = 8;
+const MENU_VIEW_MARGIN = 8;
+
+/** Pixel floor a downward menu must stay above: the closest composer dock, else the window. */
+export function menuViewFloor(from: Element | null, viewportHeight?: number): number {
+  const view = viewportHeight ?? (typeof window !== "undefined" ? window.innerHeight : 0);
+  const box = from?.closest("[data-glass-frame]")?.querySelector(".chat-column-dock")?.getBoundingClientRect();
+  const floor = box && box.height > 0 ? Math.min(box.top, view) : view;
+  return floor - MENU_VIEW_MARGIN;
+}
+
+export function menuOpensAbove(downFrom: number, upFrom: number, height: number, floor: number, ceiling = MENU_VIEW_MARGIN): boolean {
+  return downFrom + height > floor && upFrom - height > ceiling;
+}
 
 function focusVisible(target: EventTarget | null): boolean {
   try {
@@ -347,14 +361,15 @@ export function MessageActions({
       setFixedMenuPos(clampFixedMenuPoint(pointAt.clientX, pointAt.clientY, menuBox.width, menuBox.height, window.innerWidth, window.innerHeight));
       return;
     }
+    const floor = menuViewFloor(rootRef.current, window.innerHeight);
     if (pointAt && menuBox) {
-      setMenuAbove(pointAt.clientY + menuBox.height > window.innerHeight - MENU_EDGE_MARGIN && pointAt.clientY - menuBox.height > MENU_EDGE_MARGIN);
+      setMenuAbove(menuOpensAbove(pointAt.clientY, pointAt.clientY, menuBox.height, floor));
       setMenuFlipped(pointAt.clientX + menuBox.width > window.innerWidth - MENU_EDGE_MARGIN && pointAt.clientX - menuBox.width >= MENU_EDGE_MARGIN);
       menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
       return;
     }
     const more = moreRef.current?.getBoundingClientRect();
-    if (menuBox && more) setMenuAbove(more.bottom + 4 + menuBox.height > window.innerHeight - MENU_EDGE_MARGIN && more.top - 4 - menuBox.height > MENU_EDGE_MARGIN);
+    if (menuBox && more) setMenuAbove(menuOpensAbove(more.bottom + 4, more.top - 4, menuBox.height, floor));
     const rowBox = rootRef.current?.getBoundingClientRect();
     if (menuBox && rowBox) {
       const rtl = getComputedStyle(rootRef.current!).direction === "rtl";
@@ -524,7 +539,7 @@ export function CopyButton({ text, className }: { text: string; className?: stri
         className,
       )}
     >
-      {state === "copied" ? <Check {...ACTION_ICON} className="text-success" /> : state === "failed" ? <X {...ACTION_ICON} className="text-danger" /> : <Copy {...ACTION_ICON} />}
+      <CopyFeedbackIcon state={state} {...ACTION_ICON} />
     </button>
   );
 }

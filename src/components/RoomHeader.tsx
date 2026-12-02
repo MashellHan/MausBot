@@ -14,6 +14,7 @@ import { chosenResponder, responderChoice, responderTitle } from "@/lib/room-res
 import { busyPlaceOf, roomSpeakerIds } from "@/lib/room-threads";
 import { formatTokens } from "@/lib/usage";
 import { useStore, type Bot, type Group } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import type { RoomQueueEntry } from "../../shared/wire";
 import { BotAvatar } from "./Avatar";
 import { RoomContextBadge } from "./ContextWarning";
@@ -34,8 +35,8 @@ import { GroupTaskPicker } from "./TaskPicker";
 import { ThreadPresenceFaces } from "./TeamPresence";
 
 export function DefaultResponderSelect({ group, members }: { group: Group; members: Bot[] }) {
-  const { state, dispatch } = useStore();
-  const jevOn = jevRoomRoutingOn(state.config);
+  const jevOn = useStoreSelector((state) => jevRoomRoutingOn(state.config));
+  const dispatch = useStoreDispatch();
   const responder = effectiveDefaultResponder(group, members);
 
   const change = (nextValue: string) => {

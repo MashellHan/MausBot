@@ -1,4 +1,5 @@
 import { track } from "@/lib/analytics";
+import { useStoreDispatch } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
 import { templateDetailsOf } from "@/lib/template-details";
@@ -7,7 +8,7 @@ import type { PackageDocument } from "../../shared/package-format";
 import { COMMUNITY_REPOSITORY_URL, type TemplateDetails } from "../../shared/share-card";
 import type { Routine } from "@/lib/routines";
 import { openExternalLink } from "@/lib/app-links";
-import { api, useStore, type Bot, type Group } from "@/state/store";
+import { api, type Bot, type Group } from "@/state/store";
 import { ArrowLeft, Check, ExternalLink, Github, Loader2, Plus, Search, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -46,7 +47,7 @@ export function TeamLibraryPanel({
   onImported: (result: TeamImportResult) => void;
   returnFocusRef: React.RefObject<HTMLButtonElement | null>;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [catalog, setCatalog] = useState<TeamCatalog | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);

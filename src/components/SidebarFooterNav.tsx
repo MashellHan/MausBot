@@ -10,7 +10,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-preferences";
-import { useStore } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -65,7 +65,8 @@ function NavRow({
 }
 
 export function SidebarAppsButton() {
-  const { state, dispatch } = useStore();
+  const pluginsOpen = useStoreSelector((state) => state.pluginsOpen);
+  const dispatch = useStoreDispatch();
   if (isRemotePwaMode()) return null;
   const label = t("sidebar.nav.apps");
   return (
@@ -76,10 +77,10 @@ export function SidebarAppsButton() {
       onClick={() => dispatch({ type: "togglePlugins", open: true })}
       aria-label={label}
       title={label}
-      aria-pressed={state.pluginsOpen}
+      aria-pressed={pluginsOpen}
       className={cn(
         "flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors",
-        state.pluginsOpen ? "bg-raised text-accent" : "text-ink-secondary hover:bg-raised/50 hover:text-ink",
+        pluginsOpen ? "bg-raised text-accent" : "text-ink-secondary hover:bg-raised/50 hover:text-ink",
       )}
     >
       <Puzzle size={18} />
@@ -89,12 +90,12 @@ export function SidebarAppsButton() {
 
 /** An unseen failed run of an automation the Automations page lists (the same list, so opening it clears the dot), or an app trigger in trouble. */
 export function useAutomationsNeedYou(): boolean {
-  const { state } = useStore();
+  const { routines, webhooks, routineRuns, bots } = useStoreSelector((state) => ({ routines: state.routines, webhooks: state.webhooks, routineRuns: state.routineRuns, bots: state.bots }), sameFields);
   const appTriggers = useAppTriggers();
   const routinesOnly = isRemoteClientSession();
   const unseenProblem = useMemo(() => hasUnseenProblemRun(automationsFrom({
-    routines: state.routines, webhooks: routinesOnly ? [] : state.webhooks, appTriggers: appTriggers.triggers, runs: state.routineRuns, bots: state.bots,
-  })), [state.routines, state.webhooks, appTriggers.triggers, state.routineRuns, state.bots, routinesOnly]);
+    routines, webhooks: routinesOnly ? [] : webhooks, appTriggers: appTriggers.triggers, runs: routineRuns, bots,
+  })), [routines, webhooks, appTriggers.triggers, routineRuns, bots, routinesOnly]);
   return unseenProblem || appTriggers.triggers.some((trigger) => trigger.enabled && trigger.problem);
 }
 
@@ -118,7 +119,8 @@ export function SidebarFooterNav({
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const { activeView, pluginsOpen, hasTeam, webPanelId } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen, hasTeam: Boolean(state.config?.team), webPanelId: state.webPanelId }), sameFields);
+  const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const webPanels = useWebPanels();
   const iconsOnly = density === "icons";
@@ -133,7 +135,7 @@ export function SidebarFooterNav({
     label={t("sidebar.nav.automations")}
     tourId="nav-automations"
     iconsOnly={iconsOnly || toolbar}
-    active={state.activeView === "routines"}
+    active={activeView === "routines"}
     attention={automationsNeedYou}
     icon={(active) => <Zap size={iconSize} className={tone(active)} />}
     onClick={() => dispatch({ type: "showRoutines", view: "list" })}
@@ -143,7 +145,7 @@ export function SidebarFooterNav({
     label={t("sidebar.nav.files")}
     iconsOnly={iconsOnly}
     rail={rail}
-    active={state.activeView === "files"}
+    active={activeView === "files"}
     icon={(active) => <FolderOpen size={iconSize} className={tone(active)} />}
     onClick={() => dispatch({ type: "showFiles" })}
   />;
@@ -154,7 +156,7 @@ export function SidebarFooterNav({
     tourId="nav-apps"
     iconsOnly={iconsOnly}
     rail={rail}
-    active={state.pluginsOpen}
+    active={pluginsOpen}
     icon={(active) => <Puzzle size={iconSize} className={tone(active)} />}
     onClick={() => dispatch({ type: "togglePlugins", open: true })}
   />;
@@ -170,7 +172,7 @@ export function SidebarFooterNav({
           label={t("sidebar.nav.teamMap")}
           tourId="team-tools"
           iconsOnly={iconsOnly || toolbar}
-          active={state.activeView === "team-map"}
+          active={activeView === "team-map"}
           icon={(active) => <UsersRound size={iconSize} className={tone(active)} />}
           onClick={() => dispatch({ type: "showTeamMap" })}
         />
@@ -180,16 +182,16 @@ export function SidebarFooterNav({
         id="published-apps"
         label={t("sidebar.nav.publishedApps")}
         iconsOnly={iconsOnly || toolbar}
-        active={state.activeView === "published-apps"}
+        active={activeView === "published-apps"}
         icon={(active) => <Rocket size={iconSize} className={tone(active)} />}
         onClick={() => dispatch({ type: "showPublishedApps" })}
       />}
-      {state.config?.team && (
+      {hasTeam && (
         <NavRow
           id="team-files"
           label={t("sidebar.nav.teamFiles")}
           iconsOnly={iconsOnly || toolbar}
-          active={state.activeView === "team-files"}
+          active={activeView === "team-files"}
           icon={(active) => <FolderTree size={iconSize} className={tone(active)} />}
           onClick={() => dispatch({ type: "showTeamFiles" })}
         />
@@ -200,7 +202,7 @@ export function SidebarFooterNav({
           id={`web-panel-${panel.id}`}
           label={panel.name}
           iconsOnly={iconsOnly || toolbar}
-          active={state.activeView === "web-panel" && state.webPanelId === panel.id}
+          active={activeView === "web-panel" && webPanelId === panel.id}
           icon={(active) => (panel.page ? <AppWindow size={iconSize} className={tone(active)} /> : <Globe size={iconSize} className={tone(active)} />)}
           onClick={() => dispatch({ type: "showWebPanel", id: panel.id })}
         />
@@ -209,6 +211,7 @@ export function SidebarFooterNav({
   );
 
   if (iconsOnly) {
+    if (collapsed) return null;
     return <nav data-tour="tools" aria-label={t("sidebar.tools")} className="flex flex-col items-center gap-1">{rows}</nav>;
   }
   return (

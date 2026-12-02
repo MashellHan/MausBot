@@ -3478,6 +3478,7 @@
   "settings.talk.subtitle": "Утримуйте {key}, говоріть, відпустіть. MausBot відповідає в невеликому вікні внизу екрана; натисніть його, щоб відкрити чат.",
   "settings.talk.taken": "{key} використовує інший застосунок. Виберіть інше поєднання.",
   "settings.talk.title": "Говорити з MausBot з будь-якого застосунку",
+  "settings.teammateSkills.title": "Провідний бот може змінювати навички колег",
   "settings.theme.lightOrDark": "Світла чи темна",
   "settings.theme.title": "Тема",
   "settings.threadCleanup.cap.plain": "Тримати журнал подій кожної гілки невеликим. Гілки лишаються.",

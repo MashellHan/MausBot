@@ -1935,3 +1935,22 @@ describe("the server's teammateSkills and maxTurnToolCalls", () => {
     expect(saved).toEqual([]);
   });
 });
+
+describe("usageIndicator and composerOrder in Simple mode", () => {
+  const simple = () => { const fx = fixture(); fx.windowValues.set("appearance.mode", "simple"); return fx; };
+
+  it.each([
+    ["appearance.usageIndicator", "ring", "ring"], ["appearance.composerOrder", JSON.stringify(["mic", "send"]), ["mic", "send"]],
+  ])("changes %s in Simple too, since both modes draw it, without switching modes", async (id, value, stored) => {
+    const fx = simple();
+    expect((await fx.set(id, value)).status).toBe(200);
+    expect(fx.windowValues.get(id)).toEqual(stored);
+    expect(fx.windowValues.get("appearance.mode")).toBe("simple");
+  });
+
+  it("refuses a composer order that names a button twice or one that is not there", async () => {
+    const fx = simple();
+    for (const value of [JSON.stringify(["send", "send"]), JSON.stringify(["keyboard"])]) expect((await fx.set("appearance.composerOrder", value)).status).toBe(400);
+    expect(fx.windowValues.has("appearance.composerOrder")).toBe(false);
+  });
+});

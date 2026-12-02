@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { BrowserProxyRow, NewBrowserSettings, ServerSitesRow } from "./BrowserSettingsRows";
+import { BrowserIdleTimeoutRow, BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "./BrowserSettingsRows";
 
 const fixture = vi.hoisted(() => ({
   config: undefined as Record<string, unknown> | undefined,
@@ -17,6 +17,10 @@ vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => owner.value 
 vi.mock("@/state/store", () => ({
   api: fixture.api,
   useStore: () => ({ state: { config: fixture.config }, dispatch: fixture.dispatch }),
+}));
+vi.mock("@/state/store-select", () => ({
+  sameFields: Object.is,
+  useStoreSelector: <T,>(select: (state: { config: Record<string, unknown> | undefined }) => T) => select({ config: fixture.config }),
 }));
 
 let host: HTMLDivElement;
@@ -172,5 +176,73 @@ describe("Built-in browser proxy setting", () => {
     fixture.config = { team: { id: "team", name: "Team" }, features: { browser: true }, browserEngine: { kind: "engine", proxyEditable: true } };
     show();
     expect(host.querySelector('input[aria-label="SOCKS5 proxy"]')).not.toBeNull();
+  });
+});
+
+describe("Built-in browser without Google Chrome", () => {
+  const show = () => flushSync(() => root.render(createElement(BuiltInBrowserRow)));
+  const row = () => host.textContent ?? "";
+
+  it("says the bots use a basic browser, and how to fix it, while Google Chrome is not installed", () => {
+    fixture.config = { features: { browser: true }, browserEngine: { kind: "engine", noChrome: true, myChrome: true } };
+    show();
+    expect(row()).toContain("Ready. Bots use a basic browser because Google Chrome isn't installed.");
+    expect(row()).toContain("Many sites block it. Install Google Chrome and restart MausBot.");
+    expect(row()).toContain("If a site still blocks bots, give the bot a My Chrome profile in Browser profiles.");
+  });
+
+  it("leaves out My Chrome where there is none to use", () => {
+    fixture.config = { features: { browser: true }, browserEngine: { kind: "engine", noChrome: true, myChrome: false } };
+    show();
+    expect(row()).toContain("Install Google Chrome and restart MausBot.");
+    expect(row()).not.toContain("My Chrome");
+  });
+
+  it("says only Ready when the bots' browser is Chrome, and nothing of Chrome while the browser is off", () => {
+    fixture.config = { features: { browser: true }, browserEngine: { kind: "engine", myChrome: true } };
+    show();
+    expect(row()).toContain("Ready");
+    expect(row()).not.toContain("Google Chrome");
+    fixture.config = { features: { browser: false }, browserEngine: { kind: "engine", noChrome: true, myChrome: true } };
+    show();
+    expect(row()).not.toContain("Google Chrome");
+  });
+});
+
+describe("BrowserIdleTimeoutRow", () => {
+  const show = () => flushSync(() => root.render(createElement(BrowserIdleTimeoutRow)));
+  const select = () => host.querySelector<HTMLSelectElement>('select[aria-label="Close unused browsers after"]');
+
+  it("shows when built-in browser is on, defaults to 10 min (3 on Cloud), and saves 0 (never) via PATCH /api/config", async () => {
+    fixture.config = { features: { browser: false }, browserEngine: { kind: "engine" } };
+    show();
+    expect(select()).toBeNull();
+
+    fixture.config = { features: { browser: true }, cloudHome: true, browserEngine: { kind: "engine" } };
+    show();
+    expect(select()?.value).toBe("3");
+    expect([...select()!.options].map((option) => option.value), "a Cloud home offers no Never").not.toContain("0");
+    fixture.config = { features: { browser: true }, cloudHome: true, browserEngine: { kind: "engine", idleTimeoutMinutes: 0 } };
+    show();
+    expect(select()?.value).toBe("3");
+
+    fixture.config = { features: { browser: true }, browserEngine: { kind: "engine" } };
+    show();
+    expect(select()?.value).toBe("10");
+    expect([...select()!.options].map((option) => option.value)).toContain("0");
+
+    const saved = { features: { browser: true }, browserEngine: { kind: "engine", idleTimeoutMinutes: 0 } };
+    fixture.api.mockResolvedValue(saved);
+    flushSync(() => {
+      select()!.value = "0";
+      select()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "configStatus", config: saved }));
+    expect(fixture.api).toHaveBeenCalledWith("/api/config", {
+      method: "PATCH",
+      body: JSON.stringify({ browserEngine: { idleTimeoutMinutes: 0 } }),
+    });
+    show();
+    expect(select()?.value).toBe("0");
   });
 });

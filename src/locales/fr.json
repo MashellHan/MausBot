@@ -3226,6 +3226,7 @@
   "settings.talk.subtitle": "Maintenez {key}, parlez, relâchez. MausBot répond dans une petite fenêtre en bas de l'écran ; cliquez dessus pour ouvrir le chat.",
   "settings.talk.taken": "{key} est utilisé par une autre app. Choisissez un autre raccourci.",
   "settings.talk.title": "Parler à MausBot depuis n'importe quelle app",
+  "settings.teammateSkills.title": "Le bot référent peut modifier les compétences de ses coéquipiers",
   "settings.theme.lightOrDark": "Clair ou sombre",
   "settings.theme.title": "Thème",
   "settings.threadCleanup.cap.plain": "Garder le journal d'événements de chaque fil petit. Les fils restent.",

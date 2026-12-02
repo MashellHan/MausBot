@@ -4935,6 +4935,7 @@
   "settings.talk.subtitle": "Giữ {key}, nói, rồi thả. MausBot trả lời trong một ô nhỏ ở cuối màn hình; nhấp vào để mở cuộc trò chuyện.",
   "settings.talk.taken": "{key} đang được ứng dụng khác dùng. Hãy chọn phím tắt khác.",
   "settings.talk.title": "Nói chuyện với MausBot từ mọi ứng dụng",
+  "settings.teammateSkills.title": "Bot phụ trách có thể đổi kỹ năng của đồng đội",
   "settings.theme.lightOrDark": "Sáng hoặc tối",
   "settings.theme.title": "Chủ đề",
   "settings.threadCleanup.cap.enable": "Thu gọn từng nhật ký sự kiện xuống",
