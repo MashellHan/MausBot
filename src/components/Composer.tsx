@@ -678,6 +678,19 @@ export function Composer({
     setChannelMode((current) => current === "goal" ? "chat" : "goal");
   };
   const goal = !group?.dm ? { on: effectiveChannelMode === "goal", onToggle: toggleGoal, solo: !group } : undefined;
+  const inlineAttachments = remotePwa;
+  const attachmentProps = {
+    items: attachments,
+    onAdd: addAttachments,
+    onRemove: removeAttachment,
+    onChangeCitation: (citation: CitationAttachment) => editAttachments((current) => current.map((attachment) => attachment.id === citation.id ? citation : attachment)),
+    onDisplayInChatBox: displayPasteInChatBox,
+    allowImages: engineSupportsImages,
+    notice: attachmentNotice,
+    onNotice: setAttachmentNotice,
+    onPendingChange: (pending: boolean) => changeDraftAttachmentPending(draftId, pending),
+    uploadImage,
+  };
 
   return (
     <div data-raw-composer={raw ? "" : undefined} className={composerDockClass({ simpleDock })}>
@@ -731,18 +744,7 @@ export function Composer({
           </div>
         )}
         <PointedChips threadId={threadId} />{!group && bot && <SetupRequestChip bot={bot} threadId={threadId} />}
-        <ComposerAttachments
-          items={attachments}
-          onAdd={addAttachments}
-          onRemove={removeAttachment}
-          onChangeCitation={(citation: CitationAttachment) => editAttachments((current) => current.map((attachment) => attachment.id === citation.id ? citation : attachment))}
-          onDisplayInChatBox={displayPasteInChatBox}
-          allowImages={engineSupportsImages}
-          notice={attachmentNotice}
-          onNotice={setAttachmentNotice}
-          onPendingChange={(pending) => changeDraftAttachmentPending(draftId, pending)}
-          uploadImage={uploadImage}
-        />
+        <ComposerAttachments {...attachmentProps} showItems={!inlineAttachments} />
         <QueuedComposerMessages
           items={queuedMessages}
           oneThreadPerBot={state.config?.cloudStarter === true}
@@ -785,8 +787,9 @@ export function Composer({
             />
           </div>
         )}
-        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] px-3 py-1.5", ELEVATED_FLOAT) : "contents"}>
+        <div className={singleRow ? cn("min-w-0 flex-1 px-3 py-1.5", inlineAttachments && attachments.length > 0 ? "rounded-[22px]" : "rounded-[26px]", ELEVATED_FLOAT) : "contents"}>
         {replyToId && <ComposerReplyStrip message={availableReply} fallbackName={bot?.name} onClear={onClearReply} />}
+        {inlineAttachments && attachments.length > 0 && <ComposerAttachments {...attachmentProps} compact showNotice={false} listenDrop={false} />}
         <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : "gap-1", !singleRow && !simpleDock && "@max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>
           <ComposerFileInputs fileInput={fileInput} photoInput={photoInput} onFiles={(files) => { void pickFiles(files); }} />
           {!locked && !singleRow && (

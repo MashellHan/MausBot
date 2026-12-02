@@ -53,13 +53,20 @@ test("phone removal requires the sidecar's confirmed durable response", async ()
   const end = source.indexOf("/** A fresh code", start);
   assert.ok(start >= 0 && end > start);
   let changed = 0;
+  let removedAtRest = 0;
   const context = vm.createContext({
     proc: {},
+    CONTROL_PORT: 8811,
+    controlPortServed: async () => false,
+    serialize: (work) => Promise.resolve().then(work),
+    removePairedDeviceAtRest: () => { removedAtRest++; return true; },
+    companionState: async () => ({ enabled: false, devices: [] }),
     control: async () => { throw new Error("save failed"); },
     e2eHooks: { changed: () => { changed++; } },
     companionKeepAwakeAtRest: () => false,
   });
   vm.runInContext(source.slice(start, end).replace("export ", ""), context);
+  await assert.rejects(context.companionRevoke("../bad"), /Invalid phone identity/);
   await assert.rejects(context.companionRevoke("phone-1"), /save failed/);
   assert.equal(changed, 0);
   context.control = async () => ({ error: "no such device" });
@@ -68,7 +75,9 @@ test("phone removal requires the sidecar's confirmed durable response", async ()
   assert.equal((await context.companionRevoke("phone-1")).devices.length, 0);
   assert.equal(changed, 1);
   context.proc = null;
-  await assert.rejects(context.companionRevoke("phone-1"), /unavailable/);
+  const asleepState = await context.companionRevoke("phone-1");
+  assert.equal(asleepState.enabled, false);
+  assert.equal(removedAtRest, 1);
 });
 
 test("pairing renewal carries the owned token through native control without fallback", async () => {
