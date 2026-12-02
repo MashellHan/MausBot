@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import type { Bot, InstanceInfo } from "@/state/store";
 
 export interface FeatureFlagConfig {
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; savedSteps?: boolean; savedStepsHere?: boolean; usbPhoneTakeover?: boolean; suggestedReplies?: boolean };
+  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; savedSteps?: boolean; savedStepsHere?: boolean; usbPhoneTakeover?: boolean };
   browserEngine?: { kind: "engine" | "unavailable"; reason?: string; installable?: boolean; installing?: boolean; installError?: string };
 }
 
@@ -100,10 +100,4 @@ export function savedStepsHere(config: FeatureFlagConfig | null | undefined): bo
 
 export function usbPhoneTakeoverEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.usbPhoneTakeover === true;
-}
-
-/** A faded next-line suggestion in an empty composer after a bot replies. The server reports it on unless switched off; a
- * server that doesn't report it has no suggestions to give. */
-export function suggestedRepliesEnabled(config: FeatureFlagConfig | null | undefined): boolean {
-  return config?.features?.suggestedReplies === true;
 }

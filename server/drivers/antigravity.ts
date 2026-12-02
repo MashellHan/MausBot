@@ -14,6 +14,7 @@ import type {
 } from "../contracts.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./acp/core.ts";
 import {
+  antigravityCliToolBudget,
   antigravityClientInfo,
   antigravityProfileAuthenticated,
   antigravityProfileDirectory,
@@ -236,6 +237,7 @@ const support: AcpSupport = {
   },
   processStarted: (child, instanceId) => runtimeProcesses.track(instanceId, child),
   sessionSetupParams: antigravitySessionSetup,
+  sessionToolBudget: antigravityCliToolBudget,
   // One model family's quota is not the account's: Gemini and the models that share another allowance keep running.
   limitFacts: (_text, model) => antigravityLimitFacts(model, [...support.models.options.map((option) => option.id), ...offeredModels]),
   clientInfo: (instanceId) => antigravityClientInfo(launchedVersions.get(instanceId)),

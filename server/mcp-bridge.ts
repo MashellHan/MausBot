@@ -7,6 +7,7 @@ import { textOnlyErrorResultLine } from "./mcp-error-result.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
 import { createJournalTap, postJournal } from "./saved-steps/journal-tap.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
+import { toolListShareFromEnv, toolsForSessionShare } from "./tool-list-share.ts";
 
 export const BRIDGE_INACTIVITY_MS = 45_000;
 const PROBE_TIMEOUT_MS = 10_000;
@@ -360,12 +361,15 @@ export function runMcpBridge(options: BridgeOptions): void {
     : null;
   const reply = createReplyQueue(tap, (written) => process.stdout.write(written + "\n"));
   const answer = (line: string) => reply(line, line);
+  const logList = (line: string) => process.stderr.write(`${options.label}: ${line}\n`);
   const schemaProfile = toolSchemaProfileFromEnv();
+  const omitTools = schemaProfile?.maxListBytes !== undefined || toolListShareFromEnv(process.env) !== undefined ? options.omitToolsWhenCompact : undefined;
   const toolLists = createToolListNormalizer(
     schemaProfile,
-    (line) => process.stderr.write(`${options.label}: ${line}\n`),
+    logList,
     options.ownTools,
-    schemaProfile?.compactTargetBytes !== undefined ? options.omitToolsWhenCompact : undefined,
+    (tools) => toolsForSessionShare(tools, process.env, logList),
+    omitTools,
   );
   // Injected responses must never land inside one of the child's half-written frames.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
