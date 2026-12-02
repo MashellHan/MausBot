@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { makePwaOwnerKey, remoteFetch } from "@/lib/pwa-config";
 import { resetPwaCacheForTests, setBootPwaCache } from "@/lib/pwa-cache";
 import { isMacOffline, setActivePwaAuth, setMacOffline } from "@/lib/pwa-transport";
-import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
+import { CACHED_CONNECTING_AFTER_MS, LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { initialStoreStateFromPwaCache } from "./pwa-boot";
 import { initialState, reducer, type Bot } from "./store";
 
@@ -147,21 +147,29 @@ describe("PWA cached fast-boot and connection strip", () => {
     expect(isMacOffline()).toBe(false);
   });
 
-  it("shows non-blocking Connecting…, Mac offline, and Offline in LiveConnectionStrip", () => {
-    act(() => root.render(createElement(LiveConnectionStrip, { connected: false, hydrated: true, cachedHydrated: true })));
-    expect(container.querySelector('[data-live-connection="connecting"]')?.textContent).toContain(t("liveConnection.connecting"));
+  it("shows Connecting… only after grace delay on cached boot, and immediately shows Mac offline and Offline", async () => {
+    vi.useFakeTimers();
+    try {
+      act(() => root.render(createElement(LiveConnectionStrip, { connected: false, hydrated: true, cachedHydrated: true })));
+      expect(container.querySelector('[data-live-connection="connecting"]')).toBeNull();
 
-    act(() => setMacOffline(true));
-    expect(container.querySelector('[data-live-connection="mac-offline"]')?.textContent).toContain(t("liveConnection.macOffline"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(CACHED_CONNECTING_AFTER_MS); });
+      expect(container.querySelector('[data-live-connection="connecting"]')?.textContent).toContain(t("liveConnection.connecting"));
 
-    act(() => { window.dispatchEvent(new Event("offline")); });
-    expect(container.querySelector('[data-live-connection="offline"]')?.textContent).toContain(t("liveConnection.offline"));
+      act(() => setMacOffline(true));
+      expect(container.querySelector('[data-live-connection="mac-offline"]')?.textContent).toContain(t("liveConnection.macOffline"));
 
-    act(() => {
-      window.dispatchEvent(new Event("online"));
-      setMacOffline(false);
-    });
-    act(() => root.render(createElement(LiveConnectionStrip, { connected: true, hydrated: true, cachedHydrated: false })));
-    expect(container.textContent).toBe("");
+      act(() => { window.dispatchEvent(new Event("offline")); });
+      expect(container.querySelector('[data-live-connection="offline"]')?.textContent).toContain(t("liveConnection.offline"));
+
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+        setMacOffline(false);
+      });
+      act(() => root.render(createElement(LiveConnectionStrip, { connected: true, hydrated: true, cachedHydrated: false })));
+      expect(container.textContent).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

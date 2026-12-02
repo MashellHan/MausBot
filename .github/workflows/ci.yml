@@ -200,7 +200,7 @@ jobs:
     # bounded Ubuntu core and affected files run in static without adding this job.
     name: vitest (${{ matrix.os }}, ${{ matrix.part }})
     strategy:
-      max-parallel: 4
+      max-parallel: 5
       fail-fast: false
       matrix: ${{ fromJSON(needs.static.outputs.vitest_matrix) }}
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}

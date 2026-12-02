@@ -36,6 +36,13 @@ describe("t", () => {
     expect(t("engines.cloud")).toBe("Cloud");
   });
 
+  it("shows the key itself when neither the pack nor English carries it, instead of throwing", () => {
+    // A dynamic call site that names a key a later build removed must not unmount the view it renders.
+    const unknown = "engines.inventedLater" as Parameters<typeof t>[0];
+    expect(t(unknown)).toBe("engines.inventedLater");
+    expect(t(unknown, { name: "Maus" })).toBe("engines.inventedLater");
+  });
+
   it("uses an explicitly scoped pack without changing the host's active language", () => {
     setLocale("en");
     expect(t("engines.cloud", undefined, { "engines.cloud": "云端" })).toBe("云端");

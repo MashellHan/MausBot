@@ -14,6 +14,14 @@ const message = (patch: Partial<Message> = {}): Message => ({
   text: "Original answer",
   ...patch,
 });
+
+describe("a quoted message", () => {
+  it("shows its readable quote, never the hidden citation payload", () => {
+    const cited = `<!--omb-citation-v1:${"A".repeat(64)}-->\n> Quoted message:\n> the answer`;
+    expect(replyExcerpt(cited)).toBe("> Quoted message: > the answer");
+  });
+});
+
 it("attributes a saved reply to its Wait automation without quoting the model input", () => {
   const notice = message({ id: "notice", wait: { id: "wait-1", status: "fired" }, textParams: { label: "Report" } });
   const historical = message({

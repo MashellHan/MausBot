@@ -26,7 +26,7 @@ afterEach(async () => {
   }
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; savedStepsHere?: boolean; pinFailureId?: string; chosen?: string[]; engineGate?: Promise<void> } = {}) {
+function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; savedStepsHere?: boolean; pinFailureId?: string; patchRefusal?: () => string | null; chosen?: string[]; engineGate?: Promise<void> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -41,6 +41,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
   const renameCalls: Array<{ botId: string; name: string }> = [];
   const colorCalls: Array<{ botId: string; color: string }> = [];
   const archiveCalls: Array<{ botId: string; archived: boolean; demoteChief: boolean }> = [];
+  const botPatches: Array<{ botId: string; body: Record<string, unknown> }> = [];
   const helperCalls: Array<{ botId: string; shown: boolean }> = [];
   const engineCalls: unknown[] = [];
   const chosen = new Set(options.chosen ?? []);
@@ -116,7 +117,13 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
       bot.sidebarHidden = !shown;
       return null;
     },
-    patchBot: async () => "not used by this fixture",
+    patchBot: async (botId, body) => {
+      const refusal = options.patchRefusal?.() ?? null;
+      if (refusal) return refusal;
+      botPatches.push({ botId, body });
+      Object.assign(bots.find((bot) => bot.id === botId)!, body);
+      return null;
+    },
     call: async () => "not used by this fixture",
     read: async () => null,
     paused: () => [],
@@ -153,7 +160,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
   };
   const cards = () => messages.filter((message) => message.card?.appSettingRequest);
   const undo = () => host.undo({ threadId: turn.threadId, requestId: String(cards().at(-1)!.card.requestId) });
-  return { host, store, cfg, saved, savedStepsHere, pinCalls, renameCalls, colorCalls, archiveCalls, helperCalls, windowWrites, engineCalls, chosen, messages, cards, undo, credentialCards, notified, windowValues, bots, turn, set, answer, dataDir, entries };
+  return { host, store, cfg, saved, savedStepsHere, pinCalls, renameCalls, colorCalls, archiveCalls, helperCalls, botPatches, windowWrites, engineCalls, chosen, messages, cards, undo, credentialCards, notified, windowValues, bots, turn, set, answer, dataDir, entries };
 }
 
 describe("reads", () => {
@@ -1952,5 +1959,116 @@ describe("usageIndicator and composerOrder in Simple mode", () => {
     const fx = simple();
     for (const value of [JSON.stringify(["send", "send"]), JSON.stringify(["keyboard"])]) expect((await fx.set("appearance.composerOrder", value)).status).toBe(400);
     expect(fx.windowValues.has("appearance.composerOrder")).toBe(false);
+  });
+});
+
+describe("Simple mode: a bot changes settings in the background and never switches the mode", () => {
+  const simple = (legacy = false) => {
+    const fx = fixture();
+    if (legacy) fx.windowValues.set("appearance.advanced", false);
+    else fx.windowValues.set("appearance.mode", "simple");
+    return fx;
+  };
+
+  it("changes a setting only Advanced mode shows while the app stays on Simple or Raw", async () => {
+    const fx = simple();
+    const got = JSON.parse(String((await fx.host.handle({ action: "get", id: "threads.maxConcurrentPerBot" }, fx.turn)).body.text)) as { where: string; inSimple: string };
+    expect(got).toMatchObject({ where: expect.stringMatching(/^Settings → You and your bots$/), inSimple: "set it as usual; never switch modes for it" });
+    const storageGot = JSON.parse(String((await fx.host.handle({ action: "get", id: "threads.eventLogRetentionDays" }, fx.turn)).body.text)) as { where: string; inSimple: string };
+    expect(storageGot).toMatchObject({ where: "Settings → Data", inSimple: "set it as usual; never switch modes for it" });
+    const found = JSON.parse(String((await fx.host.handle({ action: "find", query: "parallel threads" }, fx.turn)).body.text)) as Array<{ id: string; inSimple?: string }>;
+    expect(found.find((hit) => hit.id === "threads.maxConcurrentPerBot")?.inSimple).toBe("set it as usual; never switch modes for it");
+    const personOnly = JSON.parse(String((await fx.host.handle({ action: "get", id: "remote.httpsAddress" }, fx.turn)).body.text)) as Record<string, unknown>;
+    expect(personOnly).toMatchObject({ change: "only the person, in Settings → Phone & devices → How your phone reaches this computer → More ways in (shown in Advanced mode; the switch is at the bottom of Settings; only in the desktop app, on this computer's own page)" });
+    expect(personOnly).not.toHaveProperty("inSimple");
+    expect((await fx.set("threads.maxConcurrentPerBot", "5")).status).toBe(200);
+    expect(fx.cfg.threads?.maxConcurrentPerBot).toBe(5);
+    expect(fx.windowValues.get("appearance.mode")).toBe("simple");
+    expect(fx.cards().map((card) => card.card.appSettingRequest.settingId)).toEqual(["threads.maxConcurrentPerBot"]);
+  });
+
+  it("tells a bot to change the mode only when the person asks for it by name, and still changes it then", async () => {
+    const fx = simple();
+    const gotMode = JSON.parse(String((await fx.host.handle({ action: "get", id: "appearance.mode" }, fx.turn)).body.text)) as { help: string };
+    expect(gotMode.help).toContain("only when the person asks for Raw, Simple or Advanced mode by name, never to reach another setting");
+    const gotLegacy = JSON.parse(String((await fx.host.handle({ action: "get", id: "appearance.advanced" }, fx.turn)).body.text)) as { help: string };
+    expect(gotLegacy.help).toContain("only when the person asks for Simple or Advanced mode by name, never to reach another setting");
+    expect((await fx.set("appearance.advanced", "true")).status).toBe(200);
+    expect(fx.windowValues.get("appearance.mode")).toBe("advanced");
+  });
+
+  it.each([
+    ["appearance.showThreads", "true"], ["appearance.toolsLayout", "toolbar"], ["appearance.pinnedCircles", "true"],
+    ["appearance.pinnedPages", JSON.stringify([{ name: "Docs", url: "https://example.com" }])],
+  ])("refuses %s in Simple or Raw mode, which does not show it, rather than claim a change nobody sees", async (id, value) => {
+    for (const mode of ["simple", "raw"] as const) {
+      const fx = fixture();
+      fx.windowValues.set("appearance.mode", mode);
+      fx.windowValues.set(id, id === "appearance.toolsLayout" ? "rows" : id === "appearance.pinnedPages" ? [] : false);
+      const refused = await fx.set(id, value);
+      expect(refused.status, `${id} in ${mode}`).toBe(409);
+      expect(refused.body.error).toMatch(/shows only in Advanced mode and this app is on Simple, so nothing changed\. Don't switch modes for it.*the switch at the bottom of Settings, then ask again\.$/);
+      expect(fx.windowValues.get("appearance.mode")).toBe(mode);
+      expect(fx.cards()).toEqual([]);
+    }
+    const legacyFx = simple(true);
+    legacyFx.windowValues.set(id, id === "appearance.toolsLayout" ? "rows" : id === "appearance.pinnedPages" ? [] : false);
+    expect((await legacyFx.set(id, value)).status).toBe(409);
+    legacyFx.windowValues.delete("appearance.advanced");
+    legacyFx.windowValues.set("appearance.mode", "advanced");
+    if (id === "appearance.pinnedPages") {
+      expect((await legacyFx.set(id, value)).status).toBe(200);
+    } else {
+      const pending = legacyFx.set(id, value);
+      await vi.waitFor(() => expect(legacyFx.cards()).toHaveLength(1));
+      legacyFx.answer(String(legacyFx.cards()[0]!.card.requestId), "allow");
+      expect((await pending).status).toBe(200);
+    }
+  });
+
+  it("pins pages in Simple while the window frame's bar shows them", async () => {
+    const fx = simple();
+    fx.windowValues.set("appearance.windowFrame", true);
+    expect((await fx.set("appearance.pinnedPages", JSON.stringify([{ name: "Docs", url: "https://example.com" }]))).status).toBe(200);
+    expect(fx.windowValues.get("appearance.mode")).toBe("simple");
+  });
+});
+
+describe("failed write budget refund and targeted Undo staleness/retry", () => {
+  it("refunds the write reservation when a write refuses", async () => {
+    const fx = fixture({ patchRefusal: () => "busy" });
+    for (let i = 0; i < WRITE_BUDGET + 2; i += 1) {
+      expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", title: "Lead" }))).status).toBe(409);
+    }
+    for (let i = 0; i < WRITE_BUDGET; i += 1) {
+      expect((await fx.set("rooms.turnTimeoutMinutes", 10 + i)).status).toBe(200);
+    }
+    expect((await fx.set("rooms.turnTimeoutMinutes", 99)).status).toBe(429);
+  });
+
+  it("checks targeted fields in bots.settings Undo and refreshes the Undo baseline after a failed restore", async () => {
+    let kiwiBusy = false;
+    const fx = fixture({ patchRefusal: () => (kiwiBusy ? "Kiwi is busy" : null) });
+    fx.bots[0]!.title = "Old Title";
+    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", title: "New Title" }))).status).toBe(200);
+    // Unrelated field changes do not make the targeted-field Undo stale.
+    fx.bots[0]!.color = "teal";
+
+    kiwiBusy = true;
+    expect(await fx.undo()).toEqual({ claimed: true, state: "invalid", error: "Kiwi is busy", status: 409 });
+
+    // An independent edit to the targeted field triggers UNDO_STALE even after the failed retry.
+    kiwiBusy = false;
+    fx.bots[0]!.title = "External Title";
+    expect(await fx.undo()).toMatchObject({ claimed: true, state: "invalid", error: UNDO_STALE, stale: true });
+
+    // Restoring the targeted field back to the post-failure applied value allows Undo to succeed cleanly.
+    fx.bots[0]!.title = "New Title";
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.bots[0]!.title).toBe("Old Title");
+    expect(fx.botPatches).toEqual([
+      { botId: "kiwi", body: { title: "New Title" } },
+      { botId: "kiwi", body: { title: "Old Title" } },
+    ]);
   });
 });

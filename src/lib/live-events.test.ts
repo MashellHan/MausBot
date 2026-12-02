@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  LIVE_EVENTS_RESUME_RECONNECT_MS,
   LIVE_EVENTS_STALE_MS,
   isLivePing,
   listenLiveFrames,
@@ -538,6 +539,74 @@ describe("remote stream-ticket and auth termination", () => {
     await Promise.resolve();
     expect(acquireTicket).toHaveBeenCalledTimes(1);
     expect(test.sources).toHaveLength(1);
+    stop();
+  });
+
+  it("quietly reconnects remote SSE streams after background suspend or pageshow without waiting 40s", async () => {
+    const test = harness({ now: 1_000 });
+    const tickets = ["tkt-1", "tkt-2", "tkt-3"];
+    const acquireTicket = vi.fn(async () => ({ ok: true as const, ticket: tickets.shift() ?? "tkt-x" }));
+    const onError = vi.fn();
+    const stop = openLiveEvents(
+      { onFrame: vi.fn(), onSnapshotRequired: async () => true, onError },
+      { ...test.platform, acquireTicket },
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(test.sources).toHaveLength(1);
+    test.sources[0]!.open();
+    test.sources[0]!.message({ kind: "message" }, "run00000:12");
+
+    // Simulate iOS background suspend for 8s (well under LIVE_EVENTS_STALE_MS = 40s).
+    test.setVisible(false);
+    test.documentTarget.emit("visibilitychange");
+    test.setNow(1_000 + LIVE_EVENTS_RESUME_RECONNECT_MS + 3_000);
+    test.setVisible(true);
+    test.documentTarget.emit("visibilitychange");
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(test.sources).toHaveLength(2);
+    expect(test.sources[1]!.url).toContain("since=run00000%3A12");
+    expect(test.sources[1]!.url).toContain("ticket=tkt-2");
+    expect(onError).not.toHaveBeenCalled();
+
+    // Simulate iOS bfcache pageshow restore.
+    test.windowTarget.emit("pageshow");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(test.sources).toHaveLength(3);
+    expect(test.sources[2]!.url).toContain("ticket=tkt-3");
+    expect(onError).not.toHaveBeenCalled();
+
+    stop();
+    expect(test.windowTarget.count("pageshow")).toBe(0);
+  });
+
+  it("notifies onUnauthenticated and keeps backing off when stream-ticket gets 401 without probeSession", async () => {
+    const test = harness();
+    let calls = 0;
+    const acquireTicket = vi.fn(async () => {
+      calls += 1;
+      return calls === 1 ? { ok: false as const, status: 401 } : { ok: true as const, ticket: "tkt-recovered" };
+    });
+    const onUnauthenticated = vi.fn();
+    const stop = openLiveEvents(
+      { onFrame: vi.fn(), onSnapshotRequired: async () => true, onUnauthenticated, retryMinMs: 50, retryMaxMs: 50 },
+      { ...test.platform, acquireTicket },
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onUnauthenticated).toHaveBeenCalledOnce();
+    expect(test.sources).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(50);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(test.sources).toHaveLength(1);
+    expect(test.sources[0]!.url).toContain("ticket=tkt-recovered");
     stop();
   });
 });

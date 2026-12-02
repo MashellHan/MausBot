@@ -25,6 +25,8 @@ export type MessageMenuItem = {
   disabled?: boolean;
   /** Offered only while the chat's turn is not running. */
   idleOnly?: boolean;
+  /** Greyed out while the chat's turn is running. */
+  disabledWhileBusy?: boolean;
 };
 
 export type MessageReactionTarget = {
@@ -186,8 +188,8 @@ export function MessageActions({
     ? [...baseOffered, selectTextItem]
     : baseOffered;
   // use() may run conditionally: a closed menu has no reason to follow the turn.
-  const busy = menuOpen && offered.some((item) => item.idleOnly) ? use(ChatBusyContext) : false;
-  const menu = busy ? offered.filter((item) => !item.idleOnly) : offered;
+  const busy = menuOpen && offered.some((item) => item.idleOnly || item.disabledWhileBusy) ? use(ChatBusyContext) : false;
+  const menu = busy ? offered.filter((item) => !item.idleOnly).map((item) => (item.disabledWhileBusy ? { ...item, disabled: true } : item)) : offered;
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [tapped, setTapped] = useState(false);
