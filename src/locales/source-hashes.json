@@ -679,7 +679,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -1202,7 +1202,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
-      "computer.problem.localMacTooOld": "e25c1bafe03a3142d6b9c09e949e3dec9e750107c58da4b5222dfbb857119207",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -4313,7 +4313,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -5632,7 +5636,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -6522,6 +6526,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -10920,7 +10925,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11574,7 +11583,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -12090,6 +12099,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -14927,7 +14937,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15519,7 +15533,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -16033,6 +16047,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -18786,7 +18801,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21459,7 +21478,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -22651,6 +22670,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localRemoteServer": "0594af9d73bdc307e27d400bf0b6ff7ff5569829fd1dbc2f864f5155d84a2d78",
@@ -30338,7 +30358,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -32098,7 +32122,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -33113,6 +33137,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localRemoteServer": "0594af9d73bdc307e27d400bf0b6ff7ff5569829fd1dbc2f864f5155d84a2d78",
@@ -38486,7 +38511,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -40203,7 +40232,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -41182,6 +41211,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localRemoteServer": "0594af9d73bdc307e27d400bf0b6ff7ff5569829fd1dbc2f864f5155d84a2d78",
@@ -46325,7 +46355,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -47978,7 +48012,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -48896,6 +48930,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -53632,7 +53667,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -56319,7 +56358,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -57513,7 +57552,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
-      "computer.problem.localMacTooOld": "e25c1bafe03a3142d6b9c09e949e3dec9e750107c58da4b5222dfbb857119207",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localRemoteServer": "0594af9d73bdc307e27d400bf0b6ff7ff5569829fd1dbc2f864f5155d84a2d78",
@@ -65235,7 +65274,7 @@
       "native.menu.openSettingsFile": "3018cf131663ad3fb29daaf0c1bc37c7e3d7f92b2465ee1dd952e74e0e5642a0",
       "native.menu.reloadSettings": "0ccf8a329457fd6c2f58ec0d83d6d283094553722065e5ecb71b621f1052ad84",
       "pair.backTo": "3c7415b0fbc4f9563993efbc9f9fbbabcbee468c3f462df4cb60c572116d787d",
-      "pair.noCode.app": "c973d0d9eda08da3f7a84de1c49c1b0627ed7ad17bd94482cf1c6ad211dd8bec",
+      "pair.noCode.app": "8b7b997faaefdcaf7710b5b34ecfa18f15ef6fbd7aa3c47509b448c43506ff91",
       "pair.noCode.reopen": "74d9970855122fbe9fc32603e6ea9c9a7afc3d15d1670c6aaac67e7270f45aeb",
       "publishedApps.access.owner": "c080649df65782fc6bd7940a523aaea2823a58e19ae6d84cf47939ba306d29e5",
       "routines.computer.help": "86f96a3c7af8d6b95ae255deaa6c16146f854a72663ce54dadd60127cf61fbbd",
@@ -65293,7 +65332,11 @@
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
       "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
       "webPanels.settings.renameName": "04eea2a4ae80ebbe510d656f245a347c49328c4b79e642708d9028e27e84e1bb",
-      "webPanels.settings.renamePage": "109c503956d81f38267ddac9c97101761b9412f3e5009b4e020f6221af6b5c40"
+      "webPanels.settings.renamePage": "109c503956d81f38267ddac9c97101761b9412f3e5009b4e020f6221af6b5c40",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -66960,7 +67003,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -67872,6 +67915,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -72654,7 +72698,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73755,7 +73803,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -74483,6 +74531,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -78755,7 +78804,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -79390,7 +79443,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -79926,6 +79979,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -83034,7 +83088,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -84270,7 +84328,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -85025,6 +85083,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localTurnOn": "4b801f7bf28fa36d35bf53a37a9be11623edb15dd92ebe154b953919aba80351",
@@ -89298,7 +89357,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -92056,7 +92119,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -93589,6 +93652,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localRemoteServer": "0594af9d73bdc307e27d400bf0b6ff7ff5569829fd1dbc2f864f5155d84a2d78",
@@ -101541,7 +101605,11 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -104004,7 +104072,7 @@
       "chat.reaction.laugh": "bdc19fef526416471235e7be05fd5d7dd22026fda0ad5e0109602f5ea658986c",
       "chat.reaction.looking": "a39e9d9816a99fc02aa43c5d6e8041f841f130abbe4224bf8f4504a57fb9e3c3",
       "chat.reaction.love": "770af9d180375fa9c3d29a50c124a04f538b277e1ed94ec20be8e244820d6534",
-      "chat.reaction.no": "099c60af3b58bf2e1f5437960eb1d0351e5badb32cf023f7c50251bc9608b047",
+      "chat.reaction.no": "1735631fe1135ede82085d2d0e1fc10b4273fde8843a3a3e208dd605378d9b82",
       "chat.reaction.yes": "701796000877acc5eabfe156ebdaf4a695865a663f93b0ea2db38bfa65e1da53",
       "chat.reactions": "8a7ede6b5f07f7929a403b2ed23a46ce481878555c3859676eb22a888aecfc5b",
       "chat.regenerate": "dd7c31a51def643d19f9f47dcad9fda3d50503e906c59d68266d0aec0119a51d",
@@ -105110,6 +105178,7 @@
       "computer.problem.localAiCannot": "9cd7232b1cd4325e0f7f6dea45d03928d18512bbd06b0d2c96cf22e6e2000765",
       "computer.problem.localHyprlandPlugin": "1311e4bdddbde6a209aa2fd0aa99af48183eb734d1a3eee207fbc4ff650c5855",
       "computer.problem.localMac": "01ad405bc58e40a8e469b4fc707e9c56243f8168af043e6d0c56082d4cb32f53",
+      "computer.problem.localMacTooOld": "272d18cb2b2e6fc5b98b168e4525f1c2ab714d8e9178a7191455d53fc58c6ad4",
       "computer.problem.localNeedsApp": "03a223f45612e158e37e7310fe69c4dce196b5516e95e51bc18a7e4c955d4813",
       "computer.problem.localNotReady": "9f0eadacab6da3bc01dad088852a5d76eeb84e0d74cd15363e70989ed64b65fb",
       "computer.problem.localRemoteServer": "0594af9d73bdc307e27d400bf0b6ff7ff5569829fd1dbc2f864f5155d84a2d78",
@@ -113107,7 +113176,11 @@
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
       "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
       "webPanels.page.pageGone": "98a0b4b8583492387bbd9fbb96b8044b9fdc979baa40210d6d8e5489d9fb668a",
-      "webPanels.settings.chatPage": "5f91a43d9ab7b59e888918479fcbfe51b365743302ac0d9042dd35dfe3fadba5"
+      "webPanels.settings.chatPage": "5f91a43d9ab7b59e888918479fcbfe51b365743302ac0d9042dd35dfe3fadba5",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     }
   }
 }

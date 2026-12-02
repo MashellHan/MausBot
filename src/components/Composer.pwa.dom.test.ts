@@ -74,12 +74,11 @@ vi.mock("./GroupCallView", () => ({
 }));
 
 import { Composer } from "./Composer";
-import { PwaPinBotButton } from "./PwaPinBotButton";
 import { ComputerTab } from "./bot-panel/ComputerTab";
 
 const draftId = `bot:${bot.id}:${bot.threadId}`;
 
-describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButton", () => {
+describe("Stage 5-7 Composer offline drafting and receipt images", () => {
   let root: Root;
   let container: HTMLDivElement;
   let fetchSpy: ReturnType<typeof vi.fn>;
@@ -236,13 +235,6 @@ describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButt
     flushSync(() => root.render(createElement(Composer, { bot, locked: true })));
     const textarea = container.querySelector("textarea")!;
     expect(textarea.disabled).toBe(true);
-  });
-
-  it("renders PwaPinBotButton in remote PWA mode", () => {
-    flushSync(() => root.render(createElement(PwaPinBotButton, { botId: "accounting" })));
-    const pinButton = container.querySelector("[data-pwa-pin-bot]") as HTMLButtonElement | null;
-    expect(pinButton).not.toBeNull();
-    expect(pinButton!.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("keeps the chat input pill clean and places Attach photo and Attach files inside the + menu even when connected with empty instances", () => {

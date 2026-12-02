@@ -81,7 +81,7 @@ function catalogFrom(value: unknown): ModelCatalog | null {
       ...(typeof option.contextWindow === "number" && Number.isFinite(option.contextWindow)
         ? { contextWindow: option.contextWindow }
         : {}),
-      ...(levels ? { effortLevels: levels } : {}),
+      ...(levels?.length ? { effortLevels: levels } : {}),
       ...(option.protocolUnsupported === true ? { protocolUnsupported: true } : {}),
       ...(variants ? { variants } : {}),
       ...(option.orgBlocked === true ? { orgBlocked: true as const } : {}),

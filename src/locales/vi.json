@@ -1093,7 +1093,7 @@
   "chat.reaction.laugh": "Cười",
   "chat.reaction.looking": "Đôi mắt",
   "chat.reaction.love": "Trái tim",
-  "chat.reaction.no": "Không thích: không, không phải vậy",
+  "chat.reaction.no": "Không thích",
   "chat.reaction.yes": "Thích: có, cứ làm",
   "chat.reactions": "Cảm xúc",
   "chat.regenerate": "Tạo lại phản hồi",
@@ -1824,6 +1824,7 @@
   "computer.problem.localAiCannot": "AI của bot này không dùng được máy tính này. Hãy chọn AI khác cho bot trong phần cài đặt của bot.",
   "computer.problem.localHyprlandPlugin": "Bot có thể dùng máy tính này trên Omarchy khi tiện ích Hyprland của nó đã được cài và bật. Mở Điều khiển cục bộ để xem các bước.",
   "computer.problem.localMac": "Bot chưa dùng được máy Mac này. Hãy kiểm tra {app} đã được cho phép ở Ghi màn hình và Trợ năng trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật, rồi khởi động lại.",
+  "computer.problem.localMacTooOld": "Bot không thể dùng máy tính này: tính năng điều khiển màn hình cục bộ cần macOS 15 Sequoia trở lên. Hãy cập nhật macOS để sử dụng.",
   "computer.problem.localNeedsApp": "Chỉ ứng dụng {app} trên máy tính này mới cho bot dùng nó được. Hãy mở ứng dụng ở đây để dùng.",
   "computer.problem.localNotReady": "Bot chưa dùng được máy tính này. Hãy khởi động lại {app} rồi thử lại.",
   "computer.problem.localTurnOn": "Trước tiên hãy bật điều khiển cục bộ trong bảng Màn hình.",
@@ -6263,5 +6264,9 @@
   "voice.playbackRate": "Tốc độ phát",
   "voice.playbackRate.botHelp": "Đặt tốc độ phát âm thanh của bot này.",
   "voice.playbackRate.default": "Dùng tốc độ mặc định",
-  "voice.playbackRate.help": "Áp dụng cho Đọc to, tin nhắn thoại và Luân phiên."
+  "voice.playbackRate.help": "Áp dụng cho Đọc to, tin nhắn thoại và Luân phiên.",
+  "settings.sites.others": "Cookie từ các trang khác ({count})",
+  "settings.sites.othersHelp": "Quảng cáo, trình theo dõi và nội dung nhúng trên các trang trình duyệt này mở đã để lại chúng. Chúng thường không phải phiên đăng nhập.",
+  "settings.sites.clear": "Xóa",
+  "settings.sites.clearOf": "Xóa cookie của {site}"
 }

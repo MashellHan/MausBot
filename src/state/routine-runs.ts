@@ -22,6 +22,12 @@ export function trimRoutineRuns(runs: readonly RoutineRun[]): RoutineRun[] {
 /** The app starts with the runs of the last two weeks (the server adds older ones each automation's status needs); a
  * view that shows older dates loads them. */
 export const ROUTINE_RUNS_WINDOW_MS = 14 * 24 * 60 * 60_000;
+export const PWA_ROUTINE_RUNS_WINDOW_MS = 2 * 24 * 60 * 60_000;
+
+export function routinesSnapshotRequest(remotePwa: boolean, now = Date.now()): { path: string; since: number } {
+  const since = now - (remotePwa ? PWA_ROUTINE_RUNS_WINDOW_MS : ROUTINE_RUNS_WINDOW_MS);
+  return { path: remotePwa ? `/api/routines?since=${since}&compact=1` : `/api/routines?since=${since}`, since };
+}
 
 /** Runs a view loaded on top of those the app holds; what it holds is newer, so it wins. */
 export function withOlderRoutineRuns(current: readonly RoutineRun[], loaded: readonly RoutineRun[]): RoutineRun[] {

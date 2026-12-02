@@ -6,7 +6,7 @@ import {
   remoteUrl,
 } from "./pwa-transport.ts";
 
-const MAX_CACHED_MEDIA_BLOBS = 128;
+const MAX_CACHED_MEDIA_BLOBS = 32;
 const mediaBlobCache = new Map<string, string>();
 const mediaInFlight = new Map<string, Promise<string>>();
 

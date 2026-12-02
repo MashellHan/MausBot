@@ -93,15 +93,21 @@ function effortLevels(value: unknown): readonly EffortLevel[] | undefined {
   return [...new Set(levels.filter(isEffortLevel))];
 }
 
-/** The model's Fast tier (codex-cli 0.167 lists `{id: "priority", name: "Fast"}`), unless it already runs on it. */
-function fastTier(row: CodexAppServerModel): { id: string; name: string } | null {
-  if (!Array.isArray(row.serviceTiers)) return null;
+/** Non-default fast tiers the model advertises (e.g. Fast, Ultrafast), in advertised order without duplicates. */
+function fastTiers(row: CodexAppServerModel): Array<{ id: string; name: string }> {
+  if (!Array.isArray(row.serviceTiers)) return [];
+  const tiers: Array<{ id: string; name: string }> = [];
+  const seen = new Set<string>();
   for (const tier of row.serviceTiers) {
-    const id = tier?.id, name = tier?.name;
-    if (typeof id !== "string" || typeof name !== "string" || !FAST_TIER.test(name) || !PROVIDER_ID.test(id)) continue;
-    return id === row.defaultServiceTier ? null : { id, name };
+    if (!tier || typeof tier !== "object") continue;
+    const { id, name } = tier as { id?: unknown; name?: unknown };
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (typeof id !== "string" || !trimmedName || !FAST_TIER.test(trimmedName) || !PROVIDER_ID.test(id)) continue;
+    if (id === row.defaultServiceTier || seen.has(id)) continue;
+    seen.add(id);
+    tiers.push({ id, name: trimmedName });
   }
-  return null;
+  return tiers;
 }
 
 /** The installed Codex CLI's own ChatGPT catalog, every page: it changes more often than our releases. */
@@ -188,16 +194,24 @@ export function readCodexAppServerModelCatalog(
 
         const options: ModelCatalog["options"] = [];
         const seen = new Set<string>();
+        const seenOptions = new Set<string>();
         let defaultModel: string | null = null;
         for (const row of models) {
-          if (!row || row.hidden === true || typeof row.id !== "string" || !MODEL_ID.test(row.id) || seen.has(row.id)) continue;
+          if (!row || row.hidden === true || typeof row.id !== "string" || !MODEL_ID.test(row.id) || seenOptions.has(row.id)) continue;
           seen.add(row.id);
+          seenOptions.add(row.id);
           const label = typeof row.displayName === "string" && row.displayName.trim() ? row.displayName : row.id;
           const levels = effortLevels(row.supportedReasoningEfforts);
           const option = { id: row.id, label, ...(levels ? { effortLevels: levels } : {}) };
           options.push(option);
-          const fast = fastTier(row);
-          if (fast && !TIERED_ID.test(row.id)) options.push({ ...option, id: `${row.id}+${fast.id}`, label: `${label} · ${fast.name}` });
+          if (!TIERED_ID.test(row.id)) {
+            for (const tier of fastTiers(row)) {
+              const tierId = `${row.id}+${tier.id}`;
+              if (seenOptions.has(tierId)) continue;
+              seenOptions.add(tierId);
+              options.push({ ...option, id: tierId, label: `${label} · ${tier.name}` });
+            }
+          }
           if (row.isDefault === true) defaultModel = row.id;
         }
         if (!options.length) {
@@ -751,13 +765,21 @@ export async function readCodexModelCatalog(
 ): Promise<ModelCatalog> {
   let official = cli ? await readCodexAppServerModelCatalog(cli, env) : null;
   if (cli && official === null) official = await readCodexAppServerModelCatalog(cli, env);
-  const catalog = await catalogAround(official ?? STATIC_CODEX_MODELS, env, fetchImpl);
+  const catalog = await catalogAround(official ?? STATIC_CODEX_MODELS, official !== null, env, fetchImpl);
   if (cli && !official) unconfirmedModelCatalog(catalog);
   return catalog;
 }
 
+/** codex-cli 0.171.0 lists the models of `model_catalog_json` in place of OpenAI's and sends them to the configured provider. */
+function catalogFileProvider(config: CodexToml): string | null {
+  const provider = config.modelProvider;
+  if (!config.modelCatalogJson || !provider || provider === OFFICIAL_CODEX_PROVIDER || !PROVIDER_ID.test(provider)) return null;
+  return provider;
+}
+
 async function catalogAround(
   official: ModelCatalog,
+  listedByCli: boolean,
   env: Record<string, string | undefined>,
   fetchImpl: typeof fetch,
 ): Promise<ModelCatalog> {
@@ -768,6 +790,9 @@ async function catalogAround(
   if (!mainText) return mergeLocalInject(official, env, fetchImpl);
 
   const main = parseCodexToml(mainText);
+  const listingProvider = listedByCli ? catalogFileProvider(main) : null;
+  const listed = listingProvider ? official.options.filter((option) => codexTierOf(option.id) === null) : [];
+  if (listingProvider) official = { default: encodeCodexSelection(listingProvider, official.default), options: [] };
   const known = new Map(main.providers.map((provider) => [provider.id, provider]));
   const profiles: CodexToml[] = [];
   for (const file of listDir(home)) {
@@ -793,6 +818,7 @@ async function catalogAround(
   };
 
   remember(main.modelProvider, main.model);
+  if (listingProvider) for (const option of listed) remember(listingProvider, option.id);
   for (const profile of profiles) {
     remember(profile.modelProvider ?? main.modelProvider, profile.model);
   }

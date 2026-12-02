@@ -11,6 +11,12 @@ export function threadTitleFrom(title?: string): string {
   return title?.trim().slice(0, TASK_TITLE_MAX) || UNTITLED_THREAD;
 }
 
+/** A new thread's first keys, in the order bots.json and groups.json have always stored them. */
+export function newTaskIdentity(title: string, creationKey?: string) {
+  const createdAt = Date.now();
+  return { threadId: newId(), title, createdAt, updatedAt: createdAt, ...(creationKey ? { creationKey } : {}) };
+}
+
 /** A new thread starts at its bot's level. A pending grant is not that level: a composer grant belongs to its own
  * thread, and a bot-wide one may still roll back, so a thread made meanwhile follows the bot live instead of keeping
  * the Ask mask the grant shows (or a Full access that was never confirmed). */
@@ -27,13 +33,9 @@ export type NewThreadLevel = "ask" | "full" | { from: ApprovalMode };
 const levelFrom = (bot: BotRecord, mode: ApprovalMode) => ({ approvalMode: mode, autoApprove: mode === "auto", alwaysAllow: [...(bot.alwaysAllow ?? [])] });
 
 export function buildTask(bot: BotRecord, title?: string, projectId?: string, openedBy?: TaskOpenedBy,
-  approvalMode?: NewThreadLevel, modelSelection?: ModelSelection, cwd?: string | null): TaskRecord {
-  const createdAt = Date.now();
+  approvalMode?: NewThreadLevel, modelSelection?: ModelSelection, cwd?: string | null, creationKey?: string): TaskRecord {
   return {
-    threadId: newId(),
-    title: threadTitleFrom(title),
-    createdAt,
-    updatedAt: createdAt,
+    ...newTaskIdentity(threadTitleFrom(title), creationKey),
     ...(cwd !== undefined ? { cwd } : {}),
     ...(projectId ? { projectId } : {}),
     ...(openedBy ? { openedBy: structuredClone(openedBy) } : {}),
