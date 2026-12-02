@@ -9,6 +9,7 @@ import { forgetLiveReplies, noteLiveReplyEvent, noteLiveReplyMessage } from "@/s
 
 export const LIVE_EVENTS_PATH = "/api/events";
 export const LIVE_EVENTS_STALE_MS = 40_000;
+export const LIVE_EVENTS_RESUME_RECONNECT_MS = 5_000;
 export const LIVE_EVENTS_RETRY_MIN_MS = 500;
 export const LIVE_EVENTS_RETRY_MAX_MS = 10_000;
 const RETRY_LIVE_EVENTS = "omb:retry-live-events";
@@ -214,34 +215,9 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
         }
       : undefined);
 
-  const defaultProbeSession: LiveEventsPlatform["probeSession"] =
-    overrides.probeSession ??
-    (isRemotePwaMode()
-      ? async () => {
-          try {
-            const check = async (): Promise<"authenticated" | "unauthenticated" | "unreachable"> => {
-              const res = await remoteFetch("/api/auth/session", { cache: "no-store" });
-              if (!isJsonResponse(res)) return "unreachable";
-              const body = (await res.json().catch(() => null)) as { kind?: unknown; error?: unknown } | null;
-              if (res.status === 401 || res.status === 403) {
-                if (typeof body?.error === "string" && /dpop.*(?:timestamp|replay)/i.test(body.error)) {
-                  return "unreachable";
-                }
-                return "unauthenticated";
-              }
-              if (!res.ok) return "unreachable";
-              if (body?.kind === "session") return "authenticated";
-              return "unreachable";
-            };
-            const first = await check();
-            if (first !== "unauthenticated") return first;
-            await new Promise((resolve) => setTimeout(resolve, 400));
-            return await check();
-          } catch {
-            return "unreachable";
-          }
-        }
-      : undefined);
+  // Only explicit 401/403 responses (e.g. from /api/auth/stream-ticket) verify session revocation.
+  // Plain SSE network errors reconnect directly with backoff instead of blocking on /api/auth/session round trips.
+  const defaultProbeSession: LiveEventsPlatform["probeSession"] = overrides.probeSession;
 
   const browserWindow = globalThis.window;
   const browserDocument = globalThis.document;
@@ -315,6 +291,7 @@ export function openLiveEvents(
   let retryAttempt = 0;
   let cursor: string | null = null;
   let lastHeardAt = platform.now();
+  let hiddenAt: number | null = platform.isVisible() ? null : platform.now();
   let connectGeneration = 0;
   let ticketAbort: AbortController | null = null;
   let snapshotGeneration = 0;
@@ -552,7 +529,10 @@ export function openLiveEvents(
         if (!result.ok) {
           if (result.status === 401 || result.status === 403) {
             if (!platform.probeSession) {
-              stopForUnauthenticated();
+              // Notify caller to run centralized session confirmation (verifyActiveSession) and keep backing off
+              // rather than permanently halting the stream on a single transient 401/403.
+              handlers.onUnauthenticated?.();
+              scheduleReconnect();
               return;
             }
             void platform.probeSession().then(
@@ -599,22 +579,35 @@ export function openLiveEvents(
     connect();
   };
 
-  const recover = () => {
+  const recover = (forceReconnect = false) => {
     // Background tabs suspend timers and network delivery: recover once on wake.
     if (stopped || unauthenticated || !platform.isOnline() || !platform.isVisible() || cloudAsleep()) return;
     if (ticketAbort) return;
     if (source && sourceIsSocket && !helloReceived) return;
-    if (!source || shouldReconnectLiveEvents(lastHeardAt, platform.now(), staleMs)) {
-      reconnectNow(source !== null);
+    if (!source || forceReconnect || shouldReconnectLiveEvents(lastHeardAt, platform.now(), staleMs)) {
+      reconnectNow(source !== null && !forceReconnect);
     }
   };
   const onOnline = () => { updateHelloDeadline(); recover(); };
   const onFocus = () => {
     if (platform.isVisible()) recover();
   };
+  const onPageShow = () => {
+    hiddenAt = null;
+    if (platform.isVisible()) recover(Boolean(platform.acquireTicket));
+  };
   const onVisibilityChange = () => {
     updateHelloDeadline();
-    if (platform.isVisible()) recover();
+    if (!platform.isVisible()) {
+      hiddenAt = platform.now();
+      return;
+    }
+    const suspendedMs = hiddenAt === null ? 0 : Math.max(0, platform.now() - hiddenAt);
+    hiddenAt = null;
+    // iOS Safari/PWA suspends background pages and can silently drop SSE sockets well before LIVE_EVENTS_STALE_MS.
+    const quietReconnectAfterSuspend =
+      Boolean(platform.acquireTicket) && suspendedMs >= LIVE_EVENTS_RESUME_RECONNECT_MS;
+    recover(quietReconnectAfterSuspend);
   };
   const onRetry = () => {
     if (platform.isVisible() && !cloudAsleep() && !unauthenticated) reconnectNow(true);
@@ -625,12 +618,13 @@ export function openLiveEvents(
   });
   screenWishListeners.add(onScreenWish);
   connect();
-  const staleTimer = setInterval(recover, staleCheckMs);
+  const staleTimer = setInterval(() => recover(), staleCheckMs);
   // The person is back after the Cloud slept: reconnect at once, which wakes it.
   const stopPower = onCloudPower((asleep) => { updateHelloDeadline(); if (!asleep) reconnectNow(false); });
   platform.windowTarget?.addEventListener("online", onOnline);
   platform.windowTarget?.addEventListener("offline", updateHelloDeadline);
   platform.windowTarget?.addEventListener("focus", onFocus);
+  platform.windowTarget?.addEventListener("pageshow", onPageShow);
   platform.windowTarget?.addEventListener(RETRY_LIVE_EVENTS, onRetry);
   platform.documentTarget?.addEventListener("visibilitychange", onVisibilityChange);
 
@@ -647,6 +641,7 @@ export function openLiveEvents(
     platform.windowTarget?.removeEventListener("online", onOnline);
     platform.windowTarget?.removeEventListener("offline", updateHelloDeadline);
     platform.windowTarget?.removeEventListener("focus", onFocus);
+    platform.windowTarget?.removeEventListener("pageshow", onPageShow);
     platform.windowTarget?.removeEventListener(RETRY_LIVE_EVENTS, onRetry);
     platform.documentTarget?.removeEventListener("visibilitychange", onVisibilityChange);
   };

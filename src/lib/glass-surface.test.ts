@@ -111,7 +111,7 @@ describe("glass surface", () => {
     expect(mcp).toContain('data-mcp-row-actions className="ml-auto flex flex-wrap items-center justify-end gap-1"');
   });
 
-  it("disables backdrop blur on mobile Settings sheets, keeps frosted blur on mobile glass bars, and defines view-enter", () => {
+  it("disables backdrop blur on mobile sheets, surfaces, and glass bars to avoid iOS WebKit Jetsam OOM, and defines view-enter", () => {
     const mobileAt = css.indexOf("@media (max-width: 767.98px)");
     expect(mobileAt).toBeGreaterThan(-1);
     const sheetPane = rule(".glass-popup-frame[data-settings-sheet] > .glass-popup", mobileAt);
@@ -120,11 +120,13 @@ describe("glass surface", () => {
     const mobileBarAt = css.indexOf("@media (max-width: 767.98px)", css.indexOf(".glass-bar::before"));
     expect(mobileBarAt).toBeGreaterThan(-1);
     const mobileBar = rule(".glass-bar::before", mobileBarAt);
-    expect(mobileBar).toContain("backdrop-filter: blur(20px) saturate(160%)");
+    expect(mobileBar).toContain("backdrop-filter: none");
     expect(mobileBar).toContain("mask-image: linear-gradient(to bottom, black calc(100% - 14px), transparent)");
     const mobileFadeBar = rule(".glass-bar[data-glass-fade]::before", mobileBarAt);
-    expect(mobileFadeBar).toContain("backdrop-filter: blur(20px) saturate(160%)");
+    expect(mobileFadeBar).toContain("backdrop-filter: none");
     expect(mobileFadeBar).toContain("mask-image: none");
+    const mobileSurface = rule(".glass-surface", mobileBarAt);
+    expect(mobileSurface).toContain("backdrop-filter: none");
     expect(css).toContain("@keyframes view-enter");
   });
 });

@@ -59,6 +59,19 @@ describe("the app's run window", () => {
     expect(ids(routineRunsFor(listRuns, new URLSearchParams({ since: String(NOW - 7 * DAY) })))).toEqual(["a", "b"]);
   });
 
+  it("strips prompt copies and truncates long outputs when compact=1 is requested", () => {
+    const verbose = [
+      run("r1", "r", 1, "completed", { prompt: "x".repeat(4_000), output: "y".repeat(900) }),
+      run("r2", "r", 2, "completed", { prompt: "short", output: "ok" }),
+    ];
+    const compact = routineRunsFor(() => verbose, new URLSearchParams({ since: String(NOW - 7 * DAY), compact: "1" }));
+    expect(compact).toHaveLength(2);
+    expect("prompt" in compact[0]!).toBe(false);
+    expect(compact[0]!.output).toBe(`${"y".repeat(600)}…`);
+    expect("prompt" in compact[1]!).toBe(false);
+    expect(compact[1]!.output).toBe("ok");
+  });
+
   it("adds one routine's occurrences when asked for its history, without the lease or what the asker may not see", () => {
     const record: Occurrence = { routineId: "r", dueAt: NOW, state: "running", attempts: 1, startedAt: NOW, lastStartAt: NOW, madeAt: NOW, runIds: ["a"], lease: { machine: "host", boot: "boot", until: NOW + 1 } };
     const manager = { listRoutines: () => [{ id: "r" }, { id: "hidden" }] as Routine[], occurrences: (id: string) => id === "r" ? [record] : [{ ...record, routineId: id }] };

@@ -6,7 +6,7 @@ import { appendFileSync, writeSync } from "node:fs";
 import { relative } from "node:path";
 import { performance } from "node:perf_hooks";
 import type { RunnerTask, RunnerTaskEventPack, RunnerTaskResultPack, RunnerTestCase, RunnerTestFile, RunnerTestSuite } from "vitest";
-import { VitestTestRunner } from "vitest/runners";
+import { TestRunner } from "vitest";
 import { CI_RETRIES, findRetryEntry, loadRetryList, retriesInCi, testIdentity } from "./ci-retry-list.mjs";
 import { productNameMismatch } from "./product-name-mismatch.mjs";
 
@@ -29,7 +29,7 @@ function safeRetryList() {
   }
 }
 
-export default class CiRetryRunner extends VitestTestRunner {
+export default class CiRetryRunner extends TestRunner {
   /** Files where a listed test failed every attempt: no more retries there. */
   private readonly exhausted = new Set<string>();
   private readonly collecting = new Map<string, { file: RunnerTestFile; started: number }>();

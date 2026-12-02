@@ -83,7 +83,7 @@ it("without a code: the command where it works, the app's Settings where the app
   expect(noCodeHint(descriptor("desktop-managed"), true), "the app's own window: its Settings is the page that won't open").toBe("reopen");
   expect(noCodeHint(descriptor("operator", { cloudHome: true }), false)).toBeNull();
   expect(noCodeHint(descriptor("operator", { cloudHome: true, cloudTeam: true }), false)).toBeNull();
-  expect(en["pair.noCode.app"]).toContain("Settings → Devices");
+  expect(en["pair.noCode.app"]).toContain("Settings → Phone & devices");
   expect(en["pair.noCode.app"]).not.toContain("openmausbot pair");
   expect(en["pair.noCode.reopen"]).toContain("{app}");
 });
