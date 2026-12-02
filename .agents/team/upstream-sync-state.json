@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "upstreamRepo": "milind-soni/OpenMausBot",
+  "lastSyncedUpstreamSha": "b73c43d5e48d2948f5829dc8bd2e415e4b7e2f8f",
+  "lastSyncedUpstreamTag": "v0.1.192",
+  "lastSyncedAt": "2026-12-02",
+  "lastSyncPrs": ["#1622", "#1623", "#1624", "#1652", "#1656", "#1667"],
+  "historicalGapBackfill": {
+    "range": "3aec210054cdbafec0701100796335f0de1a5b8e..9b1e9d3da35d05aa5e83a14873e160d14319b04e",
+    "reason": "Watermark jumped between #1133 (ending 2026-11-23) and T16 (starting 2026-11-26 v0.1.182), skipping 142 first-parent upstream commits.",
+    "priorityCarried": [
+      {
+        "upstreamPrs": ["#7341", "#7578", "#7715", "#8086"],
+        "topic": "Antigravity CLI session MCP tool budget & Gemini list budget",
+        "forkPr": "#1667",
+        "status": "ported"
+      }
+    ],
+    "pendingAuditCategories": [
+      "Antigravity native CLI login/lifecycle/profile isolation (#7148, #7271, #7312, #7488, #7599)",
+      "Per-conversation memory & room thread close/reopen (#7055, #7574)",
+      "Browser memory guard & orphan/leftover cleanup (#7136, #7138, #7226, #7228)",
+      "Reactions & suggested replies UX (#7575, #7620)"
+    ]
+  },
+  "skipRules": {
+    "allowedWithoutLeadApproval": [
+      "Upstream release version bumps and release-card announcements",
+      "Commercial licensing / seats / telemetry / analytics modules (e.g. #7796, #8049)",
+      "Explicitly excluded upstream-only products (Boat, ModelGo, Skill Burger, FeaturesPage, new unused locales)"
+    ],
+    "forbiddenSilentSkip": [
+      "Driver/runtime/ACP/MCP reliability, budget, schema, or auth fixes (especially Antigravity, Claude, Codex, Gemini)",
+      "Security, data safety, permission, and backup fixes",
+      "Partial ports that drop core enforcement modules while keeping only env vars or comments",
+      "Skipping an upstream fix solely because its prerequisite module is absent from fork (must port the prerequisite chain or open a tracked follow-up issue + escalate to Lead)"
+    ]
+  }
+}

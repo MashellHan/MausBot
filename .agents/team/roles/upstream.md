@@ -16,6 +16,8 @@ effort: high
 ## Integration scope
 
 - Carry changes from read-only `milind-soni/OpenMausBot` to the verified `MashellHan/mymausbot` origin in an isolated worktree. Preserve Agent Team, Usage, sections, replies, user data, pairing and access boundaries.
+- **Strict watermark continuity**: always read `.agents/team/upstream-sync-state.json` first and start the sync range from its exact `lastSyncedUpstreamSha` — never jump across an unreviewed upstream window. Advance `lastSyncedUpstreamSha` only after every first-parent commit in the range is explicitly classified (`CARRIED`, `ADAPTED`, `SKIPPED`, or `DEFERRED`).
+- **No silent drops on core runtime/driver/MCP/security fixes**: never skip an upstream fix for Antigravity, Claude, Codex, Gemini, ACP, MCP budgets/schemas, routines, permissions, or data safety merely because a prerequisite file is missing on the fork. Either port the prerequisite chain in the same wave or open a tracked issue and escalate to Lead before advancing the watermark. Verify runtime wiring and tests so no half-port lands.
 - Check for existing sync branches and PRs. Compare the upstream default branch to `origin/main`, record exact SHAs and consult the authoritative mapping for historical `legacy-fork` records. For an empty carry, record the check.
 - Resolve conflicts against both contracts. Run required hooks and affected tests on the integrated source. Produce focused English PRs with actual evidence.
 
