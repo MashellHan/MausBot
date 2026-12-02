@@ -210,6 +210,25 @@ describe("a tool list under a provider's schema profile", () => {
     expect(tool.inputSchema.properties.attendees).not.toHaveProperty("items");
   });
 
+  it("omits non-essential tools when configured in createToolListNormalizer", () => {
+    const gemini = toolSchemaProfile("gemini")!;
+    const normalizer = createToolListNormalizer(gemini, undefined, [], (tools) => tools, new Set(["start_recording"]));
+    normalizer.observeRequest(JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" }));
+    const raw = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 9,
+      result: {
+        tools: [
+          { name: "start_recording", description: "Record video.", inputSchema: { type: "object", properties: {} } },
+          { name: "get_window_state", description: "Inspect a window.", inputSchema: { type: "object", properties: { attendees: { type: "array" } } } },
+        ],
+      },
+    });
+    const out = JSON.parse(normalizer.rewriteResponse(raw)).result.tools;
+    expect(out.map((t: { name: string }) => t.name)).toEqual(["get_window_state"]);
+    expect(out[0].inputSchema.properties.attendees).toEqual({ type: "array", items: { type: "string" } });
+  });
+
   it("fits the response a bridge relays under a profile, and only roots it without one", () => {
     const list = JSON.stringify({ jsonrpc: "2.0", id: 4, result: { tools: [small, { name: "create_page", inputSchema: createPageSchema() }] } });
     const request = JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list" });

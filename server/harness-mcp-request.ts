@@ -4,8 +4,10 @@ import { DATA_INSTRUCTIONS } from "./data/instructions.ts";
 import { EMAIL_INSTRUCTIONS } from "./email/instructions.ts";
 import { PHONE_INSTRUCTIONS, PHONE_RECOVERY } from "./phones/instructions.ts";
 import { HARNESS_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUTS_MS } from "./harness-budget.ts";
+import { fitToolListResult } from "./mcp-tool-schema.ts";
 import { capToolListResult } from "./tool-count-limit.ts";
 import { toolsListResultForShareProfile } from "./tool-list-budget.ts";
+import { fitToolListForBudget, type ToolSchemaProfile } from "./tool-schema-profile.ts";
 
 export const MAX_INPUT_BYTES = 1_048_576;
 export const MAX_OUTPUT_BYTES = 16_777_216;
@@ -98,8 +100,19 @@ export async function harnessMcpRequest(
       throw new Error(typeof payload?.error === "string" ? payload.error.slice(0, 2_000) : `${name} server is unavailable. Start a new bot turn or try again.`);
     }
     const log = (line: string) => console.warn(`[${connection.kind}] ${line}`);
-    const result = message.method === "tools/list"
-      ? toolsListResultForShareProfile(capToolListResult(payload.result, connection.toolLimit, log), connection.schemaProfile, log) : payload.result;
+    let result = payload.result;
+    if (message.method === "tools/list") {
+      if (connection.schemaProfile && typeof connection.schemaProfile === "object") {
+        const profile = connection.schemaProfile as ToolSchemaProfile;
+        const fitted = fitToolListResult(result, profile, log);
+        if (profile.maxListBytes && fitted && typeof fitted === "object" && !Array.isArray(fitted) && Array.isArray((fitted as { tools?: unknown }).tools)) {
+          result = { ...fitted, tools: fitToolListForBudget((fitted as { tools: Array<{ name: string; inputSchema?: unknown }> }).tools, profile, log) };
+        } else {
+          result = fitted;
+        }
+      }
+      result = toolsListResultForShareProfile(capToolListResult(result, connection.toolLimit, log), connection.schemaProfile, log);
+    }
     return { jsonrpc: "2.0", id, result };
   } catch (error) {
     return failure(id, message.method, unansweredText(error, name, HARNESS_PROXY_TIMEOUTS_MS[connection.kind] ?? HARNESS_PROXY_TIMEOUT_MS) + RECOVERY[connection.kind]);

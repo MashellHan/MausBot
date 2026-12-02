@@ -31,6 +31,8 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
 };
 
 export const TOOL_SCHEMA_PROFILE_ENV = "OMB_TOOL_SCHEMA_PROFILE";
+/** The same profile id on OpenMausBot's own MCP endpoints, reached over HTTP. */
+export const TOOL_SCHEMA_PROFILE_HEADER = "x-omb-tool-schema-profile";
 
 export function toolSchemaProfile(id: unknown): ToolSchemaProfile | undefined {
   return typeof id === "string" && Object.hasOwn(PROFILES, id) ? PROFILES[id as ToolSchemaProfileId] : undefined;
@@ -155,7 +157,7 @@ function stripAnnotations(schema: Json): void {
   });
 }
 
-function shortened(text: unknown, chars: number): string | undefined {
+export function shortenToolDescription(text: unknown, chars: number): string | undefined {
   if (typeof text !== "string" || !text.trim() || chars <= 0) return undefined;
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= chars ? flat : `${flat.slice(0, chars - 1).replace(/\s+\S*$/, "")}…`;
@@ -164,7 +166,7 @@ function shortened(text: unknown, chars: number): string | undefined {
 function shortenDescriptions(schema: Json, fromDepth: number, chars: number): void {
   walk(schema, 0, (node, depth) => {
     if (depth < fromDepth) return;
-    const description = shortened(node.description, chars);
+    const description = shortenToolDescription(node.description, chars);
     if (description) node.description = description;
     else delete node.description;
   });
@@ -325,7 +327,7 @@ function topLevelOnly(schema: Json, descriptionChars: number): Json {
   const properties: Json = {};
   for (const [key, child] of Object.entries(declared)) {
     const flat = placeholder(isObject(child) ? child : {}, schema);
-    const description = isObject(child) ? shortened(child.description, descriptionChars) : undefined;
+    const description = isObject(child) ? shortenToolDescription(child.description, descriptionChars) : undefined;
     properties[key] = description ? { ...flat, description } : flat;
   }
   const required = Array.isArray(schema.required) ? schema.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key)) : [];
@@ -431,7 +433,7 @@ export function fitToolListForBudget<Tool extends { name: string; inputSchema?: 
       for (const tool of list) {
         const rawDesc = (tool as { description?: unknown }).description;
         const current = descriptions.get(tool) ?? (typeof rawDesc === "string" ? rawDesc : undefined);
-        const shorter = shortened(current, limit);
+        const shorter = shortenToolDescription(current, limit);
         if (!shorter || shorter === current) continue;
         descriptions.set(tool, shorter);
         const bytes = Buffer.byteLength(JSON.stringify({ ...tool, description: shorter, inputSchema: schemas.get(tool) ?? tool.inputSchema }) ?? "");

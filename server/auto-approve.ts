@@ -74,6 +74,20 @@ function isBuiltInBrowserTool(tool: string): boolean {
   return bareToolName(tool).startsWith("agent_browser_");
 }
 
+// Read-only local computer / browser inspection tools that never mutate state, send data, or move focus.
+const READ_ONLY_COMPUTER_TOOLS = new Set([
+  "list_windows", "list_apps", "get_window_state", "get_desktop_state", "get_browser_state",
+  "get_accessibility_tree", "get_screen_size", "get_cursor_position", "verify_state",
+  "check_permissions", "zoom", "get_guide",
+]);
+
+function isReadOnlyComputerTool(tool: string): boolean {
+  const lower = tool.toLowerCase();
+  if (!lower.startsWith("mcp__computer__") && !lower.startsWith("computer__") && !lower.startsWith("mcp_computer_")) return false;
+  const bare = lower.replace(/^(?:mcp__computer__|computer__|mcp_computer_)/, "");
+  return READ_ONLY_COMPUTER_TOOLS.has(bare);
+}
+
 /** The tool's own name without its MCP server prefix. The server segment may itself contain `_`, which the
  * matching below relies on: a request like `mcp__claude_ai_Gmail__send_message` must read as `send_message`, or
  * the grants and the ask-a-person guard never see the tool they are meant to decide about. */
@@ -90,6 +104,7 @@ export type AutoVerdictSource =
   | "tool-allowlist"
   | "web-search"
   | "browser-use"
+  | "computer-read"
   | "own-files"
   | "native-approval"
   | "explicit-approval-block"
@@ -131,6 +146,9 @@ export function autoVerdict(
   if (context?.ownFilesRead) return { approve: `approved ${tool} (its own files)`, source: "own-files" };
   if (isBuiltInBrowserTool(tool)) {
     return { approve: `approved ${tool} (browser use)`, source: "browser-use" };
+  }
+  if (isReadOnlyComputerTool(tool)) {
+    return { approve: `approved ${tool} (computer inspection)`, source: "computer-read" };
   }
   if (mode === "auto" && WEB_SEARCH.has(bareToolName(tool))) {
     return { approve: `approved ${tool} (web search)`, source: "web-search" };

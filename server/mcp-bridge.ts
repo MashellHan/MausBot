@@ -7,7 +7,7 @@ import { textOnlyErrorResultLine } from "./mcp-error-result.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
 import { createJournalTap, postJournal } from "./saved-steps/journal-tap.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
-import { toolsForSessionShare } from "./tool-list-share.ts";
+import { toolListShareFromEnv, toolsForSessionShare } from "./tool-list-share.ts";
 
 export const BRIDGE_INACTIVITY_MS = 45_000;
 const PROBE_TIMEOUT_MS = 10_000;
@@ -124,6 +124,8 @@ export interface BridgeOptions {
   relay?: (call: ToolCall, child: ChildCalls) => Promise<unknown> | null;
   /** Tools the bridge lists beside the child's, which `relay` answers. */
   ownTools?: readonly Record<string, unknown>[];
+  /** Optional tool names to omit from tools/list under a compact schema profile (never drops core action tools). */
+  omitToolsWhenCompact?: ReadonlySet<string>;
   /** The child can die and come back behind this bridge (the app restarts the driver), so the agent's connection stays up:
    * calls that were waiting are answered with `stopped`, and the next call starts a new child. */
   respawn?: { stopped: string };
@@ -360,7 +362,15 @@ export function runMcpBridge(options: BridgeOptions): void {
   const reply = createReplyQueue(tap, (written) => process.stdout.write(written + "\n"));
   const answer = (line: string) => reply(line, line);
   const logList = (line: string) => process.stderr.write(`${options.label}: ${line}\n`);
-  const toolLists = createToolListNormalizer(toolSchemaProfileFromEnv(), logList, options.ownTools, (tools) => toolsForSessionShare(tools, process.env, logList));
+  const schemaProfile = toolSchemaProfileFromEnv();
+  const omitTools = schemaProfile?.maxListBytes !== undefined || toolListShareFromEnv(process.env) !== undefined ? options.omitToolsWhenCompact : undefined;
+  const toolLists = createToolListNormalizer(
+    schemaProfile,
+    logList,
+    options.ownTools,
+    (tools) => toolsForSessionShare(tools, process.env, logList),
+    omitTools,
+  );
   // Injected responses must never land inside one of the child's half-written frames.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const respond = (line: string) => reply(line, textOnlyErrorResultLine(rewrite(toolLists.rewriteResponse(line))));

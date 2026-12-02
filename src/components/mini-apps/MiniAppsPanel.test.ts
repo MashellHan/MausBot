@@ -2020,6 +2020,7 @@ describe("Mini App independent release updates", () => {
       fixture.htmlByApp = { app_a: "<p>frame-a</p>", app_b: "<p>frame-b</p>" };
       await render();
       await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+      expect(host.querySelector('[data-testid="mini-apps-panel"]')?.getAttribute("data-mini-app-surface")).toBe("true");
       expect(fixture.frameLifecycleMounts).toEqual(["app_a@2:<p>frame-a</p>"]);
       expect(triggerMiniAppReload).not.toBeNull();
 
@@ -2029,6 +2030,36 @@ describe("Mini App independent release updates", () => {
         "app_a@2:<p>frame-a</p>",
       ]));
       expect(frame()?.dataset.id).toBe("app_a");
+    } finally {
+      vi.stubGlobal("ogb", prevOgb);
+    }
+  });
+
+  it("reloads native HongguoView on desktop Mini App reload without stale cached catalog rows", async () => {
+    let triggerMiniAppReload: (() => void) | null = null;
+    const prevOgb = window.ogb;
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
+      onMiniAppReload: (cb: () => void) => {
+        triggerMiniAppReload = cb;
+        return () => { triggerMiniAppReload = null; };
+      },
+    });
+    try {
+      fixture.owner = true;
+      fixture.hongguoCatalogCard = true;
+      fixture.apps = [{
+        ...app("hongguo_1", "红果短剧"),
+        nativeIdentity: "hongguo",
+        nativeKind: "hongguo",
+      }];
+      await render();
+      await vi.waitFor(() => expect(host.textContent).toContain("Cached drama"));
+
+      fixture.hongguoCatalogTitle = "Fresh drama after reload";
+      await act(async () => { triggerMiniAppReload!(); });
+      await vi.waitFor(() => expect(host.textContent).toContain("Fresh drama after reload"));
     } finally {
       vi.stubGlobal("ogb", prevOgb);
     }

@@ -12,7 +12,7 @@ import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs"
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { configureLinuxDesktop, SOFTWARE_RENDERING_ARG } from "./linux-gpu.mjs";
-import { contextMenuTemplate, createMediaDownloads, isSubframeReloadInput, reloadSubframeTarget } from "./context-menu.mjs";
+import { contextMenuTemplate, createMediaDownloads, isSubframeReloadInput, registerMiniAppSurfaceIpc, reloadMiniAppOrSubframe, trackMiniAppSurface } from "./context-menu.mjs";
 import { attachUpdaterWindow, startUpdater, registerUpdaterIpc, sendUpdaterState, reopenedOutOfSight, quietSignals } from "./updater.mjs";
 import {
   appendDesktopCrashRecord,
@@ -1955,7 +1955,7 @@ async function forgetEnvironment(id, purge = false, confirmed = false) {
 }
 
 function showContextMenu(win, params) {
-  Menu.buildFromTemplate(contextMenuTemplate(params, { webContents: win.webContents, clipboard, downloads: mediaDownloads, t: nativeT })).popup({ window: win, frame: params.frame });
+  Menu.buildFromTemplate(contextMenuTemplate(params, { webContents: win.webContents, clipboard, downloads: mediaDownloads, probeSurface: true, t: nativeT })).popup({ window: win, frame: params.frame });
 }
 const mediaDownloads = createMediaDownloads({ dialog, shell, t: (...args) => nativeT(...args), log: slog,
   openDir: () => path.join(app.getPath("temp"), "openmausbot-open-media"), downloadsDir: () => app.getPath("downloads") });
@@ -2069,11 +2069,12 @@ function createWindow({ deferNavigation = false } = {}) {
   win.webContents.on("did-finish-load", () => void serverLending.offer(win));
 
   // Electron has no default context menu.
+  trackMiniAppSurface(win.webContents);
   win.webContents.on("context-menu", (_event, params) => {
     showContextMenu(win, params);
   });
   win.webContents.on("before-input-event", (event, input) => {
-    if (isSubframeReloadInput(input) && reloadSubframeTarget(win.webContents.focusedFrame, win.webContents)) event.preventDefault();
+    if (isSubframeReloadInput(input) && reloadMiniAppOrSubframe(win.webContents)) event.preventDefault();
   });
 
   if (process.env.OMB_SMOKE_TEST === "1") {
@@ -2581,6 +2582,7 @@ const updaterPageOffered = event => {
 ipcMain.on("update:offered", event => {
   try { event.returnValue = updaterPageOffered(event) === true; } catch { event.returnValue = false; }
 });
+registerMiniAppSurfaceIpc(ipcMain);
 installCloudPlanIpc({ ipcMain, pageSender: cloudPageSender, account: () => cloudAccount, client: () => ensureCloudAccount(), notices: () => cloudTrialNotices(), homePage: event => homeWindow.homePage(event), otherCloud: ownCloudPage });
 
 const savedWorkspace = id => {

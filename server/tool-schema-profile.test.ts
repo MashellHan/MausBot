@@ -380,4 +380,12 @@ describe("cleaning a tool schema for Gemini's engines", () => {
     const schema = { type: "object", properties: { id: { type: "string", description: "The id." } }, required: ["id"] };
     expect(fitToolSchema(schema, GEMINI)).toEqual({ outcome: "kept", schema, bytes: schemaBytes(schema) });
   });
+
+  it("fits every OpenMausBot tool catalog under Gemini's per-tool limit without dropping any tool", () => {
+    for (const catalog of [fullAgents.tools, BROWSER_TOOLS, DATA_TOOLS, CLOUD_COMPUTER_TOOLS]) {
+      for (const tool of catalog) {
+        expect([tool.name, fitToolSchema(tool.inputSchema as Json, GEMINI).outcome]).not.toEqual([tool.name, "dropped"]);
+      }
+    }
+  });
 });

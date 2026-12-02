@@ -5,7 +5,21 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { contextMenuTemplate, createMediaDownloads, fileLink, isSubframeReloadInput, mediaCopyName, mediaLink, reloadSubframeTarget, savedName } from "./context-menu.mjs";
+import {
+  contextMenuTemplate,
+  createMediaDownloads,
+  fileLink,
+  isMiniAppSurfaceActive,
+  isSubframeReloadInput,
+  mediaCopyName,
+  mediaLink,
+  registerMiniAppSurfaceIpc,
+  reloadMiniAppOrSubframe,
+  reloadSubframeTarget,
+  savedName,
+  setMiniAppSurfaceActive,
+  trackMiniAppSurface,
+} from "./context-menu.mjs";
 
 const CLOUD = "https://bright-otter.mausbot.cloud";
 const VIDEO = `${CLOUD}/api/threads/t1/messages/m1/file?media=${"a".repeat(43)}`;
@@ -157,6 +171,98 @@ test("Reload inside an embedded subframe reloads only the subframe and never the
   assert.equal(isSubframeReloadInput({ type: "keyDown", key: "r", meta: false, control: true, alt: false }, "win32"), true);
   assert.equal(isSubframeReloadInput({ type: "keyDown", key: "F5", meta: false, control: false, alt: false }, "win32"), true);
   assert.equal(isSubframeReloadInput({ type: "keyUp", key: "r", meta: true, control: false, alt: false }, "darwin"), false);
+});
+
+test("Reload inside nested Mini App iframes, missing params.frame, or main-frame Mini App surfaces never reloads the whole window", async () => {
+  const calls = [];
+  const mainFrame = { url: `${CLOUD}/`, parent: null, framesInSubtree: [] };
+  const miniAppFrame = { url: "about:srcdoc", name: "maus-mini-app:app_a", parent: mainFrame, reload: () => calls.push(["mini.reload"]) };
+  const nestedInnerFrame = { url: "https://embed.example/widget", name: "", parent: miniAppFrame, reload: () => calls.push(["nested.reload"]) };
+  const nestedSrcdocFrame = { url: "about:srcdoc", name: "child-embed", parent: miniAppFrame, reload: () => calls.push(["nested-srcdoc.reload"]) };
+  const pwaMiniAppFrame = { url: `${CLOUD}/mini-app-frame.html`, name: "", parent: mainFrame, reload: () => calls.push(["pwa-mini.reload"]) };
+  const nestedPwaInner = { url: "about:srcdoc", name: "", parent: pwaMiniAppFrame, reload: () => calls.push(["nested-pwa.reload"]) };
+  mainFrame.framesInSubtree = [mainFrame, miniAppFrame, nestedInnerFrame, nestedSrcdocFrame, pwaMiniAppFrame, nestedPwaInner];
+
+  const listeners = new Map();
+  const webContents = {
+    mainFrame,
+    focusedFrame: nestedInnerFrame,
+    getZoomFactor: () => 2,
+    on: (event, cb) => listeners.set(event, cb),
+    copyImageAt: () => {},
+    downloadURL: () => {},
+    reload: () => calls.push(["webContents.reload"]),
+    send: (channel, payload) => calls.push(["send", channel, payload]),
+    executeJavaScript: async (script) => {
+      calls.push(["executeJavaScript", script]);
+      return true;
+    },
+    replaceMisspelling: () => {},
+    paste: () => {},
+  };
+  const clipboard = { writeText: () => {}, availableFormats: () => [], readImage: () => ({ isEmpty: () => true }) };
+  const downloads = { start: () => true };
+
+  trackMiniAppSurface(webContents);
+
+  // Nested level-2 iframe & about:srcdoc child resolve to the ancestor Mini App host frame.
+  click(contextMenuTemplate({ ...base, frame: nestedInnerFrame }, { webContents, clipboard, downloads }), "Reload");
+  click(contextMenuTemplate({ ...base, frame: nestedSrcdocFrame }, { webContents, clipboard, downloads }), "Reload");
+  click(contextMenuTemplate({ ...base, frame: nestedPwaInner }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [
+    ["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_a" }],
+    ["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_a" }],
+    ["send", "mini-app:reload-active", { url: `${CLOUD}/mini-app-frame.html`, name: "" }],
+  ]);
+
+  // Missing params.frame with frameURL matching a subframe or mini-app-frame URL does not reload the whole window.
+  calls.length = 0;
+  click(contextMenuTemplate({ ...base, frame: undefined, frameURL: "https://embed.example/widget" }, { webContents, clipboard, downloads }), "Reload");
+  click(contextMenuTemplate({ ...base, frame: undefined, frameURL: `${CLOUD}/mini-app-frame.html` }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [
+    ["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_a" }],
+    ["send", "mini-app:reload-active", { url: `${CLOUD}/mini-app-frame.html`, name: "" }],
+  ]);
+
+  // Native/chrome Mini App surface inside mainFrame routes Cmd+R and right-click Reload to mini-app:reload-active.
+  calls.length = 0;
+  webContents.focusedFrame = mainFrame;
+  setMiniAppSurfaceActive(webContents, true);
+  assert.equal(isMiniAppSurfaceActive(webContents), true);
+  assert.equal(reloadMiniAppOrSubframe(webContents), true);
+  click(contextMenuTemplate({ ...base, frame: mainFrame }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [
+    ["send", "mini-app:reload-active", { url: "", name: "" }],
+    ["send", "mini-app:reload-active", { url: "", name: "" }],
+  ]);
+
+  // Switching focus/clicking outside Mini App surface or main-frame navigation restores normal full-window reload.
+  calls.length = 0;
+  setMiniAppSurfaceActive(webContents, false);
+  assert.equal(reloadMiniAppOrSubframe(webContents), false);
+  click(contextMenuTemplate({ ...base, frame: mainFrame }, { webContents, clipboard, downloads }), "Reload");
+  assert.deepEqual(calls, [["webContents.reload"]]);
+
+  setMiniAppSurfaceActive(webContents, true);
+  listeners.get("did-start-navigation")?.({}, "https://other.example/", false, true);
+  assert.equal(isMiniAppSurfaceActive(webContents), false);
+
+  // Asynchronous surface hit-test handles first right-click at CSS-scaled coordinates before pointerdown IPC settles.
+  calls.length = 0;
+  await click(contextMenuTemplate({ ...base, frame: mainFrame, x: 240, y: 180 }, { webContents, clipboard, downloads, probeSurface: true }), "Reload");
+  assert.equal(calls[0][0], "executeJavaScript");
+  assert.match(calls[0][1], /elementFromPoint\(120, 90\)/);
+  assert.deepEqual(calls.slice(1), [["send", "mini-app:reload-active", { url: "", name: "" }]]);
+
+  const ipcHandlers = new Map();
+  registerMiniAppSurfaceIpc({ on: (channel, handler) => ipcHandlers.set(channel, handler) });
+  ipcHandlers.get("mini-app:surface-active")?.({ sender: webContents, senderFrame: nestedInnerFrame }, true);
+  setMiniAppSurfaceActive(webContents, false);
+  ipcHandlers.get("mini-app:surface-active")?.({ sender: webContents, senderFrame: nestedInnerFrame }, true);
+  assert.equal(isMiniAppSurfaceActive(webContents), false);
+  ipcHandlers.get("mini-app:surface-active")?.({ sender: webContents, senderFrame: mainFrame }, true);
+  assert.equal(isMiniAppSurfaceActive(webContents), true);
+  setMiniAppSurfaceActive(webContents, false);
 });
 
 function scratch() {
