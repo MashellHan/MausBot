@@ -119,7 +119,7 @@ describe("complete CI and trusted QA health", () => {
   });
 
   it("requires one broker check and test in the selected control-plane job", () => {
-    const control = expectedJobs().find((item) => item.id === "control-plane")!;
+    const control = expectedJobs(ciOutputs({ checks: ["build", "host-tests", "control-plane"] }, ALL_OS)).find((item) => item.id === "control-plane")!;
     expect(control.broker).toBe(true);
     const steps = ["pnpm control-plane:check", "pnpm control-plane:test", "pnpm broker:check", "pnpm broker:test", "pnpm control-plane:dry-run"]
       .map((name) => ({ name, conclusion: "success" }));
@@ -374,17 +374,18 @@ describe("complete CI and trusted QA health", () => {
     await expect(verifyGate(outputs, { api, createdAt: 1_000_000, now: () => 1_120_000 })).rejects.toThrow("Current PR controls require a fresh full CI run");
   });
 
-  it("includes every specialist job and every matrix row, excluding deployment", () => {
+  it("includes every full-lane specialist job and every matrix row, excluding deployment and path-scoped Ubuntu specialists", () => {
     const jobs = expectedJobs();
     const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+    const pathScoped = new Set(["behavior-evals", "foss", "control-plane", "relay"]);
     for (const id of Object.keys(workflow.jobs).filter((id) => !["gate", "deploy-composio-broker", "shadow"].includes(id))) {
-      expect(jobs.some((job) => job.id === id), id).toBe(true);
+      expect(jobs.some((job) => job.id === id), id).toBe(!pathScoped.has(id));
     }
-    expect(jobs.filter((job) => job.id === "vitest")).toHaveLength(11);
+    expect(jobs.filter((job) => job.id === "vitest")).toHaveLength(4);
     const observed = jobs.map((job) => ({ ...job, status: "completed", conclusion: "success" }));
     expect(inspectJobs(jobs, observed).passed).toBe(true);
-    expect(inspectJobs(jobs, observed.filter((job) => job.name !== "vitest (macos-latest, all shard 11/11)")))
-      .toMatchObject({ passed: false, missing: ["vitest (macos-latest, all shard 11/11)"] });
+    expect(inspectJobs(jobs, observed.filter((job) => job.name !== "vitest (macos-latest, all shard 4/4)")))
+      .toMatchObject({ passed: false, missing: ["vitest (macos-latest, all shard 4/4)"] });
     expect(inspectJobs(jobs, observed.slice(1))).toMatchObject({ passed: false, missing: [jobs[0].name] });
     for (const conclusion of ["skipped", "cancelled", "timed_out", "failure"]) expect(inspectJobs(jobs, [{ ...observed[0], conclusion }, ...observed.slice(1)]).passed).toBe(false);
   });
@@ -394,7 +395,7 @@ describe("complete CI and trusted QA health", () => {
     const narrow = narrowPlan();
     expect(plan.outputs.expected_jobs[0]).toEqual({ id: "static", name: "typecheck + lint", build: true, linux: false });
     expect(narrow.outputs.expected_jobs[0]).toEqual({ id: "static", name: "typecheck + lint", build: true, linux: false });
-    expect(plan.outputs.expected_jobs).toHaveLength(21);
+    expect(plan.outputs.expected_jobs).toHaveLength(10);
     expect(plan.outputs.platform_policy).toEqual(PLATFORM_POLICY);
     expect(fullPushPlan(plan)).toBe(true);
     expect(fullPushPlan(pushPlan({ ...ciOutputs(FULL_SCOPE, ALL_OS), boat_static: true }))).toBe(true);
@@ -492,7 +493,7 @@ describe("complete CI and trusted QA health", () => {
       required_jobs: selected.jobs.filter((id) => MERGE_JOBS.includes(id)), expected_jobs: expectedJobs(selected) } };
     const current = await reportRun(run.id, { api, readArtifact, repository });
     expect(current).toMatchObject({ executionComplete: false, testsPassed: false,
-      missing: expect.arrayContaining(["vitest (macos-latest, all shard 1/11)"]), platformPolicy: PLATFORM_POLICY });
+      missing: expect.arrayContaining(["vitest (macos-latest, all shard 1/4)"]), platformPolicy: PLATFORM_POLICY });
     artifacts = artifacts.filter((item) => !item.name.startsWith("qa-plan"));
     await expect(reportRun(run.id, { api, readArtifact, repository })).rejects.toThrow("Trusted validation plan unavailable");
     artifacts = [{ name: "qa-plan-attempt-1", workflow_run: { id: 999, head_sha: run.head_sha } }, ...artifacts];
@@ -511,7 +512,7 @@ describe("complete CI and trusted QA health", () => {
     const plan = pushPlan(selected, run);
     const expected = expectedJobs(selected);
     const specialistArtifacts = expected.filter((item) => ["behavior-evals", "foss", "ui-smoke"].includes(item.id)).map((item) => item.artifact);
-    expect(specialistArtifacts).toEqual(["qa-results-evals-macos-latest", "qa-results-foss-macos-latest", "qa-results-ui-macos-latest"]);
+    expect(specialistArtifacts).toEqual(["qa-results-ui-macos-latest"]);
     const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
     const jobs = expected.map((item, index) => ({ id: index + 1, name: item.name, run_attempt: 1, status: "completed", conclusion: "success",
       steps: workflow.jobs[item.id].steps.map((step: { name?: string; run?: string }) => ({ name: step.name ?? `Run ${step.run}`, conclusion: "success" })) }));
@@ -1022,7 +1023,7 @@ describe("QA findings and idempotent delivery", () => {
   it("does not clear a preflight incident merely because its original step passed", async () => {
     const { api, issues } = issueApi();
     const preflight = passedPreflight();
-    const specialist = expectedJobs().find((item) => item.id === "relay")!;
+    const specialist = expectedJobs(ciOutputs({ checks: ["relay"] }, ["ubuntu-latest"])).find((item) => item.id === "relay")!;
     const contracts = [{ id: "static", name: preflight.name, build: false }, specialist];
     const failed = { ...preflight, conclusion: "failure", steps: preflight.steps.map((step) => ({ ...step, conclusion: step.name === "pnpm lint" ? "failure" : "success" })) };
     await deliverReport(makeReport({ run, expected: contracts, jobs: [failed, { ...specialist, status: "completed", conclusion: "skipped" }] }), { api });

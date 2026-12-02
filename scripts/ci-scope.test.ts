@@ -26,7 +26,7 @@ const ALL = ["macos-latest"];
 const PR = ["ubuntu-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ALL;
-const SERVER_JOBS = ["vitest", "behavior-evals", "electron-smokes", "foss", "ui-smoke", "browser-identity", "browser-driver"];
+const SERVER_JOBS = ["vitest", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -81,20 +81,22 @@ function outputs(text: string) {
   return Object.fromEntries(Object.entries(parsed).filter(([key]) => ["build", "jobs", "vitest_os", "packaged_server_os", "vitest_matrix", "linux_lanes", "boat_static", "platform_policy"].includes(key)));
 }
 
-const everything = () => ({ jobs: SELECTABLE_JOBS, build: true, vitest_os: ALL, packaged_server_os: [],
+const PATH_SCOPED_SPECIALISTS = ["behavior-evals", "foss", "control-plane", "relay"];
+const FULL_JOBS = SELECTABLE_JOBS.filter((job) => !PATH_SCOPED_SPECIALISTS.includes(job));
+const everything = () => ({ jobs: FULL_JOBS, build: true, vitest_os: ALL, packaged_server_os: [],
   vitest_matrix: vitestMatrix(ALL), platform_policy: PLATFORM_POLICY });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: [], build, vitest_os: oses, packaged_server_os: [], vitest_matrix: vitestMatrix(oses) });
-const MAIN_JOBS = ["vitest", "behavior-evals", "electron-smokes", "foss", "control-plane", "ui-smoke", "browser-identity"];
+const MAIN_JOBS = ["vitest", "electron-smokes", "ui-smoke", "browser-identity"];
 const mainLane = () => ({ jobs: MAIN_JOBS, build: true, vitest_os: MAIN, packaged_server_os: [],
   vitest_matrix: vitestMatrix(MAIN), platform_policy: PLATFORM_POLICY });
 
 describe("vitest matrix", () => {
-  it("gives the full lane eleven macOS all-E2E shards and keeps ordinary Ubuntu subset support", () => {
+  it("gives the full lane four multi-worker macOS all-E2E shards and keeps ordinary Ubuntu subset support", () => {
     const { include } = vitestMatrix(ALL);
     const count = (os: string) => include.filter((entry) => entry.os === os).length;
-    expect([count("ubuntu-latest"), count("windows-latest"), count("macos-latest")]).toEqual([0, 0, 11]);
-    expect(include[0]).toEqual({ os: "macos-latest", part: "all shard 1/11", shard: 1, shards: 11, files: "", e2e: "all", node_tests: true, workers: 1 });
-    expect(include.at(-1)).toMatchObject({ os: "macos-latest", part: "all shard 11/11", shard: 11, shards: 11, workers: 1 });
+    expect([count("ubuntu-latest"), count("windows-latest"), count("macos-latest")]).toEqual([0, 0, 4]);
+    expect(include[0]).toEqual({ os: "macos-latest", part: "all shard 1/4", shard: 1, shards: 4, files: "", e2e: "all", node_tests: true, workers: 4 });
+    expect(include.at(-1)).toMatchObject({ os: "macos-latest", part: "all shard 4/4", shard: 4, shards: 4, workers: 4 });
     expect(include.filter((entry) => entry.node_tests).map((entry) => [entry.os, entry.shard]))
       .toEqual([["macos-latest", 1]]);
     expect(include.every((entry) => entry.e2e === "all")).toBe(true);
@@ -134,11 +136,21 @@ describe("CI path scope", () => {
   });
 
   it.each([
-    ["server/index.ts"], ["shared/types.ts"], ["companion/src/index.ts"], ["enterprise/license.ts"], ["evals/runners/run-evals.ts"],
+    ["server/index.ts"], ["shared/types.ts"], ["companion/src/index.ts"],
     ["skills/pdf/SKILL.md"], ["Dockerfile"], ["deploy/podman/run.sh"],
     ...SRC_OUTSIDE_RENDERER.map((file) => [file]),
   ])("runs every check that runs the server for %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
+  });
+
+  it("runs path-scoped Ubuntu specialists only when their own directories change", () => {
+    expect(selectCiScope(["enterprise/license.ts"])).toEqual({ areas: ["enterprise"], checks: checks("enterprise") });
+    expect(selectCiScope(["enterprise/license.ts"]).checks).toContain("foss");
+    expect(selectCiScope(["evals/runners/run-evals.ts"])).toEqual({ areas: ["evals"], checks: checks("evals") });
+    expect(selectCiScope(["evals/runners/run-evals.ts"]).checks).toContain("behavior-evals");
+    for (const specialist of PATH_SCOPED_SPECIALISTS) {
+      expect(FULL_SCOPE.checks, specialist).not.toContain(specialist);
+    }
   });
 
   it.each([["electron/cua.mjs"], ["electron/shared-computer-access.mjs"], ["electron/capabilities.cjs"], ["electron/screen-status.mjs"]])(
@@ -203,10 +215,12 @@ describe("CI path scope", () => {
     expect(selectCiScope(files)).toEqual(FULL_SCOPE);
   });
 
-  it("lists every check in some area and every check of an area in the full scope", () => {
+  it("lists every check in some area and every non-path-scoped check in the full scope", () => {
     const named = new Set(Object.values(AREA_CHECKS).flat());
     for (const job of SELECTABLE_JOBS.filter((job) => job !== "vitest")) expect(named.has(job), job).toBe(true);
-    for (const check of named) expect(check in VITEST_SUBSETS || FULL_SCOPE.checks.includes(check), check).toBe(true);
+    for (const check of named) {
+      expect(check in VITEST_SUBSETS || PATH_SCOPED_SPECIALISTS.includes(check) || FULL_SCOPE.checks.includes(check), check).toBe(true);
+    }
   });
 });
 
@@ -398,14 +412,14 @@ describe("CI outputs", () => {
 
   it("puts all portable and host E2E files in macOS full shards", () => {
     const shards = ciOutputs({ checks: ["host-tests"] }, ALL).vitest_matrix.include;
-    expect(shards).toHaveLength(11);
+    expect(shards).toHaveLength(4);
     expect(shards.every((entry: { os: string; e2e: string }) => entry.os === "macos-latest" && entry.e2e === "all")).toBe(true);
   });
 
   it("runs the macOS full shards and applicable specialist jobs for main", () => {
     const out = ciOutputs(MAIN_SCOPE, MAIN);
     expect(out).toEqual(mainLane());
-    expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual(Array(11).fill("macos-latest"));
+    expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual(Array(4).fill("macos-latest"));
     expect(out.packaged_server_os).toEqual([]);
     for (const job of ["windows-cua", "package-linux", "browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
@@ -638,7 +652,7 @@ describe("CI scope CLI", () => {
       expect(output).toEqual(ciOutputs(selectCiScope([source]), source === "src/App.tsx" ? ALL : LINUX));
       expect(output.jobs).toEqual(jobs);
       expect(output.vitest_matrix.include.filter((entry: { files: string }) => !entry.files).map((entry: { os: string }) => entry.os))
-        .toEqual(oses.flatMap((os) => Array(11).fill(os)));
+        .toEqual(oses.flatMap((os) => Array(4).fill(os)));
       expect(stderr).toBe("");
     }
   });
