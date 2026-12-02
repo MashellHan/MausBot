@@ -585,7 +585,7 @@ export type Action =
       type: "hydrate";
       bots: Bot[];
       groups: Group[];
-      sections?: string[]; departmentMeta: DepartmentMetaSnapshot;
+      sections?: string[]; departmentMeta?: DepartmentMetaSnapshot;
       computerControl: Record<string, ComputerControlState>;
       botQueuedMessages?: AppState["pendingQueued"];
       preserveNavigation?: boolean;

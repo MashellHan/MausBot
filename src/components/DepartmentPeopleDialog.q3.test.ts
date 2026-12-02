@@ -16,7 +16,7 @@ const fixture = vi.hoisted(() => ({
   admin: true as boolean | null,
   state: {} as AppState,
   dispatch: vi.fn(),
-  saveMembers: vi.fn(async () => ({ section: "Ops", people: [], departmentMeta: { version: 1, members: {}, coordination: { enabled: false, mode: "chiefs" as const } } })),
+  saveMembers: vi.fn(async () => ({ section: "Ops", people: [], departmentMeta: { members: {}, coordination: { enabled: false, mode: "chiefs" as const } } })),
 }));
 
 vi.mock("react", async (original) => ({
@@ -170,7 +170,6 @@ describe("Q3 DepartmentPeopleDialog least-privilege defaults", () => {
       ...fixture.state,
       config: { team: { id: "team-1", name: "Acme" } } as AppState["config"],
       departmentMeta: {
-        version: 1,
         members: { Ops: [{ id: "maya@acme.test", name: "Maya", email: "maya@acme.test", lead: true }] },
         coordination: { enabled: false, mode: "chiefs" },
       },
