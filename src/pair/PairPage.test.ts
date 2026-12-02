@@ -173,3 +173,15 @@ it("uses 16px mobile input font-size and never reads clipboard automatically on 
   expect(html).toContain("data-pair-paste");
   expect(readText).not.toHaveBeenCalled();
 });
+
+it("renders a reload retry button when PairPage is shown due to transient browser storage or missing signing key", () => {
+  const html = renderToStaticMarkup(
+    createElement(PairPage, {
+      initialCode: null,
+      reason: "Browser storage is temporarily busy. Reload to restore your paired session without re-pairing.",
+      storageRetry: true,
+    }),
+  );
+  expect(html).toContain("Browser storage is temporarily busy.");
+  expect(html).toContain("data-pair-storage-retry");
+});

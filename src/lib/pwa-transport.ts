@@ -56,6 +56,49 @@ async function isDpopTimestampRejection(res: Response): Promise<boolean> {
   }
 }
 
+async function isDpopReplayRejection(res: Response): Promise<boolean> {
+  if (res.status !== 401 || !isJsonResponse(res) || typeof res.clone !== "function") return false;
+  try {
+    const body = (await res.clone().json()) as { error?: unknown } | null;
+    return typeof body?.error === "string" && /dpop.*replay/i.test(body.error);
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWithDpopClockRetry(input: {
+  privateKey: CryptoKey;
+  url: string;
+  init?: RequestInit;
+  fetchImpl?: typeof fetch;
+}): Promise<Response> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const method = (input.init?.method ?? "GET").toUpperCase();
+  const isIdempotent = method === "GET" || method === "HEAD";
+  const sendSigned = (clockOffsetMs: number): Promise<Response> =>
+    prepareDpopSignedFetch({
+      privateKey: input.privateKey,
+      url: input.url,
+      init: input.init,
+      nowMs: Date.now() + clockOffsetMs,
+    }).then((signedInit) => fetchImpl(input.url, signedInit));
+
+  const initialOffsetMs = dpopClockOffsetMs;
+  const res = await sendSigned(initialOffsetMs);
+  if (res.status !== 401) return res;
+
+  if (isIdempotent && (await isDpopReplayRejection(res))) {
+    return sendSigned(dpopClockOffsetMs);
+  }
+  const offsetMs = parseServerDateOffsetMs(res);
+  if (offsetMs === null || !(await isDpopTimestampRejection(res))) return res;
+  // Compare against the offset actually used for this request so concurrent startup calls still retry after another call updates dpopClockOffsetMs.
+  if (Math.abs(offsetMs - initialOffsetMs) < 1000 && Math.abs(dpopClockOffsetMs - initialOffsetMs) < 1000) {
+    return res;
+  }
+  dpopClockOffsetMs = offsetMs;
+  return sendSigned(dpopClockOffsetMs);
+}
 export function setActiveDpopKey(key: CryptoKey | null): void {
   activeDpopPrivateKey = key;
 }
@@ -188,22 +231,10 @@ export function remoteFetch(
   if (dpopKey === null) {
     return fetchImpl(resolvedUrl, baseInit).then(handleResponse);
   }
-  const sendSigned = (clockOffsetMs: number): Promise<Response> =>
-    prepareDpopSignedFetch({
-      privateKey: dpopKey,
-      url: resolvedUrl,
-      init: baseInit,
-      nowMs: Date.now() + clockOffsetMs,
-    }).then((signedInit) => fetchImpl(resolvedUrl, signedInit));
-
-  return sendSigned(dpopClockOffsetMs)
-    .then(async (res) => {
-      if (res.status !== 401) return res;
-      const offsetMs = parseServerDateOffsetMs(res);
-      if (offsetMs === null || !(await isDpopTimestampRejection(res))) return res;
-      if (Math.abs(offsetMs - dpopClockOffsetMs) < 1000) return res;
-      dpopClockOffsetMs = offsetMs;
-      return sendSigned(dpopClockOffsetMs);
-    })
-    .then(handleResponse);
+  return fetchWithDpopClockRetry({
+    privateKey: dpopKey,
+    url: resolvedUrl,
+    init: baseInit,
+    fetchImpl,
+  }).then(handleResponse);
 }

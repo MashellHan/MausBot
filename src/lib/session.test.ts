@@ -135,6 +135,18 @@ describe("who the served UI is on its own machine", () => {
       expect(seen[0].url).toBe("https://relay.mxhan.com/api/auth/session");
       expect(seen[0].init?.credentials).toBe("omit");
       expect(new Headers(seen[0].init?.headers).get("authorization")).toBe("Bearer tok-123");
+
+      // Non-JSON 403 (WAF/captive portal HTML) and DPoP timestamp/replay 401 stay unreachable in remote PWA mode instead of unauthenticated.
+      const htmlForbidden = (async () =>
+        new Response("<html>Just a moment...</html>", { status: 403, headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
+      expect(await readSessionState(htmlForbidden)).toEqual({ kind: "unreachable", error: "403" });
+
+      const dpopReplay = (async () =>
+        new Response(JSON.stringify({ error: "unauthorized: DPoP proof replay" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        })) as unknown as typeof fetch;
+      expect(await readSessionState(dpopReplay)).toEqual({ kind: "unreachable", error: "unauthorized: DPoP proof replay" });
     } finally {
       await clearPwaAuth();
       resetPwaConfigForTests();

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v1`;
 const MAX_CACHED_ASSETS = 96;
@@ -189,7 +189,10 @@ self.addEventListener("fetch", (event) => {
                   Promise.all(
                     clients.map((client) => {
                       if (typeof client.postMessage === "function") {
-                        try { client.postMessage({ type: "omb:stale-asset-reload" }); } catch {}
+                        try {
+                          client.postMessage({ type: "omb:stale-asset-reload" });
+                          return null;
+                        } catch {}
                       }
                       return typeof client.navigate === "function" ? client.navigate(client.url).catch(() => null) : null;
                     }),
