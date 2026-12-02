@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants, lstatSync, readFileSync } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -20,12 +21,16 @@ const TOKEN_SCAN_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_TOKEN_SCAN_BYTES = 256 * 1024 * 1024;
 const MAX_LINE_BYTES = 1024 * 1024;
 const MAX_SETTINGS_BYTES = 256 * 1024;
+const BOUNDARY_FINGERPRINT_BYTES = 64;
 const EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
 const BYOM_MODEL = "MODEL_GOOGLE_GEMINI_INTERNAL_BYOM";
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$/;
 
 interface CachedTokenScan {
   signature: string;
+  identity: string;
+  configKey: string;
+  boundaryHash: string | null;
   size: number;
   offset: number;
   scanStart: number;
@@ -289,6 +294,34 @@ function agyWindowUsage(samples: readonly TokenSample[], cutoff: number, verifie
   };
 }
 
+async function readScanBoundaryHash(
+  handle: Awaited<ReturnType<typeof open>>,
+  scanStart: number,
+  offset: number,
+): Promise<string | null> {
+  if (offset <= scanStart) return null;
+  const span = offset - scanStart;
+  const tailLen = Math.min(BOUNDARY_FINGERPRINT_BYTES, span);
+  const tailPos = offset - tailLen;
+  const headLen = Math.min(BOUNDARY_FINGERPRINT_BYTES, span - tailLen);
+  const hash = createHash("sha256").update(`${scanStart}:${offset}:`);
+  try {
+    if (headLen > 0) {
+      const headBuf = Buffer.alloc(headLen);
+      const { bytesRead } = await handle.read(headBuf, 0, headLen, scanStart);
+      if (bytesRead !== headLen) return null;
+      hash.update(headBuf);
+    }
+    const tailBuf = Buffer.alloc(tailLen);
+    const { bytesRead } = await handle.read(tailBuf, 0, tailLen, tailPos);
+    if (bytesRead !== tailLen) return null;
+    hash.update(tailBuf);
+    return hash.digest("hex");
+  } catch {
+    return null;
+  }
+}
+
 async function scanAgyTokens(
   handle: Awaited<ReturnType<typeof open>>,
   canonicalFile: string,
@@ -298,26 +331,39 @@ async function scanAgyTokens(
   configured: { model: string; effort: string | null; contextWindow: number | null } | null,
 ): Promise<CachedTokenScan> {
   const identity = `${stat.dev}:${stat.ino}`;
-  const signature = `${identity}:${size}:${stat.mtimeNs}:${stat.ctimeNs}:${configured?.model ?? ""}`;
+  const configKey = JSON.stringify([configured?.model ?? null, configured?.effort ?? null, configured?.contextWindow ?? null]);
+  const signature = `${identity}:${size}:${stat.mtimeNs}:${stat.ctimeNs}:${configKey}`;
   const cached = tokenScanCache.get(canonicalFile);
   if (cached && cached.signature === signature) {
+    tokenScanCache.delete(canonicalFile);
+    tokenScanCache.set(canonicalFile, cached);
     return cached;
   }
-  const incremental = cached !== undefined &&
-    cached.signature.startsWith(`${identity}:`) &&
-    cached.signature.endsWith(`:${configured?.model ?? ""}`) &&
+  let incremental = Boolean(
+    cached &&
+    cached.identity === identity &&
+    cached.configKey === configKey &&
     size >= cached.offset &&
-    cached.offset <= size;
+    cached.offset > cached.scanStart &&
+    cached.boundaryHash !== null,
+  );
+  if (incremental) {
+    const boundaryHash = await readScanBoundaryHash(handle, cached!.scanStart, cached!.offset);
+    if (boundaryHash !== cached!.boundaryHash) incremental = false;
+  }
 
   const state: CachedTokenScan = incremental
     ? {
-      ...cached,
+      ...cached!,
       signature,
       size,
-      samples: [...cached.samples],
+      samples: [...cached!.samples],
     }
     : {
       signature,
+      identity,
+      configKey,
+      boundaryHash: null,
       size,
       offset: Math.max(0, size - MAX_TOKEN_SCAN_BYTES),
       scanStart: Math.max(0, size - MAX_TOKEN_SCAN_BYTES),
@@ -336,6 +382,7 @@ async function scanAgyTokens(
   let filePos = state.offset;
   let leftover = Buffer.alloc(0);
   let skipFirstPartial = !incremental && state.scanStart > 0;
+  let skipOversizedLine = false;
   let lastCompleteOffset = filePos;
   const cutoff7d = now - 7 * DAY_MS;
 
@@ -352,11 +399,26 @@ async function scanAgyTokens(
     if (skipFirstPartial) {
       const nl = chunk.indexOf(10);
       if (nl < 0) {
-        leftover = chunk.length > MAX_LINE_BYTES ? Buffer.alloc(0) : chunk;
+        leftover = Buffer.alloc(0);
+        lastCompleteOffset = filePos;
+        skipOversizedLine = true;
+        skipFirstPartial = false;
         continue;
       }
       cursor = nl + 1;
+      lastCompleteOffset = chunkStartOffset + cursor;
       skipFirstPartial = false;
+    }
+    if (skipOversizedLine) {
+      const nl = chunk.indexOf(10, cursor);
+      if (nl < 0) {
+        leftover = Buffer.alloc(0);
+        lastCompleteOffset = filePos;
+        continue;
+      }
+      cursor = nl + 1;
+      lastCompleteOffset = chunkStartOffset + cursor;
+      skipOversizedLine = false;
     }
 
     while (cursor < chunk.length) {
@@ -374,19 +436,7 @@ async function scanAgyTokens(
       const isPlanner = rawLine.includes("\"PLANNER_RESPONSE\"");
       const isCheckpoint = !isPlanner && rawLine.includes("\"CHECKPOINT\"");
       const isUser = !isPlanner && !isCheckpoint && rawLine.includes("\"USER_INPUT\"");
-      if (!isPlanner && !isCheckpoint && !isUser) {
-        if (state.sessionStartedAt === null && rawLine.includes("\"created_at\"")) {
-          try {
-            const at = timestamp(record(JSON.parse(rawLine)).created_at);
-            if (at !== null) {
-              state.sessionStartedAt = at;
-              if (state.lastActivityAt === null || at > state.lastActivityAt) state.lastActivityAt = at;
-              state.prevEventAt = at;
-            }
-          } catch { /* ignore */ }
-        }
-        continue;
-      }
+      if (!isPlanner && !isCheckpoint && !isUser && !rawLine.includes("\"created_at\"")) continue;
 
       let row: Record<string, unknown>;
       try { row = record(JSON.parse(rawLine)); } catch { state.truncated = true; continue; }
@@ -440,14 +490,19 @@ async function scanAgyTokens(
     if (leftover.length > MAX_LINE_BYTES) {
       state.truncated = true;
       leftover = Buffer.alloc(0);
+      lastCompleteOffset = filePos;
+      skipOversizedLine = true;
     }
   }
 
   state.offset = lastCompleteOffset;
+  state.boundaryHash = await readScanBoundaryHash(handle, state.scanStart, state.offset);
   if (state.samples.length > 0) {
     state.samples = state.samples.filter((s) => s.at > cutoff7d);
   }
-  if (tokenScanCache.size >= MAX_TOKEN_CACHE_ENTRIES && !tokenScanCache.has(canonicalFile)) {
+  if (tokenScanCache.has(canonicalFile)) {
+    tokenScanCache.delete(canonicalFile);
+  } else if (tokenScanCache.size >= MAX_TOKEN_CACHE_ENTRIES) {
     const oldest = tokenScanCache.keys().next().value;
     if (oldest !== undefined) tokenScanCache.delete(oldest);
   }
@@ -668,7 +723,9 @@ export async function readAgySession(
 
     const effectiveSamples = tokenScan ? tokenScan.samples : samples;
     const effectiveSessionStartedAt = tokenScan ? tokenScan.sessionStartedAt : sessionStartedAt;
-    const effectiveLastActivityAt = tokenScan?.lastActivityAt ?? lastActivityAt;
+    const effectiveLastActivityAt = tokenScan?.lastActivityAt != null && lastActivityAt != null
+      ? Math.max(tokenScan.lastActivityAt, lastActivityAt)
+      : tokenScan?.lastActivityAt ?? lastActivityAt;
     const effectiveModel = model ?? tokenScan?.model ?? null;
     const effectiveEffort = reasoningEffort ?? tokenScan?.reasoningEffort ?? null;
     const effectiveContextWindow = contextWindow ?? tokenScan?.contextWindow ?? null;
