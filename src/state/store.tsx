@@ -70,7 +70,7 @@ import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPix
 import { getPwaAuth, isRemoteClientSession, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config"; import { setMacOffline } from "@/lib/pwa-transport"; import { initialStoreStateFromPwaCache, reduceHydrateFromCache, resolveLiveResumeId, usePwaCacheSync, type HydrateFromCacheAction } from "./pwa-boot"; import { enqueuePwaBotSend, enqueuePwaGroupSend, noteOutboxSendArrived, overlayPwaOutboxOnState } from "./pwa-outbox";
 import { noteRefusedRequest } from "@/lib/session-ended";
 import { unlessRefused } from "@/lib/admin-scope";
-import { olderRunsSince, ROUTINE_RUNS_WINDOW_MS, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
+import { olderRunsSince, routinesSnapshotRequest, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
 import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } from "./queue-receipts";
 
 export type { MausColor } from "@/lib/mascot";
@@ -2921,7 +2921,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {
         key: "routines",
         request: async () => {
-          const since = Date.now() - ROUTINE_RUNS_WINDOW_MS, { routines, runs } = snapshotArrays(await api(`/api/routines?since=${since}`), "routines", "runs");
+          const { path, since } = routinesSnapshotRequest(isRemotePwaMode()), { routines, runs } = snapshotArrays(await api(path), "routines", "runs");
           return () => rawDispatch({ type: "routinesHydrated", routines, runs, since });
         },
       },
@@ -3056,7 +3056,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return hydrationPromise;
     };
-    const hydrationFallback = setTimeout(hydrate, 1_000);
+    const hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
 
     // One read per conversation at a time, covering its newest message (the task's updatedAt). An unread frame meanwhile
     // with a newer message asks for exactly one more once it finishes; one re-announcing what the read covers does not.
