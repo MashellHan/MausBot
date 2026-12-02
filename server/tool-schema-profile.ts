@@ -12,6 +12,11 @@ export interface ToolSchemaProfile {
   maxDepth: number;
   /** The engine inlines local `$ref`s before it sends, so the inlined form is what the provider measures. */
   measureInlined: boolean;
+  /** Optional cap on each tool's top-level description, for engines with a whole-turn JSON budget across all MCP tools. */
+  maxDescriptionChars?: number;
+  /** Optional soft target for each tool's schema: schemas past this byte threshold strip descriptions and collapse nested
+   * subschemas to stay within a shared turn-wide budget, while tools are only dropped above `maxSchemaBytes`. */
+  compactTargetBytes?: number;
 }
 
 const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
@@ -20,13 +25,16 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
   // https://github.com/morluto/rea/issues/3654. Depth 30 is walle's default (https://github.com/MoonshotAI/walle/blob/main/conf.go).
   // Kimi Code inlines every local $ref first (normalizeKimiToolSchema in MoonshotAI/kimi-code packages/kosong).
   moonshot: { id: "moonshot", provider: "Kimi", maxSchemaBytes: 12_000, maxDepth: 30, measureInlined: true },
-  // The Antigravity and Gemini CLIs hand the model every MCP tool eagerly and drop the largest ones, largest first, once
-  // the turn's whole tool JSON passes a character budget (about 64K): the agents list alone is about 76K, so its largest
-  // tools go missing without any refusal. The server still validates every call against its own full schema.
-  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false },
+  // The Antigravity (1.5.14) and Gemini CLIs hand the model every MCP tool eagerly and silently drop the largest ones,
+  // largest first, once the turn's whole tool JSON (names + descriptions + parameters across all mounted MCP servers)
+  // passes ~60-64 KB. Compacting descriptions and schemas past 260 bytes keeps all core desktop/browser/agents/data tools
+  // (~48-50 KB total) comfortably below that cap while still accepting schemas up to 2,000 bytes without dropping tools.
+  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false, maxDescriptionChars: 100, compactTargetBytes: 220 },
 };
 
 export const TOOL_SCHEMA_PROFILE_ENV = "OMB_TOOL_SCHEMA_PROFILE";
+/** The same profile id on OpenMausBot's own MCP endpoints, reached over HTTP. */
+export const TOOL_SCHEMA_PROFILE_HEADER = "x-omb-tool-schema-profile";
 
 export function toolSchemaProfile(id: unknown): ToolSchemaProfile | undefined {
   return typeof id === "string" && Object.hasOwn(PROFILES, id) ? PROFILES[id as ToolSchemaProfileId] : undefined;
@@ -151,7 +159,7 @@ function stripAnnotations(schema: Json): void {
   });
 }
 
-function shortened(text: unknown, chars: number): string | undefined {
+export function shortenToolDescription(text: unknown, chars: number): string | undefined {
   if (typeof text !== "string" || !text.trim() || chars <= 0) return undefined;
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= chars ? flat : `${flat.slice(0, chars - 1).replace(/\s+\S*$/, "")}…`;
@@ -160,7 +168,7 @@ function shortened(text: unknown, chars: number): string | undefined {
 function shortenDescriptions(schema: Json, fromDepth: number, chars: number): void {
   walk(schema, 0, (node, depth) => {
     if (depth < fromDepth) return;
-    const description = shortened(node.description, chars);
+    const description = shortenToolDescription(node.description, chars);
     if (description) node.description = description;
     else delete node.description;
   });
@@ -321,7 +329,7 @@ function topLevelOnly(schema: Json, descriptionChars: number): Json {
   const properties: Json = {};
   for (const [key, child] of Object.entries(declared)) {
     const flat = placeholder(isObject(child) ? child : {}, schema);
-    const description = isObject(child) ? shortened(child.description, descriptionChars) : undefined;
+    const description = isObject(child) ? shortenToolDescription(child.description, descriptionChars) : undefined;
     properties[key] = description ? { ...flat, description } : flat;
   }
   const required = Array.isArray(schema.required) ? schema.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key)) : [];
@@ -348,13 +356,50 @@ function geminiSafeSchema(schema: Json): Json {
   return inlined && !JSON.stringify(inlined).includes('"$ref"') ? inlined : clean;
 }
 
+function compactTopLevel(schema: Json): Json {
+  const declared = isObject(schema.properties) ? schema.properties : {};
+  const properties: Json = {};
+  for (const [key, child] of Object.entries(declared)) {
+    const flat = placeholder(isObject(child) ? child : {}, schema);
+    if (flat.type === "object") {
+      // Drop additionalProperties from compact placeholders: Gemini accepts plain {"type":"object"} and saves 28B/field.
+      properties[key] = { type: "object" };
+    } else if (Array.isArray(flat.enum) && schemaBytes(flat.enum) > 160) {
+      properties[key] = { type: flat.type };
+    } else {
+      properties[key] = flat;
+    }
+  }
+  const required = Array.isArray(schema.required) ? schema.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key)) : [];
+  return { type: "object", properties, ...(required.length ? { required } : {}) };
+}
+
 /** Least loss first, stopping at the first form that fits. */
 export function fitToolSchema(schema: Json, profile: ToolSchemaProfile): SchemaFit {
   const typed = profile.id === "moonshot" ? withTypedMixedEnums(schema) : profile.id === "gemini" ? withArrayItems(geminiSafeSchema(schema)) : schema;
   const measured = profile.measureInlined ? inlineRefs(typed) : typed;
   const from = schemaBytes(measured ?? typed);
-  if (measured && fits(measured, profile)) return { outcome: "kept", schema: typed, bytes: from };
   const fitted = (outcome: "trimmed" | "loosened" | "minimal", form: Json): SchemaFit => ({ outcome, schema: form, bytes: schemaBytes(form), from });
+
+  if (profile.compactTargetBytes !== undefined && measured && from > profile.compactTargetBytes) {
+    const working = structuredClone(measured);
+    stripAnnotations(working);
+    shortenDescriptions(working, 0, 0);
+    const strippedBytes = schemaBytes(working);
+    if (strippedBytes <= profile.compactTargetBytes && fits(working, profile)) {
+      return strippedBytes < from ? fitted("trimmed", working) : { outcome: "kept", schema: typed, bytes: from };
+    }
+    if (schemaDepth(working) >= 2 || !fits(working, profile)) {
+      const flat = compactTopLevel(working);
+      if (fits(flat, profile)) {
+        return fitted(schemaBytes(flat) < strippedBytes ? "minimal" : "trimmed", schemaBytes(flat) < strippedBytes ? flat : working);
+      }
+    } else if (fits(working, profile)) {
+      return strippedBytes < from ? fitted("trimmed", working) : { outcome: "kept", schema: typed, bytes: from };
+    }
+  }
+
+  if (measured && fits(measured, profile)) return { outcome: "kept", schema: typed, bytes: from };
 
   const working = structuredClone(measured ?? typed);
   if (measured) {
@@ -366,13 +411,17 @@ export function fitToolSchema(schema: Json, profile: ToolSchemaProfile): SchemaF
     }
     shortenDescriptions(working, 0, 300);
     if (fits(working, profile)) return fitted("trimmed", working);
+    if (profile.compactTargetBytes !== undefined) {
+      shortenDescriptions(working, 0, 0);
+      if (fits(working, profile)) return fitted("trimmed", working);
+    }
     for (let depth = schemaDepth(working); depth >= 2; depth -= 1) {
       collapseAt(working, depth);
       if (fits(working, profile)) return fitted("loosened", working);
     }
   }
-  for (const chars of [120, 0]) {
-    const top = topLevelOnly(working, chars);
+  for (const chars of profile.compactTargetBytes !== undefined ? [0] : [120, 0]) {
+    const top = profile.compactTargetBytes !== undefined ? compactTopLevel(working) : topLevelOnly(working, chars);
     if (fits(top, profile)) return fitted("minimal", top);
   }
   return { outcome: "dropped", bytes: schemaBytes(topLevelOnly(working, 0)), from };

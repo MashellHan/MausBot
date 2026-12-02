@@ -9,6 +9,18 @@ import { CLICK_TOOLS, unconfirmedClickResult } from "./unconfirmed-click.ts";
 
 type JsonObject = Record<string, unknown>;
 
+/** Non-essential cua-driver admin/recording/cursor-cosmetic tools omitted under compact turn-wide tool budgets (e.g., Antigravity/Gemini ~64 KB cap)
+ * so all core desktop and browser inspection/action tools always fit. Calls to omitted names still route normally if invoked. */
+export const COMPACT_OMITTED_CUA_TOOLS: ReadonlySet<string> = new Set([
+  "start_recording", "stop_recording", "get_recording_state",
+  "install_ffmpeg", "install_extension", "check_for_update",
+  "replay_trajectory", "health_report",
+  "get_config", "set_config",
+  "set_agent_cursor_enabled", "set_agent_cursor_motion", "set_agent_cursor_theme", "get_agent_cursor_state",
+  "start_session", "end_session", "get_session", "get_session_state", "list_sessions", "escalate_session",
+  "parse_visual_regions", "get_guide",
+]);
+
 /** What a bot tells the person about this computer: what it could not do and what they can do, never the plumbing. */
 export const PLAIN_WORDS =
   "When you tell the person about any of this, use plain words: say what you could not do and what they can do, and never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers.";
