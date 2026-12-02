@@ -9,7 +9,7 @@ import { companionBridge, pageIsThisComputer } from "./companion-bridge";
 import type { CompanionRoute } from "./companion-types";
 import { applyFont, readFont } from "./fonts";
 import { readFollowUpDefault, setFollowUpDefault, subscribeFollowUpDefault } from "./follow-up";
-import { readInterfaceMode, setInterfaceMode } from "./interface-mode";
+import { readAdvancedMode, readInterfaceMode, setInterfaceMode } from "./interface-mode";
 import { finishedNotificationsEnabled, notificationFeedEnabled, notificationSoundsEnabled, setFinishedNotifications, setNotificationFeed, setNotificationSounds } from "./notification-preferences";
 import { requestNotificationPermission } from "./notify";
 import { choosePlaceColor } from "./place-look";
@@ -17,7 +17,7 @@ import { setShowRunCard, showRunCard } from "./run-card-preferences";
 import { readSendKey, setSendKey } from "./send-key";
 import { loadPinnedCircles, loadUniversalPins, readSidebarToolsLayout, setPinnedCircles, setSidebarToolsLayout, setUniversalPins, subscribePinnedCircles, subscribeSidebarToolsLayout, subscribeUniversalPins } from "./sidebar-preferences";
 import { applySkinChoice, readSkinChoice } from "./skins";
-import { readShowThreadsChoice, setShowThreads } from "./thread-preferences";
+import { readShowThreadsChoice, setShowThreads, threadsChosenOn } from "./thread-preferences";
 import { readColorUserBubbles, setColorUserBubbles } from "./user-bubble-preference";
 import { latestWebPanels, setWebPanels } from "./web-panel-preferences";
 import { newWebPanelId, validateWebPanel, type WebPanel } from "./web-panels";
@@ -54,7 +54,7 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "general.notificationSounds": { read: () => notificationSoundsEnabled(), write: (on) => setNotificationSounds(on) },
   "appearance.userBubbles": { read: () => readColorUserBubbles(), write: (on) => setColorUserBubbles(on) },
   "appearance.runCard": { read: () => showRunCard(), write: (on) => setShowRunCard(on) },
-  "appearance.showThreads": { read: () => readShowThreadsChoice(), write: (on) => setShowThreads(on) },
+  "appearance.showThreads": { read: () => (readAdvancedMode() ? readShowThreadsChoice() : threadsChosenOn()), write: (on) => setShowThreads(on) },
   "appearance.toolsLayout": { read: () => readSidebarToolsLayout(), write: (layout) => setSidebarToolsLayout(layout) },
   "appearance.pinnedCircles": { read: () => loadPinnedCircles(), write: (on) => setPinnedCircles(on) },
   "appearance.usageIndicator": { read: () => readUsageIndicator(), write: (choice) => setUsageIndicator(choice) },
