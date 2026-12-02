@@ -85,7 +85,7 @@ describe("reading the first snapshot", () => {
       pairedAt: 1,
     });
     try {
-      const read = vi.fn(async () => ({ bots: [pageOf("a")], groups: [] }));
+      const read = vi.fn(async (_path: string) => ({ bots: [pageOf("a")], groups: [] }));
       await readChatSnapshot(() => ({ selectedId: "a" }), undefined, read as never);
       expect(read.mock.calls.map(([path]) => path)).toEqual([`/api/bots?messages=${PWA_SNAPSHOT_PAGE_SIZE}&tail=${SNAPSHOT_TAIL}&open=a&compact=1`]);
     } finally {
