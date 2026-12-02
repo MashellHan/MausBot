@@ -95,10 +95,13 @@ export function classifyUpstreamCommit({ sha, date, subject, files, missingInTar
 
   let tier = "standard";
   let skipAllowed = false;
-  if (allExcluded || whitelistSubject) {
+  if (criticalFiles.length > 0) {
+    tier = "critical";
+    skipAllowed = false;
+  } else if (allExcluded || whitelistSubject) {
     tier = "skippable";
     skipAllowed = true;
-  } else if (criticalFiles.length > 0 || subjectCritical) {
+  } else if (subjectCritical) {
     tier = "critical";
     skipAllowed = false;
   }
@@ -121,8 +124,8 @@ function git(repoRoot, args) {
 }
 
 export function auditUpstreamRange({ repoRoot, fromSha, toSha, targetRef = "HEAD" }) {
-  const resolvedFrom = git(repoRoot, ["rev-parse", "--verify", fromSha]);
-  const resolvedTo = git(repoRoot, ["rev-parse", "--verify", toSha]);
+  const resolvedFrom = git(repoRoot, ["rev-parse", "--verify", `${fromSha}^{commit}`]);
+  const resolvedTo = git(repoRoot, ["rev-parse", "--verify", `${toSha}^{commit}`]);
   const isAncestor = (() => {
     try {
       execFileSync("git", ["merge-base", "--is-ancestor", resolvedFrom, resolvedTo], { cwd: repoRoot, stdio: "ignore" });
@@ -141,7 +144,7 @@ export function auditUpstreamRange({ repoRoot, fromSha, toSha, targetRef = "HEAD
 
   const commits = rows.map((line) => {
     const [sha, date, subject] = line.split("\x1f");
-    const filesRaw = git(repoRoot, ["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", "--first-parent", sha]);
+    const filesRaw = git(repoRoot, ["diff-tree", "--no-commit-id", "--name-only", "--diff-filter=ACMRT", "-r", "-m", "--first-parent", sha]);
     const files = filesRaw ? [...new Set(filesRaw.split("\n").filter(Boolean))] : [];
     const missingInTarget = files.filter((file) => !targetFiles.has(file) && !file.endsWith(".test.ts") && !file.endsWith(".test.mjs"));
     return classifyUpstreamCommit({ sha, date, subject, files, missingInTarget });

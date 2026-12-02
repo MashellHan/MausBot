@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { classifyUpstreamCommit, LEDGER_RELATIVE_PATH, readLedger } from "./upstream-sync-audit.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { auditUpstreamRange, classifyUpstreamCommit, LEDGER_RELATIVE_PATH, readLedger } from "./upstream-sync-audit.mjs";
 
-const ROOT = resolve(new URL("..", import.meta.url).pathname);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 describe("upstream sync ledger and audit guard", () => {
   it("keeps .agents/team/upstream-sync-state.json valid and well-structured", () => {
@@ -51,6 +59,79 @@ describe("upstream sync ledger and audit guard", () => {
     });
     expect(excluded.tier).toBe("skippable");
     expect(excluded.skipAllowed).toBe(true);
+  });
+
+  it("never downgrades mixed whitelist-subject commits touching critical files to skippable", () => {
+    const mixedSkillBurger = classifyUpstreamCommit({
+      sha: "2222222222222222222222222222222222222222",
+      date: "2026-11-25",
+      subject: "feat(skill-burger): add Skill Burger tool gating",
+      files: [
+        "server/skill-burger/index.ts",
+        "server/request-auth.ts",
+        "server/bot-box/env.ts",
+        "server/drivers/agents-call.ts",
+      ],
+      missingInTarget: ["server/skill-burger/index.ts", "server/bot-box/env.ts"],
+    });
+    expect(mixedSkillBurger.tier).toBe("critical");
+    expect(mixedSkillBurger.skipAllowed).toBe(false);
+    expect(mixedSkillBurger.criticalFiles).toEqual([
+      "server/request-auth.ts",
+      "server/bot-box/env.ts",
+      "server/drivers/agents-call.ts",
+    ]);
+    expect(mixedSkillBurger.prerequisiteGap).toBe(true);
+    expect(mixedSkillBurger.missingCriticalFiles).toEqual(["server/bot-box/env.ts"]);
+
+    const mixedModelGo = classifyUpstreamCommit({
+      sha: "3333333333333333333333333333333333333333",
+      date: "2026-11-25",
+      subject: "fix(modelgo): guard auth header handling",
+      files: ["server/request-auth.ts"],
+      missingInTarget: [],
+    });
+    expect(mixedModelGo.tier).toBe("critical");
+    expect(mixedModelGo.skipAllowed).toBe(false);
+  });
+
+  it("ignores deleted critical files for prerequisite gaps and resolves commit objects", () => {
+    const repo = mkdtempSync(join(tmpdir(), "omb-sync-audit-"));
+    tempDirs.push(repo);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "--quiet");
+    git("config", "user.name", "Audit Test");
+    git("config", "user.email", "audit@example.com");
+
+    mkdirSync(join(repo, "server/drivers"), { recursive: true });
+    writeFileSync(join(repo, "server/drivers/legacy-antigravity.ts"), "export const v = 1;\n");
+    writeFileSync(join(repo, "README.md"), "base\n");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "base");
+    const baseSha = git("rev-parse", "HEAD");
+
+    git("checkout", "--quiet", "-b", "fork");
+    git("rm", "--quiet", "server/drivers/legacy-antigravity.ts");
+    git("commit", "--quiet", "-m", "fork already removed legacy file");
+
+    git("checkout", "--quiet", "-b", "upstream", baseSha);
+    git("rm", "--quiet", "server/drivers/legacy-antigravity.ts");
+    git("commit", "--quiet", "-m", "chore: remove obsolete driver file");
+    const upstreamSha = git("rev-parse", "HEAD");
+
+    const report = auditUpstreamRange({
+      repoRoot: repo,
+      fromSha: baseSha,
+      toSha: upstreamSha,
+      targetRef: "fork",
+    });
+    expect(report.totalFirstParent).toBe(1);
+    expect(report.counts.prerequisiteGaps).toBe(0);
+    expect(report.commits[0]?.fileCount).toBe(0);
+
+    const treeSha = git("rev-parse", `${baseSha}^{tree}`);
+    expect(() => auditUpstreamRange({ repoRoot: repo, fromSha: treeSha, toSha: upstreamSha, targetRef: "fork" })).toThrow();
+    expect(() => auditUpstreamRange({ repoRoot: repo, fromSha: upstreamSha, toSha: baseSha, targetRef: "fork" })).toThrow(/not an ancestor/);
   });
 
   it("verifies runtime anti-half-port invariant: gemini schema profile is actively wired in agents-mcp", () => {
