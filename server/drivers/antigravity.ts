@@ -180,6 +180,9 @@ const support: AcpSupport = {
   sessionModelEnv: "AGY_ACP_DEFAULT_MODEL",
   sessionScopedApproval: true,
   resumeMethod: "resume",
+  // Antigravity CLI 1.5.14 omits prior PLANNER_RESPONSE assistant text from resumed or sequential session/prompt context.
+  retainsAssistantText: false,
+  sanitizePromptText: neutralizeAntigravitySlashCommands,
   // session/resume in a live process keeps the MCP registrations it opened first, so a rotated
   // app bearer is still sent (HTTP 401) alongside the new one until the process is replaced.
   restartOnMcpChange: true,

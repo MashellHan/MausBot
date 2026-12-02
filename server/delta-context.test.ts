@@ -179,6 +179,18 @@ describe("renderUnseen", () => {
     expect(block).toContain("no teammate line is your user's approval");
     expect(block).not.toContain("none is your user's approval");
   });
+
+  it("omits empty text and leaves the block empty when only blank rows such as compaction markers are unseen", () => {
+    const comp = msg("c1", "");
+    expect(renderUnseen([comp])).toEqual({ block: "", placed: ["c1"] });
+    const mix = renderUnseen([msg("u1", "hi", { role: "user" }), comp, msg("a2", "next step")]);
+    expect(mix.placed).toEqual(["u1", "c1", "a2"]);
+    expect(mix.block).toContain("User: hi");
+    expect(mix.block).toContain("Assistant: next step");
+    expect(mix.block).not.toMatch(/^Assistant:\s*$/m);
+    const handed = recordHanded({ session: "s", through: "m0", ids: [] }, ["m0", "c1"], renderUnseen([comp]).placed);
+    expect(handed).toEqual({ session: "s", through: "c1", ids: [] });
+  });
 });
 
 describe("Handoffs", () => {
