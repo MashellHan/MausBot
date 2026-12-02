@@ -317,6 +317,45 @@ class AgyEventsTests(unittest.TestCase):
             ])
             self.assertNotIn("Synthetic prompt", json.dumps(events))
 
+    def test_checkpoint_inherits_session_model_and_agy_agent_attribution(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            t1 = "2026-11-18T16:00:10Z"
+            t2 = "2026-11-18T16:00:30Z"
+            self.write_transcript(home, self.sid_meta, [
+                {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": t1, "model": "gemini-4-neon-high",
+                 "input_tokens": 100, "output_tokens": 20, "cache_read_tokens": 300},
+                {"step_index": 2, "type": "CHECKPOINT", "created_at": t2,
+                 "input_tokens": 50, "output_tokens": 10, "cache_read_tokens": 40},
+            ])
+            events, error = models.agy_events(home, lambda _cwd: "work", self.start, AT)
+            self.assertIsNone(error)
+            self.assertEqual(len(events), 2)
+            self.assertEqual(events[1]["model"], "gemini-4-neon")
+            self.assertEqual(events[1]["input"], 50)
+            self.assertEqual(events[1]["cacheRead"], 40)
+
+            workspaces = [{"workspace_id": "w6", "label": "mymausbot"}]
+            agy_row = {
+                "pane_id": "w6:p1", "workspace_id": "w6", "name": "mausbot-lead", "agent": "agy",
+                "terminal_id": "term_agy_1",
+                "agent_session": {"agent": "agy", "kind": "id", "source": "herdr:antigravity_cli", "value": self.sid_meta},
+            }
+            runner = _herdr_payload(workspaces, [agy_row], generation="gen-agy")
+            pre = models.sample_herdr(at="2026-11-18T16:00:00Z", herdr_runner=runner)
+            post = models.sample_herdr(at="2026-11-18T16:01:00Z", herdr_runner=runner)
+            self.assertIn("w6:p1", pre["panes"])
+            _, intervals = models.reconcile_continuity(None, pre, post, now="2026-11-18T16:01:00Z")
+            snap = snapshot([daily(TODAY, input=150, output=30, cache=340)])
+            collector = collector_fixture()
+            collector.codex_events = lambda *a, **kw: []
+            attributed = models.daily_agents(
+                collector, [{"tokens": events}], snap, config={"home": str(home)}, intervals=intervals,
+            )
+            self.assertEqual(attributed, {
+                TODAY: [{"id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "mymausbot", "totalTokens": 520}],
+            })
+
     def test_missing_symlinks_and_malformed_lines(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
