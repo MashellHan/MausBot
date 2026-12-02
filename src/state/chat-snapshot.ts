@@ -3,6 +3,7 @@ import { noteSnapshotTails } from "./held-tails";
 import { MESSAGE_PAGE_SIZE, shortHeld } from "./message-history";
 import { hydratedSelectedId } from "./snapshot-navigation";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
+import type { DepartmentMetaSnapshot } from "../../shared/departments";
 import type { Action, AppState, Bot, Group, Message } from "./store";
 
 /** The fewest rows the first snapshot carries of a conversation nobody has open; the server reaches back further when
@@ -13,7 +14,7 @@ export const PWA_SNAPSHOT_PAGE_SIZE = 50;
 
 type ThreadPage = { messages: Message[]; hasMore?: boolean; activeLeafId?: string | null };
 type Hydrate = Extract<Action, { type: "hydrate" }>;
-export type ChatSnapshot = { bots: Bot[]; groups?: Group[]; sections?: string[]; computerControl?: Hydrate["computerControl"]; botQueuedMessages?: Hydrate["botQueuedMessages"] };
+export type ChatSnapshot = { bots: Bot[]; groups?: Group[]; sections?: string[]; departmentMeta?: DepartmentMetaSnapshot; computerControl?: Hydrate["computerControl"]; botQueuedMessages?: Hydrate["botQueuedMessages"] };
 type Read = <T>(path: string) => Promise<T>;
 
 /**
