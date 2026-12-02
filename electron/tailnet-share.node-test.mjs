@@ -17,7 +17,7 @@ function world({ status = { state: "ready", name: NAME, addresses: ["100.101.102
     check: async () => { w.checks++; return status; },
     allowed,
     settleMs,
-    answerMs: 50,
+    answerMs: 500,
     ...extra,
     serveStatus: async () => serveStatus[Math.min(w.statuses++, serveStatus.length - 1)],
     spawn: (cli, args) => {
