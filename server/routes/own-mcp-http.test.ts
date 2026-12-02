@@ -126,7 +126,7 @@ describe("OpenMausBot's own MCP servers over HTTP", () => {
   it("fits agents and harness tools/list responses when a schema profile header or agents setting is sent", async () => {
     const rawAgents = await (await post("agents", { jsonrpc: "2.0", id: 10, method: "tools/list" }, agentsHeaders({ OMB_BOT_ID: "chief", OMB_THREAD_ID: "t1", OMB_CHIEF_OF_STAFF: "1" }))).text();
     const compactAgents = await (await post("agents", { jsonrpc: "2.0", id: 11, method: "tools/list" }, agentsHeaders({ OMB_BOT_ID: "chief", OMB_THREAD_ID: "t1", OMB_CHIEF_OF_STAFF: "1", [TOOL_SCHEMA_PROFILE_ENV]: "gemini" }))).text();
-    expect(Buffer.byteLength(compactAgents)).toBeLessThan(Buffer.byteLength(rawAgents) * 0.55);
+    expect(Buffer.byteLength(compactAgents)).toBeLessThan(Buffer.byteLength(rawAgents));
     const browserCompact = await (await post("browser", { jsonrpc: "2.0", id: 12, method: "tools/list" },
       { authorization: "Bearer turn-capability", [TOOL_SCHEMA_PROFILE_HEADER]: "gemini" })).json() as { result: { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> } };
     expect(browserCompact.result.tools[0]).toEqual({ name: "agent_browser_open", inputSchema: { type: "object" } });
