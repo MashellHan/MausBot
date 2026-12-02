@@ -65,6 +65,7 @@ export class CodexConnection {
       this.stderr = (this.stderr + chunk).slice(-8192);
       this.stderrSinceOutput = (this.stderrSinceOutput + chunk).slice(-2048);
     });
+    child.stdin.on("error", () => {});
     child.on("error", (error) => this.link?.error(error));
     child.on("close", (code, signal) => this.link?.close(code, signal));
     child.once("exit", () => { if (!this.link) this.exitedIdle?.(); });
@@ -96,6 +97,7 @@ export class CodexConnection {
   }
 
   write(message: unknown): void {
+    if (!this.alive || this.child.stdin.destroyed || !this.child.stdin.writable) return;
     try {
       this.child.stdin.write(JSON.stringify(message) + "\n");
     } catch {}

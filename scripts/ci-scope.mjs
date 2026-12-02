@@ -468,15 +468,15 @@ export function laneOf(event) {
   return "full";
 }
 
-export const VITEST_SHARDS = { "macos-latest": 4, "ubuntu-latest": 8, "windows-latest": 8 };
+export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8, "windows-latest": 8 };
 
 // Test files at once on each platform's runner (OMB_VITEST_WORKERS, vite.config.ts). A Linux shard mostly waits on real
 // servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time. A
 // Windows shard one file at a time took 9 to 14 minutes (Nov 10 2026) and set the length of every run that has one;
-// its runner has 4 vCPU too, so it runs two files at once. macOS ARM64 runners (macos-26-arm64) mostly wait on fake
-// engines and local servers too, and the account permits 5 concurrent macOS jobs, so 4 shards × 4 workers finish all
-// shards in a single wave under 25 minutes instead of queuing 3 sequential waves of 11 single-worker shards (~97m).
-export const VITEST_WORKERS = { "macos-latest": 4, "ubuntu-latest": 4, "windows-latest": 2 };
+// its runner has 4 vCPU too, so it runs two files at once. macOS ARM64 runners (macos-26-arm64, 3 vCPU) saturate at
+// 4 workers under heavy isolated-server E2E load; 5 shards × 3 workers stay within the 5 concurrent macOS job limit
+// in one wave while cutting per-runner contention by 25% and keeping modeled shard work under 25 minutes.
+export const VITEST_WORKERS = { "macos-latest": 3, "ubuntu-latest": 4, "windows-latest": 2 };
 
 /** ci.yml's vitest matrix: every shard of every selected platform, and which e2e files that platform runs. */
 export function vitestMatrix(oses) {

@@ -11613,7 +11613,7 @@
   "native.menu.openSettingsFile": "Abrir arquivo de configurações",
   "native.menu.reloadSettings": "Recarregar configurações",
   "pair.backTo": "Voltar para {place}",
-  "pair.noCode.app": "Sem código? Abra o {app} nesse computador e crie um em Configurações → Dispositivos.",
+  "pair.noCode.app": "Sem código? Abra o {app} nesse computador e crie um em Configurações → Celular e dispositivos.",
   "pair.noCode.reopen": "Ainda pedindo um código? Feche o {app} e abra de novo.",
   "publishedApps.access.owner": "Só você",
   "routines.computer.help": "Uma execução que inicia uma conversa nova trabalha neste computador; uma que continua uma conversa mantém o computador dessa conversa. Uma rotina que este bot cria em um chat mantém o computador que você escolheu para esse chat.",
