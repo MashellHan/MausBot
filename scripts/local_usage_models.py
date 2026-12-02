@@ -33,6 +33,7 @@ MAX_AGY_FILE_BYTES = 256 * 1024 * 1024
 MAX_AGY_SCAN_BYTES = 512 * 1024 * 1024
 MAX_AGY_LINE_BYTES = 2 * 1024 * 1024
 MAX_AGY_READ_SECONDS = 25
+MAX_AGY_AGENT_READ_SECONDS = 12
 MAX_AGY_METADATA_BYTES = 16 * 1024 * 1024
 MAX_HEADER_BYTES = 256 * 1024
 MAX_CONTINUITY_BYTES = 2 * 1024 * 1024
@@ -447,8 +448,9 @@ def _agy_event(session_id, line_no, payload, workspace, classify, start, end, fa
     step_token = f"step:{step_index}" if type(step_index) is int and step_index >= 0 else f"line:{line_no}"
     category = classify(workspace)
     key = hashlib.sha256(f"agy\0{session_id}\0{step_token}".encode()).hexdigest()
-    raw_model = payload.get("model")
-    model = _agy_model_name(raw_model) if raw_model is not None else fallback_model
+    model = _agy_model_name(payload.get("model"))
+    if row_type == "CHECKPOINT" and model == "unknown":
+        model = _agy_model_name(fallback_model)
     return {
         "key": key,
         "at": _iso_utc(at),
@@ -465,9 +467,12 @@ def _agy_event(session_id, line_no, payload, workspace, classify, start, end, fa
 
 def agy_events(home, classify, start, end):
     """Return sanitized Antigravity CLI (agy) token events and a coverage error code, if any."""
-    agy_home = Path(home) / ".gemini" / "antigravity-cli"
+    gemini_dir = Path(home) / ".gemini"
+    agy_home = gemini_dir / "antigravity-cli"
     brain = agy_home / "brain"
     try:
+        if gemini_dir.is_symlink():
+            return [], "InvalidLogPath"
         if agy_home.is_symlink():
             return [], "InvalidLogPath"
         if not agy_home.exists():
@@ -557,9 +562,7 @@ def agy_events(home, classify, start, end):
                     try:
                         row = json.loads(text)
                         if isinstance(row, dict) and row.get("type") == "PLANNER_RESPONSE":
-                            resolved = _agy_model_name(row.get("model"))
-                            if resolved != "unknown":
-                                last_known_model = resolved
+                            last_known_model = _agy_model_name(row.get("model"))
                         event = _agy_event(sid, line_no, row, workspace, classify, start, end, last_known_model)
                     except (TypeError, ValueError, RecursionError):
                         error = error or "MalformedUsage"
@@ -1295,7 +1298,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                     if not isinstance(event, dict):
                         continue
                     key = event.get("key")
-                    if key in events:
+                    if key in events and events[key][3] == "codex":
                         event_at = collector.instant(event.get("at")) if event.get("at") is not None else events[key][2]
                         event_at = _utc_instant(event_at)
                         if event_at is not None and event_at == events[key][2]:
@@ -1315,11 +1318,31 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                 key_owners[key].update(matched_owners | root_matched)
 
     if has_agy:
-        agy_brain = home / ".gemini" / "antigravity-cli" / "brain"
-        if agy_brain.is_dir() and not agy_brain.is_symlink():
-            agy_scan_bytes = 0
+        gemini_dir = home / ".gemini"
+        agy_home = gemini_dir / "antigravity-cli"
+        agy_brain = agy_home / "brain"
+        agy_events_times = [ev_at for _, _, ev_at, prov in events.values() if prov == "agy"]
+        try:
+            agy_paths_ok = (
+                not gemini_dir.is_symlink()
+                and gemini_dir.is_dir()
+                and not agy_home.is_symlink()
+                and agy_home.is_dir()
+                and not agy_brain.is_symlink()
+                and agy_brain.is_dir()
+            )
+        except OSError:
+            agy_paths_ok = False
+        if agy_paths_ok:
+            agy_candidates = []
             for sid_lower, sid_intervals in by_sid.items():
                 if not UUID_RE.fullmatch(sid_lower):
+                    continue
+                if not any(
+                    start_iv <= ev_at <= end_iv
+                    for start_iv, end_iv, _ in sid_intervals
+                    for ev_at in agy_events_times
+                ):
                     continue
                 transcript = agy_brain / sid_lower / ".system_generated" / "logs" / "transcript.jsonl"
                 try:
@@ -1331,16 +1354,30 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                         or not transcript.is_file()
                     ):
                         continue
-                    size = transcript.lstat().st_size
+                    info = transcript.lstat()
                 except OSError:
                     continue
-                if size > MAX_AGY_FILE_BYTES or agy_scan_bytes + size > MAX_AGY_SCAN_BYTES:
+                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_AGY_FILE_BYTES:
                     continue
-                agy_scan_bytes += size
+                agy_candidates.append((info.st_mtime_ns, sid_lower, sid_intervals, transcript))
+            agy_candidates.sort(key=lambda item: (-item[0], item[1]))
+            agy_deadline = time.monotonic() + MAX_AGY_AGENT_READ_SECONDS
+            agy_scan_bytes = 0
+            for _, sid_lower, sid_intervals, transcript in agy_candidates[:MAX_AGY_FILES]:
+                if time.monotonic() >= agy_deadline or agy_scan_bytes >= MAX_AGY_SCAN_BYTES:
+                    break
                 try:
                     with _agy_open_regular(transcript) as stream:
+                        size = os.fstat(stream.fileno()).st_size
+                        if size > MAX_AGY_FILE_BYTES:
+                            continue
+                        if agy_scan_bytes + size > MAX_AGY_SCAN_BYTES:
+                            break
+                        agy_scan_bytes += size
                         line_no = 0
                         while True:
+                            if time.monotonic() >= agy_deadline:
+                                break
                             raw_line = stream.readline(MAX_AGY_LINE_BYTES + 1)
                             if not raw_line:
                                 break
@@ -1357,7 +1394,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                             if not ev:
                                 continue
                             key = ev["key"]
-                            if key not in events:
+                            if key not in events or events[key][3] != "agy":
                                 continue
                             event_at = _utc_instant(ev["at"])
                             if event_at is None or event_at != events[key][2]:
@@ -1369,6 +1406,8 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                                 key_owners[key].update(matched_owners)
                 except (OSError, UnicodeError, ValueError):
                     continue
+                if time.monotonic() >= agy_deadline:
+                    break
 
     day_totals = defaultdict(lambda: defaultdict(int))
     for key, (day, total, _, _) in events.items():

@@ -375,6 +375,211 @@ class AgyEventsTests(unittest.TestCase):
             os.symlink(home / ".gemini/antigravity-cli/brain", bad_home / ".gemini/antigravity-cli/brain")
             self.assertEqual(models.agy_events(bad_home, lambda _cwd: "unclassified", self.start, AT), ([], "InvalidLogPath"))
 
+            gemini_symlink_home = Path(temporary) / "symlinked-gemini"
+            gemini_symlink_home.mkdir()
+            os.symlink(home / ".gemini", gemini_symlink_home / ".gemini")
+            self.assertEqual(
+                models.agy_events(gemini_symlink_home, lambda _cwd: "unclassified", self.start, AT),
+                ([], "InvalidLogPath"),
+            )
+
+    def test_checkpoint_fallback_model_sanitization_and_reset(self):
+        # _agy_event() sanitizes fallback_model through _agy_model_name() and only applies fallback on CHECKPOINT rows.
+        planner_empty = {
+            "step_index": 1,
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-18T16:00:05Z",
+            "model": "",
+            "input_tokens": 10,
+            "output_tokens": 2,
+            "cache_read_tokens": 0,
+        }
+        ev_planner = models._agy_event(
+            self.sid_meta, 1, planner_empty, None, lambda _cwd: "work", self.start, AT, fallback_model="gemini-4-neon-high"
+        )
+        self.assertEqual(ev_planner["model"], "unknown")
+
+        checkpoint_secret_fb = {
+            "step_index": 2,
+            "type": "CHECKPOINT",
+            "created_at": "2026-11-18T16:00:10Z",
+            "model": "",
+            "input_tokens": 5,
+            "output_tokens": 1,
+            "cache_read_tokens": 0,
+        }
+        ev_secret = models._agy_event(
+            self.sid_meta, 2, checkpoint_secret_fb, None, lambda _cwd: "work", self.start, AT, fallback_model="sk-" + "a" * 24
+        )
+        self.assertEqual(ev_secret["model"], "unknown")
+        ev_sanitized = models._agy_event(
+            self.sid_meta, 3, checkpoint_secret_fb, None, lambda _cwd: "work", self.start, AT, fallback_model="gemini-4-neon-high"
+        )
+        self.assertEqual(ev_sanitized["model"], "gemini-4-neon")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            self.write_transcript(home, self.sid_meta, [
+                {"step_index": 1, "type": "CHECKPOINT", "created_at": "2026-11-18T16:00:05Z",
+                 "input_tokens": 10, "output_tokens": 2, "cache_read_tokens": 0},
+                {"step_index": 2, "type": "PLANNER_RESPONSE", "created_at": "2026-11-18T16:00:10Z",
+                 "model": "gemini-4-neon-high", "input_tokens": 20, "output_tokens": 4, "cache_read_tokens": 0},
+                {"step_index": 3, "type": "CHECKPOINT", "created_at": "2026-11-18T16:00:15Z",
+                 "model": "", "input_tokens": 30, "output_tokens": 6, "cache_read_tokens": 0},
+                {"step_index": 4, "type": "PLANNER_RESPONSE", "created_at": "2026-11-18T16:00:20Z",
+                 "model": models.AGY_BYOM_MODEL, "input_tokens": 40, "output_tokens": 8, "cache_read_tokens": 0},
+                {"step_index": 5, "type": "CHECKPOINT", "created_at": "2026-11-18T16:00:25Z",
+                 "input_tokens": 50, "output_tokens": 10, "cache_read_tokens": 0},
+            ])
+            events, error = models.agy_events(home, lambda _cwd: "work", self.start, AT)
+            self.assertIsNone(error)
+            self.assertEqual([ev["model"] for ev in events], [
+                "unknown",
+                "gemini-4-neon",
+                "gemini-4-neon",
+                "unknown",
+                "unknown",
+            ])
+
+    def test_daily_agents_agy_hardening_symlinks_fstat_deadline_and_provider_guard(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            t1 = "2026-11-18T16:00:10Z"
+            logs_dir = home / ".gemini/antigravity-cli/brain" / self.sid_meta / ".system_generated/logs"
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            transcript = logs_dir / "transcript.jsonl"
+            transcript.write_text(
+                json.dumps({
+                    "step_index": 1,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": t1,
+                    "model": "gemini-4-neon-high",
+                    "input_tokens": 100,
+                    "output_tokens": 20,
+                    "cache_read_tokens": 30,
+                }) + "\n",
+                encoding="utf-8",
+            )
+            events, error = models.agy_events(home, lambda _cwd: "work", self.start, AT)
+            self.assertIsNone(error)
+            self.assertEqual(len(events), 1)
+            workspaces = [{"workspace_id": "w6", "label": "mymausbot"}]
+            agy_row = {
+                "pane_id": "w6:p1", "workspace_id": "w6", "name": "mausbot-lead", "agent": "agy",
+                "terminal_id": "term_agy_1",
+                "agent_session": {"agent": "agy", "kind": "id", "source": "herdr:antigravity_cli", "value": self.sid_meta},
+            }
+            runner = _herdr_payload(workspaces, [agy_row], generation="gen-agy")
+            pre = models.sample_herdr(at="2026-11-18T16:00:00Z", herdr_runner=runner)
+            post = models.sample_herdr(at="2026-11-18T16:01:00Z", herdr_runner=runner)
+            _, intervals = models.reconcile_continuity(None, pre, post, now="2026-11-18T16:01:00Z")
+            snap = snapshot([daily(TODAY, input=100, output=20, cache=30)])
+            collector = collector_fixture()
+            collector.codex_events = lambda *a, **kw: []
+
+            # 1. Explicit provider guard rejects mislabeled event provider matching an agy digest key.
+            mislabeled_events = [{**events[0], "provider": "codex"}]
+            self.assertEqual(
+                models.daily_agents(collector, [{"tokens": mislabeled_events}], snap, config={"home": str(home)}, intervals=intervals),
+                {},
+            )
+
+            # 2. Symlinked .gemini or antigravity-cli parent directories are skipped safely.
+            real_gemini = root / "real_gemini"
+            real_gemini.mkdir(parents=True)
+            (real_gemini / "antigravity-cli").mkdir()
+            (home / ".gemini").unlink() if (home / ".gemini").is_symlink() else None
+            bad_gemini_home = root / "bad_gemini_home"
+            bad_gemini_home.mkdir()
+            os.symlink(home / ".gemini", bad_gemini_home / ".gemini")
+            self.assertEqual(
+                models.daily_agents(collector, [{"tokens": events}], snap, config={"home": str(bad_gemini_home)}, intervals=intervals),
+                {},
+            )
+            bad_cli_home = root / "bad_cli_home"
+            (bad_cli_home / ".gemini").mkdir(parents=True)
+            os.symlink(home / ".gemini/antigravity-cli", bad_cli_home / ".gemini/antigravity-cli")
+            self.assertEqual(
+                models.daily_agents(collector, [{"tokens": events}], snap, config={"home": str(bad_cli_home)}, intervals=intervals),
+                {},
+            )
+
+            # 3. Post-open os.fstat(fd).st_size growth beyond MAX_AGY_FILE_BYTES skips the grown transcript.
+            orig_fstat = os.fstat
+            transcript_dev_ino = transcript.stat()
+
+            def grown_fstat(fd):
+                st = orig_fstat(fd)
+                if (st.st_dev, st.st_ino) == (transcript_dev_ino.st_dev, transcript_dev_ino.st_ino):
+                    return os.stat_result((
+                        st.st_mode, st.st_ino, st.st_dev, st.st_nlink, st.st_uid, st.st_gid,
+                        models.MAX_AGY_FILE_BYTES + 1, st.st_atime, st.st_mtime, st.st_ctime,
+                    ))
+                return st
+
+            with patch.object(models.os, "fstat", side_effect=grown_fstat):
+                self.assertEqual(
+                    models.daily_agents(collector, [{"tokens": events}], snap, config={"home": str(home)}, intervals=intervals),
+                    {},
+                )
+
+            # 4. Wall-clock deadline expiry halts the daily_agents() agy scan cleanly without stalling.
+            tick = iter([100.0, 100.0 + models.MAX_AGY_AGENT_READ_SECONDS + 1.0])
+            with patch.object(models.time, "monotonic", side_effect=lambda: next(tick)):
+                self.assertEqual(
+                    models.daily_agents(collector, [{"tokens": events}], snap, config={"home": str(home)}, intervals=intervals),
+                    {},
+                )
+
+            # 5. Codex attribution loop rejects mislabeled agy-provider event even if key collides.
+            codex_row = {
+                "pane_id": "w6:p2", "workspace_id": "w6", "name": "mausbot-codex", "agent": "codex",
+                "terminal_id": "term_codex_1",
+                "agent_session": {"agent": "codex", "kind": "id", "source": "herdr:codex", "value": self.sid_db},
+            }
+            codex_runner = _herdr_payload(workspaces, [codex_row], generation="gen-codex")
+            c_pre = models.sample_herdr(at="2026-11-18T16:00:00Z", herdr_runner=codex_runner)
+            c_post = models.sample_herdr(at="2026-11-18T16:01:00Z", herdr_runner=codex_runner)
+            _, c_intervals = models.reconcile_continuity(None, c_pre, c_post, now="2026-11-18T16:01:00Z")
+            codex_dir = home / ".codex/sessions/2026/11/19"
+            codex_dir.mkdir(parents=True, exist_ok=True)
+            rollout_path = codex_dir / f"rollout-2026-11-19-{self.sid_db}.jsonl"
+            rollout_path.write_text(
+                json.dumps({"type": "session_meta", "payload": {"id": self.sid_db, "cwd": "/shared/repo"}}) + "\n",
+                encoding="utf-8",
+            )
+            fake_codex_event = {
+                "key": "shared-codex-key",
+                "at": t1,
+                "provider": "agy",
+                "model": "gpt-6.2-sol",
+                "input": 20,
+                "output": 5,
+                "cacheRead": 5,
+            }
+            unrelated_codex_event = {
+                "key": "unrelated-codex-key",
+                "at": t1,
+                "provider": "codex",
+                "model": "gpt-6.2-sol",
+                "input": 1,
+                "output": 0,
+                "cacheRead": 0,
+            }
+            codex_collector = collector_fixture()
+            codex_collector.codex_events = lambda *a, **kw: iter([{"key": "shared-codex-key", "at": t1}])
+            self.assertEqual(
+                models.daily_agents(
+                    codex_collector,
+                    [{"tokens": [fake_codex_event, unrelated_codex_event]}],
+                    snapshot([daily(TODAY, input=21, output=5, cache=5)]),
+                    config={"home": str(home)},
+                    intervals=c_intervals,
+                ),
+                {},
+            )
+
 
 class ModelAggregationTests(unittest.TestCase):
     def test_calendar_cutoff_first_duplicate_and_provider_accounting(self):
