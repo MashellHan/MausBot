@@ -2,7 +2,7 @@
 // still validates every call against its own full schema.
 type Json = Record<string, unknown>;
 
-export type ToolSchemaProfileId = "moonshot";
+export type ToolSchemaProfileId = "moonshot" | "gemini";
 
 export interface ToolSchemaProfile {
   id: ToolSchemaProfileId;
@@ -20,6 +20,10 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
   // https://github.com/morluto/rea/issues/3654. Depth 30 is walle's default (https://github.com/MoonshotAI/walle/blob/main/conf.go).
   // Kimi Code inlines every local $ref first (normalizeKimiToolSchema in MoonshotAI/kimi-code packages/kosong).
   moonshot: { id: "moonshot", provider: "Kimi", maxSchemaBytes: 12_000, maxDepth: 30, measureInlined: true },
+  // The Antigravity and Gemini CLIs hand the model every MCP tool eagerly and drop the largest ones, largest first, once
+  // the turn's whole tool JSON passes a character budget (about 64K): the agents list alone is about 76K, so its largest
+  // tools go missing without any refusal. The server still validates every call against its own full schema.
+  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false },
 };
 
 export const TOOL_SCHEMA_PROFILE_ENV = "OMB_TOOL_SCHEMA_PROFILE";
@@ -44,6 +48,7 @@ const OPENROUTER_HOST = /(?:^|\.)openrouter\.ai$/;
 export function toolSchemaProfileFor(target: { engine?: string; url?: string; model?: string }): ToolSchemaProfile | undefined {
   const host = hostOf(target.url);
   if (target.engine === "kimiAgent" || MOONSHOT_HOST.test(host)) return PROFILES.moonshot;
+  if (target.engine === "antigravityAgent" || target.engine === "geminiAgent") return PROFILES.gemini;
   if (OPENROUTER_HOST.test(host) && /^moonshotai\//i.test(target.model ?? "")) return PROFILES.moonshot;
   return undefined;
 }

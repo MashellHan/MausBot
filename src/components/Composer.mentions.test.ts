@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 import { failedComposerSends, forgetFailedComposerSend, markDraftEdited, restoreComposerDraft } from "@/lib/drafts";
+import { POINT_LIMITS } from "../../shared/app-frame/point";
 import { addPointedChip, forgetPointedChips, takePointedChips } from "@/lib/pointed-chips";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), queued: [] as Array<{ queueId: string; text: string; pointedChips?: import("@/lib/pointed-chips").PointedChip[]; pointed?: import("../../shared/app-frame/point").PointedElement[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }> }));
@@ -168,7 +169,7 @@ describe("room Point recovery", () => {
     ]);
   });
 
-  it.each([29, 30])("keeps queued and current picks separately when %i current picks fill the limit", (beforeWithdrawal) => {
+  it.each([POINT_LIMITS.perMessage - 1, POINT_LIMITS.perMessage])("keeps queued and current picks separately when %i current picks fill the limit", (beforeWithdrawal) => {
     addPointedChip(room.threadId, chip("queued", "queued note"));
     type(drafts[0]!, "Queued words");
     send();
@@ -182,16 +183,16 @@ describe("room Point recovery", () => {
     const withdrawal = fixture.dispatch.mock.calls.at(-1)![0];
     expect(withdrawal.type).toBe("cancelGroupQueued");
     expect(failedComposerSends(drafts[0]!)).toHaveLength(0);
-    if (beforeWithdrawal === 29) {
+    if (beforeWithdrawal === POINT_LIMITS.perMessage - 1) {
       type(drafts[0]!, "Current words edited while waiting");
-      addPointedChip(room.threadId, chip("current-29", "note-29"));
+      addPointedChip(room.threadId, chip(`current-${POINT_LIMITS.perMessage - 1}`, `note-${POINT_LIMITS.perMessage - 1}`));
     }
     flushSync(() => withdrawal.onCancelled());
-    expect(input().value).toBe(beforeWithdrawal === 29 ? "Current words edited while waiting" : "Current words");
+    expect(input().value).toBe(beforeWithdrawal === POINT_LIMITS.perMessage - 1 ? "Current words edited while waiting" : "Current words");
     const current = takePointedChips(room.threadId)!;
-    expect(current.chips).toHaveLength(30);
+    expect(current.chips).toHaveLength(POINT_LIMITS.perMessage);
     expect(current.chips.map(({ selector, note }) => [selector, note])).toEqual(
-      Array.from({ length: 30 }, (_, index) => [`current-${index}`, `note-${index}`]),
+      Array.from({ length: POINT_LIMITS.perMessage }, (_, index) => [`current-${index}`, `note-${index}`]),
     );
     current.restore();
     const outbox = failedComposerSends(drafts[0]!)[0]!;
