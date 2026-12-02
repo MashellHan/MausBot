@@ -35,7 +35,7 @@ import { CLOUD_COMPUTER_BUSY_ERROR } from "../shared/computer-contention.ts";
 import { failedTurnTool } from "../shared/failed-turn.ts";
 import { assistantTranscript, errorTranscript } from "../shared/client-cancel.ts"; import { PersonStops, stoppedTurnRow } from "./person-stops.ts"; import { LiveTurns } from "./live-turns.ts";
 import { createProgressiveIntakeMeta } from "../shared/progressive-intake.ts";
-import { buildInitialIntakeMeta, classifyBusyIntake, createProgressiveIntakeTracker, extractTurnProgressSummary } from "./progressive-intake.ts";
+import { buildInitialIntakeMeta, classifyBusyIntake, createProgressiveIntakeTracker, planQueuedBusyFollowUp } from "./progressive-intake.ts";
 import { phonePairingLink } from "../shared/pairing-link.ts"; import { TAGGED_ANSWER_PROMPT, taggedAnswerRow } from "./tagged-answer.ts"; import { personTagNames, withoutPersonTags } from "../shared/person-mention.ts";
 import { canWorkOnCloud, cloudEngine } from "../shared/cloud-computer.ts";
 import {
@@ -7307,16 +7307,21 @@ async function acceptDirectSend(
         }
         if (!current.busy) return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions);
         const targetTurnId = liveTurnByThread.get(threadId), now = Date.now(), isSoftRedirect = humanTrigger && !app && intakeClass.mode === "soft-redirect";
-        if ((chose === "restart" || isSoftRedirect) && humanTrigger) { const refusedStop = runOwners.stopRefusal(threadId, { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true }); if (refusedStop) throw Object.assign(new Error(refusedStop), { status: 403, code: "stop_not_yours" }); }
-        const progressSummary = chose === "restart" || chose === "queue" ? "" : extractTurnProgressSummary(store.activePath(threadId), targetTurnId);
-        const supersededText = isSoftRedirect && chose !== "restart" ? progressiveIntake.supersedePriorUser(threadId, directRequestOwners.get(threadId)?.messageId, targetTurnId, queuedSteerRowIds(threadId), now) : undefined;
-        const intake = chose === "restart" ? createProgressiveIntakeMeta({ mode: "progressive-continue", state: "received", updatedAt: now }) : buildInitialIntakeMeta(isSoftRedirect ? intakeClass : { ...intakeClass, mode: "progressive-continue", initialState: "received" }, targetTurnId, now);
+        const actor = { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true }, owner = directRequestOwners.get(threadId);
+        const refusedStop = (chose === "restart" || isSoftRedirect) && humanTrigger ? runOwners.stopRefusal(threadId, actor) : null;
+        if (refusedStop) throw Object.assign(new Error(refusedStop), { status: 403, code: "stop_not_yours" });
+        const plan = planQueuedBusyFollowUp({
+          engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), humanTrigger, fromApp: Boolean(app), pendingComputerSelection: Boolean(computerSelectionTurns.get(threadId)?.selected),
+          followUp, chose, isSoftRedirect, personPresent, ownerMessageId: owner?.messageId, ownerStopped: owner?.stopped, hasStopRefusal: Boolean(runOwners.stopRefusal(threadId, actor)), sender, turnStartedAt: turnStartedAt.get(threadId), now, targetTurnId, activePath: store.activePath(threadId),
+        });
+        const supersededText = plan.shouldSupersedePrior ? progressiveIntake.supersedePriorUser(threadId, owner?.messageId, targetTurnId, queuedSteerRowIds(threadId), now) : undefined;
+        const intake = chose === "restart" ? createProgressiveIntakeMeta({ mode: "progressive-continue", state: "received", updatedAt: now }) : buildInitialIntakeMeta(isSoftRedirect ? intakeClass : { ...intakeClass, mode: plan.effectiveMode, initialState: "received" }, targetTurnId, now);
         const message = progressiveIntake.recordUserRow({ store, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, intake, spoken: spokenLineFields(via, callId) });
-        const queued = queueSteeredMessage(current.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, mentions, prompt: queuedPrompt, sender, trigger, via, callId, rowId: message.id, showInSnapshot: true, first: personsOwn || isSoftRedirect, aheadOfOthers: runOwners.askerFirst(threadId) });
+        const queued = queueSteeredMessage(current.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, mentions, prompt: queuedPrompt, sender, trigger, via, callId, rowId: message.id, showInSnapshot: true, first: personsOwn || plan.shouldInterruptTurn, aheadOfOthers: runOwners.askerFirst(threadId) });
         const recorded = store.patchMessage(threadId, message.id, { queueId: queued.id }) ?? { ...message, queueId: queued.id };
-        if (chose !== "queue" && chose !== "restart") progressiveIntake.saveRedirectContext(threadId, queued.id, { supersededText, progressSummary });
+        if (chose !== "restart") progressiveIntake.saveRedirectContext(threadId, queued.id, { supersededText, targetTurnId, earlyFold: plan.earlyFold, explicitQueue: chose === "queue" });
         if (chose === "restart") await restartForPerson(botId, threadId, trigger);
-        else if (isSoftRedirect) { progressiveIntake.markSoftRedirect(threadId, targetTurnId, directTurnGenerationByThread.get(threadId)); await interruptDirectThread(current.id, threadId, "redirected by follow-up"); }
+        else if (plan.shouldInterruptTurn) { progressiveIntake.markSoftRedirect(threadId, targetTurnId, directTurnGenerationByThread.get(threadId)); await interruptDirectThread(current.id, threadId, plan.earlyFold ? "folded with follow-up" : "redirected by follow-up"); }
         else if (personsOwn && !chose) personFirst.wait(threadId, {});
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId, message: recorded, intake };
       }
