@@ -19,6 +19,8 @@ export interface RuntimeOptions {
   rerunGapMs?: number;
   /** Restart recovery limits and per-thread opt-out policy enforced in open(). */
   restartRecovery?: RuntimeRestartPolicy | (() => RuntimeRestartPolicy);
+  /** Cut turn failure text instead of rerunning, or null to rerun (memory-freeze-restart.ts). */
+  restartCut?: (threadId: string, startedAt: number | undefined) => string | null;
 }
 
 /** After a restart, the first RERUN_BURST turns it cut start again at once and the rest one at a time this far apart: a
@@ -86,8 +88,7 @@ export class Runtime {
   private readonly pendingSettlements = new Map<string, { live: LiveTurn | undefined; result: RunResult; executions: number; attempts: number }>();
   private batch: Map<string, Assignment> | null = null;
   private lastThrew = false;
-  private readonly rerunGapMs: number;
-  private readonly restartRecovery?: RuntimeRestartPolicy | (() => RuntimeRestartPolicy);
+  private readonly rerunGapMs: number; private readonly restartRecovery?: RuntimeRestartPolicy | (() => RuntimeRestartPolicy); private readonly restartCut: RuntimeOptions["restartCut"];
   /** Monotonic: no turn a restart cut starts before this. */
   private nextRerunAt = Number.NEGATIVE_INFINITY;
   private rerunsStarted = 0;
@@ -99,9 +100,8 @@ export class Runtime {
     this.limits = { ...DEFAULT_LIMITS, ...options.limits };
     this.level = options.level ?? assignmentLevel;
     this.log = options.log ?? (line => console.error("runtime:", line));
-    this.bootAt = this.clock.now();
-    this.rerunGapMs = options.rerunGapMs ?? RERUN_GAP_MS;
-    this.restartRecovery = options.restartRecovery;
+    this.bootAt = this.clock.now(); this.rerunGapMs = options.rerunGapMs ?? RERUN_GAP_MS;
+    this.restartRecovery = options.restartRecovery; this.restartCut = options.restartCut;
   }
 
   /** Restart reconciliation and re-park of needs_input, from stored data only. Idempotent; runs before the first tick. */
@@ -153,10 +153,9 @@ export class Runtime {
               : `Interrupted by OpenMausBot restarts ${n.restarts + 1} times; not resumed again. Some of its steps may already have taken effect.`;
           this.settle(n, "failed", "interrupted", limitDetail);
         } else {
-          n.restart = "rerun"; n.restarts += 1; n.lastActivityAt = now;
-          n.status = this.store.children(n.id).length ? "resume" : "queued";
-          this.store.update(n, { kind: "restart_reconciled", at: now, detail: `${n.status}: rerun ${n.restarts}` });
-          this.touch(n);
+          const stop = this.restartCut ? this.safe("restartCut", () => this.restartCut!(n.assignee.destination.threadId, n.startedAt)) : undefined;
+          if (stop != null) { this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: froze for want of memory" }); this.settle(n, "failed", "interrupted", stop); }
+          else { n.restart = "rerun"; n.restarts += 1; n.lastActivityAt = now; n.status = this.store.children(n.id).length ? "resume" : "queued"; this.store.update(n, { kind: "restart_reconciled", at: now, detail: `${n.status}: rerun ${n.restarts}` }); this.touch(n); }
         }
         if (n.restart !== "rerun") this.decideCarried(carried);
         const parent = n.parentId ? this.store.get(n.parentId) : undefined;
