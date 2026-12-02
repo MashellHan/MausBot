@@ -256,6 +256,49 @@ describe("Antigravity CLI (agy) support in Agent Team", () => {
     const member = snap.teams[0]!.agents[0]!;
     expect(member.messagePreview).toBe("Started upstream theme sync; running tests now.");
     expect(member.taskHint).toBe("Implement upstream theme sync.");
+    // Full-file incremental token scan includes the early PLANNER_RESPONSE before RECENT_TAIL_BYTES (15,400 + 16 * 18,100).
+    expect(member.tokenUsage24h?.knownTokens).toBe(15_400 + 16 * 18_100);
+    expect(member.tokenUsage7d?.knownTokens).toBe(15_400 + 16 * 18_100);
+  });
+
+  it("includes CHECKPOINT compaction tokens and incrementally appends new steps without re-scanning", async () => {
+    const nowMs = Date.UTC(2026, 10, 26, 9, 0);
+    const { home, project, agyHome } = await createAgyFixture(nowMs);
+    const transcriptFile = join(agyHome, "brain", SESSION, ".system_generated", "logs", "transcript.jsonl");
+    const bigToolOutput = "y".repeat(40_000);
+    const rows = [
+      JSON.stringify({
+        step_index: 1, type: "PLANNER_RESPONSE", created_at: new Date(nowMs - 3_600_000).toISOString(),
+        model: "gemini-4-neon-high", input_tokens: 100_000, cache_read_tokens: 200_000, output_tokens: 1_000,
+      }),
+      JSON.stringify({
+        step_index: 2, type: "CHECKPOINT", created_at: new Date(nowMs - 1_800_000).toISOString(),
+        input_tokens: 50_000, cache_read_tokens: 10_000, output_tokens: 500,
+      }),
+    ];
+    for (let i = 0; i < 16; i += 1) {
+      rows.push(JSON.stringify({ step_index: 3 + i, type: "GENERIC", created_at: new Date(nowMs - (100 - i) * 1000).toISOString(), content: bigToolOutput }));
+    }
+    await writeFile(transcriptFile, rows.join("\n") + "\n");
+    const agents = [{
+      pane_id: "w6:p1", workspace_id: "w6", name: "mausbot-lead", agent: "agy", agent_status: "idle",
+      cwd: project, terminal_id: "term_agy_cp",
+      agent_session: { agent: "agy", kind: "id", source: "herdr:antigravity_cli", value: SESSION },
+    }];
+    const run = async (args: readonly string[]) => {
+      if (args.includes("workspace")) return JSON.stringify({ result: { workspaces: [{ workspace_id: "w6", label: "mymausbot" }] } });
+      return JSON.stringify({ result: { agents } });
+    };
+    const teams = createLocalAgentTeamsProvider({ home, codexHome: join(home, ".codex"), run, now: () => nowMs });
+    const first = await teams.get(true);
+    expect(first.teams[0]!.agents[0]!.tokenUsage24h?.knownTokens).toBe(361_500);
+    rows.push(JSON.stringify({
+      step_index: 19, type: "PLANNER_RESPONSE", created_at: new Date(nowMs - 10_000).toISOString(),
+      model: "gemini-4-neon-high", input_tokens: 2_000, cache_read_tokens: 8_000, output_tokens: 500,
+    }));
+    await writeFile(transcriptFile, rows.join("\n") + "\n");
+    const second = await teams.get(true);
+    expect(second.teams[0]!.agents[0]!.tokenUsage24h?.knownTokens).toBe(372_000);
   });
 
   it("caches pane process-info per stable occupant for 30s and re-probes immediately when occupant changes", async () => {
