@@ -11,6 +11,7 @@ import { engineFailureKind } from "./drivers/engine-errors.ts";
 import { classifyError } from "./drivers/retry.ts";
 import { hostFaultOf, retryCannotFix } from "./host-fault.ts";
 import { outOfProcesses } from "./process-shortage.ts";
+import { RESTART_RECOVERY_DEFAULTS } from "./restart-recovery-config.ts";
 import { nextOccurrence } from "./routine-schedules.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import { codedLine, fittedLine, type RoutineLine, type RoutineLineKey } from "./routine-lines.ts";
@@ -160,10 +161,18 @@ function attend(run: RoutineRun, line: RoutineLine): void {
   Object.assign(run, line.codes, { attention: line.text });
 }
 
-/** Queues the run's one second start; false when it already had it or is not a bot's run. */
+/** Queues the run's next start; false when its retry limit is reached or it is not a bot's run. */
 export function requeueOnce(run: RoutineRun, cause: RoutineRetryCause, failure: string, now: number,
-  at = now + (cause === "rate_limited" ? RATE_LIMIT_RETRY_MS : ROUTINE_RETRY_MS)): boolean {
-  if (run.target !== "bot" || run.retried !== undefined) return false;
+  at = now + (cause === "rate_limited" ? RATE_LIMIT_RETRY_MS : ROUTINE_RETRY_MS),
+  maxRestartRetries: number = RESTART_RECOVERY_DEFAULTS.maxAutoRecoveries): boolean {
+  if (run.target !== "bot") return false;
+  if (cause === "restarted") {
+    const used = run.restartRetries ?? (run.retried === "restarted" ? 1 : 0);
+    if (used >= maxRestartRetries) return false;
+    run.restartRetries = used + 1;
+  } else if (run.retried !== undefined) {
+    return false;
+  }
   run.status = "queued";
   run.retried = cause;
   run.retryAt = at;

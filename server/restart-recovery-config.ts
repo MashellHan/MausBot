@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const RESTART_RECOVERY_DEFAULTS = {
   enabled: true,
-  maxAutoRecoveries: 1,
+  maxAutoRecoveries: 3,
   maxAgeHours: 4,
 } as const;
 

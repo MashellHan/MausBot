@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS background_tasks (
   working_dir TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL,
   recovery_attempts INTEGER NOT NULL DEFAULT 0,
-  max_recoveries INTEGER NOT NULL DEFAULT 1,
+  max_recoveries INTEGER NOT NULL DEFAULT 3,
   started_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   interrupted_at INTEGER,
