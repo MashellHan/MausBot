@@ -131,10 +131,20 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const tail = pageSize(url.searchParams.get("tail"));
       if (tail === null) return json(res, 400, { error: "tail must be a non-negative whole number" });
       const open = new Set(url.searchParams.get("open")?.split(",") ?? []);
+      const compact = url.searchParams.get("compact") === "1";
       const shownBots = (deps.botOrderFor?.(auth, store.bots) ?? store.bots).filter((bot) => visible.bot(bot.id));
       const queued = publicBotQueuedMessages();
       return json(res, 200, {
-        bots: shownBots.map((bot) => shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail)),
+        bots: shownBots.map((bot) => {
+          const item = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
+          if (!compact || !Array.isArray(item.tasks)) return item;
+          return {
+            ...item,
+            tasks: item.tasks.filter(
+              (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
+            ),
+          };
+        }),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
         departmentMeta: visible.everything || !visible.member ? readDepartmentMeta() : readDepartmentMeta(visible.sections(store.sections)),

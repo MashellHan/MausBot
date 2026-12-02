@@ -13,11 +13,13 @@ import {
 } from "@/state/pwa-outbox";
 
 export const RECONNECTING_AFTER_MS = 4_000;
+export const CACHED_CONNECTING_AFTER_MS = 2_500;
 export const CONNECTION_HELP_AFTER_MS = 20_000;
 
 /** The live stream is down: replies and other people's messages wait until it is back. A blip shorter than a few
  * seconds says nothing; a Cloud asleep has its own strip. */
 export function LiveConnectionStrip({ connected, hydrated, cachedHydrated = false }: { connected: boolean; hydrated: boolean; cachedHydrated?: boolean }) {
+  const [cachedSlow, setCachedSlow] = useState(false);
   const [late, setLate] = useState(false);
   const [help, setHelp] = useState(false);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
@@ -35,17 +37,24 @@ export function LiveConnectionStrip({ connected, hydrated, cachedHydrated = fals
     };
   }, []);
   useEffect(() => {
+    setCachedSlow(false);
     setLate(false);
     setHelp(false);
     if (connected || asleep || !online) return;
     // The stream is a browser EventSource, so a refused handshake looks like any other drop. Ask the session endpoint
     // once it is late: an ended sign-in then shows the pairing page instead of "Connecting…" forever. Neither a sleeping
     // Cloud nor an offline device is woken just to ask.
+    const cachedTimer = cachedHydrated ? setTimeout(() => setCachedSlow(true), CACHED_CONNECTING_AFTER_MS) : null;
     const probe = setTimeout(() => noteRefusedRequest(), RECONNECTING_AFTER_MS);
     const timer = setTimeout(() => setLate(true), RECONNECTING_AFTER_MS);
     const helpTimer = setTimeout(() => { setHelp(true); noteRefusedRequest(); }, CONNECTION_HELP_AFTER_MS);
-    return () => { clearTimeout(probe); clearTimeout(timer); clearTimeout(helpTimer); };
-  }, [connected, asleep, online]);
+    return () => {
+      if (cachedTimer !== null) clearTimeout(cachedTimer);
+      clearTimeout(probe);
+      clearTimeout(timer);
+      clearTimeout(helpTimer);
+    };
+  }, [connected, cachedHydrated, asleep, online]);
   if (asleep) return null;
   const notice = !online
     ? "offline"
@@ -53,7 +62,7 @@ export function LiveConnectionStrip({ connected, hydrated, cachedHydrated = fals
       ? "mac-offline"
       : !connected && late && (hydrated || help)
         ? "reconnecting"
-        : !connected && cachedHydrated
+        : !connected && cachedHydrated && cachedSlow
           ? "connecting"
           : null;
   const hasOutboxActions = outbox.failedCount > 0 || outbox.priorSessionCount > 0;

@@ -24,7 +24,8 @@ export function appRunWindow(newestFirst: readonly RoutineRun[], since: number):
 }
 
 /** `since` asks for the app's window; `from` and `to` for exactly the runs scheduled in that range; `thread` for the
- * runs that worked in one conversation; nothing, for every run. */
+ * runs that worked in one conversation; nothing, for every run. `compact=1` omits large prompt copies and trims long
+ * outputs so mobile PWA hydration stays within iOS WebKit's tight memory budget. */
 export function routineRunsFor(listRuns: (from?: number, to?: number) => RoutineRun[], query: URLSearchParams): RoutineRun[] {
   const time = (name: string) => {
     const raw = query.get(name);
@@ -32,8 +33,19 @@ export function routineRunsFor(listRuns: (from?: number, to?: number) => Routine
     return Number.isFinite(value) ? value : undefined;
   };
   const since = time("since"), thread = query.get("thread");
-  if (thread) return listRuns().filter((run) => run.threadId === thread);
-  return since === undefined ? listRuns(time("from"), time("to")) : appRunWindow(listRuns(), since);
+  const selected = thread
+    ? listRuns().filter((run) => run.threadId === thread)
+    : since === undefined
+      ? listRuns(time("from"), time("to"))
+      : appRunWindow(listRuns(), since);
+  if (query.get("compact") !== "1") return selected;
+  return selected.map((run) => {
+    const { prompt: _prompt, ...rest } = run;
+    if (typeof rest.output === "string" && rest.output.length > 600) {
+      return { ...rest, output: `${rest.output.slice(0, 600)}…` };
+    }
+    return rest as RoutineRun;
+  });
 }
 
 /** A scheduled occurrence as the app reads it: when it was due, how it ended and why, how often it started, and its run rows. */

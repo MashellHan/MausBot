@@ -24,7 +24,7 @@ import { preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
 import { installStaleModuleRecovery } from "./lib/stale-module-recovery";
-import { isConfirmedSessionRevocation, markSessionEnded, endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
+import { endedBeforeReload, forgetEndedSession, verifyActiveSession } from "./lib/session-ended";
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import "./styles.css";
 
@@ -102,19 +102,7 @@ async function chooseRoot(
       pwaPerf.mark("idb_cache_ready");
       pwaPerf.setBootPath("cached");
       forgetEndedSession();
-      void readSessionState().then(async (session) => {
-        if (session.kind === "unauthenticated") {
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          const confirmed = await readSessionState();
-          if (confirmed.kind === "unauthenticated") {
-            markSessionEnded({ clearStoredPwaAuth: isConfirmedSessionRevocation(confirmed) });
-          } else if (confirmed.kind === "session") {
-            rememberTeamSignIn(confirmed.teamSignIn);
-          }
-        } else if (session.kind === "session") {
-          rememberTeamSignIn(session.teamSignIn);
-        }
-      });
+      void verifyActiveSession();
       const { default: App } = await (appPage ?? loadApp());
       void loadTheme();
       return <App />;
