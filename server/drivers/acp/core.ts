@@ -20,6 +20,7 @@ import { DeviceAuthController, deviceAuthInstanceSurface, type DeviceSignIn } fr
 import { AcpBrowserAuth, acpBrowserAuthInstanceSurface, type AcpBrowserSignInSpec } from "./browser-auth.ts";
 import { deletePromptSplitReceipt, promptHalves, readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt } from "../prompt-split.ts";
 import type { PromptSplitReceipt } from "../prompt-split.ts";
+import { DeliveredOutputCollector, deleteDeliveredOutput, withDeliveredOutputBlock } from "./delivered-output.ts";
 import { boxAudienceKey, describeSpawnFailure, execCli, killCliTree, sharedBoxScope, spawnCli } from "../../procs.ts"; import { stopEngineTree, stopEngineTrees } from "../../engine-stop.ts";
 import { applyOneShotEnv, runAcpOneShot } from "./background-text.ts"; import type { OpenCodeBackgroundWork } from "./opencode-background.ts";
 import { acpCapabilities } from "./capabilities.ts";
@@ -185,6 +186,10 @@ export interface AcpSupport extends AcpDriverHooks {
   ): Promise<ProviderSnapshot>;
   /** Google Antigravity resumes through session/resume, not session/load. */
   resumeMethod?: "load" | "resume";
+  /** Whether a resumed or subsequent session/prompt retains prior assistant reply text. Defaults to true. */
+  retainsAssistantText?: boolean;
+  /** Final sanitizer run on the composed prompt text just before session/prompt. */
+  sanitizePromptText?(text: string): string;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
   restartOnMcpChange?: boolean; /** The turn's MCP servers come from launcher-owned configuration, not ACP session parameters. */ mcpServersFromLaunch?: boolean;
   /** True when the ACP agent's `usage_update` context reading is accurate enough to time auto-compaction
@@ -1088,6 +1093,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const requestedVariantOption = () => modelControls.variant(variant);
 
         const thoughtStream = new ThoughtTagStreamParser();
+        const delivered = support.retainsAssistantText === false ? new DeliveredOutputCollector() : null;
         const flushAssistantText = () => {
           const tail = thoughtStream.flush();
           if (tail.reasoning) {
@@ -1100,6 +1106,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const text = stripThoughtTags(stripLeakedSystemHarnessMessages(raw));
           if (!text.trim()) return;
           trackAssistantWords(state);
+          delivered?.record(text);
           emit({ ...base(threadId, turnId), type: "item.completed", itemType: "assistant_text", text });
         };
         const current: AcpTurn = {
@@ -1387,15 +1394,18 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 promptTurn.text,
                 Boolean(turn.mentionTurn),
                 ACP_PROMPT_RE_ANCHOR_TURNS,
+                { ignoreAvailabilityJitter: true },
               );
               promptInput = { ...promptTurn, system: "", text: composed.text };
               pendingSplitReceipt = { key: receiptKey, receipt: composed.receipt, previous: previousReceipt };
             }
-            const text = support.buildPromptText
+            const rawPromptText = support.buildPromptText
               ? support.buildPromptText(promptInput)
               : promptInput.system
                 ? `${promptInput.system}\n\n${promptInput.text}`
                 : promptInput.text;
+            const withDelivered = withDeliveredOutputBlock(DRIVER_KIND, threadId, sessionId, rawPromptText, support.retainsAssistantText === false && !rebuiltFromReplay);
+            const text = support.sanitizePromptText ? support.sanitizePromptText(withDelivered) : withDelivered;
             const imageBlocks = support.images === true && runtimeAcceptsImages
               ? await readAcpImageBlocks(turn.images ?? [])
               : [];
@@ -1442,9 +1452,14 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               drainOption: support.drainAsyncToolsOnEndTurn, displayName: support.displayName,
               turnId, base, emit, settle, acpStopFailure,
             });
+            if (delivered && !state.stopped) {
+              if (state.usageCompacted) deleteDeliveredOutput(DRIVER_KIND, threadId, sessionId);
+              else if (reason === "end_turn") delivered.commit(DRIVER_KIND, threadId, sessionId, rebuiltFromReplay);
+            }
           } catch (raw) { const e = signIn.asked(raw) ?? support.reportedFailure?.(raw) ?? raw;
             if (pendingSplitReceipt && state.promptSent && state.usageCompacted) {
               deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
+              if (delivered) deleteDeliveredOutput(DRIVER_KIND, threadId, sessionId);
             }
             if (!state.settled && !state.cancelling) {
               const untouched = retryOf === undefined && !state.producedItem && !state.text && !current.runningTools.size && !asks.size && !state.stopped && !session.closing;
