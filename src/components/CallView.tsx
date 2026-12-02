@@ -110,7 +110,7 @@ export function CallTargetButton({
   const showThreads = useShowThreads();
   const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
   const media = useLiveMedia();
-  const liveThreadId = liveCapable && !isNewChatThread(threadId) ? threadId : undefined;
+  const liveThreadId = liveCapable ? threadId : undefined;
   const canLive = liveThreadId !== undefined;
   // Check Live first: startCall also marks the target as on a call.
   const liveRunning = isLiveCallRunning(media.phase);
@@ -195,6 +195,7 @@ export function CallTargetButton({
 
   useEffect(() => () => dismissStartPrompt(targetId), [targetId]);
 
+  useEffect(() => { if (onCall) liveStartOf(targetId).request++; }, [onCall, targetId]);
   const start = (next: CallMode) => {
     setHelpOpen(false);
     setMenuOpen(false);

@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Globe, Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
@@ -358,7 +358,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     <div ref={pageArea} data-browser-page {...(paneMode ? { "data-native-view-host": "" } : {})} style={pageSize.size ?? undefined} className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${pageSize.size ? "" : "size-full"}`}>
       {shown ? (
         <StreamSurface
-          key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}${desktopView ? ":desktop" : ""}`}
+          key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}`}
           ref={surface}
           connect={connect}
           input={interact}
@@ -373,18 +373,6 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
           onClose={(code, reason) => { if (code === 1013 && reason) setError(reason); }}
           onLeave={() => address.current?.focus()}
         />
-      ) : null}
-      {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
-        <Suspense fallback={null}>
-          <BrowserDesktop
-            key={`${attempt}:${bot.browserProfile ?? ""}`}
-            botId={bot.id}
-            scope={scopedThread ? { threadId: scopedThread } : {}}
-            controlling={you}
-            label={t("browser.panel.pageLabel", { name: bot.name })}
-            onUnavailable={() => setNoDesktop(true)}
-          />
-        </Suspense>
       ) : null}
       {asleep || heldElsewhere || gone || !connected || starting ? (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card/95 p-6 text-center text-[13px] text-ink-secondary">

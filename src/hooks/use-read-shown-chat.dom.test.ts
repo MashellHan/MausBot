@@ -46,7 +46,7 @@ it("keeps a room thread open beside the room when the window gets focus back and
     id: "brand", threadId: "main", name: "Brand", memberIds: [], defaultResponder: { kind: "everyone" }, bulletin: "", unread: true,
     createdAt: 1, messages: [], tasks: [{ threadId: "main", title: "Main", createdAt: 1, unread: true }, { threadId: "open", title: "Open", createdAt: 2 }],
   };
-  const panel = { kind: "group" as const, ownerId: "brand", threadId: "open", messages: [], activeLeafId: null, loading: false, loadId: "load-1", loadFailed: false };
+  const panel = { kind: "group" as const, ownerId: "brand", threadId: "open", messages: [], activeLeafId: null, loading: false, loadingAppends: [], loadId: "load-1", loadFailed: false };
   store.state = { ...initialState, activeView: "chat", selectedId: "brand", groups: [room], forkPanel: panel };
   store.dispatch = (action) => { store.state = reducer(store.state, action as Action); };
   root = createRoot(document.createElement("div"));

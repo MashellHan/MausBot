@@ -43,7 +43,7 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
           type="button"
           data-thread-chip={ref.threadId}
           data-exchange-chip
-          onClick={() => openExchange.open(exchange)}
+          onClick={() => openExchange?.open(exchange)}
           aria-label={exchangeLabel}
           title={exchangeLabel}
           className={cn("ui-pill", tool.ok === false && "text-danger")}

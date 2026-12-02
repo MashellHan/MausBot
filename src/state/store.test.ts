@@ -630,7 +630,7 @@ describe("trusted approval-mode persistence", () => {
       finishFull = resolve;
     });
     const calls: string[] = [];
-    const setMode = vi.fn(async (_botId: string, mode: "ask" | "auto" | "full" | "custom") => {
+    const setMode = vi.fn(async (_botId: string, mode: "ask" | "edits" | "auto" | "full" | "custom") => {
       calls.push(mode);
       return mode === "full" ? lateFull : announcement(mode);
     });
@@ -658,7 +658,7 @@ describe("trusted approval-mode persistence", () => {
       finishFull = resolve;
     });
     const calls: string[] = [];
-    const setMode = vi.fn(async (_botId: string, mode: "ask" | "auto" | "full" | "custom") => {
+    const setMode = vi.fn(async (_botId: string, mode: "ask" | "edits" | "auto" | "full" | "custom") => {
       calls.push(mode);
       return mode === "full" ? lateFull : announcement(mode);
     });

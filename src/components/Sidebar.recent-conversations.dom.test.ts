@@ -109,7 +109,7 @@ it("marks the displayed room thread and clears the previous selection while draf
   expect(rows().some((row) => row.hasAttribute("aria-current"))).toBe(false);
   await render([scout], { selectedId: room.id, forkPanel: {
     kind: "group", ownerId: room.id, threadId: "launch-plan", messages: [], activeLeafId: null,
-    loading: false, loadId: "load", loadFailed: false,
+    loading: false, loadingAppends: [], loadId: "load", loadFailed: false,
   } });
   expect(rows().find((row) => row.dataset.sidebarRecentThread === "launch-plan")?.getAttribute("aria-current")).toBe("page");
 });
