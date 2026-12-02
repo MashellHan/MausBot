@@ -98,6 +98,13 @@ describe("the phone composer", () => {
     expect(fixture.call?.fill).toBeUndefined();
   });
 
+  it("keeps plain canvas behind the whole row in Simple mode, the + as well as the pill", () => {
+    render({ bot });
+    const backdrop = container.querySelector("[data-composer-backdrop]")!.className.split(" ");
+    expect(backdrop).toEqual(expect.arrayContaining(["bg-app", "top-0", "-bottom-3"]));
+    expect(backdrop).not.toContain("top-1/2");
+  });
+
   it("moves Advanced mode's row of buttons into the +", () => {
     fixture.advanced = true;
     render({ bot });

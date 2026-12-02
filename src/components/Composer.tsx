@@ -759,12 +759,12 @@ export function Composer({
           onEdit={locked ? undefined : editQueued}
         /><TeamAudienceLabel bot={bot} group={group} />
         <div className="relative">
-          {/* Plain canvas behind the composer and the strip below it, so the transcript ends at the composer
-              with no fade. Simple mode starts it at the composer's top edge, Advanced at its middle. */}
+          {/* Plain canvas from the composer's middle down, so the transcript wraps the corners of its top half. Simple's
+              phone row starts it at the top: its + stands apart from the pill, and the transcript would show between. */}
           <div
             aria-hidden
             data-composer-backdrop
-            className={cn("pointer-events-none absolute bg-app", raw ? "-left-4 -right-4" : "-left-5 -right-5", advanced ? "-bottom-3 top-1/2" : cn("top-0", simpleDock ? "-bottom-4" : "-bottom-3"))}
+            className={cn("pointer-events-none absolute bg-app", raw ? "-left-4 -right-4" : "-left-5 -right-5", singleRow && !advanced ? "top-0" : "top-1/2", simpleDock ? "-bottom-4" : "-bottom-3")}
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex items-end gap-2" : simpleDock ? cn(SIMPLE_COMPOSER, multiline ? "rounded-[18px]" : "rounded-[22px]") : cn("rounded-2xl px-2 py-1.5", ELEVATED_FLOAT))}>
         {singleRow && !locked && (
