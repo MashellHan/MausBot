@@ -7835,5 +7835,9 @@
   "voice.playbackRate": "재생 속도",
   "voice.playbackRate.botHelp": "이 봇의 오디오 재생 속도를 정합니다.",
   "voice.playbackRate.default": "기본 속도 사용",
-  "voice.playbackRate.help": "소리 내어 읽기, 음성 메모, 번갈아 말하기에 적용됩니다."
+  "voice.playbackRate.help": "소리 내어 읽기, 음성 메모, 번갈아 말하기에 적용됩니다.",
+  "settings.sites.others": "다른 사이트의 쿠키 ({count})",
+  "settings.sites.othersHelp": "이 브라우저가 연 페이지의 광고, 추적기 및 임베드 요소가 남긴 쿠키예요. 보통 로그인 상태는 아니에요.",
+  "settings.sites.clear": "지우기",
+  "settings.sites.clearOf": "{site} 쿠키 지우기"
 }

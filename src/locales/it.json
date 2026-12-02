@@ -11548,5 +11548,9 @@
   "voice.playbackRate": "Velocità di riproduzione",
   "voice.playbackRate.botHelp": "Imposta la velocità di riproduzione dell'audio di questo bot.",
   "voice.playbackRate.default": "Usa la velocità predefinita",
-  "voice.playbackRate.help": "Vale per Leggi ad alta voce, le note vocali e A turni."
+  "voice.playbackRate.help": "Vale per Leggi ad alta voce, le note vocali e A turni.",
+  "settings.sites.others": "Cookie di altri siti ({count})",
+  "settings.sites.othersHelp": "Annunci, tracker e contenuti incorporati sulle pagine aperte da questo browser hanno lasciato questi cookie. Di solito non sono accessi.",
+  "settings.sites.clear": "Cancella",
+  "settings.sites.clearOf": "Cancella i cookie di {site}"
 }

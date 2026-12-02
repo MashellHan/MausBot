@@ -6097,5 +6097,9 @@
   "voice.playbackRate": "Oynatma hızı",
   "voice.playbackRate.botHelp": "Bu botun sesinin ne kadar hızlı çalınacağını belirler.",
   "voice.playbackRate.default": "Varsayılan hızı kullan",
-  "voice.playbackRate.help": "Sesli okuma, sesli notlar ve Sırayla konuş için geçerlidir."
+  "voice.playbackRate.help": "Sesli okuma, sesli notlar ve Sırayla konuş için geçerlidir.",
+  "settings.sites.others": "Diğer sitelerden çerezler ({count})",
+  "settings.sites.othersHelp": "Bu tarayıcının açtığı sayfalardaki reklamlar, izleyiciler ve gömülü öğeler bunları bıraktı. Genellikle oturum açma bilgisi değildir.",
+  "settings.sites.clear": "Temizle",
+  "settings.sites.clearOf": "{site} çerezlerini temizle"
 }

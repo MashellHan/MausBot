@@ -11562,5 +11562,9 @@
   "voice.playbackRate.default": "使用預設速度",
   "voice.playbackRate.help": "適用於朗讀、語音訊息和輪流對話。",
   "webPanels.page.pageGone": "目前無法顯示此頁面",
-  "webPanels.settings.chatPage": "來自對話的頁面"
+  "webPanels.settings.chatPage": "來自對話的頁面",
+  "settings.sites.others": "來自其他網站的 Cookie（{count}）",
+  "settings.sites.othersHelp": "這些是此瀏覽器開啟頁面上的廣告、追蹤器與嵌入內容所留下的，通常並非登入狀態。",
+  "settings.sites.clear": "清除",
+  "settings.sites.clearOf": "清除 {site} 的 Cookie"
 }

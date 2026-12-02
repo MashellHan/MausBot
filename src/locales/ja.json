@@ -8144,5 +8144,9 @@
   "voice.playbackRate": "再生速度",
   "voice.playbackRate.botHelp": "このボットの音声を再生する速さを設定します。",
   "voice.playbackRate.default": "デフォルトの速度を使う",
-  "voice.playbackRate.help": "読み上げ、ボイスノート、交互に話すに適用されます。"
+  "voice.playbackRate.help": "読み上げ、ボイスノート、交互に話すに適用されます。",
+  "settings.sites.others": "他のサイトの Cookie ({count})",
+  "settings.sites.othersHelp": "このブラウザーが開いたページの広告やトラッカー、埋め込み要素によって保存されたものです。通常、サインイン情報ではありません。",
+  "settings.sites.clear": "消去",
+  "settings.sites.clearOf": "{site} の Cookie を消去"
 }

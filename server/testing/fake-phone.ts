@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, unwatchFile, watch, watchFile, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,19 +54,14 @@ export function fakePhone({ mode = "", video = SCRCPY_VIDEO, devices = "", under
         const current = () => (existsSync(file) ? read("control.hex") : "");
         const initial = current();
         if (initial.length >= bytes * 2) return resolve(initial);
-        let done = false;
         const look = () => {
-          if (done) return;
           const received = current();
           if (received.length < bytes * 2) return;
-          done = true;
-          changes.close();
-          unwatchFile(file, look);
+          clearInterval(polling);
           resolve(received);
         };
-        // macOS FSEvents can drop create/append events on freshly created temp directories; pair watch with stat polling.
-        const changes = watch(dir, look);
-        watchFile(file, { persistent: false, interval: 25 }, look);
+        // macOS fs.watch (FSEvents) can drop a change made just after the watcher is created, so this polls instead.
+        const polling = setInterval(look, 10);
         look();
       }),
     /** More video on the running session's socket; settles once the phone has passed all of it on. */

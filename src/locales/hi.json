@@ -3855,5 +3855,9 @@
   "voice.playbackRate": "प्लेबैक स्पीड",
   "voice.playbackRate.botHelp": "तय करता है कि इस बॉट का ऑडियो कितनी तेज़ी से चले।",
   "voice.playbackRate.default": "डिफ़ॉल्ट स्पीड इस्तेमाल करें",
-  "voice.playbackRate.help": "ज़ोर से पढ़ें, वॉइस नोट और बारी-बारी से बात पर लागू होता है।"
+  "voice.playbackRate.help": "ज़ोर से पढ़ें, वॉइस नोट और बारी-बारी से बात पर लागू होता है।",
+  "settings.sites.others": "अन्य साइटों की कुकीज़ ({count})",
+  "settings.sites.othersHelp": "इस ब्राउज़र द्वारा खोले गए पृष्ठों पर विज्ञापनों, ट्रैकर्स और एम्बेड ने इन्हें छोड़ा है। ये आमतौर पर साइन-इन नहीं होते हैं।",
+  "settings.sites.clear": "हटाएँ",
+  "settings.sites.clearOf": "{site} की कुकीज़ हटाएँ"
 }
