@@ -1111,6 +1111,37 @@ describe("ChatMarkdown attachments", () => {
       });
     });
 
+    it("probes file:// links on desktop instead of spinning forever", async () => {
+      const ogb = (window as { ogb?: unknown }).ogb;
+      const reveal = vi.fn(async () => "shown" as const);
+      (window as { ogb?: unknown }).ogb = { revealInFolder: reveal, remoteClient: { active: false } };
+      const request = vi.spyOn(AttachmentPreview, "requestMessageFile").mockRejectedValue(
+        Object.assign(new Error("outside"), { code: "outside_workspace", status: 403 }),
+      );
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = createRoot(host);
+      const href = "file:///Users/maus/.local/share/mymausbot/usage/team-pr-latest.json";
+      try {
+        await act(async () => root.render(createElement(ChatMarkdown, {
+          text: `[team-pr-latest.json](${href})`,
+          message: { threadId: "thread-1", messageId: "message-1" },
+        })));
+        expect(request).toHaveBeenCalledWith(href, { threadId: "thread-1", messageId: "message-1" }, expect.any(AbortSignal));
+        const button = host.querySelector("button") as HTMLButtonElement;
+        expect(button.disabled).toBe(false);
+        expect(button.title).toBe("Show in folder");
+        expect(host.innerHTML).not.toContain("animate-spin");
+        await act(async () => button.click());
+        expect(reveal).toHaveBeenCalledWith("/Users/maus/.local/share/mymausbot/usage/team-pr-latest.json");
+      } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        (window as { ogb?: unknown }).ogb = ogb;
+        request.mockRestore();
+      }
+    });
+
     it("keeps the link usable in a browser, where nothing probes it", () => {
       const html = render(false, filePath, null);
       expect(html).not.toContain("animate-spin");
