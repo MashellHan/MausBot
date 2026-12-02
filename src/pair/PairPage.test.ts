@@ -228,3 +228,15 @@ it("in the app, a saved server's sign-in page has a way back to This computer th
   vi.stubGlobal("window", {});
   expect(render(null)).not.toContain("Back to This computer");
 });
+
+it("renders a reload retry button when PairPage is shown due to transient browser storage or missing signing key", () => {
+  const html = renderToStaticMarkup(
+    createElement(PairPage, {
+      initialCode: null,
+      reason: "Browser storage is temporarily busy. Reload to restore your paired session without re-pairing.",
+      storageRetry: true,
+    }),
+  );
+  expect(html).toContain("Browser storage is temporarily busy.");
+  expect(html).toContain("data-pair-storage-retry");
+});

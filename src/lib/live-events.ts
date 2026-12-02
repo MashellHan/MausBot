@@ -221,14 +221,21 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
           try {
             const check = async (): Promise<"authenticated" | "unauthenticated" | "unreachable"> => {
               const res = await remoteFetch("/api/auth/session", { cache: "no-store" });
-              if (res.status === 401 || res.status === 403) return "unauthenticated";
-              if (!res.ok || !isJsonResponse(res)) return "unreachable";
-              const body = (await res.json().catch(() => null)) as { kind?: unknown } | null;
+              if (!isJsonResponse(res)) return "unreachable";
+              const body = (await res.json().catch(() => null)) as { kind?: unknown; error?: unknown } | null;
+              if (res.status === 401 || res.status === 403) {
+                if (typeof body?.error === "string" && /dpop.*(?:timestamp|replay)/i.test(body.error)) {
+                  return "unreachable";
+                }
+                return "unauthenticated";
+              }
+              if (!res.ok) return "unreachable";
               if (body?.kind === "session") return "authenticated";
               return "unreachable";
             };
             const first = await check();
             if (first !== "unauthenticated") return first;
+            await new Promise((resolve) => setTimeout(resolve, 400));
             return await check();
           } catch {
             return "unreachable";
