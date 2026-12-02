@@ -59,6 +59,7 @@ describe("restart-recovery config & env overrides", () => {
   });
 
   it("provides sensible defaults and parses valid env overrides", () => {
+    expect(RESTART_RECOVERY_DEFAULTS).toEqual({ enabled: true, maxAutoRecoveries: 3, maxAgeHours: 4 });
     expect(resolveRestartRecoveryConfig({})).toEqual(RESTART_RECOVERY_DEFAULTS);
     expect(restartRecoveryEnvPatch({
       OMB_RESTART_RECOVERY_ENABLED: "false",
@@ -264,6 +265,37 @@ describe("RestartRecoveryStore lifecycle, dedup, limits, and expiry", () => {
     expect(multi.consumeInterruptedForThread("p-rt", { enabled: true, maxAutoRecoveries: 2, maxAgeHours: 4 }, 4_000)).toHaveLength(0);
     expect(multi.getTask("multi-rt")?.status).toBe("dismissed");
 
+    // Default maxAutoRecoveries (3) recovers up to 3 consecutive restarts, then hits limit on the 4th:
+    const defaultsStore = makeMemoryStore();
+    defaultsStore.trackStart({
+      id: "default-3",
+      parentBotId: "b1",
+      parentThreadId: "p-default-3",
+      kind: "subagent",
+      taskSummary: "default 3-restart task",
+      workingDir: "/w/default3",
+      now: 1_000,
+    });
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const plan = defaultsStore.planBootReconciliation({
+        config: { ...RESTART_RECOVERY_DEFAULTS },
+        ownedThreadIds: new Set(),
+        threadExists: () => true,
+        at: 1_000 + attempt * 1_000,
+      });
+      expect(plan.wakeups).toHaveLength(1);
+      expect(plan.wakeups[0]!.tasks[0]).toMatchObject({ status: "recovered", recoveryAttempts: attempt, maxRecoveries: 3 });
+    }
+    const fourth = defaultsStore.planBootReconciliation({
+      config: { ...RESTART_RECOVERY_DEFAULTS },
+      ownedThreadIds: new Set(),
+      threadExists: () => true,
+      at: 5_000,
+    });
+    expect(fourth.wakeups).toHaveLength(0);
+    expect(fourth.notices[0]?.reason).toBe("limit_reached");
+    expect(defaultsStore.getTask("default-3")?.status).toBe("dismissed");
+
     // Exhausted when maxAutoRecoveries = 0:
     t2.trackStart({ id: "cap-0", parentBotId: "b1", parentThreadId: "p0", kind: "self_thread", taskSummary: "blocked", workingDir: "/w0", now: 1_000 });
     const zero = t2.planBootReconciliation({
@@ -454,6 +486,41 @@ describe("Runtime policy integration & restartNote meta", () => {
     r4.open();
     expect(store2.get(root2.id)).toMatchObject({ status: "failed", outcome: "interrupted" });
     store2.close();
+
+    // Default maxAutoRecoveries (3) recovers a Runtime turn across 3 consecutive restarts and fails on the 4th.
+    const store3 = openRuntimeStore(":memory:");
+    const clock3 = { t: 1_000_000, now() { return this.t; }, monotonic() { return this.t; } };
+    const r5 = new Runtime(store3, makeRunner(), { clock: clock3, restartRecovery: { ...RESTART_RECOVERY_DEFAULTS } });
+    r5.open();
+    const root3 = r5.begin({
+      origin: { kind: "person", source: "chat", quote: "keep going" },
+      requester: { kind: "person", threadId: "th-three" },
+      assignee: { botId: "b1", destination: { kind: "standing_thread", threadId: "th-three" } },
+      brief: "keep going",
+      level: "auto",
+    });
+    r5.close();
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      clock3.t += 10_000;
+      const booted = new Runtime(store3, makeRunner(), { clock: clock3, restartRecovery: { ...RESTART_RECOVERY_DEFAULTS } });
+      booted.open();
+      const queued = store3.get(root3.id)!;
+      expect(queued).toMatchObject({ status: "queued", restart: "rerun", restarts: attempt });
+      queued.status = "running";
+      store3.update(queued, { kind: "started", at: clock3.t, detail: `started attempt ${attempt}` });
+      booted.close();
+    }
+    clock3.t += 10_000;
+    const fourthBoot = new Runtime(store3, makeRunner(), { clock: clock3, restartRecovery: { ...RESTART_RECOVERY_DEFAULTS } });
+    fourthBoot.open();
+    expect(store3.get(root3.id)).toMatchObject({
+      status: "failed",
+      outcome: "interrupted",
+      restarts: 3,
+      result: "Interrupted by OpenMausBot restarts 4 times; not resumed again. Some of its steps may already have taken effect.",
+    });
+    store3.close();
   });
 });
 

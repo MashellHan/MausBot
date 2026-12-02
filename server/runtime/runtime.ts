@@ -146,7 +146,12 @@ export class Runtime {
           this.settle(n, "failed", "interrupted", "OpenMausBot restarted too long after this work stopped updating, so it was not automatically resumed.");
         } else if (n.restarts >= maxAttempts) {
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: `failed: restart recovery limit (${n.restarts}/${maxAttempts})` });
-          this.settle(n, "failed", "interrupted", maxAttempts === 0 ? "OpenMausBot restarted while this work was running, and max auto-recoveries is set to 0." : CUT_TWICE);
+          const limitDetail = maxAttempts === 0
+            ? "OpenMausBot restarted while this work was running, and max auto-recoveries is set to 0."
+            : maxAttempts === 1
+              ? CUT_TWICE
+              : `Interrupted by OpenMausBot restarts ${n.restarts + 1} times; not resumed again. Some of its steps may already have taken effect.`;
+          this.settle(n, "failed", "interrupted", limitDetail);
         } else {
           n.restart = "rerun"; n.restarts += 1; n.lastActivityAt = now;
           n.status = this.store.children(n.id).length ? "resume" : "queued";

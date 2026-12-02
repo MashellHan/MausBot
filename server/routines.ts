@@ -123,7 +123,7 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   skipped?: RoutineSkips;
   /** A queued run starts no earlier than this. */
   retryAt?: number;
-  retried?: RoutineRetryCause;
+  retried?: RoutineRetryCause; restartRetries?: number;
   /** When its current wait began; read only while the run is waiting. */
   waitingSince?: number;
   asked?: RoutineRunAsk;
@@ -301,7 +301,7 @@ export interface RoutineManagerOptions {
   /** The machine this runs on, so a run another machine holds a lease on is told from one this machine left behind; and whether it is a Cloud home, for the words of a missed run. */
   home?: { machine?: string; cloud?: boolean };
   /** Whether the run's conversation has a turn working or about to start; null when that cannot be told. Without it no run is taken for lost. */
-  turnLive?: (run: RoutineRun) => boolean | null;
+  turnLive?: (run: RoutineRun) => boolean | null; maxRestartRetries?: () => number;
 }
 
 const WAKE_HORIZON_MS = 60 * 60_000;
@@ -379,7 +379,7 @@ export class RoutineManager {
         this.wait(run, ROUTINE_HANDOFF_WAIT);
         continue;
       }
-      if (!requeueOnce(run, "restarted", ROUTINE_RESTARTED, this.now(), restartRetryAt(this.now(), restarts++, this.ledger.retryAfterBoot(run)))) {
+      if (!requeueOnce(run, "restarted", ROUTINE_RESTARTED, this.now(), restartRetryAt(this.now(), restarts++, this.ledger.retryAfterBoot(run)), this.options.maxRestartRetries?.())) {
         Object.assign(run, { status: "failed", error: ROUTINE_RESTARTED, attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>);
         if (run.target === "room-goal") run.goalStatus = "failed";
       }
