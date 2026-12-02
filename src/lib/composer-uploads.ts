@@ -2,6 +2,7 @@ import { appendDraftAttachments, replaceDraftAttachment } from "./drafts";
 import {
   AttachError,
   IMAGE_MAX_BYTES,
+  discardUnsentUpload,
   handoffAttachmentImagePreview,
   imageAttachmentFromFile,
   isHeicImageFile,
@@ -134,6 +135,7 @@ export async function uploadDraftImage(
       handoffAttachmentImagePreview(completed.path, completed.previewUrl);
       if (!replaceDraftAttachment(draftId, activeOptimistic.id, completed)) {
         releaseAttachmentImagePreview(completed);
+        discardUnsentUpload(completed);
       }
       return null;
     } catch (error) {
