@@ -1,16 +1,13 @@
 // Electron has no role for the macOS Preferences… item, so it is built explicitly.
 import { Menu, app } from "electron";
-import { reloadSubframeTarget } from "./context-menu.mjs";
+import { reloadWindowOrMiniApp } from "./context-menu.mjs";
 import nativeText from "./native-text.cjs";
 
 const role = (t, name, key, params) => ({ role: name, label: t(key, params) });
 
 function reloadTargetWindow(focusedWindow, ignoreCache) {
   const wc = focusedWindow && !focusedWindow.isDestroyed?.() ? focusedWindow.webContents : null;
-  if (!wc || wc.isDestroyed?.()) return;
-  if (reloadSubframeTarget(wc.focusedFrame, wc)) return;
-  if (ignoreCache) wc.reloadIgnoringCache();
-  else wc.reload();
+  reloadWindowOrMiniApp(wc, { ignoreCache });
 }
 
 // Electron 43's role labels are English only (lib/browser/api/menu-item-roles.ts), so each role menu is written out

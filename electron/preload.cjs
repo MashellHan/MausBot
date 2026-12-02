@@ -65,6 +65,26 @@ const miniAppReloadListeners = new Set();
 ipcRenderer.on("mini-app:reload-active", () => {
   for (const listener of miniAppReloadListeners) listener();
 });
+if (typeof window !== "undefined" && typeof document !== "undefined" && (!window.top || window.self === window.top)) {
+  let lastMiniAppSurfaceActive = null;
+  const inMiniAppSurface = (node) => {
+    const surface = node?.closest?.('[data-mini-app-surface="true"]');
+    return Boolean(surface && !surface.closest("[hidden],[inert]"));
+  };
+  const reportMiniAppSurface = (active, force = false) => {
+    const next = Boolean(active);
+    if (!force && next === lastMiniAppSurfaceActive) return;
+    lastMiniAppSurfaceActive = next;
+    try { ipcRenderer.send("mini-app:surface-active", next); } catch {}
+  };
+  const updateSurfaceFromEvent = (event, force = false) => {
+    const target = event?.target ?? document.activeElement;
+    reportMiniAppSurface(inMiniAppSurface(target) || (event?.type === "keydown" && inMiniAppSurface(document.activeElement)), force);
+  };
+  for (const type of ["pointerdown", "mousedown", "contextmenu", "focusin", "keydown"]) {
+    document.addEventListener(type, (event) => updateSurfaceFromEvent(event, type === "contextmenu"), true);
+  }
+}
 
 // The full bridge goes only to the local server's UI; a remote page gets the safe subset, and main enforces the same rule.
 const localOrigin = process.argv.find((arg) => arg.startsWith("--omb-local-origin="))?.slice("--omb-local-origin=".length) ?? null;

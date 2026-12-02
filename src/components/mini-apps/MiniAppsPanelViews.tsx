@@ -309,7 +309,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard && dashboardInstalled ? dashboardCurrent
-          ? <MiniAppDashboard key={`${document.app.id}:${document.app.revision}`} document={document} state={appState} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
+          ? <MiniAppDashboard key={`${document.app.id}:${document.app.revision}:${frameEpoch}`} document={document} state={appState} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
           : teamHtmlCurrent || usageHtmlCurrent ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} />
           : recoveryKind && owner === true ? <section className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="dashboard-recovery">
             <p>{t("computer.miniApps.dashboard.recovery")}</p>

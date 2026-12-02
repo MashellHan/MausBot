@@ -9,7 +9,7 @@ import { HongguoView } from "./HongguoView";
 import { MiniAppDashboard } from "./MiniAppDashboard";
 import { MiniAppFrame } from "./MiniAppFrame";
 import { MiniAppIcon, iconKindForApp } from "./MiniAppIcon";
-import { MiniAppClientCache, clearMiniAppClientCache } from "./mini-app-client-cache";
+import { MiniAppClientCache, clearMiniAppClientCache, miniAppClientCache } from "./mini-app-client-cache";
 import { miniAppDisplayName } from "./mini-app-display";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { applyMiniAppOrder, reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
@@ -325,6 +325,7 @@ export function PwaMiniAppsView() {
     const activeId = selectedRef.current;
     if (activeId) {
       docCacheRef.current?.invalidateApp(activeId);
+      miniAppClientCache(storageKeyRef.current).invalidateApp(activeId);
       setFrameEpoch((k) => k + 1);
     }
     setRefreshKey((k) => k + 1);
@@ -334,7 +335,7 @@ export function PwaMiniAppsView() {
   refreshRef.current = refresh;
 
   useEffect(() => window.ogb?.onMiniAppReload?.(() => {
-    if (!visibleRef.current || !selectedRef.current || !viewRef.current || viewRef.current.closest("[hidden]")) return;
+    if (!visibleRef.current || !viewRef.current || viewRef.current.closest("[hidden]")) return;
     refreshRef.current();
   }), []);
 
@@ -421,7 +422,7 @@ export function PwaMiniAppsView() {
     ];
 
     return (
-      <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
+      <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" data-mini-app-surface="true" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
         <header className={RUNNER_HEADER_CLASS}>
           <button
             type="button"
@@ -494,7 +495,7 @@ export function PwaMiniAppsView() {
               />
             ) : nativeFallbackDashboard ? (
               <MiniAppDashboard
-                key={`${documentData.app.id}:${documentData.app.revision}`}
+                key={`${documentData.app.id}:${documentData.app.revision}:${frameEpoch}`}
                 document={documentData}
                 state={appState}
                 refreshKey={refreshKey}
@@ -532,7 +533,7 @@ export function PwaMiniAppsView() {
   }
 
   return (
-    <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="grid" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
+    <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="grid" data-mini-app-surface="true" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
       <header className={GRID_HEADER_CLASS}>
         <h1 className="min-w-0 truncate text-[17px] font-semibold text-ink">{t("sidebar.nav.miniApps")}</h1>
         <div className="flex shrink-0 items-center gap-1">
