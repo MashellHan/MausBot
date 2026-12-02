@@ -20,6 +20,7 @@ import {
   clearPwaAuth,
   downloadRemoteUrl,
   getActiveDpopKey,
+  getLastPwaAuthResetNotice,
   getPwaAuth,
   initPwaAuth,
   isRemotePwaMode,
@@ -1517,5 +1518,114 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     expect(res.status).toBe(200);
     expect(seenProofTs).toHaveLength(2);
     expect(Math.abs(seenProofTs[1]! - Math.floor(serverNowMs / 1000))).toBeLessThanOrEqual(3);
+  });
+
+  it("retries missing dpop_keys reads before failing closed and preserves IndexedDB auth record without wiping", async () => {
+    let dropDpopReads = 2;
+    const baseIdb = createMemoryIdb();
+    const flakyIdb: IDBFactory = {
+      ...baseIdb,
+      open(name: string, version?: number) {
+        const req = baseIdb.open(name, version);
+        const origSetSuccess = Object.getOwnPropertyDescriptor(req, "onsuccess");
+        void origSetSuccess;
+        const wrapped = new Proxy(req, {
+          set(target, prop, value) {
+            if (prop === "onsuccess" && typeof value === "function") {
+              (target as unknown as Record<string, unknown>)[prop] = (ev: Event) => {
+                const db = target.result;
+                const origTx = db.transaction.bind(db);
+                db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+                  const tx = origTx(storeNames, mode);
+                  const origStore = tx.objectStore.bind(tx);
+                  tx.objectStore = ((storeName: string) => {
+                    const store = origStore(storeName);
+                    if (storeName === OMB_PWA_DPOP_STORE && mode === "readonly") {
+                      const origGet = store.get.bind(store);
+                      store.get = ((key: IDBValidKey) => {
+                        if (dropDpopReads > 0) {
+                          dropDpopReads -= 1;
+                          const fakeReq: { result?: unknown; onsuccess: ((e: Event) => void) | null; onerror: ((e: Event) => void) | null } = {
+                            onsuccess: null,
+                            onerror: null,
+                          };
+                          queueMicrotask(() => {
+                            fakeReq.result = undefined;
+                            fakeReq.onsuccess?.(new Event("success"));
+                          });
+                          return fakeReq as unknown as IDBRequest;
+                        }
+                        return origGet(key);
+                      }) as typeof store.get;
+                    }
+                    return store;
+                  }) as typeof tx.objectStore;
+                  return tx;
+                }) as typeof db.transaction;
+                value(ev);
+              };
+              return true;
+            }
+            (target as unknown as Record<PropertyKey, unknown>)[prop] = value;
+            return true;
+          },
+        });
+        return wrapped;
+      },
+    };
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/api/pair")) {
+        return new Response(JSON.stringify({ token: "tok-dpop-flaky", device: { id: "d-flaky" }, serverName: "Mac" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/auth/session")) {
+        return new Response(
+          JSON.stringify({ kind: "session", id: "s-flaky", environmentId: "e-flaky", scopes: ["client"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ environmentId: "e-flaky", label: "Mac" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const paired = await activatePwaPairing(
+      { relayUrl: "https://relay.mxhan.com", credential: `omb_pair_${"f".repeat(43)}` },
+      { idb: baseIdb, fetchImpl: fetchMock },
+    );
+    expect(paired.ok).toBe(true);
+
+    // 2 transient missing reads recover automatically during initPwaAuth retries.
+    resetPwaConfigForTests();
+    const recovered = await initPwaAuth(flakyIdb);
+    expect(recovered?.token).toBe("tok-dpop-flaky");
+    expect(getActiveDpopKey()).not.toBeNull();
+    expect(getLastPwaAuthResetNotice()).toBeNull();
+
+    // Even if all retries return missing, initPwaAuth fails closed WITHOUT wiping IndexedDB, so a subsequent launch recovers.
+    resetPwaConfigForTests();
+    dropDpopReads = 10;
+    const failed = await initPwaAuth(flakyIdb);
+    expect(failed).toBeNull();
+    expect(getPwaAuth()).toBeNull();
+    expect(getLastPwaAuthResetNotice()?.code).toBe("dpop_key_missing");
+
+    dropDpopReads = 0;
+    const recoveredAfterMiss = await initPwaAuth(flakyIdb);
+    expect(recoveredAfterMiss?.token).toBe("tok-dpop-flaky");
+    expect(getActiveDpopKey()).not.toBeNull();
+    expect(getLastPwaAuthResetNotice()).toBeNull();
+  });
+
+  it("returns storage-error from bootstrapPwaConfig when IndexedDB fails transiently so UI offers reload instead of silent pair screen", async () => {
+    const failingIdb = createMemoryIdb({ failOpen: () => true });
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", origin: "https://mausbot.mxhan.com", hostname: "mausbot.mxhan.com" });
+    const boot = await bootstrapPwaConfig({ idb: failingIdb });
+    expect(boot.status).toBe("storage-error");
+    expect(getLastPwaAuthResetNotice()?.code).toBe("idb_transient_error");
   });
 });

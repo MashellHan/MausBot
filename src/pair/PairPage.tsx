@@ -118,11 +118,13 @@ export function PairPage({
   initialEmail = null,
   reason,
   pendingPwaReplace,
+  storageRetry = false,
 }: {
   initialCode: string | null;
   initialEmail?: string | null;
   reason?: string;
   pendingPwaReplace?: PendingPwaReplace;
+  storageRetry?: boolean;
 }) {
   const [code, setCode] = useState(initialCode ?? "");
   const [label, setLabel] = useState(defaultDeviceLabel());
@@ -282,6 +284,16 @@ export function PairPage({
           {pairIntro({ mode, sent, email, cloudHome })}
         </p>
         {reasonWorthShowing(reason) && !connected ? <p className="mt-3 text-[13px] text-ink-secondary">{reasonWorthShowing(reason)}</p> : null}
+        {storageRetry && !connected ? (
+          <button
+            type="button"
+            data-pair-storage-retry
+            onClick={() => location.reload()}
+            className="mt-3 inline-flex min-h-9 items-center justify-center rounded-lg border border-hairline/60 bg-control px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised active:bg-raised"
+          >
+            {t("common.tryAgain")}
+          </button>
+        ) : null}
         {error && cloudHome && initialCode ? <p className="mt-3 text-[13px] text-ink-secondary">{t("pair.expired", { app: productName(), open: t("cloudHome.connect"), section: t("settings.section.cloudAccount") })}</p> : null}
         {!connected && teamPage(environment) ? <div data-team-sign-in className="mt-4 flex flex-col items-start gap-1.5">
           <a href={teamPage(environment)!} className="rounded-md bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink">{t("pair.team.open", { team: environment!.label })}</a>

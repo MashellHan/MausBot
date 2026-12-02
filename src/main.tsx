@@ -5,7 +5,7 @@ import {
 } from "./lib/session";
 import { pairedDestination } from "./lib/phone-pairing";
 import { bootstrapBrand, productName } from "./lib/brand";
-import { bootstrapPwaConfig, isRemotePwaMode, remoteFetch, type PwaPairingBootResult } from "./lib/pwa-config";
+import { bootstrapPwaConfig, getLastPwaAuthResetNotice, isRemotePwaMode, remoteFetch, type PwaPairingBootResult } from "./lib/pwa-config";
 import { t } from "./lib/i18n";
 import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
@@ -63,6 +63,11 @@ async function chooseRoot(
   if (location.pathname === "/home" && home) return <HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />;
   const pwaBoot = await pwaBootPromise;
   pwaPerf.mark("pwa_config_ready", pwaBoot.status);
+  if (pwaBoot.status === "storage-error") {
+    await pageLanguage;
+    pwaPerf.setBootPath("pair");
+    return <PairPage initialCode={null} reason={pwaBoot.error} storageRetry />;
+  }
   if (pwaBoot.status === "failed") {
     await pageLanguage;
     pwaPerf.setBootPath("pair");
@@ -118,7 +123,13 @@ async function chooseRoot(
   }
   if (session.kind === "unreachable" && !home && !isRemotePwaMode() && session.error === "Invalid session response") {
     await pageLanguage;
-    return <PairPage initialCode={null} reason={endedBeforeReload() ? t("pair.sessionEnded") : undefined} />;
+    const resetNotice = getLastPwaAuthResetNotice();
+    const fallbackReason = endedBeforeReload()
+      ? t("pair.sessionEnded")
+      : resetNotice?.code === "dpop_key_missing"
+        ? "This browser lost its stored device signing key (common after iOS storage cleanup). Try reloading once or pair this device again."
+        : undefined;
+    return <PairPage initialCode={null} reason={fallbackReason} storageRetry={resetNotice?.code === "dpop_key_missing"} />;
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);

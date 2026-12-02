@@ -36,7 +36,10 @@ export async function registerPwaServiceWorker(
       sw.addEventListener("controllerchange", () => {
         if (!hadController || reloaded) return;
         reloaded = true;
-        try { globalThis.location?.reload(); } catch {}
+        // Defer reload briefly so any in-flight IndexedDB read/write settles cleanly on iOS WebKit.
+        setTimeout(() => {
+          try { globalThis.location?.reload(); } catch {}
+        }, 150);
       });
     }
     if (registration && typeof registration.update === "function") {
