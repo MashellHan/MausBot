@@ -12,25 +12,44 @@ publish to `upstream` or `legacy-fork`.
 
 1. Verify the personal GitHub identity and canonical `origin`, then inspect
    existing sync branches and PRs. Fetch `origin/main` and the upstream default
-   branch. Record their exact SHAs and the upstream commits absent from
-   `origin/main`.
-2. If there are no new upstream commits and no pending integration changes,
+   branch. Read `.agents/team/upstream-sync-state.json` first: every sync range
+   MUST start from the recorded `lastSyncedUpstreamSha` (strictly contiguous,
+   no watermark jumps). Record the exact start/end SHAs and every upstream
+   first-parent commit in `lastSyncedUpstreamSha..upstream/main`.
+2. Classify every first-parent commit in the contiguous range as `CARRIED`,
+   `ADAPTED`, `SKIPPED`, or `DEFERRED` with a one-line justification in the PR
+   description.
+   - **Never skip a core runtime/driver/MCP/security fix** (especially
+     Antigravity, Claude, Codex, Gemini, ACP, MCP tool budgets/schemas,
+     routines, permissions, or data safety) merely because a prerequisite file
+     is absent from the fork. When an upstream fix depends on an earlier
+     unported module, trace and port its prerequisite chain or explicitly
+     escalate to Lead and open a tracked GitHub issue before closing the sync.
+   - **No half-ports**: verify that any synced config flag, env var, or schema
+     profile actually wires its runtime enforcement path and tests (not only
+     constants or comments).
+   - **Update `.agents/team/upstream-sync-state.json`** in the final sync PR of
+     each wave so `lastSyncedUpstreamSha` advances strictly in lockstep with
+     merged work.
+3. If there are no new upstream commits and no pending integration changes,
    record the check without creating an empty commit or PR. A feature stack
    behind `origin/main` is a real integration change even when both remotes
    already point to the same upstream commit.
-3. Integrate in an isolated worktree with normal commits that preserve the
+4. Integrate in an isolated worktree with normal commits that preserve the
    accepted feature history. Read both contracts at every conflict. Preserve
    Agent Team, Usage, sections, quoted replies, user data, pairing, and access
    boundaries.
-4. Run required hooks and meaningful affected tests on the integrated tree.
+5. Run required hooks and meaningful affected tests on the integrated tree.
    Continue development, CLI/headless checks and PR preparation if local
    Accessibility, Screen Recording or the CUA driver is unavailable. Mark each
    affected native check as not run, pending environment; record its owner and
    next action. Give Reviewer the exact commit, tree, source range, resolutions,
    available evidence and pending checks without waiting for screen readiness.
    Address findings and request a delta review of corrections.
-5. Lead decides the merge order and merges into the personal repository only when
-   Reviewer has no unresolved findings and required checks pass.
+6. Lead decides the merge order and merges into the personal repository only
+   when Reviewer has no unresolved findings and required checks pass.
+   Reviewer must verify contiguous watermark coverage (no skipped range) and
+   reject any unexplained skip of driver/MCP/security commits.
    An unavailable local screen check alone does not block an otherwise eligible
    merge. Report development, verification and integration separately; merged
    source may still await native verification. Keep the same source batch and
