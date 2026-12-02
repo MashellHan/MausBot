@@ -4004,5 +4004,9 @@
   "voice.playbackRate": "Vitesse de lecture",
   "voice.playbackRate.botHelp": "Définit la vitesse de lecture de l'audio de ce bot.",
   "voice.playbackRate.default": "Utiliser la vitesse par défaut",
-  "voice.playbackRate.help": "S'applique à Lire à voix haute, aux notes vocales et au mode Chacun son tour."
+  "voice.playbackRate.help": "S'applique à Lire à voix haute, aux notes vocales et au mode Chacun son tour.",
+  "settings.sites.others": "Cookies d’autres sites ({count})",
+  "settings.sites.othersHelp": "Des publicités, traceurs et contenus intégrés sur les pages ouvertes par ce navigateur les ont laissés. Il ne s’agit généralement pas de connexions.",
+  "settings.sites.clear": "Effacer",
+  "settings.sites.clearOf": "Effacer les cookies de {site}"
 }

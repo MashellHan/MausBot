@@ -12243,5 +12243,9 @@
   "voice.playbackRate.default": "使用默认速度",
   "voice.playbackRate.help": "适用于朗读、语音留言和轮流说话。",
   "webPanels.settings.renameName": "新名称",
-  "webPanels.settings.renamePage": "重命名面板"
+  "webPanels.settings.renamePage": "重命名面板",
+  "settings.sites.others": "来自其他站点的 Cookie（{count}）",
+  "settings.sites.othersHelp": "这些是该浏览器打开的页面上的广告、跟踪器和嵌入内容留下的，通常并非登录状态。",
+  "settings.sites.clear": "清除",
+  "settings.sites.clearOf": "清除 {site} 的 Cookie"
 }

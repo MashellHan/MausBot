@@ -4313,7 +4313,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -10921,7 +10925,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -14929,7 +14937,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18789,7 +18801,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -30342,7 +30358,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -38491,7 +38511,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -46331,7 +46355,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -53639,7 +53667,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -65300,7 +65332,11 @@
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
       "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
       "webPanels.settings.renameName": "04eea2a4ae80ebbe510d656f245a347c49328c4b79e642708d9028e27e84e1bb",
-      "webPanels.settings.renamePage": "109c503956d81f38267ddac9c97101761b9412f3e5009b4e020f6221af6b5c40"
+      "webPanels.settings.renamePage": "109c503956d81f38267ddac9c97101761b9412f3e5009b4e020f6221af6b5c40",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -72662,7 +72698,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -78764,7 +78804,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -83044,7 +83088,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89309,7 +89357,11 @@
       "voice.playbackRate": "afec2b22114c05f14fbe3f9cdb6afa6ae4350d5dbb011fd034731924be2dbbba",
       "voice.playbackRate.botHelp": "d530a06128058c23dae577f6acf652ff138e05aa2c07aeaac3d25407aac1db92",
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
-      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d"
+      "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -101553,7 +101605,11 @@
       "workspaces.upgraded": "c74bcc667a882bc1498b5dc5940280e4330d6403888887aa5402b72cb9bbc87a",
       "workspaces.users": "6b0cc904d081a8c11cfdaec667f05132cbfa8a57f5040d27d5fc0f2fc50d0dc6",
       "workspaces.usersTitle": "9d2e3d266b256ec23504b97fcd3624727d439574f62d994e560b0cca54340713",
-      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0"
+      "workspaces.working": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -113120,7 +113176,11 @@
       "voice.playbackRate.default": "79eac50f6dcebb6670884b8d10646e2d37d1e527b8fbd0559a39bcc3b53e824e",
       "voice.playbackRate.help": "5d73f3500849a6c92b86021d83637959edc375e063617d19c7d6238e746e6e2d",
       "webPanels.page.pageGone": "98a0b4b8583492387bbd9fbb96b8044b9fdc979baa40210d6d8e5489d9fb668a",
-      "webPanels.settings.chatPage": "5f91a43d9ab7b59e888918479fcbfe51b365743302ac0d9042dd35dfe3fadba5"
+      "webPanels.settings.chatPage": "5f91a43d9ab7b59e888918479fcbfe51b365743302ac0d9042dd35dfe3fadba5",
+      "settings.sites.others": "67da0fe164d09e7bc46e94de08b53bc730a417237631da0797ff4df9d2862f39",
+      "settings.sites.othersHelp": "0b7dee5386d1d3f267e78e2e4d656ccdf4a3cdb9c358e7ed6c4187b736a4acc7",
+      "settings.sites.clear": "83b12c2216efb4fdc924e1deb5182e905e4926ed0c1c324d467107f46d5a26a9",
+      "settings.sites.clearOf": "4c256f46b53d45dba7db56e75d49170176a3751d71ba7dfd6a8b3fe923ead9b0"
     }
   }
 }

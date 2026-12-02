@@ -6261,5 +6261,9 @@
   "voice.playbackRate": "Tốc độ phát",
   "voice.playbackRate.botHelp": "Đặt tốc độ phát âm thanh của bot này.",
   "voice.playbackRate.default": "Dùng tốc độ mặc định",
-  "voice.playbackRate.help": "Áp dụng cho Đọc to, tin nhắn thoại và Luân phiên."
+  "voice.playbackRate.help": "Áp dụng cho Đọc to, tin nhắn thoại và Luân phiên.",
+  "settings.sites.others": "Cookie từ các trang khác ({count})",
+  "settings.sites.othersHelp": "Quảng cáo, trình theo dõi và nội dung nhúng trên các trang trình duyệt này mở đã để lại chúng. Chúng thường không phải phiên đăng nhập.",
+  "settings.sites.clear": "Xóa",
+  "settings.sites.clearOf": "Xóa cookie của {site}"
 }

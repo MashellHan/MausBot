@@ -7304,5 +7304,9 @@
   "voice.playbackRate": "Szybkość odtwarzania",
   "voice.playbackRate.botHelp": "Określa, jak szybko odtwarzany jest dźwięk tego bota.",
   "voice.playbackRate.default": "Użyj domyślnej szybkości",
-  "voice.playbackRate.help": "Dotyczy czytania na głos, notatek głosowych i rozmowy po kolei."
+  "voice.playbackRate.help": "Dotyczy czytania na głos, notatek głosowych i rozmowy po kolei.",
+  "settings.sites.others": "Pliki cookie innych witryn ({count})",
+  "settings.sites.othersHelp": "Zostały one zapisane przez reklamy, elementy śledzące i osadzone treści na stronach otwartych przez tę przeglądarkę. Zazwyczaj nie są to logowania.",
+  "settings.sites.clear": "Wyczyść",
+  "settings.sites.clearOf": "Wyczyść pliki cookie witryny {site}"
 }

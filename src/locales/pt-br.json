@@ -11670,5 +11670,9 @@
   "voice.playbackRate.default": "Usar velocidade padrão",
   "voice.playbackRate.help": "Vale para Ler em voz alta, mensagens de voz e Um de cada vez.",
   "webPanels.settings.renameName": "Novo nome",
-  "webPanels.settings.renamePage": "Renomear painel"
+  "webPanels.settings.renamePage": "Renomear painel",
+  "settings.sites.others": "Cookies de outros sites ({count})",
+  "settings.sites.othersHelp": "Anúncios, rastreadores e elementos incorporados em páginas abertas por este navegador deixaram estes cookies. Normalmente não são logins.",
+  "settings.sites.clear": "Limpar",
+  "settings.sites.clearOf": "Limpar cookies de {site}"
 }

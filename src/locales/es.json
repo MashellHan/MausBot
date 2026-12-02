@@ -6604,5 +6604,9 @@
   "voice.playbackRate": "Velocidad de reproducción",
   "voice.playbackRate.botHelp": "Define a qué velocidad se reproduce el audio de este bot.",
   "voice.playbackRate.default": "Usar la velocidad predeterminada",
-  "voice.playbackRate.help": "Se aplica a Leer en voz alta, las notas de voz y Por turnos."
+  "voice.playbackRate.help": "Se aplica a Leer en voz alta, las notas de voz y Por turnos.",
+  "settings.sites.others": "Cookies de otros sitios ({count})",
+  "settings.sites.othersHelp": "Los anuncios, rastreadores e incrustaciones en páginas abiertas por este navegador dejaron esto. Por lo general, no son sesiones iniciadas.",
+  "settings.sites.clear": "Borrar",
+  "settings.sites.clearOf": "Borrar cookies de {site}"
 }

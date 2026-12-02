@@ -4310,5 +4310,9 @@
   "voice.playbackRate": "Wiedergabegeschwindigkeit",
   "voice.playbackRate.botHelp": "Legt fest, wie schnell der Ton dieses Bots abgespielt wird.",
   "voice.playbackRate.default": "Standardgeschwindigkeit verwenden",
-  "voice.playbackRate.help": "Gilt für Vorlesen, Sprachnachrichten und Abwechselnd sprechen."
+  "voice.playbackRate.help": "Gilt für Vorlesen, Sprachnachrichten und Abwechselnd sprechen.",
+  "settings.sites.others": "Cookies anderer Websites ({count})",
+  "settings.sites.othersHelp": "Diese wurden von Anzeigen, Trackern und eingebetteten Inhalten auf geöffneten Seiten hinterlassen. Normalerweise sind das keine Anmeldungen.",
+  "settings.sites.clear": "Löschen",
+  "settings.sites.clearOf": "Cookies von {site} löschen"
 }

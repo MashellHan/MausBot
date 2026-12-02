@@ -4276,5 +4276,9 @@
   "voice.playbackRate": "Швидкість відтворення",
   "voice.playbackRate.botHelp": "Визначає, з якою швидкістю відтворюється звук цього бота.",
   "voice.playbackRate.default": "Швидкість за замовчуванням",
-  "voice.playbackRate.help": "Діє для читання вголос, голосових нотаток і режиму «По черзі»."
+  "voice.playbackRate.help": "Діє для читання вголос, голосових нотаток і режиму «По черзі».",
+  "settings.sites.others": "Файли cookie інших сайтів ({count})",
+  "settings.sites.othersHelp": "Їх залишили реклама, трекери та вбудовані елементи на сторінках, відкритих цим браузером. Зазвичай це не входи в обліковий запис.",
+  "settings.sites.clear": "Очистити",
+  "settings.sites.clearOf": "Очистити файли cookie для {site}"
 }
