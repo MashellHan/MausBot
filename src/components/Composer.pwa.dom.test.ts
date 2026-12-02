@@ -441,4 +441,80 @@ describe("Stage 5-7 Composer offline drafting, receipt images, and PwaPinBotButt
     expect(roomActionsTyping.children).toHaveLength(2);
     restoreComposerDraft(roomDraftId, { text: "", attachments: [] });
   });
+
+  it("renders staged image thumbnails compactly on the right inside the PWA composer shell", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    fixture.connected = true;
+    flushSync(() => root.render(createElement(Composer, { bot })));
+
+    flushSync(() =>
+      restoreComposerDraft(draftId, {
+        text: "",
+        attachments: [
+          {
+            kind: "image",
+            id: "img-1",
+            name: "receipt.png",
+            size: 2048,
+            mime: "image/png",
+            path: "",
+            previewUrl: "blob:https://mausbot.mxhan.com/receipt-thumb",
+          },
+        ],
+      }),
+    );
+
+    const shell = container.querySelector<HTMLElement>('[data-tour="composer"]')!;
+    const strip = shell.querySelector<HTMLElement>('[data-composer-attachments="compact"]');
+    expect(strip).not.toBeNull();
+    expect(container.querySelector('[data-composer-attachments="default"]')).toBeNull();
+
+    const thumb = strip!.querySelector<HTMLElement>('[data-composer-image-thumb="compact"]');
+    expect(thumb).not.toBeNull();
+    const img = thumb!.querySelector<HTMLImageElement>('img[src="blob:https://mausbot.mxhan.com/receipt-thumb"]');
+    expect(img).not.toBeNull();
+    expect(img!.className).toContain("object-cover");
+
+    // Leading flex spacer pushes thumbnails to the right side while keeping horizontal scroll safe
+    const spacer = strip!.firstElementChild as HTMLElement | null;
+    expect(spacer?.getAttribute("aria-hidden")).toBe("true");
+    expect(spacer?.className).toContain("flex-1");
+
+    // Clicking the remove control clears the staged thumbnail from the draft
+    const removeBtn = thumb!.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.chip.removeFile")}"]`);
+    expect(removeBtn).not.toBeNull();
+    flushSync(() => removeBtn!.click());
+    expect(shell.querySelector('[data-composer-attachments="compact"]')).toBeNull();
+  });
+
+  it("keeps the default attachment strip outside the shell on desktop (non-PWA)", () => {
+    setActivePwaAuth(null);
+    fixture.connected = true;
+    flushSync(() => root.render(createElement(Composer, { bot })));
+
+    flushSync(() =>
+      restoreComposerDraft(draftId, {
+        text: "",
+        attachments: [
+          {
+            kind: "image",
+            id: "img-desktop",
+            name: "diagram.png",
+            size: 1024,
+            mime: "image/png",
+            path: "",
+            previewUrl: "blob:https://mausbot.local/diagram-thumb",
+          },
+        ],
+      }),
+    );
+
+    const shell = container.querySelector<HTMLElement>('[data-tour="composer"]')!;
+    expect(shell.querySelector('[data-composer-attachments="compact"]')).toBeNull();
+    expect(container.querySelector('[data-composer-attachments="default"]')).not.toBeNull();
+  });
 });

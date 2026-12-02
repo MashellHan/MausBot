@@ -16,7 +16,15 @@ import { t } from "@/lib/i18n";
 import { attachNoticeText, pasteSummaryText, sizeText } from "@/lib/attach-notice";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 
-function ComposerImagePreview({ src, alt }: { src: string | undefined; alt: string }) {
+function ComposerImagePreview({
+  src,
+  alt,
+  compact = false,
+}: {
+  src: string | undefined;
+  alt: string;
+  compact?: boolean;
+}) {
   const remote = useRemoteMediaUrl(src);
   if (!remote.url) return null;
   return (
@@ -25,7 +33,7 @@ function ComposerImagePreview({ src, alt }: { src: string | undefined; alt: stri
       alt={alt}
       loading="eager"
       fetchPriority="high"
-      className="max-h-[76px] max-w-full object-contain"
+      className={compact ? "size-full object-cover" : "max-h-[76px] max-w-full object-contain"}
     />
   );
 }
@@ -51,6 +59,10 @@ export function ComposerAttachments({
   onNotice,
   onPendingChange,
   uploadImage,
+  compact = false,
+  showNotice = true,
+  showItems = true,
+  listenDrop = true,
 }: {
   items: Attachment[];
   onAdd: (attachments: Attachment[]) => void;
@@ -62,6 +74,10 @@ export function ComposerAttachments({
   onNotice: (notice: string | null) => void;
   onPendingChange?: (pending: boolean) => void;
   uploadImage: (file: File) => Promise<Attachment | null>;
+  compact?: boolean;
+  showNotice?: boolean;
+  showItems?: boolean;
+  listenDrop?: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<PreviewImage | null>(null);
@@ -75,6 +91,7 @@ export function ComposerAttachments({
   const pendingDrops = useRef(new Set<symbol>());
 
   useEffect(() => {
+    if (!listenDrop) return;
     const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
     const onEnter = (e: DragEvent) => {
@@ -127,11 +144,11 @@ export function ComposerAttachments({
       window.removeEventListener("dragover", onOver);
       window.removeEventListener("drop", onDrop);
     };
-  }, []);
+  }, [listenDrop]);
 
   return (
     <>
-      {dragging && (
+      {listenDrop && dragging && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
           <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-panel/90 px-8 py-6 text-[14px] font-medium text-ink shadow-2xl">
             {t("composer.dropToAttach")}
@@ -139,7 +156,7 @@ export function ComposerAttachments({
         </div>
       )}
 
-      {notice && (
+      {showNotice && notice && (
         <div className="mb-2 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
           <span className="min-w-0 flex-1">{notice}</span>
           <button
@@ -152,8 +169,16 @@ export function ComposerAttachments({
         </div>
       )}
 
-      {items.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-2">
+      {showItems && items.length > 0 && (
+        <div
+          data-composer-attachments={compact ? "compact" : "default"}
+          className={cn(
+            compact
+              ? "mb-1.5 flex items-center gap-1.5 overflow-x-auto border-b border-hairline/40 pb-1.5"
+              : "mb-2 flex flex-wrap gap-2",
+          )}
+        >
+          {compact && <div className="min-w-0 flex-1" aria-hidden="true" />}
           {items.map((a) =>
             a.kind === "citation" ? (
               <CitationBadge
@@ -189,33 +214,94 @@ export function ComposerAttachments({
                 </button>
               </Chip>
             ) : a.kind === "image" ? (
-              <Chip key={a.id} label="IMAGE" title={a.name} onRemove={() => onRemove(a.id)}>
+              compact ? (
+                <div
+                  key={a.id}
+                  title={a.name}
+                  data-composer-image-thumb="compact"
+                  className="group relative shrink-0 pt-1.5 pe-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const image = previewImage(a.path, a.name);
+                      const src = image?.src ?? a.previewUrl;
+                      if (src) setPreview(image ?? { src, name: a.name });
+                    }}
+                    disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
+                    aria-busy={a.uploading || undefined}
+                    className="relative flex size-12 items-center justify-center overflow-hidden rounded-xl border border-hairline/70 bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default"
+                    aria-label={t("attach.previewAria", { name: a.name })}
+                  >
+                    <ComposerImagePreview
+                      src={attachmentImageUrl(a.path) ?? a.previewUrl}
+                      alt={a.name}
+                      compact
+                    />
+                    {a.uploading && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-panel/60 text-ink">
+                        <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemove(a.id)}
+                    aria-label={t("composer.chip.removeFile")}
+                    className="absolute end-0 top-0 flex size-5 items-center justify-center rounded-full border border-hairline bg-panel text-ink-secondary shadow-xs transition-colors motion-reduce:transition-none hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <Chip key={a.id} label="IMAGE" title={a.name} onRemove={() => onRemove(a.id)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const image = previewImage(a.path, a.name);
+                      const src = image?.src ?? a.previewUrl;
+                      if (src) setPreview(image ?? { src, name: a.name });
+                    }}
+                    disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
+                    aria-busy={a.uploading || undefined}
+                    className="relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
+                    aria-label={t("attach.previewAria", { name: a.name })}
+                  >
+                    <ComposerImagePreview
+                      src={attachmentImageUrl(a.path) ?? a.previewUrl}
+                      alt={a.name}
+                    />
+                    {a.uploading && (
+                      <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
+                        <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                  <div className="mt-1 truncate text-[11px] text-ink-tertiary">
+                    {a.uploading ? t("composer.chip.uploading") : sizeText(a.size)}
+                  </div>
+                </Chip>
+              )
+            ) : compact ? (
+              <div
+                key={a.id}
+                title={a.path}
+                className="group relative flex max-w-[168px] shrink-0 items-center gap-1.5 rounded-xl border border-hairline/70 bg-inset py-1.5 ps-2.5 pe-1.5"
+              >
+                <FileIcon size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] text-ink">{a.name}</div>
+                  <div className="text-[11px] text-ink-tertiary">{sizeText(a.size)}</div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const image = previewImage(a.path, a.name);
-                    const src = image?.src ?? a.previewUrl;
-                    if (src) setPreview(image ?? { src, name: a.name });
-                  }}
-                  disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
-                  aria-busy={a.uploading || undefined}
-                  className="relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
-                  aria-label={t("attach.previewAria", { name: a.name })}
+                  onClick={() => onRemove(a.id)}
+                  aria-label={t("composer.chip.removeFile")}
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-ink-tertiary transition-colors motion-reduce:transition-none hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
-                  <ComposerImagePreview
-                    src={attachmentImageUrl(a.path) ?? a.previewUrl}
-                    alt={a.name}
-                  />
-                  {a.uploading && (
-                    <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
-                      <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
-                    </span>
-                  )}
+                  <X size={11} aria-hidden="true" />
                 </button>
-                <div className="mt-1 truncate text-[11px] text-ink-tertiary">
-                  {a.uploading ? t("composer.chip.uploading") : sizeText(a.size)}
-                </div>
-              </Chip>
+              </div>
             ) : (
               <Chip key={a.id} label="FILE" title={a.path} onRemove={() => onRemove(a.id)}>
                 <div className="flex h-[76px] items-center gap-2">
