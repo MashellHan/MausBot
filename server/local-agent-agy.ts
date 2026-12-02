@@ -16,11 +16,33 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RECENT_TAIL_BYTES = 512 * 1024;
 const PREVIEW_BACKSCAN_BYTES = 4 * 1024 * 1024;
 const HISTORY_TAIL_BYTES = 8 * 1024 * 1024;
+const TOKEN_SCAN_CHUNK_BYTES = 4 * 1024 * 1024;
+const MAX_TOKEN_SCAN_BYTES = 256 * 1024 * 1024;
 const MAX_LINE_BYTES = 1024 * 1024;
 const MAX_SETTINGS_BYTES = 256 * 1024;
 const EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
 const BYOM_MODEL = "MODEL_GOOGLE_GEMINI_INTERNAL_BYOM";
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$/;
+
+interface CachedTokenScan {
+  signature: string;
+  size: number;
+  offset: number;
+  scanStart: number;
+  truncated: boolean;
+  sessionStartedAt: number | null;
+  lastActivityAt: number | null;
+  prevEventAt: number | null;
+  pendingStepMs: number;
+  model: string | null;
+  reasoningEffort: string | null;
+  contextWindow: number | null;
+  contextUsed: number | null;
+  samples: TokenSample[];
+}
+
+const tokenScanCache = new Map<string, CachedTokenScan>();
+const MAX_TOKEN_CACHE_ENTRIES = 128;
 
 interface AgyCustomModelEntry {
   modelId: string;
@@ -237,13 +259,13 @@ function stripUserEnvelope(raw: string): string {
 }
 
 function agyWindowUsage(samples: readonly TokenSample[], cutoff: number, verifiedSince: number,
-  sessionStartedAt: number | null, scanStart: number,
+  sessionStartedAt: number | null, scanStart: number, scanTruncated: boolean,
   project: ReturnType<typeof createLocalTokenProjector>): LocalAgentMemberTokenUsageWindow {
   const observed = samples.filter(({ at }) => at > cutoff && at >= verifiedSince);
   const knownTokens = observed.reduce((sum, row) => sum + row.tokens, 0);
   if (!Number.isSafeInteger(knownTokens)) return unavailableMemberUsage();
+  const windowCovered = !scanTruncated && scanStart === 0 && sessionStartedAt !== null && sessionStartedAt <= cutoff && verifiedSince <= cutoff;
   if (!knownTokens) {
-    const windowCovered = scanStart === 0 && sessionStartedAt !== null && sessionStartedAt <= cutoff && verifiedSince <= cutoff;
     if (!windowCovered) return unavailableMemberUsage();
     return {
       coverage: "ready",
@@ -257,13 +279,180 @@ function agyWindowUsage(samples: readonly TokenSample[], cutoff: number, verifie
   const outputTokens = Number.isSafeInteger(rawOutputTokens) ? rawOutputTokens : null;
   const activeMs = observed.reduce((sum, row) => sum + row.durationMs, 0);
   const activeSeconds = activeMs > 0 ? Math.max(1, Math.round(activeMs / 1000)) : null;
+  const coverage = windowCovered ? "ready" : "partial";
   return {
-    coverage: "partial",
+    coverage,
     knownTokens,
     ...(outputTokens !== null ? { outputTokens } : {}),
     ...(activeSeconds !== null ? { activeSeconds } : {}),
-    estimatedCost: project(observed.map(({ observation }) => observation), "partial").estimatedCost,
+    estimatedCost: project(observed.map(({ observation }) => observation), coverage).estimatedCost,
   };
+}
+
+async function scanAgyTokens(
+  handle: Awaited<ReturnType<typeof open>>,
+  canonicalFile: string,
+  stat: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint },
+  size: number,
+  now: number,
+  configured: { model: string; effort: string | null; contextWindow: number | null } | null,
+): Promise<CachedTokenScan> {
+  const identity = `${stat.dev}:${stat.ino}`;
+  const signature = `${identity}:${size}:${stat.mtimeNs}:${stat.ctimeNs}:${configured?.model ?? ""}`;
+  const cached = tokenScanCache.get(canonicalFile);
+  if (cached && cached.signature === signature) {
+    return cached;
+  }
+  const incremental = cached !== undefined &&
+    cached.signature.startsWith(`${identity}:`) &&
+    cached.signature.endsWith(`:${configured?.model ?? ""}`) &&
+    size >= cached.offset &&
+    cached.offset <= size;
+
+  const state: CachedTokenScan = incremental
+    ? {
+      ...cached,
+      signature,
+      size,
+      samples: [...cached.samples],
+    }
+    : {
+      signature,
+      size,
+      offset: Math.max(0, size - MAX_TOKEN_SCAN_BYTES),
+      scanStart: Math.max(0, size - MAX_TOKEN_SCAN_BYTES),
+      truncated: size > MAX_TOKEN_SCAN_BYTES,
+      sessionStartedAt: null,
+      lastActivityAt: null,
+      prevEventAt: null,
+      pendingStepMs: 0,
+      model: configured?.model ?? null,
+      reasoningEffort: configured?.effort ?? null,
+      contextWindow: configured?.contextWindow ?? null,
+      contextUsed: null,
+      samples: [],
+    };
+
+  let filePos = state.offset;
+  let leftover = Buffer.alloc(0);
+  let skipFirstPartial = !incremental && state.scanStart > 0;
+  let lastCompleteOffset = filePos;
+  const cutoff7d = now - 7 * DAY_MS;
+
+  while (filePos < size) {
+    const toRead = Math.min(TOKEN_SCAN_CHUNK_BYTES, size - filePos);
+    const buf = Buffer.alloc(toRead);
+    const { bytesRead } = await handle.read(buf, 0, toRead, filePos);
+    if (bytesRead <= 0) break;
+    const chunk = leftover.length > 0 ? Buffer.concat([leftover, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);
+    const chunkStartOffset = filePos - leftover.length;
+    filePos += bytesRead;
+
+    let cursor = 0;
+    if (skipFirstPartial) {
+      const nl = chunk.indexOf(10);
+      if (nl < 0) {
+        leftover = chunk.length > MAX_LINE_BYTES ? Buffer.alloc(0) : chunk;
+        continue;
+      }
+      cursor = nl + 1;
+      skipFirstPartial = false;
+    }
+
+    while (cursor < chunk.length) {
+      const end = chunk.indexOf(10, cursor);
+      if (end < 0) break;
+      const lineLen = end - cursor;
+      const lineStart = cursor;
+      cursor = end + 1;
+      lastCompleteOffset = chunkStartOffset + cursor;
+      if (lineLen <= 0 || lineLen > MAX_LINE_BYTES) {
+        if (lineLen > MAX_LINE_BYTES) state.truncated = true;
+        continue;
+      }
+      const rawLine = chunk.toString("utf8", lineStart, end);
+      const isPlanner = rawLine.includes("\"PLANNER_RESPONSE\"");
+      const isCheckpoint = !isPlanner && rawLine.includes("\"CHECKPOINT\"");
+      const isUser = !isPlanner && !isCheckpoint && rawLine.includes("\"USER_INPUT\"");
+      if (!isPlanner && !isCheckpoint && !isUser) {
+        if (state.sessionStartedAt === null && rawLine.includes("\"created_at\"")) {
+          try {
+            const at = timestamp(record(JSON.parse(rawLine)).created_at);
+            if (at !== null) {
+              state.sessionStartedAt = at;
+              if (state.lastActivityAt === null || at > state.lastActivityAt) state.lastActivityAt = at;
+              state.prevEventAt = at;
+            }
+          } catch { /* ignore */ }
+        }
+        continue;
+      }
+
+      let row: Record<string, unknown>;
+      try { row = record(JSON.parse(rawLine)); } catch { state.truncated = true; continue; }
+
+      const at = timestamp(row.created_at);
+      if (at !== null) {
+        if (state.sessionStartedAt === null || at < state.sessionStartedAt) state.sessionStartedAt = at;
+        if (state.lastActivityAt === null || at > state.lastActivityAt) state.lastActivityAt = at;
+        if (row.type === "USER_INPUT") {
+          state.pendingStepMs = 0;
+        } else if (state.prevEventAt !== null) {
+          const gap = at - state.prevEventAt;
+          if (gap > 0 && gap <= MAX_ACTIVE_STEP_MS) state.pendingStepMs += gap;
+        }
+        state.prevEventAt = at;
+      }
+
+      if (row.type === "PLANNER_RESPONSE" || row.type === "CHECKPOINT") {
+        if (row.type === "PLANNER_RESPONSE" && typeof row.model === "string") {
+          const parsed = resolveBuiltinModel(row.model);
+          if (parsed) {
+            state.model = parsed.model;
+            if (parsed.effort) state.reasoningEffort = parsed.effort;
+            if (parsed.contextWindow) state.contextWindow = parsed.contextWindow;
+          } else if (row.model === BYOM_MODEL && configured) {
+            state.model = configured.model;
+            state.reasoningEffort = configured.effort;
+            state.contextWindow = configured.contextWindow;
+          }
+        }
+        const input = whole(row.input_tokens) ? row.input_tokens : null;
+        const cacheRead = whole(row.cache_read_tokens) ? row.cache_read_tokens : 0;
+        const output = whole(row.output_tokens) ? row.output_tokens : null;
+        if (input !== null && output !== null) {
+          const used = input + cacheRead;
+          if (row.type === "PLANNER_RESPONSE" && Number.isSafeInteger(used) && used > 0) state.contextUsed = used;
+          const total = input + output + cacheRead;
+          if (at !== null && at <= now && at > cutoff7d && Number.isSafeInteger(total) && total > 0) {
+            const models = state.model ? [{ provider: "agy", model: state.model, input, output, cacheRead }] : [];
+            const durationMs = state.pendingStepMs > 0 ? state.pendingStepMs : 1000;
+            state.pendingStepMs = 0;
+            state.samples.push({ at, tokens: total, durationMs, observation: { input, output, cacheRead, models } });
+          } else {
+            state.pendingStepMs = 0;
+          }
+        }
+      }
+    }
+
+    leftover = cursor < chunk.length ? chunk.subarray(cursor) : Buffer.alloc(0);
+    if (leftover.length > MAX_LINE_BYTES) {
+      state.truncated = true;
+      leftover = Buffer.alloc(0);
+    }
+  }
+
+  state.offset = lastCompleteOffset;
+  if (state.samples.length > 0) {
+    state.samples = state.samples.filter((s) => s.at > cutoff7d);
+  }
+  if (tokenScanCache.size >= MAX_TOKEN_CACHE_ENTRIES && !tokenScanCache.has(canonicalFile)) {
+    const oldest = tokenScanCache.keys().next().value;
+    if (oldest !== undefined) tokenScanCache.delete(oldest);
+  }
+  tokenScanCache.set(canonicalFile, state);
+  return state;
 }
 
 export async function readAgySession(
@@ -368,8 +557,8 @@ export async function readAgySession(
         if (visible.text) {
           pushEvent({ id: `e${offset.toString(36)}`, at, kind: "user", tool: null, text: visible.text });
         }
-      } else if (type === "PLANNER_RESPONSE") {
-        if (typeof row.model === "string") {
+      } else if (type === "PLANNER_RESPONSE" || type === "CHECKPOINT") {
+        if (type === "PLANNER_RESPONSE" && typeof row.model === "string") {
           const parsed = resolveBuiltinModel(row.model);
           if (parsed) {
             model = parsed.model;
@@ -386,7 +575,7 @@ export async function readAgySession(
         const output = whole(row.output_tokens) ? row.output_tokens : null;
         if (input !== null && output !== null) {
           const used = input + cacheRead;
-          if (Number.isSafeInteger(used) && used > 0) contextUsed = used;
+          if (type === "PLANNER_RESPONSE" && Number.isSafeInteger(used) && used > 0) contextUsed = used;
           const total = input + output + cacheRead;
           if (at !== null && at <= now && at > now - 7 * DAY_MS && Number.isSafeInteger(total) && total > 0) {
             const models = model ? [{ provider: "agy", model, input, output, cacheRead }] : [];
@@ -397,7 +586,7 @@ export async function readAgySession(
             pendingStepMs = 0;
           }
         }
-        if (Array.isArray(row.tool_calls)) {
+        if (type === "PLANNER_RESPONSE" && Array.isArray(row.tool_calls)) {
           row.tool_calls.forEach((rawCall, index) => {
             const call = record(rawCall);
             const name = typeof call.name === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,80}$/.test(call.name) ? call.name : null;
@@ -414,7 +603,7 @@ export async function readAgySession(
             });
           });
         }
-        if (typeof row.content === "string" && row.content.trim()) {
+        if (type === "PLANNER_RESPONSE" && typeof row.content === "string" && row.content.trim()) {
           const visible = redactedVisibleText(row.content, 600);
           if (visible.clipped) truncated = true;
           if (visible.text) {
@@ -473,23 +662,37 @@ export async function readAgySession(
       historySource = { file: `${stat.dev}:${stat.ino}`, path: file, size, revision: `${stat.mtimeNs}:${stat.ctimeNs}` };
     }
 
+    const tokenScan = !history && start > 0
+      ? await scanAgyTokens(handle, canonicalFile, stat, size, now, configured)
+      : null;
+
+    const effectiveSamples = tokenScan ? tokenScan.samples : samples;
+    const effectiveSessionStartedAt = tokenScan ? tokenScan.sessionStartedAt : sessionStartedAt;
+    const effectiveLastActivityAt = tokenScan?.lastActivityAt ?? lastActivityAt;
+    const effectiveModel = model ?? tokenScan?.model ?? null;
+    const effectiveEffort = reasoningEffort ?? tokenScan?.reasoningEffort ?? null;
+    const effectiveContextWindow = contextWindow ?? tokenScan?.contextWindow ?? null;
+    const effectiveContextUsed = contextUsed ?? tokenScan?.contextUsed ?? null;
+    const effectiveScanStart = tokenScan ? tokenScan.scanStart : start;
+    const effectiveScanTruncated = tokenScan ? tokenScan.truncated : false;
+
     const project = createLocalTokenProjector(new Date(now));
     return {
       sessionDir: options.sessionDir ?? null,
-      sessionStartedAt,
-      model,
-      reasoningEffort,
-      contextUsed,
-      contextWindow,
+      sessionStartedAt: effectiveSessionStartedAt,
+      model: effectiveModel,
+      reasoningEffort: effectiveEffort,
+      contextUsed: effectiveContextUsed,
+      contextWindow: effectiveContextWindow,
       taskHint,
       preview,
-      lastActivityAt,
+      lastActivityAt: effectiveLastActivityAt,
       events,
       truncated,
       ...(historySource ? { historySource } : {}),
       usage: (verifiedSince: number) => ({
-        tokenUsage24h: agyWindowUsage(samples, now - DAY_MS, verifiedSince, sessionStartedAt, start, project),
-        tokenUsage7d: agyWindowUsage(samples, now - 7 * DAY_MS, verifiedSince, sessionStartedAt, start, project),
+        tokenUsage24h: agyWindowUsage(effectiveSamples, now - DAY_MS, verifiedSince, effectiveSessionStartedAt, effectiveScanStart, effectiveScanTruncated, project),
+        tokenUsage7d: agyWindowUsage(effectiveSamples, now - 7 * DAY_MS, verifiedSince, effectiveSessionStartedAt, effectiveScanStart, effectiveScanTruncated, project),
       }),
     };
   } finally {
