@@ -429,7 +429,8 @@ export function fitToolListForBudget<Tool extends { name: string; inputSchema?: 
   if (total > budget) {
     for (const limit of [300, 180, 120]) {
       for (const tool of list) {
-        const current = descriptions.get(tool) ?? (typeof (tool as { description?: unknown }).description === "string" ? (tool as { description: string }).description : undefined);
+        const rawDesc = (tool as { description?: unknown }).description;
+        const current = descriptions.get(tool) ?? (typeof rawDesc === "string" ? rawDesc : undefined);
         const shorter = shortened(current, limit);
         if (!shorter || shorter === current) continue;
         descriptions.set(tool, shorter);
