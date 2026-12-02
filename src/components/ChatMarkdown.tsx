@@ -367,7 +367,7 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
   const save = useLocalFileSave(filePath, name, message);
   const preview = useFilePreview(filePath, shownName, message);
   const revealMenu = useRevealOriginalMenu();
-  const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message);
+  const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message, shownPath);
   const revealHere = Boolean(revealBridge());
   const revealOnClick = fileOutsideWorkspace === true && canRevealHostPath(shownPath) && revealHere;
   const [revealProblem, setRevealProblem] = useState("");
