@@ -3890,6 +3890,7 @@
   "computer.problem.localAiCannot": "这个机器人的 AI 无法使用这台电脑。请在机器人设置里为它选择其他 AI。",
   "computer.problem.localHyprlandPlugin": "在 Omarchy 上安装并开启 Hyprland 附加组件后，机器人就能使用这台电脑。请打开“本机控制”查看步骤。",
   "computer.problem.localMac": "机器人暂时还不能使用这台 Mac。请在「系统设置 → 隐私与安全性」中确认 {app} 已在「屏幕录制」和「辅助功能」中获得允许，然后重启它。",
+  "computer.problem.localMacTooOld": "机器人无法使用这台电脑：本地桌面控制需要 macOS 15 Sequoia 或更高版本。请更新 macOS 后使用。",
   "computer.problem.localNeedsApp": "只有这台电脑上的 {app} 应用才能让机器人使用它。请在这里打开应用来使用。",
   "computer.problem.localNotReady": "机器人暂时还不能使用这台电脑。请重启 {app} 后再试一次。",
   "computer.problem.localRemoteServer": "你自己的服务器上的机器人无法使用这台电脑。请切换回「这台电脑」后再使用。",

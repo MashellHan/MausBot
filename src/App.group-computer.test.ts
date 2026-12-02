@@ -31,6 +31,7 @@ vi.mock("./components/mini-apps/MiniAppsPanel", () => ({
 
 const { initialState } = await import("./state/store");
 const { default: App } = await import("./App");
+await (await import("./components/lazy-views")).GroupView.preload();
 
 const bot: Bot = {
   id: "pepper", threadId: "private-thread", name: "Pepper", title: "", description: "", color: "green",

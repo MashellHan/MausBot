@@ -4962,6 +4962,24 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(threadStart.params).not.toHaveProperty("serviceTier");
     expect(turnStart.params).toMatchObject({ serviceTierForTurn: "priority", effort: "high" });
     expect(turnStart.params).not.toHaveProperty("serviceTier");
+
+    const ultraDump = join(scratch, "ultrafast.json");
+    process.env.FAKE_CODEX_DUMP = ultraDump;
+    await instance.adapter.sendTurn({ threadId: "t-ultrafast", text: "hi", model: "gpt-6.2-sol+ultrafast" });
+    await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-ultrafast");
+
+    const ultraSeen = JSON.parse(readFileSync(ultraDump, "utf8"));
+    const ultraThreadStart = ultraSeen.calls.find((c: any) => c.method === "thread/start");
+    const ultraTurnStart = ultraSeen.calls.find((c: any) => c.method === "turn/start");
+    expect(ultraThreadStart.params).toMatchObject({
+      model: "gpt-6.2-sol",
+      modelProvider: "openai",
+    });
+    expect(ultraThreadStart.params).not.toHaveProperty("serviceTier");
+    expect(ultraTurnStart.params).toMatchObject({
+      serviceTierForTurn: "ultrafast",
+    });
+    expect(ultraTurnStart.params).not.toHaveProperty("serviceTier");
   });
 
   it("sends no service tier for a plain row", async () => {

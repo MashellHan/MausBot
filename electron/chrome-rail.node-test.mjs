@@ -283,7 +283,7 @@ test("main's own wiring: the choice is this desktop's, and the pages hear the ra
 function pageWithPreload(origin = "https://bots.example.test", pathname = "/", answer = () => undefined) {
   const listeners = new Map(), handlers = new Map(), invoked = [];
   const head = { children: [], append(node) { this.children.push(node); node.isConnected = true; } };
-  const document = { documentElement: { style: { zoom: "" } }, head, createElement: () => ({ textContent: "", isConnected: false, remove() { head.children.splice(head.children.indexOf(this), 1); this.isConnected = false; } }) };
+  const document = { documentElement: { style: { zoom: "" } }, head, addEventListener: () => {}, createElement: () => ({ textContent: "", isConnected: false, remove() { head.children.splice(head.children.indexOf(this), 1); this.isConnected = false; } }) };
   const frame = { zoom: 1 }, navigator = { userActivation: { isActive: false } };
   let bridge = null;
   vm.runInNewContext(readFileSync(new URL("./preload.cjs", import.meta.url), "utf8"), {
