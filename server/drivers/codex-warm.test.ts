@@ -354,4 +354,22 @@ describe("a kept app-server lent for work of its own", () => {
     await second.release();
     expect(warm.has("thread-2")).toBe(false);
   });
+
+  it("ignores async EPIPE and destroyed stdin when writing to a closing process", async () => {
+    const child = idleChild();
+    const connection = new CodexConnection(child);
+    const writeSpy = vi.spyOn(child.stdin, "write");
+    const epipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+    expect(() => child.stdin.emit("error", epipe)).not.toThrow();
+
+    child.stdin.destroy();
+    connection.write({ jsonrpc: "2.0", method: "noop" });
+    expect(writeSpy).not.toHaveBeenCalled();
+
+    const exited = once(child, "exit");
+    child.kill("SIGKILL");
+    await exited;
+    connection.write({ jsonrpc: "2.0", method: "noop" });
+    expect(writeSpy).not.toHaveBeenCalled();
+  });
 });
