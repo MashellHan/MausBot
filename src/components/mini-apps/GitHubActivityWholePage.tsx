@@ -11,7 +11,7 @@ const READY_TIMEOUT_MS = 10_000;
 const GITHUB_ACTIVITY_ORIGIN = new URL(GITHUB_ACTIVITY_URL).origin;
 const GITHUB_ACTIVITY_SANDBOX = "allow-scripts allow-same-origin allow-popups";
 type Phase = "loading" | "ready" | "failed";
-const views = ["web", "saved"] as const;
+const views = ["videos", "web", "saved"] as const;
 type View = typeof views[number];
 
 export function GitHubActivityWholePage({ document, state, onRevoked }: {
@@ -21,7 +21,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
 }) {
   const tabId = useId();
   const tabs = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>("web");
+  const [view, setView] = useState<View>("videos");
   const [selection, setSelection] = useState<GithubActivitySelection | null>(null);
   const [webUrl, setWebUrl] = useState(GITHUB_ACTIVITY_URL);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -80,7 +80,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
     setPhase("loading");
   };
   const choose = (next: View) => {
-    if (next === "saved") {
+    if (next !== "web") {
       challenge.current = null;
       if (phase === "ready") setPhase("loading");
     } else if (view !== "web") {
@@ -92,12 +92,21 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const next = event.key === "ArrowRight" || event.key === "End" ? "saved"
-      : event.key === "ArrowLeft" || event.key === "Home" ? "web" : null;
+    const index = views.indexOf(view);
+    const next = event.key === "ArrowRight" ? views[(index + 1) % views.length]
+      : event.key === "ArrowLeft" ? views[(index - 1 + views.length) % views.length]
+      : event.key === "Home" ? views[0]
+      : event.key === "End" ? views[views.length - 1]
+      : null;
     if (!next) return;
     event.preventDefault();
     choose(next);
   };
+  const tabLabel = (name: View) => (
+    name === "videos" ? t("computer.miniApps.report.githubTopVideos")
+      : name === "web" ? t("computer.miniApps.report.githubWeb")
+      : t("computer.miniApps.report.githubNative")
+  );
   const hosted = phase === "failed" ? <div role="alert" className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center" data-testid="github-activity-failed">
     <p className="text-[14px] font-medium text-ink">{t("webPanels.page.pageGone")}</p>
     <div className="flex flex-wrap justify-center gap-2">
@@ -121,14 +130,15 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
         tabIndex={view === name ? 0 : -1} onClick={() => choose(name)}
         className={`min-h-10 border-b-2 px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-accent ${view === name
           ? "border-accent text-ink" : "border-transparent text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"}`}>
-        {t(name === "web" ? "computer.miniApps.report.githubWeb" : "computer.miniApps.report.githubNative")}
+        {tabLabel(name)}
       </button>)}
     </div>
     {views.map((name) => <section key={name} id={`${tabId}-panel-${name}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${name}`} tabIndex={0}
       hidden={view !== name} inert={view !== name}
       className={`${view === name ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-accent`}>
-      {view === name && (name === "web" ? hosted : <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="github-activity-saved">
+      {view === name && (name === "web" ? hosted : <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={name === "videos" ? "github-activity-videos" : "github-activity-saved"}>
         <MiniAppFrame document={document} state={state} onRevoked={onRevoked}
+          githubView={name === "videos" ? "videos" : "saved"}
           githubSelection={selection} onGithubSelectionChange={setSelection} />
       </div>)}
     </section>)}

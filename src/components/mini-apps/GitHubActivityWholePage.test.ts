@@ -10,25 +10,29 @@ import { GITHUB_ACTIVITY_APP_ID, GITHUB_ACTIVITY_FRAME_NAME, GITHUB_ACTIVITY_URL
 
 const mockState = vi.hoisted(() => ({
   lastSelection: null as GithubActivitySelection | null,
+  lastView: null as "videos" | "saved" | null,
   triggerSelection: null as ((selection: GithubActivitySelection) => void) | null,
 }));
 
 vi.mock("./MiniAppFrame", () => ({
-  MiniAppFrame: ({ state, onRevoked, githubSelection, onGithubSelectionChange }: {
+  MiniAppFrame: ({ state, onRevoked, githubSelection, githubView, onGithubSelectionChange }: {
     state: MiniAppState;
     onRevoked(): void;
     githubSelection?: GithubActivitySelection | null;
+    githubView?: "videos" | "saved" | null;
     onGithubSelectionChange?(selection: GithubActivitySelection): void;
   }) => {
     mockState.lastSelection = githubSelection ?? null;
+    mockState.lastView = githubView ?? null;
     mockState.triggerSelection = onGithubSelectionChange ?? null;
     return createElement("button", {
-      "data-testid": "saved-report",
+      "data-testid": githubView === "videos" ? "videos-report" : "saved-report",
       "data-revision": state.revision,
       "data-edition": githubSelection?.editionKey ?? "",
       "data-repo": githubSelection?.repo ?? "",
+      "data-github-view": githubView ?? "",
       onClick: onRevoked,
-    }, "Saved report");
+    }, githubView === "videos" ? "Top videos" : "Saved report");
   },
 }));
 
@@ -53,11 +57,12 @@ let root: Root;
 let host: HTMLDivElement;
 let revoked: () => void;
 const frame = () => host.querySelector<HTMLIFrameElement>("[data-github-activity-frame]");
-const tab = (view: "web" | "saved") => host.querySelector<HTMLButtonElement>(`[data-github-activity-tab="${view}"]`)!;
-const panel = (view: "web" | "saved") => window.document.getElementById(tab(view).getAttribute("aria-controls")!)!;
-const press = (view: "web" | "saved", key: string) =>
+const tab = (view: "videos" | "web" | "saved") => host.querySelector<HTMLButtonElement>(`[data-github-activity-tab="${view}"]`)!;
+const panel = (view: "videos" | "web" | "saved") => window.document.getElementById(tab(view).getAttribute("aria-controls")!)!;
+const press = (view: "videos" | "web" | "saved", key: string) =>
   act(() => tab(view).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
 const render = () => act(() => root.render(createElement(GitHubActivityWholePage, { document, state, onRevoked: revoked })));
+const openWebTab = () => act(() => tab("web").click());
 const watchPosts = (site: HTMLIFrameElement) => {
   Object.defineProperty(site, "contentWindow", { configurable: true, value: window });
   return vi.spyOn(window, "postMessage").mockImplementation(() => {});
@@ -81,6 +86,7 @@ beforeEach(() => {
   setLocale("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mockState.lastSelection = null;
+  mockState.lastView = null;
   mockState.triggerSelection = null;
   host = window.document.createElement("div");
   window.document.body.append(host);
@@ -91,6 +97,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); 
 
 it("enforces githubDeepDive handshake and route validation", () => {
   render();
+  openWebTab();
   const site = frame()!;
   expect(site.getAttribute("src")).toBe(GITHUB_ACTIVITY_URL);
   expect(site.getAttribute("name")).toBe(GITHUB_ACTIVITY_FRAME_NAME);
@@ -122,7 +129,7 @@ it("enforces githubDeepDive handshake and route validation", () => {
   press("web", "ArrowRight");
   expect(mockState.lastSelection).toEqual({ editionKey: "2026-11-21", repo: "unionai-oss/pandera" });
 
-  press("saved", "Home");
+  press("saved", "ArrowLeft");
   const sqlglotSite = frame()!;
   const sqlglotPost = watchPosts(sqlglotSite);
   const sqlglotNonce = load(sqlglotSite, sqlglotPost);
@@ -133,7 +140,7 @@ it("enforces githubDeepDive handshake and route validation", () => {
   press("web", "ArrowRight");
   expect(mockState.lastSelection).toEqual({ editionKey: "2026-11-22", repo: "tobymao/sqlglot" });
 
-  press("saved", "Home");
+  press("saved", "ArrowLeft");
   const shownSite = frame()!;
   const shownPost = watchPosts(shownSite);
   message("shown", "/github/demo/sqlglot-query-lab/");
@@ -166,7 +173,7 @@ it("enforces githubDeepDive handshake and route validation", () => {
   press("web", "ArrowRight");
   expect(mockState.lastSelection).toEqual({ editionKey: "2026-11-23", repo: "hypothesisworks/hypothesis" });
 
-  press("saved", "Home");
+  press("saved", "ArrowLeft");
   const hypothesisShownSite = frame()!;
   const hypothesisShownPost = watchPosts(hypothesisShownSite);
   message("shown", "/github/demo/hypothesis-orders/");
@@ -189,8 +196,9 @@ it("enforces githubDeepDive handshake and route validation", () => {
   expect(host.querySelector('[data-testid="github-activity-failed"]')).not.toBeNull();
 });
 
-it("syncs reading selection across Web and Saved editions tabs", () => {
+it("syncs reading selection across Report and List tabs", () => {
   render();
+  openWebTab();
   const site = frame()!;
   const post = watchPosts(site);
   const nonce = load(site, post);
@@ -199,15 +207,17 @@ it("syncs reading selection across Web and Saved editions tabs", () => {
   press("web", "ArrowRight");
   expect(panel("saved").hidden).toBe(false);
   expect(mockState.lastSelection).toEqual({ editionKey: "2026-11-20", repo: "dream-num/univer" });
+  expect(mockState.lastView).toBe("saved");
 
   act(() => mockState.triggerSelection?.({ editionKey: "2026-11-21", repo: "vuejs/core" }));
-  press("saved", "Home");
+  press("saved", "ArrowLeft");
   expect(frame()?.getAttribute("src")).toBe("https://mxhan.com/github/20261121/vuejs/core/");
 });
 
-it("times out silently, retries on request, and retains Saved editions fallback", () => {
+it("times out silently, retries on request, and retains List fallback", () => {
   vi.useFakeTimers();
   render();
+  openWebTab();
   const first = frame();
   act(() => vi.advanceTimersByTime(10_000));
   expect(host.querySelector('[data-testid="github-activity-failed"]')).not.toBeNull();
@@ -219,32 +229,43 @@ it("times out silently, retries on request, and retains Saved editions fallback"
   expect(host.querySelector('[data-testid="github-activity-failed"]')).not.toBeNull();
 
   const fallbackButton = host.querySelectorAll<HTMLButtonElement>('[data-testid="github-activity-failed"] button')[1]!;
-  expect(fallbackButton.textContent).toBe("Open Native");
+  expect(fallbackButton.textContent).toBe("Open List");
   act(() => fallbackButton.click());
   expect(host.querySelector('[data-testid="saved-report"]')?.getAttribute("data-revision")).toBe("6");
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="saved-report"]')!.click());
   expect(revoked).toHaveBeenCalledOnce();
 });
 
-it("uses explicit Web/网页版 and Native tab, tabpanel aria, and failure fallback labels with keyboard roving focus", () => {
+it("uses Top Videos, Report, and List tabs with Top Videos default and keyboard roving focus", () => {
   vi.useFakeTimers();
   render();
-  expect(tab("web").textContent).toBe("Web");
-  expect(tab("saved").textContent).toBe("Native");
+  expect(tab("videos").textContent).toBe("Top Videos");
+  expect(tab("web").textContent).toBe("Report");
+  expect(tab("saved").textContent).toBe("List");
+  expect(panel("videos").getAttribute("aria-labelledby")).toBe(tab("videos").id);
   expect(panel("web").getAttribute("aria-labelledby")).toBe(tab("web").id);
   expect(panel("saved").getAttribute("aria-labelledby")).toBe(tab("saved").id);
-  expect(tab("web").getAttribute("aria-selected")).toBe("true");
+  expect(tab("videos").getAttribute("aria-selected")).toBe("true");
+  expect(tab("web").getAttribute("aria-selected")).toBe("false");
   expect(tab("saved").getAttribute("aria-selected")).toBe("false");
-  expect(tab("web").tabIndex).toBe(0);
+  expect(tab("videos").tabIndex).toBe(0);
+  expect(tab("web").tabIndex).toBe(-1);
   expect(tab("saved").tabIndex).toBe(-1);
-  expect(panel("web").hidden).toBe(false);
+  expect(panel("videos").hidden).toBe(false);
+  expect(panel("web").hidden).toBe(true);
   expect(panel("saved").hidden).toBe(true);
+  expect(mockState.lastView).toBe("videos");
 
   // Modified key should be ignored
-  act(() => tab("web").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true })));
-  expect(tab("web").getAttribute("aria-selected")).toBe("true");
+  act(() => tab("videos").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true })));
+  expect(tab("videos").getAttribute("aria-selected")).toBe("true");
 
   // Roving focus via ArrowRight / ArrowLeft / End / Home
+  press("videos", "ArrowRight");
+  expect(window.document.activeElement).toBe(tab("web"));
+  expect(tab("web").getAttribute("aria-selected")).toBe("true");
+  expect(panel("web").hidden).toBe(false);
+
   press("web", "ArrowRight");
   expect(window.document.activeElement).toBe(tab("saved"));
   expect(tab("saved").getAttribute("aria-selected")).toBe("true");
@@ -252,6 +273,7 @@ it("uses explicit Web/网页版 and Native tab, tabpanel aria, and failure fallb
   expect(tab("web").tabIndex).toBe(-1);
   expect(panel("saved").hidden).toBe(false);
   expect(panel("web").hidden).toBe(true);
+  expect(mockState.lastView).toBe("saved");
 
   press("saved", "ArrowLeft");
   expect(window.document.activeElement).toBe(tab("web"));
@@ -260,17 +282,18 @@ it("uses explicit Web/网页版 and Native tab, tabpanel aria, and failure fallb
   press("web", "End");
   expect(window.document.activeElement).toBe(tab("saved"));
   press("saved", "Home");
-  expect(window.document.activeElement).toBe(tab("web"));
+  expect(window.document.activeElement).toBe(tab("videos"));
+  expect(panel("videos").hidden).toBe(false);
 
-  // Chinese locale uses explicit 网页版 / Native / 打开 Native (not Daily X labels)
+  // Chinese locale keeps Top Videos / Report / List and uses 打开 List fallback
   act(() => setLocale("zh"));
   render();
-  expect(tab("web").textContent).toBe("网页版");
-  expect(tab("saved").textContent).toBe("Native");
-  expect(tab("saved").textContent).not.toContain("已保存的报告");
+  expect(tab("videos").textContent).toBe("Top Videos");
+  expect(tab("web").textContent).toBe("Report");
+  expect(tab("saved").textContent).toBe("List");
 
+  openWebTab();
   act(() => vi.advanceTimersByTime(10_000));
   const buttons = host.querySelectorAll<HTMLButtonElement>('[data-testid="github-activity-failed"] button');
-  expect(buttons[1]!.textContent).toBe("打开 Native");
-  expect(buttons[1]!.textContent).not.toContain("打开报告");
+  expect(buttons[1]!.textContent).toBe("打开 List");
 });

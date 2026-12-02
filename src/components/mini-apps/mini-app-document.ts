@@ -57,10 +57,12 @@ function buildMiniAppSdkSource(
   var pending = new Map();
   var listeners = new Set();
   var selectionListeners = new Set();
+  var githubViewListeners = new Set();
   var siteListeners = new Set();
   var siteTarget = ${JSON.stringify(site ?? null)};
   var createdBlobUrls = new Set();
   var currentHostSelection = null;
+  var currentHostGithubView = null;
   var sequence = 0;
   var closed = false;
   var markedReady = false;
@@ -205,6 +207,11 @@ function buildMiniAppSdkSource(
       selectionListeners.forEach(function (listener) {
         listener({ editionKey: currentHostSelection.editionKey, repo: currentHostSelection.repo });
       });
+    } else if (message.type === "host-github-view" && (message.view === "videos" || message.view === "saved")) {
+      currentHostGithubView = message.view;
+      githubViewListeners.forEach(function (listener) {
+        listener(currentHostGithubView);
+      });
     } else if (message.type === "media-result" && pending.has(message.id)) {
       var mediaAnswer = pending.get(message.id);
       pending.delete(message.id);
@@ -336,6 +343,18 @@ function buildMiniAppSdkSource(
         });
       }
       return function () { selectionListeners.delete(listener); };
+    };
+    base.onGithubViewChanged = function (listener) {
+      if (typeof listener !== "function") throw new TypeError("A listener is required.");
+      githubViewListeners.add(listener);
+      if (currentHostGithubView) {
+        Promise.resolve().then(function () {
+          if (!closed && githubViewListeners.has(listener) && currentHostGithubView) {
+            listener(currentHostGithubView);
+          }
+        });
+      }
+      return function () { githubViewListeners.delete(listener); };
     };
     base.readMedia = function (input) {
       if (!input || typeof input !== "object" || typeof input.url !== "string" || typeof input.sha256 !== "string") {

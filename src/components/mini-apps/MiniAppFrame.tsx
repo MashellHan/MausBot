@@ -121,6 +121,7 @@ export interface MiniAppFrameMount {
   readonly iframe: HTMLIFrameElement;
   update(state: MiniAppState, document?: MiniAppDocument): void;
   setGithubSelection(selection: GithubActivitySelection | null): void;
+  setGithubView(view: "videos" | "saved" | null): void;
   contextChanged(width: number): void;
   refresh(refreshKey: number): void;
   agentRoleChanged(): void;
@@ -141,6 +142,7 @@ export function mountMiniAppFrame(options: {
   hongguo?: boolean;
   refreshKey?: number;
   githubSelection?: GithubActivitySelection | null;
+  githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
 }): MiniAppFrameMount {
   if (!canRunMiniAppFrame()) throw new Error("This Mini App requires the guarded desktop window.");
@@ -148,6 +150,7 @@ export function mountMiniAppFrame(options: {
   let document = options.document;
   let state = options.state;
   let currentGithubSelection = options.githubSelection ?? null;
+  let currentGithubView = options.githubView ?? null;
   let frameInitialized = false;
   let runtimeReadyNotified = false;
   let active = true;
@@ -179,6 +182,14 @@ export function mountMiniAppFrame(options: {
       type: "host-selection",
       editionKey: selection.editionKey,
       repo: selection.repo,
+    }, "*");
+  };
+  const postHostGithubView = (view: "videos" | "saved" | null) => {
+    if (!active || !frameInitialized || !view || !isEligibleGithubActivityDocument(document) || !canRunMiniAppFrame()) return;
+    host?.iframe.contentWindow?.postMessage({
+      mausMiniApp: 1,
+      type: "host-github-view",
+      view,
     }, "*");
   };
   const sitePresentation = site ? createMiniAppSitePresentation({ site, isCurrent: scopeCurrent,
@@ -265,6 +276,7 @@ export function mountMiniAppFrame(options: {
       frameInitialized = true;
       miniAppPerfTelemetry().markIframeInit(document.app.id);
       postHostSelection(currentGithubSelection);
+      postHostGithubView(currentGithubView);
       return;
     }
     if (isMausRpcEnvelope(event.data)) {
@@ -728,6 +740,10 @@ export function mountMiniAppFrame(options: {
       currentGithubSelection = selection;
       postHostSelection(selection);
     },
+    setGithubView(view) {
+      currentGithubView = view;
+      postHostGithubView(view);
+    },
     contextChanged(width) {
       host?.contextChanged({ ...appThemeContext(), locale: activeLocale(), containerDimensions: { width, maxHeight: appMaxHeight() } });
     },
@@ -757,7 +773,7 @@ export function mountMiniAppFrame(options: {
   };
 }
 
-export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, onGithubSelectionChange }: {
+export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   storageKey?: string | null;
@@ -768,6 +784,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   hongguo?: boolean;
   refreshKey?: number;
   githubSelection?: GithubActivitySelection | null;
+  githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -778,11 +795,13 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   const dashboardChanged = useRef(onChanged);
   const runtimeReadyRef = useRef(onRuntimeReady);
   const selectionRef = useRef(githubSelection ?? null);
+  const githubViewRef = useRef(githubView ?? null);
   const selectionChangeRef = useRef(onGithubSelectionChange);
   revoked.current = onRevoked;
   dashboardChanged.current = onChanged;
   runtimeReadyRef.current = onRuntimeReady;
   selectionRef.current = githubSelection ?? null;
+  githubViewRef.current = githubView ?? null;
   selectionChangeRef.current = onGithubSelectionChange;
   const bindings = JSON.stringify(document.bindings);
   const effectiveResponsibleBotId = document.app.responsibleBotId
@@ -810,6 +829,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
       onAgentRoleEdit: (selection) => setRoleEditor((current) => current ?? selection),
       site, onSiteView: setSiteView, hongguo, refreshKey,
       githubSelection: selectionRef.current,
+      githubView: githubViewRef.current,
       onGithubSelectionChange: (selection) => selectionChangeRef.current?.(selection),
     });
     mount.current = current;
@@ -825,6 +845,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   useLayoutEffect(() => { mount.current?.update(state, document); }, [state, document]);
   useEffect(() => { mount.current?.refresh(refreshKey); }, [refreshKey]);
   useEffect(() => { mount.current?.setGithubSelection(githubSelection ?? null); }, [githubSelection?.editionKey, githubSelection?.repo]);
+  useEffect(() => { mount.current?.setGithubView(githubView ?? null); }, [githubView]);
   if (!frameAllowed) return null;
   const contents = <div ref={box} className="min-h-0 min-w-0 flex-1" data-testid="mini-app-frame" />;
   return site ? <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
