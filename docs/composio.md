@@ -109,6 +109,31 @@ Each app you connect uses the Composio project's authorization for that app. Unl
 
 Without the permission, Google refuses the call with `403 ACCESS_TOKEN_SCOPE_INSUFFICIENT`. Reconnecting the account does not help: the consent screen asks for the same permissions every time. OpenMausBot adds a note to that refusal, so the bot tells you what to change instead of retrying.
 
+## Tool argument names come from each tool's schema
+
+Every Composio tool advertises its own argument names, and two tools of the same app do not have to
+agree on them:
+
+- `GOOGLESHEETS_VALUES_GET` takes `spreadsheet_id` and `range`.
+- `GOOGLESHEETS_BATCH_UPDATE_VALUES_BY_DATA_FILTER` takes `spreadsheetId`, `data` and
+  `valueInputOption`.
+- `GOOGLESHEETS_BATCH_GET` mixes both conventions in one schema: `spreadsheet_id` beside
+  `valueRenderOption`.
+
+Read the schema a tool advertises before the first call and use exactly those names. A call whose
+arguments do not fit the advertised schema is refused before it reaches the app, and the refusal
+names the tool and the first problem with the arguments, for example:
+
+    Tool arguments do not match the advertised input schema: GOOGLESHEETS_VALUES_GET: must have required property 'spreadsheet_id'.
+
+That refusal is about the shape of the call — the name and type of its arguments. It says nothing
+about access, permissions or the account: a refused call does not mean the sheet, the mailbox or the
+file is unreachable. Fix the argument names and call again.
+
+The account to call with is chosen beside the tool, not inside the arguments: `account` names the
+connected account for the call and is not one of the tool's arguments. With several accounts
+connected for one app, a call needs one.
+
 To grant the permission:
 
 1. In the [Composio Dashboard](https://dashboard.composio.dev), open your project's **Auth Configs** and create an auth config for the app (for example Gmail) that uses your own OAuth app credentials.

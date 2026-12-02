@@ -141,7 +141,7 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.gate.strategy).toBeUndefined();
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.vitest.strategy.matrix).toBe("${{ fromJSON(needs.static.outputs.vitest_matrix) }}");
-    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(4);
+    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(5);
     const timeout = workflow.jobs.vitest["timeout-minutes"];
     const fullMac = { os: "macos-latest", files: "" };
     const pr = { event_name: "pull_request" };
@@ -167,7 +167,7 @@ describe("CI concurrency", () => {
     expect(run.env?.OMB_VITEST_WORKERS).toBe("${{ matrix.workers }}");
     expect(run.env?.OMB_VITEST_FIRST_SHARD_SECONDS).toBe("${{ matrix.os == 'macos-latest' && matrix.files == '' && '120' || '0' }}");
     const { include } = vitestMatrix(["macos-latest"]);
-    expect(include.map((entry) => entry.shard)).toEqual([1, 2, 3, 4]);
+    expect(include.map((entry) => entry.shard)).toEqual([1, 2, 3, 4, 5]);
     expect(include.every((entry) => entry.e2e === "all")).toBe(true);
     expect(include.filter((entry) => entry.node_tests).map((entry) => entry.shard)).toEqual([1]);
     for (const matrix of include) {

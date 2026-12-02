@@ -1,6 +1,9 @@
 import { isPwaPairingInFlight, whenPwaStorageIdle } from "./pwa-config";
 import { isElectronDesktop } from "./pwa-transport";
 
+export const SW_RELOAD_COOLDOWN_MS = 60_000;
+const SW_RELOAD_AT_KEY = "omb-sw-controller-reload-at";
+
 export interface PwaSwEnvironment {
   protocol?: string;
   isDev?: boolean;
@@ -9,6 +12,9 @@ export interface PwaSwEnvironment {
     | (Pick<ServiceWorkerContainer, "register">
         & Partial<Pick<ServiceWorkerContainer, "addEventListener" | "controller">>)
     | null;
+  storage?: Pick<Storage, "getItem" | "setItem"> | null;
+  now?: () => number;
+  reload?: () => void;
 }
 
 const boundControllerTargets = new WeakSet<object>();
@@ -27,9 +33,31 @@ export function shouldRegisterPwaServiceWorker(env: PwaSwEnvironment = {}): bool
   return Boolean(sw && typeof sw.register === "function");
 }
 
-function triggerSafeSwReload(): void {
+export function canTriggerSwControllerReload(
+  options: { now?: number; storage?: Pick<Storage, "getItem" | "setItem"> | null } = {},
+): boolean {
+  const now = options.now ?? Date.now();
+  const storage = options.storage === undefined
+    ? (typeof sessionStorage !== "undefined" ? sessionStorage : null)
+    : options.storage;
+  try {
+    const last = Number(storage?.getItem(SW_RELOAD_AT_KEY) ?? 0);
+    if (Number.isFinite(last) && last > 0 && now - last < SW_RELOAD_COOLDOWN_MS) {
+      return false;
+    }
+    storage?.setItem(SW_RELOAD_AT_KEY, String(now));
+  } catch {
+  }
+  return true;
+}
+
+function triggerSafeSwReload(env: Pick<PwaSwEnvironment, "storage" | "now" | "reload"> = {}): void {
   if (pendingControllerReload) return;
+  if (!canTriggerSwControllerReload({ now: env.now?.(), storage: env.storage })) return;
   pendingControllerReload = true;
+  const doReload = env.reload ?? (() => {
+    try { globalThis.location?.reload(); } catch {}
+  });
   const performReload = () => {
     if (isPwaPairingInFlight()) {
       setTimeout(performReload, 500);
@@ -40,7 +68,7 @@ function triggerSafeSwReload(): void {
         setTimeout(performReload, 500);
         return;
       }
-      try { globalThis.location?.reload(); } catch {}
+      doReload();
     });
   };
   // Avoid interrupting an active hidden/backgrounding cycle on iOS WebKit; reload on next visible resume instead.
@@ -56,6 +84,10 @@ function triggerSafeSwReload(): void {
   setTimeout(performReload, 150);
 }
 
+export function resetPwaSwForTests(): void {
+  pendingControllerReload = false;
+}
+
 export async function registerPwaServiceWorker(
   env: PwaSwEnvironment = {},
 ): Promise<ServiceWorkerRegistration | null> {
@@ -68,7 +100,7 @@ export async function registerPwaServiceWorker(
       const hadController = Boolean(sw.controller);
       sw.addEventListener("controllerchange", () => {
         if (!hadController) return;
-        triggerSafeSwReload();
+        triggerSafeSwReload(env);
       });
     }
     if (registration && typeof registration.update === "function") {
