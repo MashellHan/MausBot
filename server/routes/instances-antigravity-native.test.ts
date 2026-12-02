@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AppConfig } from "../config.ts";
+import { instanceConfigs, type AppConfig } from "../config.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import { antigravityProfileDirectory } from "../drivers/antigravity-acp.ts";
 import { AntigravityDriver } from "../drivers/antigravity.ts";
@@ -53,6 +53,7 @@ async function serve(registry: ProviderRegistry, cfg: AppConfig, extra: Partial<
     providerConfigBusy: { get: () => busy, set: (value: boolean) => { busy = value; } },
     providerInstancesChanging: new Set<string>(),
     describeInstances: () => registry.describe(),
+    effectiveProviderConfigs: () => instanceConfigs(cfg),
     persistProviderInstance: async (_id: string, instances: InstanceConfigMap) => {
       await new Promise((resolve) => setImmediate(resolve));
       cfg.instances = instances;
@@ -66,8 +67,13 @@ async function serve(registry: ProviderRegistry, cfg: AppConfig, extra: Partial<
   const routes = [createInstanceRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
-    if (!handled) json(res, 404, { from: "inline routes" });
+    try {
+      const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
+      if (!handled) json(res, 404, { from: "inline routes" });
+    } catch (error) {
+      const status = (error as { status?: unknown })?.status;
+      json(res, typeof status === "number" ? status : 500, { error: error instanceof Error ? error.message : String(error) });
+    }
   });
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));

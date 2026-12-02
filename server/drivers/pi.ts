@@ -935,7 +935,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         const child = spawnCli(config.cli, ["--version"], {
           stdio: ["ignore", "pipe", "pipe"],
           env,
-          box: { allowEnv: instanceEnvNames(input.environment, env), rw: [agent.dir] },
+          box: { allowEnv: instanceEnvNames(input.environment, env), engine: DRIVER_KIND, rw: [agent.dir] },
         });
         let out = "";
         child.stdout?.setEncoding("utf8");

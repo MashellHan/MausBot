@@ -169,16 +169,6 @@ export function neutralizeAntigravitySlashCommands(text: string): string {
   return text.replace(AGY_SLASH_TOKEN, "$1/\u200B$2");
 }
 
-function sanitizeAntigravityTurn(turn: SendTurnInput): SendTurnInput {
-  const next: SendTurnInput = { ...turn };
-  if (typeof next.system === "string") next.system = neutralizeAntigravitySlashCommands(next.system);
-  if (typeof next.systemStable === "string") next.systemStable = neutralizeAntigravitySlashCommands(next.systemStable);
-  if (typeof next.systemVolatile === "string") next.systemVolatile = neutralizeAntigravitySlashCommands(next.systemVolatile);
-  if (typeof next.text === "string") next.text = neutralizeAntigravitySlashCommands(next.text);
-  if (typeof next.recoveryText === "string") next.recoveryText = neutralizeAntigravitySlashCommands(next.recoveryText);
-  return next;
-}
-
 const nativeSignIn = new NativeSignInCache();
 const loginProcesses = new Map<string, LoginProcesses>();
 /** While an account's native sign-in is being removed, no native process of that account starts: it would hold the old
@@ -483,7 +473,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
       ...base,
       adapter: {
         ...base.adapter,
-        sendTurn: async (turn) => base.adapter.sendTurn(sanitizeAntigravityTurn(stageAntigravitySkills(turn, antigravityProfileDirectory(input.instanceId)))),
+        sendTurn: async (turn) => base.adapter.sendTurn(stageAntigravitySkills(turn, antigravityProfileDirectory(input.instanceId))),
       },
       get models() {
         return base.models;

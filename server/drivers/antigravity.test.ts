@@ -2209,4 +2209,63 @@ describe("local agy CLI support", () => {
     expect(prompts[2]!.text).toContain("Second delta answer.");
     expect(prompts[2]!.text.endsWith("\n\nturn three")).toBe(true);
   }, 20_000);
+
+  it("neutralizes /learn and /compact in system prompts for non-native Antigravity turns without altering user text", async () => {
+    ensureDirs();
+    const root = mkdtempSync(join(tmpdir(), "omb-agy-system-slash-"));
+    scratch.push(root);
+    const home = join(root, "home");
+    const bin = join(root, "bin");
+    const promptsFile = join(root, "prompts.jsonl");
+    mkdirSync(join(home, ".gemini"), { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(home, ".gemini", ".env"), 'GEMINI_API_KEY="synthetic"\nGOOGLE_GEMINI_BASE_URL="http://127.0.0.1:7024"\n');
+    createFakeLocalAgy(bin, `
+      import { appendFileSync } from "node:fs";
+      import { createInterface } from "node:readline";
+      const send = (obj) => console.log(JSON.stringify({ jsonrpc: "2.0", ...obj }));
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") {
+          send({ id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "antigravity-acp", version: "1.5.14" }, authMethods: [] } });
+        } else if (msg.method === "session/new") {
+          send({ id: msg.id, result: { sessionId: "agy-slash-session", configOptions: [] } });
+        } else if (msg.method === "session/prompt") {
+          appendFileSync(${JSON.stringify(promptsFile)}, JSON.stringify(msg.params.prompt) + "\\n");
+          send({ method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ok" } } } });
+          send({ id: msg.id, result: { stopReason: "end_turn" } });
+        } else {
+          send({ id: msg.id, result: {} });
+        }
+      });
+    `);
+
+    const pathSep = process.platform === "win32" ? ";" : ":";
+    vi.spyOn(envPath, "augmentedPath").mockReturnValue(`${bin}${pathSep}${process.env.PATH ?? ""}`);
+    instance = await AntigravityDriver.create({
+      instanceId: `antigravity-system-slash-${randomUUID()}`,
+      displayName: "Antigravity Local",
+      enabled: true,
+      config: { cli: "agy", fullAuto: true },
+      environment: { HOME: home },
+    });
+    await instance.startupModelRefresh;
+
+    recorder = recordEvents(instance.adapter);
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: `thread-agy-slash-${randomUUID()}`,
+      text: "/learn user command",
+      system: "Rules. If the user sends /learn or /compact. Memory: /plan.",
+      systemStable: "Rules. If the user sends /learn or /compact.",
+      systemVolatile: " Memory: /plan.",
+      approvalMode: "full",
+      cwd: root,
+    });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({ ok: true });
+
+    const [blocks] = readFileSync(promptsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Array<{ text: string }>);
+    expect(blocks![0]!.text).toContain("/\u200Blearn or /\u200Bcompact");
+    expect(blocks![0]!.text).toContain("/\u200Bplan.");
+    expect(blocks![0]!.text).toContain("\n\n/learn user command");
+  }, 20_000);
 });

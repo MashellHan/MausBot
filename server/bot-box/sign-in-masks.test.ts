@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -5,7 +6,6 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { edgeCertificateStorage } from "../cloud-home-start.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
-import { chatgptAccountHome } from "../drivers/codex-account-home.ts";
 import { linkSharedCodexHome } from "../drivers/codex-shared-home.ts";
 import { ENGINE_FOLDERS, audienceHome, homedSpawn } from "../engine-homes/layout.ts";
 import { BoxRunner } from "./box.ts";
@@ -20,6 +20,8 @@ const root = realpathSync(mkdtempSync(join(process.cwd(), ".omb-test-sign-in-mas
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const put = (path: string, text = "x") => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+const chatgptAccountHome = (instanceId: string, dataDir: string) =>
+  join(dataDir, "providers", "chatgpt-plan", createHash("sha256").update(instanceId).digest("hex"), "codex");
 
 /** A My Cloud volume as engines leave it: every engine signed in once, the edge's certificate, and what bots made in HOME. */
 function volume(name: string) {

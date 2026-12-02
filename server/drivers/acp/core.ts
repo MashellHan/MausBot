@@ -1233,7 +1233,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   currentText: turn.text,
                   failure: "before-accept",
                 });
-                promptTurn = { ...turn, text: recovery.text };
+                promptTurn = {
+                  ...turn,
+                  text: recovery.replayed && support.sanitizePromptText ? support.sanitizePromptText(recovery.text) : recovery.text,
+                };
                 rebuiltFromReplay = recovery.replayed;
               }
               await request("session/new", { cwd, mcpServers: support.mcpServersFromLaunch ? [] : acpSessionMcpServers(mcpServers, ownMcp, init, support.takesUnadvertisedHttpMcp, support.sessionToolBudget), ...selectionParams, ...support.sessionSetupParams?.(init, heldSystem()) }, support.sessionSetupTimeoutMs ?? NEW_SESSION_TIMEOUT, (result) => {
@@ -1331,7 +1334,17 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               throw error;
             }
             emitSessionStarted();
-            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, turn, promptTurn, heldSystem(), ACP_PROMPT_RE_ANCHOR_TURNS);
+            const sanitizeSystem = heldSystem() === undefined ? support.sanitizePromptText : undefined;
+            const promptTurnSource = sanitizeSystem ? {
+              ...turn,
+              ...(typeof turn.system === "string" ? { system: sanitizeSystem(turn.system) } : {}),
+              ...(typeof turn.systemStable === "string" ? { systemStable: sanitizeSystem(turn.systemStable) } : {}),
+              ...(typeof turn.systemVolatile === "string" ? { systemVolatile: sanitizeSystem(turn.systemVolatile) } : {}),
+            } : turn;
+            const promptInputSource = sanitizeSystem && typeof promptTurn.system === "string"
+              ? { ...promptTurn, system: sanitizeSystem(promptTurn.system) }
+              : promptTurn;
+            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, promptTurnSource, promptInputSource, heldSystem(), ACP_PROMPT_RE_ANCHOR_TURNS);
             if (split) { state.usagePeak = split.previous?.peakUsed ?? split.previous?.lastUsed ?? null; pendingSplitReceipt = split; }
             const rawPromptText = support.buildPromptText
               ? support.buildPromptText(promptInput)
@@ -1339,8 +1352,11 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 ? `${promptInput.system}\n\n${promptInput.text}`
                 : promptInput.text;
             const withDelivered = withDeliveredOutputBlock(DRIVER_KIND, threadId, sessionId, rawPromptText, support.retainsAssistantText === false && !rebuiltFromReplay);
-            const text = support.sanitizePromptText ? support.sanitizePromptText(withDelivered) : withDelivered;
-            const noteText = contextNote && support.sanitizePromptText ? support.sanitizePromptText(contextNote) : contextNote;
+            // User prompt text is never slash-neutralized; only system prompts (when in-text) and prepended recalled replies are.
+            const text = support.sanitizePromptText && withDelivered.length > rawPromptText.length
+              ? support.sanitizePromptText(withDelivered.slice(0, withDelivered.length - rawPromptText.length)) + rawPromptText
+              : withDelivered;
+            const noteText = contextNote;
             const imageBlocks = support.images === true && runtimeAcceptsImages
               ? await readAcpImageBlocks(turn.images ?? [])
               : [];
