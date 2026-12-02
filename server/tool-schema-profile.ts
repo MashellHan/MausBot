@@ -12,6 +12,9 @@ export interface ToolSchemaProfile {
   maxDepth: number;
   /** The engine inlines local `$ref`s before it sends, so the inlined form is what the provider measures. */
   measureInlined: boolean;
+  /** A whole tool list's byte budget for a CLI that shows the model every MCP tool eagerly and silently drops the
+   * largest ones once the turn's whole tool JSON passes a character budget. */
+  maxListBytes?: number;
 }
 
 const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
@@ -21,9 +24,10 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
   // Kimi Code inlines every local $ref first (normalizeKimiToolSchema in MoonshotAI/kimi-code packages/kosong).
   moonshot: { id: "moonshot", provider: "Kimi", maxSchemaBytes: 12_000, maxDepth: 30, measureInlined: true },
   // The Antigravity and Gemini CLIs hand the model every MCP tool eagerly and drop the largest ones, largest first, once
-  // the turn's whole tool JSON passes a character budget (about 64K): the agents list alone is about 76K, so its largest
-  // tools go missing without any refusal. The server still validates every call against its own full schema.
-  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false },
+  // the turn's whole tool JSON passes a character budget (about 64K, measured in milind-soni/OpenMausBot#7341): the
+  // agents list alone is about 76K, so its largest tools go missing without any refusal. The budget leaves headroom under
+  // it for the person's own MCP servers; the server still validates every call against its own full schema.
+  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false, maxListBytes: 56_000 },
 };
 
 export const TOOL_SCHEMA_PROFILE_ENV = "OMB_TOOL_SCHEMA_PROFILE";
@@ -63,8 +67,8 @@ export function schemaBytes(value: unknown): number {
   return Buffer.byteLength(text) + 5 * (text.match(/[<>&]/g)?.length ?? 0) + 3 * (text.match(/[\u2028\u2029]/g)?.length ?? 0);
 }
 
-const MAP_SLOTS = ["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"] as const;
-const NESTED_SLOTS = ["additionalProperties", "items", "additionalItems", "contains", "propertyNames", "unevaluatedProperties", "unevaluatedItems"] as const;
+const MAP_SLOTS = ["properties", "patternProperties", "dependencies", "dependentSchemas", "$defs", "definitions"] as const;
+const NESTED_SLOTS = ["additionalProperties", "items", "additionalItems", "contains", "propertyNames", "contentSchema", "unevaluatedProperties", "unevaluatedItems"] as const;
 const NESTED_LISTS = ["prefixItems", "items"] as const;
 /** Alternatives describe the same value, so they sit at its depth. */
 const ALTERNATIVE_LISTS = ["anyOf", "oneOf", "allOf"] as const;
@@ -243,8 +247,8 @@ function includesArray(type: unknown): boolean {
   return type === "array" || (Array.isArray(type) && type.includes("array"));
 }
 
-/** The `items` a schema validator requires on every array. The item's type only, and `items` again when that type is array.
- * A tuple, a boolean, or a missing, cyclic, unresolvable, or over-visited item schema is a string. */
+/** The `items` Gemini's GenerateContentRequest requires on every array (Antigravity CLI 1.5.x). The item's type only,
+ * and `items` again when that type is array. A tuple, a boolean, or a missing, cyclic, unresolvable, or over-visited item schema is a string. */
 export function itemsOf(node: Json, root: Json): Json {
   return projectedItems(node, root, new Set(), 0, { left: ITEM_TYPE_VISITS, spent: false });
 }
@@ -283,7 +287,7 @@ function withArrayItems(schema: Json): Json {
 
 /** A subschema's type and nothing inside it, valid where Moonshot wants every subschema typed; a free-form object names
  * additionalProperties because a bare `{"type":"object"}` reads there as recursion without end. An array names `items`
- * because strict validators reject an array without one. */
+ * because Gemini rejects an array without one. */
 function placeholder(node: Json, root: Json): Json {
   const types = typesOf(node, root).filter((type) => JSON_TYPES.includes(type));
   const unique = [...new Set(types.map((type) => (type === "integer" && types.includes("number") ? "number" : type)))];
@@ -328,7 +332,7 @@ function topLevelOnly(schema: Json, descriptionChars: number): Json {
   return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: true };
 }
 
-/** kept: as the server sent it. trimmed: every field and constraint kept, fewer words. loosened: fields deeper in are
+/** kept: every field, constraint and annotation kept. trimmed: every field and constraint kept, fewer words. loosened: fields deeper in are
  * left to the tool's description. minimal: only the top-level fields. dropped: not even those fit. */
 export type SchemaFit =
   | { outcome: "kept"; schema: Json; bytes: number }
@@ -376,4 +380,79 @@ export function fitToolSchema(schema: Json, profile: ToolSchemaProfile): SchemaF
     if (fits(top, profile)) return fitted("minimal", top);
   }
   return { outcome: "dropped", bytes: schemaBytes(topLevelOnly(working, 0)), from };
+}
+
+/** A whole tool list fitted under `profile.maxListBytes`, undefined when the profile sets no budget. Least loss first,
+ * applied to every tool's schema until the list fits: fewer words deep in, then fewer words, then deep fields collapsed
+ * into typed placeholders, then only the top-level fields. Every tool keeps its name, its own description and its
+ * `required` fields; the server still validates every call against the tool's own full schema. */
+export function fitToolListForBudget<Tool extends { name: string; inputSchema?: unknown }>(
+  tools: readonly Tool[],
+  profile: ToolSchemaProfile | undefined,
+  log?: (line: string) => void,
+): Tool[] {
+  if (!profile?.maxListBytes) return [...tools];
+  const list = [...tools];
+  const schemaOf = (tool: Tool) => isObject(tool.inputSchema) ? (structuredClone(tool.inputSchema) as Json) : undefined;
+  const schemas = new Map(list.map((tool) => [tool, schemaOf(tool)]));
+  const bytesOf = (item: { name: string; inputSchema?: unknown }) =>
+    Buffer.byteLength(JSON.stringify({ ...item, inputSchema: schemas.get(item as Tool) ?? item.inputSchema }) ?? "");
+  // Each tool's size is measured again only when its own schema changes, so a long list is not re-measured per step.
+  const sizes = new Map(list.map((tool) => [tool, bytesOf(tool)]));
+  const arrayFramingBytes = 2 + Math.max(0, list.length - 1);
+  let total = arrayFramingBytes + [...sizes.values()].reduce((sum, bytes) => sum + bytes, 0);
+  const from = total;
+  if (from <= profile.maxListBytes) return list;
+  const budget: number = profile.maxListBytes;
+  const shrink = (tool: Tool, schema: Json, step: (schema: Json) => void) => {
+    step(schema);
+    const bytes = bytesOf(tool);
+    total += bytes - sizes.get(tool)!;
+    sizes.set(tool, bytes);
+    return total <= budget;
+  };
+  const steps: ReadonlyArray<(schema: Json) => void> = [
+    (schema) => { for (let depth = schemaDepth(schema); depth >= 3; depth -= 1) shortenDescriptions(schema, depth, 0); },
+    (schema) => shortenDescriptions(schema, 0, 300),
+    (schema) => { for (let depth = schemaDepth(schema); depth >= 2; depth -= 1) collapseAt(schema, depth); },
+    (schema) => shortenDescriptions(schema, 0, 120),
+    (schema) => replace(schema, topLevelOnly(schema, 120)),
+    (schema) => replace(schema, topLevelOnly(schema, 0)),
+  ];
+  outer: for (const step of steps) {
+    for (const tool of list) {
+      const schema = schemas.get(tool);
+      if (schema && shrink(tool, schema, step)) break outer;
+    }
+  }
+  const descriptions = new Map<Tool, string>();
+  if (total > budget) {
+    for (const limit of [300, 180, 120]) {
+      for (const tool of list) {
+        const current = descriptions.get(tool) ?? (typeof (tool as { description?: unknown }).description === "string" ? (tool as { description: string }).description : undefined);
+        const shorter = shortened(current, limit);
+        if (!shorter || shorter === current) continue;
+        descriptions.set(tool, shorter);
+        const bytes = Buffer.byteLength(JSON.stringify({ ...tool, description: shorter, inputSchema: schemas.get(tool) ?? tool.inputSchema }) ?? "");
+        total += bytes - sizes.get(tool)!;
+        sizes.set(tool, bytes);
+        if (total <= budget) break;
+      }
+      if (total <= budget) break;
+    }
+  }
+  const fitted = list.map((tool) => {
+    const schema = schemas.get(tool);
+    const description = descriptions.get(tool);
+    return schema || description !== undefined
+      ? { ...tool, ...(description !== undefined ? { description } : {}), ...(schema ? { inputSchema: schema } : {}) }
+      : tool;
+  });
+  log?.(`fitted the tool list to ${profile.provider}'s list budget (${from} → ${total} bytes)`);
+  return fitted;
+
+  function replace(schema: Json, top: Json): void {
+    for (const key of Object.keys(schema)) delete schema[key];
+    Object.assign(schema, top);
+  }
 }
