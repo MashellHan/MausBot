@@ -2,7 +2,7 @@
 // T3 Tools Inc. (full text in third_party/t3-code/LICENSE); modified:
 //   - apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts (the error
 //     payload fixtures and the cases of the two reader tests).
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -287,6 +287,30 @@ describe("an Antigravity turn whose reply was an upstream failure", () => {
     const later = recorder.events.filter((event) => event.turnId === next.turnId);
     expect(later.some((event) => event.type === "runtime.error")).toBe(false);
     expect(later.at(-1)).toMatchObject({ type: "turn.completed", ok: true });
+  }, 90_000);
+
+  it("starts the turn after a lost thinking signature in a fresh session, from this conversation's context, in a new process", async () => {
+    const { created, directory, stepsFile } = await instance("antigravity-outcome-signature", [[USER_INPUT, "hello"], [ERROR_MESSAGE, INVALID_SIGNATURE_ERROR]]);
+    const rpc = join(directory, "rpc.jsonl");
+    process.env.FAKE_ACP_RPC_APPEND_FILE = rpc;
+    try {
+      const recorder = recordEvents(created.adapter);
+      const { turnId } = await created.adapter.sendTurn({ threadId: "signature", text: "hello", model: "gemini-3.8-flash", approvalMode: "full", cwd: directory });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: false });
+      const started = recorder.events.find((event) => event.type === "session.started" && event.turnId === turnId) as { sessionId: string };
+      writeFileSync(stepsFile, JSON.stringify([[USER_INPUT, "again"], [PLANNER_RESPONSE, "fine"]]));
+      const next = await created.adapter.sendTurn({
+        threadId: "signature", text: "again", approvalMode: "full", cwd: directory,
+        resumeCursor: started.sessionId, recoveryText: "Person: hello\nBot: (failed)",
+      });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === next.turnId)).toMatchObject({ ok: true });
+      const calls = readFileSync(rpc, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { pid: number; method: string });
+      const second = calls.filter((call) => call.pid !== calls[0]!.pid);
+      expect(second.map((call) => call.method)).toContain("session/new");
+      expect(second.map((call) => call.method)).not.toContain("session/resume");
+    } finally {
+      delete process.env.FAKE_ACP_RPC_APPEND_FILE;
+    }
   }, 90_000);
 
   it("leaves a normal reply, and a runtime that keeps no log, alone", async () => {
