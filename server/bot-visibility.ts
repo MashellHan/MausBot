@@ -8,6 +8,7 @@ import { z } from "zod";
 import { accessFromVisibility, entryMatches, higherLevel, sharedLevel, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
+import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
 import { audienceIncludes, type Audience } from "./audience.ts";
 import { SHARED_CHAT_TITLE } from "../shared/wire.ts";
@@ -180,6 +181,8 @@ export interface VisibilityGroup {
   tasks?: ReadonlyArray<{ threadId: string }>;
   /** The narrowest audience the room has had: a bot leaving never widens it, only an admin's explicit reset. */
   audienceFloor?: unknown;
+  /** Explicitly bridges bots from multiple departments under inter-department coordination. */
+  crossDepartment?: boolean;
 }
 
 export type ThreadOwner = { bot: string; group?: undefined } | { group: string; bot?: undefined };
@@ -250,7 +253,16 @@ export class VisibleSet {
     const group = this.groups.get(id);
     if (!group) return false;
     const members = group.memberIds.filter((member) => this.bots.has(member));
-    return members.length > 0 && members.every((member) => this.bot(member)) && viewerSees(this.viewer, group.audienceFloor);
+    const memberMatch = group.crossDepartment ? members.some((member) => this.bot(member)) : members.every((member) => this.bot(member));
+    return members.length > 0 && memberMatch && viewerSees(this.viewer, group.audienceFloor);
+  }
+
+  /** Whether this viewer may see `message` inside a visible thread (filters invisible bot authors inside crossDepartment rooms). */
+  messageAllowed(message: unknown): boolean {
+    if (this.everything) return true;
+    if (!message || typeof message !== "object") return true;
+    const fromBotId = (message as { from?: { botId?: unknown } }).from?.botId;
+    return typeof fromBotId !== "string" || this.bot(fromBotId);
   }
 
   /** A conversation's unread mark and read line as this viewer read it; the task as it is where everyone reads alike. */
@@ -493,11 +505,56 @@ export function memberFramePayload(payload: Record<string, unknown>): Record<str
   return bot && typeof bot === "object" && "vpsAlias" in bot ? { ...payload, bot: withoutServerAlias(bot) } : payload;
 }
 
-/** A room as a member receives it: without its audience floor. */
-export function memberGroup<T extends object>(group: T): T {
-  if (!("audienceFloor" in group)) return group;
-  const { audienceFloor: _floor, ...rest } = group as T & { audienceFloor?: unknown };
-  return rest as T;
+/** A room as a member receives it: without its audience floor and without hidden member metadata in bridged rooms. */
+export function memberGroup<T extends object>(group: T, visible?: Pick<VisibleSet, "everything" | "bot" | "member">): T {
+  const rec = group as T & {
+    audienceFloor?: unknown;
+    memberIds?: unknown;
+    busyBotId?: unknown;
+    tasks?: unknown;
+    queue?: unknown;
+    memberContext?: unknown;
+  };
+  let next: Record<string, unknown> | null = null;
+  if (visible && !visible.everything) {
+    if (Array.isArray(rec.memberIds)) {
+      const shownIds = (rec.memberIds as unknown[]).filter((id): id is string => typeof id === "string" && visible.bot(id));
+      if (shownIds.length !== rec.memberIds.length) (next ??= { ...rec }).memberIds = shownIds;
+    }
+    if (typeof rec.busyBotId === "string" && !visible.bot(rec.busyBotId)) {
+      (next ??= { ...rec }).busyBotId = null;
+    }
+    if (Array.isArray(rec.tasks)) {
+      const tasks = (rec.tasks as unknown[]).map((task) => {
+        if (task && typeof task === "object" && typeof (task as { busyBotId?: unknown }).busyBotId === "string" && !visible.bot((task as { busyBotId: string }).busyBotId)) {
+          return { ...(task as Record<string, unknown>), busyBotId: null };
+        }
+        return task;
+      });
+      if (tasks.some((task, idx) => task !== (rec.tasks as unknown[])[idx])) (next ??= { ...rec }).tasks = tasks;
+    }
+    if (Array.isArray(rec.queue)) {
+      const queue = (rec.queue as unknown[]).filter((entry) => {
+        if (!entry || typeof entry !== "object") return true;
+        const botId = (entry as { botId?: unknown }).botId;
+        const waitFor = (entry as { waitingForBotId?: unknown }).waitingForBotId;
+        return (typeof botId !== "string" || visible.bot(botId)) && (typeof waitFor !== "string" || visible.bot(waitFor));
+      });
+      if (queue.length !== rec.queue.length) (next ??= { ...rec }).queue = queue;
+    }
+    if (rec.memberContext && typeof rec.memberContext === "object" && !Array.isArray(rec.memberContext)) {
+      const entries = Object.entries(rec.memberContext as Record<string, unknown>);
+      const kept = entries.filter(([botId]) => visible.bot(botId));
+      if (kept.length !== entries.length) (next ??= { ...rec }).memberContext = Object.fromEntries(kept);
+    }
+  }
+  const shouldStripFloor = "audienceFloor" in rec && (!visible || visible.member);
+  if (shouldStripFloor) {
+    const base = next ?? { ...rec };
+    delete base.audienceFloor;
+    next = base;
+  }
+  return (next ?? group) as T;
 }
 
 export function memberBody(body: unknown, visible: VisibleSet): unknown {
@@ -514,9 +571,10 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
       else if (key === "bots" && Array.isArray(child)) {
         const shown = child.map((bot) => (bot && typeof bot === "object" ? memberBot(bot as object, visible) : bot));
         if (shown.some((bot, index) => bot !== child[index])) next = shown;
-      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = memberGroup(child);
+      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = memberGroup(child, visible);
       else if (key === "groups" && Array.isArray(child)) {
-        next = child.map((group) => (group && typeof group === "object" ? memberGroup(group as object) : group));
+        const shown = child.map((group) => (group && typeof group === "object" ? memberGroup(group as object, visible) : group));
+        if (shown.some((group, index) => group !== child[index])) next = shown;
       } else if (depth > 0 && key !== "messages" && child && typeof child === "object" && !Array.isArray(child)) next = narrow(child, depth - 1);
       if (next !== child) (out ??= { ...record })[key] = next;
     }
@@ -536,6 +594,14 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
       const sections = Array.isArray(payload.sections) ? payload.sections.filter((s): s is string => typeof s === "string") : [];
       return { ...payload, sections: visible.sections(sections) };
     }
+    case "departmentMeta": {
+      const meta = payload.departmentMeta as DepartmentMetaSnapshot | undefined;
+      if (!meta || typeof meta !== "object") return undefined;
+      if (visible.everything || !visible.member) return payload;
+      const allNames = [...new Set([...Object.keys(meta.members ?? {}), ...(meta.coordination?.links ?? []).flat()])];
+      const shown = new Set(visible.sections(allNames));
+      return { ...payload, departmentMeta: filterDepartmentMeta(meta, shown) };
+    }
     case "bot.queued": {
       const queues = field("queues");
       return { ...payload, queues: Object.fromEntries(Object.entries(queues).filter(([threadId]) => visible.thread(threadId))) };
@@ -550,6 +616,7 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     }
     case "message":
     case "message.patch":
+      return visible.thread(str(payload.threadId)) && visible.messageAllowed(payload.message) ? payload : undefined;
     case "thread":
       return visible.thread(str(payload.threadId)) ? payload : undefined;
     case "bot": {
@@ -575,14 +642,15 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
         if (!seen.groups.delete(id)) return undefined;
         return { kind: "group.deleted", groupId: id };
       }
-      // An admin's copy of a room keeps its audience floor.
-      const asSent = (record: Record<string, unknown>) => (visible.member ? memberGroup(record) : record);
+      // An admin's copy of a room keeps its audience floor; a member's copy strips audienceFloor and hidden bots.
+      const asSent = (record: Record<string, unknown>) => (!visible.everything ? memberGroup(record, visible) : record);
       if (!seen.groups.has(id)) {
         seen.groups.add(id);
         const fresh = ctx.freshGroup(id);
         if (fresh) return { ...payload, group: asSent({ ...fresh, ...group }) };
       }
-      return visible.member && "audienceFloor" in group ? { ...payload, group: memberGroup(group) } : payload;
+      const cleaned = asSent(group);
+      return cleaned !== group ? { ...payload, group: cleaned } : payload;
     }
     case "group.deleted":
       return seen.groups.delete(str(payload.groupId)) ? payload : undefined;
