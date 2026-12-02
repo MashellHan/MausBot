@@ -275,6 +275,18 @@ export function selectCiScope(files) {
   return { areas, checks: [...new Set(areas.flatMap((area) => AREA_CHECKS[area]))].sort() };
 }
 
+function changedSpecialists(files, allowed) {
+  if (!Array.isArray(files) || !files.length) return [];
+  return [...new Set(files.flatMap((file) => AREA_CHECKS[areaOf(file)] ?? []).filter((check) => allowed.has(check)))].sort();
+}
+
+const PATH_SPECIALIST_CHECKS = new Set(["behavior-evals", "foss", "control-plane", "relay"]);
+
+function fullScopeFor(files) {
+  const extra = changedSpecialists(files, PATH_SPECIALIST_CHECKS);
+  return extra.length ? { ...FULL_SCOPE, checks: unique([...FULL_SCOPE.checks, ...extra]) } : FULL_SCOPE;
+}
+
 export const POLICY_PATH = "scripts/testing/check-policy.json";
 export const POLICY_CHANGE = /^(?:\.github\/|scripts\/(?:ci-|check\.|qa\/|testing\/(?:check-policy|ci-retry|host-e2e|duration-sequencer|vitest-shard))|(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*|\.npmrc|\.node-version)$)/;
 export const SENSITIVE_PATH = /^(?:shared\/|packages\/phone-protocol\/|server\/(?:drivers?\/|host\/|routes\/|local-|request-auth|guarded|store|message-db|turn-|safety|pairing|secret)|electron\/|companion\/|enterprise\/)/;
@@ -360,15 +372,25 @@ export function selectCheckPlan({ files, policy, labels = [], lines = [], mode =
   const portable = additional.filter((file) => !FAST_EXPENSIVE_TEST.test(file) && !BROKER_OWN_TEST.test(file));
   const fastFiles = unique([...fastCore, ...portable.slice(0, FAST_AFFECTED_LIMIT)]);
   const deferred = unique(additional.filter((file) => !fastFiles.includes(file) && !BROKER_OWN_TEST.test(file)));
+  const behaviorEvals = changed.some((file) => areaOf(file) === "evals");
+  const foss = changed.some((file) => areaOf(file) === "enterprise");
   const controlPlane = changed.some((file) => ["control-plane", "broker"].includes(areaOf(file)));
+  const relay = changed.some((file) => ["relay", "e2e-vectors"].includes(areaOf(file)));
   const pwaRelay = changed.some((file) => areaOf(file) === "pwa-relay");
-  const fastChecks = ["build", ...(controlPlane ? ["control-plane"] : []), ...(pwaRelay ? ["pwa-relay"] : [])];
+  const fastChecks = [
+    "build",
+    ...(behaviorEvals ? ["behavior-evals"] : []),
+    ...(foss ? ["foss"] : []),
+    ...(controlPlane ? ["control-plane"] : []),
+    ...(relay ? ["relay"] : []),
+    ...(pwaRelay ? ["pwa-relay"] : []),
+  ];
   return {
     version: policy.version, mode, files: changed, areas: baseline.areas, fastAreas: areas.map((area) => area.id),
     holdAreas: !full && mappedArea ? areas.map((area) => area.id) : ["global"],
     full, candidate, admitted, reduced, fast: fastPr, focusedPush, settingsPlaces, ciVerify, needsServerCore, reasons,
     scope: focused ? { areas: baseline.areas, checks: fastChecks, files: fastFiles }
-      : full ? FULL_SCOPE : reduced ? { areas: areas.map((area) => area.id), checks: ["build", "core-tests"], files: filesToRun } : baseline,
+      : full ? fullScopeFor(files) : reduced ? { areas: areas.map((area) => area.id), checks: ["build", "core-tests"], files: filesToRun } : baseline,
     edit: docs ? [...VITEST_SUBSETS["docs-tests"].files, ...policy.guards] : vitestAffected,
     ready: docs ? unique([...VITEST_SUBSETS["docs-tests"].files, ...policy.guards]) : unique([...filesToRun, ...policy.guards]),
     core: filesToRun, fastFiles, deferred, nativeRelay, nativePwaRelay,
@@ -615,7 +637,7 @@ export async function runCiScope({ readPullRequest = pullRequestControls, fastPr
       const { qaHealth } = await import("./qa/health.mjs");
       plan = selectCheckPlan({ ...input, qa: await qaHealth() });
     }
-    if (plan.full) { scope = FULL_SCOPE; vitestOs = ALL_OS; }
+    if (plan.full) { scope = fullScopeFor(files); vitestOs = ALL_OS; }
     else if (lane === "pr" || focusedPush) {
       scope = plan.scope;
       vitestOs = scope.checks.includes("host-tests") ? ALL_OS : LINUX_OS;

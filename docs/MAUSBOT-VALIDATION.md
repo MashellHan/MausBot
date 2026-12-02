@@ -249,8 +249,8 @@ cancellation. A clock alone is never a disposition reason.
 
 The existing CI full lane runs on pinned main three times daily at **05:00, 13:00
 and 21:00 Asia/Shanghai** (`0 21 * * *`, `0 5 * * *`, `0 13 * * *` UTC),
-including unchanged source. It uses the complete macOS selection, with eleven
-all-E2E shards and specialist jobs. PR pushes cannot cancel it. Root `pnpm test`
+including unchanged source. It uses the complete macOS selection, with four
+multi-worker all-E2E shards. PR pushes cannot cancel it. Root `pnpm test`
 alone is not a full QA run.
 
 On each scheduled full QA report delivery, `scripts/qa/audit.mjs` also runs a

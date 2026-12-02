@@ -1026,4 +1026,52 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     expect(await pullRequestControls(pr, async () => ({ labels: [{ name: "qa:repair" }], body: "QA-Repair: #34" }))).toEqual({ labels: ["qa:repair"], repairIds: [34] });
     expect(await pullRequestControls(pr, async () => { throw new Error("offline"); })).toEqual({ labels: ["ci:full"], repairIds: [] });
   });
+
+  it("includes path-scoped specialists in fast PR checks and retains them on ci:full", async () => {
+    const policy = readCheckPolicy();
+    for (const [source, job] of [
+      ["evals/runners/run-evals.ts", "behavior-evals"],
+      ["enterprise/license.ts", "foss"],
+      ["relay/src/server.ts", "relay"],
+      ["companion/src/e2e/vectors/v1.json", "relay"],
+      ["cloudflare/control-plane/src/index.ts", "control-plane"],
+      ["pwa-relay/src/bridge.ts", "pwa-relay"],
+    ] as const) {
+      const plan = selectCheckPlan({ files: [source], policy, fastPr: true, present: () => true });
+      expect(plan.scope.checks, source).toEqual(["build", job]);
+      expect(ciOutputs(plan.scope, LINUX).jobs, source).toEqual([job]);
+    }
+    const multi = selectCheckPlan({
+      files: ["evals/runners/run-evals.ts", "enterprise/license.ts", "companion/src/e2e/vectors/v1.json"],
+      policy,
+      fastPr: true,
+      present: () => true,
+    });
+    expect(multi.scope.checks).toEqual(["build", "behavior-evals", "foss", "relay"]);
+    expect(ciOutputs(multi.scope, LINUX).jobs).toEqual(["behavior-evals", "foss", "relay"]);
+
+    for (const [source, job] of [
+      ["evals/runners/run-evals.ts", "behavior-evals"],
+      ["enterprise/license.ts", "foss"],
+      ["relay/src/server.ts", "relay"],
+      ["companion/src/e2e/vectors/v1.json", "relay"],
+    ] as const) {
+      const { directory, git, base } = fixture(source);
+      writeFileSync(join(directory, source), "changed\n");
+      git("commit", "--quiet", "-am", "specialist");
+      const api = await fakeLabelsApi(["ci:full"]);
+      try {
+        const payload = { pull_request: { number: 7, base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } } };
+        const { output, plan, stderr } = await runPullRequest(directory, payload, api.env, true);
+        expect(stderr).toBe("");
+        expect(plan.plan.full).toBe(true);
+        expect(plan.outputs.full_required).toBe(true);
+        expect(output.vitest_os).toEqual(ALL);
+        expect(output.jobs).toContain(job);
+        expect(plan.outputs.required_jobs).toContain(job);
+      } finally {
+        await api.close();
+      }
+    }
+  });
 });
