@@ -448,6 +448,7 @@ describe("bounded scheduled overlap and run health", () => {
     h.manager.runNow(routine.id); await h.manager.tick();
     const disk = JSON.parse(readFileSync(h.options.file!, "utf8"));
     disk.runs[0].retried = "restarted";
+    disk.runs[0].restartRetries = 3;
     Object.assign(disk.routines[0], { failureStreak: 99, skippedRuns: -1, lastSkippedAt: 9e15, overlap: "invalid" });
     writeFileSync(h.options.file!, JSON.stringify(disk));
     for (let i = 0; i < 2; i++) {
@@ -1670,25 +1671,33 @@ describe("RoutineManager", () => {
     };
     const cut: RoutineRun[] = [];
     h.options.onRunCut = (run) => cut.push(run);
-    // The restart cuts the run off: it is queued once more in its own thread.
-    const reloaded = new RoutineManager(h.options);
+    // Three restarts re-queue the cut run in its own thread; the 4th cut fails it.
+    let reloaded = new RoutineManager(h.options);
     expect(reloaded.listRoutines()).toHaveLength(1);
     expect(reloaded.listRuns()).toMatchObject([
-      { routineId: routine.id, routineName: "Morning brief", status: "queued", retried: "restarted", threadId: "thread-1", timeoutMinutes: 15 },
+      { routineId: routine.id, routineName: "Morning brief", status: "queued", retried: "restarted", restartRetries: 1, threadId: "thread-1", timeoutMinutes: 15 },
     ]);
     expect(cut).toMatchObject([{ status: "queued", threadId: "thread-1" }]);
     expect(h.failed).toEqual([]);
-    h.setNow(routine.nextRunAt! + 16_000);
-    await reloaded.tick();
-    expect(h.started.map((turn) => turn.threadId)).toEqual(["thread-1", "thread-1"]);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      h.setNow(routine.nextRunAt! + attempt * 20_000);
+      await reloaded.tick();
+      if (attempt < 3) {
+        reloaded = new RoutineManager(h.options);
+        expect(reloaded.listRuns()).toMatchObject([
+          { routineId: routine.id, status: "queued", retried: "restarted", restartRetries: attempt + 1, threadId: "thread-1" },
+        ]);
+      }
+    }
+    expect(h.started.map((turn) => turn.threadId)).toEqual(["thread-1", "thread-1", "thread-1", "thread-1"]);
 
-    // A second restart while that second start runs fails it.
+    // A 4th restart while that 3rd recovery runs fails it.
     const again = new RoutineManager(h.options);
     expect(again.listRuns()).toMatchObject([
-      { routineId: routine.id, status: "failed", retried: "restarted", threadId: "thread-1", error: "OpenMausBot restarted while this routine was running" },
+      { routineId: routine.id, status: "failed", retried: "restarted", restartRetries: 3, threadId: "thread-1", error: "OpenMausBot restarted while this routine was running" },
     ]);
     expect(failureWasPersistedBeforeCallback).toBe(true);
-    expect(cut).toHaveLength(2);
+    expect(cut).toHaveLength(4);
     expect(h.failed).toMatchObject([
       {
         routineId: routine.id,

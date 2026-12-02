@@ -137,7 +137,7 @@ it("recovers interrupted self-started parallel subtask after SIGTERM with workin
     return res.status === 200 ? res.body.tasks[0] : null;
   }, { timeout: 15_000 }).toMatchObject({ status: "completed", recoveryAttempts: 1 });
 
-  // 2nd restart: default maxAutoRecoveries=1 prevents infinite recovery loop on childRow.
+  // 2nd restart: completed task does not re-trigger recovery.
   await f.restart("SIGTERM");
   await f.settle(1_000);
   expect(f.turns().filter((record: any) => record.planKey === "P-RECOVER")).toHaveLength(1);

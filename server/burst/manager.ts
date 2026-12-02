@@ -18,7 +18,7 @@ const RESULT_MAX = 20_000;
 const FAILURES_SHOWN = 10;
 /** What one merge turn reads of all the parts together: a burst of any size fits one engine's context. */
 const MERGE_BUDGET = 150_000;
-export const BURST_PART_MAX_RESTARTS = 2;
+export const BURST_PART_MAX_RESTARTS = 3;
 /** OMB_BURST_PART_MAX_RESTARTS, a whole number from 0; anything else leaves the default. */
 export const burstPartMaxRestarts = (env: NodeJS.ProcessEnv = process.env): number => envWhole(env.OMB_BURST_PART_MAX_RESTARTS, BURST_PART_MAX_RESTARTS, 0);
 export const cutOffTooOften = (restarts: number): string => `Not started again: OpenMausBot restarted while this part ran ${restarts + 1} times.`;

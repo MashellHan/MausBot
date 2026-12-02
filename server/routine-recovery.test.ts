@@ -509,6 +509,46 @@ describe("a run that OpenMausBot's shutdown cuts off", () => {
     expect(h.started[1]!.prompt).toContain(retryNote("restarted"));
     expect(h.runs()).toHaveLength(1);
   });
+  it("requeues a cut run up to 3 consecutive restarts by default, then fails on the 4th cut", async () => {
+    const h = harness();
+    const run = await h.start(h.routine().id);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      h.manager.close();
+      h.restart();
+      expect(h.run(run.id)).toMatchObject({
+        status: "queued",
+        retried: "restarted",
+        restartRetries: attempt,
+        threadId: "thread-1",
+      });
+      await h.advance(16 * SECOND);
+      expect(h.run(run.id).status).toBe("running");
+    }
+    expect(h.started).toHaveLength(4);
+
+    h.manager.close();
+    h.restart();
+    expect(h.run(run.id)).toMatchObject({
+      status: "failed",
+      retried: "restarted",
+      restartRetries: 3,
+      error: "OpenMausBot restarted while this routine was running",
+    });
+    expect(h.failed).toHaveLength(1);
+  });
+
+  it("respects maxRestartRetries=0 when restart recovery is disabled", async () => {
+    const h = harness({ maxRestartRetries: () => 0 });
+    const run = await h.start(h.routine().id);
+    h.manager.close();
+    h.restart();
+    expect(h.run(run.id)).toMatchObject({
+      status: "failed",
+      error: "OpenMausBot restarted while this routine was running",
+    });
+    expect(h.run(run.id).retried).toBeUndefined();
+    expect(h.failed).toHaveLength(1);
+  });
 });
 
 describe("weekRuns", () => {

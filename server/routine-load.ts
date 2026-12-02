@@ -143,8 +143,9 @@ export function loadRun(run: RoutineRun): RoutineRun {
     skipped: loadSkips(run.skipped),
     wakeRetries: loadWakeRetries(run.wakeRetries),
     wakeRetryUntil: instant(run.wakeRetryUntil),
+    restartRetries: Number.isSafeInteger(run.restartRetries) && run.restartRetries! > 0 && run.restartRetries! <= 10 ? run.restartRetries : undefined,
   };
-  return withoutUndefined(loaded, ["timeoutMinutes", "access", "deliver", "computer", "checkKey", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil"]);
+  return withoutUndefined(loaded, ["timeoutMinutes", "access", "deliver", "computer", "checkKey", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "restartRetries"]);
 }
 
 const REQUEST_ACTIONS = new Set<RoutineRequestOperation["action"]>(["create", "update", "pause", "resume", "run_now", "delete"]);
