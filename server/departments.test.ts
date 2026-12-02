@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -374,17 +375,17 @@ describe("Q2 cross-department visibility & zero-leakage filtering", () => {
       png: Buffer.from("des-png").toString("base64"),
       mime: "image/png",
     });
-    const desSaved = await saveFile([Buffer.from("secret design attachment")], "des-plan.txt", "text/plain");
-    const engSaved = await saveFile([Buffer.from("shared eng attachment")], "eng-plan.txt", "text/plain");
+    const desSaved = await saveFile(Readable.from([Buffer.from("secret design attachment")]), "des-plan.txt", "text/plain");
+    const engSaved = await saveFile(Readable.from([Buffer.from("shared eng attachment")]), "eng-plan.txt", "text/plain");
     const desFileMsg = store.appendMessage(room.threadId, {
       role: "bot", kind: "text", text: "Here is [des-plan.txt](" + desSaved.path + ")",
       from: { botId: desBot.id, name: desBot.name, color: desBot.color },
-      attachments: [{ kind: "file", path: desSaved.path, name: "des-plan.txt", mime: "text/plain", bytes: 24 }],
+      attachments: [{ kind: "file", path: desSaved.path, name: "des-plan.txt", mime: "text/plain" }],
     });
     const engFileMsg = store.appendMessage(room.threadId, {
       role: "bot", kind: "text", text: "Here is [eng-plan.txt](" + engSaved.path + ")",
       from: { botId: engBot.id, name: engBot.name, color: engBot.color },
-      attachments: [{ kind: "file", path: engSaved.path, name: "eng-plan.txt", mime: "text/plain", bytes: 21 }],
+      attachments: [{ kind: "file", path: engSaved.path, name: "eng-plan.txt", mime: "text/plain" }],
     });
     const desTool = store.appendMessage(room.threadId, {
       role: "bot", kind: "activity",
