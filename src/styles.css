@@ -2139,22 +2139,29 @@ body {
   mask-image: none;
 }
 @media (max-width: 767.98px) {
+  /* WebKit on iOS allocates full-screen offscreen backing stores for each backdrop-filter layer, which can push
+     standalone PWAs over the Jetsam memory cap ("A problem repeatedly occurred"). Use clean translucent fills on phones. */
   .glass-bar::before {
-    background: color-mix(in srgb, var(--glass-tint, var(--color-panel)) 72%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    backdrop-filter: blur(20px) saturate(160%);
+    background: color-mix(in srgb, var(--glass-tint, var(--color-panel)) 92%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     mask-image: linear-gradient(to bottom, black calc(100% - 14px), transparent);
   }
   .glass-bar[data-glass-fade]::before {
     background: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--color-app) 82%, transparent),
-      color-mix(in srgb, var(--color-app) 68%, transparent) 72%,
+      color-mix(in srgb, var(--color-app) 96%, transparent),
+      color-mix(in srgb, var(--color-app) 84%, transparent) 72%,
       transparent
     );
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     mask-image: none;
+  }
+  .glass-surface {
+    background: var(--color-menu);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 /* Simple mode's chat header has no band at all: the transcript runs up to the window's top edge under the floating pill
@@ -3531,7 +3538,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
 }
 
-@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) and (min-width: 768px) {
   @scope ([data-skin="aurora"]:not([data-skin-preview])) to ([data-skin]) {
     main.bg-app :is(.bg-card, .bg-composer, .bg-bubble-user) {
       -webkit-backdrop-filter: blur(28px) saturate(150%);
