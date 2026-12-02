@@ -234,6 +234,11 @@ describe("pwa-cache", () => {
   it("resets transient running flags and strips optimistic rows when trimming bots and groups", () => {
     const botWithOptimistic = {
       ...makeBot("b1", 10),
+      tasks: [
+        { threadId: "thread-b1", title: "Main", createdAt: 10, updatedAt: 10, busy: true, turnStartedAt: 1234, waitingForTeammates: true },
+        { threadId: "routine-done", title: "Routine done", createdAt: 11, updatedAt: 11, routineRunId: "run-1", busy: false },
+        { threadId: "routine-live", title: "Routine live", createdAt: 12, updatedAt: 12, routineRunId: "run-2", busy: true },
+      ],
       messages: [
         ...makeBot("b1", 10).messages,
         { id: "optimistic-pending-1", role: "user" as const, kind: "text" as const, text: "queued", at: 9_999, sendId: "pending-1" },
@@ -247,6 +252,7 @@ describe("pwa-cache", () => {
     expect(trimmedBot.turnStartedAt).toBeNull();
     expect(trimmedBot.waitingForTeammates).toBe(false);
     expect(trimmedBot.tasks?.[0]?.busy).toBe(false);
+    expect(trimmedBot.tasks?.map((task) => task.threadId)).toEqual(["thread-b1", "routine-live"]);
 
     const groupWithOptimistic = {
       ...makeGroup("g1", 3),
