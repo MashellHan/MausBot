@@ -793,6 +793,17 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(instance.adapter.hasSession("t-exit")).toBe(false);
   });
 
+  it("fails the turn when omp reports the prompt failed before the agent started", async () => {
+    await create("omp-start-fail");
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-omp-start-fail", text: "hi" });
+    const done = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+    expect(done).toMatchObject({ ok: false, stopReason: "failed" });
+    expect(recorder.events.find((e) => e.type === "runtime.error")).toMatchObject({
+      message: "System prompt changed repeatedly during before_agent_start; original input was not delivered.",
+    });
+    expect(instance.adapter.hasSession("t-omp-start-fail")).toBe(false);
+  });
+
   it("surfaces a pi turn error instead of reporting an empty success", async () => {
     await create("turn-error");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-turn-error", text: "hi" });
@@ -927,6 +938,19 @@ describe("PiDriver turns (fake CLI)", () => {
 
     const servers = mcpRow!.mcpConfig!.mcpServers!;
     expect(servers.composio).toMatchObject({ command: "node", args: ["connector-proxy.js"], env: { COMPOSIO_KEY: "ck" } });
+  });
+
+  it("reports each assistant call's prompt size, not the run's summed usage", async () => {
+    await create("priced", { FAKE_PI_CONTEXT_WINDOW: "200000" });
+    await instance.adapter.sendTurn({ threadId: "t-context", text: "run it", model: "ollama-cloud/glm-5.2" });
+    await recorder.until((e) => e.type === "turn.completed");
+
+    const updates = recorder.events.filter((event) => event.type === "thread.token-usage.updated");
+    expect(updates).toEqual([
+      expect.objectContaining({ input: 105, output: 1, cachedInput: 100, contextTokens: 125, contextWindow: 200_000 }),
+      expect.objectContaining({ input: 132, output: 2, cachedInput: 120, contextTokens: 132, contextWindow: 200_000 }),
+    ]);
+    expect(recorder.events.at(-1)).toMatchObject({ usage: { input: 257, output: 3, cachedInput: 220 } });
   });
 
   it("reports pi's priced cost and cached tokens summed over the whole run", async () => {

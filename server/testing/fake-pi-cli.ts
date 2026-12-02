@@ -4,23 +4,27 @@
 //   FAKE_PI_MODE  happy (default) | tooluse | priced | priced-stop | permission | interleave | question-select | question-input
 //     | turn-error | no-models | exit-early | compaction | compaction-recovery
 //     | compaction-recovery-upstream | prompt-reject | omp-chunk | profile-models
+//     | omp-start-fail (omp accepts the prompt, then fails it before the agent starts: prompt_result agentInvoked false)
 //     | session-slow (answers new_session after FAKE_PI_SESSION_DELAY_MS, default 800, and dumps {sessionReplied})
 //   FAKE_PI_MODELS  provider/model pairs (default "ollama-cloud/glm-5.2,openai/gpt-4o")
 //   FAKE_PI_DUMP  path to append {argv, env} JSON to
 //   FAKE_PI_STEER_REFUSE  answer a steer with an explicit success:false
 //   FAKE_PI_STEER_OUT_OF_ORDER  hold the first steer until a second arrives, then refuse the first and accept the second
+//   FAKE_PI_CONTEXT_WINDOW  positive token count attached to every listed model
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { playStreamScript, streamScript, type StreamScript } from "./stream-script.ts";
 
 const mode = process.env.FAKE_PI_MODE ?? "happy";
+const listedWindow = Number(process.env.FAKE_PI_CONTEXT_WINDOW);
+const modelWindow = Number.isFinite(listedWindow) && listedWindow > 0 ? { contextWindow: listedWindow } : {};
 function profileModels() {
   try {
     const { providers } = JSON.parse(readFileSync(join(process.env.PI_CODING_AGENT_DIR ?? "", "models.json"), "utf8")) as {
       providers: Record<string, { models: Array<{ id: string }> }>;
     };
-    return Object.entries(providers).flatMap(([provider, { models }]) => models.map(({ id }) => ({ provider, id, name: id })));
+    return Object.entries(providers).flatMap(([provider, { models }]) => models.map(({ id }) => ({ provider, id, name: id, ...modelWindow })));
   } catch {
     return [];
   }
@@ -30,7 +34,7 @@ const modelPairs = mode === "profile-models" ? profileModels() : (process.env.FA
   .filter(Boolean)
   .map((pair) => {
     const [provider, id] = pair.split("/");
-    return { provider: provider ?? "x", id: id ?? "m", name: id ?? "m" };
+    return { provider: provider ?? "x", id: id ?? "m", name: id ?? "m", ...modelWindow };
   });
 
 const argv = process.argv.slice(2);
@@ -425,6 +429,12 @@ function handle(cmd: any) {
         } catch {}
       }
       send({ type: "response", command: "prompt", success: true });
+      if (mode === "omp-start-fail") {
+        const error = "System prompt changed repeatedly during before_agent_start; original input was not delivered.";
+        send({ type: "response", command: "prompt", success: false, error });
+        send({ type: "prompt_result", agentInvoked: false, status: "error", error: { message: error, retryable: false }, sessionSettled: true });
+        return;
+      }
       if (streamScript(String(cmd.message ?? ""))) streamScriptTurn(streamScript(String(cmd.message ?? ""))!);
       else if (mode === "tooluse") streamToolTurn();
       else if (mode === "priced") streamPricedTurn();
