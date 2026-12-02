@@ -1,10 +1,12 @@
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ChevronUp, History, Loader2, Pin, RotateCw } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { DefaultMiniAppKind, MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import { revealSelectedTab, scrollTabsWithWheel } from "../computer-panel-tabs";
 import { InfoHint } from "../InfoHint";
+import { anchoredMenuPosition } from "../SidebarPopoverMenu";
 import { DailyXWholePage } from "./DailyXWholePage";
 import { GitHubActivityWholePage } from "./GitHubActivityWholePage";
 import { HongguoView } from "./HongguoView";
@@ -25,6 +27,79 @@ import { canRunMiniAppFrame } from "./native-frame-guard";
 
 function stamp(value: number): string {
   return Number.isFinite(value) && value > 0 ? new Date(value).toLocaleString(activeLocale()) : t("computer.miniApps.timeUnavailable");
+}
+
+function MiniAppPinButton({ pinBotName, pinnedToBot, onToggle }: {
+  pinBotName: string;
+  pinnedToBot: boolean;
+  onToggle(): void;
+}) {
+  const tooltipId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const pinLabel = t(pinnedToBot ? "computer.miniApps.unpinFromBot" : "computer.miniApps.pinToBot", { name: pinBotName });
+
+  useLayoutEffect(() => {
+    if (!tipOpen) return;
+    const place = () => {
+      if (!buttonRef.current || !tooltipRef.current) return;
+      setPosition(anchoredMenuPosition(
+        buttonRef.current.getBoundingClientRect(),
+        tooltipRef.current.getBoundingClientRect(),
+        { width: window.innerWidth, height: window.innerHeight },
+        getComputedStyle(buttonRef.current).direction === "rtl",
+        "end",
+      ));
+    };
+    const hide = () => setTipOpen(false);
+    place();
+    window.addEventListener("blur", hide);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("blur", hide);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [tipOpen, pinLabel]);
+
+  return <>
+    <button
+      ref={buttonRef}
+      type="button"
+      data-mini-app-pin-bot
+      aria-pressed={pinnedToBot}
+      aria-label={pinLabel}
+      aria-describedby={tipOpen ? tooltipId : undefined}
+      title={pinLabel}
+      onMouseEnter={() => setTipOpen(true)}
+      onMouseLeave={() => setTipOpen(false)}
+      onFocus={() => setTipOpen(true)}
+      onBlur={() => setTipOpen(false)}
+      onClick={onToggle}
+      className={cn(
+        "rounded-lg p-1.5 transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
+        pinnedToBot ? "bg-accent/10 text-accent hover:bg-accent/15" : "text-ink-secondary hover:text-ink",
+      )}
+    >
+      <Pin size={15} aria-hidden="true" className={pinnedToBot ? "fill-current" : undefined} />
+    </button>
+    {tipOpen && typeof document !== "undefined" && createPortal(
+      <div
+        ref={tooltipRef}
+        id={tooltipId}
+        role="tooltip"
+        data-mini-app-pin-tooltip
+        className="pointer-events-none fixed z-[110] max-w-[min(280px,calc(100vw-1rem))] whitespace-nowrap rounded-lg border border-hairline/70 bg-menu px-2.5 py-1 text-[12px] font-medium leading-4 text-ink shadow-lg"
+        style={position}
+      >
+        {pinLabel}
+      </div>,
+      document.body,
+    )}
+  </>;
 }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
@@ -111,17 +186,9 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
             <History size={15} aria-hidden="true" />
           </button>}
-          {pinBotName && selected && onTogglePinBot && (() => {
-            const pinLabel = t(pinnedToBot ? "computer.miniApps.unpinFromBot" : "computer.miniApps.pinToBot", { name: pinBotName });
-            return <button type="button" data-mini-app-pin-bot aria-pressed={pinnedToBot} aria-label={pinLabel} title={pinLabel}
-              onClick={onTogglePinBot}
-              className={cn(
-                "rounded-lg p-1.5 transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
-                pinnedToBot ? "bg-accent/10 text-accent hover:bg-accent/15" : "text-ink-secondary hover:text-ink",
-              )}>
-              <Pin size={15} aria-hidden="true" className={pinnedToBot ? "fill-current" : undefined} />
-            </button>;
-          })()}
+          {pinBotName && selected && onTogglePinBot && (
+            <MiniAppPinButton pinBotName={pinBotName} pinnedToBot={pinnedToBot} onToggle={onTogglePinBot} />
+          )}
           <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
           {apps && <button type="button" data-mini-app-bar-toggle aria-expanded={!barCollapsed} aria-controls="mini-apps-bar"
             aria-label={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}
