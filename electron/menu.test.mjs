@@ -8,6 +8,7 @@ vi.mock("electron", () => ({
 import { readFileSync } from "node:fs";
 import nativeText from "./native-text.cjs";
 import { buildApplicationMenu } from "./menu.mjs";
+import { setMiniAppSurfaceActive } from "./context-menu.mjs";
 
 describe("buildApplicationMenu", () => {
   const originalPlatform = process.platform;
@@ -241,7 +242,25 @@ describe("buildApplicationMenu", () => {
     ]);
 
     calls.length = 0;
+    const nestedFrame = { url: "about:srcdoc", name: "child-frame", parent: miniAppFrame, reload: () => calls.push("nested.reload") };
+    subWindow.webContents.focusedFrame = nestedFrame;
+    reloadItem.click(reloadItem, subWindow);
+    expect(calls).toEqual([
+      ["send", "mini-app:reload-active", { url: "about:srcdoc", name: "maus-mini-app:app_1" }],
+    ]);
+
+    calls.length = 0;
     subWindow.webContents.focusedFrame = mainFrame;
+    setMiniAppSurfaceActive(subWindow.webContents, true);
+    reloadItem.click(reloadItem, subWindow);
+    forceReloadItem.click(forceReloadItem, subWindow);
+    expect(calls).toEqual([
+      ["send", "mini-app:reload-active", { url: "", name: "" }],
+      ["send", "mini-app:reload-active", { url: "", name: "" }],
+    ]);
+
+    calls.length = 0;
+    setMiniAppSurfaceActive(subWindow.webContents, false);
     reloadItem.click(reloadItem, subWindow);
     forceReloadItem.click(forceReloadItem, subWindow);
     expect(calls).toEqual(["wc.reload", "wc.reloadIgnoringCache"]);

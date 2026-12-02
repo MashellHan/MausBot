@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 
 const listeners = new Map();
+const sent = [];
 const exposed = { name: null, api: null };
 const invocations = [];
 const fakeIpcRenderer = {
@@ -17,7 +18,7 @@ const fakeIpcRenderer = {
     listeners.get(channel)?.delete(handler);
   },
   invoke: async (...args) => { invocations.push(args); },
-  send: () => undefined,
+  send: (...args) => { sent.push(args); return undefined; },
 };
 const fakeElectron = {
   ipcRenderer: fakeIpcRenderer,
@@ -192,4 +193,48 @@ test("a Cloud link arriving before React subscriptions is delivered exactly once
   await Promise.resolve();
   assert.deepEqual(calls, ["cloud"], "later subscriptions must not reopen Settings");
   late();
+});
+
+test("tracks Mini App surface activation from capture listeners while ignoring parked [hidden] containers", () => {
+  const docListeners = new Map();
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const selfRef = { addEventListener: () => {} };
+  selfRef.top = selfRef;
+  selfRef.self = selfRef;
+
+  const surface = { closest: (sel) => (sel === '[data-mini-app-surface="true"]' ? surface : null) };
+  const hiddenSurface = { closest: (sel) => (sel === '[data-mini-app-surface="true"]' ? hiddenSurface : sel === "[hidden],[inert]" ? hiddenSurface : null) };
+  const miniAppChild = { closest: (sel) => (sel === '[data-mini-app-surface="true"]' ? surface : null) };
+  const parkedChild = { closest: (sel) => (sel === '[data-mini-app-surface="true"]' ? hiddenSurface : null) };
+  const chatNode = { closest: () => null };
+
+  globalThis.window = selfRef;
+  globalThis.document = {
+    activeElement: chatNode,
+    addEventListener: (type, fn, capture) => {
+      assert.equal(capture, true);
+      docListeners.set(type, fn);
+    },
+  };
+
+  try {
+    delete require.cache[require.resolve("./preload.cjs")];
+    require("./preload.cjs");
+    const before = sent.length;
+    docListeners.get("pointerdown")?.({ type: "pointerdown", target: miniAppChild });
+    docListeners.get("keydown")?.({ type: "keydown", target: miniAppChild });
+    docListeners.get("pointerdown")?.({ type: "pointerdown", target: parkedChild });
+    docListeners.get("contextmenu")?.({ type: "contextmenu", target: miniAppChild });
+    docListeners.get("focusin")?.({ type: "focusin", target: chatNode });
+    assert.deepEqual(sent.slice(before), [
+      ["mini-app:surface-active", true],
+      ["mini-app:surface-active", false],
+      ["mini-app:surface-active", true],
+      ["mini-app:surface-active", false],
+    ]);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+  }
 });

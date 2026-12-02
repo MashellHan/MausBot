@@ -28,7 +28,7 @@ import {
 import { miniAppNativeFrameGuard } from "./native-frame-guard";
 import { applyMiniAppOrder } from "./mini-app-reorder";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, shouldCheckMiniAppUpdate, useMiniAppLiveSync } from "./mini-app-live-sync";
-import { clearMiniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
+import { clearMiniAppClientCache, miniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
 import { readPinnedMiniApp, togglePinnedMiniApp, useBotPinnedMiniAppSelection, usePinnedMiniApp, type MiniAppsBotContext } from "./mini-app-bot-pin";
 
 const REFRESH_MS = MINI_APP_FALLBACK_POLL_MS;
@@ -954,12 +954,12 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   useEffect(() => window.ogb?.onMiniAppReload?.(() => {
     if (!panelRef.current || panelRef.current.closest("[hidden]")) return;
     const activeId = selectedRef.current; manualRefreshRef.current = true; setRollbackNotice(null);
-    if (activeId) { panelDocCacheRef.current?.invalidateApp(activeId); setFrameEpochByApp((prev) => ({ ...prev, [activeId]: (prev[activeId] ?? 0) + 1 })); }
+    if (activeId) { panelDocCacheRef.current?.invalidateApp(activeId); miniAppClientCache(storageKeyRef.current).invalidateApp(activeId); forgetHongguoHome(storageKeyRef.current, activeId); setFrameEpochByApp((prev) => ({ ...prev, [activeId]: (prev[activeId] ?? 0) + 1 })); }
     setRefreshKey((current) => current + 1);
   }), []);
 
   return (
-    <div ref={panelRef} className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
+    <div ref={panelRef} data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
       <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
         archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
         canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
