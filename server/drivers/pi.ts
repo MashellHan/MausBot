@@ -53,7 +53,7 @@ import { assertPiAuthReachableInBox, ownPiAgentDir, piAgentDir, preparePiAgentCo
 import { noticeFailure } from "../chat-notices.ts";
 
 import { decodePiFrame, PiRpcChunks, piLineReader, readPiPromptImages } from "./pi-rpc.ts";
-import { PiRunUsage, type PiUsage, type TurnUsage } from "./pi-usage.ts";
+import { piMessageUsage, PiRunUsage, type PiUsage, type TurnUsage } from "./pi-usage.ts";
 import { piCatalogFromFrame, piThinkingLevel } from "./pi-catalog.ts";
 export { parsePiCatalog, piThinkingLevel } from "./pi-catalog.ts";
 export { decodePiFrame, PiRpcChunks, piLineReader } from "./pi-rpc.ts";
@@ -289,6 +289,7 @@ interface PiEvent {
   usage?: PiUsage;
   isTerminal?: boolean;
   willRetry?: boolean;
+  agentInvoked?: boolean; status?: string; error?: { message?: string };
   id?: string;
   method?: string;
   options?: unknown[];
@@ -709,9 +710,20 @@ export const PiDriver: ProviderDriver<PiConfig> = {
             if (evt.type.endsWith("compaction_end") && typeof (evt as { result?: { summary?: unknown } }).result?.summary === "string" && /\S/.test((evt as { result: { summary: string } }).result.summary) && !(evt as { aborted?: boolean }).aborted && !(evt as { errorMessage?: string }).errorMessage) { flushAssistantText(); emit({ ...base(threadId, turnId), type: "context.compacted" }); }
             return;
           }
-          case "message_end":
-            if (evt.message?.role === "assistant") runUsage.add(evt.message.usage);
+          case "message_end": {
+            if (evt.message?.role !== "assistant") return;
+            runUsage.add(evt.message.usage);
+            const call = piMessageUsage(evt.message.usage);
+            if (!call) return;
+            const contextWindow = models.options.find((option) => option.id === turn.model)?.contextWindow;
+            emit({
+              ...base(threadId, turnId), type: "thread.token-usage.updated",
+              input: call.input, output: call.output, contextTokens: call.contextTokens,
+              ...(call.cachedInput === undefined ? {} : { cachedInput: call.cachedInput }),
+              ...(typeof contextWindow === "number" && contextWindow > 0 ? { contextWindow } : {}),
+            });
             return;
+          }
           case "turn_end":
           {
             // A killed child can still flush one buffered frame after the turn settled.
@@ -745,6 +757,12 @@ export const PiDriver: ProviderDriver<PiConfig> = {
             finishRun();
             return;
           }
+          case "prompt_result":
+            // agentInvoked false: omp failed the prompt before the agent ran, so no turn_end or agent_end follows.
+            if (evt.agentInvoked !== false) return;
+            endStopReason = evt.status; endErrorMessage = evt.error?.message;
+            finishRun();
+            return;
           case "agent_settled": {
             // upstream pi's explicit fully-settled guarantee: no retry or queued continuation remains.
             if (agentEndTimer) {
