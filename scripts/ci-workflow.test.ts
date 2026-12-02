@@ -141,7 +141,7 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.gate.strategy).toBeUndefined();
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.vitest.strategy.matrix).toBe("${{ fromJSON(needs.static.outputs.vitest_matrix) }}");
-    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(4);
+    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(5);
     const timeout = workflow.jobs.vitest["timeout-minutes"];
     const fullMac = { os: "macos-latest", files: "" };
     const pr = { event_name: "pull_request" };
@@ -167,7 +167,7 @@ describe("CI concurrency", () => {
     expect(run.env?.OMB_VITEST_WORKERS).toBe("${{ matrix.workers }}");
     expect(run.env?.OMB_VITEST_FIRST_SHARD_SECONDS).toBe("${{ matrix.os == 'macos-latest' && matrix.files == '' && '120' || '0' }}");
     const { include } = vitestMatrix(["macos-latest"]);
-    expect(include.map((entry) => entry.shard)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(include.map((entry) => entry.shard)).toEqual([1, 2, 3, 4, 5]);
     expect(include.every((entry) => entry.e2e === "all")).toBe(true);
     expect(include.filter((entry) => entry.node_tests).map((entry) => entry.shard)).toEqual([1]);
     for (const matrix of include) {
@@ -341,13 +341,13 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.vitest.needs).toBe("static");
   });
 
-  it("checks all FOSS projects fresh and sequentially within one bounded macOS heap", () => {
+  it("checks all FOSS projects fresh and sequentially within one bounded Linux heap", () => {
     const foss = workflow.jobs.foss;
     const steps = foss.steps as Step[];
     const removed = steps.findIndex((step) => step.name === "Delete the enterprise folder");
     const checked = steps.findIndex((step) => step.name === "pnpm typecheck");
     const tested = steps.findIndex((step) => step.run?.startsWith("pnpm exec vitest run server/enterprise.test.ts"));
-    expect(foss["runs-on"]).toBe("macos-latest");
+    expect(foss["runs-on"]).toBe("ubuntu-latest");
     expect(removed).toBeGreaterThan(-1);
     expect(checked).toBeGreaterThan(removed);
     expect(tested).toBeGreaterThan(checked);
@@ -359,7 +359,7 @@ describe("CI concurrency", () => {
     ]);
     expect(steps[checked]).not.toHaveProperty("continue-on-error");
     expect(workflow.jobs.static.steps.some((step: Step) => step.run === "pnpm typecheck")).toBe(true);
-    const contract = expectedJobs().find((item) => item.id === "foss")!;
+    const contract = expectedJobs(ciOutputs({ checks: ["build", "host-tests", "foss"] }, ["macos-latest"])).find((item) => item.id === "foss")!;
     const job = { name: contract.name, status: "completed", conclusion: "success", steps: steps.map((step) => ({
       name: step.name ?? `Run ${step.run}`, conclusion: "success",
     })) };

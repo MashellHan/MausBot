@@ -1,13 +1,15 @@
+import { departmentSectionKey } from "../../shared/departments.ts";
 import type { RoomCreateResponse, RoomUpdateResponse, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
+import { crossDepartmentAuthorized } from "../default-groups.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import type { ThreadStarters } from "../thread-starters.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupRouteDeps {
-  store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
+  store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup" | "sections">;
   cloudHome: boolean;
   /** A member may only put bots they can see in a room. */
   visibleFor(auth: RequestAuth): VisibleSet;
@@ -17,6 +19,8 @@ export interface GroupRouteDeps {
   publicGroupState(record: GroupRecord): WireGroup;
   /** A room as this person has read it (a Team Cloud); the room itself anywhere else. */
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
+  ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string }): { group: GroupRecord; created: boolean } | { error: string; status: number };
+  createCrossDepartmentGroup?(input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string; isAdmin?: boolean }): { group: GroupRecord } | { error: string; status: number };
 }
 
 /** A room's default responder from a request body; null when it is not one, or names a bot outside the room. */
@@ -52,10 +56,81 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       const body = await readBody(req);
       const hiddenMember = Array.isArray(body?.memberIds) ? body.memberIds.find((id: unknown) => typeof id === "string" && store.bot(id) && !visible.bot(id)) : undefined;
       if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${String(hiddenMember)}` });
+      if (!visible.everything && Array.isArray(body?.memberIds) && body?.crossDepartment === true) {
+        const botSections = body.memberIds
+          .map((id: unknown) => (typeof id === "string" ? departmentSectionKey(store.bot(id)?.section) : ""))
+          .filter(Boolean);
+        if (!crossDepartmentAuthorized(botSections, false)) {
+          return json(res, 403, { error: "Inter-department coordination is not enabled for those departments." });
+        }
+      }
       const group = createChannel(body);
       // On a Cloud home whoever opens a room names it (cloudThreadRefusal).
       if (CLOUD_HOME && auth.kind === "session") threadStarters.set(group.threadId, actorKey(auth));
       return json(res, 201, { group: { ...own(publicGroupState(group)), messages: [] } } satisfies RoomCreateResponse);
+    }
+    if (method === "POST" && path === "/api/groups/default" && deps.ensureDefaultGroup) {
+      const body = await readBody(req);
+      const kind = body?.kind;
+      if (kind !== "team" && kind !== "department") {
+        return json(res, 400, { error: "kind must be team or department" });
+      }
+      if (kind === "department") {
+        const section = typeof body?.section === "string" ? body.section.trim() : "";
+        if (!section) return json(res, 400, { error: "section is required for department default group" });
+        if (!visible.everything && !visible.sections(store.sections).includes(section)) {
+          return json(res, 404, { error: "No such department" });
+        }
+        const result = deps.ensureDefaultGroup({ kind: "department", section });
+        if ("error" in result) return json(res, result.status, { error: result.error });
+        const freshVisible = deps.visibleFor(auth);
+        if (!freshVisible.everything && !freshVisible.group(result.group.id)) {
+          return json(res, 403, { error: "You do not have access to this department group" });
+        }
+        if (result.created && CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
+        const messages = store.messagesFor(result.group.threadId).filter((msg) => freshVisible.messageAllowed(msg));
+        return json(res, result.created ? 201 : 200, {
+          group: { ...own(publicGroupState(result.group)), messages },
+          created: result.created,
+        });
+      }
+      const result = deps.ensureDefaultGroup({ kind: "team" });
+      if ("error" in result) return json(res, result.status, { error: result.error });
+      const freshVisible = deps.visibleFor(auth);
+      if (!freshVisible.everything && !freshVisible.group(result.group.id)) {
+        return json(res, 403, { error: "You do not have access to this team group" });
+      }
+      if (result.created && CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
+      const messages = store.messagesFor(result.group.threadId).filter((msg) => freshVisible.messageAllowed(msg));
+      return json(res, result.created ? 201 : 200, {
+        group: { ...own(publicGroupState(result.group)), messages },
+        created: result.created,
+      });
+    }
+    if (method === "POST" && path === "/api/groups/cross-department" && deps.createCrossDepartmentGroup) {
+      const body = await readBody(req);
+      const sections = Array.isArray(body?.sections) ? body.sections.filter((s: unknown): s is string => typeof s === "string") : [];
+      const botIds = Array.isArray(body?.botIds) ? body.botIds.filter((id: unknown): id is string => typeof id === "string") : undefined;
+      if (botIds) {
+        const hiddenMember = botIds.find((id: string) => store.bot(id) && !visible.bot(id));
+        if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${hiddenMember}` });
+      }
+      if (!visible.everything) {
+        const visibleSectionSet = new Set(visible.sections(store.sections));
+        if (sections.some((section: string) => !visibleSectionSet.has(section.trim()))) {
+          return json(res, 403, { error: "You can only coordinate departments you have access to" });
+        }
+      }
+      const result = deps.createCrossDepartmentGroup({
+        sections,
+        botIds,
+        name: typeof body?.name === "string" ? body.name : undefined,
+        bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
+        isAdmin: visible.everything || !visible.member,
+      });
+      if ("error" in result) return json(res, result.status, { error: result.error });
+      if (CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
+      return json(res, 201, { group: { ...own(publicGroupState(result.group)), messages: [] } } satisfies RoomCreateResponse);
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/setup$/);
     if (m && method === "PATCH") {

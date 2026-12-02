@@ -2,7 +2,12 @@ import { isDeepStrictEqual } from "node:util";
 import { ALL_OS, ciOutputs, FULL_SCOPE, PLATFORM_POLICY } from "../ci-scope.mjs";
 import { validIntegration } from "../ci-integration.mjs";
 
-export const MERGE_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "control-plane", "relay", "pwa-relay"];
+export const MERGE_JOBS = ["build", "vitest", "behavior-evals", "foss", "packaged-server", "windows-cua", "electron-smokes", "control-plane", "relay", "pwa-relay"];
+export const FAST_SPECIALISTS = ["behavior-evals", "foss", "control-plane", "relay", "pwa-relay"];
+
+export function isValidFastSpecialists(jobs) {
+  return Array.isArray(jobs) && isDeepStrictEqual(jobs, FAST_SPECIALISTS.filter((id) => jobs.includes(id)));
+}
 const PREFLIGHT_NAMES = {
   hosted: ["typecheck + lint", "preflight"],
   boat: ["typecheck + lint + Linux tests (Boat)", "preflight + Linux tests (Boat)"],
@@ -123,22 +128,30 @@ const fullSelection = ciOutputs(FULL_SCOPE, ALL_OS);
 const fullSelections = [fullSelection, { ...fullSelection, boat_static: true }];
 const sameSelection = (outputs, selection) => ["build", "jobs", "vitest_os", "packaged_server_os", "vitest_matrix", "linux_lanes", "boat_static", "platform_policy"]
   .every((key) => isDeepStrictEqual(outputs[key], selection[key]));
+const fullSelectionWithSpecialists = (outputs) => {
+  const extra = Array.isArray(outputs?.jobs) ? outputs.jobs.filter((id) => ["behavior-evals", "foss", "control-plane", "relay"].includes(id)) : [];
+  if (!extra.length) return fullSelections;
+  const scoped = ciOutputs({ ...FULL_SCOPE, checks: [...new Set([...FULL_SCOPE.checks, ...extra])].sort() }, ALL_OS);
+  return [scoped, { ...scoped, boat_static: true }];
+};
 
 /** A trusted run's selected jobs must match the complete current full selection. */
 export function fullRunPlan(plan) {
   const outputs = plan?.outputs;
   if (plan?.version !== 1 || outputs?.full_required !== true || outputs.reduced !== false
     || !isDeepStrictEqual(outputs.qa_areas, ["global"])) return false;
-  return outputs.focused_push !== true && outputs.fast_pr !== true && fullSelections.some((selection) => sameSelection(outputs, selection)
+  return outputs.focused_push !== true && outputs.fast_pr !== true && fullSelectionWithSpecialists(outputs).some((selection) => sameSelection(outputs, selection)
     && isDeepStrictEqual(outputs.expected_jobs, expectedJobs({ ...selection, settings_places: outputs.settings_places }))
     && isDeepStrictEqual(outputs.required_jobs, selection.jobs.filter((id) => MERGE_JOBS.includes(id))));
 }
 
 /** A push's full selection also binds its changed-source scope. */
 export function fullPushPlan(plan) {
+  const extra = Array.isArray(plan?.outputs?.jobs) ? plan.outputs.jobs.filter((id) => ["behavior-evals", "foss", "control-plane", "relay"].includes(id)) : [];
+  const expectedScope = extra.length ? { ...FULL_SCOPE, checks: [...new Set([...FULL_SCOPE.checks, ...extra])].sort() } : FULL_SCOPE;
   return fullRunPlan(plan) && plan.plan?.full === true && plan.plan?.candidate === false
     && plan.plan?.admitted === false && plan.plan?.reduced === false
-    && isDeepStrictEqual(plan.plan?.scope, FULL_SCOPE);
+    && isDeepStrictEqual(plan.plan?.scope, expectedScope);
 }
 
 /** A bound, internally consistent narrow plan can be skipped when finding the latest full execution. */
@@ -147,7 +160,7 @@ export function narrowPushPlan(plan) {
   if (outputs?.focused_push && (!validIntegration(plan.integration, plan.sha) || plan.plan?.focusedPush !== true
     || outputs.fast_pr !== false || outputs.build !== true || outputs.reduced !== false || outputs.platform_policy !== undefined
     || outputs.boat_static || outputs.linux_lanes || !Array.isArray(outputs.deferred_files) || !Array.isArray(outputs.deferred_checks)
-    || !( [ [], ["control-plane"], ["pwa-relay"], ["control-plane", "pwa-relay"] ].some((valid) => isDeepStrictEqual(outputs.jobs, valid)) ))) return false;
+    || !isValidFastSpecialists(outputs.jobs))) return false;
   if (plan?.version !== 1 || (plan.plan !== null && (plan.plan?.full !== false
     || !Array.isArray(plan.plan?.scope?.areas) || !Array.isArray(plan.plan?.scope?.checks)
     || isDeepStrictEqual(plan.plan?.scope, FULL_SCOPE)))

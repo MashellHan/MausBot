@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { TEAM_LEFT_REFUSAL } from "../../shared/cloud-hints";
 import { clearPwaAuth, isRemotePwaMode } from "./pwa-config";
-import { readSessionState, type SessionState } from "./session";
+import { readSessionState, rememberTeamSignIn, type SessionState } from "./session";
 import { forgetSharedSession } from "./session-reuse";
 
 export const SESSION_ENDED_REASON = "Your session ended. Pair this device again to keep using it.";
@@ -9,7 +9,7 @@ const ENDED_KEY = "omb.session-ended";
 const SESSION_CONFIRM_BACKOFF_MS = 400;
 
 let ended = false;
-let checking: Promise<void> | null = null;
+let checking: Promise<SessionState | null> | null = null;
 const listeners = new Set<() => void>();
 
 export function isConfirmedSessionRevocation(state: SessionState): boolean {
@@ -28,24 +28,41 @@ export function markSessionEnded(options?: { clearStoredPwaAuth?: boolean }): vo
   for (const listener of listeners) listener();
 }
 
-/** A request was refused (401/403): asks the server whether this device is still signed in,
- * retrying once after a brief backoff on a transient unauthenticated response before dropping an active remote PWA session. */
-export function noteRefusedRequest(): void {
-  forgetSharedSession();
-  if (ended || checking) return;
+/** Confirms whether the active session is still valid, retrying once after a brief backoff on a transient
+ * unauthenticated response before marking the session ended. Concurrent callers share one in-flight check. */
+export function verifyActiveSession(): Promise<SessionState | null> {
+  if (ended) return Promise.resolve(null);
+  if (checking) return checking;
   checking = (async () => {
     const first = await readSessionState();
-    if (first.kind !== "unauthenticated") return;
+    if (first.kind === "session") {
+      rememberTeamSignIn(first.teamSignIn);
+      return first;
+    }
+    if (first.kind !== "unauthenticated") return first;
     await new Promise((resolve) => setTimeout(resolve, SESSION_CONFIRM_BACKOFF_MS));
     const confirmed = await readSessionState();
-    if (confirmed.kind !== "unauthenticated") return;
-    markSessionEnded({ clearStoredPwaAuth: isConfirmedSessionRevocation(confirmed) });
+    if (confirmed.kind === "session") {
+      rememberTeamSignIn(confirmed.teamSignIn);
+      return confirmed;
+    }
+    if (confirmed.kind === "unauthenticated") {
+      markSessionEnded({ clearStoredPwaAuth: isConfirmedSessionRevocation(confirmed) });
+    }
+    return confirmed;
   })().finally(() => { checking = null; });
+  return checking;
+}
+
+/** A request was refused (401/403): invalidates cached session state and confirms whether this device is still signed in. */
+export function noteRefusedRequest(): void {
+  forgetSharedSession();
+  void verifyActiveSession();
 }
 
 /** The check a refused request started, if one is running. */
 export function sessionCheck(): Promise<void> {
-  return checking ?? Promise.resolve();
+  return checking ? checking.then(() => undefined) : Promise.resolve();
 }
 
 export function sessionEnded(): boolean {

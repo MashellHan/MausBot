@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readSidebarToolsLayout, SIDEBAR_TOOLS_LAYOUT_KEY, loadPinnedCircles, PINNED_CIRCLES_KEY, subscribePinnedCircles, loadUniversalPins, UNIVERSAL_PINS_KEY } from "./sidebar-preferences";
 import { FOLLOW_UP_KEY, readFollowUpDefault, subscribeFollowUpDefault } from "./follow-up";
+import { setInterfaceMode } from "./interface-mode";
 import { applyWindowPref, reportWindowPrefs, windowPrefValues } from "./window-prefs";
 import { setShowRunCard } from "./run-card-preferences";
 import { setShowThreads } from "./thread-preferences";
@@ -216,9 +217,11 @@ describe("window preferences", () => {
   });
 
   it("reports threads as Simple shows them: off until the person turns them on, though Advanced's unset default is on", async () => {
-    values.set("omb-advanced-mode", "1");
+    setInterfaceMode("advanced");
     expect((await windowPrefValues())["appearance.showThreads"]).toBe(true);
-    values.set("omb-advanced-mode", "0");
+    setInterfaceMode("simple");
+    expect((await windowPrefValues())["appearance.showThreads"]).toBe(false);
+    setInterfaceMode("raw");
     expect((await windowPrefValues())["appearance.showThreads"]).toBe(false);
     applyWindowPref({ kind: "window-pref", id: "appearance.showThreads", value: true });
     expect([values.get("omb-show-threads"), (await windowPrefValues())["appearance.showThreads"]]).toEqual(["1", true]);

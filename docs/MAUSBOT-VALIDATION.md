@@ -133,13 +133,17 @@ does not silently turn a failed test into a skip.
 | Ordinary PR | One Ubuntu fast path and the current-head `CI` gate; first attempt includes queue time in its five-minute target |
 | Explicit `ci:full`, `qa:repair` or `windows` label | Full macOS validation; the legacy `windows` label selects no Windows test runner; holds and review still apply |
 | Ordinary main push | Focused cumulative integration on hosted Ubuntu; a source-bound plan records its exact green main baseline, intervening revisions and deferred coverage |
-| Full QA (05:00 / 13:00 / 21:00 Asia/Shanghai), manual CI, release | Eleven macOS all-E2E shards and macOS specialist checks in their applicable lanes; platform builds/publication retain their own required checks |
+| Full QA (05:00 / 13:00 / 21:00 Asia/Shanghai), manual CI, release | Four multi-worker macOS all-E2E shards (single wave within the 5-runner macOS cap) plus macOS native smokes and `pwa-relay`; path-scoped Ubuntu specialists (`behavior-evals`, `foss`, `control-plane`, `relay`) run only when their own directories change; platform builds/publication retain their own required checks |
 | Missing or unreadable controls; applicable P0 or P1 hold | Fail closed or hold the affected merge; do not manufacture a green gate |
 | Stale full QA report without an applicable hold | Request shared recovery and restrict optional broader-lane reduction; ordinary fast PR selection remains available |
 
-Full Vitest selection uses ten macOS shards with `OMB_VITEST_E2E=all`,
-including portable contracts previously collected only on Ubuntu. Windows and
-Ubuntu full tests and platform smokes are retired. Each full plan/report records
+Full Vitest selection uses four macOS shards (`OMB_VITEST_WORKERS=4`) with `OMB_VITEST_E2E=all`,
+including portable contracts previously collected only on Ubuntu, so all shards run in one wave
+instead of queuing behind the 5-runner macOS concurrency limit. Platform-neutral specialist jobs
+(`behavior-evals`, `foss`, `control-plane`, `relay`) run on Ubuntu and are omitted from default
+full QA runs, executing only when their own directories (`evals/`, `enterprise/`,
+`cloudflare/control-plane/` or `cloudflare/composio-broker/`, `relay/` or shared E2E vectors)
+change. Windows and Ubuntu full tests and platform smokes remain retired. Each full plan/report records
 the platform policy; its actual selected jobs and complete execution determine
 coverage. A historical macOS `host` subset cannot prove the new all-E2E scope.
 Retiring a platform does not mark its unresolved findings fixed or verified.
@@ -245,8 +249,8 @@ cancellation. A clock alone is never a disposition reason.
 
 The existing CI full lane runs on pinned main three times daily at **05:00, 13:00
 and 21:00 Asia/Shanghai** (`0 21 * * *`, `0 5 * * *`, `0 13 * * *` UTC),
-including unchanged source. It uses the complete macOS selection, with eleven
-all-E2E shards and specialist jobs. PR pushes cannot cancel it. Root `pnpm test`
+including unchanged source. It uses the complete macOS selection, with four
+multi-worker all-E2E shards. PR pushes cannot cancel it. Root `pnpm test`
 alone is not a full QA run.
 
 On each scheduled full QA report delivery, `scripts/qa/audit.mjs` also runs a

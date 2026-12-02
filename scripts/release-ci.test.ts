@@ -109,20 +109,20 @@ describe("what a CI run proves", () => {
   it("is partial for retired Linux shards or an incomplete macOS full set", () => {
     expect(judgeRun(mainLane())).toBe("partial");
     const source = run(1, "push", "completed");
-    expect(judgeRun(green().filter((job) => job.name !== "vitest (macos-latest, all shard 11/11)"), planFor(source), source)).toBe("partial");
+    expect(judgeRun(green().filter((job) => job.name !== "vitest (macos-latest, all shard 5/5)"), planFor(source), source)).toBe("partial");
     expect(judgeRun([...mainLane(), ...shards("windows-latest")])).toBe("partial");
   });
 
-  it("rejects a MAIN_SCOPE plan even when ten all-E2E shard names and the gate pass", () => {
+  it("rejects a MAIN_SCOPE plan even when all-E2E shard names and the gate pass", () => {
     const source = run(1, "push", "completed");
     expect(judgeRun(green(), planFor(source, false), source)).toBe("partial");
     expect(judgeRun(green(), null, source)).toBe("partial");
   });
 
-  it("rejects a bound four-shard plan after the full selection grows to ten", () => {
+  it("rejects a bound shard plan whose shard count differs from the full selection", () => {
     const source = run(1, "push", "completed");
     const plan = planFor(source);
-    const rows = plan.outputs.vitest_matrix.include.slice(0, 4).map((entry, index) => ({ ...entry, part: `all shard ${index + 1}/4`, shards: 4 }));
+    const rows = plan.outputs.vitest_matrix.include.slice(0, 2).map((entry, index) => ({ ...entry, part: `all shard ${index + 1}/2`, shards: 2 }));
     const outputs = { ...plan.outputs, vitest_matrix: { include: rows } };
     expect(judgeRun(green(), { ...plan, outputs: { ...outputs, expected_jobs: expectedJobs(outputs) } }, source)).toBe("partial");
   });
@@ -134,7 +134,7 @@ describe("what a CI run proves", () => {
     for (const patch of [{ runId: 2 }, { sha: OTHER }, { attempt: 2 }]) {
       expect(judgeRun(green(), { ...plan, ...patch }, source)).toBe("partial");
     }
-    for (const id of ["relay", "browser-driver", "foss", "ui-smoke", "browser-identity"]) {
+    for (const id of ["pwa-relay", "browser-driver", "electron-smokes", "ui-smoke", "browser-identity"]) {
       const specialist = fullExpected.find((item) => item.id === id)!;
       expect(judgeRun(green().filter((job) => job.name !== specialist.name), plan, source)).toBe("partial");
       expect(judgeRun(green().map((job) => job.name === specialist.name ? { ...job, conclusion: "failure" } : job), plan, source)).toBe("partial");
@@ -495,7 +495,7 @@ describe("GitHub calls", () => {
     const first = { created_at: "2026-11-05T12:18:00Z", started_at: "2026-11-05T12:18:19Z", completed_at: "2026-11-05T12:22:32Z" };
     const next = { created_at: "2026-11-05T12:47:31Z", started_at: "2026-11-05T12:47:32Z", completed_at: "2026-11-05T12:47:34Z" };
     const staticJob = green().find((job) => job.name === "typecheck + lint")!;
-    const relayJob = green().find((job) => job.name === "relay typecheck + tests + fuzz + audit")!;
+    const relayJob = green().find((job) => job.name === "pwa-relay typecheck + tests + audit")!;
     const original = { ...staticJob, ...first, id: 10 };
     const copied = { ...original, id: 11, run_attempt: 2, created_at: next.created_at };
     const failedRelay = { ...relayJob, ...first, id: 20, conclusion: "failure", steps: [] };
