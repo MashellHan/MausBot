@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { artifactFiles, github, pages, runJobs, runPlan } from "./github.mjs";
-import { expectedJobs, holdsFor, inspectJobs, narrowPushPlan, preflightJob } from "./contracts.mjs";
+import { expectedJobs, holdsFor, inspectJobs, isValidFastSpecialists, narrowPushPlan, preflightJob } from "./contracts.mjs";
 import { verifyCurrentExecution } from "./pr-execution.mjs";
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -24,7 +24,7 @@ export async function verifyGate(outputs, { api = github, runId = process.env.GI
     || !Array.isArray(outputs.required_jobs) || outputs.required_jobs.some((id) => !expected.some((item) => item.id === id))) throw new Error("Missing required validation plan");
   if (outputs.fast_pr) {
     const jobs = outputs.jobs;
-    const selected = [ [], ["control-plane"], ["pwa-relay"], ["control-plane", "pwa-relay"] ].some((valid) => isDeepStrictEqual(jobs, valid));
+    const selected = isValidFastSpecialists(jobs);
     if (outputs.fast_pr !== true || !Number.isFinite(createdAt) || outputs.full_required !== false || outputs.reduced !== false
       || outputs.build !== true || !selected || outputs.boat_static || outputs.linux_lanes
       || !isDeepStrictEqual(outputs.required_jobs, jobs)

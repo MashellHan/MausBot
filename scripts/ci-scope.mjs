@@ -17,9 +17,9 @@ export const SELECTABLE_JOBS = [
 // the packaged server inside Electron, so a server change and a desktop change
 // can affect the same checks.
 const SERVER_CHECKS = [
-  "build", "host-tests", "behavior-evals", "foss", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver",
+  "build", "host-tests", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "control-plane", "relay", "pwa-relay"];
+const EVERY_CHECK = [...SERVER_CHECKS, "pwa-relay"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -28,6 +28,8 @@ export const AREA_CHECKS = {
   web: ["build", "host-tests", "ui-smoke"],
   "script-tests": ["host-tests", "ui-smoke", "browser-identity"],
   server: SERVER_CHECKS,
+  evals: [...SERVER_CHECKS, "behavior-evals"],
+  enterprise: [...SERVER_CHECKS, "foss"],
   desktop: SERVER_CHECKS,
   "windows-computer-control": SERVER_CHECKS,
   "control-plane": ["control-plane"],
@@ -237,7 +239,9 @@ const AREAS = [
   [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
   [/^companion\/src\/e2e\/vectors\//, "e2e-vectors"],
   [/^cloudflare\/composio-broker\//, "broker"],
-  [/^(?:server|shared|packages\/phone-protocol|enterprise|companion|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
+  [/^enterprise\//, "enterprise"],
+  [/^evals\//, "evals"],
+  [/^(?:server|shared|packages\/phone-protocol|companion|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
   [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
   [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
   [/^cloudflare\/control-plane\//, "control-plane"],
@@ -260,7 +264,7 @@ export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
-    "behavior-evals", "browser-identity", "build", "control-plane", "electron-smokes", "foss", "host-tests", "ui-smoke",
+    "browser-identity", "build", "electron-smokes", "host-tests", "ui-smoke",
   ],
 };
 
@@ -271,11 +275,23 @@ export function selectCiScope(files) {
   return { areas, checks: [...new Set(areas.flatMap((area) => AREA_CHECKS[area]))].sort() };
 }
 
+function changedSpecialists(files, allowed) {
+  if (!Array.isArray(files) || !files.length) return [];
+  return [...new Set(files.flatMap((file) => AREA_CHECKS[areaOf(file)] ?? []).filter((check) => allowed.has(check)))].sort();
+}
+
+const PATH_SPECIALIST_CHECKS = new Set(["behavior-evals", "foss", "control-plane", "relay"]);
+
+function fullScopeFor(files) {
+  const extra = changedSpecialists(files, PATH_SPECIALIST_CHECKS);
+  return extra.length ? { ...FULL_SCOPE, checks: unique([...FULL_SCOPE.checks, ...extra]) } : FULL_SCOPE;
+}
+
 export const POLICY_PATH = "scripts/testing/check-policy.json";
 export const POLICY_CHANGE = /^(?:\.github\/|scripts\/(?:ci-|check\.|qa\/|testing\/(?:check-policy|ci-retry|host-e2e|duration-sequencer|vitest-shard))|(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*|\.npmrc|\.node-version)$)/;
 export const SENSITIVE_PATH = /^(?:shared\/|packages\/phone-protocol\/|server\/(?:drivers?\/|host\/|routes\/|local-|request-auth|guarded|store|message-db|turn-|safety|pairing|secret)|electron\/|companion\/|enterprise\/)/;
 const SENSITIVE_LINE = /\b(?:auth|authorization|permission|credential|secret|redact|token|password|localStorage|sessionStorage|fetch|WebSocket|postMessage|ipcRenderer|persist|migration|dispatch|cancel|spawn|exec)\b/i;
-const SERVER_CORE_AREAS = new Set(["server", "desktop", "windows-computer-control", "e2e-vectors", "everything"]);
+const SERVER_CORE_AREAS = new Set(["server", "evals", "enterprise", "desktop", "windows-computer-control", "e2e-vectors", "everything"]);
 const CI_VERIFY_PATH = /^(?:\.github\/|scripts\/|docs\/|[^/]+\.md$|(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*|\.npmrc|\.node-version)$|src\/locales\/|electron\/)/;
 export const SAFE_TEST_PATH = /^(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.test\.[cm]?[jt]sx?$/;
 export const FAST_AFFECTED_LIMIT = 12;
@@ -356,15 +372,25 @@ export function selectCheckPlan({ files, policy, labels = [], lines = [], mode =
   const portable = additional.filter((file) => !FAST_EXPENSIVE_TEST.test(file) && !BROKER_OWN_TEST.test(file));
   const fastFiles = unique([...fastCore, ...portable.slice(0, FAST_AFFECTED_LIMIT)]);
   const deferred = unique(additional.filter((file) => !fastFiles.includes(file) && !BROKER_OWN_TEST.test(file)));
+  const behaviorEvals = changed.some((file) => areaOf(file) === "evals");
+  const foss = changed.some((file) => areaOf(file) === "enterprise");
   const controlPlane = changed.some((file) => ["control-plane", "broker"].includes(areaOf(file)));
+  const relay = changed.some((file) => ["relay", "e2e-vectors"].includes(areaOf(file)));
   const pwaRelay = changed.some((file) => areaOf(file) === "pwa-relay");
-  const fastChecks = ["build", ...(controlPlane ? ["control-plane"] : []), ...(pwaRelay ? ["pwa-relay"] : [])];
+  const fastChecks = [
+    "build",
+    ...(behaviorEvals ? ["behavior-evals"] : []),
+    ...(foss ? ["foss"] : []),
+    ...(controlPlane ? ["control-plane"] : []),
+    ...(relay ? ["relay"] : []),
+    ...(pwaRelay ? ["pwa-relay"] : []),
+  ];
   return {
     version: policy.version, mode, files: changed, areas: baseline.areas, fastAreas: areas.map((area) => area.id),
     holdAreas: !full && mappedArea ? areas.map((area) => area.id) : ["global"],
     full, candidate, admitted, reduced, fast: fastPr, focusedPush, settingsPlaces, ciVerify, needsServerCore, reasons,
     scope: focused ? { areas: baseline.areas, checks: fastChecks, files: fastFiles }
-      : full ? FULL_SCOPE : reduced ? { areas: areas.map((area) => area.id), checks: ["build", "core-tests"], files: filesToRun } : baseline,
+      : full ? fullScopeFor(files) : reduced ? { areas: areas.map((area) => area.id), checks: ["build", "core-tests"], files: filesToRun } : baseline,
     edit: docs ? [...VITEST_SUBSETS["docs-tests"].files, ...policy.guards] : vitestAffected,
     ready: docs ? unique([...VITEST_SUBSETS["docs-tests"].files, ...policy.guards]) : unique([...filesToRun, ...policy.guards]),
     core: filesToRun, fastFiles, deferred, nativeRelay, nativePwaRelay,
@@ -442,13 +468,15 @@ export function laneOf(event) {
   return "full";
 }
 
-export const VITEST_SHARDS = { "macos-latest": 11, "ubuntu-latest": 8, "windows-latest": 8 };
+export const VITEST_SHARDS = { "macos-latest": 4, "ubuntu-latest": 8, "windows-latest": 8 };
 
 // Test files at once on each platform's runner (OMB_VITEST_WORKERS, vite.config.ts). A Linux shard mostly waits on real
 // servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time. A
 // Windows shard one file at a time took 9 to 14 minutes (Nov 10 2026) and set the length of every run that has one;
-// its runner has 4 vCPU too, so it runs two files at once.
-export const VITEST_WORKERS = { "macos-latest": 1, "ubuntu-latest": 4, "windows-latest": 2 };
+// its runner has 4 vCPU too, so it runs two files at once. macOS ARM64 runners (macos-26-arm64) mostly wait on fake
+// engines and local servers too, and the account permits 5 concurrent macOS jobs, so 4 shards × 4 workers finish all
+// shards in a single wave under 25 minutes instead of queuing 3 sequential waves of 11 single-worker shards (~97m).
+export const VITEST_WORKERS = { "macos-latest": 4, "ubuntu-latest": 4, "windows-latest": 2 };
 
 /** ci.yml's vitest matrix: every shard of every selected platform, and which e2e files that platform runs. */
 export function vitestMatrix(oses) {
@@ -609,7 +637,7 @@ export async function runCiScope({ readPullRequest = pullRequestControls, fastPr
       const { qaHealth } = await import("./qa/health.mjs");
       plan = selectCheckPlan({ ...input, qa: await qaHealth() });
     }
-    if (plan.full) { scope = FULL_SCOPE; vitestOs = ALL_OS; }
+    if (plan.full) { scope = fullScopeFor(files); vitestOs = ALL_OS; }
     else if (lane === "pr" || focusedPush) {
       scope = plan.scope;
       vitestOs = scope.checks.includes("host-tests") ? ALL_OS : LINUX_OS;

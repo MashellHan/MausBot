@@ -82,10 +82,16 @@ describe("complete CI and trusted QA health", () => {
     expect(executionComplete([relay], [{ ...observed, steps: steps.slice(0, -1) }], new Set())).toBe(false);
   });
 
-  it("requires the pwa-relay's audit, check and test on a fast PR", async () => {
+  it.each([
+    { source: "evals/runners/run-evals.ts", job: "behavior-evals", expectedName: "behavior evals (offline tiers 1-3)" },
+    { source: "enterprise/license.ts", job: "foss", expectedName: "open-source edition builds without enterprise/" },
+    { source: "relay/src/server.ts", job: "relay", expectedName: "relay typecheck + tests + fuzz + audit" },
+    { source: "companion/src/e2e/vectors/v1.json", job: "relay", expectedName: "relay typecheck + tests + fuzz + audit" },
+    { source: "pwa-relay/src/bridge.ts", job: "pwa-relay", expectedName: "pwa-relay typecheck + tests + audit" },
+  ])("requires $job on fast PRs and focused pushes when $source changes", async ({ source, job, expectedName }) => {
     const policy = readCheckPolicy();
-    const selected = selectCheckPlan({ files: ["pwa-relay/src/bridge.ts"], policy, fastPr: true });
-    expect(selected.scope.checks).toEqual(["build", "pwa-relay"]);
+    const selected = selectCheckPlan({ files: [source], policy, fastPr: true, present: () => true });
+    expect(selected.scope.checks).toEqual(["build", job]);
     const ci = ciOutputs(selected.scope, ["ubuntu-latest"]);
     const prHead = "b".repeat(40);
     const outputs = {
@@ -99,27 +105,58 @@ describe("complete CI and trusted QA health", () => {
       pr_number: 8,
       pr_head: prHead,
     };
-    expect(MERGE_JOBS).toContain("pwa-relay");
-    expect(outputs.required_jobs).toEqual(["pwa-relay"]);
-    const pwaRelay = outputs.expected_jobs.find((item) => item.id === "pwa-relay")!;
-    expect(pwaRelay.name).toBe("pwa-relay typecheck + tests + audit");
-    const steps = ["Audit the production dependencies", "pnpm check", "pnpm test"].map((name) => ({ name, conclusion: "success" }));
-    expect(executionComplete([pwaRelay], [{ name: pwaRelay.name, status: "completed", conclusion: "success", steps }], new Set())).toBe(true);
+    expect(MERGE_JOBS).toContain(job);
+    expect(outputs.required_jobs).toEqual([job]);
+    const specialist = outputs.expected_jobs.find((item) => item.id === job)!;
+    expect(specialist.name).toBe(expectedName);
 
     const staticJob = { name: outputs.expected_jobs[0].name, run_attempt: 1, status: "completed", conclusion: "success" };
-    const pwaJob = { name: pwaRelay.name, run_attempt: 1, status: "completed", conclusion: "success" };
+    const specialistJob = { name: specialist.name, run_attempt: 1, status: "completed", conclusion: "success" };
     let jobs = [staticJob];
     const api = async (path: string) => path === "/pulls/8" ? { head: { sha: prHead }, labels: [] }
       : path.startsWith("/issues?") ? [] : { jobs };
     await expect(verifyGate(outputs, { api, runId: 101, attempt: 1, createdAt: 1_000_000, deadlineMs: 0 })).rejects.toThrow("Incomplete required validation");
-    jobs = [staticJob, { ...pwaJob, conclusion: "skipped" }];
+    jobs = [staticJob, { ...specialistJob, conclusion: "skipped" }];
     await expect(verifyGate(outputs, { api, runId: 101, attempt: 1, createdAt: 1_000_000, deadlineMs: 0 })).rejects.toThrow("Required validation failed");
-    jobs = [staticJob, pwaJob];
+    jobs = [staticJob, specialistJob];
     await expect(verifyGate(outputs, { api, runId: 101, attempt: 1, createdAt: 1_000_000, deadlineMs: 0 })).resolves.toBeUndefined();
+
+    const baseSha = "c".repeat(40);
+    const pushSelected = selectCheckPlan({ files: [source], policy, focusedPush: true, present: () => true });
+    const pushCi = ciOutputs(pushSelected.scope, ["ubuntu-latest"]);
+    const focused = {
+      version: 1,
+      runId: pushRun.id,
+      attempt: 1,
+      sha: pushRun.head_sha,
+      integration: { base: baseSha, head: pushRun.head_sha, pushBefore: baseSha, baselineRunId: 31, baselineAttempt: 1, cumulative: [] },
+      plan: { full: false, reduced: false, focusedPush: true, scope: pushSelected.scope },
+      outputs: {
+        ...pushCi,
+        fast_pr: false,
+        focused_push: true,
+        full_required: false,
+        reduced: false,
+        qa_areas: pushSelected.holdAreas,
+        deferred_files: pushSelected.deferred,
+        deferred_checks: [],
+        required_jobs: pushCi.jobs,
+        expected_jobs: expectedJobs({ ...pushCi, focused_push: true }, false),
+      },
+    };
+    expect(narrowPushPlan(focused)).toBe(true);
+    expect(narrowPushPlan({ ...focused, outputs: { ...focused.outputs, required_jobs: [] } })).toBe(false);
+    expect(narrowPushPlan({ ...focused, outputs: { ...focused.outputs, jobs: ["relay", "foss"], required_jobs: ["relay", "foss"] } })).toBe(false);
+  });
+
+  it("requires the pwa-relay's audit, check and test steps on completion", () => {
+    const pwaRelay = expectedJobs(ciOutputs({ checks: ["build", "pwa-relay"] }, ["ubuntu-latest"]), false).find((item) => item.id === "pwa-relay")!;
+    const steps = ["Audit the production dependencies", "pnpm check", "pnpm test"].map((name) => ({ name, conclusion: "success" }));
+    expect(executionComplete([pwaRelay], [{ name: pwaRelay.name, status: "completed", conclusion: "success", steps }], new Set())).toBe(true);
   });
 
   it("requires one broker check and test in the selected control-plane job", () => {
-    const control = expectedJobs().find((item) => item.id === "control-plane")!;
+    const control = expectedJobs(ciOutputs({ checks: ["build", "host-tests", "control-plane"] }, ALL_OS)).find((item) => item.id === "control-plane")!;
     expect(control.broker).toBe(true);
     const steps = ["pnpm control-plane:check", "pnpm control-plane:test", "pnpm broker:check", "pnpm broker:test", "pnpm control-plane:dry-run"]
       .map((name) => ({ name, conclusion: "success" }));
@@ -374,17 +411,18 @@ describe("complete CI and trusted QA health", () => {
     await expect(verifyGate(outputs, { api, createdAt: 1_000_000, now: () => 1_120_000 })).rejects.toThrow("Current PR controls require a fresh full CI run");
   });
 
-  it("includes every specialist job and every matrix row, excluding deployment", () => {
+  it("includes every full-lane specialist job and every matrix row, excluding deployment and path-scoped Ubuntu specialists", () => {
     const jobs = expectedJobs();
     const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+    const pathScoped = new Set(["behavior-evals", "foss", "control-plane", "relay"]);
     for (const id of Object.keys(workflow.jobs).filter((id) => !["gate", "deploy-composio-broker", "shadow"].includes(id))) {
-      expect(jobs.some((job) => job.id === id), id).toBe(true);
+      expect(jobs.some((job) => job.id === id), id).toBe(!pathScoped.has(id));
     }
-    expect(jobs.filter((job) => job.id === "vitest")).toHaveLength(11);
+    expect(jobs.filter((job) => job.id === "vitest")).toHaveLength(4);
     const observed = jobs.map((job) => ({ ...job, status: "completed", conclusion: "success" }));
     expect(inspectJobs(jobs, observed).passed).toBe(true);
-    expect(inspectJobs(jobs, observed.filter((job) => job.name !== "vitest (macos-latest, all shard 11/11)")))
-      .toMatchObject({ passed: false, missing: ["vitest (macos-latest, all shard 11/11)"] });
+    expect(inspectJobs(jobs, observed.filter((job) => job.name !== "vitest (macos-latest, all shard 4/4)")))
+      .toMatchObject({ passed: false, missing: ["vitest (macos-latest, all shard 4/4)"] });
     expect(inspectJobs(jobs, observed.slice(1))).toMatchObject({ passed: false, missing: [jobs[0].name] });
     for (const conclusion of ["skipped", "cancelled", "timed_out", "failure"]) expect(inspectJobs(jobs, [{ ...observed[0], conclusion }, ...observed.slice(1)]).passed).toBe(false);
   });
@@ -394,7 +432,7 @@ describe("complete CI and trusted QA health", () => {
     const narrow = narrowPlan();
     expect(plan.outputs.expected_jobs[0]).toEqual({ id: "static", name: "typecheck + lint", build: true, linux: false });
     expect(narrow.outputs.expected_jobs[0]).toEqual({ id: "static", name: "typecheck + lint", build: true, linux: false });
-    expect(plan.outputs.expected_jobs).toHaveLength(21);
+    expect(plan.outputs.expected_jobs).toHaveLength(10);
     expect(plan.outputs.platform_policy).toEqual(PLATFORM_POLICY);
     expect(fullPushPlan(plan)).toBe(true);
     expect(fullPushPlan(pushPlan({ ...ciOutputs(FULL_SCOPE, ALL_OS), boat_static: true }))).toBe(true);
@@ -492,7 +530,7 @@ describe("complete CI and trusted QA health", () => {
       required_jobs: selected.jobs.filter((id) => MERGE_JOBS.includes(id)), expected_jobs: expectedJobs(selected) } };
     const current = await reportRun(run.id, { api, readArtifact, repository });
     expect(current).toMatchObject({ executionComplete: false, testsPassed: false,
-      missing: expect.arrayContaining(["vitest (macos-latest, all shard 1/11)"]), platformPolicy: PLATFORM_POLICY });
+      missing: expect.arrayContaining(["vitest (macos-latest, all shard 1/4)"]), platformPolicy: PLATFORM_POLICY });
     artifacts = artifacts.filter((item) => !item.name.startsWith("qa-plan"));
     await expect(reportRun(run.id, { api, readArtifact, repository })).rejects.toThrow("Trusted validation plan unavailable");
     artifacts = [{ name: "qa-plan-attempt-1", workflow_run: { id: 999, head_sha: run.head_sha } }, ...artifacts];
@@ -511,7 +549,7 @@ describe("complete CI and trusted QA health", () => {
     const plan = pushPlan(selected, run);
     const expected = expectedJobs(selected);
     const specialistArtifacts = expected.filter((item) => ["behavior-evals", "foss", "ui-smoke"].includes(item.id)).map((item) => item.artifact);
-    expect(specialistArtifacts).toEqual(["qa-results-evals-macos-latest", "qa-results-foss-macos-latest", "qa-results-ui-macos-latest"]);
+    expect(specialistArtifacts).toEqual(["qa-results-ui-macos-latest"]);
     const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
     const jobs = expected.map((item, index) => ({ id: index + 1, name: item.name, run_attempt: 1, status: "completed", conclusion: "success",
       steps: workflow.jobs[item.id].steps.map((step: { name?: string; run?: string }) => ({ name: step.name ?? `Run ${step.run}`, conclusion: "success" })) }));
@@ -1022,7 +1060,7 @@ describe("QA findings and idempotent delivery", () => {
   it("does not clear a preflight incident merely because its original step passed", async () => {
     const { api, issues } = issueApi();
     const preflight = passedPreflight();
-    const specialist = expectedJobs().find((item) => item.id === "relay")!;
+    const specialist = expectedJobs(ciOutputs({ checks: ["relay"] }, ["ubuntu-latest"])).find((item) => item.id === "relay")!;
     const contracts = [{ id: "static", name: preflight.name, build: false }, specialist];
     const failed = { ...preflight, conclusion: "failure", steps: preflight.steps.map((step) => ({ ...step, conclusion: step.name === "pnpm lint" ? "failure" : "success" })) };
     await deliverReport(makeReport({ run, expected: contracts, jobs: [failed, { ...specialist, status: "completed", conclusion: "skipped" }] }), { api });
