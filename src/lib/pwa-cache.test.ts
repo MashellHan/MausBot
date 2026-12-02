@@ -23,7 +23,13 @@ import {
   writePwaPrefs,
   writePwaSnapshot,
 } from "./pwa-cache";
-import { registerPwaServiceWorker, shouldRegisterPwaServiceWorker } from "./pwa-sw";
+import {
+  SW_RELOAD_COOLDOWN_MS,
+  canTriggerSwControllerReload,
+  registerPwaServiceWorker,
+  resetPwaSwForTests,
+  shouldRegisterPwaServiceWorker,
+} from "./pwa-sw";
 import { setActivePwaAuth } from "./pwa-transport";
 
 function createFakeIdbFactory(): IDBFactory {
@@ -331,6 +337,17 @@ describe("pwa-cache", () => {
     await registerPwaServiceWorker({ protocol: "https:", isDev: false, isElectron: false, serviceWorker: sharedSw });
     expect(addEventListener).toHaveBeenCalledTimes(1);
     expect(addEventListener).toHaveBeenCalledWith("controllerchange", expect.any(Function));
+
+    // Cooldown prevents controllerchange auto-reload loops within SW_RELOAD_COOLDOWN_MS.
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+    };
+    expect(canTriggerSwControllerReload({ now: 100_000, storage })).toBe(true);
+    expect(canTriggerSwControllerReload({ now: 100_000 + SW_RELOAD_COOLDOWN_MS - 1, storage })).toBe(false);
+    expect(canTriggerSwControllerReload({ now: 100_000 + SW_RELOAD_COOLDOWN_MS, storage })).toBe(true);
+    resetPwaSwForTests();
   });
 
   it("keeps public/sw.js scoped to static shell caches without touching /api/* or IndexedDB", async () => {
