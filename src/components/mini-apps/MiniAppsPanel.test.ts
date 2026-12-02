@@ -2051,6 +2051,13 @@ describe("Mini App independent release updates", () => {
     expect(pinButton().textContent?.trim()).toBe("");
     expect(pinButton().getAttribute("aria-pressed")).toBe("false");
     expect(pinButton().getAttribute("title")).toBe("Pin to Wealth Bot (open by default)");
+    expect(document.querySelector("[data-mini-app-pin-tooltip]")).toBeNull();
+
+    // Hovering immediately renders a visible tooltip naming the active bot.
+    await act(async () => { pinButton().dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(document.querySelector("[data-mini-app-pin-tooltip]")?.textContent).toBe("Pin to Wealth Bot (open by default)");
+    await act(async () => { pinButton().dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); });
+    expect(document.querySelector("[data-mini-app-pin-tooltip]")).toBeNull();
 
     await act(async () => { button("Wealth planner").click(); });
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_b"));
@@ -2059,6 +2066,9 @@ describe("Mini App independent release updates", () => {
     expect(pinButton().getAttribute("aria-pressed")).toBe("true");
     expect(pinButton().getAttribute("title")).toBe("Unpin from Wealth Bot (pinned as default)");
     expect(stored.get("omb-mini-app-bot-pin:bot-wealth")).toBe("app_b");
+    await act(async () => { pinButton().dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(document.querySelector("[data-mini-app-pin-tooltip]")?.textContent).toBe("Unpin from Wealth Bot (pinned as default)");
+    await act(async () => { pinButton().dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); });
 
     // Switching to an unpinned bot keeps the current app selected and shows unpinned state.
     await renderForBot({ id: "bot-other", name: "Other Bot" });
