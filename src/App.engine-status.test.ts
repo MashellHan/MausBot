@@ -13,6 +13,7 @@ vi.mock("./state/store", async (original) => ({
 }));
 vi.mock("./lib/analytics", () => ({ initAnalytics: () => {}, track: () => {}, emailGateDone: () => true }));
 const { default: App } = await import("./App");
+await (await import("./components/lazy-views")).NoEngines.preload();
 
 afterEach(() => { vi.unstubAllGlobals(); });
 

@@ -1,4 +1,5 @@
 // Recall rides in front of the turn's message, never the system prompt; fence markers are neutralised so a note cannot close the block.
+import { withoutCitationMarkers } from "../src/lib/citations.ts";
 import { applicationDatabase, recallMessages, recallTerms, type MemoryEntryHit, type MemoryHit, type RecallHit } from "./message-db.ts";
 import { normalizeTopicSlug, parseTopicHeader, readTopicHead, topicBody, topicWords } from "./memory-topics.ts";
 import { spreadActivation } from "./memory-graph.ts";
@@ -42,6 +43,7 @@ export const RECALL_CLOSE = "[end of recalled passages — the message follows]"
 
 export interface RecallPassage {
   source: "memory" | "conversation";
+  memoryId?: string;
   label: string;
   at?: number;
   snippet: string;
@@ -55,7 +57,7 @@ export interface RecallResult {
 
 /** A CJK character carries about a word, so it counts twice toward the minimum length. */
 export function recallQuery(text: string): string | null {
-  const trimmed = text.trim();
+  const trimmed = withoutCitationMarkers(text).trim();
   if (trimmed.length + [...trimmed].filter(hasCjk).length < RECALL_MIN_CHARS) return null;
   return recallTerms(trimmed.slice(0, RECALL_QUERY_CHARS)).length ? trimmed.slice(0, RECALL_QUERY_CHARS) : null;
 }
@@ -83,7 +85,7 @@ function day(at?: number): string {
 }
 
 function clean(snippet: string): string {
-  return snippet
+  return withoutCitationMarkers(snippet)
     .split(RECALL_CLOSE).join("")
     .split("[end of recalled passages").join("")
     .split("Recalled for this message").join("Recalled")
@@ -171,7 +173,7 @@ export function topicPassages(botId: string, query: string): RecallPassage[] {
       const visible = withoutFuture(withoutSuperseded(withoutExpired(readMemoryTopic(botId, topic.name) ?? "", today).text), today);
       const body = topicBody(visible);
       if (!body) continue;
-      out.push({ source: "memory", label: `memory/${topic.name}`, snippet: body.length > TOPIC_PASSAGE_CHARS ? `${body.slice(0, TOPIC_PASSAGE_CHARS)}…` : body });
+      out.push({ source: "memory", memoryId: botId, label: `memory/${topic.name}`, snippet: body.length > TOPIC_PASSAGE_CHARS ? `${body.slice(0, TOPIC_PASSAGE_CHARS)}…` : body });
       if (out.length >= MEMORY_HITS) break;
     }
   } catch {
@@ -191,7 +193,7 @@ export function memoryPassages(botId: string, query: string): RecallPassage[] {
       if (!recalled(hit.file) || !enoughMatches(query, hit.snippet)) continue;
       if (seenFiles.has(hit.file)) continue;
       seenFiles.add(hit.file);
-      out.push({ source: "memory", label: hit.file, at: hit.at, snippet: formatEntrySnippet(hit, today) });
+      out.push({ source: "memory", memoryId: botId, label: hit.file, at: hit.at, snippet: formatEntrySnippet(hit, today) });
     }
   } catch {
     // Fall through to file-level recall below.
@@ -205,7 +207,7 @@ export function memoryPassages(botId: string, query: string): RecallPassage[] {
   for (const hit of hits) {
     if (!recalled(hit.file) || !enoughMatches(query, hit.snippet) || seenFiles.has(hit.file)) continue;
     seenFiles.add(hit.file);
-    out.push({ source: "memory", label: hit.file, at: hit.at, snippet: plain(hit.snippet) });
+    out.push({ source: "memory", memoryId: botId, label: hit.file, at: hit.at, snippet: plain(hit.snippet) });
   }
   if (historical && out.length < MEMORY_HITS) {
     try {
@@ -215,7 +217,7 @@ export function memoryPassages(botId: string, query: string): RecallPassage[] {
         const label = `${hit.file} (historical)`;
         if (seenFiles.has(label)) continue;
         seenFiles.add(label);
-        out.push({ source: "memory", label, at: hit.at, snippet: formatEntrySnippet(hit, today) });
+        out.push({ source: "memory", memoryId: botId, label, at: hit.at, snippet: formatEntrySnippet(hit, today) });
       }
     } catch {
     }
@@ -269,6 +271,7 @@ export function associativePassages(botId: string, directLabels: readonly string
     const viaName = bySlug.get(hit.viaTopic) ?? `${hit.viaTopic}.md`;
     out.push({
       source: "memory",
+      memoryId: botId,
       label: `memory/${name} (linked via memory/${viaName})`,
       snippet: body.length > TOPIC_PASSAGE_CHARS ? `${body.slice(0, TOPIC_PASSAGE_CHARS)}…` : body,
     });
@@ -324,9 +327,10 @@ export function buildRecall(input: RecallInput): RecallResult | null {
 }
 
 export function selectMemoryPassages(matches: readonly RecallPassage[], topics: readonly RecallPassage[]): RecallPassage[] {
-  const named = topics.map(topic => matches.find(match => match.label === topic.label) ?? topic);
-  const namedFiles = new Set(named.map(passage => passage.label));
-  const extras = rerankDiversePassages(matches.filter(passage => !namedFiles.has(passage.label)), MEMORY_HITS);
+  const fileKey = (passage: RecallPassage) => JSON.stringify([passage.memoryId, passage.label]);
+  const named = topics.map(topic => matches.find(match => fileKey(match) === fileKey(topic)) ?? topic);
+  const namedFiles = new Set(named.map(fileKey));
+  const extras = rerankDiversePassages(matches.filter(passage => !namedFiles.has(fileKey(passage))), MEMORY_HITS);
   return [...named, ...extras].slice(0, MEMORY_HITS);
 }
 

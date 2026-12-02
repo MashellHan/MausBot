@@ -187,6 +187,7 @@ export class RuntimeCoordinator implements Coordinator {
       limits: { depth: 4, requests: REQUESTS_PER_ROOT, executions: EXECUTIONS_PER_ROOT, turnStallMs: TURN_STALL_MS, inputWaitMs: PARKED_LIMIT_MS, inputRemindMs: PARKED_REMIND_MS, ...handoffLimits(), ...options.runtimeLimits },
       ...(options.log ? { log: options.log } : {}),
       ...(options.restartRecovery ? { restartRecovery: options.restartRecovery } : {}),
+      ...(options.restartCut ? { restartCut: options.restartCut } : {}),
     });
   }
 

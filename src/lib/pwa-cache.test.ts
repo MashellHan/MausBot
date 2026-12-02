@@ -23,7 +23,13 @@ import {
   writePwaPrefs,
   writePwaSnapshot,
 } from "./pwa-cache";
-import { registerPwaServiceWorker, shouldRegisterPwaServiceWorker } from "./pwa-sw";
+import {
+  SW_RELOAD_COOLDOWN_MS,
+  canTriggerSwControllerReload,
+  registerPwaServiceWorker,
+  resetPwaSwForTests,
+  shouldRegisterPwaServiceWorker,
+} from "./pwa-sw";
 import { setActivePwaAuth } from "./pwa-transport";
 
 function createFakeIdbFactory(): IDBFactory {
@@ -228,6 +234,11 @@ describe("pwa-cache", () => {
   it("resets transient running flags and strips optimistic rows when trimming bots and groups", () => {
     const botWithOptimistic = {
       ...makeBot("b1", 10),
+      tasks: [
+        { threadId: "thread-b1", title: "Main", createdAt: 10, updatedAt: 10, busy: true, turnStartedAt: 1234, waitingForTeammates: true },
+        { threadId: "routine-done", title: "Routine done", createdAt: 11, updatedAt: 11, routineRunId: "run-1", busy: false },
+        { threadId: "routine-live", title: "Routine live", createdAt: 12, updatedAt: 12, routineRunId: "run-2", busy: true },
+      ],
       messages: [
         ...makeBot("b1", 10).messages,
         { id: "optimistic-pending-1", role: "user" as const, kind: "text" as const, text: "queued", at: 9_999, sendId: "pending-1" },
@@ -241,6 +252,7 @@ describe("pwa-cache", () => {
     expect(trimmedBot.turnStartedAt).toBeNull();
     expect(trimmedBot.waitingForTeammates).toBe(false);
     expect(trimmedBot.tasks?.[0]?.busy).toBe(false);
+    expect(trimmedBot.tasks?.map((task) => task.threadId)).toEqual(["thread-b1", "routine-live"]);
 
     const groupWithOptimistic = {
       ...makeGroup("g1", 3),
@@ -331,6 +343,17 @@ describe("pwa-cache", () => {
     await registerPwaServiceWorker({ protocol: "https:", isDev: false, isElectron: false, serviceWorker: sharedSw });
     expect(addEventListener).toHaveBeenCalledTimes(1);
     expect(addEventListener).toHaveBeenCalledWith("controllerchange", expect.any(Function));
+
+    // Cooldown prevents controllerchange auto-reload loops within SW_RELOAD_COOLDOWN_MS.
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+    };
+    expect(canTriggerSwControllerReload({ now: 100_000, storage })).toBe(true);
+    expect(canTriggerSwControllerReload({ now: 100_000 + SW_RELOAD_COOLDOWN_MS - 1, storage })).toBe(false);
+    expect(canTriggerSwControllerReload({ now: 100_000 + SW_RELOAD_COOLDOWN_MS, storage })).toBe(true);
+    resetPwaSwForTests();
   });
 
   it("keeps public/sw.js scoped to static shell caches without touching /api/* or IndexedDB", async () => {

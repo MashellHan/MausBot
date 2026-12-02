@@ -189,12 +189,8 @@ export function usePwaCacheSync(
         scheduler.flushNow();
       }
     };
-    const flushOnPageHide = () => scheduler.flushNow();
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", flushOnHide);
-    }
-    if (typeof window !== "undefined") {
-      window.addEventListener("pagehide", flushOnPageHide);
     }
     return () => {
       scheduler.flushNow();
@@ -202,9 +198,6 @@ export function usePwaCacheSync(
       schedulerRef.current = null;
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", flushOnHide);
-      }
-      if (typeof window !== "undefined") {
-        window.removeEventListener("pagehide", flushOnPageHide);
       }
     };
   }, [ownerKey]);

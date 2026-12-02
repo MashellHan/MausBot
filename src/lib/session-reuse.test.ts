@@ -111,17 +111,22 @@ describe("what drops the kept session", () => {
   });
 
   it("a refused request, and the check of whether the session ended", async () => {
+    const finishCheck = async () => {
+      const pending = sessionCheck();
+      await vi.advanceTimersByTimeAsync(500);
+      await pending;
+    };
     for (const status of [401, 403]) {
       respond(status);
       await shared();
       await expect(api("/api/bots")).rejects.toThrow();
-      await sessionCheck();
+      await finishCheck();
       expect(await dropped()).toBe(true);
     }
     respond(200);
     await shared();
     noteRefusedRequest();
-    await sessionCheck();
+    await finishCheck();
     expect(await dropped()).toBe(true);
   });
 });

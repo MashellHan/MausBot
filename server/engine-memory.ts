@@ -667,6 +667,29 @@ export class EngineMemory {
     return Math.min(1, Math.max(0.1, (this.free(memory) - this.floor(memory)) / (memory.totalBytes / 2)));
   }
 
+  /** Memory available, not counting swap, is under relief's floor (`times` the floor, where given): a browser over its hard
+   * line then closes whatever holds it (browser/memory-ceiling.ts). False where memory can't be read. */
+  memoryShort(times = 1): boolean {
+    const memory = this.read();
+    return memory !== null && memory.availableBytes < this.floor(memory) * times;
+  }
+
+  /** The browser this thread's turn holds was closed for memory, whatever held it (browser/memory-ceiling.ts): the engine
+   * running that turn is stopped as relief stops one, and the turn ends with the line that the browser was closed. False
+   * when no engine here runs that turn. */
+  stopForBrowser(threadId: string): boolean {
+    const engine = [...this.engines.values()].find((candidate) => this.working(candidate).includes(threadId));
+    if (!engine) return false;
+    if (engine.stopping) return true;
+    const stopped = this.working(engine);
+    // A driver that carries other conversations stops them too; only this one's line says its browser was the cause.
+    this.noteStops(stopped, () => this.busy(), false, threadId);
+    this.noteRoomStopped(engine);
+    this.lastRelief = this.now();
+    void this.stop(engine, "relief").then(() => this.closeBrowsers(stopped));
+    return true;
+  }
+
   /** Memory the server, Chrome and the page cache keep: below it a machine without swap starts to thrash. */
   private floor(memory: HostMemory): number { return Math.max(320 * MB, memory.totalBytes * 0.1); }
 
@@ -771,10 +794,10 @@ export class EngineMemory {
   }
 
   /** These threads' turns were stopped for memory, with how many tasks ran then: each says whether its browser was closed. */
-  private noteStops(threadIds: string[], count: (threadId: string) => number, only = false): void {
+  private noteStops(threadIds: string[], count: (threadId: string) => number, only = false, browserClosed?: string): void {
     for (const threadId of threadIds) {
       if (!this.stops.has(threadId)) this.ledger.note(this.now(), "stopped");
-      this.stops.set(threadId, { count: count(threadId), browser: this.browsers?.running(threadId) === true, ...(only ? { only: true as const } : {}) });
+      this.stops.set(threadId, { count: count(threadId), browser: threadId === browserClosed || this.browsers?.running(threadId) === true, ...(only ? { only: true as const } : {}) });
     }
   }
 
