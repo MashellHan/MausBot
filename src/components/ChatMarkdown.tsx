@@ -367,7 +367,7 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
   const save = useLocalFileSave(filePath, name, message);
   const preview = useFilePreview(filePath, shownName, message);
   const revealMenu = useRevealOriginalMenu();
-  const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message);
+  const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message, shownPath);
   const revealHere = Boolean(revealBridge());
   const revealOnClick = fileOutsideWorkspace === true && canRevealHostPath(shownPath) && revealHere;
   const [revealProblem, setRevealProblem] = useState("");
@@ -958,7 +958,7 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
   const scope = { message: streaming ? undefined : message, imageOffsets: streaming ? undefined : parts[0]?.imageOffsets, threads, currentBotId, delivered, originals };
   return (
     <MessageScopeContext.Provider value={scope}>
-      <div data-look="bot-text" className="chat-md min-w-0 [&>*+*]:mt-2">
+      <div data-look="bot-text" className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
         {parts.map((part, index) => (
           // The whole text's tree puts a line break between its top-level blocks; the parts keep it.
           <Fragment key={index}>{index > 0 && "\n"}{part.fence ? <CodeBlock code={part.fence.code} lang={part.fence.lang} initialWrap={part.fence.wrap} open /> : draw(part)}</Fragment>

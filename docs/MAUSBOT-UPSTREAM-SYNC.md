@@ -12,9 +12,12 @@ publish to `upstream` or `legacy-fork`.
 
 1. Verify the personal GitHub identity and canonical `origin`, then inspect
    existing sync branches and PRs. Fetch `origin/main` and the upstream default
-   branch. Read `.agents/team/upstream-sync-state.json` first: every sync range
-   MUST start from the recorded `lastSyncedUpstreamSha` (strictly contiguous,
-   no watermark jumps). Record the exact start/end SHAs and every upstream
+   branch. Read `.agents/team/upstream-sync-state.json` first and run
+   `pnpm upstream:audit` (which reads `lastSyncedUpstreamSha`, verifies strict
+   ancestor continuity, flags `CRITICAL` driver/MCP/security commits, and
+   detects `[PREREQ-GAP]` missing files in the fork). Every sync range MUST
+   start from the recorded `lastSyncedUpstreamSha` (strictly contiguous, no
+   watermark jumps). Record the exact start/end SHAs and every upstream
    first-parent commit in `lastSyncedUpstreamSha..upstream/main`.
 2. Classify every first-parent commit in the contiguous range as `CARRIED`,
    `ADAPTED`, `SKIPPED`, or `DEFERRED` with a one-line justification in the PR
