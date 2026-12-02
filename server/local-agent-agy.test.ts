@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
-import { agyModelFromArgv, agySessionId } from "./local-agent-agy.ts";
+import { agyModelFromArgv, agySessionId, readAgySession } from "./local-agent-agy.ts";
 import { createLocalAgentActivityProvider } from "./local-agent-activity.ts";
 import { createLocalAgentConfigurationProvider } from "./local-agent-configuration.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
@@ -299,6 +299,126 @@ describe("Antigravity CLI (agy) support in Agent Team", () => {
     await writeFile(transcriptFile, rows.join("\n") + "\n");
     const second = await teams.get(true);
     expect(second.teams[0]!.agents[0]!.tokenUsage24h?.knownTokens).toBe(372_000);
+  });
+
+  it("drops oversized lines across chunks cleanly and invalidates incremental cache on same-inode overwrite", async () => {
+    const nowMs = Date.UTC(2026, 10, 26, 11, 0);
+    const { home, project, agyHome } = await createAgyFixture(nowMs);
+    const transcriptFile = join(agyHome, "brain", SESSION, ".system_generated", "logs", "transcript.jsonl");
+    const agents = [{
+      pane_id: "w6:p1", workspace_id: "w6", name: "mausbot-lead", agent: "agy", agent_status: "idle",
+      cwd: project, terminal_id: "term_agy_hardening",
+      agent_session: { agent: "agy", kind: "id", source: "herdr:antigravity_cli", value: SESSION },
+    }];
+    const run = async (args: readonly string[]) => {
+      if (args.includes("workspace")) return JSON.stringify({ result: { workspaces: [{ workspace_id: "w6", label: "mymausbot" }] } });
+      return JSON.stringify({ result: { agents } });
+    };
+
+    // Build a > 4 MiB transcript where an oversized (> 1 MiB) GENERIC row spans the 4 MiB scan chunk boundary.
+    const filler = JSON.stringify({ step_index: 1, type: "GENERIC", created_at: new Date(nowMs - 120_000).toISOString(), content: "a".repeat(500_000) });
+    const rows: string[] = [];
+    for (let i = 0; i < 7; i += 1) rows.push(filler);
+    const oversizedRow = JSON.stringify({ step_index: 8, type: "GENERIC", created_at: new Date(nowMs - 90_000).toISOString(), content: "z".repeat(1_500_000) });
+    rows.push(oversizedRow);
+    const plannerRow = JSON.stringify({
+      step_index: 9, type: "PLANNER_RESPONSE", created_at: new Date(nowMs - 30_000).toISOString(),
+      model: "gemini-4-neon-high", input_tokens: 10_000, cache_read_tokens: 5_000, output_tokens: 500,
+    });
+    rows.push(plannerRow);
+    await writeFile(transcriptFile, rows.join("\n") + "\n");
+
+    const teams = createLocalAgentTeamsProvider({ home, codexHome: join(home, ".codex"), run, now: () => nowMs });
+    const first = await teams.get(true);
+    expect(first.teams[0]!.agents[0]!.tokenUsage24h?.knownTokens).toBe(15_500);
+
+    // Rewriting the same inode with different content above the previous offset and a larger total size must invalidate cached samples.
+    const overwritten = rows.slice(0, 7).map((line, idx) => line.replace('"a"', `"b${idx}"`));
+    overwritten.push(oversizedRow);
+    overwritten.push(JSON.stringify({
+      step_index: 9, type: "PLANNER_RESPONSE", created_at: new Date(nowMs - 20_000).toISOString(),
+      model: "gemini-4-neon-high", input_tokens: 20_000, cache_read_tokens: 5_000, output_tokens: 500,
+    }));
+    overwritten.push(JSON.stringify({
+      step_index: 10, type: "PLANNER_RESPONSE", created_at: new Date(nowMs - 10_000).toISOString(),
+      model: "gemini-4-neon-high", input_tokens: 3_000, cache_read_tokens: 2_000, output_tokens: 250,
+    }));
+    await writeFile(transcriptFile, overwritten.join("\n") + "\n");
+
+    const second = await teams.get(true);
+    expect(second.teams[0]!.agents[0]!.tokenUsage24h?.knownTokens).toBe(30_750);
+  });
+
+  it("preserves trailing GENERIC activity timestamps and continuous activeSeconds across 512 KiB boundary", async () => {
+    const nowMs = Date.UTC(2026, 10, 26, 12, 0);
+    const { home, project, agyHome } = await createAgyFixture(nowMs);
+    const transcriptFile = join(agyHome, "brain", SESSION, ".system_generated", "logs", "transcript.jsonl");
+    const tUser = nowMs - 120_000;
+    const tTool1 = nowMs - 90_000;
+    const tTool2 = nowMs - 60_000;
+    const tPlanner = nowMs - 30_000;
+    const tTrailingGeneric = nowMs - 5_000;
+    const bigToolOutput = "g".repeat(40_000);
+    const rows = [
+      JSON.stringify({ step_index: 0, type: "USER_INPUT", created_at: new Date(tUser).toISOString(), content: "Run long tool" }),
+      JSON.stringify({ step_index: 1, type: "GENERIC", created_at: new Date(tTool1).toISOString(), content: bigToolOutput }),
+    ];
+    for (let i = 0; i < 14; i += 1) {
+      rows.push(JSON.stringify({ step_index: 2 + i, type: "GENERIC", created_at: new Date(tTool1 + (i + 1) * 1_000).toISOString(), content: bigToolOutput }));
+    }
+    rows.push(JSON.stringify({ step_index: 16, type: "GENERIC", created_at: new Date(tTool2).toISOString(), content: "step" }));
+    rows.push(JSON.stringify({
+      step_index: 17, type: "PLANNER_RESPONSE", created_at: new Date(tPlanner).toISOString(),
+      model: "gemini-4-neon-high", input_tokens: 4_000, cache_read_tokens: 1_000, output_tokens: 200,
+    }));
+    rows.push(JSON.stringify({ step_index: 18, type: "GENERIC", created_at: new Date(tTrailingGeneric).toISOString(), content: "trailing" }));
+    await writeFile(transcriptFile, rows.join("\n") + "\n");
+
+    const agents = [{
+      pane_id: "w6:p2", workspace_id: "w6", name: "mausbot-dev1", agent: "agy", agent_status: "working",
+      cwd: project, terminal_id: "term_agy_generic",
+      agent_session: { agent: "agy", kind: "id", source: "herdr:antigravity_cli", value: SESSION },
+    }];
+    const run = async (args: readonly string[]) => {
+      if (args.includes("workspace")) return JSON.stringify({ result: { workspaces: [{ workspace_id: "w6", label: "mymausbot" }] } });
+      return JSON.stringify({ result: { agents } });
+    };
+    const teams = createLocalAgentTeamsProvider({ home, codexHome: join(home, ".codex"), run, now: () => nowMs });
+    const snap = await teams.get(true);
+    const team = snap.teams[0]!;
+    const member = team.agents[0]!;
+    expect(team.lastActivityAt).toBe(tTrailingGeneric);
+    expect(member.tokenUsage24h).toMatchObject({ knownTokens: 5_200, activeSeconds: 90 });
+
+    // Also verify readAgySession directly: trailing GENERIC timestamp must never regress behind tokenScan.
+    const direct = await readAgySession(agyHome, SESSION, nowMs);
+    expect(direct?.lastActivityAt).toBe(tTrailingGeneric);
+    expect(direct?.usage(nowMs - 24 * 60 * 60 * 1000).tokenUsage24h).toMatchObject({ knownTokens: 5_200, activeSeconds: 90 });
+
+    // Verify configured effort & contextWindow changes invalidate the scan cache even when transcript stats are unchanged.
+    const byomRows = [
+      JSON.stringify({
+        step_index: 0, type: "PLANNER_RESPONSE", created_at: new Date(nowMs - 10_000).toISOString(),
+        model: "MODEL_GOOGLE_GEMINI_INTERNAL_BYOM", input_tokens: 1_000, cache_read_tokens: 500, output_tokens: 100,
+      }),
+    ];
+    for (let i = 0; i < 15; i += 1) {
+      byomRows.push(JSON.stringify({ step_index: 1 + i, type: "GENERIC", created_at: new Date(nowMs - 5_000).toISOString(), content: bigToolOutput }));
+    }
+    await writeFile(transcriptFile, byomRows.join("\n") + "\n");
+    const highCfg = await readAgySession(agyHome, SESSION, nowMs, { configuredModel: "gemini-4-neon-high" });
+    expect(highCfg).toMatchObject({ model: "gemini-4-neon", reasoningEffort: "high", contextWindow: 1_048_576 });
+    const lowCfg = await readAgySession(agyHome, SESSION, nowMs, { configuredModel: "gemini-4-neon-low" });
+    expect(lowCfg).toMatchObject({ model: "gemini-4-neon", reasoningEffort: "low", contextWindow: 1_048_576 });
+    const settingsChanged = await readAgySession(agyHome, SESSION, nowMs, {
+      configuredModel: "custom-model",
+      settings: {
+        defaultModel: null,
+        byKey: new Map([["custom-model", { modelId: "gemini-4-neon", effort: "medium", maxTokens: 200_000 }]]),
+        byLabel: new Map(),
+      },
+    });
+    expect(settingsChanged).toMatchObject({ model: "gemini-4-neon", reasoningEffort: "medium", contextWindow: 200_000 });
   });
 
   it("caches pane process-info per stable occupant for 30s and re-probes immediately when occupant changes", async () => {

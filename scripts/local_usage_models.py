@@ -29,10 +29,11 @@ MAX_OPENCODE_ROWS = 100_000
 MAX_OPENCODE_MESSAGE_BYTES = 1024 * 1024
 MAX_OPENCODE_READ_SECONDS = 12
 MAX_AGY_FILES = 1024
-MAX_AGY_FILE_BYTES = 64 * 1024 * 1024
-MAX_AGY_SCAN_BYTES = 256 * 1024 * 1024
+MAX_AGY_FILE_BYTES = 256 * 1024 * 1024
+MAX_AGY_SCAN_BYTES = 512 * 1024 * 1024
 MAX_AGY_LINE_BYTES = 2 * 1024 * 1024
-MAX_AGY_READ_SECONDS = 12
+MAX_AGY_READ_SECONDS = 25
+MAX_AGY_AGENT_READ_SECONDS = 12
 MAX_AGY_METADATA_BYTES = 16 * 1024 * 1024
 MAX_HEADER_BYTES = 256 * 1024
 MAX_CONTINUITY_BYTES = 2 * 1024 * 1024
@@ -417,10 +418,11 @@ def _agy_model_name(raw):
     return normalized if model_label("agy", normalized) and not TOKEN_LIKE_MODEL.search(normalized) else "unknown"
 
 
-def _agy_event(session_id, line_no, payload, workspace, classify, start, end):
+def _agy_event(session_id, line_no, payload, workspace, classify, start, end, fallback_model="unknown"):
     if not isinstance(payload, dict):
         raise ValueError
-    if payload.get("type") != "PLANNER_RESPONSE":
+    row_type = payload.get("type")
+    if row_type not in ("PLANNER_RESPONSE", "CHECKPOINT"):
         return None
     raw_at = payload.get("created_at")
     if raw_at is None:
@@ -446,12 +448,15 @@ def _agy_event(session_id, line_no, payload, workspace, classify, start, end):
     step_token = f"step:{step_index}" if type(step_index) is int and step_index >= 0 else f"line:{line_no}"
     category = classify(workspace)
     key = hashlib.sha256(f"agy\0{session_id}\0{step_token}".encode()).hexdigest()
+    model = _agy_model_name(payload.get("model"))
+    if row_type == "CHECKPOINT" and model == "unknown":
+        model = _agy_model_name(fallback_model)
     return {
         "key": key,
         "at": _iso_utc(at),
         "provider": "agy",
         "category": category if category in ("personal", "work", "unclassified") else "unclassified",
-        "model": _agy_model_name(payload.get("model")),
+        "model": model,
         "input": incoming,
         "output": outgoing,
         "cacheRead": cached,
@@ -462,9 +467,12 @@ def _agy_event(session_id, line_no, payload, workspace, classify, start, end):
 
 def agy_events(home, classify, start, end):
     """Return sanitized Antigravity CLI (agy) token events and a coverage error code, if any."""
-    agy_home = Path(home) / ".gemini" / "antigravity-cli"
+    gemini_dir = Path(home) / ".gemini"
+    agy_home = gemini_dir / "antigravity-cli"
     brain = agy_home / "brain"
     try:
+        if gemini_dir.is_symlink():
+            return [], "InvalidLogPath"
         if agy_home.is_symlink():
             return [], "InvalidLogPath"
         if not agy_home.exists():
@@ -537,6 +545,7 @@ def agy_events(home, classify, start, end):
                     return events, error or "ReadLimit"
                 scanned_bytes += size
                 line_no = 0
+                last_known_model = "unknown"
                 while True:
                     if time.monotonic() >= deadline:
                         return events, error or "ReadLimit"
@@ -552,7 +561,9 @@ def agy_events(home, classify, start, end):
                         continue
                     try:
                         row = json.loads(text)
-                        event = _agy_event(sid, line_no, row, workspace, classify, start, end)
+                        if isinstance(row, dict) and row.get("type") == "PLANNER_RESPONSE":
+                            last_known_model = _agy_model_name(row.get("model"))
+                        event = _agy_event(sid, line_no, row, workspace, classify, start, end, last_known_model)
                     except (TypeError, ValueError, RecursionError):
                         error = error or "MalformedUsage"
                         continue
@@ -700,16 +711,24 @@ def sample_herdr(config=None, *, at=None, herdr_runner=None):
         if isinstance(session, dict):
             sess_source = session.get("source") if isinstance(session.get("source"), str) else None
             raw_val = session.get("value")
-            codex_sid = (
-                raw_val.lower()
-                if agent.get("agent") == "codex"
+            is_codex = (
+                agent.get("agent") == "codex"
                 and session.get("agent") == "codex"
                 and session.get("kind") == "id"
-                and isinstance(raw_val, str)
-                and UUID_RE.fullmatch(raw_val)
+                and sess_source == "herdr:codex"
+            )
+            is_agy = (
+                agent.get("agent") == "agy"
+                and session.get("agent") == "agy"
+                and session.get("kind") == "id"
+                and sess_source in ("herdr:antigravity_cli", "herdr:agy")
+            )
+            norm_sid = (
+                raw_val.lower()
+                if (is_codex or is_agy) and isinstance(raw_val, str) and UUID_RE.fullmatch(raw_val)
                 else None
             )
-            key_val = codex_sid if codex_sid is not None else (raw_val if isinstance(raw_val, str) else None)
+            key_val = norm_sid if norm_sid is not None else (raw_val if isinstance(raw_val, str) else None)
             if sess_source is not None or key_val is not None:
                 key_counts[(sess_source, key_val)] += 1
             if isinstance(raw_val, str) and UUID_RE.fullmatch(raw_val):
@@ -723,16 +742,24 @@ def sample_herdr(config=None, *, at=None, herdr_runner=None):
     for agent, pane_id, wid, raw_name, session in parsed_agents:
         if not WORKSPACE_ID_RE.fullmatch(wid) or not PANE_ID_RE.fullmatch(pane_id) or not pane_id.startswith(f"{wid}:"):
             continue
-        if agent.get("agent") != "codex" or not isinstance(session, dict):
+        if not isinstance(session, dict):
             continue
-        if session.get("agent") != "codex" or session.get("kind") != "id" or session.get("source") != "herdr:codex":
+        agent_kind = agent.get("agent")
+        sess_source = session.get("source")
+        if agent_kind == "codex":
+            if session.get("agent") != "codex" or session.get("kind") != "id" or sess_source != "herdr:codex":
+                continue
+        elif agent_kind == "agy":
+            if session.get("agent") != "agy" or session.get("kind") != "id" or sess_source not in ("herdr:antigravity_cli", "herdr:agy"):
+                continue
+        else:
             continue
         raw_val = session.get("value")
         name = _clean_label(raw_name)
         if not name or name_counts[raw_name] != 1 or not isinstance(raw_val, str) or not UUID_RE.fullmatch(raw_val):
             continue
         sid_lower = raw_val.lower()
-        if key_counts[("herdr:codex", sid_lower)] != 1:
+        if key_counts[(sess_source, sid_lower)] != 1:
             continue
         raw_terminal = agent.get("terminal_id")
         terminal_id = None
@@ -742,7 +769,7 @@ def sample_herdr(config=None, *, at=None, herdr_runner=None):
                 continue
         entry = {
             "paneId": pane_id,
-            "occupantId": _occupant_id(pane_id, raw_name, "herdr:codex", raw_val),
+            "occupantId": _occupant_id(pane_id, raw_name, sess_source, raw_val),
             "sessionId": sid_lower,
             "name": name,
             "teamId": wid,
@@ -1152,7 +1179,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
             if not isinstance(key, str) or not key or key in seen:
                 continue
             seen.add(key)
-            if record.get("provider") != "codex":
+            if record.get("provider") not in ("codex", "agy"):
                 continue
             timestamp = collector.instant(record.get("at"))
             if timestamp is None:
@@ -1162,7 +1189,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                 continue
             total = sum(collector.count(record.get(field)) for field in FIELDS)
             if total > 0:
-                events[key] = (day, total, _utc_instant(timestamp))
+                events[key] = (day, total, _utc_instant(timestamp), record.get("provider"))
                 min_at = timestamp if min_at is None or timestamp < min_at else min_at
                 max_at = timestamp if max_at is None or timestamp > max_at else max_at
     if not events or min_at is None or max_at is None:
@@ -1186,7 +1213,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
 
     if not any(
         start_iv <= ev_at <= end_iv
-        for _, _, ev_at in events.values()
+        for _, _, ev_at, _ in events.values()
         for start_iv, end_iv in all_intervals
     ):
         return {}
@@ -1196,9 +1223,10 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
     if not home.is_dir():
         return {}
 
-    codex_files = _codex_files(home)
-    if not codex_files:
-        return {}
+    key_owners = defaultdict(set)
+    has_codex = any(prov == "codex" for _, _, _, prov in events.values())
+    has_agy = any(prov == "agy" for _, _, _, prov in events.values())
+    codex_files = _codex_files(home) if has_codex else []
 
     parents_raw = {}
     parents_lower = {}
@@ -1238,8 +1266,6 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
             continue
         matched_files.append((mtime_ns, path, sid_lower, target_sid))
 
-    if not matched_files:
-        return {}
     matched_files.sort(key=lambda item: -item[0])
 
     by_root = defaultdict(list)
@@ -1249,7 +1275,6 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
 
     classify = types.SimpleNamespace(classify=lambda _cwd, _context=None: "unclassified")
     end_at = max_at + dt.timedelta(microseconds=1)
-    key_owners = defaultdict(set)
     scan_bytes = 0
     for _, path, sid_lower, target_sid in matched_files:
         try:
@@ -1273,7 +1298,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                     if not isinstance(event, dict):
                         continue
                     key = event.get("key")
-                    if key in events:
+                    if key in events and events[key][3] == "codex":
                         event_at = collector.instant(event.get("at")) if event.get("at") is not None else events[key][2]
                         event_at = _utc_instant(event_at)
                         if event_at is not None and event_at == events[key][2]:
@@ -1292,8 +1317,100 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
             elif len(matched_owners) > 1 or len(root_matched) > 1:
                 key_owners[key].update(matched_owners | root_matched)
 
+    if has_agy:
+        gemini_dir = home / ".gemini"
+        agy_home = gemini_dir / "antigravity-cli"
+        agy_brain = agy_home / "brain"
+        agy_events_times = [ev_at for _, _, ev_at, prov in events.values() if prov == "agy"]
+        try:
+            agy_paths_ok = (
+                not gemini_dir.is_symlink()
+                and gemini_dir.is_dir()
+                and not agy_home.is_symlink()
+                and agy_home.is_dir()
+                and not agy_brain.is_symlink()
+                and agy_brain.is_dir()
+            )
+        except OSError:
+            agy_paths_ok = False
+        if agy_paths_ok:
+            agy_candidates = []
+            for sid_lower, sid_intervals in by_sid.items():
+                if not UUID_RE.fullmatch(sid_lower):
+                    continue
+                if not any(
+                    start_iv <= ev_at <= end_iv
+                    for start_iv, end_iv, _ in sid_intervals
+                    for ev_at in agy_events_times
+                ):
+                    continue
+                transcript = agy_brain / sid_lower / ".system_generated" / "logs" / "transcript.jsonl"
+                try:
+                    if (
+                        (agy_brain / sid_lower).is_symlink()
+                        or (agy_brain / sid_lower / ".system_generated").is_symlink()
+                        or (agy_brain / sid_lower / ".system_generated" / "logs").is_symlink()
+                        or transcript.is_symlink()
+                        or not transcript.is_file()
+                    ):
+                        continue
+                    info = transcript.lstat()
+                except OSError:
+                    continue
+                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_AGY_FILE_BYTES:
+                    continue
+                agy_candidates.append((info.st_mtime_ns, sid_lower, sid_intervals, transcript))
+            agy_candidates.sort(key=lambda item: (-item[0], item[1]))
+            agy_deadline = time.monotonic() + MAX_AGY_AGENT_READ_SECONDS
+            agy_scan_bytes = 0
+            for _, sid_lower, sid_intervals, transcript in agy_candidates[:MAX_AGY_FILES]:
+                if time.monotonic() >= agy_deadline or agy_scan_bytes >= MAX_AGY_SCAN_BYTES:
+                    break
+                try:
+                    with _agy_open_regular(transcript) as stream:
+                        size = os.fstat(stream.fileno()).st_size
+                        if size > MAX_AGY_FILE_BYTES:
+                            continue
+                        if agy_scan_bytes + size > MAX_AGY_SCAN_BYTES:
+                            break
+                        agy_scan_bytes += size
+                        line_no = 0
+                        while True:
+                            if time.monotonic() >= agy_deadline:
+                                break
+                            raw_line = stream.readline(MAX_AGY_LINE_BYTES + 1)
+                            if not raw_line:
+                                break
+                            line_no += 1
+                            if len(raw_line) > MAX_AGY_LINE_BYTES:
+                                break
+                            if b'"PLANNER_RESPONSE"' not in raw_line and b'"CHECKPOINT"' not in raw_line:
+                                continue
+                            try:
+                                row = json.loads(raw_line.decode("utf-8", errors="strict"))
+                                ev = _agy_event(sid_lower, line_no, row, None, lambda _cwd: "unclassified", min_at, end_at)
+                            except (UnicodeError, TypeError, ValueError, RecursionError):
+                                continue
+                            if not ev:
+                                continue
+                            key = ev["key"]
+                            if key not in events or events[key][3] != "agy":
+                                continue
+                            event_at = _utc_instant(ev["at"])
+                            if event_at is None or event_at != events[key][2]:
+                                continue
+                            matched_owners = {
+                                owner for start_iv, end_iv, owner in sid_intervals if start_iv <= event_at <= end_iv
+                            }
+                            if matched_owners:
+                                key_owners[key].update(matched_owners)
+                except (OSError, UnicodeError, ValueError):
+                    continue
+                if time.monotonic() >= agy_deadline:
+                    break
+
     day_totals = defaultdict(lambda: defaultdict(int))
-    for key, (day, total, _) in events.items():
+    for key, (day, total, _, _) in events.items():
         owners = key_owners.get(key)
         if owners and len(owners) == 1:
             day_totals[day][next(iter(owners))] += total

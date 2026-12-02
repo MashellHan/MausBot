@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -987,7 +988,7 @@ describe("Antigravity driver over shared ACP", () => {
     writeFileSync(skillFile, "Read references/guide.md.");
     writeFileSync(join(skillDirectory, "references", "guide.md"), "Reviewed instructions");
     const { turnId } = await instance.adapter.sendTurn({
-      threadId: "thread-antigravity",
+      threadId: `thread-antigravity-${approvalMode}`,
       text: "Read " + JSON.stringify(skillFile),
       skillFiles: [skillFile],
       approvalMode,
@@ -1934,5 +1935,93 @@ describe("local agy CLI support", () => {
       .toContainEqual(expect.objectContaining({ itemId: "tc-async-1", ok: true }));
     expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_text"))
       .toContainEqual(expect.objectContaining({ text: "All 3 PRs have been approved." }));
+  }, 20_000);
+
+  it("injects prior delivered assistant replies (with slash commands neutralized) across Antigravity follow-ups and resumes", async () => {
+    ensureDirs();
+    const root = mkdtempSync(join(tmpdir(), "omb-agy-delivered-ledger-"));
+    scratch.push(root);
+    const home = join(root, "home");
+    const bin = join(root, "bin");
+    const promptsFile = join(root, "prompts.jsonl");
+    mkdirSync(join(home, ".gemini"), { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(home, ".gemini", ".env"), 'GEMINI_API_KEY="synthetic"\nGOOGLE_GEMINI_BASE_URL="http://127.0.0.1:7024"\n');
+    createFakeLocalAgy(bin, `
+      import { appendFileSync } from "node:fs";
+      import { createInterface } from "node:readline";
+      const send = (obj) => console.log(JSON.stringify({ jsonrpc: "2.0", ...obj }));
+      let count = 0;
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") {
+          send({ id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "antigravity-acp", version: "1.5.14" }, authMethods: [] } });
+        } else if (msg.method === "session/new") {
+          send({ id: msg.id, result: { sessionId: "agy-ledger-session", configOptions: [] } });
+        } else if (msg.method === "session/resume") {
+          send({ id: msg.id, result: { sessionId: msg.params.sessionId, configOptions: [] } });
+        } else if (msg.method === "session/prompt") {
+          count += 1;
+          const promptText = msg.params.prompt.find((p) => p.type === "text")?.text ?? "";
+          appendFileSync(${JSON.stringify(promptsFile)}, JSON.stringify({ method: "prompt", text: promptText }) + "\\n");
+          const reply = count === 1 ? "First delivered answer mentioning /learn and /compact." : "Second delta answer.";
+          send({ method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: reply } } } });
+          send({ id: msg.id, result: { stopReason: "end_turn" } });
+        } else {
+          send({ id: msg.id, result: {} });
+        }
+      });
+    `);
+
+    const pathSep = process.platform === "win32" ? ";" : ":";
+    vi.spyOn(envPath, "augmentedPath").mockReturnValue(`${bin}${pathSep}${process.env.PATH ?? ""}`);
+    instance = await AntigravityDriver.create({
+      instanceId: `antigravity-delivered-${randomUUID()}`,
+      displayName: "Antigravity Local",
+      enabled: true,
+      config: { cli: "agy", fullAuto: true },
+      environment: { HOME: home },
+    });
+    await instance.startupModelRefresh;
+
+    const threadId = `thread-agy-ledger-${randomUUID()}`;
+    recorder = recordEvents(instance.adapter);
+    const firstTurn = await instance.adapter.sendTurn({ threadId, text: "turn one", approvalMode: "full", cwd: root });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === firstTurn.turnId)).toMatchObject({ ok: true });
+
+    const secondTurn = await instance.adapter.sendTurn({ threadId, text: "turn two", approvalMode: "full", resumeCursor: "agy-ledger-session", cwd: root });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === secondTurn.turnId)).toMatchObject({ ok: true });
+
+    await instance.dispose();
+    // Simulate process restart and session/resume onto a fresh AntigravityDriver instance.
+    instance = await AntigravityDriver.create({
+      instanceId: `antigravity-delivered-restarted-${randomUUID()}`,
+      displayName: "Antigravity Local",
+      enabled: true,
+      config: { cli: "agy", fullAuto: true },
+      environment: { HOME: home },
+    });
+    await instance.startupModelRefresh;
+    recorder = recordEvents(instance.adapter);
+    const thirdTurn = await instance.adapter.sendTurn({
+      threadId,
+      text: "turn three",
+      approvalMode: "full",
+      resumeCursor: "agy-ledger-session",
+      recoveryText: "FULL REPLAY SHOULD NOT RUN",
+      cwd: root,
+    });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === thirdTurn.turnId)).toMatchObject({ ok: true });
+
+    const prompts = readFileSync(promptsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { text: string });
+    expect(prompts).toHaveLength(3);
+    expect(prompts[0]!.text).toBe("turn one");
+    expect(prompts[1]!.text).toContain("[Already delivered to the user in your previous turn(s)");
+    expect(prompts[1]!.text).toContain("First delivered answer mentioning /\u200Blearn and /\u200Bcompact.");
+    expect(prompts[1]!.text).not.toMatch(/First delivered answer mentioning \/learn/);
+    expect(prompts[1]!.text.endsWith("\n\nturn two")).toBe(true);
+    expect(prompts[2]!.text).toContain("First delivered answer mentioning /\u200Blearn");
+    expect(prompts[2]!.text).toContain("Second delta answer.");
+    expect(prompts[2]!.text.endsWith("\n\nturn three")).toBe(true);
   }, 20_000);
 });

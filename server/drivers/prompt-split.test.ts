@@ -6,11 +6,13 @@ import {
   promptSplitFingerprints,
   readPromptSplitReceipt,
   splitSessionPrompt,
+  stripAvailabilityVolatileNoise,
   volatileContextNote,
   withContextNote,
   writePromptSplitReceipt,
 } from "./prompt-split.ts";
 import type { PromptSplitReceipt } from "./prompt-split.ts";
+import { teammateAvailabilityPrompt } from "../peer-roster.ts";
 
 describe("promptHalves", () => {
   it("reads the split only when a turn carries both halves", () => {
@@ -164,5 +166,27 @@ describe("splitSessionPrompt", () => {
     expect(state.text).toBe("first");
     state = splitSessionPrompt("stable rules.", "memory", state.receipt, fullSystem, "second", false, 1);
     expect(state.text).toBe(fullSystem + "\n\nsecond");
+  });
+
+  it("skips resending the volatile note on ACP turns when only team availability changed", () => {
+    const busy = teammateAvailabilityPrompt([{ id: "b1", name: "Ada", busy: true }]);
+    const free = teammateAvailabilityPrompt([{ id: "b1", name: "Ada", busy: false }]);
+    const stable = "stable rules.";
+    const v1 = `${busy}Memory: likes quiet hours.`;
+    const v2 = `${free}Memory: likes quiet hours.`;
+    const first = splitSessionPrompt(stable, v1, null, `${stable}\n\n${v1}`, "first", false, 8, { ignoreAvailabilityJitter: true });
+    expect(first.text).toContain("Team availability");
+    // Only availability flipped: non-mention turn sends bare user text, zero volatile note overhead.
+    const second = splitSessionPrompt(stable, v2, first.receipt, `${stable}\n\n${v2}`, "follow-up", false, 8, { ignoreAvailabilityJitter: true });
+    expect(second.text).toBe("follow-up");
+    // Mention turns still deliver the current volatile context.
+    const mention = splitSessionPrompt(stable, v2, first.receipt, `${stable}\n\n${v2}`, "tag @Ada", true, 8, { ignoreAvailabilityJitter: true });
+    expect(mention.text).toContain("replaces any earlier copy");
+    expect(mention.text).toContain("every teammate is available");
+    // Meaningful volatile change still triggers a volatile update note.
+    const v3 = `${free}Memory: moved to Tokyo.`;
+    const third = splitSessionPrompt(stable, v3, second.receipt, `${stable}\n\n${v3}`, "where now?", false, 8, { ignoreAvailabilityJitter: true });
+    expect(third.text).toContain("Memory: moved to Tokyo.");
+    expect(stripAvailabilityVolatileNoise(v1)).toBe("Memory: likes quiet hours.");
   });
 });

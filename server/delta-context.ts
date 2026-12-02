@@ -91,10 +91,14 @@ export function unseenMessages(
  * least one per turn. Returns the ids placed. */
 export function renderUnseen(unseen: readonly UnseenMessage[]): { block: string; placed: string[] } {
   if (unseen.length === 0) return { block: "", placed: [] };
-  const optional = unseen.filter((m) => !m.keep && m.role !== "user").reverse();
-  const included = new Set(unseen.filter((m) => m.keep || m.role === "user").map((m) => m.id));
+  const blankIds = new Set(unseen.filter((m) => !m.text.trim()).map((m) => m.id));
+  const renderable = unseen.filter((m) => !blankIds.has(m.id));
+  // Marker rows (e.g. host compaction) carry no text to show, yet still credit `through` in recordHanded.
+  if (renderable.length === 0) return { block: "", placed: unseen.map((m) => m.id) };
+  const optional = renderable.filter((m) => !m.keep && m.role !== "user").reverse();
+  const included = new Set(renderable.filter((m) => m.keep || m.role === "user").map((m) => m.id));
   const render = (deferred: number) => {
-    const shown = unseen.filter((m) => included.has(m.id));
+    const shown = renderable.filter((m) => included.has(m.id));
     const earlier = shown.filter((m) => m.earlier).length;
     return [
       UNSEEN_PREAMBLE,
@@ -116,7 +120,7 @@ export function renderUnseen(unseen: readonly UnseenMessage[]): { block: string;
   }
   return {
     block: render(optional.length - taken),
-    placed: unseen.filter((m) => included.has(m.id)).map((m) => m.id),
+    placed: unseen.filter((m) => included.has(m.id) || blankIds.has(m.id)).map((m) => m.id),
   };
 }
 
