@@ -215,8 +215,9 @@ describe("check-backs", () => {
     expect(manager.nextDueAt()).toBe(T0 + 7 * MIN);
   });
 
-  it("writes the prompt in plain words with the zone", () => {
+  it("writes the prompt in plain words with the zone and anti-repetition guidance", () => {
     const prompt = checkBackPrompt({ ...asked(), id: "c1", createdAt: T0, zone: "Europe/Berlin" }, T0 + 5 * MIN);
     expect(prompt).toContain("(Thu 19 Nov 15:05, Europe/Berlin)");
+    expect(prompt).toContain("Do not repeat, rewrite, or summarize earlier replies already sent to the user");
   });
 });
