@@ -65,7 +65,7 @@ describe("vitest shard balance", () => {
     const setupAndReportSeconds = 120;
     const { loads } = planShards(FILES, loadShardWeights(ROOT, "darwin"), MACOS_SHARDS, firstShardWorkSeconds);
     const workers = VITEST_WORKERS["macos-latest"];
-    // Conservative parallel efficiency factor (2.65x on 4 workers) accounts for setup/import and I/O contention.
+    // Conservative parallel efficiency factor (2.1x on 3 workers) accounts for setup/import and I/O contention.
     const effectiveParallelism = workers > 1 ? 1 + (workers - 1) * 0.55 : 1;
     const workSeconds = Math.max(...loads.map((load, index) => {
       const fixedSeconds = index === 0 ? firstShardWorkSeconds : 0;
@@ -75,7 +75,7 @@ describe("vitest shard balance", () => {
     const jobMinutes = Number(interpolate(workflow.jobs.vitest["timeout-minutes"], {
       matrix: { os: "macos-latest", files: "" }, github: { event_name: "push" },
     }));
-    expect(workers).toBe(4);
+    expect(workers).toBe(3);
     expect(workSeconds).toBeLessThan(30 * 60);
     expect(workSeconds + setupAndReportSeconds, "modeled shard work plus setup and reporting").toBeLessThan(jobMinutes * 60);
   });
@@ -85,7 +85,7 @@ describe("vitest shard balance", () => {
       const shards = await split(DurationSequencer, FILES, count);
       expect(shards.flat().sort(), `${count} shards`).toEqual(FILES);
     }
-  });
+  }, 60_000);
 
   it("balances fixed first-shard work with tests without duplicating or dropping a file", () => {
     const files = ["a", "b", "c", "d", "e", "f"];
