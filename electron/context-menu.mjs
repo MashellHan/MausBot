@@ -175,6 +175,8 @@ const MINI_APP_FRAME_NAMES = new Set([
   "openmausbot-github-activity",
   "openmausbot-mojo-poetry",
 ]);
+const miniAppSurfaceByContents = new WeakMap();
+const trackedMiniAppSurfaceContents = new WeakSet();
 
 export function isSubframe(frame, webContents) {
   if (!frame) return false;
@@ -191,16 +193,91 @@ export function isSubframeReloadInput(input, platform = process.platform) {
   return mod && !input.alt;
 }
 
+export function isMiniAppHostUrl(url) {
+  if (typeof url !== "string" || !url) return false;
+  try {
+    const pathname = new URL(url, "https://omb.invalid").pathname;
+    return pathname === "/mini-app-frame" || pathname === "/mini-app-frame.html" || pathname.endsWith("/mini-app-frame.html");
+  } catch {
+    return url.includes("/mini-app-frame");
+  }
+}
+
+function findMiniAppAncestor(frame, webContents) {
+  const seen = new Set();
+  for (let current = frame; current && !seen.has(current); current = current.parent) {
+    seen.add(current);
+    if (webContents?.mainFrame && current === webContents.mainFrame) break;
+    const url = typeof current.url === "string" ? current.url : "";
+    const name = typeof current.name === "string" ? current.name : "";
+    if (name.startsWith(MINI_APP_FRAME_NAME_PREFIX) || MINI_APP_FRAME_NAMES.has(name) || isMiniAppHostUrl(url)) {
+      return { url, name };
+    }
+  }
+  return null;
+}
+
+export function resolveContextFrame(params, webContents) {
+  if (isSubframe(params?.frame, webContents)) return params.frame;
+  const frameURL = typeof params?.frameURL === "string" ? params.frameURL : "";
+  if (!frameURL) return params?.frame;
+  const subtree = webContents?.mainFrame?.framesInSubtree;
+  if (Array.isArray(subtree)) {
+    const match = subtree.find((candidate) => candidate !== webContents.mainFrame && candidate?.url === frameURL);
+    if (match) return match;
+  }
+  return params?.frame;
+}
+
+export function setMiniAppSurfaceActive(webContents, active) {
+  if (!webContents || typeof webContents !== "object") return false;
+  const next = active === true;
+  miniAppSurfaceByContents.set(webContents, next);
+  return next;
+}
+
+export function isMiniAppSurfaceActive(webContents) {
+  if (!webContents || typeof webContents !== "object") return false;
+  return miniAppSurfaceByContents.get(webContents) === true;
+}
+
+export function trackMiniAppSurface(webContents) {
+  if (!webContents || typeof webContents.on !== "function" || trackedMiniAppSurfaceContents.has(webContents)) return;
+  trackedMiniAppSurfaceContents.add(webContents);
+  const clear = () => miniAppSurfaceByContents.set(webContents, false);
+  webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) clear();
+  });
+  webContents.on("render-process-gone", clear);
+  webContents.on("destroyed", () => miniAppSurfaceByContents.delete(webContents));
+}
+
+export function hitTestMiniAppSurface(webContents, x, y, timeoutMs = 150) {
+  if (!webContents || typeof webContents.executeJavaScript !== "function" || !Number.isFinite(x) || !Number.isFinite(y)) {
+    return Promise.resolve(false);
+  }
+  let zoom = 1;
+  try {
+    const rawZoom = typeof webContents.getZoomFactor === "function" ? webContents.getZoomFactor() : webContents.zoomFactor;
+    if (typeof rawZoom === "number" && Number.isFinite(rawZoom) && rawZoom > 0) zoom = rawZoom;
+  } catch {}
+  const cssX = Math.round(x / zoom);
+  const cssY = Math.round(y / zoom);
+  const probe = webContents.executeJavaScript(
+    `(() => { const el = document.elementFromPoint(${cssX}, ${cssY}); const s = el?.closest?.('[data-mini-app-surface="true"]'); return Boolean(s && !s.closest('[hidden],[inert]')); })()`,
+    true,
+  );
+  return Promise.race([
+    Promise.resolve(probe).then((hit) => hit === true, () => false),
+    new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs).unref?.()),
+  ]);
+}
+
 export function reloadSubframeTarget(frame, webContents) {
   if (!isSubframe(frame, webContents)) return false;
-  const url = typeof frame.url === "string" ? frame.url : "";
-  const name = typeof frame.name === "string" ? frame.name : "";
-  const isMiniAppHostFrame =
-    name.startsWith(MINI_APP_FRAME_NAME_PREFIX)
-    || url.includes("/mini-app-frame")
-    || MINI_APP_FRAME_NAMES.has(name);
-  if (isMiniAppHostFrame && typeof webContents?.send === "function") {
-    webContents.send("mini-app:reload-active", { url, name });
+  const miniApp = findMiniAppAncestor(frame, webContents);
+  if (miniApp && typeof webContents?.send === "function") {
+    webContents.send("mini-app:reload-active", miniApp);
     return true;
   }
   if (typeof frame.reload === "function") {
@@ -210,20 +287,67 @@ export function reloadSubframeTarget(frame, webContents) {
   return false;
 }
 
-function reloadContextTarget(params, webContents, onReloadSubframe) {
-  if (!isSubframe(params?.frame, webContents)) {
-    webContents.reload();
+export function reloadMiniAppOrSubframe(webContents, { url = "", name = "" } = {}) {
+  if (!webContents) return false;
+  if (reloadSubframeTarget(webContents.focusedFrame, webContents)) return true;
+  if (isMiniAppSurfaceActive(webContents) && typeof webContents.send === "function") {
+    webContents.send("mini-app:reload-active", { url, name });
+    return true;
+  }
+  return false;
+}
+
+export function reloadWindowOrMiniApp(webContents, { ignoreCache = false } = {}) {
+  if (!webContents || webContents.isDestroyed?.()) return false;
+  if (reloadMiniAppOrSubframe(webContents)) return true;
+  if (ignoreCache) webContents.reloadIgnoringCache();
+  else webContents.reload();
+  return true;
+}
+
+export function registerMiniAppSurfaceIpc(ipcMain) {
+  if (!ipcMain || typeof ipcMain.on !== "function") return;
+  ipcMain.on("mini-app:surface-active", (event, active) => {
+    if (event?.sender && event.senderFrame === event.sender.mainFrame) setMiniAppSurfaceActive(event.sender, active === true);
+  });
+}
+
+function reloadContextTarget(params, webContents, onReloadSubframe, probeMiniAppSurface) {
+  const frame = resolveContextFrame(params, webContents);
+  if (isSubframe(frame, webContents)) {
+    if (typeof onReloadSubframe === "function") {
+      onReloadSubframe(frame);
+      return;
+    }
+    reloadSubframeTarget(frame, webContents);
     return;
   }
-  if (typeof onReloadSubframe === "function") {
-    onReloadSubframe(params.frame);
+  const frameURL = typeof params?.frameURL === "string" ? params.frameURL : "";
+  if ((isMiniAppHostUrl(frameURL) || isMiniAppSurfaceActive(webContents)) && typeof webContents?.send === "function") {
+    webContents.send("mini-app:reload-active", { url: frameURL, name: "" });
     return;
   }
-  reloadSubframeTarget(params.frame, webContents);
+  if (typeof probeMiniAppSurface === "function") {
+    return Promise.resolve(probeMiniAppSurface()).then((hit) => {
+      if (hit && typeof webContents?.send === "function") {
+        setMiniAppSurfaceActive(webContents, true);
+        webContents.send("mini-app:reload-active", { url: frameURL, name: "" });
+        return;
+      }
+      webContents.reload();
+    });
+  }
+  webContents.reload();
 }
 
 /** The window's right-click menu, built from Electron's context-menu params: never empty, so right-click always answers. */
-export function contextMenuTemplate(params, { webContents, clipboard, downloads, onReloadSubframe, t = nativeText.englishText.t }) {
+export function contextMenuTemplate(params, { webContents, clipboard, downloads, onReloadSubframe, probeMiniAppSurface, probeSurface = false, t = nativeText.englishText.t }) {
+  let activeProbe = probeMiniAppSurface;
+  if (!activeProbe && probeSurface && !isSubframe(resolveContextFrame(params, webContents), webContents)
+    && typeof params?.x === "number" && typeof params?.y === "number") {
+    const pendingHit = hitTestMiniAppSurface(webContents, params.x, params.y);
+    activeProbe = () => pendingHit;
+  }
   const sections = [];
   if (params.misspelledWord) {
     sections.push((params.dictionarySuggestions ?? []).slice(0, 5).map((suggestion) => ({
@@ -247,7 +371,7 @@ export function contextMenuTemplate(params, { webContents, clipboard, downloads,
       { label: t("native.role.copy"), role: "copy", enabled: params.editFlags.canCopy },
       { label: t("native.role.selectAll"), role: "selectAll" },
       { type: "separator" },
-      { label: t("native.role.reload"), click: () => reloadContextTarget(params, webContents, onReloadSubframe) },
+      { label: t("native.role.reload"), click: () => reloadContextTarget(params, webContents, onReloadSubframe, activeProbe) },
     ]);
   }
   return sections.filter((section) => section.length > 0).flatMap((section, index) => index === 0 ? section : [{ type: "separator" }, ...section]);

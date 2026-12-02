@@ -449,8 +449,11 @@ describe("PwaMiniAppsView", () => {
 
     try {
       await renderView();
+      expect(container.querySelector('[data-testid="pwa-mini-apps-view"]')?.getAttribute("data-mini-app-surface")).toBe("true");
+      const appsCallsBefore = fixture.api.mock.calls.filter(([path]) => path === "/api/mini-apps").length;
       for (const cb of listeners) await act(async () => cb());
       expect(container.querySelector("iframe")).toBeNull();
+      expect(fixture.api.mock.calls.filter(([path]) => path === "/api/mini-apps").length).toBeGreaterThan(appsCallsBefore);
 
       await act(async () => container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!.click());
       const firstIframe = container.querySelector("iframe");
