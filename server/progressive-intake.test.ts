@@ -367,6 +367,23 @@ describe("progressive-intake context summaries & prompts", () => {
       }),
     ).toBe(true);
 
+    expect(
+      shouldEarlyFoldNoSteerFollowUp({
+        engineCanSteer: false,
+        humanTrigger: true,
+        fromApp: false,
+        fromCall: true,
+        pendingComputerSelection: false,
+        personPresent: true,
+        ownerSender: samePerson,
+        sender: samePerson,
+        turnStartedAt: 1000,
+        now: 2500,
+        messages: emptyTurnMessages,
+        targetTurnId: "turn-1",
+      }),
+    ).toBe(false);
+
     // Different sender must not fold.
     expect(
       shouldEarlyFoldNoSteerFollowUp({

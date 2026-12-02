@@ -205,8 +205,10 @@ posixOnly("Live call e2e", () => {
   it("runs a spoken request through the bot and speaks the answer", async () => {
     const bot = await createBot();
     const sse = await openSse(`${base}/api/events`);
+    let callId = "";
     try {
       const { started, call, session } = await startCall(bot.id);
+      callId = call.callId;
       expect(JSON.stringify(started.body)).not.toContain(LIVE_KEY);
       expect(call).toMatchObject({ botId: bot.id, threadId: bot.threadId, client: "desktop" });
       expect(session.body).toMatchObject({ session: { client: { data_channel: { allowed_client_events: ["session.close"] } } } });
@@ -226,6 +228,7 @@ posixOnly("Live call e2e", () => {
       expect(spoken.delegation_id).toBe("del_1");
 
       const ended = await post("/api/live/call/end", { callId: call.callId });
+      callId = "";
       expect(ended).toMatchObject({ status: 200, body: { call: { status: "ended", endReason: "hung-up" } } });
       expect(session.commands.some((c) => c.type === "session.close")).toBe(true);
       await sse.until((frame) => frame.kind === "live.call" && frame.call?.callId === call.callId && frame.call?.status === "ended");
@@ -246,6 +249,7 @@ posixOnly("Live call e2e", () => {
       expect(serverOutput()).not.toContain(LIVE_KEY);
       expect(JSON.stringify(sse.frames)).not.toContain(LIVE_KEY);
     } finally {
+      if (callId) await post("/api/live/call/end", { callId });
       sse.close();
     }
   }, 40_000);
@@ -312,32 +316,40 @@ posixOnly("Live call e2e", () => {
   it("answers 409 with the running call to a second client", async () => {
     const bot = await createBot();
     const { call, session } = await startCall(bot.id, "web");
-    await live.waitForAttach(session.id);
+    try {
+      await live.waitForAttach(session.id);
 
-    const second = await post("/api/live/session", { botId: bot.id, sdp: SDP, client: "ios" });
-    expect(second.status).toBe(409);
-    expect((second.body as { activeCall: LiveCallState }).activeCall).toMatchObject({ callId: call.callId, client: "web" });
-    expect(live.sessions.at(-1)).toBe(session);
+      const second = await post("/api/live/session", { botId: bot.id, sdp: SDP, client: "ios" });
+      expect(second.status).toBe(409);
+      expect((second.body as { activeCall: LiveCallState }).activeCall).toMatchObject({ callId: call.callId, client: "web" });
+      expect(live.sessions.at(-1)).toBe(session);
 
-    const ended = await post("/api/live/call/end", { callId: call.callId });
-    expect(ended).toMatchObject({ status: 200, body: { call: { callId: call.callId, status: "ended" } } });
+      const ended = await post("/api/live/call/end", { callId: call.callId });
+      expect(ended).toMatchObject({ status: 200, body: { call: { callId: call.callId, status: "ended" } } });
+    } finally {
+      await post("/api/live/call/end", { callId: call.callId });
+    }
   }, 40_000);
 
   it("queues a spoken request while the bot is busy, and the drained turn still keeps the words out of the log", async () => {
     const bot = await createBot("acp", "fake-model");
     const sse = await openSse(`${base}/api/events`);
+    let callId = "";
+    let pendingQueueId = "";
     try {
       expect((await post(`/api/bots/${bot.id}/messages`, { text: "first" })).status).toBe(202);
       await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(true);
       const { call, session } = await startCall(bot.id);
+      callId = call.callId;
       await live.waitForAttach(session.id);
 
       live.emit(session.id, { type: "session.input_transcript.delta", delta: "spell the word banana", start_ms: 100, end_ms: 900 });
       live.emit(session.id, { type: "session.delegation.created", offset_ms: 950, delegation: { id: "del_q", target: "client", type: "delegation" } });
-      await sse.until(
+      const waiting = await sse.until(
         (frame) => frame.kind === "bot.queued" && (frame.queues?.[bot.threadId] ?? []).some((item: { text?: string }) => item.text === "spell the word banana"),
         20_000,
       );
+      pendingQueueId = (waiting.queues[bot.threadId] as Array<{ queueId: string; text: string }>).find((item) => item.text === "spell the word banana")!.queueId;
 
       const logged = spokenTurnsLogged();
       await post(`/api/bots/${bot.id}/interrupt`, {});
@@ -345,6 +357,7 @@ posixOnly("Live call e2e", () => {
         (frame) => frame.kind === "message" && frame.threadId === bot.threadId && frame.message?.text === "spell the word banana",
         20_000,
       );
+      pendingQueueId = "";
       expect(drained.message).toMatchObject({ role: "user", via: "call", callId: call.callId });
       await expect.poll(spokenTurnsLogged, { timeout: 10_000 }).toBeGreaterThan(logged);
       expect(serverOutput()).not.toMatch(/banana/i);
@@ -352,7 +365,18 @@ posixOnly("Live call e2e", () => {
       await post(`/api/bots/${bot.id}/interrupt`, {});
       await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
       expect(await post("/api/live/call/end", { callId: call.callId })).toMatchObject({ status: 200 });
+      callId = "";
     } finally {
+      if (pendingQueueId) {
+        await fetch(`${base}/api/bots/${bot.id}/queue/${pendingQueueId}`, {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ threadId: bot.threadId }),
+        }).catch(() => {});
+      }
+      await post(`/api/bots/${bot.id}/interrupt`, {}).catch(() => {});
+      await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
+      if (callId) await post("/api/live/call/end", { callId });
       sse.close();
     }
   }, 60_000);
@@ -360,8 +384,11 @@ posixOnly("Live call e2e", () => {
   it("stops waiting for a queued spoken request once it is cancelled in the chat", async () => {
     const bot = await createBot("acp", "fake-model");
     const sse = await openSse(`${base}/api/events`);
+    let callId = "";
+    let pendingQueueId = "";
     try {
       const { call, session } = await startCall(bot.id);
+      callId = call.callId;
       await live.waitForAttach(session.id);
       live.emit(session.id, { type: "session.input_transcript.delta", delta: "check the build", start_ms: 100, end_ms: 900 });
       live.emit(session.id, { type: "session.delegation.created", offset_ms: 950, delegation: { id: "del_a", target: "client", type: "delegation" } });
@@ -373,17 +400,30 @@ posixOnly("Live call e2e", () => {
         20_000,
       );
       const { queueId } = (waiting.queues[bot.threadId] as Array<{ queueId: string; text: string }>).find((item) => item.text === "and the tests")!;
+      pendingQueueId = queueId;
 
       const cancelled = await fetch(`${base}/api/bots/${bot.id}/queue/${queueId}`, {
         method: "DELETE",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ threadId: bot.threadId }),
       });
+      pendingQueueId = "";
       expect(cancelled.status).toBe(200);
       await post(`/api/bots/${bot.id}/interrupt`, {});
       await live.waitForCommand(session.id, (c) => c.type === "session.commentary.append" && c.content === LIVE_COPY.noAnswer, 20_000);
       expect(await post("/api/live/call/end", { callId: call.callId })).toMatchObject({ status: 200 });
+      callId = "";
     } finally {
+      if (pendingQueueId) {
+        await fetch(`${base}/api/bots/${bot.id}/queue/${pendingQueueId}`, {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ threadId: bot.threadId }),
+        }).catch(() => {});
+      }
+      await post(`/api/bots/${bot.id}/interrupt`, {}).catch(() => {});
+      await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
+      if (callId) await post("/api/live/call/end", { callId });
       sse.close();
     }
   }, 60_000);
