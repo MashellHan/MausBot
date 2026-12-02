@@ -558,13 +558,22 @@ class AgyEventsTests(unittest.TestCase):
                 "output": 5,
                 "cacheRead": 5,
             }
+            unrelated_codex_event = {
+                "key": "unrelated-codex-key",
+                "at": t1,
+                "provider": "codex",
+                "model": "gpt-6.2-sol",
+                "input": 1,
+                "output": 0,
+                "cacheRead": 0,
+            }
             codex_collector = collector_fixture()
             codex_collector.codex_events = lambda *a, **kw: iter([{"key": "shared-codex-key", "at": t1}])
             self.assertEqual(
                 models.daily_agents(
                     codex_collector,
-                    [{"tokens": [fake_codex_event]}],
-                    snapshot([daily(TODAY, input=20, output=5, cache=5)]),
+                    [{"tokens": [fake_codex_event, unrelated_codex_event]}],
+                    snapshot([daily(TODAY, input=21, output=5, cache=5)]),
                     config={"home": str(home)},
                     intervals=c_intervals,
                 ),
