@@ -123,6 +123,8 @@ export interface BridgeOptions {
   relay?: (call: ToolCall, child: ChildCalls) => Promise<unknown> | null;
   /** Tools the bridge lists beside the child's, which `relay` answers. */
   ownTools?: readonly Record<string, unknown>[];
+  /** Optional tool names to omit from tools/list under a compact schema profile (never drops core action tools). */
+  omitToolsWhenCompact?: ReadonlySet<string>;
   /** The child can die and come back behind this bridge (the app restarts the driver), so the agent's connection stays up:
    * calls that were waiting are answered with `stopped`, and the next call starts a new child. */
   respawn?: { stopped: string };
@@ -358,7 +360,13 @@ export function runMcpBridge(options: BridgeOptions): void {
     : null;
   const reply = createReplyQueue(tap, (written) => process.stdout.write(written + "\n"));
   const answer = (line: string) => reply(line, line);
-  const toolLists = createToolListNormalizer(toolSchemaProfileFromEnv(), (line) => process.stderr.write(`${options.label}: ${line}\n`), options.ownTools);
+  const schemaProfile = toolSchemaProfileFromEnv();
+  const toolLists = createToolListNormalizer(
+    schemaProfile,
+    (line) => process.stderr.write(`${options.label}: ${line}\n`),
+    options.ownTools,
+    schemaProfile?.compactTargetBytes !== undefined ? options.omitToolsWhenCompact : undefined,
+  );
   // Injected responses must never land inside one of the child's half-written frames.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const respond = (line: string) => reply(line, textOnlyErrorResultLine(rewrite(toolLists.rewriteResponse(line))));

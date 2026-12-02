@@ -7,6 +7,7 @@ import { OUTBOUND_HOLD_MS } from "./outbound-hold.ts";
 import { PHONE_RECOVERY } from "./phones/instructions.ts";
 import { PHONE_RECONNECT_WAIT_MS, PHONE_SEND_TIMEOUT_MS } from "./phones/jobs.ts";
 import { harnessMcpRequest } from "./harness-mcp-proxy.ts";
+import { toolSchemaProfile } from "./tool-schema-profile.ts";
 
 let server: Server;
 let url = "";
@@ -185,6 +186,33 @@ describe("harness MCP capability proxy", () => {
       child.kill();
       await new Promise<void>((resolve) => child.once("close", () => resolve()));
     }
+  });
+
+  it("fits tools/list results when a schema profile is set on the connection", async () => {
+    status = 200;
+    const longDesc = "Load a table from a local file into DuckDB for SQL queries. ".repeat(12);
+    payload = {
+      result: {
+        tools: [{
+          name: "data_load",
+          description: longDesc,
+          inputSchema: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Absolute file path on disk to load." },
+              columns: { type: "array", description: "Optional column subset to load from the file." },
+              options: { type: "object", description: "Parser configuration.", properties: { delimiter: { type: "string", description: "Field delimiter." } } },
+            },
+            required: ["path"],
+          },
+        }],
+      },
+    };
+    const gemini = toolSchemaProfile("gemini")!;
+    const reply = await harnessMcpRequest(frame("tools/list"), { ...connection("data"), schemaProfile: gemini }) as { result: { tools: Array<{ description: string; inputSchema: Record<string, any> }> } };
+    expect(reply.result.tools[0]!.description.length).toBeLessThanOrEqual(gemini.maxDescriptionChars!);
+    expect(reply.result.tools[0]!.inputSchema.properties.columns).toEqual({ type: "array", items: { type: "string" } });
+    expect(reply.result.tools[0]!.inputSchema.properties.options).toEqual({ type: "object", properties: { delimiter: { type: "string" } } });
   });
 
   it("refuses to start without a known tool family", async () => {

@@ -4,7 +4,7 @@ import type { SendTurnInput } from "../contracts.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { AGENTS_ENV_HEADER } from "../routes/own-mcp-http-path.ts";
 import { TOOL_LIMIT_ENV, TOOL_LIMIT_HEADER } from "../tool-count-limit.ts";
-import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
+import { TOOL_SCHEMA_PROFILE_ENV, TOOL_SCHEMA_PROFILE_HEADER } from "../tool-schema-profile.ts";
 import { agentsToolList } from "./agents-mcp.ts";
 import { acpMcpServers, ownMcpOverHttp } from "./turn-mcp.ts";
 
@@ -87,6 +87,16 @@ describe("the MCP servers a Kimi Code turn gets", () => {
       expect((server as { args: string[] }).args).toEqual([SPAWNED_PROXIES.mcpGate]);
       expect(env(server)[TOOL_SCHEMA_PROFILE_ENV]).toBe("moonshot");
     }
+  });
+
+  it("forwards Gemini's schema profile over HTTP headers and agents env for Antigravity turns", () => {
+    const servers = acpMcpServers(turn(), { http: true, engine: "antigravityAgent" });
+    const header = (server: ReturnType<typeof acpMcpServers>[number], name: string) =>
+      ("headers" in server ? server.headers : []).find((entry) => entry.name === name)?.value;
+    const agents = JSON.parse(Buffer.from(header(servers[0]!, AGENTS_ENV_HEADER)!, "base64url").toString("utf8"));
+    expect(agents[TOOL_SCHEMA_PROFILE_ENV]).toBe("gemini");
+    expect(header(servers[1]!, TOOL_SCHEMA_PROFILE_HEADER)).toBe("gemini");
+    expect(header(servers[2]!, TOOL_SCHEMA_PROFILE_HEADER)).toBe("gemini");
   });
 
   it("are unchanged for every other engine", () => {

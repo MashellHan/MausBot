@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { runMcpBridge } from "./mcp-bridge.ts";
 import { augmentedPath } from "./env-path.ts";
 import { HOST_FILE_TOOLS, hostFileRelay } from "./host-file-tools.ts";
-import { localComputerCallQuery, localComputerRelay, localComputerResultLine } from "./local-computer-guidance.ts";
+import { COMPACT_OMITTED_CUA_TOOLS, localComputerCallQuery, localComputerRelay, localComputerResultLine } from "./local-computer-guidance.ts";
 import { journalUrl } from "./saved-steps/journal-tap.ts";
 import { COMPUTER_HELPER_STOPPED } from "../shared/your-computer.ts";
 
@@ -47,5 +47,6 @@ runMcpBridge({
   rewriteResponse: localComputerResultLine,
   relay: fileRelay ? (call, child) => fileRelay(call) ?? screenRelay(call, child) : screenRelay,
   ...(fileRelay ? { ownTools: HOST_FILE_TOOLS } : {}),
+  omitToolsWhenCompact: COMPACT_OMITTED_CUA_TOOLS,
   respawn: { stopped: COMPUTER_HELPER_STOPPED },
 });
