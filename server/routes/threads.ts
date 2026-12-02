@@ -13,6 +13,7 @@ import {
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
 import { memberBot, memberGroup, type Viewer, type VisibleSet } from "../bot-visibility.ts";
+import { readDepartmentMeta } from "../section-context.ts";
 import type { ComputerControl } from "../computer-control.ts";
 import { speakerOf, type PersonName } from "../replies.ts";
 import type { Coordinator } from "../coordinator.ts";
@@ -92,6 +93,16 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     botComputerControlSnapshot, messageFileRootsForThread, viewerFor, visibleTo,
   } = deps;
   const mediaLinks = new MessageMediaLinks();
+  // Partial test mocks only supply `bot`/`group`; guard optional `thread`/`everything`/`sections` properties carefully.
+  const isNarrowed = (v: Partial<VisibleSet>): boolean => v.everything === false || (v.everything !== true && Boolean(v.member));
+  const hidesThread = (v: Partial<VisibleSet>, id: string): boolean => v.everything !== true && typeof v.thread === "function" && !v.thread(id);
+  const msgVisible = (v: Partial<VisibleSet>, msg: unknown): boolean => {
+    if (v.everything === true || !msg || typeof msg !== "object") return true;
+    const fromBotId = (msg as { from?: { botId?: unknown } }).from?.botId;
+    return typeof fromBotId !== "string" || typeof v.bot !== "function" || v.bot(fromBotId);
+  };
+  const filterPage = (v: Partial<VisibleSet>, page: MessagePage): MessagePage =>
+    isNarrowed(v) || typeof v.bot === "function" ? { ...page, messages: page.messages.filter((msg) => msgVisible(v, msg)) } : page;
   // tasks stays explicit: clients expect [] where wireBot() would omit the key.
   const shownBot = (bot: BotRecord, visible: VisibleSet, limit: number | undefined, tail?: number) => {
     const wired = wireBot(bot);
@@ -126,10 +137,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         bots: shownBots.map((bot) => shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail)),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
+        departmentMeta: visible.everything || !visible.member ? readDepartmentMeta() : readDepartmentMeta(visible.sections(store.sections)),
         groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
-          const room = { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
-          return visible.everything || !visible.member ? room : memberGroup(room);
+          const room = { ...(deps.groupFor?.(auth, group) ?? group), ...filterPage(visible, messagePage(g.threadId, limit)) };
+          return visible.everything ? room : memberGroup(room, visible);
         }),
         computerControl: Object.fromEntries(
           shownBots.map((bot) => {
@@ -169,7 +181,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages$/);
     if (m && method === "GET") {
       const threadId = m[1];
-      if (!store.botByThread(threadId) && !store.groupByThread(threadId)) {
+      if (hidesThread(visible, threadId) || (!store.botByThread(threadId) && !store.groupByThread(threadId))) {
         return json(res, 404, { error: "no such conversation" });
       }
       const limit = pageSize(url.searchParams.get("limit"));
@@ -178,22 +190,29 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const around = url.searchParams.get("around");
       if (before && around) return json(res, 400, { error: "before and around cannot be combined" });
       if (around) {
+        if (!visible.everything && !msgVisible(visible, readMessage(threadId, around) ?? store.messagesFor(threadId).find((msg) => msg.id === around))) {
+          return json(res, 404, { error: "no such message" });
+        }
         const window = messageWindow(threadId, around, limit ?? DEFAULT_PAGE);
         if (!window) return json(res, 404, { error: "no such message" });
-        return json(res, 200, window.activeLeafId !== undefined ? window : { ...window, activeLeafId: store.activeLeaf(threadId) });
+        const filtered = filterPage(visible, window as MessagePage);
+        return json(res, 200, window.activeLeafId !== undefined ? { ...window, messages: filtered.messages } : { ...window, messages: filtered.messages, activeLeafId: store.activeLeaf(threadId) });
       }
       // An unknown cursor must not answer with the newest page: the client would paginate in a circle.
       if (before) {
+        if (!visible.everything && !msgVisible(visible, readMessage(threadId, before) ?? store.messagesFor(threadId).find((msg) => msg.id === before))) {
+          return json(res, 404, { error: "no such message" });
+        }
         if (messagePageBefore) {
           const page = messagePageBefore(threadId, before, limit ?? DEFAULT_PAGE);
-          return page ? json(res, 200, page) : json(res, 404, { error: "no such message" });
+          return page ? json(res, 200, filterPage(visible, page)) : json(res, 404, { error: "no such message" });
         }
         if (!store.messagesFor(threadId).some((msg) => msg.id === before)) {
           return json(res, 404, { error: "no such message" });
         }
-        return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE, before));
+        return json(res, 200, filterPage(visible, messagePage(threadId, limit ?? DEFAULT_PAGE, before)));
       }
-      return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE));
+      return json(res, 200, filterPage(visible, messagePage(threadId, limit ?? DEFAULT_PAGE)));
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
@@ -221,9 +240,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/tool$/);
     if (m && method === "GET") {
-      if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) return json(res, 404, userError("serverError.chat.missingConversation"));
+      if (hidesThread(visible, m[1]) || (!store.botByThread(m[1]) && !store.groupByThread(m[1]))) return json(res, 404, userError("serverError.chat.missingConversation"));
       const message = readMessage(m[1], m[2]);
-      if (message?.tool?.output === undefined) return json(res, 404, { error: "no tool output on that message" });
+      if (message?.tool?.output === undefined || !msgVisible(visible, message)) return json(res, 404, { error: "no tool output on that message" });
       return json(res, 200, { output: message.tool.output });
     }
 
@@ -573,7 +592,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const currentVisible = visibleTo(viewerFor(current.auth));
       if (threadId && !currentVisible.thread(threadId)) return json(res, 404, { error: "no such conversation" });
       const hits = found
-        .filter((hit) => currentVisible.thread(hit.threadId))
+        .filter((hit) => (!currentVisible.thread || currentVisible.thread(hit.threadId))
+          && (currentVisible.everything || msgVisible(currentVisible, readMessage(hit.threadId, hit.messageId) ?? store.messagesFor(hit.threadId).find((m) => m.id === hit.messageId))))
         .slice(0, limit)
         .map((hit) => {
           const bot = store.botByThread(hit.threadId);
@@ -597,6 +617,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     m = path.match(/^\/api\/threads\/([\w-]+)\/export$/);
     if (m && method === "GET") {
       const threadId = m[1];
+      if (hidesThread(visible, threadId)) return json(res, 404, { error: "no such conversation" });
       const bot = store.botByThread(threadId);
       const group = bot ? undefined : store.groupByThread(threadId);
       if (!bot && !group) return json(res, 404, { error: "no such conversation" });
@@ -608,8 +629,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         ? (store.taskByThread(bot.id, threadId)?.title || bot.name)
         : (store.groupTaskByThread(group!.id, threadId)?.title || group!.name);
       const filename = (title.replace(/[^\w\- ]+/g, "").trim() || "conversation").slice(0, 60);
-      const messages = store.activePath(threadId).map((message) =>
-        waitContinuationPlaceholder(message, (id) => readMessage(threadId, id)) ?? message);
+      const messages = store.activePath(threadId)
+        .filter((message) => msgVisible(visible, message))
+        .map((message) => waitContinuationPlaceholder(message, (id) => readMessage(threadId, id)) ?? message);
       if (format === "json") {
         const slim = messages.map(({ png: _png, mime: _mime, ...rest }) => rest);
         res.writeHead(200, {
