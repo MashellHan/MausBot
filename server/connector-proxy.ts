@@ -1,7 +1,6 @@
 // Connection requests become OpenMausBot chat cards: the agent never authors an auth URL and credentials never pass
 // through its transcript. stdout is the MCP transport: never log there.
 import { pathToFileURL } from "node:url";
-import readline from "node:readline";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -22,6 +21,7 @@ import { fitToolListResult } from "./mcp-tool-schema.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
 import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
 import { toolsListResultForSessionShare } from "./tool-list-share.ts";
+import { readStdioLines } from "./stdio-lines.ts";
 
 type Json = Record<string, unknown>;
 
@@ -397,8 +397,7 @@ async function handle(received: Json): Promise<void> {
 }
 
 export function runConnectorProxy(): void {
-  const input = readline.createInterface({ input: process.stdin, terminal: false });
-  input.on("line", (line) => {
+  readStdioLines(process.stdin, (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
     let message: Json;
@@ -433,8 +432,7 @@ export function runConnectorProxy(): void {
       if (method === "tools/call") send(textResult(message.id, messageText, true));
       else send(jsonRpcError(message.id, messageText));
     });
-  });
-  input.on("close", () => process.exit(0));
+  }, () => process.exit(0));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

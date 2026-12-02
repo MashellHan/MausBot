@@ -131,7 +131,14 @@ describe("startup model catalogs", () => {
     };
     const instanceId = "model-capabilities";
     writeStartupModelCache(instanceId, catalog);
-    expect(readStartupModelCache(instanceId)).toEqual(catalog);
+    expect(readStartupModelCache(instanceId)).toEqual({
+      default: "a", options: [
+        { id: "a", label: "A", effortLevels: ["low", "high"],
+          providerRoute: { id: "configured:62ecdef896b71a45", label: "Raven", provenance: "configured", connectionGroup: "loopback:70701c719d76d35e" } },
+        { id: "b", label: "B", protocolUnsupported: true },
+        { id: "c", label: "C" },
+      ],
+    });
 
     writeFileSync(join(DATA_DIR, "providers", "engine-models", instanceId + ".json"), JSON.stringify({
       default: "a", options: [{
