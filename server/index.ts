@@ -7311,7 +7311,7 @@ async function acceptDirectSend(
         const refusedStop = (chose === "restart" || isSoftRedirect) && humanTrigger ? runOwners.stopRefusal(threadId, actor) : null;
         if (refusedStop) throw Object.assign(new Error(refusedStop), { status: 403, code: "stop_not_yours" });
         const plan = planQueuedBusyFollowUp({
-          engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), humanTrigger, fromApp: Boolean(app), pendingComputerSelection: Boolean(computerSelectionTurns.get(threadId)?.selected),
+          engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), humanTrigger, fromApp: Boolean(app), fromCall: via === "call", pendingComputerSelection: Boolean(computerSelectionTurns.get(threadId)?.selected),
           followUp, chose, isSoftRedirect, personPresent, ownerMessageId: owner?.messageId, ownerStopped: owner?.stopped, hasStopRefusal: Boolean(runOwners.stopRefusal(threadId, actor)), sender, turnStartedAt: turnStartedAt.get(threadId), now, targetTurnId, activePath: store.activePath(threadId),
         });
         const supersededText = plan.shouldSupersedePrior ? progressiveIntake.supersedePriorUser(threadId, owner?.messageId, targetTurnId, queuedSteerRowIds(threadId), now) : undefined;
