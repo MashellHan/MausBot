@@ -609,7 +609,11 @@ class GitHubFileSession:
                 and operation[7] == "-F"):
             query = operation[4].removeprefix("q=")
             page = operation[8].removeprefix("page=")
-            if (not operation[4].startswith("q=is:pr author:" + credential["login"] + " created:>=")
+            if (not (operation[4].startswith("q=is:pr author:" + credential["login"] + " created:>=")
+                     or re.fullmatch(
+                         r"q=is:pr author:" + re.escape(credential["login"])
+                         + r" created:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\.\.\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z",
+                         operation[4]))
                     or not page.isdigit() or not 1 <= int(page) <= 11):
                 raise ValueError("Unapproved GitHub search page")
             path = "search/issues?" + urllib.parse.urlencode({"q": query, "per_page": 100, "page": int(page)})

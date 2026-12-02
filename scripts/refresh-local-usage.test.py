@@ -1282,6 +1282,9 @@ class FileAuthAndChildBoundaryTests(unittest.TestCase):
         query = "is:pr author:SamplePersonal created:>=2026-11-01T00:00:00Z"
         self.session.run(self.command("personal", "--method", "GET", "search/issues", "-f", "q=" + query,
                                       "-F", "per_page=100", "-F", "page=1"), 7)
+        bounded_query = "is:pr author:SamplePersonal created:2026-11-01T00:00:00Z..2026-11-15T23:59:59Z"
+        self.session.run(self.command("personal", "--method", "GET", "search/issues", "-f", "q=" + bounded_query,
+                                      "-F", "per_page=100", "-F", "page=1"), 7)
         endpoint = "repos/owner/repo/compare/" + "a" * 40 + "..." + "b" * 40 + "?per_page=100&page=1"
         self.session.run(self.command("personal", endpoint), 7)
         count = len(self.calls)
