@@ -2701,7 +2701,8 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 @media (prefers-reduced-motion: reduce) {
   .turn-now-card { animation: none; }
   .turn-now-chevron { transition: none; }
-  .animate-caret, .animate-msg-in, .animate-pop-in, .animate-pop-out, .animate-menu-in, .animate-view-enter { animation: none; }
+  .animate-caret, .animate-msg-in, .animate-pop-in, .animate-pop-out, .animate-menu-in { animation: none; }
+  .animate-view-enter { animation: none; }
   .animate-status-pulse { animation: none; opacity: 0.6; }
   .thinking-sheen { display: none; }
   .turn-phrase-in, .animate-icon-morph { animation: none; }
