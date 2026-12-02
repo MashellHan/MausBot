@@ -141,6 +141,7 @@ await build({
   target: "node20",
   format: "esm",
   outfile: join(root, "dist-server", "mcp-server.js"),
+  ...MINIFY_OPTIONS,
   allowOverwrite: true,
   logLevel: "info",
   plugins: [serverLocalePlugin],
@@ -155,6 +156,7 @@ await build({
   target: "node20",
   format: "esm",
   outfile: join(root, "dist-server", "tunnel-guardian.js"),
+  ...MINIFY_OPTIONS,
   allowOverwrite: true,
   logLevel: "info",
 });
@@ -168,6 +170,7 @@ await build({
   target: "node20",
   format: "esm",
   outfile: join(root, "dist-server", "prepare-cloudflared.js"),
+  ...MINIFY_OPTIONS,
   allowOverwrite: true,
   logLevel: "info",
 });
@@ -183,6 +186,7 @@ if (existsSync(join(root, "enterprise", "server", "index.ts"))) {
     target: "node20",
     format: "esm",
     outfile: join(root, "dist-server", "enterprise", "server", "index.js"),
+    ...MINIFY_OPTIONS,
     allowOverwrite: true,
     logLevel: "info",
     plugins: [serverLocalePlugin],
