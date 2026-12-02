@@ -498,9 +498,10 @@ export async function readStoredAuthState(
     }
   }
 
-  // Prefer any concrete ok-with-missing/corrupt-dpop result over a generic missing result.
+  // Prefer any concrete ok-with-missing/corrupt-dpop result over a generic missing result,
+  // but never let a broken legacy record mask a transient auth-db error (still allow localStorage backup below).
   if (authDbResult.status === "ok") return authDbResult;
-  if (legacyResult.status === "ok") return legacyResult;
+  if (authDbResult.status !== "error" && legacyResult.status === "ok") return legacyResult;
 
   const combinedDbResult: StoredAuthReadResult =
     authDbResult.status === "error"
@@ -536,18 +537,15 @@ async function writeSingleAuthStore(
 ): Promise<boolean> {
   const db = await opener(idbFactory);
   if (!db) return false;
-  const release = beginPwaIdbActivity();
   try {
-    await new Promise<void>((resolve, reject) => {
+    return await withIdbTimeout(false, (finish) => {
       const tx = db.transaction(OMB_PWA_AUTH_STORE, "readwrite");
       tx.objectStore(OMB_PWA_AUTH_STORE).put(record, OMB_PWA_AUTH_ACTIVE_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("Failed to persist PWA auth"));
-      tx.onabort = () => reject(tx.error ?? new Error("Failed to persist PWA auth"));
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
     });
-    return true;
   } finally {
-    release();
     db.close();
   }
 }

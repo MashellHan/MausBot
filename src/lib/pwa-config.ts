@@ -120,6 +120,7 @@ export const DEFAULT_PWA_RELAY_ORIGIN = "https://relay.mxhan.com";
 
 const PAIR_REQUEST_PREFIX = "omb.pwa.pairRequest.";
 const PENDING_PAIR_HASH_KEY = "omb.pwa.pendingPairHash.v1";
+const PENDING_PAIR_HASH_TTL_MS = 3 * 60_000;
 const IDB_RETRY_DELAYS_MS = [150, 350, 750] as const;
 
 export type PwaPairingBootResult =
@@ -158,19 +159,37 @@ export function isPwaPairingInFlight(): boolean {
   return pairingInFlightCount > 0;
 }
 
-function stashPendingPairHash(rawHash: string): void {
+function stashPendingPairHash(rawHash: string, nowMs = Date.now()): void {
   try {
-    globalThis.sessionStorage?.setItem(PENDING_PAIR_HASH_KEY, rawHash);
+    globalThis.sessionStorage?.setItem(PENDING_PAIR_HASH_KEY, JSON.stringify({ hash: rawHash, at: nowMs }));
   } catch (err) {
     ignoreWebStorageError("stash pending pair hash", err);
   }
 }
 
-function readPendingPairHash(): string | null {
+function readPendingPairHash(nowMs = Date.now()): string | null {
   try {
     const raw = globalThis.sessionStorage?.getItem(PENDING_PAIR_HASH_KEY);
-    return typeof raw === "string" && /[#&]pair=/.test(raw) ? raw : null;
+    if (!raw) return null;
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw) as { hash?: unknown; at?: unknown } | null;
+      if (
+        parsed &&
+        typeof parsed.hash === "string" &&
+        /[#&]pair=/.test(parsed.hash) &&
+        typeof parsed.at === "number" &&
+        Number.isFinite(parsed.at) &&
+        nowMs - parsed.at >= 0 &&
+        nowMs - parsed.at <= PENDING_PAIR_HASH_TTL_MS
+      ) {
+        return parsed.hash;
+      }
+      clearPendingPwaPairHash();
+      return null;
+    }
+    return /[#&]pair=/.test(raw) ? raw : null;
   } catch {
+    clearPendingPwaPairHash();
     return null;
   }
 }
@@ -788,10 +807,12 @@ export async function bootstrapPwaConfig(options: ActivatePairingOptions = {}): 
     }
     const activated = await activatePwaPairing(parsedPair.payload, options);
     if (!activated.ok) {
+      clearPendingPwaPairHash();
       return { status: "failed", error: activated.error };
     }
     return { status: "paired", auth: activated.auth };
   } catch (error) {
+    clearPendingPwaPairHash();
     return { status: "failed", error: error instanceof Error ? error.message : String(error) };
   }
 }

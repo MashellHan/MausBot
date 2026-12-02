@@ -1888,6 +1888,44 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
 
     clearPendingPwaPairHash();
     expect(takePwaPairFromLocation()).toBeNull();
+
+    // Expired stashed #pair= entry is discarded automatically.
+    ss.set("omb.pwa.pendingPairHash.v1", JSON.stringify({ hash, at: Date.now() - 10 * 60_000 }));
+    expect(takePwaPairFromLocation()).toBeNull();
+    expect(ss.has("omb.pwa.pendingPairHash.v1")).toBe(false);
+  });
+
+  it("prefers storage-error over a broken legacy omb-pwa-v1 record when omb-pwa-auth-v1 fails transiently", async () => {
+    const idb = createMemoryIdb({
+      failOpen: (dbName) => dbName === OMB_PWA_AUTH_DB_NAME,
+    });
+    const ownerKey = "https://relay.mxhan.com::env-legacy-bad::ses-legacy-bad";
+    const legacyDb = (await openPwaDb(idb))!;
+    await new Promise<void>((resolve) => {
+      const tx = legacyDb.transaction(OMB_PWA_AUTH_STORE, "readwrite");
+      tx.objectStore(OMB_PWA_AUTH_STORE).put(
+        {
+          ownerKey,
+          relayUrl: "https://relay.mxhan.com",
+          token: "tok-legacy-bad",
+          deviceId: "d-lb",
+          environmentId: "env-legacy-bad",
+          sessionId: "ses-legacy-bad",
+          serverName: "Mac",
+          scopes: ["client"],
+          dpopBound: true,
+          pairedAt: 1700000000000,
+        },
+        OMB_PWA_AUTH_ACTIVE_KEY,
+      );
+      tx.oncomplete = () => resolve();
+    });
+    legacyDb.close();
+
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", origin: "https://mausbot.mxhan.com", hostname: "mausbot.mxhan.com" });
+    const boot = await bootstrapPwaConfig({ idb });
+    expect(boot.status).toBe("storage-error");
+    expect(getLastPwaAuthResetNotice()?.code).toBe("idb_transient_error");
   });
 
   it("waits for active IndexedDB activity before resolving whenPwaStorageIdle", async () => {

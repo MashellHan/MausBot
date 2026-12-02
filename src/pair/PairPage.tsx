@@ -191,6 +191,7 @@ export function PairPage({
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault();
+    clearPendingPwaPairHash();
     const pwa = parsePwaLinkInput(code);
     if (pwa?.ok) requestWebPushPermissionOnGesture();
     setBusy(true);

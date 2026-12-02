@@ -376,6 +376,7 @@ export async function preloadPwaBootCache(
   let prefs: PwaPrefsRecord | null = null;
   let outbox: unknown[] = [];
   if (db) {
+    const release = beginPwaIdbActivity();
     try {
       const hasSnapshot = db.objectStoreNames?.contains?.(OMB_PWA_SNAPSHOT_STORE) !== false;
       const hasPrefs = db.objectStoreNames?.contains?.(OMB_PWA_PREFS_STORE) !== false;
@@ -392,16 +393,22 @@ export async function preloadPwaBootCache(
           let outboxVal: unknown[] = [];
           let pending = 0;
           let finished = false;
+          const finish = (val: [PwaSnapshotRecord | null, PwaPrefsRecord | null, unknown[]]) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            resolve(val);
+          };
+          const timer = setTimeout(() => finish([snapVal, prefsVal, outboxVal]), 5000);
           const maybeDone = () => {
             if (!finished && pending <= 0) {
-              finished = true;
-              resolve([snapVal, prefsVal, outboxVal]);
+              finish([snapVal, prefsVal, outboxVal]);
             }
           };
           try {
             const tx = db.transaction(storeNames, "readonly");
-            tx.onerror = () => { if (!finished) { finished = true; resolve([snapVal, prefsVal, outboxVal]); } };
-            tx.onabort = () => { if (!finished) { finished = true; resolve([snapVal, prefsVal, outboxVal]); } };
+            tx.onerror = () => finish([snapVal, prefsVal, outboxVal]);
+            tx.onabort = () => finish([snapVal, prefsVal, outboxVal]);
             if (hasSnapshot) {
               pending += 1;
               const req = tx.objectStore(OMB_PWA_SNAPSHOT_STORE).get(auth.ownerKey);
@@ -443,14 +450,12 @@ export async function preloadPwaBootCache(
             }
             maybeDone();
           } catch {
-            if (!finished) {
-              finished = true;
-              resolve([null, null, []]);
-            }
+            finish([null, null, []]);
           }
         });
       }
     } finally {
+      release();
       db.close();
     }
   }
