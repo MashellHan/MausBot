@@ -58,11 +58,11 @@ afterEach(() => {
 });
 
 describe("first-reply rescue", () => {
-  it("posts one notice 20 s into a turn that has heard nothing from the AI", () => {
+  it("posts one notice 60 s into a turn that has heard nothing from the AI", () => {
     const { rescue, rows } = harness();
     rescue.onEvent(started());
     rescue.onEvent(event({ type: "session.started", turnId: "turn-1", sessionId: "s" }));
-    vi.advanceTimersByTime(19_999);
+    vi.advanceTimersByTime(59_999);
     expect(rows()).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(rows()).toHaveLength(1);
@@ -89,7 +89,7 @@ describe("first-reply rescue", () => {
     ["a reply", { type: "item.completed", itemType: "assistant_text", text: "Hi" }],
     ["a question", { type: "request.opened", requestType: "question", tool: "ask", summary: "Which?" }],
     ["live progress", { type: "turn.progress", activity: "write", file: "index.html", bytes: 34_000 }],
-  ])("stays out of a turn whose AI sent %s before 20 s", (_label, output) => {
+  ])("stays out of a turn whose AI sent %s before 60 s", (_label, output) => {
     const { rescue, rows } = harness();
     rescue.onEvent(started());
     vi.advanceTimersByTime(5_000);
@@ -98,10 +98,19 @@ describe("first-reply rescue", () => {
     expect(rows()).toEqual([]);
   });
 
+  it("stays out of a turn when thinking arrives past 20 s and before 60 s", () => {
+    const { rescue, rows } = harness();
+    rescue.onEvent(started());
+    vi.advanceTimersByTime(25_000);
+    rescue.onEvent(event({ type: "content.delta", turnId: "turn-1", streamKind: "reasoning_text", delta: "deliberating" }));
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(rows()).toEqual([]);
+  });
+
   it("settles the notice once the reply starts after it", () => {
     const { rescue, rows } = harness();
     rescue.onEvent(started());
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(rows()).toHaveLength(1);
     rescue.onEvent(event({ type: "content.delta", turnId: "turn-1", streamKind: "assistant_text", delta: "Hello" }));
     expect(rows()).toHaveLength(1);
@@ -117,7 +126,7 @@ describe("first-reply rescue", () => {
   it("settles once the engine reports live progress, so it never sits beside \"Writing index.html · 34 KB\"", () => {
     const { rescue, rows } = harness();
     rescue.onEvent(started());
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     rescue.onEvent(event({ type: "turn.progress", turnId: "turn-1", activity: "write", file: "index.html", bytes: 34_000 }));
     expect(rows()[0]!.tool!.rescue).toMatchObject({ settled: true });
   });
@@ -129,7 +138,7 @@ describe("first-reply rescue", () => {
   ])("marks the notice over when its turn %s without an answer", (_label, end) => {
     const { rescue, rows } = harness();
     rescue.onEvent(started("turn-1"));
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     rescue.onEvent(event(end));
     // History, in words that stay true for the clients that print them.
     expect(rows()[0]!.tool).toMatchObject({
@@ -150,24 +159,24 @@ describe("first-reply rescue", () => {
     const { rescue, rows, append } = harness();
     append.mockImplementationOnce(() => { throw new Error("disk full"); });
     rescue.onEvent(started("turn-1"));
-    expect(() => vi.advanceTimersByTime(20_000)).not.toThrow();
+    expect(() => vi.advanceTimersByTime(60_000)).not.toThrow();
     expect(rows()).toEqual([]);
     rescue.onEvent(started("turn-2"));
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(rows().map((row) => row.turnId)).toEqual(["turn-2"]);
   });
 
   it("never posts a second notice in the same turn, and watches the next turn afresh", () => {
     const { rescue, rows } = harness();
     rescue.onEvent(started("turn-1"));
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     rescue.onEvent(event({ type: "turn.retrying", turnId: "turn-1", attempt: 1, delayMs: 1_000, reason: "overloaded" }));
     rescue.onEvent(started("turn-1"));
     vi.advanceTimersByTime(60_000);
     expect(rows()).toHaveLength(1);
     rescue.onEvent(event({ type: "turn.completed", turnId: "turn-1", ok: false }));
     rescue.onEvent(started("turn-2"));
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(rows().map((row) => row.turnId)).toEqual(["turn-1", "turn-2"]);
   });
 
@@ -178,9 +187,9 @@ describe("first-reply rescue", () => {
     rescue.onEvent(event({ type: "item.started", turnId: "turn-1", itemType: "tool", title: "Read" }));
     vi.advanceTimersByTime(30 * 60_000);
     expect(rows()).toEqual([]);
-    // The ACP quiet watch still speaks first at 60 s, well after this 20 s rescue.
+    // Aligned with the ACP quiet watch's 60 s cadence.
     expect(DEFAULT_QUIET_NOTICE_MS).toBe(60_000);
-    expect(DEFAULT_FIRST_REPLY_NOTICE_MS).toBe(20_000);
+    expect(DEFAULT_FIRST_REPLY_NOTICE_MS).toBe(60_000);
   });
 
   it("takes its delay from OMB_FIRST_REPLY_NOTICE_MS", () => {
@@ -206,11 +215,11 @@ describe("first-reply rescue", () => {
     rescue.onEvent(started("turn-1"));
     rescue.onEvent(event({ type: "content.delta", turnId: "turn-0", streamKind: "assistant_text", delta: "late" }));
     rescue.onEvent(event({ type: "content.delta", turnId: "turn-9", threadId: "thread-2", streamKind: "assistant_text", delta: "x" }));
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(rows()).toHaveLength(1);
   });
 
-  it("says nothing for a turn that ended or failed before 20 s", () => {
+  it("says nothing for a turn that ended or failed before 60 s", () => {
     const { rescue, rows } = harness();
     rescue.onEvent(started("turn-1"));
     vi.advanceTimersByTime(2_000);
@@ -229,7 +238,7 @@ describe("first-reply rescue", () => {
     vi.advanceTimersByTime(5 * 60_000);
     expect(rows()).toEqual([]);
     rescue.onEvent(event({ type: "turn.wait_ended", turnId: "turn-1", resource: "computer:local", waitedMs: 300_000, outcome: "acquired" }));
-    vi.advanceTimersByTime(19_999);
+    vi.advanceTimersByTime(59_999);
     expect(rows()).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(rows()).toHaveLength(1);
@@ -256,7 +265,7 @@ describe("first-reply rescue", () => {
     const speaker = { botId: "bot-1", name: "Maus", color: "green" };
     const { rescue, rows } = harness({ speaker });
     rescue.onEvent(started());
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(rows()[0]).toMatchObject({ from: speaker, tool: { rescue: { botId: "bot-1", groupId: "room-1" } } });
   });
 });
