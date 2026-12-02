@@ -138,6 +138,18 @@ describe("peer approval card lifecycle", () => {
     expect(store.bot(from.id)?.activity).toBe("working");
   });
 
+  it("tracks room-scoped activity on the room thread when the card is raised there", () => {
+    const room = store.createGroup("Standup", [from.id, target.id], false);
+    store.setActivity(from.id, "working", room.threadId);
+
+    void requestPeerApproval(bus, from, target, "ping", "post_to_room", room.threadId);
+
+    expect(store.roomActivities.of(from.id, room.threadId).activity).toBe("waiting-on-you");
+    expect(store.roomActivities.of(from.id, "").activity).toBe("idle");
+    cancelPeerApprovalsForThread(room.threadId);
+    expect(store.roomActivities.of(from.id, room.threadId).activity).toBe("working");
+  });
+
   it("answers task A's approval after switching to B without unblocking B", async () => {
     const threadA = from.threadId;
     const taskB = store.createTask(from.id, "Independent B", true)!;
