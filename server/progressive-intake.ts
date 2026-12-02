@@ -4,12 +4,80 @@ import {
   type ProgressiveIntakeState,
 } from "../shared/progressive-intake.ts";
 import type { FollowUp } from "../shared/follow-up.ts";
-import type { SteerQueueReason } from "../shared/wire.ts";
+import type { ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import { admit, type AdmissionSteerBlock } from "./admission.ts";
 import type { DirectSendReceipt } from "./direct-send.ts";
 import { sinceFreshStart } from "./fresh-start.ts";
 import { maskQuotedAndCode } from "./room-holds.ts";
 import type { Message } from "./store.ts";
+
+export interface BusyIntakeDecisionInput {
+  engineCanSteer: boolean;
+  humanTrigger: boolean;
+  fromApp: boolean;
+  pendingComputerSelection: boolean;
+  followUp?: FollowUp;
+  chose?: Exclude<FollowUp, "steer">;
+  isSoftRedirect: boolean;
+  personPresent: boolean;
+  ownerMessageId?: string;
+  ownerStopped?: boolean;
+  hasStopRefusal?: boolean;
+  sender?: ResolvedSender;
+  turnStartedAt?: number;
+  now?: number;
+  targetTurnId?: string;
+  activePath: readonly Message[];
+}
+
+export interface BusyIntakeActionPlan {
+  earlyFold: boolean;
+  shouldSupersedePrior: boolean;
+  shouldInterruptTurn: boolean;
+  effectiveMode: ProgressiveIntakeMode;
+}
+
+export function planQueuedBusyFollowUp(input: BusyIntakeDecisionInput): BusyIntakeActionPlan {
+  if (input.chose === "restart") {
+    return {
+      earlyFold: false,
+      shouldSupersedePrior: false,
+      shouldInterruptTurn: false,
+      effectiveMode: "progressive-continue",
+    };
+  }
+  const ownerRow = input.ownerMessageId
+    ? input.activePath.find((message) => message.id === input.ownerMessageId)
+    : input.activePath.findLast((message) => message.role === "user");
+  const earlyFold = !input.isSoftRedirect && shouldEarlyFoldNoSteerFollowUp({
+    engineCanSteer: input.engineCanSteer,
+    humanTrigger: input.humanTrigger,
+    fromApp: input.fromApp,
+    pendingComputerSelection: input.pendingComputerSelection,
+    followUp: input.followUp,
+    personPresent: input.personPresent,
+    ownerSender: ownerRow?.sender,
+    sender: input.sender,
+    ownerStopped: input.ownerStopped,
+    hasStopRefusal: input.hasStopRefusal,
+    turnStartedAt: input.turnStartedAt,
+    now: input.now,
+    messages: input.activePath,
+    targetTurnId: input.targetTurnId,
+  });
+  return {
+    earlyFold,
+    shouldSupersedePrior: input.isSoftRedirect || earlyFold,
+    shouldInterruptTurn: input.isSoftRedirect || earlyFold,
+    effectiveMode: input.isSoftRedirect ? "soft-redirect" : "progressive-continue",
+  };
+}
+
+export const EARLY_FOLD_WINDOW_MS = 4_000;
+export const DELIVERED_EXCERPT_MAX_CHARS = 1_200;
+
+export const HOST_DELIVERY_NOTE_HEADER =
+  "[Host delivery note — your previous reply above was already delivered to the user. Do not repeat, rewrite, or summarize what you already sent; address only the new follow-up message(s) below.]";
 
 export interface BusyIntakeClassificationInput {
   text: string;
@@ -119,25 +187,27 @@ function clipSummaryText(value: string, maxChars: number): string {
   return `${trimmed.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
 }
 
+function activeTurnSlice(messages: readonly Message[], targetTurnId?: string): readonly Message[] {
+  if (messages.length === 0) return [];
+  const window = sinceFreshStart(messages);
+  if (targetTurnId) {
+    const byTurn = window.filter((message) => message.turnId === targetTurnId);
+    if (byTurn.length > 0) return byTurn;
+  }
+  const anchorIdx = window.findLastIndex(
+    (message) => message.role === "user" && message.intake?.state !== "received" && message.intake?.state !== "folding",
+  );
+  return anchorIdx >= 0 ? window.slice(anchorIdx + 1) : window;
+}
+
 /** Summarizes work already done in the running or just-settled turn so coalesced follow-ups or soft redirects preserve completed artifacts without re-starting blind. */
 export function extractTurnProgressSummary(
   messages: readonly Message[],
   targetTurnId?: string,
   maxChars = 1_200,
 ): string {
-  if (messages.length === 0) return "";
-  const window = sinceFreshStart(messages);
-
-  let slice: readonly Message[] = targetTurnId
-    ? window.filter((message) => message.turnId === targetTurnId)
-    : [];
-
-  if (slice.length === 0) {
-    const anchorIdx = window.findLastIndex(
-      (message) => message.role === "user" && message.intake?.state !== "received" && message.intake?.state !== "folding",
-    );
-    slice = anchorIdx >= 0 ? window.slice(anchorIdx + 1) : window;
-  }
+  const slice = activeTurnSlice(messages, targetTurnId);
+  if (slice.length === 0) return "";
 
   const toolSteps: string[] = [];
   const assistantNotes: string[] = [];
@@ -163,6 +233,96 @@ export function extractTurnProgressSummary(
   }
   if (parts.length === 0) return "";
   return clipSummaryText(parts.join("\n\n"), maxChars);
+}
+
+export function extractDeliveredReplyExcerpt(
+  messages: readonly Message[],
+  targetTurnId?: string,
+  maxChars = DELIVERED_EXCERPT_MAX_CHARS,
+): string {
+  const slice = activeTurnSlice(messages, targetTurnId);
+  if (slice.length === 0) return "";
+  const texts = slice
+    .filter((message) => message.role === "bot" && message.kind === "text" && Boolean(message.text?.trim()))
+    .map((message) => message.text!.trim());
+  if (texts.length === 0) return "";
+  return clipSummaryText(texts.join("\n\n"), maxChars);
+}
+
+export function buildDeliveredFollowUpPrompt(input: {
+  followUpPrompts: readonly string[];
+  deliveredExcerpt?: string;
+}): string {
+  const combined = input.followUpPrompts.join("\n\n");
+  const excerpt = input.deliveredExcerpt?.trim();
+  if (!excerpt) {
+    return [HOST_DELIVERY_NOTE_HEADER, combined].join("\n\n");
+  }
+  return [
+    HOST_DELIVERY_NOTE_HEADER,
+    `Previous delivered reply excerpt:\n${excerpt}`,
+    combined,
+  ].join("\n\n");
+}
+
+export function buildEarlyFoldPrompt(input: {
+  supersededText?: string;
+  followUpPrompts: readonly string[];
+}): string {
+  const combined = input.followUpPrompts.join("\n\n");
+  const original = input.supersededText?.trim();
+  if (!original) return combined;
+  return [
+    "[Combined follow-up — your earlier unstarted turn was interrupted before replying so you can answer all parts together]",
+    `Original message:\n${clipSummaryText(original, DELIVERED_EXCERPT_MAX_CHARS)}`,
+    combined,
+  ].join("\n\n");
+}
+
+export function hasTurnEmittedOutputOrTools(messages: readonly Message[], targetTurnId?: string): boolean {
+  if (messages.length === 0) return false;
+  const window = sinceFreshStart(messages);
+  let slice: readonly Message[];
+  if (targetTurnId && window.some((message) => message.turnId === targetTurnId)) {
+    slice = window.filter((message) => message.turnId === targetTurnId);
+  } else {
+    const anchorIdx = window.findLastIndex(
+      (message) => message.role === "user" && message.intake?.state !== "received" && message.intake?.state !== "folding",
+    );
+    if (anchorIdx < 0) return false;
+    slice = window.slice(anchorIdx + 1);
+  }
+  return slice.some((message) => message.role === "bot" && (message.kind === "text" || message.kind === "activity"));
+}
+
+export interface EarlyFoldDecisionInput {
+  engineCanSteer: boolean;
+  humanTrigger: boolean;
+  fromApp: boolean;
+  pendingComputerSelection: boolean;
+  followUp?: FollowUp;
+  personPresent: boolean;
+  ownerSender?: ResolvedSender;
+  sender?: ResolvedSender;
+  ownerStopped?: boolean;
+  hasStopRefusal?: boolean;
+  turnStartedAt?: number;
+  now?: number;
+  messages: readonly Message[];
+  targetTurnId?: string;
+}
+
+export function shouldEarlyFoldNoSteerFollowUp(input: EarlyFoldDecisionInput): boolean {
+  if (input.engineCanSteer || !input.humanTrigger || input.fromApp || input.pendingComputerSelection) return false;
+  if (input.followUp !== undefined || input.ownerStopped || input.hasStopRefusal) return false;
+  if (!input.personPresent) return false;
+  if (input.ownerSender?.id || input.sender?.id) {
+    if (!input.ownerSender?.id || input.ownerSender.id !== input.sender?.id) return false;
+  }
+  if (input.turnStartedAt === undefined) return false;
+  const elapsed = (input.now ?? Date.now()) - input.turnStartedAt;
+  if (elapsed < 0 || elapsed >= EARLY_FOLD_WINDOW_MS) return false;
+  return !hasTurnEmittedOutputOrTools(input.messages, input.targetTurnId);
 }
 
 export function buildProgressiveContinuationPrompt(input: {
@@ -229,13 +389,21 @@ export interface BusySendIntakeParams {
   threadMaps: { track<T extends { delete(threadId: string): unknown; keys(): IterableIterator<string> }>(map: T): T };
 }
 
+export interface RedirectContextRecord {
+  supersededText?: string;
+  progressSummary?: string;
+  targetTurnId?: string;
+  earlyFold?: boolean;
+  explicitQueue?: boolean;
+}
+
 export interface ProgressiveIntakeTracker {
   bindTurnStarted(threadId: string, turnId: string, queuedRowIds: ReadonlySet<string>, ownerMessageId?: string): void;
   matchesRedirectError(threadId: string, turnId?: string): boolean;
   consumeRedirectStop(threadId: string, completedTurnId?: string): boolean;
   settleCompletedTurn(threadId: string, completedTurnId: string | undefined, stopped: boolean, queuedRowIds: ReadonlySet<string>): void;
   markSoftRedirect(threadId: string, turnId?: string, generation?: string): void;
-  saveRedirectContext(threadId: string, queueId: string, ctx: { supersededText?: string; progressSummary?: string }): void;
+  saveRedirectContext(threadId: string, queueId: string, ctx: RedirectContextRecord): void;
   clearRedirectContext(threadId: string, queueIds?: readonly string[]): void;
   formatDrainedPrompt(input: {
     threadId: string;
@@ -273,12 +441,15 @@ export interface ProgressiveIntakeTracker {
   }): DirectSendReceipt;
 }
 
+const LATEST_TURN_SETTLED_KEY = "__latest__";
+
 export function createProgressiveIntakeTracker(
   store: ProgressiveIntakeStore,
   threadMaps: { track<T extends { delete(threadId: string): unknown; keys(): IterableIterator<string> }>(map: T): T },
 ): ProgressiveIntakeTracker {
   const softRedirectInterrupts = threadMaps.track(new Map<string, { turnId?: string; generation?: string }>());
-  const progressiveRedirectContexts = threadMaps.track(new Map<string, Map<string, { supersededText?: string; progressSummary?: string }>>());
+  const progressiveRedirectContexts = threadMaps.track(new Map<string, Map<string, RedirectContextRecord>>());
+  const settledTurns = threadMaps.track(new Map<string, Map<string, { stopped: boolean; delivered: boolean; settledAt: number }>>());
 
   const clearRedirect = (threadId: string, queueIds?: readonly string[]) => {
     if (!queueIds) {
@@ -300,6 +471,13 @@ export function createProgressiveIntakeTracker(
         const bound = createProgressiveIntakeMeta({ ...row.intake, state: "processing", targetTurnId: turnId, updatedAt: now });
         store.patchMessage(threadId, row.id, { intake: bound });
       }
+      // If a follow-up queued before turn.started assigned targetTurnId, fill it in once known.
+      const byThread = progressiveRedirectContexts.get(threadId);
+      if (byThread) {
+        for (const [queueId, ctx] of byThread) {
+          if (!ctx.targetTurnId) byThread.set(queueId, { ...ctx, targetTurnId: turnId });
+        }
+      }
     },
     matchesRedirectError(threadId, turnId) {
       const stop = softRedirectInterrupts.get(threadId);
@@ -313,19 +491,32 @@ export function createProgressiveIntakeTracker(
     },
     settleCompletedTurn(threadId, completedTurnId, stopped, queuedRowIds) {
       const settleAt = Date.now();
-      for (const msg of store.activePath(threadId)) {
+      const activePath = store.activePath(threadId);
+      for (const msg of activePath) {
         if (msg.role !== "user" || msg.intake?.state !== "processing" || queuedRowIds.has(msg.id)) continue;
         if (completedTurnId && msg.intake.targetTurnId && msg.intake.targetTurnId !== completedTurnId) continue;
         const settled = createProgressiveIntakeMeta({ ...msg.intake, state: stopped ? "superseded" : "answered", updatedAt: settleAt });
         store.patchMessage(threadId, msg.id, { intake: settled });
       }
+      const delivered = !stopped && extractDeliveredReplyExcerpt(activePath, completedTurnId).length > 0;
+      const byTurn = settledTurns.get(threadId) ?? new Map<string, { stopped: boolean; delivered: boolean; settledAt: number }>();
+      const outcome = { stopped, delivered, settledAt: settleAt };
+      if (completedTurnId) byTurn.set(completedTurnId, outcome);
+      byTurn.set(LATEST_TURN_SETTLED_KEY, outcome);
+      // Bound per-thread settled turn history to recent entries.
+      while (byTurn.size > 20) {
+        const oldestKey = byTurn.keys().next().value;
+        if (oldestKey === undefined || oldestKey === LATEST_TURN_SETTLED_KEY) break;
+        byTurn.delete(oldestKey);
+      }
+      settledTurns.set(threadId, byTurn);
     },
     markSoftRedirect(threadId, turnId, generation) {
       softRedirectInterrupts.set(threadId, { turnId, generation });
     },
     saveRedirectContext(threadId, queueId, ctx) {
-      if (!ctx.progressSummary && !ctx.supersededText) return;
-      const byThread = progressiveRedirectContexts.get(threadId) ?? new Map<string, { supersededText?: string; progressSummary?: string }>();
+      if (!ctx.progressSummary && !ctx.supersededText && !ctx.targetTurnId && !ctx.earlyFold && !ctx.explicitQueue) return;
+      const byThread = progressiveRedirectContexts.get(threadId) ?? new Map<string, RedirectContextRecord>();
       byThread.set(queueId, ctx);
       progressiveRedirectContexts.set(threadId, byThread);
     },
@@ -333,21 +524,51 @@ export function createProgressiveIntakeTracker(
     formatDrainedPrompt({ threadId, group, appended, defaultPrompt }) {
       const mode = appended.at(-1)?.intake?.mode;
       const byThread = progressiveRedirectContexts.get(threadId);
-      const redirectCtx = byThread ? group.map((item) => byThread.get(item.messageId)).find((ctx) => ctx !== undefined) : undefined;
+      const contexts = byThread
+        ? group.map((item) => byThread.get(item.messageId)).filter((ctx): ctx is RedirectContextRecord => ctx !== undefined)
+        : [];
+      const redirectCtx = contexts.find((ctx) => ctx.supersededText || ctx.progressSummary || ctx.earlyFold) ?? contexts[0];
       clearRedirect(threadId, group.map((item) => item.messageId));
       if (!mode) return defaultPrompt;
+      const targetTurnId = redirectCtx?.targetTurnId ?? contexts.find((ctx) => ctx.targetTurnId)?.targetTurnId;
+      if (redirectCtx?.earlyFold) {
+        return buildEarlyFoldPrompt({
+          supersededText: redirectCtx.supersededText,
+          followUpPrompts: group.map((item) => item.prompt),
+        });
+      }
+      const activePath = store.activePath(threadId);
       if (mode === "soft-redirect") {
+        const progressSummary = redirectCtx?.progressSummary
+          ?? (targetTurnId ? extractTurnProgressSummary(activePath, targetTurnId) : "");
         return buildSoftRedirectPrompt({
           latestPrompt: defaultPrompt,
           supersededText: redirectCtx?.supersededText,
-          progressSummary: redirectCtx?.progressSummary,
+          progressSummary: progressSummary || undefined,
         });
       }
-      if (mode === "progressive-continue" && redirectCtx?.progressSummary) {
-        return buildProgressiveContinuationPrompt({
-          followUpPrompts: group.map((item) => item.prompt),
-          progressSummary: redirectCtx.progressSummary,
-        });
+      if (mode === "progressive-continue") {
+        if (contexts.length === 0 || contexts.some((ctx) => ctx.explicitQueue)) return defaultPrompt;
+        const followUpPrompts = group.map((item) => item.prompt);
+        const settledByThread = settledTurns.get(threadId);
+        const turnOutcome = targetTurnId
+          ? settledByThread?.get(targetTurnId) ?? settledByThread?.get(LATEST_TURN_SETTLED_KEY)
+          : settledByThread?.get(LATEST_TURN_SETTLED_KEY);
+        if (turnOutcome?.delivered) {
+          return buildDeliveredFollowUpPrompt({
+            followUpPrompts,
+            deliveredExcerpt: extractDeliveredReplyExcerpt(activePath, targetTurnId),
+          });
+        }
+        const progressSummary = turnOutcome?.stopped || targetTurnId
+          ? extractTurnProgressSummary(activePath, targetTurnId)
+          : redirectCtx?.progressSummary ?? "";
+        if (progressSummary) {
+          return buildProgressiveContinuationPrompt({
+            followUpPrompts,
+            progressSummary,
+          });
+        }
       }
       return defaultPrompt;
     },

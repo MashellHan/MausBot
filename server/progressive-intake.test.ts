@@ -2,13 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createThreadMaps } from "./host/thread-maps.ts";
 import {
+  HOST_DELIVERY_NOTE_HEADER,
   buildDelegatedForwardPrompt,
+  buildDeliveredFollowUpPrompt,
+  buildEarlyFoldPrompt,
   buildProgressiveContinuationPrompt,
   buildSoftRedirectPrompt,
   classifyBusyIntake,
   createProgressiveIntakeTracker,
+  extractDeliveredReplyExcerpt,
   extractTurnProgressSummary,
   isSoftRedirectIntent,
+  planQueuedBusyFollowUp,
+  shouldEarlyFoldNoSteerFollowUp,
 } from "./progressive-intake.ts";
 import type { Message } from "./store.ts";
 
@@ -218,5 +224,249 @@ describe("progressive-intake context summaries & prompts", () => {
       why: "slot busy",
       intake: contRow.intake,
     });
+  });
+
+  it("injects Host delivery note with delivered excerpt on normal completion and never stale progressive-continuation", () => {
+    const messages = new Map<string, Message[]>();
+    const threadId = "t-delivered";
+    messages.set(threadId, [
+      { id: "u1", at: 1000, role: "user", kind: "text", text: "Summarize auth" },
+      { id: "tool1", at: 1200, role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read auth.ts", ok: true, output: "200 lines" } },
+      { id: "b1", at: 1800, role: "bot", kind: "text", turnId: "turn-1", text: "Auth checks bearer tokens and session cookies." },
+      { id: "u2", at: 2000, role: "user", kind: "text", text: "Also check rate limits", intake: { mode: "progressive-continue", state: "processing", targetTurnId: "turn-1", updatedAt: 2000 } },
+    ]);
+    const threadMaps = createThreadMaps();
+    const tracker = createProgressiveIntakeTracker(
+      {
+        activePath: (tid) => messages.get(tid) ?? [],
+        patchMessage: () => null,
+      },
+      threadMaps,
+    );
+
+    tracker.saveRedirectContext(threadId, "q-follow", { targetTurnId: "turn-1" });
+    tracker.settleCompletedTurn(threadId, "turn-1", false, new Set(["u2"]));
+
+    const drained = tracker.formatDrainedPrompt({
+      threadId,
+      group: [{ messageId: "q-follow", prompt: "Also check rate limits" }],
+      appended: [messages.get(threadId)![3]],
+      defaultPrompt: "Also check rate limits",
+    });
+
+    expect(drained).toContain(HOST_DELIVERY_NOTE_HEADER);
+    expect(drained).toContain("Auth checks bearer tokens and session cookies.");
+    expect(drained).toContain("Also check rate limits");
+    expect(drained).not.toContain("[Progressive continuation");
+    expect(drained).not.toContain("Completed tool steps");
+  });
+
+  it("computes fresh progress summary at drain time when the target turn was interrupted", () => {
+    const messages = new Map<string, Message[]>();
+    const threadId = "t-interrupted";
+    const rowList: Message[] = [
+      { id: "u1", at: 1000, role: "user", kind: "text", text: "Audit database indexes" },
+      { id: "u2", at: 1200, role: "user", kind: "text", text: "Include migration scripts", intake: { mode: "progressive-continue", state: "received", targetTurnId: "turn-1", updatedAt: 1200 } },
+    ];
+    messages.set(threadId, rowList);
+    const threadMaps = createThreadMaps();
+    const tracker = createProgressiveIntakeTracker(
+      {
+        activePath: (tid) => messages.get(tid) ?? [],
+        patchMessage: () => null,
+      },
+      threadMaps,
+    );
+
+    tracker.saveRedirectContext(threadId, "q-follow", { targetTurnId: "turn-1" });
+    // Tool step lands after enqueue and before the turn gets interrupted.
+    rowList.splice(1, 0, {
+      id: "tool-late",
+      at: 1500,
+      role: "bot",
+      kind: "activity",
+      turnId: "turn-1",
+      tool: { name: "grep CREATE INDEX", ok: true, output: "found 4 tables" },
+    });
+    tracker.settleCompletedTurn(threadId, "turn-1", true, new Set(["u2"]));
+
+    const drained = tracker.formatDrainedPrompt({
+      threadId,
+      group: [{ messageId: "q-follow", prompt: "Include migration scripts" }],
+      appended: [rowList[2]],
+      defaultPrompt: "Include migration scripts",
+    });
+
+    expect(drained).toContain("[Progressive continuation");
+    expect(drained).toContain("grep CREATE INDEX");
+    expect(drained).toContain("Include migration scripts");
+    expect(drained).not.toContain(HOST_DELIVERY_NOTE_HEADER);
+  });
+
+  it("keeps explicit followUp: queue prompts isolated from previous turn summaries or delivery notes", () => {
+    const messages = new Map<string, Message[]>();
+    const threadId = "t-explicit-queue";
+    messages.set(threadId, [
+      { id: "u1", at: 1000, role: "user", kind: "text", text: "First task" },
+      { id: "b1", at: 1500, role: "bot", kind: "text", turnId: "turn-1", text: "First answer." },
+      { id: "u2", at: 1600, role: "user", kind: "text", text: "Queued unrelated task", intake: { mode: "progressive-continue", state: "processing", targetTurnId: "turn-1", updatedAt: 1600 } },
+    ]);
+    const tracker = createProgressiveIntakeTracker(
+      { activePath: (tid) => messages.get(tid) ?? [], patchMessage: () => null },
+      createThreadMaps(),
+    );
+    tracker.saveRedirectContext(threadId, "q-explicit", { targetTurnId: "turn-1", explicitQueue: true });
+    tracker.settleCompletedTurn(threadId, "turn-1", false, new Set(["u2"]));
+
+    expect(
+      tracker.formatDrainedPrompt({
+        threadId,
+        group: [{ messageId: "q-explicit", prompt: "Queued unrelated task" }],
+        appended: [messages.get(threadId)![2]],
+        defaultPrompt: "Queued unrelated task",
+      }),
+    ).toBe("Queued unrelated task");
+
+    // followUp: restart skips saveRedirectContext so stopped turn progress is never folded into the fresh restart turn.
+    const restartThreadId = "t-explicit-restart";
+    messages.set(restartThreadId, [
+      { id: "r-u1", at: 1000, role: "user", kind: "text", text: "first" },
+      { id: "r-t1", at: 1200, role: "bot", kind: "activity", turnId: "r-turn-1", tool: { name: "Bash", ok: true, output: "hello" } },
+      { id: "r-u2", at: 1500, role: "user", kind: "text", text: "start over with this", intake: { mode: "progressive-continue", state: "received", updatedAt: 1500 } },
+    ]);
+    tracker.settleCompletedTurn(restartThreadId, "r-turn-1", true, new Set(["r-u2"]));
+    expect(
+      tracker.formatDrainedPrompt({
+        threadId: restartThreadId,
+        group: [{ messageId: "q-restart", prompt: "start over with this" }],
+        appended: [messages.get(restartThreadId)![2]],
+        defaultPrompt: "start over with this",
+      }),
+    ).toBe("start over with this");
+  });
+
+  it("coalesces early no-text follow-ups into one combined turn and enforces safety boundaries", () => {
+    const samePerson = { id: "p_alice", name: "Alice" };
+    const otherPerson = { id: "p_bob", name: "Bob" };
+    const emptyTurnMessages: Message[] = [
+      { id: "u1", at: 1000, role: "user", kind: "text", text: "Check server logs", sender: samePerson },
+    ];
+    expect(
+      shouldEarlyFoldNoSteerFollowUp({
+        engineCanSteer: false,
+        humanTrigger: true,
+        fromApp: false,
+        pendingComputerSelection: false,
+        personPresent: true,
+        ownerSender: samePerson,
+        sender: samePerson,
+        turnStartedAt: 1000,
+        now: 2500,
+        messages: emptyTurnMessages,
+        targetTurnId: "turn-1",
+      }),
+    ).toBe(true);
+
+    // Different sender must not fold.
+    expect(
+      shouldEarlyFoldNoSteerFollowUp({
+        engineCanSteer: false,
+        humanTrigger: true,
+        fromApp: false,
+        pendingComputerSelection: false,
+        personPresent: true,
+        ownerSender: undefined,
+        sender: otherPerson,
+        turnStartedAt: 1000,
+        now: 2500,
+        messages: emptyTurnMessages,
+        targetTurnId: "turn-1",
+      }),
+    ).toBe(false);
+
+    // Explicit followUp: queue or >= 4000ms or started tool activity must not fold.
+    expect(
+      shouldEarlyFoldNoSteerFollowUp({
+        engineCanSteer: false,
+        humanTrigger: true,
+        fromApp: false,
+        pendingComputerSelection: false,
+        followUp: "queue",
+        personPresent: true,
+        ownerSender: samePerson,
+        sender: samePerson,
+        turnStartedAt: 1000,
+        now: 2500,
+        messages: emptyTurnMessages,
+        targetTurnId: "turn-1",
+      }),
+    ).toBe(false);
+    expect(
+      shouldEarlyFoldNoSteerFollowUp({
+        engineCanSteer: false,
+        humanTrigger: true,
+        fromApp: false,
+        pendingComputerSelection: false,
+        personPresent: true,
+        ownerSender: samePerson,
+        sender: samePerson,
+        turnStartedAt: 1000,
+        now: 5000,
+        messages: emptyTurnMessages,
+        targetTurnId: "turn-1",
+      }),
+    ).toBe(false);
+    expect(
+      shouldEarlyFoldNoSteerFollowUp({
+        engineCanSteer: false,
+        humanTrigger: true,
+        fromApp: false,
+        pendingComputerSelection: false,
+        personPresent: true,
+        ownerSender: samePerson,
+        sender: samePerson,
+        turnStartedAt: 1000,
+        now: 2000,
+        messages: [
+          ...emptyTurnMessages,
+          { id: "act1", at: 1500, role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "Bash", ok: true } },
+        ],
+        targetTurnId: "turn-1",
+      }),
+    ).toBe(false);
+
+    const plan = planQueuedBusyFollowUp({
+      engineCanSteer: false,
+      humanTrigger: true,
+      fromApp: false,
+      pendingComputerSelection: false,
+      isSoftRedirect: false,
+      personPresent: true,
+      ownerMessageId: "u1",
+      sender: samePerson,
+      turnStartedAt: 1000,
+      now: 2000,
+      targetTurnId: "turn-1",
+      activePath: emptyTurnMessages,
+    });
+    expect(plan).toEqual({
+      earlyFold: true,
+      shouldSupersedePrior: true,
+      shouldInterruptTurn: true,
+      effectiveMode: "progressive-continue",
+    });
+
+    const combined = buildEarlyFoldPrompt({
+      supersededText: "Check server logs",
+      followUpPrompts: ["Focus on 502 errors"],
+    });
+    expect(combined).toContain("Check server logs");
+    expect(combined).toContain("Focus on 502 errors");
+
+    const excerpt = extractDeliveredReplyExcerpt([
+      { id: "b1", at: 1000, role: "bot", kind: "text", turnId: "t1", text: "Done." },
+    ], "t1");
+    expect(excerpt).toBe("Done.");
+    expect(buildDeliveredFollowUpPrompt({ followUpPrompts: ["Next step"] })).toContain(HOST_DELIVERY_NOTE_HEADER);
   });
 });
