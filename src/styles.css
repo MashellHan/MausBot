@@ -2139,8 +2139,8 @@ body {
   mask-image: none;
 }
 @media (max-width: 767.98px) {
-  /* WebKit on iOS allocates full-screen offscreen backing stores for each backdrop-filter layer, which can push
-     standalone PWAs over the Jetsam memory cap ("A problem repeatedly occurred"). Use clean translucent fills on phones. */
+  /* WebKit on iOS allocates full-screen offscreen backing stores for backdrop-filter and masked scroll layers,
+     which can push standalone PWAs over the Jetsam memory cap ("A problem repeatedly occurred"). */
   .glass-bar::before {
     background: color-mix(in srgb, var(--glass-tint, var(--color-panel)) 92%, transparent);
     -webkit-backdrop-filter: none;
@@ -2160,6 +2160,22 @@ body {
   }
   .glass-surface {
     background: var(--color-menu);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass-scroller[data-top-fade] {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .backdrop-blur,
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl,
+  [class*="backdrop-blur-["] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -3535,6 +3551,14 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
   main.bg-app > * {
     image-rendering: auto;
+  }
+}
+@media (max-width: 767.98px) {
+  @scope ([data-skin="aurora"]:not([data-skin-preview])) to ([data-skin]) {
+    main.bg-app {
+      background-image: none;
+      background-attachment: scroll;
+    }
   }
 }
 

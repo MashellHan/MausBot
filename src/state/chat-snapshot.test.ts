@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { PWA_SNAPSHOT_PAGE_SIZE, readChatSnapshot, SNAPSHOT_TAIL } from "./chat-snapshot";
+import { PWA_SNAPSHOT_PAGE_SIZE, PWA_SNAPSHOT_TAIL, readChatSnapshot, SNAPSHOT_TAIL } from "./chat-snapshot";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 import type { Action, AppState, BotAnnouncement, Message } from "./store";
 
@@ -87,7 +87,7 @@ describe("reading the first snapshot", () => {
     try {
       const read = vi.fn(async (_path: string) => ({ bots: [pageOf("a")], groups: [] }));
       await readChatSnapshot(() => ({ selectedId: "a" }), undefined, read as never);
-      expect(read.mock.calls.map(([path]) => path)).toEqual([`/api/bots?messages=${PWA_SNAPSHOT_PAGE_SIZE}&tail=${SNAPSHOT_TAIL}&open=a&compact=1`]);
+      expect(read.mock.calls.map(([path]) => path)).toEqual([`/api/bots?messages=${PWA_SNAPSHOT_PAGE_SIZE}&tail=${PWA_SNAPSHOT_TAIL}&open=a&compact=1`]);
     } finally {
       setActivePwaAuth(null);
     }

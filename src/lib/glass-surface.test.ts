@@ -127,6 +127,12 @@ describe("glass surface", () => {
     expect(mobileFadeBar).toContain("mask-image: none");
     const mobileSurface = rule(".glass-surface", mobileBarAt);
     expect(mobileSurface).toContain("backdrop-filter: none");
+    const mobileTopFade = rule(".glass-scroller[data-top-fade]", mobileBarAt);
+    expect(mobileTopFade).toContain("-webkit-mask-image: none");
+    expect(mobileTopFade).toContain("mask-image: none");
+    const mobileUtilityBlur = rule(".backdrop-blur,\n  .backdrop-blur-xs,\n  .backdrop-blur-sm,\n  .backdrop-blur-md,\n  .backdrop-blur-lg,\n  .backdrop-blur-xl,\n  .backdrop-blur-2xl,\n  .backdrop-blur-3xl,\n  [class*=\"backdrop-blur-[\"]", mobileBarAt);
+    expect(mobileUtilityBlur).toContain("-webkit-backdrop-filter: none");
+    expect(mobileUtilityBlur).toContain("backdrop-filter: none");
     expect(css).toContain("@keyframes view-enter");
   });
 });
