@@ -309,4 +309,39 @@ describe("cleaning a tool schema for Gemini's engines", () => {
     const schema = { type: "object", properties: { id: { type: "string", description: "The id." } }, required: ["id"] };
     expect(fitToolSchema(schema, GEMINI)).toEqual({ outcome: "kept", schema, bytes: schemaBytes(schema) });
   });
+
+  it("compacts verbose descriptions and nested schemas past the turn-wide target without dropping any OpenMausBot tool", () => {
+    const verbose = {
+      type: "object",
+      properties: {
+        pid: { type: "integer", description: "Process id of the target window to inspect and interact with." },
+        window_id: { type: "integer", description: "Native window id returned by list_windows for the target browser or app." },
+        strategy: {
+          type: "object",
+          description: "Attachment strategy options.",
+          properties: { kind: { type: "string", enum: ["existing_profile", "isolated"], description: "Which browser strategy to use." } },
+          required: ["kind"],
+        },
+      },
+      required: ["pid"],
+    };
+    const fit = fitToolSchema(verbose, GEMINI);
+    expect(fit.outcome).toBe("minimal");
+    if (fit.outcome !== "minimal") return;
+    expect(fit.bytes).toBeLessThan(schemaBytes(verbose));
+    expect(fit.schema).toEqual({
+      type: "object",
+      properties: {
+        pid: { type: "integer" },
+        window_id: { type: "integer" },
+        strategy: { type: "object" },
+      },
+      required: ["pid"],
+    });
+    for (const catalog of [fullAgents.tools, BROWSER_TOOLS, DATA_TOOLS, CLOUD_COMPUTER_TOOLS]) {
+      for (const tool of catalog) {
+        expect([tool.name, fitToolSchema(tool.inputSchema as Json, GEMINI).outcome]).not.toEqual([tool.name, "dropped"]);
+      }
+    }
+  });
 });
