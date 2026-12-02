@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -87,5 +87,24 @@ describe("Antigravity skill staging", () => {
     else if (kind === "folder") mkdirSync(join(folder, "unexpected"));
     else symlinkSync(cwd, join(folder, "unexpected"), process.platform === "win32" ? "junction" : "dir");
     expect(() => stageAntigravitySkills(turn, cwd)).toThrow("staged skill files changed");
+  });
+
+  it("ignores generated and hidden entries on reuse, while still rejecting mode or unexpected-file changes", () => {
+    const { cwd, file } = fixture("generated-reuse");
+    const turn = { threadId: "thread", text: "Read " + JSON.stringify(file), skillFiles: [file] };
+    const staged = stageAntigravitySkills(turn, cwd);
+    const folder = join(JSON.parse(staged.text.slice(5)) as string, "..");
+    mkdirSync(join(folder, "references", "__pycache__"));
+    writeFileSync(join(folder, "references", "__pycache__", "guide.pyc"), "bytecode");
+    mkdirSync(join(folder, "node_modules", "x"), { recursive: true });
+    writeFileSync(join(folder, "node_modules", "x", "index.js"), "module.exports = 1;");
+    writeFileSync(join(folder, ".DS_Store"), "Finder");
+    const again = stageAntigravitySkills(turn, cwd);
+    expect(again.skillFiles).toEqual(staged.skillFiles);
+    expect(again.text).toBe(staged.text);
+    if (process.platform !== "win32") {
+      chmodSync(join(folder, "SKILL.md"), 0o700);
+      expect(() => stageAntigravitySkills(turn, cwd)).toThrow("Antigravity staged skill files changed.");
+    }
   });
 });

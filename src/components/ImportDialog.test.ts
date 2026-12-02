@@ -13,6 +13,10 @@ vi.mock("@/state/store", async () => {
   return { StoreContext: createContext(null), useStore: () => ({ state: place.state, dispatch }), api: (path: string, init?: RequestInit) => api(path, init) };
 });
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => place.admin }));
+vi.mock("@/lib/session", () => ({
+  readSessionState: async () => ({ kind: "loopback" }),
+  profileForSession: (profile: { name?: string } | undefined, session: unknown) => (session ? profile : undefined),
+}));
 const openLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openLink(url) }));
 const { ImportDialog } = await import("./ImportDialog");
