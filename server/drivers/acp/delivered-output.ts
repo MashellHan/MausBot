@@ -58,7 +58,7 @@ export function writeDeliveredOutput(scope: string, threadId: string, sessionId:
     deleteDeliveredOutput(scope, threadId, sessionId);
     return;
   }
-  mkdirSync(join(DATA_DIR, "delivered-output"), { recursive: true });
+  mkdirSync(join(DATA_DIR, "delivered-output"), { recursive: true, mode: 0o700 });
   writeFileAtomic(ledgerPath(scope, threadId, sessionId), JSON.stringify({ sessionId, replies }), { mode: 0o600 });
 }
 

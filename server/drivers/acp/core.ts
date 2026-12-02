@@ -1457,9 +1457,9 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               else if (reason === "end_turn") delivered.commit(DRIVER_KIND, threadId, sessionId, rebuiltFromReplay);
             }
           } catch (raw) { const e = signIn.asked(raw) ?? support.reportedFailure?.(raw) ?? raw;
-            if (pendingSplitReceipt && state.promptSent && state.usageCompacted) {
-              deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
-              if (delivered) deleteDeliveredOutput(DRIVER_KIND, threadId, sessionId);
+            if (state.promptSent && state.usageCompacted) {
+              if (pendingSplitReceipt) deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
+              if (delivered && session.sessionId) deleteDeliveredOutput(DRIVER_KIND, threadId, session.sessionId);
             }
             if (!state.settled && !state.cancelling) {
               const untouched = retryOf === undefined && !state.producedItem && !state.text && !current.runningTools.size && !asks.size && !state.stopped && !session.closing;

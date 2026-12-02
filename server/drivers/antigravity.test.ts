@@ -988,7 +988,7 @@ describe("Antigravity driver over shared ACP", () => {
     writeFileSync(skillFile, "Read references/guide.md.");
     writeFileSync(join(skillDirectory, "references", "guide.md"), "Reviewed instructions");
     const { turnId } = await instance.adapter.sendTurn({
-      threadId: "thread-antigravity",
+      threadId: `thread-antigravity-${approvalMode}`,
       text: "Read " + JSON.stringify(skillFile),
       skillFiles: [skillFile],
       approvalMode,
