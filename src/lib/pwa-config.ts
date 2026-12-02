@@ -492,7 +492,12 @@ function initPwaAuthDetailed(idbFactory?: IDBFactory): Promise<PwaInitOutcome> {
       ({ result } = await readAndVerify());
     }
     if (isTransientAuthReadError(result)) {
-      const detail = result.status === "error" ? result.detail : result.dpop?.status === "error" ? result.dpop.detail : undefined;
+      const detail =
+        result.status === "error"
+          ? result.detail
+          : result.status === "ok" && result.dpop?.status === "error"
+            ? result.dpop.detail
+            : undefined;
       recordAuthResetNotice({ code: "idb_transient_error", at: Date.now(), ...(detail ? { detail } : {}) });
       return finishRetryable({ status: "storage-error", ...(detail ? { detail } : {}) });
     }
