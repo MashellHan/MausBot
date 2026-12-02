@@ -1824,6 +1824,7 @@
   "computer.problem.localAiCannot": "AI của bot này không dùng được máy tính này. Hãy chọn AI khác cho bot trong phần cài đặt của bot.",
   "computer.problem.localHyprlandPlugin": "Bot có thể dùng máy tính này trên Omarchy khi tiện ích Hyprland của nó đã được cài và bật. Mở Điều khiển cục bộ để xem các bước.",
   "computer.problem.localMac": "Bot chưa dùng được máy Mac này. Hãy kiểm tra {app} đã được cho phép ở Ghi màn hình và Trợ năng trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật, rồi khởi động lại.",
+  "computer.problem.localMacTooOld": "Bot không thể dùng máy tính này: tính năng điều khiển màn hình cục bộ cần macOS 15 Sequoia trở lên. Hãy cập nhật macOS để sử dụng.",
   "computer.problem.localNeedsApp": "Chỉ ứng dụng {app} trên máy tính này mới cho bot dùng nó được. Hãy mở ứng dụng ở đây để dùng.",
   "computer.problem.localNotReady": "Bot chưa dùng được máy tính này. Hãy khởi động lại {app} rồi thử lại.",
   "computer.problem.localTurnOn": "Trước tiên hãy bật điều khiển cục bộ trong bảng Màn hình.",

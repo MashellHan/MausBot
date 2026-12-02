@@ -211,11 +211,19 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       : `Restore ${JSON.stringify(bot.name)} (${bot.id}) to the sidebar, keeping its chats` };
   };
 
+  const isSimpleOrRaw = () => {
+    const mode = deps.window.read("appearance.mode");
+    return mode === "simple" || mode === "raw" || (mode === undefined && deps.window.read("appearance.advanced") === false);
+  };
+  const advancedOnlyRefusal = (label: string) => isSimpleOrRaw()
+    ? `${label} shows only in Advanced mode and this app is on Simple, so nothing changed. Don't switch modes for it: tell the person in one line that it shows in Advanced mode, which they turn on with the switch at the bottom of Settings, then ask again.`
+    : null;
+
   const safe: SettingEntry[] = [
     windowPref("appearance.skin", "Skin", "The window's look; \"system\" follows the computer's light or dark mode.", "Settings → Appearance", ["theme", "dark mode", "light mode", "colors", "look"], enumOf(WINDOW_PREFS["appearance.skin"].options)),
-    windowPref("appearance.mode", "Interface mode", "Raw is the first-use layout; Simple shows everyday controls; Advanced shows every setting and tool.", "Settings → Appearance", ["raw mode", "simple mode", "advanced mode", "interface mode"], enumOf(WINDOW_PREFS["appearance.mode"].options)),
+    windowPref("appearance.mode", "Interface mode", "Raw is the first-use layout; Simple shows everyday controls; Advanced shows every setting and tool. Change it only when the person asks for Raw, Simple or Advanced mode by name, never to reach another setting: those change in either mode.", "Settings → Appearance", ["raw mode", "simple mode", "advanced mode", "interface mode"], enumOf(WINDOW_PREFS["appearance.mode"].options)),
     writable({
-      id: LEGACY_ADVANCED_MODE_ID, label: "Advanced mode", help: "Advanced shows every setting and tool; Simple keeps the everyday ones.", where: "advanced-mode",
+      id: LEGACY_ADVANCED_MODE_ID, label: "Advanced mode", help: "Advanced shows every setting and tool; Simple keeps the everyday ones. Change it only when the person asks for Simple or Advanced mode by name, never to reach another setting: those change in either mode.", where: "advanced-mode",
       synonyms: ["advanced mode"], value: WINDOW_PREFS[LEGACY_ADVANCED_MODE_ID], allowed: "true or false",
       current: () => deps.window.read("appearance.mode"),
       read: () => display(deps.window.read("appearance.mode") === "advanced"),
@@ -390,6 +398,8 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       current: () => deps.window.read("appearance.showThreads"),
       read: () => { const choice = deps.window.read("appearance.showThreads"); return typeof choice === "boolean" ? display(choice) : "unavailable until MausBot is open on this computer"; },
       describe: (shown: boolean) => {
+        const advancedRefusal = advancedOnlyRefusal("Threads in the sidebar");
+        if (advancedRefusal) return { refusal: advancedRefusal };
         const choice = deps.window.read("appearance.showThreads");
         if (typeof choice !== "boolean") return { refusal: "Open MausBot on this computer before changing sidebar threads." };
         if (choice === shown) return { refusal: `Sidebar threads are already ${shown ? "shown" : "hidden"} when Advanced mode is on.` };
@@ -429,6 +439,8 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       current: () => deps.window.read("appearance.toolsLayout"),
       read: () => { const layout = deps.window.read("appearance.toolsLayout"); return layout === "rows" || layout === "toolbar" ? `saved ${layout}; applies in Advanced with expanded sidebar; Simple, Raw, and icon-only keep their own layout` : "unavailable until MausBot is open on this computer"; },
       describe: (layout: "rows" | "toolbar") => {
+        const advancedRefusal = advancedOnlyRefusal("Sidebar tools layout");
+        if (advancedRefusal) return { refusal: advancedRefusal };
         const current = deps.window.read("appearance.toolsLayout");
         if (current !== "rows" && current !== "toolbar") return { refusal: "Open MausBot on this computer before changing sidebar tools layout." };
         if (current === layout) return { refusal: `The saved Advanced sidebar tools layout is already ${layout}; Simple, Raw, and icon-only keep their own layout.` };
@@ -442,6 +454,8 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       current: () => deps.window.read("appearance.pinnedCircles"),
       read: () => { const enabled = deps.window.read("appearance.pinnedCircles"); return typeof enabled === "boolean" ? `saved ${enabled ? "on" : "off"}; pinned bots use ${enabled ? "a circle grid" : "rows"} where their roster appears in an expanded sidebar; icons-only and Simple desktop tiles keep their own presentation` : "unavailable until MausBot is open on this computer"; },
       describe: (enabled: boolean) => {
+        const advancedRefusal = advancedOnlyRefusal("Pinned bots as circles");
+        if (advancedRefusal) return { refusal: advancedRefusal };
         const current = deps.window.read("appearance.pinnedCircles");
         if (typeof current !== "boolean") return { refusal: "Open MausBot on this computer before changing pinned bot circles." };
         if (current === enabled) return { refusal: `Pinned bot circles are already ${enabled ? "on" : "off"}; icons-only and Simple desktop tiles keep their own presentation.` };
@@ -667,7 +681,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   ];
 
   const entries = [
-    ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref),
+    ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)),
     ...safe, ...confirm, engines, ...secret, ...owner,
   ];
   return [...new Map(entries.map((entry) => [entry.id, entry])).values()];

@@ -4361,7 +4361,7 @@
   "computer.problem.localAiCannot": "This bot's AI can't use this computer. Pick another AI for it in the bot's settings.",
   "computer.problem.localHyprlandPlugin": "Bots can use this computer on Omarchy once its Hyprland add-on is installed and turned on. Open Local control for the steps.",
   "computer.problem.localMac": "Bots can't use this Mac yet. Check that {app} is allowed under Screen Recording and Accessibility in System Settings → Privacy & Security, then restart it.",
-  "computer.problem.localMacTooOld": "Bots can't use this computer: local desktop control needs macOS 13 Ventura or later. Update macOS to use it.",
+  "computer.problem.localMacTooOld": "Bots can't use this computer: local desktop control needs macOS 15 Sequoia or later. Update macOS to use it.",
   "computer.problem.localNeedsApp": "Only the {app} app on this computer can let a bot use it. Open the app here to use it.",
   "computer.problem.localNotReady": "Bots can't use this computer yet. Restart {app} and try again.",
   "computer.problem.localRemoteServer": "Bots on your own server can't use this computer. Switch back to This computer to use it.",

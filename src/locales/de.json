@@ -1192,7 +1192,7 @@
   "computer.problem.localAiCannot": "Die KI dieses Bots kann diesen Computer nicht benutzen. Wähle in den Einstellungen des Bots eine andere KI.",
   "computer.problem.localHyprlandPlugin": "Bots können diesen Computer unter Omarchy nutzen, sobald seine Hyprland-Erweiterung installiert und eingeschaltet ist. Öffne „Lokale Steuerung“ für die Schritte.",
   "computer.problem.localMac": "Bots können diesen Mac noch nicht benutzen. Prüfe, ob {app} in Systemeinstellungen → Datenschutz & Sicherheit unter Bildschirmaufnahme und Bedienungshilfen erlaubt ist, und starte es dann neu.",
-  "computer.problem.localMacTooOld": "Bots können diesen Computer nicht nutzen: Die lokale Desktop-Steuerung erfordert macOS 13 Ventura oder neuer. Aktualisieren Sie macOS, um sie zu verwenden.",
+  "computer.problem.localMacTooOld": "Bots können diesen Computer nicht nutzen: Die lokale Desktop-Steuerung erfordert macOS 15 Sequoia oder neuer. Aktualisieren Sie macOS, um sie zu verwenden.",
   "computer.problem.localNeedsApp": "Nur die {app}-App auf diesem Computer kann einen Bot ihn benutzen lassen. Öffne die App hier, um ihn zu benutzen.",
   "computer.problem.localNotReady": "Bots können diesen Computer noch nicht benutzen. Starte {app} neu und versuche es noch einmal.",
   "computer.problem.localTurnOn": "Schalte zuerst die lokale Steuerung im Bildschirm-Panel ein.",
