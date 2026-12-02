@@ -83,20 +83,27 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         }
         const result = deps.ensureDefaultGroup({ kind: "department", section });
         if ("error" in result) return json(res, result.status, { error: result.error });
+        const freshVisible = deps.visibleFor(auth);
+        if (!freshVisible.everything && !freshVisible.group(result.group.id)) {
+          return json(res, 403, { error: "You do not have access to this department group" });
+        }
         if (result.created && CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
+        const messages = store.messagesFor(result.group.threadId).filter((msg) => freshVisible.messageAllowed(msg));
         return json(res, result.created ? 201 : 200, {
-          group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
+          group: { ...own(publicGroupState(result.group)), messages },
           created: result.created,
         });
       }
       const result = deps.ensureDefaultGroup({ kind: "team" });
       if ("error" in result) return json(res, result.status, { error: result.error });
-      if (!visible.everything && !deps.visibleFor(auth).group(result.group.id)) {
+      const freshVisible = deps.visibleFor(auth);
+      if (!freshVisible.everything && !freshVisible.group(result.group.id)) {
         return json(res, 403, { error: "You do not have access to this team group" });
       }
       if (result.created && CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
+      const messages = store.messagesFor(result.group.threadId).filter((msg) => freshVisible.messageAllowed(msg));
       return json(res, result.created ? 201 : 200, {
-        group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
+        group: { ...own(publicGroupState(result.group)), messages },
         created: result.created,
       });
     }

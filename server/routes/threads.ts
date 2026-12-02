@@ -218,11 +218,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
     if (m && method === "GET") {
       // messagesFor caches a ThreadState for any id it is handed, so unknown ids 404 first.
-      if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) {
+      if (hidesThread(visible, m[1]) || (!store.botByThread(m[1]) && !store.groupByThread(m[1]))) {
         return json(res, 404, { error: "no such conversation" });
       }
       const message = store.messagesFor(m[1]).find((msg) => msg.id === m![2]);
-      if (!message?.png) return json(res, 404, { error: "no image on that message" });
+      if (!message?.png || !msgVisible(visible, message)) return json(res, 404, { error: "no image on that message" });
       const bytes = Buffer.from(message.png, "base64");
       const rawMime = (message.mime ?? "image/png").split(";")[0]?.trim().toLowerCase() ?? "image/png";
       const safeInline = INLINE_SAFE_IMAGE_MIMES.has(rawMime);
@@ -260,10 +260,10 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const threadId = m[1]!;
       const directBot = store.botByThread(threadId);
       const group = directBot ? undefined : store.groupByThread(threadId);
-      if (!directBot && !group) return json(res, 404, { error: "no such conversation" });
+      if (hidesThread(visible, threadId) || (!directBot && !group)) return json(res, 404, { error: "no such conversation" });
 
       const message = store.messagesFor(threadId).find((candidate) => candidate.id === m![2]);
-      if (!message) return json(res, 404, { error: "no such message" });
+      if (!message || !msgVisible(visible, message)) return json(res, 404, { error: "no such message" });
       if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });
       }

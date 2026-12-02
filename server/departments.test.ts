@@ -14,6 +14,7 @@ import {
   type DepartmentMetaSnapshot,
 } from "../shared/departments.ts";
 import { frameForMember, sameAudience, VisibleSet } from "./bot-visibility.ts";
+import { ATTACHMENTS_DIR, saveFile } from "./attachments.ts";
 import { DATA_DIR } from "./config.ts";
 import {
   createCrossDepartmentGroup,
@@ -364,10 +365,26 @@ describe("Q2 cross-department visibility & zero-leakage filtering", () => {
     const engMsg = store.appendMessage(room.threadId, {
       role: "bot", kind: "text", text: "shared secret-token update from eng",
       from: { botId: engBot.id, name: engBot.name, color: engBot.color },
+      png: Buffer.from("eng-png").toString("base64"),
+      mime: "image/png",
     });
     const desMsg = store.appendMessage(room.threadId, {
       role: "bot", kind: "text", text: "confidential secret-token plan from des",
       from: { botId: desBot.id, name: desBot.name, color: desBot.color },
+      png: Buffer.from("des-png").toString("base64"),
+      mime: "image/png",
+    });
+    const desSaved = await saveFile([Buffer.from("secret design attachment")], "des-plan.txt", "text/plain");
+    const engSaved = await saveFile([Buffer.from("shared eng attachment")], "eng-plan.txt", "text/plain");
+    const desFileMsg = store.appendMessage(room.threadId, {
+      role: "bot", kind: "text", text: "Here is [des-plan.txt](" + desSaved.path + ")",
+      from: { botId: desBot.id, name: desBot.name, color: desBot.color },
+      attachments: [{ kind: "file", path: desSaved.path, name: "des-plan.txt", mime: "text/plain", bytes: 24 }],
+    });
+    const engFileMsg = store.appendMessage(room.threadId, {
+      role: "bot", kind: "text", text: "Here is [eng-plan.txt](" + engSaved.path + ")",
+      from: { botId: engBot.id, name: engBot.name, color: engBot.color },
+      attachments: [{ kind: "file", path: engSaved.path, name: "eng-plan.txt", mime: "text/plain", bytes: 21 }],
     });
     const desTool = store.appendMessage(room.threadId, {
       role: "bot", kind: "activity",
@@ -490,8 +507,8 @@ describe("Q2 cross-department visibility & zero-leakage filtering", () => {
       publicBotQueuedMessages: () => ({}),
       publicGroupState: (g: GroupRecord) => g as unknown as ReturnType<ThreadRouteDeps["publicGroupState"]>,
       wireBot: (b: BotRecord) => ({ id: b.id, threadId: b.threadId, name: b.name, section: b.section, tasks: [] }) as unknown as ReturnType<ThreadRouteDeps["wireBot"]>,
-      botComputerControlSnapshot: () => ({ held: false, helpReason: null }),
-      messageFileRootsForThread: () => [],
+      botComputerControlSnapshot: () => ({ held: false, helpReason: null, heldSinceMs: null }),
+      messageFileRootsForThread: () => [ATTACHMENTS_DIR],
       viewerFor: (auth: RequestAuth) => auth.scopes.includes("admin")
         ? { kind: "all" as const, email: "owner@acme.com" }
         : { kind: "member" as const, email: "alice@acme.com" },
@@ -521,11 +538,11 @@ describe("Q2 cross-department visibility & zero-leakage filtering", () => {
     expect(listedGroup.memberIds).toEqual([engBot.id]);
     expect(listedGroup.busyBotId).toBeNull();
     expect(listedGroup.audienceFloor).toBeUndefined();
-    expect((listedGroup.messages as Array<{ id: string }>).map((m) => m.id)).toEqual([engMsg.id]);
+    expect((listedGroup.messages as Array<{ id: string }>).map((m) => m.id)).toEqual([engMsg.id, engFileMsg.id]);
 
     // /api/threads/:id/messages drops desMsg & desTool, and rejects cursors pointing at hidden bot messages
     const msgsRes = await getJson(`/api/threads/${room.threadId}/messages`, "member");
-    expect((msgsRes.body.messages as Array<{ id: string }>).map((m) => m.id)).toEqual([engMsg.id]);
+    expect((msgsRes.body.messages as Array<{ id: string }>).map((m) => m.id)).toEqual([engMsg.id, engFileMsg.id]);
     expect((await getJson(`/api/threads/${room.threadId}/messages?around=${desMsg.id}`, "member")).status).toBe(404);
     expect((await getJson(`/api/threads/${room.threadId}/messages?before=${desMsg.id}`, "member")).status).toBe(404);
     expect(readMessage(room.threadId, desTool.id)?.tool?.output).toBe("TOP_SECRET_TOOL_OUTPUT");
@@ -534,6 +551,34 @@ describe("Q2 cross-department visibility & zero-leakage filtering", () => {
     expect((await getJson(`/api/threads/${room.threadId}/messages/${desTool.id}/tool`, "member")).status).toBe(404);
     expect((await getJson(`/api/threads/${room.threadId}/messages/${desTool.id}/tool`, "admin")).status).toBe(200);
 
+    // /api/threads/:id/messages/:msgId/image hides invisible bot's image from member, while allowing visible bot & admin
+    const memberDesImg = await fetch(`${base}/api/threads/${room.threadId}/messages/${desMsg.id}/image`, {
+      headers: { authorization: "Bearer omb_sess_member" },
+    });
+    expect(memberDesImg.status).toBe(404);
+    const adminDesImg = await fetch(`${base}/api/threads/${room.threadId}/messages/${desMsg.id}/image`, {
+      headers: { authorization: "Bearer omb_sess_admin" },
+    });
+    expect(adminDesImg.status).toBe(200);
+    const memberEngImg = await fetch(`${base}/api/threads/${room.threadId}/messages/${engMsg.id}/image`, {
+      headers: { authorization: "Bearer omb_sess_member" },
+    });
+    expect(memberEngImg.status).toBe(200);
+
+    // /api/threads/:id/messages/:msgId/file hides invisible bot's file from member, while allowing visible bot & admin
+    const postFile = async (msgId: string, filePath: string, role: "admin" | "member") =>
+      fetch(`${base}/api/threads/${room.threadId}/messages/${msgId}/file`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${role === "admin" ? "omb_sess_admin" : "omb_sess_member"}`,
+        },
+        body: JSON.stringify({ path: filePath }),
+      });
+    expect((await postFile(desFileMsg.id, desSaved.path, "member")).status).toBe(404);
+    expect((await postFile(desFileMsg.id, desSaved.path, "admin")).status).toBe(200);
+    expect((await postFile(engFileMsg.id, engSaved.path, "member")).status).toBe(200);
+
     // /api/search excludes desMsg from search results for Alice
     const searchRes = await getJson("/api/search?q=secret-token", "member");
     const hitIds = ((searchRes.body.hits as Array<{ messageId: string }>) ?? []).map((h) => h.messageId);
@@ -541,7 +586,90 @@ describe("Q2 cross-department visibility & zero-leakage filtering", () => {
 
     // /api/threads/:id/export excludes desMsg & desTool for Alice
     const exportRes = await getJson(`/api/threads/${room.threadId}/export?format=json`, "member");
-    expect((exportRes.body.messages as Array<{ id: string }>).map((m) => m.id)).toEqual([engMsg.id]);
+    expect((exportRes.body.messages as Array<{ id: string }>).map((m) => m.id)).toEqual([engMsg.id, engFileMsg.id]);
+  });
+
+  it("filters hidden-bot messages and checks freshVisible.group on POST /api/groups/default", async () => {
+    const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
+    const engBot = store.createBot({ name: "Eng Bot", section: "Engineering", visibility: "everyone" }, { seedMessages: false });
+    const desBot = store.createBot({ name: "Design Bot", section: "Design", visibility: { people: ["bob@acme.com"] } }, { seedMessages: false });
+    const deptGroup = store.createGroup("Engineering", [engBot.id, desBot.id], false, "Engineering", {
+      completed: true,
+      defaultKind: "department",
+      crossDepartment: true,
+    });
+    store.patchGroup(deptGroup.id, { audienceFloor: { people: ["bob@acme.com"] } });
+    const teamGroup = store.createGroup("Everyone", [engBot.id, desBot.id], false, undefined, {
+      completed: true,
+      defaultKind: "team",
+      crossDepartment: true,
+    });
+    store.patchGroup(teamGroup.id, { audienceFloor: { people: ["alice@acme.com", "bob@acme.com"] } });
+
+    const engMsg = store.appendMessage(teamGroup.threadId, {
+      role: "bot", kind: "text", text: "visible engineering update",
+      from: { botId: engBot.id, name: engBot.name, color: engBot.color },
+    });
+    store.appendMessage(teamGroup.threadId, {
+      role: "bot", kind: "text", text: "hidden design secret",
+      from: { botId: desBot.id, name: desBot.name, color: desBot.color },
+    });
+
+    const visibleFor = (auth: RequestAuth) => {
+      const viewer = auth.scopes.includes("admin")
+        ? { kind: "all" as const, email: "owner@acme.com" }
+        : { kind: "member" as const, email: "alice@acme.com" };
+      return new VisibleSet(store.bots, store.groups, viewer);
+    };
+    const route = createGroupRoutes({
+      store,
+      cloudHome: false,
+      visibleFor,
+      actorKey: () => "member",
+      threadStarters: { set: () => {} },
+      createChannel: (v) => store.createGroup(String((v as { name?: string }).name ?? "Custom"), []),
+      publicGroupState: (g) => g as unknown as ReturnType<Parameters<typeof createGroupRoutes>[0]["publicGroupState"]>,
+      ensureDefaultGroup: (target) =>
+        target.kind === "team" ? { group: store.group(teamGroup.id)!, created: false } : { group: store.group(deptGroup.id)!, created: false },
+    });
+
+    const base = await serveRoutes([route], (req) => {
+      const authHeader = String(req.headers.authorization ?? "");
+      if (authHeader === "Bearer omb_sess_admin") {
+        return { kind: "session", session: { email: "owner@acme.com" } as unknown as Extract<RequestAuth, { kind: "session" }>["session"], via: "bearer", scopes: ["admin", "client"] };
+      }
+      return { kind: "session", session: { email: "alice@acme.com" } as unknown as Extract<RequestAuth, { kind: "session" }>["session"], via: "bearer", scopes: ["client"] };
+    });
+
+    const postDefault = async (body: unknown, role: "admin" | "member") => {
+      const res = await fetch(`${base}/api/groups/default`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${role === "admin" ? "omb_sess_admin" : "omb_sess_member"}`,
+        },
+        body: JSON.stringify(body),
+      });
+    return {
+      status: res.status,
+      body: await res.json() as { group?: { id: string; memberIds: string[]; messages: Array<{ id: string }> }; error?: string },
+    };
+  };
+
+    // Team default group filters hidden bot's message for member while admin receives all messages
+    const memberTeam = await postDefault({ kind: "team" }, "member");
+    expect(memberTeam.status).toBe(200);
+    expect(memberTeam.body.group?.messages.map((m) => m.id)).toEqual([engMsg.id]);
+
+    const adminTeam = await postDefault({ kind: "team" }, "admin");
+    expect(adminTeam.status).toBe(200);
+    expect(adminTeam.body.group?.messages.length).toBe(2);
+
+    // Department default group checks freshVisible.group and refuses member excluded by audienceFloor
+    const memberDept = await postDefault({ kind: "department", section: "Engineering" }, "member");
+    expect(memberDept.status).toBe(403);
+    const adminDept = await postDefault({ kind: "department", section: "Engineering" }, "admin");
+    expect(adminDept.status).toBe(200);
   });
 });
 
