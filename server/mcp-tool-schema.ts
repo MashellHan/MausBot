@@ -1,6 +1,6 @@
 // Strict providers (OpenAI, xAI, Bedrock, Kimi…) refuse a tool schema whose root is not a plain `type: "object"`, failing
 // the whole turn; cua-driver 0.22.1 ships such a root on browser_prepare. Servers still validate calls against their own.
-import { fitToolSchema, shortenToolDescription, type ToolSchemaProfile } from "./tool-schema-profile.ts";
+import { fitToolSchema, type ToolSchemaProfile } from "./tool-schema-profile.ts";
 
 type JsonObject = Record<string, unknown>;
 
@@ -104,10 +104,6 @@ export function shortenedToolNote(provider: string): string {
 
 function fittedDescription(tool: JsonObject, profile: ToolSchemaProfile, appendNote: boolean): string | undefined {
   const raw = typeof tool.description === "string" ? tool.description : undefined;
-  const max = profile.maxDescriptionChars;
-  if (max !== undefined) {
-    return raw !== undefined ? (shortenToolDescription(raw, max) ?? "") : undefined;
-  }
   if (!appendNote) return raw;
   const base = raw && raw.trim() ? `${raw.trimEnd()}\n\n` : "";
   return base + shortenedToolNote(profile.provider);
@@ -142,9 +138,7 @@ export function fitToolList(tools: readonly unknown[], profile: ToolSchemaProfil
       continue;
     }
     const what = { trimmed: "shortened the descriptions in", loosened: "left nested fields out of", minimal: "kept only the top-level fields of" }[fit.outcome];
-    if (profile.compactTargetBytes === undefined || fit.from > profile.maxSchemaBytes) {
-      log(`${what} tool "${name}"'s parameters (${fit.from} to ${fit.bytes} bytes) to fit ${limit}`);
-    }
+    log(`${what} tool "${name}"'s parameters (${fit.from} to ${fit.bytes} bytes) to fit ${limit}`);
     fitted.push({ ...tool, ...(description !== undefined ? { description } : {}), inputSchema: fit.schema });
   }
   return fitted;
@@ -157,12 +151,14 @@ export function fitToolListResult(result: unknown, profile: ToolSchemaProfile | 
 }
 
 /** Every listed schema gets a plain object root; under a profile each is also fitted to it. */
-/** `ownTools`: listed after the child's on its last page, in place of any child tool of the same name.
+/** `ownTools`: listed after the child's on its last page, in place of any child tool of the same name. */
+/** `fitted`: a last step over each whole list (a single page), after the profile's.
  * `omitTools`: optional tool names to omit from the listed catalog (for example non-essential helper tools under tight turn-wide budgets). */
 export function createToolListNormalizer(
   profile?: ToolSchemaProfile,
   log?: (line: string) => void,
   ownTools: readonly JsonObject[] = [],
+  fitted: (tools: unknown[]) => unknown[] = (tools) => tools,
   omitTools?: ReadonlySet<string>,
 ): {
   observeRequest: (line: string) => void;
@@ -203,11 +199,12 @@ export function createToolListNormalizer(
       const listed: unknown[] = ownNames.size
         ? [...baseTools.filter((tool: unknown) => !isObject(tool) || !ownNames.has(tool.name)), ...own]
         : baseTools;
-      const tools = profile ? fitToolList(listed, profile, log) : listed.map((tool: unknown) => {
+      const profiled = profile ? fitToolList(listed, profile, log) : listed.map((tool: unknown) => {
         if (!isObject(tool)) return tool;
         const inputSchema = providerSafeInputSchema(tool.inputSchema);
         return inputSchema === tool.inputSchema ? tool : { ...tool, inputSchema };
       });
+      const tools = frame.result.nextCursor ? profiled : fitted(profiled);
       const changed = own.length > 0 || listed.length !== frame.result.tools.length || tools.length !== listed.length || tools.some((tool, index) => tool !== listed[index]);
       return changed ? JSON.stringify({ ...frame, result: { ...frame.result, tools } }) : line;
     },
