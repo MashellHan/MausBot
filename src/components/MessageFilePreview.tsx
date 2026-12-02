@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { filePreviewKind, type MessageFilePreview as PreviewFile } from "@/lib/file-preview";
-import { tableDelimiter } from "@/lib/table-data";
+import { tableDelimiter } from "@/lib/table-helpers";
 import { t } from "@/lib/i18n";
 import { requestMessageFile, saveFailureText, useLocalFileSave } from "./AttachmentPreview";
 import { ChatMarkdown } from "./ChatMarkdown";

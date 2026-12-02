@@ -618,11 +618,10 @@ describe("requested context window", () => {
     openContext();
     chooseWindow("1000000");
     const next = { ...bot.modelSelection, contextWindowTokens: 1_000_000 };
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: !advanced, selection: next });
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: false, selection: next });
     render({ ...bot, modelSelection: next }, { contained: true, showReasoning: true });
-    if (advanced) flushSync(() => [...menu()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Thread + bot default")!.click());
     chooseWindow("auto");
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: true,
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: false,
       selection: { instanceId: "codex", model: "fixture-model", effort: "high" } });
   });
 
@@ -658,7 +657,7 @@ describe("requested context window", () => {
     fixture.instances.push(claude(three));
     fixture.bots = [{ ...scout(), approvalMode: "edits", tasks: [{ threadId: bot.threadId, title: "Synthetic task", createdAt: 1,
       modelSelection: bot.modelSelection, approvalMode: "full", followsBotModel: false }] }];
-    render(bot);
+    flushSync(() => root.render(createElement(ModelPicker, { bot })));
     await openWith("click");
     openContext();
     chooseWindow("1000000");
@@ -712,7 +711,7 @@ describe("inline overview model settings", () => {
     expect(host.querySelector('[data-model-context-window] input')).toBeNull();
 
     choose(select("Choose model"), JSON.stringify(["claude", "claude-sonnet-5-5"]));
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: true,
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: false,
       selection: { instanceId: "claude", model: "claude-sonnet-5-5", effort: "high" } });
     bot = { ...bot, modelSelection: { ...bot.modelSelection, model: "claude-sonnet-5-5" } };
     render(bot, options);
@@ -720,7 +719,7 @@ describe("inline overview model settings", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { ...bot.modelSelection, effort: "low" } }));
 
     choose(select("Context window"), "128000");
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: true,
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: false,
       selection: { ...bot.modelSelection, contextWindowTokens: 128_000 } });
     choose(select("Context window"), "auto");
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "claude", model: "claude-sonnet-5-5", effort: "high" } }));

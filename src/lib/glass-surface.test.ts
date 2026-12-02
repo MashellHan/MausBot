@@ -36,7 +36,7 @@ describe("glass surface", () => {
     }
   });
 
-  it("is an opaque sheet for Settings in Midnight and Daylight in both modes, 920 by 720 at most with radius 16", () => {
+  it("is an opaque sheet for Settings in Midnight and Daylight in both modes, 920 by 720 at most with radius 14", () => {
     const sheet = rule(':root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] .glass-surface');
     expect(sheet).toContain("background: var(--color-app)");
     expect(sheet).toContain("backdrop-filter: none");
@@ -45,7 +45,7 @@ describe("glass surface", () => {
     const size = rule('.glass-popup-frame[data-settings-sheet][data-settings-look="simple"] > .glass-popup');
     expect(size).toContain("width: min(920px, 100%)");
     expect(size).toContain("height: min(720px, 100%)");
-    expect(size).toContain("border-radius: 16px");
+    expect(size).toContain("border-radius: 14px");
   });
 
   it("falls back to the opaque menu colour when transparency is reduced", () => {
