@@ -18,11 +18,15 @@ export async function messageFileOutsideWorkspace(
   }
 }
 
-export function useMessageFileOutsideWorkspace(filePath: string, message?: MessageAttachmentContext): boolean | null {
+export function useMessageFileOutsideWorkspace(
+  filePath: string,
+  message?: MessageAttachmentContext,
+  revealPath = filePath,
+): boolean | null {
   const [outside, setOutside] = useState<boolean | null>(null);
   useEffect(() => {
     const reveal = revealBridge();
-    if (!message || !reveal || !REVEALABLE_PATH.test(filePath)) {
+    if (!message || !reveal || !REVEALABLE_PATH.test(revealPath)) {
       setOutside(null);
       return;
     }
@@ -32,6 +36,6 @@ export function useMessageFileOutsideWorkspace(filePath: string, message?: Messa
       if (!controller.signal.aborted) setOutside(value === null ? false : value);
     });
     return () => controller.abort();
-  }, [filePath, message?.messageId, message?.threadId]);
+  }, [filePath, revealPath, message?.messageId, message?.threadId]);
   return outside;
 }
