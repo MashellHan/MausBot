@@ -210,6 +210,34 @@ describe("a tool list under a provider's schema profile", () => {
     expect(tool.inputSchema.properties.attendees).not.toHaveProperty("items");
   });
 
+  it("shortens long tool descriptions under Gemini's profile and omits non-essential tools when configured", () => {
+    const gemini = toolSchemaProfile("gemini")!;
+    const longDesc = "Inspect a window and return its accessibility tree plus screenshot. ".repeat(20);
+    const [fitted] = fitToolList([
+      { name: "get_window_state", description: longDesc, inputSchema: { type: "object", properties: { pid: { type: "integer", description: "Process id of the window." }, window_id: { type: "integer", description: "Window identifier returned by list_windows." }, tree_format: { type: "string", description: "Tree formatting mode for accessibility snapshot." } } } },
+    ], gemini) as Array<{ name: string; description: string; inputSchema: Record<string, any> }>;
+    expect(fitted!.description.length).toBeLessThanOrEqual(gemini.maxDescriptionChars!);
+    expect(fitted!.description).toContain("Inspect a window");
+    expect(fitted!.description).not.toContain("OpenMausBot shortened");
+    expect(JSON.stringify(fitted!.inputSchema)).not.toContain("Window identifier");
+
+    const normalizer = createToolListNormalizer(gemini, undefined, [], new Set(["start_recording"]));
+    normalizer.observeRequest(JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" }));
+    const raw = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 9,
+      result: {
+        tools: [
+          { name: "start_recording", description: "Record video.", inputSchema: { type: "object", properties: {} } },
+          { name: "get_window_state", description: longDesc, inputSchema: { type: "object", properties: { pid: { type: "integer" } } } },
+        ],
+      },
+    });
+    const out = JSON.parse(normalizer.rewriteResponse(raw)).result.tools;
+    expect(out.map((t: { name: string }) => t.name)).toEqual(["get_window_state"]);
+    expect(out[0].description.length).toBeLessThanOrEqual(gemini.maxDescriptionChars!);
+  });
+
   it("fits the response a bridge relays under a profile, and only roots it without one", () => {
     const list = JSON.stringify({ jsonrpc: "2.0", id: 4, result: { tools: [small, { name: "create_page", inputSchema: createPageSchema() }] } });
     const request = JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list" });

@@ -175,6 +175,40 @@ describe("autoVerdict", () => {
       expect(autoVerdict("ask", nonBrowser).source).not.toBe("browser-use");
     }
   });
+
+  it("allows read-only computer inspection tools without bypassing mutation, sandbox, or outbound guards", () => {
+    for (const tool of [
+      "mcp__computer__list_windows",
+      "mcp__computer__get_window_state",
+      "mcp__computer__get_desktop_state",
+      "mcp__computer__get_browser_state",
+      "mcp_computer_get_window_state",
+      "computer__list_apps",
+    ]) {
+      for (const mode of ["ask", "edits", "auto", "custom"] as const) {
+        expect(autoVerdict(mode, tool), `${mode}:${tool}`).toEqual({
+          approve: `approved ${tool} (computer inspection)`,
+          source: "computer-read",
+        });
+      }
+      expect(autoVerdict("full", tool).source).toBe("full-access");
+      expect(autoVerdict("ask", tool, { requiresExplicitApproval: true })).toEqual({
+        approve: null,
+        source: "explicit-approval-block",
+      });
+    }
+    for (const mutating of [
+      "mcp__computer__click",
+      "mcp__computer__type_text",
+      "mcp__computer__hotkey",
+      "mcp__computer__launch_app",
+      "mcp__computer__run_script",
+      "mcp__computer__browser_click",
+    ]) {
+      expect(autoVerdict("ask", mutating)).toEqual({ approve: null, source: "no-grant" });
+      expect(autoVerdict("auto", mutating)).toEqual({ approve: null, source: "native-approval" });
+    }
+  });
 });
 
 describe("approvalModeForOrigin", () => {

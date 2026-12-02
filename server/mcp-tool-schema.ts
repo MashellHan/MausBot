@@ -1,6 +1,6 @@
 // Strict providers (OpenAI, xAI, Bedrock, Kimi…) refuse a tool schema whose root is not a plain `type: "object"`, failing
 // the whole turn; cua-driver 0.22.1 ships such a root on browser_prepare. Servers still validate calls against their own.
-import { fitToolSchema, type ToolSchemaProfile } from "./tool-schema-profile.ts";
+import { fitToolSchema, shortenToolDescription, type ToolSchemaProfile } from "./tool-schema-profile.ts";
 
 type JsonObject = Record<string, unknown>;
 
@@ -102,6 +102,17 @@ export function shortenedToolNote(provider: string): string {
     + "as this description says. The tool still checks every call against its full schema.)";
 }
 
+function fittedDescription(tool: JsonObject, profile: ToolSchemaProfile, appendNote: boolean): string | undefined {
+  const raw = typeof tool.description === "string" ? tool.description : undefined;
+  const max = profile.maxDescriptionChars;
+  if (max !== undefined) {
+    return raw !== undefined ? (shortenToolDescription(raw, max) ?? "") : undefined;
+  }
+  if (!appendNote) return raw;
+  const base = raw && raw.trim() ? `${raw.trimEnd()}\n\n` : "";
+  return base + shortenedToolNote(profile.provider);
+}
+
 /** A tool list under a provider's profile: each schema keeps a plain object root and fits, or the tool is left out.
  * Every change is one line to `log`; a tool already within the limits is the same object. */
 export function fitToolList(tools: readonly unknown[], profile: ToolSchemaProfile, log: (line: string) => void = () => {}): unknown[] {
@@ -119,18 +130,22 @@ export function fitToolList(tools: readonly unknown[], profile: ToolSchemaProfil
       log(`left out tool "${name}": its parameters are ${fit.from} bytes and still ${fit.bytes} at their shortest, over ${limit}`);
       continue;
     }
+    const appendNote = fit.outcome === "loosened" || fit.outcome === "minimal";
+    const description = fittedDescription(tool, profile, appendNote);
+    const descChanged = description !== tool.description;
     if (fit.outcome === "kept") {
-      fitted.push(fit.schema === tool.inputSchema ? tool : { ...tool, inputSchema: fit.schema });
+      if (fit.schema === tool.inputSchema && !descChanged) {
+        fitted.push(tool);
+      } else {
+        fitted.push({ ...tool, ...(description !== undefined ? { description } : {}), inputSchema: fit.schema });
+      }
       continue;
     }
     const what = { trimmed: "shortened the descriptions in", loosened: "left nested fields out of", minimal: "kept only the top-level fields of" }[fit.outcome];
-    log(`${what} tool "${name}"'s parameters (${fit.from} to ${fit.bytes} bytes) to fit ${limit}`);
-    if (fit.outcome === "trimmed") {
-      fitted.push({ ...tool, inputSchema: fit.schema });
-      continue;
+    if (profile.compactTargetBytes === undefined || fit.from > profile.maxSchemaBytes) {
+      log(`${what} tool "${name}"'s parameters (${fit.from} to ${fit.bytes} bytes) to fit ${limit}`);
     }
-    const description = typeof tool.description === "string" && tool.description.trim() ? `${tool.description.trimEnd()}\n\n` : "";
-    fitted.push({ ...tool, description: description + shortenedToolNote(profile.provider), inputSchema: fit.schema });
+    fitted.push({ ...tool, ...(description !== undefined ? { description } : {}), inputSchema: fit.schema });
   }
   return fitted;
 }
@@ -142,8 +157,14 @@ export function fitToolListResult(result: unknown, profile: ToolSchemaProfile | 
 }
 
 /** Every listed schema gets a plain object root; under a profile each is also fitted to it. */
-/** `ownTools`: listed after the child's on its last page, in place of any child tool of the same name. */
-export function createToolListNormalizer(profile?: ToolSchemaProfile, log?: (line: string) => void, ownTools: readonly JsonObject[] = []): {
+/** `ownTools`: listed after the child's on its last page, in place of any child tool of the same name.
+ * `omitTools`: optional tool names to omit from the listed catalog (for example non-essential helper tools under tight turn-wide budgets). */
+export function createToolListNormalizer(
+  profile?: ToolSchemaProfile,
+  log?: (line: string) => void,
+  ownTools: readonly JsonObject[] = [],
+  omitTools?: ReadonlySet<string>,
+): {
   observeRequest: (line: string) => void;
   rewriteResponse: (line: string) => string;
 } {
@@ -176,9 +197,12 @@ export function createToolListNormalizer(profile?: ToolSchemaProfile, log?: (lin
 
       const own = frame.result.nextCursor ? [] : ownTools;
       const ownNames = new Set(ownTools.map((tool) => tool.name));
-      const listed: unknown[] = ownNames.size
-        ? [...frame.result.tools.filter((tool: unknown) => !isObject(tool) || !ownNames.has(tool.name)), ...own]
+      const baseTools = omitTools?.size
+        ? frame.result.tools.filter((tool: unknown) => !isObject(tool) || typeof tool.name !== "string" || !omitTools.has(tool.name))
         : frame.result.tools;
+      const listed: unknown[] = ownNames.size
+        ? [...baseTools.filter((tool: unknown) => !isObject(tool) || !ownNames.has(tool.name)), ...own]
+        : baseTools;
       const tools = profile ? fitToolList(listed, profile, log) : listed.map((tool: unknown) => {
         if (!isObject(tool)) return tool;
         const inputSchema = providerSafeInputSchema(tool.inputSchema);

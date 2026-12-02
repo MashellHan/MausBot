@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { localComputerCallQuery, localComputerRelay, localComputerResultLine, OWN_PROFILE_UNAVAILABLE, WEB_PAGES_USE_BROWSER } from "./local-computer-guidance.ts";
+import { COMPACT_OMITTED_CUA_TOOLS, localComputerCallQuery, localComputerRelay, localComputerResultLine, OWN_PROFILE_UNAVAILABLE, WEB_PAGES_USE_BROWSER } from "./local-computer-guidance.ts";
 import type { ChildCalls } from "./mcp-bridge.ts";
 import { CLICK_SENT_UNCONFIRMED } from "./unconfirmed-click.ts";
 
@@ -137,5 +137,18 @@ describe("localComputerRelay", () => {
     const refused = { content: [{ type: "text", text: "foreground_unavailable: … no mouse input was sent" }], isError: true };
     expect(await localComputerRelay("win32")({ name: "click", arguments: {} }, child(() => refused).relayed)).toBe(refused);
     expect(localComputerRelay("win32")({ name: "get_window_state", arguments: {} }, child(() => ({})).relayed)).toBeNull();
+  });
+
+  it("never omits core desktop or browser inspection/action tools under the compact profile", () => {
+    for (const core of [
+      "list_windows", "get_window_state", "get_desktop_state", "get_browser_state", "browser_prepare",
+      "browser_navigate", "browser_click", "browser_type", "browser_select", "click", "double_click",
+      "right_click", "type_text", "press_key", "hotkey", "scroll", "drag", "set_value", "bring_to_front",
+      "launch_app", "run_steps", "run_script", "clipboard_read", "clipboard_write",
+    ]) {
+      expect(COMPACT_OMITTED_CUA_TOOLS.has(core), core).toBe(false);
+    }
+    expect(COMPACT_OMITTED_CUA_TOOLS.has("start_recording")).toBe(true);
+    expect(COMPACT_OMITTED_CUA_TOOLS.has("set_agent_cursor_theme")).toBe(true);
   });
 });
