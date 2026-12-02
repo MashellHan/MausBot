@@ -52,10 +52,19 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
   } catch (error) {
     return { kind: "unreachable", error: error instanceof Error ? error.message : String(error) };
   }
-  const body: unknown = isJsonResponse(res) ? await res.json().catch(() => null) : null;
+  const json = isJsonResponse(res);
+  const body: unknown = json ? await res.json().catch(() => null) : null;
   const record = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   if (res.status === 401 || res.status === 403) {
-    return { kind: "unauthenticated", error: typeof record.error === "string" ? record.error : `${res.status}` };
+    // Non-JSON 401/403 (e.g. Cloudflare WAF/HTML challenge or captive portal) must never be mistaken for session revocation.
+    if (!json && !body && isRemotePwaMode()) {
+      return { kind: "unreachable", error: `${res.status} ${res.statusText}`.trim() };
+    }
+    const errMsg = typeof record.error === "string" ? record.error : `${res.status}`;
+    if (isRemotePwaMode() && /dpop.*(?:timestamp|replay)/i.test(errMsg)) {
+      return { kind: "unreachable", error: errMsg };
+    }
+    return { kind: "unauthenticated", error: errMsg };
   }
   if (!res.ok) return { kind: "unreachable", error: `${res.status} ${res.statusText}` };
   if (!body || typeof body !== "object" || Array.isArray(body)) {

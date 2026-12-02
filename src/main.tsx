@@ -5,7 +5,7 @@ import {
 } from "./lib/session";
 import { pairedDestination } from "./lib/phone-pairing";
 import { bootstrapBrand, productName } from "./lib/brand";
-import { bootstrapPwaConfig, getLastPwaAuthResetNotice, isRemotePwaMode, remoteFetch, type PwaPairingBootResult } from "./lib/pwa-config";
+import { bootstrapPwaConfig, isRemotePwaMode, remoteFetch, type PwaPairingBootResult } from "./lib/pwa-config";
 import { t } from "./lib/i18n";
 import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
@@ -24,7 +24,7 @@ import { preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
 import { installStaleModuleRecovery } from "./lib/stale-module-recovery";
-import { markSessionEnded, endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
+import { isConfirmedSessionRevocation, markSessionEnded, endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import "./styles.css";
 
@@ -66,7 +66,12 @@ async function chooseRoot(
   if (pwaBoot.status === "storage-error") {
     await pageLanguage;
     pwaPerf.setBootPath("pair");
-    return <PairPage initialCode={null} reason={pwaBoot.error} storageRetry />;
+    return <PairPage initialCode={null} reason={t("pair.pwa.storageBusy")} storageRetry />;
+  }
+  if (pwaBoot.status === "dpop-key-missing") {
+    await pageLanguage;
+    pwaPerf.setBootPath("pair");
+    return <PairPage initialCode={null} reason={t("pair.pwa.signingKeyLost")} storageRetry />;
   }
   if (pwaBoot.status === "failed") {
     await pageLanguage;
@@ -99,9 +104,10 @@ async function chooseRoot(
       forgetEndedSession();
       void readSessionState().then(async (session) => {
         if (session.kind === "unauthenticated") {
+          await new Promise((resolve) => setTimeout(resolve, 400));
           const confirmed = await readSessionState();
           if (confirmed.kind === "unauthenticated") {
-            markSessionEnded();
+            markSessionEnded({ clearStoredPwaAuth: isConfirmedSessionRevocation(confirmed) });
           } else if (confirmed.kind === "session") {
             rememberTeamSignIn(confirmed.teamSignIn);
           }
@@ -121,15 +127,21 @@ async function chooseRoot(
     const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? t("pair.sessionEnded") : session.error} />;
     return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
   }
-  if (session.kind === "unreachable" && !home && !isRemotePwaMode() && session.error === "Invalid session response") {
-    await pageLanguage;
-    const resetNotice = getLastPwaAuthResetNotice();
-    const fallbackReason = endedBeforeReload()
-      ? t("pair.sessionEnded")
-      : resetNotice?.code === "dpop_key_missing"
-        ? "This browser lost its stored device signing key (common after iOS storage cleanup). Try reloading once or pair this device again."
-        : undefined;
-    return <PairPage initialCode={null} reason={fallbackReason} storageRetry={resetNotice?.code === "dpop_key_missing"} />;
+  if (session.kind === "unreachable" && !home && !isRemotePwaMode()) {
+    const isStandalonePwaHost =
+      session.error === "Invalid session response" ||
+      (typeof window !== "undefined" &&
+        ((typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
+          Boolean((navigator as { standalone?: boolean } | undefined)?.standalone)));
+    if (isStandalonePwaHost) {
+      await pageLanguage;
+      const reason = endedBeforeReload()
+        ? t("pair.sessionEnded")
+        : session.error === "Invalid session response"
+          ? undefined
+          : t("pair.pwa.offlineUnpaired");
+      return <PairPage initialCode={null} reason={reason} storageRetry={session.error !== "Invalid session response"} />;
+    }
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
@@ -163,7 +175,11 @@ const pwaCache = pwaBoot.then((result) =>
     ? preloadPwaBootCache(result.auth).catch(() => null)
     : null,
 );
-const brandBoot = pwaCache.then((cache) => {
+const brandBoot = pwaBoot.then(async (result) => {
+  if (result.status === "storage-error" || result.status === "dpop-key-missing" || result.status === "confirm" || result.status === "failed") {
+    return;
+  }
+  const cache = await pwaCache;
   if (cache) {
     void bootstrapBrand().catch(() => undefined);
     return;

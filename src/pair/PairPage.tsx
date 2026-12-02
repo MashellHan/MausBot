@@ -18,7 +18,7 @@ import {
   type SessionState,
 } from "../lib/session";
 import { pairedDestination } from "../lib/phone-pairing";
-import { activatePwaPairing, parsePwaPairHash, remoteFetch, type PwaAuthRecord } from "../lib/pwa-config";
+import { activatePwaPairing, clearPendingPwaPairHash, parsePwaPairHash, remoteFetch, type PwaAuthRecord } from "../lib/pwa-config";
 import { requestWebPushPermissionOnGesture } from "../lib/web-push";
 import type { PwaPairingPayload } from "../../shared/pwa-bridge";
 import { t } from "../lib/i18n";
@@ -270,7 +270,7 @@ export function PairPage({
             <button type="submit" disabled={busy} className={button}>
               {t(busy ? "pair.connecting" : "pair.replacePwa.confirm")}
             </button>
-            <a href="/" className="mt-3 block w-full text-center text-[13px] text-ink-secondary underline">
+            <a href="/" onClick={() => clearPendingPwaPairHash()} className="mt-3 block w-full text-center text-[13px] text-ink-secondary underline">
               {t("common.cancel")}
             </a>
           </form>

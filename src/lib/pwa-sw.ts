@@ -1,3 +1,4 @@
+import { isPwaPairingInFlight, whenPwaStorageIdle } from "./pwa-config";
 import { isElectronDesktop } from "./pwa-transport";
 
 export interface PwaSwEnvironment {
@@ -9,6 +10,9 @@ export interface PwaSwEnvironment {
         & Partial<Pick<ServiceWorkerContainer, "addEventListener" | "controller">>)
     | null;
 }
+
+const boundControllerTargets = new WeakSet<object>();
+let pendingControllerReload = false;
 
 export function shouldRegisterPwaServiceWorker(env: PwaSwEnvironment = {}): boolean {
   const isElectron = env.isElectron ?? isElectronDesktop();
@@ -23,6 +27,35 @@ export function shouldRegisterPwaServiceWorker(env: PwaSwEnvironment = {}): bool
   return Boolean(sw && typeof sw.register === "function");
 }
 
+function triggerSafeSwReload(): void {
+  if (pendingControllerReload) return;
+  pendingControllerReload = true;
+  const performReload = () => {
+    if (isPwaPairingInFlight()) {
+      setTimeout(performReload, 500);
+      return;
+    }
+    void whenPwaStorageIdle(2000).then(() => {
+      if (isPwaPairingInFlight()) {
+        setTimeout(performReload, 500);
+        return;
+      }
+      try { globalThis.location?.reload(); } catch {}
+    });
+  };
+  // Avoid interrupting an active hidden/backgrounding cycle on iOS WebKit; reload on next visible resume instead.
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", onVisible);
+      setTimeout(performReload, 150);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return;
+  }
+  setTimeout(performReload, 150);
+}
+
 export async function registerPwaServiceWorker(
   env: PwaSwEnvironment = {},
 ): Promise<ServiceWorkerRegistration | null> {
@@ -30,16 +63,12 @@ export async function registerPwaServiceWorker(
   const sw = env.serviceWorker ?? navigator.serviceWorker;
   try {
     const registration = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
-    if (typeof sw.addEventListener === "function") {
-      let reloaded = false;
+    if (typeof sw.addEventListener === "function" && !boundControllerTargets.has(sw)) {
+      boundControllerTargets.add(sw);
       const hadController = Boolean(sw.controller);
       sw.addEventListener("controllerchange", () => {
-        if (!hadController || reloaded) return;
-        reloaded = true;
-        // Defer reload briefly so any in-flight IndexedDB read/write settles cleanly on iOS WebKit.
-        setTimeout(() => {
-          try { globalThis.location?.reload(); } catch {}
-        }, 150);
+        if (!hadController) return;
+        triggerSafeSwReload();
       });
     }
     if (registration && typeof registration.update === "function") {
