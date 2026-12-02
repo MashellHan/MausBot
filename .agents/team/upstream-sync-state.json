@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "b73c43d5e48d2948f5829dc8bd2e415e4b7e2f8f",
+  "lastSyncedUpstreamSha": "b73c43d5e4c4f5971b83ddb4cdbe3912c2887cfe",
   "lastSyncedUpstreamTag": "v0.1.192",
   "lastSyncedAt": "2026-12-02",
-  "lastSyncPrs": ["#1622", "#1623", "#1624", "#1652", "#1656", "#1667"],
+  "lastSyncPrs": ["#1622", "#1623", "#1624", "#1652", "#1656"],
   "historicalGapBackfill": {
-    "range": "3aec210054cdbafec0701100796335f0de1a5b8e..9b1e9d3da35d05aa5e83a14873e160d14319b04e",
+    "range": "3aec210054cdbafec0701100796335f0de1a5b8e..9b1e9d3da3131a842332afc090afc641212dd7f3",
     "reason": "Watermark jumped between #1133 (ending 2026-11-23) and T16 (starting 2026-11-26 v0.1.182), skipping 142 first-parent upstream commits.",
     "priorityCarried": [
       {
         "upstreamPrs": ["#7341", "#7578", "#7715", "#8086"],
         "topic": "Antigravity CLI session MCP tool budget & Gemini list budget",
         "forkPr": "#1667",
-        "status": "ported"
+        "status": "open_pr"
       }
     ],
     "pendingAuditCategories": [
