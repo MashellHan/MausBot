@@ -2,6 +2,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { drainPostEndTurnAsyncTools, hasVisibleReplyAfterThoughtTags } from "./async-tool-drain.ts";
 import type { AcpSession, AcpTurn } from "./turn-state.ts";
+import { AppliedConfig } from "./applied-config.ts";
 import { ToolCallDetails } from "./tool-call-details.ts";
 
 function makeTurnAndSession() {
@@ -55,6 +56,7 @@ function makeTurnAndSession() {
     initResult: null,
     authenticated: true,
     idleTimer: null,
+    appliedConfig: new AppliedConfig(),
     closing: false,
     dead: false,
     stderr: "",
