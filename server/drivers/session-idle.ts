@@ -1,10 +1,32 @@
 import { availableMemory, boxMemory, type BoxMemory } from "../box-memory.ts";
-import { engineMemory, type EngineMemory } from "../engine-memory.ts";
+import { ENGINE_MAX_BYTES, engineMemory, type EngineMemory } from "../engine-memory.ts";
 import { onThreadSeen, seenWithin } from "../thread-presence.ts";
+
+/** What the room allows of an idle time: the time scaled by `factor` (1 with room to spare, down to 0.1), never below
+ * `minimumMs`. */
+export const idleAfter = (baseMs: number, minimumMs: number, factor: number): number => Math.max(minimumMs, Math.round(baseMs * Math.min(1, Math.max(0.1, factor))));
 
 export interface SessionIdlePolicy {
   idleMs: number;
   minimumMs: number;
+  /** An engine whose cold start costs tens of seconds, with no idle time configured: where turns wait for room, how long
+   * its idle process stays up for a watched conversation while the room holds one more of the largest engines. */
+  expensiveIdleMs?: number;
+}
+
+/** What a driver says a cold start of its engine costs: "expensive" for one that takes tens of seconds (Google's packaged
+ * Antigravity server, a ~1 GB runtime that unpacks and loads its own Python before it answers). */
+export type ColdStartCost = "expensive";
+/** Where turns wait for room, an expensive engine's idle process for a watched conversation stays up this long while the
+ * room allows (the time a reference ACP client keeps an idle Antigravity process), and this long for an unwatched one. */
+export const EXPENSIVE_IDLE_MS = 30 * 60_000;
+export const EXPENSIVE_UNWATCHED_IDLE_MS = 3 * 60_000;
+
+/** Room for one more of the largest engines admission plans for (ENGINE_MAX_BYTES) above the memory floor, besides this
+ * idle one: headroom is (free - floor) / (total / 2), so that is a factor of at least ENGINE_MAX_BYTES / (total / 2). Never
+ * on a box under 3 GB, whose whole headroom is less than that engine; on a 3 GB box only with all of it free. */
+export function roomBesideIdle(factor: number, boxBytes: number): boolean {
+  return boxBytes > SMALL_BOX_BYTES && Math.min(1, factor) * (boxBytes / 2) >= ENGINE_MAX_BYTES;
 }
 
 const DEFAULT_IDLE_MS = 10 * 60_000;
@@ -28,6 +50,7 @@ export function sessionIdlePolicy(
   driverPrefix: string,
   env: Record<string, string | undefined> = process.env,
   boxBytes: number = boxMemory().bytes,
+  coldStart?: ColdStartCost,
 ): SessionIdlePolicy {
   const minimumMs = Math.max(
     MINIMUM_IDLE_MS,
@@ -39,7 +62,9 @@ export function sessionIdlePolicy(
     usableMilliseconds(
       env[`OMB_${driverPrefix}_SESSION_IDLE_MS`] ?? env.OMB_SESSION_IDLE_MS,
     ) ?? (boxBytes <= SMALL_BOX_BYTES ? SMALL_BOX_IDLE_MS : DEFAULT_IDLE_MS);
-  return { idleMs: Math.max(minimumMs, configured), minimumMs };
+  const idleMs = Math.max(minimumMs, configured);
+  const chosen = usableMilliseconds(env[`OMB_${driverPrefix}_SESSION_IDLE_MS`] ?? env.OMB_SESSION_IDLE_MS) !== null;
+  return { idleMs, minimumMs, ...(coldStart === "expensive" && !chosen && boxBytes > SMALL_BOX_BYTES ? { expensiveIdleMs: Math.max(idleMs, EXPENSIVE_IDLE_MS) } : {}) };
 }
 
 /** On a small box with less than half of it free, a second idle engine would leave no room for a turn's own engine. On a
@@ -53,8 +78,9 @@ export interface WarmEngine {
   /** Still idle and free to close: no turn running, no hold keeping it up. */
   idle: () => boolean;
   close: () => void;
-  /** A per-chat engine's conversation: used to prefer keeping watched engines on the cap. */
+  /** A per-chat engine's conversation and policy: the sweep works its idle time out again as the room changes. */
   threadId?: string;
+  policy?: SessionIdlePolicy;
   /** Kept on purpose until a time (a prompt-cache keep-warm): never closed for idleness or the cap. */
   held?: () => boolean;
   /** Started before any message and not yet used by a turn: closes before used engines when capped. */
@@ -147,11 +173,37 @@ export function stopIdleClose(key: string, timer: ReturnType<typeof setTimeout> 
   armed.delete(key);
 }
 
+/** Closes each idle per-chat engine kept past what the room allows now; short of room, a keep-warm hold too. Runs on
+ * engine-memory's tick when supported. Returns how many it closed. */
+export function sweepIdleEngines(
+  memory: Pick<EngineMemory, "enabled" | "headroom"> & { roomFactor?: () => number; shortOfRoom?: () => boolean } = engineMemory,
+  now: number = Date.now(),
+  boxBytes: number = boxMemory().bytes,
+): number {
+  if (!memory.enabled || !armed.size) return 0;
+  const factor = memory.roomFactor?.() ?? memory.headroom(), short = memory.shortOfRoom?.() ?? false;
+  if (factor >= 1 && !short) return 0;
+  let closed = 0;
+  for (const [key, { engine, since }] of armed) {
+    // No longer idle (a turn took it again, or it ended): its driver arms it again when it next goes idle.
+    if (!engine.idle()) { armed.delete(key); continue; }
+    if (!engine.threadId || !engine.policy || (engine.held?.() && !short)) continue;
+    if (!engine.spare?.() && now - since < engineIdleMs(engine.threadId, engine.policy, { enabled: true, headroom: () => factor, roomFactor: () => factor }, now, boxBytes)) continue;
+    armed.delete(key);
+    warmEngines.delete(key);
+    engine.close();
+    closed += 1;
+  }
+  return closed;
+}
+(engineMemory as { useIdleSweep?: (fn: () => void) => void }).useIdleSweep?.(() => void sweepIdleEngines());
+
+/** How many per-chat engines are kept idle now: for tests. */
+export const armedIdleCount = (): number => armed.size;
+
 export function warmEngineKeys(): string[] {
   return [...warmEngines.keys()];
 }
-
-export const armedIdleCount = (): number => armed.size;
 
 /** A person wrote in, opened or read the thread this recently: it is the conversation in front of them. */
 const WATCHED_MS = 30 * 60_000;
@@ -171,15 +223,24 @@ export function prestartAllowed(box: Pick<BoxMemory, "bytes"> = boxMemory(), mem
 }
 
 /**
- * How long one thread's idle engine stays up after a turn. Where turns wait for room (a Cloud home, a self-hosted Linux
- * server): briefly for a thread no person has had in front of them lately, and for the one they have, the configured time
- * scaled by the memory left (down to a tenth). Elsewhere the configured time.
+ * How long one conversation's idle engine (per-chat) stays up after a turn. Where turns wait for room (a Cloud home, a
+ * self-hosted Linux server): briefly for a thread no person has had in front of them lately, and for the one they have,
+ * the configured time scaled by the room left (memory and, under a pids limit, processes; down to a tenth). An engine whose
+ * cold start is expensive keeps EXPENSIVE_IDLE_MS (watched) or EXPENSIVE_UNWATCHED_IDLE_MS (unwatched) instead while the
+ * room holds one more of the largest engines beside it (roomBesideIdle); the sweep shortens it again as soon as it does
+ * not, and admission stops it first when another engine needs the room. Elsewhere the configured time: with no memory to
+ * read there, nothing could shorten a longer one later.
  */
-export function engineIdleMs(threadId: string, policy: SessionIdlePolicy, memory: Pick<EngineMemory, "enabled" | "headroom"> = engineMemory,
-  now: number = Date.now()): number {
+export function engineIdleMs(threadId: string, policy: SessionIdlePolicy,
+  memory: Pick<EngineMemory, "enabled" | "headroom"> & Partial<{ roomFactor: () => number }> = engineMemory, now: number = Date.now(),
+  boxBytes: number = boxMemory().bytes): number {
   if (!memory.enabled) return policy.idleMs;
-  if (!seenWithin(threadId, WATCHED_MS, now)) return Math.max(policy.minimumMs, Math.min(policy.idleMs, UNWATCHED_IDLE_MS));
-  return Math.max(policy.minimumMs, Math.round(policy.idleMs * memory.headroom()));
+  const factor = memory.roomFactor?.() ?? memory.headroom();
+  const roomy = policy.expensiveIdleMs !== undefined && roomBesideIdle(factor, boxBytes);
+  if (!seenWithin(threadId, WATCHED_MS, now)) {
+    return Math.max(policy.minimumMs, roomy ? EXPENSIVE_UNWATCHED_IDLE_MS : Math.min(policy.idleMs, UNWATCHED_IDLE_MS));
+  }
+  return roomy ? policy.expensiveIdleMs! : idleAfter(policy.idleMs, policy.minimumMs, factor);
 }
 
 /** Whether this thread's engine (`pid`, the process that exited) was just stopped to make room, or for want of it: a

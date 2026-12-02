@@ -175,6 +175,7 @@ function brokenSession(provider: string): AcpReportedFailure {
   return restarting(new AcpReportedFailure({ message: `${provider}'s saved conversation can no longer be sent to the model. The next message starts a fresh ${provider} session with this conversation's context.` }, false), true);
 }
 
+
 /** The failure a prompt's result and the last step it added stand for; undefined for a normal reply. */
 export function antigravityTurnFailure(
   provider: string,
