@@ -27,6 +27,10 @@ it("reports a twice-cut own thread when a restart opens the coordinator, without
     return value;
   };
   try {
+    const config = await api("PATCH", "/api/config", { restartRecovery: { maxAutoRecoveries: 1 } }) as unknown as {
+      restartRecovery?: { maxAutoRecoveries?: number };
+    };
+    expect(config.restartRecovery?.maxAutoRecoveries).toBe(1);
     const { bot } = await runControlOmb(["new-bot", "--name", "Scout", "--url", server.url]) as { bot: { id: string } };
     const parent = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Parent brief" })).task;
     const child = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: CHILD_TITLE })).task;

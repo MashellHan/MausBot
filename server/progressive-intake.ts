@@ -15,6 +15,7 @@ export interface BusyIntakeDecisionInput {
   engineCanSteer: boolean;
   humanTrigger: boolean;
   fromApp: boolean;
+  fromCall?: boolean;
   pendingComputerSelection: boolean;
   followUp?: FollowUp;
   chose?: Exclude<FollowUp, "steer">;
@@ -53,6 +54,7 @@ export function planQueuedBusyFollowUp(input: BusyIntakeDecisionInput): BusyInta
     engineCanSteer: input.engineCanSteer,
     humanTrigger: input.humanTrigger,
     fromApp: input.fromApp,
+    fromCall: input.fromCall,
     pendingComputerSelection: input.pendingComputerSelection,
     followUp: input.followUp,
     personPresent: input.personPresent,
@@ -299,6 +301,7 @@ export interface EarlyFoldDecisionInput {
   engineCanSteer: boolean;
   humanTrigger: boolean;
   fromApp: boolean;
+  fromCall?: boolean;
   pendingComputerSelection: boolean;
   followUp?: FollowUp;
   personPresent: boolean;
@@ -313,7 +316,7 @@ export interface EarlyFoldDecisionInput {
 }
 
 export function shouldEarlyFoldNoSteerFollowUp(input: EarlyFoldDecisionInput): boolean {
-  if (input.engineCanSteer || !input.humanTrigger || input.fromApp || input.pendingComputerSelection) return false;
+  if (input.engineCanSteer || !input.humanTrigger || input.fromApp || input.fromCall || input.pendingComputerSelection) return false;
   if (input.followUp !== undefined || input.ownerStopped || input.hasStopRefusal) return false;
   if (!input.personPresent) return false;
   if (input.ownerSender?.id || input.sender?.id) {

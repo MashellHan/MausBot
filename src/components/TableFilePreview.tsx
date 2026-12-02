@@ -3,7 +3,7 @@ import { LoaderCircle } from "lucide-react";
 import { requestMessageFile, type MessageAttachmentContext } from "./AttachmentPreview";
 import { OutsideWorkspacePreview, canOpenOutsideWorkspace, refusedAsOutsideWorkspace } from "./OutsideWorkspacePreview";
 import { RichTable } from "./RichTable";
-import { TABLE_FILE_MAX_BYTES, type TextTable } from "@/lib/table-data";
+import { TABLE_FILE_MAX_BYTES, type TextTable } from "@/lib/table-helpers";
 import { t } from "@/lib/i18n";
 
 /** The whole body. A preview limit, not a download limit: chunked responses are bounded too. */
