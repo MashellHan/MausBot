@@ -153,7 +153,7 @@ describe("a server killed in the middle of a run", () => {
   });
 
   it("fails the occurrence once, with its reason, when the second start is cut too, and never starts it a third time", async () => {
-    const h = harness();
+    const h = harness(START, folder(), { maxRestartRetries: () => 1 });
     h.manager.create(every(60));
     await h.tickAt(START + HOUR);
     h.kill();

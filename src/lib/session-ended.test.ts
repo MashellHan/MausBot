@@ -51,3 +51,27 @@ it("asks nothing when a request was refused only for lacking the admin scope", a
   await api("/api/instances", { background: true }).catch(() => {});
   expect(requests.mock.calls.map(([path]) => path)).toEqual(["/api/instances"]);
 });
+
+it("deduplicates concurrent verifyActiveSession checks and remembers team sign-in URL", async () => {
+  const ls = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => ls.get(k) ?? null,
+    setItem: (k: string, v: string) => { ls.set(k, v); },
+    removeItem: (k: string) => { ls.delete(k); },
+  });
+  const requests = vi.fn<typeof fetch>(async () =>
+    new Response(
+      JSON.stringify({ kind: "session", id: "s1", scopes: ["client"], teamSignIn: "https://cloud.openmausbot.com/team/t1" }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ),
+  );
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("fetch", requests);
+  const { verifyActiveSession } = await import("./session-ended");
+  const { rememberedTeamSignIn } = await import("./session");
+  const [a, b] = await Promise.all([verifyActiveSession(), verifyActiveSession()]);
+  expect(requests).toHaveBeenCalledTimes(1);
+  expect(a?.kind).toBe("session");
+  expect(b?.kind).toBe("session");
+  expect(rememberedTeamSignIn()).toBe("https://cloud.openmausbot.com/team/t1");
+});

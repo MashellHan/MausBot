@@ -2591,7 +2591,7 @@
   "chat.reaction.laugh": "Risata",
   "chat.reaction.looking": "Occhi",
   "chat.reaction.love": "Cuore",
-  "chat.reaction.no": "Pollice giù: no, non quello",
+  "chat.reaction.no": "Pollice giù",
   "chat.reaction.yes": "Pollice su: sì, vai avanti",
   "chat.reactions": "Reazioni",
   "chat.regenerate": "Rigenera la risposta",
@@ -3772,6 +3772,7 @@
   "computer.problem.localAiCannot": "L'IA di questo bot non può usare questo computer. Scegline un'altra nelle impostazioni del bot.",
   "computer.problem.localHyprlandPlugin": "I bot potranno usare questo computer su Omarchy quando il suo componente aggiuntivo per Hyprland sarà installato e attivo. Apri Controllo locale per i passaggi.",
   "computer.problem.localMac": "I bot non possono ancora usare questo Mac. Controlla che {app} sia consentito in Registrazione schermo e Accessibilità, in Impostazioni di Sistema → Privacy e sicurezza, poi riavvialo.",
+  "computer.problem.localMacTooOld": "I bot non possono usare questo computer: il controllo locale del desktop richiede macOS 15 Sequoia o versione successiva. Aggiorna macOS per usarlo.",
   "computer.problem.localNeedsApp": "Solo l'app {app} su questo computer può farlo usare a un bot. Apri l'app qui per usarlo.",
   "computer.problem.localNotReady": "I bot non possono ancora usare questo computer. Riavvia {app} e riprova.",
   "computer.problem.localRemoteServer": "I bot sul tuo server non possono usare questo computer. Torna a Questo computer per usarlo.",
@@ -11548,5 +11549,9 @@
   "voice.playbackRate": "Velocità di riproduzione",
   "voice.playbackRate.botHelp": "Imposta la velocità di riproduzione dell'audio di questo bot.",
   "voice.playbackRate.default": "Usa la velocità predefinita",
-  "voice.playbackRate.help": "Vale per Leggi ad alta voce, le note vocali e A turni."
+  "voice.playbackRate.help": "Vale per Leggi ad alta voce, le note vocali e A turni.",
+  "settings.sites.others": "Cookie di altri siti ({count})",
+  "settings.sites.othersHelp": "Annunci, tracker e contenuti incorporati sulle pagine aperte da questo browser hanno lasciato questi cookie. Di solito non sono accessi.",
+  "settings.sites.clear": "Cancella",
+  "settings.sites.clearOf": "Cancella i cookie di {site}"
 }

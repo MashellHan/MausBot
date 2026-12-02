@@ -1645,7 +1645,7 @@
   "chat.reaction.laugh": "Śmiech",
   "chat.reaction.looking": "Oczy",
   "chat.reaction.love": "Serce",
-  "chat.reaction.no": "Kciuk w dół: nie, nie to",
+  "chat.reaction.no": "Kciuk w dół",
   "chat.reaction.yes": "Kciuk w górę: tak, kontynuuj",
   "chat.reactions": "Reakcje",
   "chat.regenerate": "Wygeneruj odpowiedź ponownie",
@@ -2566,6 +2566,7 @@
   "computer.problem.localAiCannot": "AI tego bota nie może korzystać z tego komputera. Wybierz dla niego inne AI w ustawieniach bota.",
   "computer.problem.localHyprlandPlugin": "Boty mogą używać tego komputera w Omarchy, gdy jego dodatek do Hyprland jest zainstalowany i włączony. Otwórz Sterowanie lokalne, aby zobaczyć kroki.",
   "computer.problem.localMac": "Boty nie mogą jeszcze korzystać z tego Maca. Sprawdź, czy {app} ma zgodę w sekcjach Nagrywanie ekranu i Dostępność w Ustawieniach systemowych → Prywatność i ochrona, a potem uruchom go ponownie.",
+  "computer.problem.localMacTooOld": "Boty nie mogą korzystać z tego komputera: lokalna obsługa pulpitu wymaga systemu macOS 15 Sequoia lub nowszego. Zaktualizuj system macOS, aby z niej korzystać.",
   "computer.problem.localNeedsApp": "Tylko aplikacja {app} na tym komputerze może pozwolić botowi z niego korzystać. Otwórz tu aplikację, aby z niego korzystać.",
   "computer.problem.localNotReady": "Boty nie mogą jeszcze korzystać z tego komputera. Uruchom ponownie {app} i spróbuj jeszcze raz.",
   "computer.problem.localTurnOn": "Najpierw włącz sterowanie lokalne w panelu Ekran.",
@@ -7303,5 +7304,9 @@
   "voice.playbackRate": "Szybkość odtwarzania",
   "voice.playbackRate.botHelp": "Określa, jak szybko odtwarzany jest dźwięk tego bota.",
   "voice.playbackRate.default": "Użyj domyślnej szybkości",
-  "voice.playbackRate.help": "Dotyczy czytania na głos, notatek głosowych i rozmowy po kolei."
+  "voice.playbackRate.help": "Dotyczy czytania na głos, notatek głosowych i rozmowy po kolei.",
+  "settings.sites.others": "Pliki cookie innych witryn ({count})",
+  "settings.sites.othersHelp": "Zostały one zapisane przez reklamy, elementy śledzące i osadzone treści na stronach otwartych przez tę przeglądarkę. Zazwyczaj nie są to logowania.",
+  "settings.sites.clear": "Wyczyść",
+  "settings.sites.clearOf": "Wyczyść pliki cookie witryny {site}"
 }

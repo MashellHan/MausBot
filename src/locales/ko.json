@@ -1710,7 +1710,7 @@
   "chat.reaction.laugh": "웃음",
   "chat.reaction.looking": "눈",
   "chat.reaction.love": "하트",
-  "chat.reaction.no": "싫어요: 아니요, 그건 아니에요",
+  "chat.reaction.no": "싫어요",
   "chat.reaction.yes": "좋아요: 네, 진행하세요",
   "chat.reactions": "반응",
   "chat.regenerate": "응답 다시 생성",
@@ -2692,6 +2692,7 @@
   "computer.problem.localAiCannot": "이 봇의 AI는 이 컴퓨터를 쓸 수 없어요. 봇 설정에서 다른 AI를 고르세요.",
   "computer.problem.localHyprlandPlugin": "Omarchy에서는 Hyprland 애드온을 설치하고 켜면 봇이 이 컴퓨터를 쓸 수 있어요. 방법은 로컬 제어를 열어 확인하세요.",
   "computer.problem.localMac": "아직 봇이 이 Mac을 쓸 수 없어요. 시스템 설정 → 개인정보 보호 및 보안의 화면 기록과 손쉬운 사용에서 {app}이 허용되어 있는지 확인한 뒤 다시 시작하세요.",
+  "computer.problem.localMacTooOld": "봇이 이 컴퓨터를 사용할 수 없습니다. 로컬 데스크톱 제어에는 macOS 15 Sequoia 이상이 필요합니다. 사용하려면 macOS를 업데이트하세요.",
   "computer.problem.localNeedsApp": "이 컴퓨터의 {app} 앱만 봇이 이 컴퓨터를 쓰게 할 수 있어요. 쓰려면 여기서 앱을 여세요.",
   "computer.problem.localNotReady": "아직 봇이 이 컴퓨터를 쓸 수 없어요. {app}을 다시 시작한 뒤 다시 시도하세요.",
   "computer.problem.localRemoteServer": "내 서버에 있는 봇은 이 컴퓨터를 쓸 수 없어요. 쓰려면 이 컴퓨터로 돌아오세요.",
@@ -7835,5 +7836,9 @@
   "voice.playbackRate": "재생 속도",
   "voice.playbackRate.botHelp": "이 봇의 오디오 재생 속도를 정합니다.",
   "voice.playbackRate.default": "기본 속도 사용",
-  "voice.playbackRate.help": "소리 내어 읽기, 음성 메모, 번갈아 말하기에 적용됩니다."
+  "voice.playbackRate.help": "소리 내어 읽기, 음성 메모, 번갈아 말하기에 적용됩니다.",
+  "settings.sites.others": "다른 사이트의 쿠키 ({count})",
+  "settings.sites.othersHelp": "이 브라우저가 연 페이지의 광고, 추적기 및 임베드 요소가 남긴 쿠키예요. 보통 로그인 상태는 아니에요.",
+  "settings.sites.clear": "지우기",
+  "settings.sites.clearOf": "{site} 쿠키 지우기"
 }

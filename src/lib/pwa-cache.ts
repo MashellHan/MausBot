@@ -11,6 +11,7 @@ import {
 } from "./pwa-config";
 
 export const PWA_SNAPSHOT_MESSAGE_LIMIT = 50;
+export const PWA_SNAPSHOT_TASK_LIMIT = 40;
 
 export interface PwaPrefsRecord {
   ownerKey: string;
@@ -64,7 +65,23 @@ export function trimBotForSnapshot(bot: Bot, limit = PWA_SNAPSHOT_MESSAGE_LIMIT)
   const nonOptimistic = bot.messages.filter((message) => !message.id.startsWith("optimistic-"));
   const sliced = nonOptimistic.length > limit;
   const messages = sliced ? nonOptimistic.slice(-limit) : nonOptimistic;
-  const tasks = bot.tasks?.map((task) => ({
+  const rawTasks = bot.tasks?.filter(
+    (task) => !task.routineRunId || task.threadId === bot.threadId || task.busy === true || task.activity === "working",
+  );
+  const cappedTasks = rawTasks && rawTasks.length > PWA_SNAPSHOT_TASK_LIMIT
+    ? (() => {
+        const pinnedOrActive = rawTasks.filter(
+          (task) => task.threadId === bot.threadId || task.threadId === bot.mainThreadId || task.pinned === true || task.busy === true,
+        );
+        const keptIds = new Set(pinnedOrActive.map((task) => task.threadId));
+        const recent = rawTasks
+          .filter((task) => !keptIds.has(task.threadId))
+          .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+          .slice(0, Math.max(0, PWA_SNAPSHOT_TASK_LIMIT - pinnedOrActive.length));
+        return [...pinnedOrActive, ...recent];
+      })()
+    : rawTasks;
+  const tasks = cappedTasks?.map((task) => ({
     ...task,
     busy: false,
     turnStartedAt: undefined,

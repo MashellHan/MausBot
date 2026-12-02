@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PHONE_LAYOUT } from "@/lib/use-media-query";
+import { INTERFACE_MODE_KEY } from "@/lib/interface-mode";
 import { setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Bot, type Group } from "@/state/store";
 import { Sidebar } from "./Sidebar";
@@ -28,11 +29,17 @@ let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  const storage = new Map<string, string>();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  localStorage.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value); },
+    removeItem: (key: string) => { storage.delete(key); },
+    clear: () => { storage.clear(); },
+  });
   // The recent list is drawn in Advanced mode.
-  localStorage.setItem("omb-advanced-mode", "1");
+  localStorage.setItem(INTERFACE_MODE_KEY, "advanced");
   setLocale("en");
   dispatch.mockClear();
   onClose.mockClear();

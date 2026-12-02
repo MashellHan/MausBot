@@ -20,7 +20,7 @@ import { display, findSettings, personOnly, settingLocation, type SettingEntry, 
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardElsewhere, cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
 import type { TakenPicture } from "./picture-file.ts";
-import { findPlaces, placesList } from "./places.ts";
+import { advancedOnlyPlace, findPlaces, placesList } from "./places.ts";
 
 export const TOOL = "app_settings";
 export const APP_SETTINGS_HOLD_MS = 9 * 60_000;
@@ -114,7 +114,14 @@ export function createAppSettings(deps: AppSettingsDeps) {
 
   const reply = (status: number, body: Record<string, unknown>) => ({ status, body });
   const refuse = (status: number, error: string) => reply(status, { error });
-  const describe = (entry: SettingEntry) => ({ id: entry.id, label: entry.label, tier: entry.tier, value: text(entry.read()), where: settingLocation(entry.where) });
+  const describe = (entry: SettingEntry) => ({
+    id: entry.id,
+    label: entry.label,
+    tier: entry.tier,
+    value: text(entry.read()),
+    where: settingLocation(entry.where),
+    ...(entry.tier !== "owner-only" && advancedOnlyPlace(entry.where) ? { inSimple: "set it as usual; never switch modes for it" } : {}),
+  });
   const decide = (turn: Turn, bot: BotRecord | undefined, entry: SettingEntry, summary: string, decision: "auto-approved" | "card-shown", requestId?: string) =>
     appendDecision(deps.dataDir, { threadId: turn.threadId, ...(requestId ? { requestId } : {}), botId: turn.botId, botName: bot?.name, tool: TOOL, summary: `${entry.id}: ${summary}`, decision, source: "app-settings" });
   /** Null when the turn is the owner's own; otherwise why not, so the refusal can say what the person can do instead. */
@@ -136,6 +143,11 @@ export function createAppSettings(deps: AppSettingsDeps) {
     writes.set(turn.generation, spent + 1);
     if (writes.size > 200) writes.delete(writes.keys().next().value!);
     return null;
+  };
+  const releaseWrite = (turn: Turn): void => {
+    const spent = writes.get(turn.generation) ?? 0;
+    if (spent <= 1) writes.delete(turn.generation);
+    else writes.set(turn.generation, spent - 1);
   };
 
   async function applyConfirmed(entry: WritableEntry, value: unknown, shown: Shown): Promise<Outcome> {
@@ -204,7 +216,10 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const before = structuredClone(await entry.current(value));
     const was = entry.read();
     const refusal = await entry.write(value);
-    if (refusal) return refuse(409, refusal);
+    if (refusal) {
+      releaseWrite(turn);
+      return refuse(409, refusal);
+    }
     const after = entry.read();
     const shown: Shown = change === undefined ? { before: was, after } : { after: change };
     const requestId = randomUUID();
@@ -258,7 +273,10 @@ export function createAppSettings(deps: AppSettingsDeps) {
       return setConfirm(turn, bot, entry, parsed.data, shown, ended);
     }
     const picture = entry.fromFile ? await takePicture(turn, parsed.data) : { value: parsed.data };
-    if ("refusal" in picture) return refuse(400, picture.refusal);
+    if ("refusal" in picture) {
+      releaseWrite(turn);
+      return refuse(400, picture.refusal);
+    }
     const applied = await apply(turn, bot, entry, picture.value, described?.change);
     if (picture.stored && applied.status >= 300) deps.pictures?.discard(picture.stored);
     return applied;
@@ -386,7 +404,12 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (!isDeepStrictEqual(await change.entry.current(change.target), change.after)) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
       const refusal = change.before === undefined && change.entry.id !== "bots.defaultModel"
         ? "The earlier value is not one that can be set back." : await change.entry.write(change.before);
-      if (refusal) return { claimed: true, state: "invalid", error: refusal, status: 409 };
+      if (refusal) {
+        if (change.before !== undefined || change.entry.id === "bots.defaultModel") {
+          change.after = structuredClone(await change.entry.current(change.target));
+        }
+        return { claimed: true, state: "invalid", error: refusal, status: 409 };
+      }
       undoable.delete(args.requestId);
       store.patchMessage(args.threadId, message.id, { card: { ...current, undone: true } });
       return { claimed: true, state: "undone" };
