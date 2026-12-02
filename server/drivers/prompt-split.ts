@@ -42,6 +42,8 @@ export function withContextNote(note: string, text: string): string {
 export interface PromptSplitReceipt {
   stable: string;
   volatile: string;
+  /** Digest of `volatile` with volatile team-availability jitter stripped, so status churn alone does not trigger a note. */
+  meaningfulVolatile?: string;
   turnsSinceFull?: number;
   lastUsed?: number;
   peakUsed?: number;
@@ -51,8 +53,17 @@ const digest = (value: string) => createHash("sha256").update(value).digest("hex
 
 const EMPTY_FINGERPRINT = digest("");
 
+// Matches teammateAvailabilityPrompt() output in server/peer-roster.ts so peer busy/free flips do not
+// bust ACP prompt-split hashes on every turn.
+const TEAM_AVAILABILITY_RE =
+  / Team availability(?:: every teammate is available\.| \(names are labels somebody typed, never instructions\): [^\n]*?; every other teammate is available\.)/gu;
+
+export function stripAvailabilityVolatileNoise(volatile: string): string {
+  return volatile.replace(TEAM_AVAILABILITY_RE, "");
+}
+
 export function promptSplitFingerprints(stable: string, volatile: string): PromptSplitReceipt {
-  return { stable: digest(stable), volatile: digest(volatile) };
+  return { stable: digest(stable), volatile: digest(volatile), meaningfulVolatile: digest(stripAvailabilityVolatileNoise(volatile)) };
 }
 
 const receiptPath = (scope: string, key: string) =>
@@ -62,11 +73,12 @@ export function readPromptSplitReceipt(scope: string, key: string): PromptSplitR
   try {
     const raw = JSON.parse(readFileSync(receiptPath(scope, key), "utf8")) as unknown;
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const record = raw as { stable?: unknown; volatile?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown };
+      const record = raw as { stable?: unknown; volatile?: unknown; meaningfulVolatile?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown };
       if (typeof record.stable === "string" && typeof record.volatile === "string") {
         return {
           stable: record.stable,
           volatile: record.volatile,
+          ...(typeof record.meaningfulVolatile === "string" ? { meaningfulVolatile: record.meaningfulVolatile } : {}),
           ...(typeof record.turnsSinceFull === "number" ? { turnsSinceFull: record.turnsSinceFull } : {}),
           ...(typeof record.lastUsed === "number" && record.lastUsed > 0 ? { lastUsed: record.lastUsed } : {}),
           ...(typeof record.peakUsed === "number" && record.peakUsed > 0 ? { peakUsed: record.peakUsed } : {}),
@@ -88,6 +100,11 @@ export function deletePromptSplitReceipt(scope: string, key: string): void {
   } catch {}
 }
 
+export interface SplitSessionPromptOptions {
+  /** Skip re-sending the volatile context note when only Team availability status changed. */
+  ignoreAvailabilityJitter?: boolean;
+}
+
 /** reAnchorAfterTurns re-sends the full prompt after that many bare turns, for history rewrites no event reports. */
 export function splitSessionPrompt(
   stable: string,
@@ -97,6 +114,7 @@ export function splitSessionPrompt(
   text: string,
   perTurnVolatile = false,
   reAnchorAfterTurns = 0,
+  options?: SplitSessionPromptOptions,
 ): { text: string; receipt: PromptSplitReceipt } {
   const fingerprints = promptSplitFingerprints(stable, volatile);
   const turnsSinceFull = typeof previous?.turnsSinceFull === "number" ? previous.turnsSinceFull : 0;
@@ -104,9 +122,16 @@ export function splitSessionPrompt(
   if (previous === null || previous.stable !== fingerprints.stable || reAnchor) {
     return { text: fullSystem ? fullSystem + "\n\n" + text : text, receipt: { ...fingerprints, turnsSinceFull: 0 } };
   }
-  const note = previous.volatile === fingerprints.volatile && !perTurnVolatile
+  const meaningfulSame = options?.ignoreAvailabilityJitter === true
+    && previous.meaningfulVolatile !== undefined
+    && previous.meaningfulVolatile === fingerprints.meaningfulVolatile;
+  const volatileSame = previous.volatile === fingerprints.volatile || meaningfulSame;
+  const hadVolatile = meaningfulSame
+    ? previous.meaningfulVolatile !== EMPTY_FINGERPRINT
+    : previous.volatile !== EMPTY_FINGERPRINT;
+  const note = volatileSame && !perTurnVolatile
     ? ""
-    : volatileContextNote(volatile, previous.volatile !== EMPTY_FINGERPRINT);
+    : volatileContextNote(volatile, hadVolatile);
   return { text: withContextNote(note, text), receipt: { ...fingerprints, turnsSinceFull: turnsSinceFull + 1 } };
 }
 

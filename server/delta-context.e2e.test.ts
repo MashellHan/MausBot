@@ -802,6 +802,7 @@ it("runs a Chief's review a restart cut again once, without notifying again", ()
 }), hostTimeout(90_000));
 
 it("ends a Chief's review a second restart cuts, and says so in its conversation", () => fixture(async (f) => {
+  expect((await f.api("/api/config", { restartRecovery: { maxAutoRecoveries: 1 } }, "PATCH")).restartRecovery?.maxAutoRecoveries).toBe(1);
   await warmUp(f);
   f.plan[f.lead.id] = { reply: "LEAD_RESULT_FOR_REVIEW" };
   f.plan[f.chief.id] = { turns: [{}, f.delegate("build", [f.lead], "Build the export"), { reply: "NEVER_SENT", gateFile: f.gate("review") }] };
