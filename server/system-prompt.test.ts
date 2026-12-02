@@ -215,6 +215,8 @@ describe("buildSystemPrompt", () => {
 describe("computerPrompt", () => {
   it("distinguishes background window control from foreground desktop input", () => {
     const prompt = computerPrompt("local");
+    expect(prompt).toContain("Start right away when a task needs an open browser tab (Edge, Chrome, Safari) or desktop app");
+    expect(prompt).toContain("call list_windows and get_window_state to read what is already open");
     expect(prompt).toContain("background delivery");
     expect(prompt).toContain("do not bring OpenMausBot");
     expect(prompt).toContain("dedicated browser tools");
