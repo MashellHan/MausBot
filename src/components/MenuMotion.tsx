@@ -10,6 +10,12 @@ export const PILL_HOVER_MS = 80;
 /** The class a menu or popover enters with, for one that is not drawn through useMenuMotion. */
 export const MENU_ENTER = "animate-menu-in";
 
+export function reducedMotion(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.documentElement.dataset.reducedMotion === "true") return true;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export interface MenuMotion {
   shown: boolean;
   /** Always false: a menu leaves on the frame it closes (MENU_EXIT_MS). Kept so callers read one shape. */

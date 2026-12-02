@@ -14,7 +14,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
-import { CALL_ENDPOINT_MS, callSpeechEndNote, speechBridge } from "@/lib/speech";
+import { CALL_ENDPOINT_MS, speechBridge } from "@/lib/speech";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { titledCard } from "./ApprovalCard";
 import { chineseConsent, NO, YES } from "../../shared/call-consent";
@@ -292,7 +292,13 @@ export default function GroupCall({ group, members }: { group: Group; members: B
       }
       if (code === 1) {
         setNote(
-          message ?? t(callSpeechEndNote(reason)),
+          message ?? t(reason === "helper-build-failed"
+            ? "call.turns.helperBuildFailed"
+            : reason === "dictation-disabled"
+              ? "composer.dictation.disabled"
+              : reason === "speech-not-authorized"
+                ? "call.turns.speechNotAuthorized"
+                : "composer.dictation.failed"),
         );
         return;
       }
