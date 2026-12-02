@@ -164,7 +164,7 @@ function attend(run: RoutineRun, line: RoutineLine): void {
 /** Queues the run's next start; false when its retry limit is reached or it is not a bot's run. */
 export function requeueOnce(run: RoutineRun, cause: RoutineRetryCause, failure: string, now: number,
   at = now + (cause === "rate_limited" ? RATE_LIMIT_RETRY_MS : ROUTINE_RETRY_MS),
-  maxRestartRetries = RESTART_RECOVERY_DEFAULTS.maxAutoRecoveries): boolean {
+  maxRestartRetries: number = RESTART_RECOVERY_DEFAULTS.maxAutoRecoveries): boolean {
   if (run.target !== "bot") return false;
   if (cause === "restarted") {
     const used = run.restartRetries ?? (run.retried === "restarted" ? 1 : 0);
