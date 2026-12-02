@@ -1,9 +1,8 @@
+import { productName } from "./brand";
 import { t } from "./i18n";
-import { defaultDeviceLabel, isJsonResponse, isRemotePwaMode, remoteFetch } from "./pwa-config";
+import { isJsonResponse, isRemotePwaMode, remoteFetch } from "./pwa-config";
 import { serverErrorText } from "./server-error";
 import { forgetSharedSession } from "./session-reuse";
-
-export { defaultDeviceLabel };
 
 export interface EnvironmentDescriptor {
   environmentId: string;
@@ -52,10 +51,19 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
   } catch (error) {
     return { kind: "unreachable", error: error instanceof Error ? error.message : String(error) };
   }
-  const body: unknown = isJsonResponse(res) ? await res.json().catch(() => null) : null;
+  const json = isJsonResponse(res);
+  const body: unknown = json ? await res.json().catch(() => null) : null;
   const record = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   if (res.status === 401 || res.status === 403) {
-    return { kind: "unauthenticated", error: typeof record.error === "string" ? record.error : `${res.status}` };
+    // Non-JSON 401/403 (e.g. Cloudflare WAF/HTML challenge or captive portal) must never be mistaken for session revocation.
+    if (!json && !body && isRemotePwaMode()) {
+      return { kind: "unreachable", error: `${res.status} ${res.statusText}`.trim() };
+    }
+    const errMsg = typeof record.error === "string" ? record.error : `${res.status}`;
+    if (isRemotePwaMode() && /dpop.*(?:timestamp|replay)/i.test(errMsg)) {
+      return { kind: "unreachable", error: errMsg };
+    }
+    return { kind: "unauthenticated", error: errMsg };
   }
   if (!res.ok) return { kind: "unreachable", error: `${res.status} ${res.statusText}` };
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -129,6 +137,13 @@ export function takeInvitedEmailFromLocation(): string | null {
   const search = params.toString();
   history.replaceState(null, "", location.pathname + (search ? `?${search}` : "") + location.hash);
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null;
+}
+
+/** The desktop app's window is Chromium too, so its user agent alone would name it Chrome. */
+export function defaultDeviceLabel(userAgent: string = navigator.userAgent, desktopApp = typeof window !== "undefined" && Boolean(window.ogb?.workspaces)): string {
+  const browser = desktopApp ? productName() : /Edg\//.test(userAgent) ? "Edge" : /OPR\//.test(userAgent) ? "Opera" : /Chrome\//.test(userAgent) ? "Chrome" : /Firefox\//.test(userAgent) ? "Firefox" : /Safari\//.test(userAgent) ? "Safari" : "Browser";
+  const os = /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) ? "iPad" : /Android/.test(userAgent) ? "Android" : /Mac OS X/.test(userAgent) ? "Mac" : /Windows/.test(userAgent) ? "Windows" : /Linux/.test(userAgent) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
 }
 
 /** A retry with the same id returns the same session, and nobody who merely shares this address can guess it. */

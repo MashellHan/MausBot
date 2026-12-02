@@ -25,6 +25,11 @@ const __APP_VERSION__: string;
   type DesktopSharedFolder = import("../../electron/computer-sharing.mjs").SharedFolder;
   type DesktopComputerSharing = import("../../electron/computer-sharing.mjs").SharingState;
   type DesktopLendingActivity = import("../../electron/computer-sharing.mjs").LendingActivityEntry;
+  /** Lending this computer to one server, as the switch shows it (electron/server-lending.mjs view). `why`: what keeps it
+   * from being lent there. `screen`: why its apps and screen don't work yet while it is on (screen-status.mjs). */
+  type DesktopLendView =
+    | { name: string; lendable: true; on: boolean; connected: boolean; paused: boolean; screen?: "starting" | "permissions" | "blocked" | "off" | "not-running" | "unsupported" }
+    | { name: string; lendable: false; why: "team" | "cloud" | "not-owner" | "shared" | "old" | "off" | "unreachable" | "settings" };
 
   type DesktopCapabilities = {
     host: {
@@ -176,6 +181,8 @@ const __APP_VERSION__: string;
         state: () => Promise<{ local: boolean; name: string; origin?: string; color?: string; home?: boolean; role?: string; localPath?: string; profile?: string; profileName?: string }>;
         /** The native server menu; resolves when it closes. `from: "howto"`: the Show me how tip opened it. */
         menu: (options?: { from?: "howto" }) => Promise<void>;
+        /** Back to This computer, from a saved server's sign-in page: only from the person's click. Absent on an older app. */
+        thisComputer?: () => Promise<unknown>;
         /** One plain line for the next page: a team this person is no longer in (served once), or, while it runs, that the
          * clean workspace or a profile (`profile`) of this computer's own isn't where the Cloud's bots are. */
         line?: () => Promise<{ kind: "left"; name: string } | { kind: "clean"; saved?: boolean } | { kind: "profile"; name?: string } | null>;
@@ -448,6 +455,8 @@ const __APP_VERSION__: string;
       };
       /** Native folder picker; resolves null when the user cancels. */
       pickFolder?(current?: string): Promise<string | null>;
+      /** Picks one local skill folder and returns bounded file contents, or null on cancel. */
+      pickSkillFolder?(): Promise<import("../../shared/skill-import").PickedSkillFolder | null>;
       /** Writes the redacted diagnostics report to a user-chosen file;
        * resolves the path, or null when cancelled. */
       exportDiagnostics?(): Promise<string | null>;

@@ -42,10 +42,15 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
   useEffect(() => {
     if (!sharing?.servers || !saved) return;
     let current = true;
-    const read = () => void sharing.servers!().then((next) => { if (current) setOwnServers(next); }).catch(() => {});
+    const read = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void sharing.servers!().then((next) => { if (current) setOwnServers(next); }).catch(() => {});
+    };
     read();
     const timer = setInterval(read, 5000);
-    return () => { current = false; clearInterval(timer); };
+    const doc = typeof document === "undefined" ? undefined : document;
+    doc?.addEventListener("visibilitychange", read);
+    return () => { current = false; clearInterval(timer); doc?.removeEventListener("visibilitychange", read); };
   }, [sharing, saved]);
   const share = (id: string, on: boolean) => void perform(async () => {
     if (on) { if (await sharing?.allow?.(id)) setComputerId(id); } else await sharing?.revoke(id);

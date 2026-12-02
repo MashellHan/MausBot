@@ -180,6 +180,9 @@ const bridge = {
     add: (choice, link, code) => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("workspaces:add", String(choice), ...(typeof link === "string" ? [link, ...(typeof code === "string" ? [code] : [])] : [])) : Promise.reject(new Error("Choose what to add.")),
     probe: (address, code) => ipcRenderer.invoke("workspaces:probe", String(address ?? ""), String(code ?? "")),
+    // Back to This computer, from a saved server's sign-in page: one fixed place, only from the person's click.
+    thisComputer: () => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("workspaces:this-computer") : Promise.reject(new Error("Choose This computer.")),
     // The colour of the place this page is (never another's): read, and changed only from the person's click.
     look: () => ipcRenderer.invoke("workspaces:look"),
     color: (swatch) => isLocalPage || navigator.userActivation?.isActive === true
@@ -446,6 +449,7 @@ const bridge = {
     show: (input) => ipcRenderer.invoke("browser-pane:show", input),
   },
   pickFolder: (current) => ipcRenderer.invoke("desktop:pick-folder", current),
+  pickSkillFolder: () => ipcRenderer.invoke("desktop:pick-skill-folder"),
   exportDiagnostics: () => ipcRenderer.invoke("desktop:export-diagnostics"),
   saveFile: (filePath) => invokeWithPlainError("desktop:save-file", filePath),
   revealInFolder: (filePath) => ipcRenderer.invoke("desktop:reveal-file", filePath),

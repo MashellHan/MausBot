@@ -58,8 +58,11 @@ function settleCard(pending: Pending, behavior: string, source: "user" | "system
   if (task) {
     if (turnWaitedOnPerson(task)) store.setTaskActivity(task.id, pending.threadId, "working");
   } else if (store.groupByThread(pending.threadId)) {
-    const waiting = store.bot(pending.fromBotId);
-    if (turnWaitedOnPerson(waiting)) store.setActivity(waiting.id, "working");
+    if (turnWaitedOnPerson(store.roomActivities.of(pending.fromBotId, pending.threadId))) {
+      store.setActivity(pending.fromBotId, "working", pending.threadId);
+    } else if (turnWaitedOnPerson(store.roomActivities.of(pending.fromBotId, ""))) {
+      store.setActivity(pending.fromBotId, "working");
+    }
   }
 }
 
@@ -110,8 +113,9 @@ function announceCard(bus: ApprovalBus, from: BotRecord, card: Message, sourceTh
   const room = bus.store.groupByThread(sourceThreadId);
   if (task) {
     if (task.busy) bus.store.setTaskActivity(from.id, sourceThreadId, "waiting-on-you");
-  } else if (room && bus.store.bot(from.id)?.busy) {
-    bus.store.setActivity(from.id, "waiting-on-you");
+  } else if (room) {
+    if (bus.store.roomActivities.of(from.id, sourceThreadId).busy) bus.store.setActivity(from.id, "waiting-on-you", sourceThreadId);
+    else if (bus.store.roomActivities.of(from.id, "").busy) bus.store.setActivity(from.id, "waiting-on-you");
   }
   const group = room && !room.dm ? { id: room.id, name: room.name } : undefined;
   const title = card.card?.title ?? "";

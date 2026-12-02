@@ -1,11 +1,46 @@
 // Remote PWA pairing, IndexedDB (`omb-pwa-v1`) auth store, authenticated fetch wrappers, and blob media cache.
 import type { PwaPairingPayload } from "../../shared/pwa-bridge.ts";
-import { clearPwaMemoryCaches } from "./pwa-cache.ts";
+import { clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
+import {
+  OMB_PWA_AUTH_ACTIVE_KEY,
+  OMB_PWA_AUTH_DB_NAME,
+  OMB_PWA_AUTH_DB_VERSION,
+  OMB_PWA_AUTH_STORE,
+  OMB_PWA_DB_NAME,
+  OMB_PWA_DB_VERSION,
+  OMB_PWA_OUTBOX_LEASES_STORE,
+  OMB_PWA_OUTBOX_STORE,
+  OMB_PWA_OUTBOX_THREAD_INDEX,
+  OMB_PWA_PREFS_STORE,
+  OMB_PWA_SNAPSHOT_STORE,
+  beginPwaIdbActivity,
+  clearAllStoredPwaData,
+  clearLastPwaAuthResetNotice,
+  clearStoredDpopKeys,
+  deleteBackupAuth,
+  deleteDpopKey,
+  getLastPwaAuthResetNotice,
+  ignoreWebStorageError,
+  openPwaAuthDb,
+  openPwaDb,
+  pruneStalePendingDpopKeys,
+  readDpopKey,
+  readStoredAuthState,
+  recordAuthResetNotice,
+  resolveIdbFactory,
+  whenPwaStorageIdle,
+  writeBackupAuth,
+  writeDpopKey,
+  writeStoredAuth,
+  type PwaAuthResetCode,
+  type PwaAuthResetNotice,
+  type StoredAuthReadResult,
+} from "./pwa-auth-store.ts";
 import {
   OMB_PWA_DPOP_STORE,
   exportDpopPublicJwk,
   generateDpopKeyPair,
-  prepareDpopSignedFetch,
+  verifyDpopSigningKeyUsable,
   type GeneratedDpopKey,
 } from "./pwa-dpop.ts";
 import { randomUuid } from "./random-uuid.ts";
@@ -16,6 +51,7 @@ import {
   revokeMediaBlobCache,
 } from "./pwa-media.ts";
 import {
+  fetchWithDpopClockRetry,
   getActiveDpopKey,
   getPwaAuth,
   isElectronDesktop,
@@ -33,23 +69,45 @@ import {
 } from "./pwa-transport.ts";
 
 export {
+  OMB_PWA_AUTH_ACTIVE_KEY,
+  OMB_PWA_AUTH_DB_NAME,
+  OMB_PWA_AUTH_DB_VERSION,
+  OMB_PWA_AUTH_STORE,
+  OMB_PWA_DB_NAME,
+  OMB_PWA_DB_VERSION,
   OMB_PWA_DPOP_STORE,
+  OMB_PWA_OUTBOX_LEASES_STORE,
+  OMB_PWA_OUTBOX_STORE,
+  OMB_PWA_OUTBOX_THREAD_INDEX,
+  OMB_PWA_PREFS_STORE,
+  OMB_PWA_SNAPSHOT_STORE,
+  beginPwaIdbActivity,
   clearCachedMediaBlob,
+  clearLastPwaAuthResetNotice,
+  deleteDpopKey,
   downloadRemoteUrl,
   getActiveDpopKey,
+  getLastPwaAuthResetNotice,
   getPwaAuth,
   isJsonResponse,
   isRelayMediaPath,
   isRelayTarget,
   isRemoteClientSession,
   isRemotePwaMode,
+  openPwaAuthDb,
+  openPwaDb,
+  readDpopKey,
   remoteFetch,
   remoteFetchInit,
   remoteUrl,
   resolveRemoteMediaUrl,
   revokeMediaBlobCache,
   setActiveDpopKey,
+  whenPwaStorageIdle,
+  writeDpopKey,
   type PwaAuthRecord,
+  type PwaAuthResetCode,
+  type PwaAuthResetNotice,
 };
 
 export function defaultDeviceLabel(userAgent: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): string {
@@ -58,39 +116,20 @@ export function defaultDeviceLabel(userAgent: string = typeof navigator !== "und
   return os ? `${browser} on ${os}` : browser;
 }
 
-export const OMB_PWA_DB_NAME = "omb-pwa-v1";
-export const OMB_PWA_DB_VERSION = 4;
-export const OMB_PWA_AUTH_STORE = "auth";
-export const OMB_PWA_PREFS_STORE = "prefs";
-export const OMB_PWA_SNAPSHOT_STORE = "snapshot";
-export const OMB_PWA_OUTBOX_STORE = "outbox";
-export const OMB_PWA_OUTBOX_THREAD_INDEX = "byOwnerThreadSeq";
-export const OMB_PWA_OUTBOX_LEASES_STORE = "outbox_leases";
-export const OMB_PWA_AUTH_ACTIVE_KEY = "active";
 export const DEFAULT_PWA_RELAY_ORIGIN = "https://relay.mxhan.com";
 
 const PAIR_REQUEST_PREFIX = "omb.pwa.pairRequest.";
-const OMB_PWA_AUTH_BACKUP_KEY = "omb.pwa.auth.v1";
-const IDB_OPEN_TIMEOUT_MS = 5000;
-const IDB_OPEN_BLOCKED_MS = 1500;
-const IDB_TX_TIMEOUT_MS = 5000;
-const IDB_RETRY_DELAYS_MS = [150, 350] as const;
-
-type DpopKeyReadResult =
-  | { status: "ok"; pair: CryptoKeyPair }
-  | { status: "missing" }
-  | { status: "error" };
-
-type StoredAuthReadResult =
-  | { status: "ok"; record: PwaAuthRecord; dpop: DpopKeyReadResult | null }
-  | { status: "missing" }
-  | { status: "error" };
+const PENDING_PAIR_HASH_KEY = "omb.pwa.pendingPairHash.v1";
+const PENDING_PAIR_HASH_TTL_MS = 3 * 60_000;
+const IDB_RETRY_DELAYS_MS = [150, 350, 750] as const;
 
 export type PwaPairingBootResult =
   | { status: "none" }
   | { status: "existing"; auth: PwaAuthRecord }
   | { status: "paired"; auth: PwaAuthRecord }
   | { status: "confirm"; existing: PwaAuthRecord; payload: PwaPairingPayload }
+  | { status: "dpop-key-missing"; auth: PwaAuthRecord; code: "dpop_key_missing" | "dpop_key_corrupt"; detail?: string }
+  | { status: "storage-error"; error: string }
   | { status: "failed"; error: string };
 
 export interface RelayValidationOptions {
@@ -105,15 +144,66 @@ export interface ActivatePairingOptions extends RelayValidationOptions {
   now?: () => number;
 }
 
-let initPromise: Promise<PwaAuthRecord | null> | null = null;
+type PwaInitOutcome =
+  | { status: "ok"; auth: PwaAuthRecord }
+  | { status: "none" }
+  | { status: "storage-error"; detail?: string }
+  | { status: "dpop-key-missing"; auth: PwaAuthRecord; code: "dpop_key_missing" | "dpop_key_corrupt"; detail?: string };
+
+let initPromise: Promise<PwaInitOutcome> | null = null;
+let lastInitOutcome: PwaInitOutcome | null = null;
+let pairingInFlightCount = 0;
 const memoryPairRequests = new Map<string, string>();
+
+export function isPwaPairingInFlight(): boolean {
+  return pairingInFlightCount > 0;
+}
+
+function stashPendingPairHash(rawHash: string, nowMs = Date.now()): void {
+  try {
+    globalThis.sessionStorage?.setItem(PENDING_PAIR_HASH_KEY, JSON.stringify({ hash: rawHash, at: nowMs }));
+  } catch (err) {
+    ignoreWebStorageError("stash pending pair hash", err);
+  }
+}
+
+function readPendingPairHash(nowMs = Date.now()): string | null {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(PENDING_PAIR_HASH_KEY);
+    if (!raw) return null;
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw) as { hash?: unknown; at?: unknown } | null;
+      if (
+        parsed &&
+        typeof parsed.hash === "string" &&
+        /[#&]pair=/.test(parsed.hash) &&
+        typeof parsed.at === "number" &&
+        Number.isFinite(parsed.at) &&
+        nowMs - parsed.at >= 0 &&
+        nowMs - parsed.at <= PENDING_PAIR_HASH_TTL_MS
+      ) {
+        return parsed.hash;
+      }
+      clearPendingPwaPairHash();
+      return null;
+    }
+    return /[#&]pair=/.test(raw) ? raw : null;
+  } catch {
+    clearPendingPwaPairHash();
+    return null;
+  }
+}
+
+export function clearPendingPwaPairHash(): void {
+  try {
+    globalThis.sessionStorage?.removeItem(PENDING_PAIR_HASH_KEY);
+  } catch (err) {
+    ignoreWebStorageError("clear pending pair hash", err);
+  }
+}
 
 export function makePwaOwnerKey(relayUrl: string, environmentId: string, sessionId: string): string {
   return `${relayUrl}::${environmentId}::${sessionId}`;
-}
-
-function ignoreWebStorageError(op: string, error: unknown): void {
-  if (typeof console !== "undefined" && typeof console.debug === "function") console.debug(`[pwa-config] ${op} ignored`, error instanceof Error ? error.message : String(error));
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -183,6 +273,30 @@ export function validateRelayUrl(
   return { ok: true, origin: parsed.origin };
 }
 
+function isValidStoredAuth(value: unknown): value is PwaAuthRecord {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const r = value as Partial<PwaAuthRecord>;
+  return (
+    typeof r.ownerKey === "string" &&
+    r.ownerKey.length > 0 &&
+    typeof r.relayUrl === "string" &&
+    r.relayUrl.length > 0 &&
+    validateRelayUrl(r.relayUrl).ok &&
+    typeof r.token === "string" &&
+    r.token.length > 0 &&
+    typeof r.deviceId === "string" &&
+    r.deviceId.length > 0 &&
+    typeof r.environmentId === "string" &&
+    r.environmentId.length > 0 &&
+    typeof r.sessionId === "string" &&
+    r.sessionId.length > 0 &&
+    typeof r.serverName === "string" &&
+    Array.isArray(r.scopes) &&
+    typeof r.pairedAt === "number" &&
+    (r.dpopBound === undefined || typeof r.dpopBound === "boolean")
+  );
+}
+
 function decodeBase64UrlUtf8(encoded: string): string | null {
   if (!/^[A-Za-z0-9_-]+$/.test(encoded)) return null;
   const padded = encoded.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (encoded.length % 4)) % 4);
@@ -238,13 +352,22 @@ export function parsePwaPairHash(
 export function takePwaPairFromLocation(
   options: RelayValidationOptions = {},
 ): ReturnType<typeof parsePwaPairHash> | null {
-  if (typeof location === "undefined" || typeof location.hash !== "string") return null;
-  if (!/[#&]pair=/.test(location.hash)) return null;
-  const rawHash = location.hash;
-  if (typeof history !== "undefined" && typeof history.replaceState === "function") {
-    history.replaceState(null, "", location.pathname + location.search);
+  if (typeof location !== "undefined" && typeof location.hash === "string" && /[#&]pair=/.test(location.hash)) {
+    const rawHash = location.hash;
+    // Stash in sessionStorage until pairing settles so a SW controllerchange reload cannot drop a single-use #pair= hash.
+    stashPendingPairHash(rawHash);
+    if (typeof history !== "undefined" && typeof history.replaceState === "function") {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    const parsed = parsePwaPairHash(rawHash, options);
+    if (!parsed.ok) clearPendingPwaPairHash();
+    return parsed;
   }
-  return parsePwaPairHash(rawHash, options);
+  const stashed = readPendingPairHash();
+  if (!stashed) return null;
+  const parsed = parsePwaPairHash(stashed, options);
+  if (!parsed.ok) clearPendingPwaPairHash();
+  return parsed;
 }
 
 async function pairAttemptKey(relayUrl: string, credential: string): Promise<string> {
@@ -288,401 +411,13 @@ async function clearPairRequestId(relayUrl: string, credential: string): Promise
   } catch (err) { ignoreWebStorageError("clear pair request", err); }
 }
 
-function resolveIdbFactory(override?: IDBFactory): IDBFactory | null {
-  if (override) return override;
-  try {
-    return typeof indexedDB !== "undefined" ? indexedDB : null;
-  } catch {
-    return null;
-  }
-}
-
-export function openPwaDb(
-  idbFactory?: IDBFactory,
-  { timeoutMs = IDB_OPEN_TIMEOUT_MS, blockedMs = IDB_OPEN_BLOCKED_MS }: { timeoutMs?: number; blockedMs?: number } = {},
-): Promise<IDBDatabase | null> {
-  const idb = resolveIdbFactory(idbFactory);
-  if (!idb) return Promise.resolve(null);
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let blockedTimer: ReturnType<typeof setTimeout> | null = null;
-    const clearTimers = () => {
-      clearTimeout(timer);
-      if (blockedTimer !== null) clearTimeout(blockedTimer);
-    };
-    const finishResolve = (db: IDBDatabase | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimers();
-      resolve(db);
-    };
-    const finishReject = (err: unknown) => {
-      if (settled) return;
-      settled = true;
-      clearTimers();
-      reject(err instanceof Error ? err : new Error(String(err)));
-    };
-    const timer = setTimeout(() => {
-      finishReject(new Error("Timed out opening IndexedDB"));
-    }, timeoutMs);
-
-    let req: IDBOpenDBRequest;
-    try {
-      req = idb.open(OMB_PWA_DB_NAME, OMB_PWA_DB_VERSION);
-    } catch (err) {
-      finishReject(err);
-      return;
-    }
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(OMB_PWA_AUTH_STORE)) {
-        db.createObjectStore(OMB_PWA_AUTH_STORE);
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_PREFS_STORE)) {
-        db.createObjectStore(OMB_PWA_PREFS_STORE);
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_SNAPSHOT_STORE)) {
-        db.createObjectStore(OMB_PWA_SNAPSHOT_STORE);
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_OUTBOX_STORE)) {
-        const outbox = db.createObjectStore(OMB_PWA_OUTBOX_STORE, { keyPath: "sendId" });
-        outbox?.createIndex?.(OMB_PWA_OUTBOX_THREAD_INDEX, ["ownerKey", "threadId", "seq"], { unique: false });
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_OUTBOX_LEASES_STORE)) {
-        db.createObjectStore(OMB_PWA_OUTBOX_LEASES_STORE);
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_DPOP_STORE)) {
-        db.createObjectStore(OMB_PWA_DPOP_STORE);
-      }
-    };
-    req.onblocked = () => {
-      if (blockedTimer !== null || settled) return;
-      blockedTimer = setTimeout(() => {
-        finishReject(new Error("IndexedDB open blocked"));
-      }, blockedMs);
-    };
-    req.onsuccess = () => {
-      const db = req.result;
-      if (settled) {
-        try { db?.close?.(); } catch (err) { ignoreWebStorageError("close settled idb", err); }
-        return;
-      }
-      if (db && typeof db === "object") {
-        db.onversionchange = () => {
-          try { db.close(); } catch (err) { ignoreWebStorageError("close versionchange idb", err); }
-        };
-      }
-      finishResolve(db);
-    };
-    req.onerror = () => finishReject(req.error ?? new Error("Failed to open IndexedDB"));
-  });
-}
-
-function isValidStoredAuth(value: unknown): value is PwaAuthRecord {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const r = value as Partial<PwaAuthRecord>;
-  return (
-    typeof r.ownerKey === "string" &&
-    r.ownerKey.length > 0 &&
-    typeof r.relayUrl === "string" &&
-    r.relayUrl.length > 0 &&
-    validateRelayUrl(r.relayUrl).ok &&
-    typeof r.token === "string" &&
-    r.token.length > 0 &&
-    typeof r.deviceId === "string" &&
-    r.deviceId.length > 0 &&
-    typeof r.environmentId === "string" &&
-    r.environmentId.length > 0 &&
-    typeof r.sessionId === "string" &&
-    r.sessionId.length > 0 &&
-    typeof r.serverName === "string" &&
-    Array.isArray(r.scopes) &&
-    typeof r.pairedAt === "number" &&
-    (r.dpopBound === undefined || typeof r.dpopBound === "boolean")
-  );
-}
-
-function readBackupAuth(): PwaAuthRecord | null {
-  try {
-    const raw = globalThis.localStorage?.getItem(OMB_PWA_AUTH_BACKUP_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return isValidStoredAuth(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeBackupAuth(record: PwaAuthRecord): void {
-  try { globalThis.localStorage?.setItem(OMB_PWA_AUTH_BACKUP_KEY, JSON.stringify(record)); } catch (err) { ignoreWebStorageError("write backup auth", err); }
-}
-
-function deleteBackupAuth(): void {
-  try { globalThis.localStorage?.removeItem(OMB_PWA_AUTH_BACKUP_KEY); } catch (err) { ignoreWebStorageError("delete backup auth", err); }
-}
-
-function withIdbTimeout<T>(fallback: T, run: (finish: (val: T) => void) => void): Promise<T> {
-  return new Promise<T>((resolve) => {
-    let done = false;
-    const finish = (val: T) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve(val);
-    };
-    const timer = setTimeout(() => finish(fallback), IDB_TX_TIMEOUT_MS);
-    try {
-      run(finish);
-    } catch {
-      finish(fallback);
-    }
-  });
-}
-
-function hasObjectStore(db: IDBDatabase, name: string): boolean | null {
-  try {
-    return db.objectStoreNames.contains(name);
-  } catch {
-    return null;
-  }
-}
-
-async function openPwaDbState(idbFactory?: IDBFactory): Promise<{ db: IDBDatabase | null; error: boolean }> {
-  try {
-    return { db: await openPwaDb(idbFactory), error: false };
-  } catch {
-    return { db: null, error: true };
-  }
-}
-
-function readDpopKeyFromDb(db: IDBDatabase, ownerKey: string): Promise<DpopKeyReadResult> {
-  if (!ownerKey) return Promise.resolve({ status: "missing" });
-  const hasStore = hasObjectStore(db, OMB_PWA_DPOP_STORE);
-  if (hasStore !== true) return Promise.resolve({ status: hasStore === false ? "missing" : "error" });
-  return withIdbTimeout<DpopKeyReadResult>({ status: "error" }, (finish) => {
-    const tx = db.transaction(OMB_PWA_DPOP_STORE, "readonly");
-    tx.onerror = () => finish({ status: "error" });
-    tx.onabort = () => finish({ status: "error" });
-    const req = tx.objectStore(OMB_PWA_DPOP_STORE).get(ownerKey);
-    req.onsuccess = () =>
-      finish(isCryptoKeyPair(req.result) ? { status: "ok", pair: req.result } : { status: "missing" });
-    req.onerror = () => finish({ status: "error" });
-  });
-}
-
-function readStoredAuthFromDb(db: IDBDatabase): Promise<StoredAuthReadResult> {
-  const hasAuth = hasObjectStore(db, OMB_PWA_AUTH_STORE);
-  if (hasAuth !== true) return Promise.resolve({ status: hasAuth === false ? "missing" : "error" });
-  const hasDpop = hasObjectStore(db, OMB_PWA_DPOP_STORE);
-  if (hasDpop === null) return Promise.resolve({ status: "error" });
-  return withIdbTimeout<StoredAuthReadResult>({ status: "error" }, (finish) => {
-    const tx = db.transaction(hasDpop ? [OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE] : OMB_PWA_AUTH_STORE, "readonly");
-    tx.onerror = () => finish({ status: "error" });
-    tx.onabort = () => finish({ status: "error" });
-    const authReq = tx.objectStore(OMB_PWA_AUTH_STORE).get(OMB_PWA_AUTH_ACTIVE_KEY);
-    authReq.onerror = () => finish({ status: "error" });
-    authReq.onsuccess = () => {
-      if (!isValidStoredAuth(authReq.result)) {
-        finish({ status: "missing" });
-        return;
-      }
-      const record = authReq.result;
-      if (record.dpopBound !== true) {
-        finish({ status: "ok", record, dpop: null });
-        return;
-      }
-      if (!hasDpop) {
-        finish({ status: "ok", record, dpop: { status: "missing" } });
-        return;
-      }
-      try {
-        const dpopReq = tx.objectStore(OMB_PWA_DPOP_STORE).get(record.ownerKey);
-        dpopReq.onsuccess = () =>
-          finish({
-            status: "ok",
-            record,
-            dpop: isCryptoKeyPair(dpopReq.result) ? { status: "ok", pair: dpopReq.result } : { status: "missing" },
-          });
-        dpopReq.onerror = () => finish({ status: "ok", record, dpop: { status: "error" } });
-      } catch {
-        finish({ status: "ok", record, dpop: { status: "error" } });
-      }
-    };
-  });
-}
-
-async function readStoredAuthState(idbFactory?: IDBFactory): Promise<StoredAuthReadResult> {
-  const { db, error: openError } = await openPwaDbState(idbFactory);
-  let dbResult: StoredAuthReadResult = { status: openError ? "error" : "missing" };
-  let backup: PwaAuthRecord | null = null;
-  let backupDpop: DpopKeyReadResult | null = null;
-
-  if (db) {
-    try {
-      dbResult = await readStoredAuthFromDb(db);
-      if (dbResult.status === "ok") {
-        if (idbFactory === undefined && (dbResult.dpop === null || dbResult.dpop.status === "ok")) deleteBackupAuth();
-        return dbResult;
-      }
-      if (dbResult.status === "missing" && idbFactory === undefined) {
-        backup = readBackupAuth();
-        if (backup?.dpopBound === true) backupDpop = await readDpopKeyFromDb(db, backup.ownerKey);
-      }
-    } finally {
-      db.close();
-    }
-  }
-
-  if (idbFactory !== undefined) return dbResult;
-  backup ??= readBackupAuth();
-  if (!backup) return dbResult;
-  if (!backup.dpopBound) {
-    void writeStoredAuth(backup).then((ok) => { if (ok) deleteBackupAuth(); }).catch(() => undefined);
-    return { status: "ok", record: backup, dpop: null };
-  }
-  const dpop: DpopKeyReadResult = backupDpop ?? { status: dbResult.status === "error" ? "error" : "missing" };
-  return { status: "ok", record: backup, dpop };
-}
-
-async function writeStoredAuth(record: PwaAuthRecord, idbFactory?: IDBFactory): Promise<boolean> {
-  const db = await openPwaDb(idbFactory);
-  if (!db) return false;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(OMB_PWA_AUTH_STORE, "readwrite");
-      tx.objectStore(OMB_PWA_AUTH_STORE).put(record, OMB_PWA_AUTH_ACTIVE_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("Failed to persist PWA auth"));
-      tx.onabort = () => reject(tx.error ?? new Error("Failed to persist PWA auth"));
-    });
-    return true;
-  } finally {
-    db.close();
-  }
-}
-
-async function clearAllStoredPwaData(idbFactory?: IDBFactory): Promise<void> {
-  const db = await openPwaDb(idbFactory).catch(() => null);
-  if (!db) return;
-  try {
-    const storeNames = [
-      OMB_PWA_AUTH_STORE,
-      OMB_PWA_SNAPSHOT_STORE,
-      OMB_PWA_OUTBOX_STORE,
-      OMB_PWA_OUTBOX_LEASES_STORE,
-      OMB_PWA_PREFS_STORE,
-      OMB_PWA_DPOP_STORE,
-    ].filter((name) => {
-      try {
-        return db.objectStoreNames?.contains?.(name) !== false;
-      } catch {
-        return true;
-      }
-    });
-    if (storeNames.length === 0) return;
-    await withIdbTimeout<void>(undefined, (done) => {
-      const tx = db.transaction(storeNames, "readwrite");
-      for (const name of storeNames) {
-        try {
-          const store = tx.objectStore(name);
-          if (typeof store.clear === "function") store.clear();
-          else if (name === OMB_PWA_AUTH_STORE) store.delete(OMB_PWA_AUTH_ACTIVE_KEY);
-        } catch (err) { ignoreWebStorageError(`clear store ${name}`, err); }
-      }
-      tx.oncomplete = () => done(undefined);
-      tx.onerror = () => done(undefined);
-      tx.onabort = () => done(undefined);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-function isCryptoKeyPair(value: unknown): value is CryptoKeyPair {
-  if (!value || typeof value !== "object") return false;
-  const pair = value as { privateKey?: unknown; publicKey?: unknown };
-  return Boolean(
-    pair.privateKey &&
-      typeof pair.privateKey === "object" &&
-      pair.publicKey &&
-      typeof pair.publicKey === "object",
-  );
-}
-
-async function runDpopStoreTx<T>(
-  mode: IDBTransactionMode,
-  fallback: T,
-  idbFactory: IDBFactory | undefined,
-  run: (store: IDBObjectStore, tx: IDBTransaction, finish: (val: T) => void) => void,
-): Promise<T> {
-  const db = await openPwaDb(idbFactory).catch(() => null);
-  if (!db) return fallback;
-  try {
-    if (!db.objectStoreNames.contains(OMB_PWA_DPOP_STORE)) return fallback;
-    // Some runtimes reject structured clone of non-extractable CryptoKey objects.
-    return await withIdbTimeout(fallback, (finish) => {
-      const tx = db.transaction(OMB_PWA_DPOP_STORE, mode);
-      tx.onerror = () => finish(fallback);
-      tx.onabort = () => finish(fallback);
-      run(tx.objectStore(OMB_PWA_DPOP_STORE), tx, finish);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export async function readDpopKey(ownerKey: string, idbFactory?: IDBFactory): Promise<CryptoKeyPair | null> {
-  if (!ownerKey) return null;
-  const { db } = await openPwaDbState(idbFactory);
-  if (!db) return null;
-  try {
-    const result = await readDpopKeyFromDb(db, ownerKey);
-    return result.status === "ok" ? result.pair : null;
-  } finally {
-    db.close();
-  }
-}
-
-export function writeDpopKey(
-  ownerKey: string,
-  keyPair: CryptoKeyPair,
-  idbFactory?: IDBFactory,
-): Promise<boolean> {
-  if (!ownerKey) return Promise.resolve(false);
-  return runDpopStoreTx("readwrite", false, idbFactory, (store, tx, finish) => {
-    const req = store.put(keyPair, ownerKey);
-    req.onerror = () => finish(false);
-    tx.oncomplete = () => finish(true);
-  });
-}
-
-export function deleteDpopKey(ownerKey: string, idbFactory?: IDBFactory): Promise<void> {
-  if (!ownerKey) return Promise.resolve();
-  return runDpopStoreTx("readwrite", undefined, idbFactory, (store, tx, finish) => {
-    const req = store.delete(ownerKey);
-    req.onerror = () => finish(undefined);
-    tx.oncomplete = () => finish(undefined);
-  });
-}
-
-function clearStoredDpopKeys(idbFactory?: IDBFactory): Promise<void> {
-  return runDpopStoreTx("readwrite", undefined, idbFactory, (store, tx, finish) => {
-    if (typeof store.clear !== "function") {
-      finish(undefined);
-      return;
-    }
-    const req = store.clear();
-    req.onerror = () => finish(undefined);
-    tx.oncomplete = () => finish(undefined);
-  });
-}
-
 export async function setPwaAuth(
   record: PwaAuthRecord,
   idbFactory?: IDBFactory,
   dpopPrivateKey?: CryptoKey | null,
 ): Promise<void> {
-  if (getPwaAuth()?.ownerKey !== record.ownerKey) {
+  const previousOwnerKey = getPwaAuth()?.ownerKey ?? null;
+  if (previousOwnerKey !== record.ownerKey) {
     revokeMediaBlobCache();
   }
   let persistedInIdb = false;
@@ -696,20 +431,29 @@ export async function setPwaAuth(
     else writeBackupAuth(record);
   }
   setActivePwaAuth(record, dpopPrivateKey ?? null);
-  initPromise = Promise.resolve(record);
+  clearLastPwaAuthResetNotice();
+  const outcome: PwaInitOutcome = { status: "ok", auth: record };
+  lastInitOutcome = outcome;
+  initPromise = Promise.resolve(outcome);
+  if (previousOwnerKey && previousOwnerKey !== record.ownerKey) {
+    void deleteDpopKey(previousOwnerKey, idbFactory).catch(() => undefined);
+    void deletePwaOwnerCache(previousOwnerKey, idbFactory).catch(() => undefined);
+  }
 }
 
 export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
   const activeOwnerKey = getPwaAuth()?.ownerKey ?? null;
   setActivePwaAuth(null);
   setActiveDpopKey(null);
-  initPromise = Promise.resolve(null);
+  lastInitOutcome = { status: "none" };
+  initPromise = Promise.resolve({ status: "none" });
+  clearPendingPwaPairHash();
   revokeMediaBlobCache();
   clearPwaMemoryCaches();
   if (idbFactory === undefined) {
     deleteBackupAuth();
   }
-  const stored = activeOwnerKey ? null : await readStoredAuthState(idbFactory);
+  const stored = activeOwnerKey ? null : await readStoredAuthState(isValidStoredAuth, idbFactory);
   const storedOwnerKey = activeOwnerKey ?? (stored?.status === "ok" ? stored.record.ownerKey : null);
   if (storedOwnerKey) {
     await deleteDpopKey(storedOwnerKey, idbFactory);
@@ -722,51 +466,114 @@ function isTransientAuthReadError(result: StoredAuthReadResult): boolean {
   return result.status === "error" || (result.status === "ok" && result.dpop?.status === "error");
 }
 
-export function initPwaAuth(idbFactory?: IDBFactory): Promise<PwaAuthRecord | null> {
+function isUnusableDpopKeyResult(result: StoredAuthReadResult): boolean {
+  return (
+    result.status === "ok" &&
+    result.record.dpopBound === true &&
+    (result.dpop?.status === "missing" || result.dpop?.status === "corrupt")
+  );
+}
+
+function initPwaAuthDetailed(idbFactory?: IDBFactory): Promise<PwaInitOutcome> {
   if (isElectronDesktop()) {
     setActivePwaAuth(null);
-    return Promise.resolve(null);
+    return Promise.resolve({ status: "none" });
   }
   if (initPromise) return initPromise;
-  const resetPending = () => {
+  const finishRetryable = (outcome: PwaInitOutcome): PwaInitOutcome => {
     if (initPromise === pending) {
       initPromise = null;
+      lastInitOutcome = outcome;
       setActivePwaAuth(null);
     }
-    return null;
+    return outcome;
   };
-  const pending: Promise<PwaAuthRecord | null> = (async () => {
-    let result = await readStoredAuthState(idbFactory);
+  const pending: Promise<PwaInitOutcome> = (async (): Promise<PwaInitOutcome> => {
+    const readAndVerify = async (): Promise<{ result: StoredAuthReadResult; signFailed: boolean }> => {
+      const result = await readStoredAuthState(isValidStoredAuth, idbFactory);
+      if (result.status === "ok" && result.record.dpopBound === true && result.dpop?.status === "ok") {
+        const usable = await verifyDpopSigningKeyUsable(result.dpop.pair.privateKey);
+        if (!usable) {
+          return {
+            result: { ...result, dpop: { status: "corrupt", detail: "sign_probe_failed" } },
+            signFailed: true,
+          };
+        }
+      }
+      return { result, signFailed: false };
+    };
+
+    let { result } = await readAndVerify();
     for (const delayMs of IDB_RETRY_DELAYS_MS) {
-      if (!isTransientAuthReadError(result)) break;
+      // iOS WebKit can briefly return a missing/unusable CryptoKeyPair or transient IDB error right after cold launch or SW reload.
+      if (!isTransientAuthReadError(result) && !isUnusableDpopKeyResult(result)) break;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
-      result = await readStoredAuthState(idbFactory);
+      ({ result } = await readAndVerify());
     }
-    if (isTransientAuthReadError(result)) return resetPending();
+    if (isTransientAuthReadError(result)) {
+      const detail =
+        result.status === "error"
+          ? result.detail
+          : result.status === "ok" && result.dpop?.status === "error"
+            ? result.dpop.detail
+            : undefined;
+      recordAuthResetNotice({ code: "idb_transient_error", at: Date.now(), ...(detail ? { detail } : {}) });
+      return finishRetryable({ status: "storage-error", ...(detail ? { detail } : {}) });
+    }
     if (result.status !== "ok") {
       setActivePwaAuth(null);
-      return null;
+      const outcome: PwaInitOutcome = { status: "none" };
+      lastInitOutcome = outcome;
+      return outcome;
     }
     if (result.record.dpopBound === true) {
       if (result.dpop?.status === "ok" && result.dpop.pair.privateKey) {
+        clearLastPwaAuthResetNotice();
         setActivePwaAuth(result.record, result.dpop.pair.privateKey);
-        return result.record;
+        const outcome: PwaInitOutcome = { status: "ok", auth: result.record };
+        lastInitOutcome = outcome;
+        return outcome;
       }
-      await clearPwaAuth(idbFactory);
-      return null;
+      // Keep the auth record in IndexedDB so a transient iOS WebKit key-deserialization glitch does not wipe pairing;
+      // drop only stale localStorage backup if IndexedDB itself lost the key.
+      if (idbFactory === undefined) {
+        deleteBackupAuth();
+      }
+      const code = result.dpop?.status === "corrupt" ? "dpop_key_corrupt" : "dpop_key_missing";
+      const detail = result.dpop?.status === "corrupt" ? result.dpop.detail : undefined;
+      recordAuthResetNotice({ code, at: Date.now(), ...(detail ? { detail } : {}) });
+      return finishRetryable({
+        status: "dpop-key-missing",
+        auth: result.record,
+        code,
+        ...(detail ? { detail } : {}),
+      });
     }
+    clearLastPwaAuthResetNotice();
     setActivePwaAuth(result.record, null);
-    return result.record;
-  })().catch(resetPending);
+    const outcome: PwaInitOutcome = { status: "ok", auth: result.record };
+    lastInitOutcome = outcome;
+    return outcome;
+  })().catch((err): PwaInitOutcome => {
+    const detail = err instanceof Error ? err.message : String(err);
+    recordAuthResetNotice({ code: "idb_transient_error", at: Date.now(), detail });
+    return finishRetryable({ status: "storage-error", detail });
+  });
   initPromise = pending;
   return pending;
 }
 
+export function initPwaAuth(idbFactory?: IDBFactory): Promise<PwaAuthRecord | null> {
+  return initPwaAuthDetailed(idbFactory).then((outcome) => (outcome.status === "ok" ? outcome.auth : null));
+}
+
 export function pwaReady(): Promise<PwaAuthRecord | null> {
   if (isElectronDesktop()) return Promise.resolve(null);
-  if (initPromise) return initPromise;
+  if (initPromise) return initPromise.then((outcome) => (outcome.status === "ok" ? outcome.auth : null));
   const current = getPwaAuth();
   if (current) return Promise.resolve(current);
+  // Do not silently re-trigger a full initPwaAuth retry cycle from secondary callers (e.g. brandBoot) after a settled storage failure.
+  if (lastInitOutcome && lastInitOutcome.status !== "ok") return Promise.resolve(null);
   if (!resolveIdbFactory()) return Promise.resolve(null);
   return initPwaAuth();
 }
@@ -775,6 +582,10 @@ export function resetPwaConfigForTests(): void {
   setActivePwaAuth(null);
   setActiveDpopKey(null);
   initPromise = null;
+  lastInitOutcome = null;
+  pairingInFlightCount = 0;
+  clearPendingPwaPairHash();
+  recordAuthResetNotice(null);
   memoryPairRequests.clear();
   revokeMediaBlobCache();
 }
@@ -807,6 +618,7 @@ export async function activatePwaPairing(
   }
 
   let cleanupStaging = false;
+  pairingInFlightCount += 1;
   try {
     let pairRes: Response;
     try {
@@ -834,6 +646,7 @@ export async function activatePwaPairing(
     if (!pairRes.ok) {
       if (pairRes.status === 400 || pairRes.status === 401 || pairRes.status === 403 || pairRes.status === 415) {
         cleanupStaging = true;
+        clearPendingPwaPairHash();
         await clearPairRequestId(relay.origin, payload.credential);
       }
       const errText =
@@ -854,6 +667,7 @@ export async function activatePwaPairing(
     const serverName = typeof pairBody?.serverName === "string" ? pairBody.serverName : "";
     if (!token || !deviceId) {
       cleanupStaging = true;
+      clearPendingPwaPairHash();
       await clearPairRequestId(relay.origin, payload.credential);
       return { ok: false, error: "Relay returned an invalid pairing response." };
     }
@@ -864,27 +678,19 @@ export async function activatePwaPairing(
       credentials: "omit",
       headers: { authorization: `Bearer ${token}` },
     };
+    const sendVerify = (url: string): Promise<Response> =>
+      generated
+        ? fetchWithDpopClockRetry({
+            privateKey: generated.keyPair.privateKey,
+            url,
+            init: baseVerifyInit,
+            fetchImpl,
+          })
+        : fetchImpl(url, baseVerifyInit);
     let sessionRes: Response;
     let envRes: Response;
     try {
-      const [sessionInit, envInit] = generated
-        ? await Promise.all([
-            prepareDpopSignedFetch({
-              privateKey: generated.keyPair.privateKey,
-              url: sessionUrl,
-              init: baseVerifyInit,
-            }),
-            prepareDpopSignedFetch({
-              privateKey: generated.keyPair.privateKey,
-              url: envUrl,
-              init: baseVerifyInit,
-            }),
-          ])
-        : [baseVerifyInit, baseVerifyInit];
-      [sessionRes, envRes] = await Promise.all([
-        fetchImpl(sessionUrl, sessionInit),
-        fetchImpl(envUrl, envInit),
-      ]);
+      [sessionRes, envRes] = await Promise.all([sendVerify(sessionUrl), sendVerify(envUrl)]);
     } catch (error) {
       return {
         ok: false,
@@ -895,6 +701,7 @@ export async function activatePwaPairing(
     if (!sessionRes.ok || !isJsonResponse(sessionRes)) {
       if (sessionRes.status === 400 || sessionRes.status === 401 || sessionRes.status === 403) {
         cleanupStaging = true;
+        clearPendingPwaPairHash();
         await clearPairRequestId(relay.origin, payload.credential);
       }
       return { ok: false, error: "Paired session verification failed.", status: sessionRes.status };
@@ -902,6 +709,7 @@ export async function activatePwaPairing(
     if (!envRes.ok || !isJsonResponse(envRes)) {
       if (envRes.status === 400 || envRes.status === 401 || envRes.status === 403) {
         cleanupStaging = true;
+        clearPendingPwaPairHash();
         await clearPairRequestId(relay.origin, payload.credential);
       }
       return { ok: false, error: "Server environment verification failed.", status: envRes.status };
@@ -925,6 +733,7 @@ export async function activatePwaPairing(
       sessionEnvId !== envId
     ) {
       cleanupStaging = true;
+      clearPendingPwaPairHash();
       await clearPairRequestId(relay.origin, payload.credential);
       return { ok: false, error: "Server returned an unexpected session or environment identity." };
     }
@@ -947,15 +756,19 @@ export async function activatePwaPairing(
       const persisted = await writeDpopKey(record.ownerKey, generated.keyPair, options.idb);
       if (!persisted) {
         cleanupStaging = true;
+        clearPendingPwaPairHash();
         await clearPairRequestId(relay.origin, payload.credential);
         return { ok: false, error: "Could not persist device signing key in browser storage." };
       }
     }
     cleanupStaging = true;
     await setPwaAuth(record, options.idb, generated?.keyPair.privateKey ?? null);
+    clearPendingPwaPairHash();
     await clearPairRequestId(relay.origin, payload.credential);
+    void pruneStalePendingDpopKeys(undefined, options.idb).catch(() => undefined);
     return { ok: true, auth: record };
   } finally {
+    pairingInFlightCount = Math.max(0, pairingInFlightCount - 1);
     if (cleanupStaging && generated) {
       await deleteDpopKey(stagingKey, options.idb);
     }
@@ -966,9 +779,25 @@ export async function bootstrapPwaConfig(options: ActivatePairingOptions = {}): 
   if (isElectronDesktop()) return { status: "none" };
   try {
     const parsedPair = takePwaPairFromLocation(options);
-    const existing = await initPwaAuth(options.idb);
+    const existingOutcome = await initPwaAuthDetailed(options.idb);
+    const existing = existingOutcome.status === "ok" ? existingOutcome.auth : null;
     if (!parsedPair) {
-      return existing ? { status: "existing", auth: existing } : { status: "none" };
+      if (existing) return { status: "existing", auth: existing };
+      if (existingOutcome.status === "dpop-key-missing") {
+        return {
+          status: "dpop-key-missing",
+          auth: existingOutcome.auth,
+          code: existingOutcome.code,
+          ...(existingOutcome.detail ? { detail: existingOutcome.detail } : {}),
+        };
+      }
+      if (existingOutcome.status === "storage-error") {
+        return {
+          status: "storage-error",
+          error: "Browser storage is temporarily busy. Reload to restore your paired session without re-pairing.",
+        };
+      }
+      return { status: "none" };
     }
     if (!parsedPair.ok) {
       return { status: "failed", error: parsedPair.error };
@@ -978,10 +807,12 @@ export async function bootstrapPwaConfig(options: ActivatePairingOptions = {}): 
     }
     const activated = await activatePwaPairing(parsedPair.payload, options);
     if (!activated.ok) {
+      clearPendingPwaPairHash();
       return { status: "failed", error: activated.error };
     }
     return { status: "paired", auth: activated.auth };
   } catch (error) {
+    clearPendingPwaPairHash();
     return { status: "failed", error: error instanceof Error ? error.message : String(error) };
   }
 }

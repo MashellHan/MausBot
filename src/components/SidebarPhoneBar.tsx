@@ -3,7 +3,7 @@ import { FolderOpen, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } fr
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
-import { useStore } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
@@ -13,7 +13,8 @@ import { UpdateIndicator } from "./UpdateIndicator";
 
 /** The phone's bottom bar: a round button for the tools that are rows in the desktop sidebar, and a search pill. */
 export function SidebarPhoneBar({ query, onQuery, onOpened }: { query: string; onQuery: (query: string) => void; onOpened?: () => void }) {
-  const { state, dispatch } = useStore();
+  const { activeView, pluginsOpen } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen }), sameFields);
+  const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
   const filesReady = useCloudFilesReady();
   const remotePwa = isRemotePwaMode();
@@ -22,7 +23,7 @@ export function SidebarPhoneBar({ query, onQuery, onOpened }: { query: string; o
       key: "automations",
       label: t("sidebar.nav.automations"),
       icon: <Zap size={18} />,
-      active: state.activeView === "routines",
+      active: activeView === "routines",
       attention: automationsNeedYou,
       onSelect: () => dispatch({ type: "showRoutines", view: "list" }),
     },
@@ -30,28 +31,28 @@ export function SidebarPhoneBar({ query, onQuery, onOpened }: { query: string; o
       key: "team-map",
       label: t("sidebar.nav.teamMap"),
       icon: <UsersRound size={18} />,
-      active: state.activeView === "team-map",
+      active: activeView === "team-map",
       onSelect: () => dispatch({ type: "showTeamMap" }),
     },
     ...(filesReady ? [{
       key: "files",
       label: t("sidebar.nav.files"),
       icon: <FolderOpen size={18} />,
-      active: state.activeView === "files",
+      active: activeView === "files",
       onSelect: () => dispatch({ type: "showFiles" }),
     }] : []),
     {
       key: "published-apps",
       label: t("sidebar.nav.publishedApps"),
       icon: <Rocket size={18} />,
-      active: state.activeView === "published-apps",
+      active: activeView === "published-apps",
       onSelect: () => dispatch({ type: "showPublishedApps" }),
     },
     {
       key: "apps",
       label: t("sidebar.nav.apps"),
       icon: <Puzzle size={18} />,
-      active: state.pluginsOpen,
+      active: pluginsOpen,
       onSelect: () => dispatch({ type: "togglePlugins", open: true }),
     },
   ] satisfies SidebarMenuItem[]).map((item) => ({

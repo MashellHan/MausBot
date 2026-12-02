@@ -1,12 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, FolderMinus } from "lucide-react";
-import { useStore } from "@/state/store";
+import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { MENU_HEADING, MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { departmentNames } from "./bot-sections";
 
+const EMPTY_SECTIONS: string[] = [];
+const sameSectionNames = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** "Move to context": the sidebar sections in use, a field for a new one, and "remove from context". */
 export function SectionPicker({
   current,
   anchor,
@@ -18,11 +22,14 @@ export function SectionPicker({
   onClose: () => void;
   onAssign: (section: string) => void;
 }) {
-  const { state } = useStore();
   const [name, setName] = useState("");
   const ambiguousId = useId();
   const motion = useHeldMenuMotion(anchor);
   const shown = motion.value;
+  const sections = useStoreSelector(
+    (state) => (shown ? departmentNames(state) : EMPTY_SECTIONS),
+    sameSectionNames,
+  );
   const heldCurrent = useRef(current);
   if (anchor) heldCurrent.current = current;
   const trimmed = name.trim();
@@ -45,7 +52,6 @@ export function SectionPicker({
     };
   }, [anchor, onClose]);
 
-  const sections = departmentNames(state);
   const filteredSections = sections.filter((section) => section.toLowerCase().includes(trimmed.toLowerCase()));
   const foldedMatches = sections.filter((section) => section.toLowerCase() === trimmed.toLowerCase());
   const exactSection = sections.find((section) => section === trimmed);

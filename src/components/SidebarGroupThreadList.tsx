@@ -1,17 +1,19 @@
 import { useMemo, useRef, useState } from "react";
-import { useStore, type Group } from "@/state/store";
+import type { Group } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { activeLocale, t } from "@/lib/i18n";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { BulkSelectFilters, ThreadListFooter, deleteThreadsInBulk, useBulkSelect } from "./BulkSelectBar";
 import { orderedThreadList, SidebarThreadRow, stampClock, threadRecency, useRelativeNow, useRevealedThreadRow, visibleSidebarThreads } from "./SidebarThreadRow";
 
 export function GroupThreadList({ group, selected, query = "" }: { group: Group; selected: boolean; query?: string }) {
-  const { state, dispatch } = useStore();
+  const { bots, revealThread } = useStoreSelector((state) => ({ bots: state.bots, revealThread: state.revealThread }), sameFields);
+  const dispatch = useStoreDispatch();
   const now = useRelativeNow();
   const [showAll, setShowAll] = useState(false);
   const tasks = (group.tasks ?? [{ threadId: group.threadId, title: group.name, createdAt: group.createdAt }]).map((task) => {
     const speakerId = roomThreadSpeakerId(group, task.threadId);
-    const waiting = Boolean(speakerId) && state.bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
+    const waiting = Boolean(speakerId) && bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
     return {
       ...task, busy: roomThreadWorking(group, task.threadId), unread: task.unread ?? (task.threadId === group.threadId && group.unread),
       activity: waiting || task.activity === "waiting-on-you" ? "waiting-on-you" as const : undefined,
@@ -20,7 +22,7 @@ export function GroupThreadList({ group, selected, query = "" }: { group: Group;
   const bulk = useBulkSelect();
   const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll || bulk.active));
   const selection = bulk.forRows(visible);
-  useRevealedThreadRow(state.revealThread, selected ? group.threadId : null);
+  useRevealedThreadRow(revealThread, selected ? group.threadId : null);
   const latest = useRef(group);
   latest.current = group;
   const groupId = group.id;
@@ -31,7 +33,7 @@ export function GroupThreadList({ group, selected, query = "" }: { group: Group;
     },
     onRename: (task: { threadId: string }, title: string) => dispatch({ type: "renameGroupTask", groupId, threadId: task.threadId, title }),
     onDelete: (task: { threadId: string }) => dispatch({ type: "deleteGroupTask", groupId, threadId: task.threadId }),
-    onPin: (task: { threadId: string; title: string }, pinned: boolean) => dispatch({ type: "pinGroupTask", groupId, threadId: task.threadId, pinned, title: task.title }),
+    onPin: (task: { threadId: string }, pinned: boolean) => dispatch({ type: "pinGroupTask", groupId, threadId: task.threadId, pinned }),
     onArchive: (task: { threadId: string }, archivedAt: number | null) => dispatch({ type: "archiveGroupTask", groupId, threadId: task.threadId, archivedAt }),
   }), [groupId, dispatch]);
   const locale = activeLocale();

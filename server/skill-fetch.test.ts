@@ -231,7 +231,7 @@ describe("skill import budget", () => {
     }) as typeof fetch;
     const result = await fetchSkillFromSource("a/b", fetcher);
     expect(result).toEqual({ error: expect.stringContaining("request limit") });
-    expect(fetcher).toHaveBeenCalledTimes(128);
+    expect(fetcher).toHaveBeenCalledTimes(320);
   });
 
   it("stops reading an oversized file before buffering the whole download", async () => {

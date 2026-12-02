@@ -5,6 +5,7 @@ import {
   OMB_PWA_OUTBOX_STORE,
   OMB_PWA_PREFS_STORE,
   OMB_PWA_SNAPSHOT_STORE,
+  beginPwaIdbActivity,
   getPwaAuth,
   openPwaDb,
 } from "./pwa-config";
@@ -145,6 +146,7 @@ export async function readPwaPrefs(ownerKey: string, idbFactory?: IDBFactory): P
 export async function writePwaPrefs(prefs: PwaPrefsRecord, idbFactory?: IDBFactory): Promise<void> {
   const db = await openPwaDb(idbFactory).catch(() => null);
   if (!db) return;
+  const release = beginPwaIdbActivity();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(OMB_PWA_PREFS_STORE, "readwrite");
@@ -157,6 +159,7 @@ export async function writePwaPrefs(prefs: PwaPrefsRecord, idbFactory?: IDBFacto
       setActivePwaPrefs(prefs);
     }
   } finally {
+    release();
     db.close();
   }
 }
@@ -270,6 +273,7 @@ export async function writePwaSnapshot(
   };
   const db = await openPwaDb(idbFactory).catch(() => null);
   if (!db) return record;
+  const release = beginPwaIdbActivity();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(OMB_PWA_SNAPSHOT_STORE, "readwrite");
@@ -279,6 +283,7 @@ export async function writePwaSnapshot(
       tx.onabort = () => reject(tx.error ?? new Error("Failed to persist PWA snapshot"));
     });
   } finally {
+    release();
     db.close();
   }
   return record;
@@ -361,38 +366,99 @@ export function resolvePwaLaunchSelection(input: {
   return { selectedId: first, source: "first" };
 }
 
-async function readPwaOutboxRaw(idbFactory?: IDBFactory): Promise<unknown[]> {
-  const db = await openPwaDb(idbFactory).catch(() => null);
-  if (!db) return [];
-  try {
-    if (!db.objectStoreNames?.contains?.(OMB_PWA_OUTBOX_STORE)) return [];
-    return await new Promise<unknown[]>((resolve) => {
-      const tx = db.transaction(OMB_PWA_OUTBOX_STORE, "readonly");
-      const store = tx.objectStore(OMB_PWA_OUTBOX_STORE);
-      if (typeof store.getAll !== "function") {
-        resolve([]);
-        return;
-      }
-      const req = store.getAll();
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-      req.onerror = () => resolve([]);
-    });
-  } catch {
-    return [];
-  } finally {
-    db.close();
-  }
-}
-
 export async function preloadPwaBootCache(
   auth: Pick<PwaAuthRecord, "ownerKey" | "defaultBotId">,
   options: { idb?: IDBFactory; search?: string } = {},
 ): Promise<PwaBootCache | null> {
-  const [snapshot, prefs, outbox] = await Promise.all([
-    readPwaSnapshot(auth.ownerKey, options.idb),
-    readPwaPrefs(auth.ownerKey, options.idb),
-    readPwaOutboxRaw(options.idb),
-  ]);
+  // Read snapshot, prefs, and outbox in a single IndexedDB connection & readonly transaction to reduce iOS WebKit open/lock churn.
+  const db = await openPwaDb(options.idb).catch(() => null);
+  let snapshot: PwaSnapshotRecord | null = null;
+  let prefs: PwaPrefsRecord | null = null;
+  let outbox: unknown[] = [];
+  if (db) {
+    const release = beginPwaIdbActivity();
+    try {
+      const hasSnapshot = db.objectStoreNames?.contains?.(OMB_PWA_SNAPSHOT_STORE) !== false;
+      const hasPrefs = db.objectStoreNames?.contains?.(OMB_PWA_PREFS_STORE) !== false;
+      const hasOutbox = db.objectStoreNames?.contains?.(OMB_PWA_OUTBOX_STORE) === true;
+      const storeNames = [
+        ...(hasSnapshot ? [OMB_PWA_SNAPSHOT_STORE] : []),
+        ...(hasPrefs ? [OMB_PWA_PREFS_STORE] : []),
+        ...(hasOutbox ? [OMB_PWA_OUTBOX_STORE] : []),
+      ];
+      if (storeNames.length > 0) {
+        [snapshot, prefs, outbox] = await new Promise<[PwaSnapshotRecord | null, PwaPrefsRecord | null, unknown[]]>((resolve) => {
+          let snapVal: PwaSnapshotRecord | null = null;
+          let prefsVal: PwaPrefsRecord | null = null;
+          let outboxVal: unknown[] = [];
+          let pending = 0;
+          let finished = false;
+          const finish = (val: [PwaSnapshotRecord | null, PwaPrefsRecord | null, unknown[]]) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            resolve(val);
+          };
+          const timer = setTimeout(() => finish([snapVal, prefsVal, outboxVal]), 5000);
+          const maybeDone = () => {
+            if (!finished && pending <= 0) {
+              finish([snapVal, prefsVal, outboxVal]);
+            }
+          };
+          try {
+            const tx = db.transaction(storeNames, "readonly");
+            tx.onerror = () => finish([snapVal, prefsVal, outboxVal]);
+            tx.onabort = () => finish([snapVal, prefsVal, outboxVal]);
+            if (hasSnapshot) {
+              pending += 1;
+              const req = tx.objectStore(OMB_PWA_SNAPSHOT_STORE).get(auth.ownerKey);
+              req.onsuccess = () => {
+                if (isValidSnapshotRecord(req.result, auth.ownerKey)) {
+                  snapVal = {
+                    ...req.result,
+                    bots: req.result.bots.map((bot) => trimBotForSnapshot(bot)),
+                    groups: req.result.groups.map((group) => trimGroupForSnapshot(group)),
+                  };
+                }
+                pending -= 1;
+                maybeDone();
+              };
+              req.onerror = () => { pending -= 1; maybeDone(); };
+            }
+            if (hasPrefs) {
+              pending += 1;
+              const req = tx.objectStore(OMB_PWA_PREFS_STORE).get(auth.ownerKey);
+              req.onsuccess = () => {
+                prefsVal = isValidPrefsRecord(req.result, auth.ownerKey) ? req.result : null;
+                pending -= 1;
+                maybeDone();
+              };
+              req.onerror = () => { pending -= 1; maybeDone(); };
+            }
+            if (hasOutbox) {
+              const store = tx.objectStore(OMB_PWA_OUTBOX_STORE);
+              if (typeof store.getAll === "function") {
+                pending += 1;
+                const req = store.getAll();
+                req.onsuccess = () => {
+                  outboxVal = Array.isArray(req.result) ? req.result : [];
+                  pending -= 1;
+                  maybeDone();
+                };
+                req.onerror = () => { pending -= 1; maybeDone(); };
+              }
+            }
+            maybeDone();
+          } catch {
+            finish([null, null, []]);
+          }
+        });
+      }
+    } finally {
+      release();
+      db.close();
+    }
+  }
   if (prefs) setActivePwaPrefs(prefs);
   if (!snapshot) return null;
   const cache: PwaBootCache = {
