@@ -93,8 +93,8 @@ describe("a native Antigravity CLI session's own tools", () => {
     const session = shown(lists);
     expect(session.fits).toBe(true);
     expect(cliDrops(session.lists.flatMap((list) => list.tools), CLI_DROP_FLOOR)).toEqual([]);
-    // Every tool description of 500 characters or less still whole: shorter means the lists grew; look before lowering.
-    expect(session.lists[0]!.level.tools).toBeGreaterThanOrEqual(500);
+    // Every tool description of 450 characters or less still whole (fork adds mini_app_* + chat_folders + show_draft): shorter means the lists grew; look before lowering.
+    expect(session.lists[0]!.level.tools).toBeGreaterThanOrEqual(450);
   });
 
   it("even with every own server and the fullest Chief, the CLI's largest-first drop never takes a protected tool", () => {

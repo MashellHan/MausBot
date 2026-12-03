@@ -18,10 +18,11 @@ import type { ThreadStarters } from "../thread-starters.ts";
 import { titleConversationExcerpt, type ThreadTitleSource } from "../thread-title.ts";
 import type { MessagePage } from "./channels.ts";
 import { bulkDeleteThreadIds, type BulkDeleteRefusal } from "./bulk-delete.ts";
-import { forkMessageId } from "./fork-request.ts";
+import { parseBotForkRequest } from "./fork-request.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { madeThread, sawThread } from "../thread-presence.ts";
 import { refusalBody, userError } from "../user-errors.ts";
+import { sideActor, type SideConversations } from "../side-conversations.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
 import { readThreadNotifications, type NotificationListed } from "./notifications.ts";
 
@@ -31,7 +32,8 @@ export interface TaskRouteDeps {
   store: Pick<Store,
     | "bot" | "bots" | "taskByThread" | "project" | "projectBotForTask" | "patchTask" | "patchProject" | "tasks"
     | "switchTaskModel" | "switchTask" | "retitleTask" | "taskTitleChanges" | "reorderProjects" | "refreshTaskPermissions" | "messagesTail"
-    | "messagesFor" | "deleteTasks" | "deleteProject" | "createTask" | "forkTask" | "createProject">;
+    | "messagesFor" | "deleteTasks" | "deleteProject" | "createTask" | "forkTask" | "createProject" | "appendMessage">;
+  sideConversations: Pick<SideConversations, "get" | "drop">;
   /** On a Cloud home only the owner changes how a bot asks for approval. */
   cloudHome: boolean;
   /** The desktop app owns this server, so a loopback caller is its owner. */
@@ -90,7 +92,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     directTurnGenerationByThread, actorKey, cloudOwnerSession, cloudThreadRefusal, sharedWorkspaceFullAccessEnabled,
     supportsApprovalMode, threadBusy, broadcast, notificationListed, publicBot, wireBot, wireTask, pageSize, messagePage, checkedModelSelection,
     checkedTaskModelSwitch, threadTitleGate, generateThreadTitle, settleDirectFollowup, clearTurnDigestState,
-    revokeInternalCapabilitiesForThread, stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages,
+    revokeInternalCapabilitiesForThread, stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, sideConversations,
   } = deps;
   const CLOUD_HOME = deps.cloudHome;
   const DESKTOP_MANAGED = deps.desktopManaged;
@@ -175,14 +177,27 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       const bot = store.bot(m[1]);
       if (!bot || !store.taskByThread(bot.id, m[2])) return json(res, 404, { error: "no such conversation" });
       const body = await readBody(req);
-      const messageId = forkMessageId(body);
-      if (messageId === null) return json(res, 400, { error: "messageId must be a string" });
+      const fork = parseBotForkRequest(body);
+      if (!fork) return json(res, 400, { error: "messageId must be a string" });
       const notYours = cloudThreadRefusal(auth, m[2]);
       if (notYours) return json(res, 403, { error: notYours });
       if (threadBusy(bot.id, m[2])) return json(res, 409, { error: "this conversation is running — wait for it to finish" });
-      const task = store.forkTask(bot.id, m[2], messageId,
+      const side = fork.side === undefined ? null : sideConversations.get(fork.side, { botId: bot.id, threadId: m[2], actor: sideActor(auth, actorKey) });
+      if (fork.side !== undefined && !side) return json(res, 404, userError("serverError.sideQuestion.ended"));
+      const anchorId = side?.anchorId ?? fork.messageId!;
+      const task = store.forkTask(bot.id, m[2], anchorId,
         auth.kind === "session" ? (created) => threadStarters.set(created.threadId, actorKey(auth)) : undefined);
       if (!task) return json(res, 404, { error: "no such completed message in this conversation" });
+      if (side) {
+        // A side conversation becomes the fork's newest turns; a fork left half-written is removed, so a retry starts clean.
+        try {
+          for (const turn of side.turns) store.appendMessage(task.threadId, { role: turn.role, kind: "text", text: turn.text });
+        } catch (error) {
+          store.deleteTasks(bot.id, [task.threadId]);
+          throw error;
+        }
+        sideConversations.drop(side.id, side);
+      }
       return json(res, 201, { bot: publicBot(store.bot(bot.id)!), task: wireTask(task, store.bot(bot.id)!.modelSelection) } satisfies TaskResponse);
     }
 

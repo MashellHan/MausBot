@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import {
+  SIDE_QUESTION_ALIASES,
   skillSlashCommands,
   slashCommandMatches,
   threadCommandFromComposer,
@@ -63,6 +64,7 @@ export function composerSlashCandidates({
   group,
   canLearn,
   canAgentCommands,
+  sideAvailable = false,
   threadCommandAvailable,
   slashSkills,
 }: {
@@ -71,6 +73,7 @@ export function composerSlashCandidates({
   group: Group | undefined;
   canLearn: boolean;
   canAgentCommands: boolean;
+  sideAvailable?: boolean;
   threadCommandAvailable: boolean;
   slashSkills: readonly SlashSkill[];
 }): ComposerSlashCommand[] {
@@ -98,6 +101,9 @@ export function composerSlashCandidates({
       { kind: "command", id: "setup", label: "/setup", description: t("composer.command.setupDesc") },
       { kind: "command", id: "burst", label: "/burst", description: t("composer.command.burstDesc") },
     );
+  }
+  if (builtIns && sideAvailable) {
+    available.push({ kind: "command", id: "btw", label: "/btw", description: t("composer.command.btwDesc"), aliases: SIDE_QUESTION_ALIASES });
   }
   if (builtIns && threadCommandAvailable) {
     available.push(
