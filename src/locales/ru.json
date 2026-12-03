@@ -1686,6 +1686,7 @@
   "chat.showFull": "Показать сообщение полностью",
   "chat.showLater": "Показать более поздние сообщения (ещё {count})",
   "chat.showLess": "Свернуть",
+  "chat.checkWork.earlierAnswer": "До проверки {round}",
   "chat.showRawMarkdown": "Показать исходный markdown",
   "chat.showRenderedMarkdown": "Показать обработанный markdown",
   "chat.speak.needsKey": "Добавьте ключ ElevenLabs в профиль агента, чтобы читать сообщения вслух",

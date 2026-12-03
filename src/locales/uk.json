@@ -662,6 +662,7 @@
   "chat.showFull": "Показати повне повідомлення",
   "chat.showLater": "Показати пізніші повідомлення (ще {count})",
   "chat.showLess": "Показати менше",
+  "chat.checkWork.earlierAnswer": "До перевірки {round}",
   "chat.showRawMarkdown": "Показати сирий markdown",
   "chat.showRenderedMarkdown": "Показати оброблений markdown",
   "chat.speak.needsKey": "Додайте ключ ElevenLabs у профілі агента, щоб читати повідомлення вголос",

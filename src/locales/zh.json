@@ -2510,6 +2510,7 @@
   "chat.showFull": "显示完整消息",
   "chat.showLater": "显示更新的消息（还有 {count} 条）",
   "chat.showLess": "收起",
+  "chat.checkWork.earlierAnswer": "第 {round} 次检查之前",
   "chat.showRawMarkdown": "显示原始 Markdown",
   "chat.showRenderedMarkdown": "显示渲染后的 Markdown",
   "chat.speak.needsKey": "要朗读消息，请在某个智能体的资料中添加 ElevenLabs 密钥",

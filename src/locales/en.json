@@ -2891,6 +2891,7 @@
   "chat.showFull": "Show full message",
   "chat.showLater": "Show later messages ({count} more)",
   "chat.showLess": "Show less",
+  "chat.checkWork.earlierAnswer": "Before check {round}",
   "chat.showRawMarkdown": "Show raw markdown",
   "chat.showRenderedMarkdown": "Show rendered markdown",
   "chat.speak.needsKey": "Add an ElevenLabs key in an agent profile to read messages aloud",

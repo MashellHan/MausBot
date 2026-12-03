@@ -1801,6 +1801,7 @@
   "chat.showFull": "メッセージ全体を表示",
   "chat.showLater": "以降のメッセージを表示（あと {count} 件）",
   "chat.showLess": "表示を減らす",
+  "chat.checkWork.earlierAnswer": "チェック {round} の前",
   "chat.showRawMarkdown": "Markdown の原文を表示",
   "chat.showRenderedMarkdown": "整形した Markdown を表示",
   "chat.speak.needsKey": "メッセージを読み上げるには、エージェントのプロフィールに ElevenLabs のキーを追加してください",

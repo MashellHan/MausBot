@@ -701,6 +701,7 @@
   "chat.showFull": "Ganze Nachricht zeigen",
   "chat.showLater": "Spätere Nachrichten zeigen ({count} weitere)",
   "chat.showLess": "Weniger zeigen",
+  "chat.checkWork.earlierAnswer": "Vor Prüfung {round}",
   "chat.speak.needsKey": "Füge im Profil eines Agenten einen ElevenLabs-Schlüssel hinzu, um Nachrichten vorzulesen",
   "chat.speak.needsVoice": "Wähle im Profil dieses Agenten eine Stimme, um Nachrichten vorzulesen",
   "chat.speak.read": "Das vorlesen",

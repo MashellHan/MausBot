@@ -2661,6 +2661,7 @@
   "chat.showFull": "Mostra il messaggio completo",
   "chat.showLater": "Mostra i messaggi successivi ({count} in più)",
   "chat.showLess": "Mostra meno",
+  "chat.checkWork.earlierAnswer": "Prima del controllo {round}",
   "chat.showRawMarkdown": "Mostra il markdown grezzo",
   "chat.showRenderedMarkdown": "Mostra il markdown formattato",
   "chat.speak.needsKey": "Aggiungi una chiave ElevenLabs nel profilo di un agente per leggere i messaggi ad alta voce",
