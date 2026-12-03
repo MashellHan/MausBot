@@ -107,18 +107,21 @@ function omittedToolOutput(message: OpenAIChatMessage): OpenAIChatMessage {
   return { ...message, content: envelope ? JSON.stringify({ ...envelope, result: TOOL_OUTPUT_OMITTED }) : TOOL_OUTPUT_OMITTED };
 }
 
-/** Aims at the largest part of `refusedBytes` that still fits (from a refusal count or half); null when nothing could shrink. */
+/** Aims at `fits` of `refusedBytes`, half when the provider did not say: earlier history goes before this turn's own
+ * older tool output, and the newest round is kept whole. `newestLast` shortens the newest round's output, which the
+ * model has not read yet, only once nothing else is left. Null when nothing else could shrink. */
 export function smallerResend(
   messages: readonly OpenAIChatMessage[],
   request: OpenAIChatMessage,
   refusedBytes: number,
-  fits?: number,
+  fits = 0.5,
+  { newestLast = false }: { newestLast?: boolean } = {},
 ): { messages: OpenAIChatMessage[]; before: RequestSize; after: RequestSize } | null {
   const requestAt = messages.indexOf(request);
   if (requestAt < 0) throw new Error("the turn's request is not among the messages to resend");
   const before = requestSize(messages);
   const overhead = Math.max(0, refusedBytes - before.bytes);
-  const target = Math.floor(refusedBytes * (fits ?? 0.5)) - overhead;
+  const target = Math.floor(refusedBytes * fits) - overhead;
   const out: Array<OpenAIChatMessage | null> = [...messages];
   const sizes = out.map(bytesOf);
   let total = sizes.reduce((sum, size) => sum + size, 0);
@@ -135,14 +138,17 @@ export function smallerResend(
   };
   const shrinkable = messages.flatMap((message, index) => index === requestAt || message.role === "system" ? [] : [index]);
   const latestCalls = messages.findLastIndex((message) => message.role === "assistant" && Boolean(message.tool_calls?.length));
+  const longOutputs = shrinkable.filter((index) => index > requestAt && messages[index]!.role === "tool" && sizes[index]! > LONG_TOOL_OUTPUT_BYTES);
+  const unread = newestLast ? longOutputs.filter((index) => index > latestCalls) : [];
+  const shorten = (index: number) => () => replace(index, shortenedToolOutput(out[index]!));
   const steps = [
     ...shrinkable.filter((index) => imagesIn(messages[index]!)).map((index) => () => replace(index, withoutImages(out[index]!))),
-    ...shrinkable.filter((index) => index > requestAt && messages[index]!.role === "tool" && sizes[index]! > LONG_TOOL_OUTPUT_BYTES)
-      .map((index) => () => replace(index, shortenedToolOutput(out[index]!))),
+    ...longOutputs.filter((index) => !unread.includes(index)).map(shorten),
     ...shrinkable.filter((index) => index < requestAt && messages[index]!.role !== "tool" && omittedBefore(messages[index]!) === undefined)
       .map((index) => () => dropWithResults(index)),
     ...shrinkable.filter((index) => index > requestAt && index < latestCalls && messages[index]!.role === "tool"
       && sizes[index]! > bytesOf(omittedToolOutput(messages[index]!))).map((index) => () => replace(index, omittedToolOutput(out[index]!))),
+    ...unread.map(shorten),
   ];
   let taken = 0;
   for (; taken < steps.length && total > target; taken++) steps[taken]!();
