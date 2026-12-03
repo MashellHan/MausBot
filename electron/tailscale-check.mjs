@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { isTailnetName, readTailscaleStatusJson, tailnetInterfaceAddresses } from "./tailnet.mjs";
+import { isTailnetName, readTailscalePeersJson, readTailscaleStatusJson, tailnetInterfaceAddresses } from "./tailnet.mjs";
 
 /** Tailscale's command-line tool where its installers put it, then PATH. */
 export const TAILSCALE_CLI_PATHS = Object.freeze([
@@ -91,4 +91,16 @@ export async function checkTailscale({ run = runStatus, install = () => tailscal
     break;
   }
   return last;
+}
+
+/** Lists peers from `tailscale status --json`, failing closed to `[]` when Tailscale CLI is absent or not running. */
+export async function listTailscalePeers({ run = runStatus, install = () => tailscaleInstall(), candidates = TAILSCALE_CLI_PATHS } = {}) {
+  if (install() !== "cli") return [];
+  for (const cli of candidates) {
+    const result = await run(cli);
+    if (result.missing) continue;
+    const read = readTailscalePeersJson(result.stdout);
+    return read?.ready ? read.peers : [];
+  }
+  return [];
 }
