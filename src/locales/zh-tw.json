@@ -2333,6 +2333,7 @@
   "chat.notice.resumingAfterRestart": "重新啟動後繼續",
   "chat.notice.signIn": "登入",
   "chat.notice.signInHint": "開啟 AI 設定以重新登入",
+  "chat.notice.signedInAgain": "{engine} 已重新登入。",
   "chat.notice.stalled": "已有 {minutes} 分鐘沒有活動，這個回合已停止",
   "chat.notice.stalledCommand": "指令 `{command}` 已執行 {minutes} 分鐘仍未完成，看起來卡住了，這個回合已停止",
   "chat.notice.stop.maxRequests": "這個回合在完成前已用完單一回合允許的模型請求次數（停止原因：{reason}）。請要求它從停下的地方繼續，或把工作拆開。",
