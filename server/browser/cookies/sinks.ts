@@ -1,10 +1,7 @@
 // Where an imported sign-in is written: a desktop pane's partition (through the app's main process), or a launched
 // Chrome profile (through CDP). Security: a refusal is counted, never described: Chromium's message can quote a value.
+import type { CookieSink } from "./importer.ts";
 import type { WritableCookie } from "./policy.ts";
-
-export interface CookieSink {
-  write(cookies: WritableCookie[]): Promise<{ written: number; refused: number }>;
-}
 
 const BATCH = 500;
 
