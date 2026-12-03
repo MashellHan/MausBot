@@ -2201,6 +2201,7 @@
   "pwaBridge.status.timeout": "रिले का समय समाप्त हो गया। अपना इंटरनेट कनेक्शन और रिले जांचें।",
   "pwaBridge.title": "तेज़ मोबाइल PWA रिले",
   "question.done": "हो गया",
+  "question.decline": "अस्वीकार करें",
   "question.somethingElse": "कुछ और…",
   "rail.add": "Cloud या अपना सर्वर जोड़ें",
   "rail.addAny": "अपने बॉट्स के लिए एक जगह जोड़ें",

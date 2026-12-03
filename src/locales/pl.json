@@ -4611,6 +4611,7 @@
   "question.status.waiting": "Czeka na twoją odpowiedź",
   "question.submit": "Wyślij odpowiedź",
   "question.submitAll": "Wyślij odpowiedzi",
+  "question.decline": "Odrzuć",
   "question.tab.numbered": "Pytanie {index}",
   "rail.add": "Dodaj Chmurę lub własny serwer",
   "rail.addAny": "Dodaj miejsce dla swoich botów",

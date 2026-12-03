@@ -3648,6 +3648,7 @@
   "question.status.waiting": "Đang đợi câu trả lời của bạn",
   "question.submit": "Gửi câu trả lời",
   "question.submitAll": "Gửi tất cả câu trả lời",
+  "question.decline": "Từ chối",
   "question.tab.numbered": "Câu hỏi {index}",
   "rail.add": "Thêm Cloud hoặc máy chủ của riêng bạn",
   "rail.addAny": "Thêm một nơi cho bot của bạn",

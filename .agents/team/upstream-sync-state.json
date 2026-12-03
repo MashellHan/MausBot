@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "b73c43d5e4c4f5971b83ddb4cdbe3912c2887cfe",
-  "lastSyncedUpstreamTag": "v0.1.192",
-  "lastSyncedAt": "2026-12-02",
-  "lastSyncPrs": ["#1622", "#1623", "#1624", "#1652", "#1656"],
+  "lastSyncedUpstreamSha": "4c16d70054148520213453be884694b3cdedfb12",
+  "lastSyncedUpstreamTag": "v0.1.192+5",
+  "lastSyncedAt": "2026-12-03",
+  "lastSyncPrs": ["#1672", "#1680", "#1732", "#1749"],
   "historicalGapBackfill": {
     "range": "3aec210054cdbafec0701100796335f0de1a5b8e..9b1e9d3da3131a842332afc090afc641212dd7f3",
     "reason": "Watermark jumped between #1133 (ending 2026-11-23) and T16 (starting 2026-11-26 v0.1.182), skipping 142 first-parent upstream commits.",
@@ -13,14 +13,189 @@
         "upstreamPrs": ["#7341", "#7578", "#7715", "#8086"],
         "topic": "Antigravity CLI session MCP tool budget & Gemini list budget",
         "forkPr": "#1667",
-        "status": "open_pr"
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7499", "#7561", "#7620"],
+        "topic": "Asleep phone revoke, agent-browser 0.39.0, and D3-b dead suggestedReplies flag cleanup",
+        "forkPr": "#1673",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7132", "#7258", "#7310", "#7562", "#7564"],
+        "topic": "Zero-overlap P0 security, safety-floor, tool-summary redaction, stdio-lines start, and Bitwarden CA fixes",
+        "forkPr": "#1676",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7202", "#7310", "#7561", "#7562", "#7563"],
+        "topic": "Standalone driver fixes (Pi promptSize/result, Kiro, Antigravity skill chmod, Windows DIP, MCP HTTP)",
+        "forkPr": "#1678",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7135", "#7225", "#7541", "#7607"],
+        "topic": "Cloud backup consistent DB staging & publish privacy scrubbing",
+        "forkPr": "#1679",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7130", "#7565"],
+        "topic": "Obsidian note-link hardening, Composer/TeamMemoryDialog IME, CSS :has() guard, and ChatView stability",
+        "forkPr": "#1714",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7128", "#7145", "#7654"],
+        "topic": "macOS 15 CUA floor across 16 locales & app-settings stability fixes",
+        "forkPr": "#1715",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7226", "#7228"],
+        "topic": "Browser memory ceiling and freeze-restart loop protection",
+        "forkPr": "#1716",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7575"],
+        "topic": "Quiet thumbs-down reaction notes across turns and rooms",
+        "forkPr": "#1717",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7206", "#7258", "#7562"],
+        "topic": "readStdioLines closeout, Local VM cp safety, connector-account-hint, chat-mcp-tools, ultra/fastTiers, and bot-library SQL",
+        "forkPr": "#1718",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7255"],
+        "topic": "Full paged conversation export and discarding removed pending uploads",
+        "forkPr": "#1719",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7132", "#7133", "#7476"],
+        "topic": "Room sleep-aware timeout, signed-in sites filtering, and Bot Link fixes",
+        "forkPr": "#1720",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7128", "#7564"],
+        "topic": "Claude session fork usage billing and DuckDB temp-table connection scoping",
+        "forkPr": "#1721",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7148"],
+        "topic": "Antigravity turn-start speedups, stall detection, and opt-in native CLI (Wave A2-1)",
+        "forkPr": "#1722",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7563", "#8336"],
+        "topic": "Malformed data table name 400 handling and backup model reasoning preservation",
+        "forkPr": "#1724",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8291", "#8333", "#8336", "#8375"],
+        "topic": "Zero-overlap P0 security, crash, SSR, and source guardrail fixes (Wave Y-P0)",
+        "forkPr": "#1725",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8333", "#8336", "#8366"],
+        "topic": "Citation stripping, recall, VoiceSettings IME, AskCard, and task-record fixes (Wave Y-Prompt-Chat)",
+        "forkPr": "#1726",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7136", "#7138"],
+        "topic": "Conversation folder deletion cleanup and orphan sweep (Wave A1-bis)",
+        "forkPr": "#1727",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7140", "#7271", "#7406"],
+        "topic": "Antigravity native CLI end-to-end, file token storage, and bot-box sign-in masks (Wave A2-2)",
+        "forkPr": "#1729",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7130", "#8367"],
+        "topic": "Train Z4 UI fixes, Linux tray icon borrowing, and iPhone chrome bar skin sync",
+        "forkPr": "#1730",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7531", "#8333", "#8414"],
+        "topic": "MCP tool guards, Team Cloud Live Activities privacy & per-phone limits, and live call updates",
+        "forkPr": "#1733",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7180", "#7253", "#7255"],
+        "topic": "Handoff single-stop, routine env run limits, and same-turn handoff semantics (#7352 excluded; superseded by #1243/#1320)",
+        "forkPr": "#1735",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7248"],
+        "topic": "GitHub sign-in server foundation, routes, vault, and docs",
+        "forkPr": "#1736",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8291"],
+        "topic": "useStore selector migrations and visibility-gated pollers (Wave Q7-Perf1)",
+        "forkPr": "#1740",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8385"],
+        "topic": "Train Z1 core subset: Undici bundle, message-db rollback reset, engine-memory takeover, and MCP aggregate budget",
+        "forkPr": "#1741",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8375"],
+        "topic": "useStore selector migrations across 29 isolated UI components (Wave Q7-Perf2)",
+        "forkPr": "#1742",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8379"],
+        "topic": "useStore selector migrations Batches 23-25 and vendor chunk splits (Wave Q7-Perf3)",
+        "forkPr": "#1743",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8337"],
+        "topic": "Train A9 zero-overlap backend fixes: MCP OAuth Entra/redirect, Anthropic spend limit failover, OpenRouter/llama.cpp/decider",
+        "forkPr": "#1744",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7229"],
+        "topic": "Linux Cloud Chrome cgroup v2 memory limit and real-kernel CI test",
+        "forkPr": "#1745",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#8337", "#8369"],
+        "topic": "Wave A9-A10-ChatUI: attachment FileTypeIcon, bubble reply-quote contrast, Cite upload race/Cmd+Enter, MessageActions column bounds",
+        "forkPr": "#1746",
+        "status": "ported"
       }
     ],
     "pendingAuditCategories": [
-      "Antigravity native CLI login/lifecycle/profile isolation (#7148, #7271, #7312, #7488, #7599)",
-      "Per-conversation memory & room thread close/reopen (#7055, #7574)",
-      "Browser memory guard & orphan/leftover cleanup (#7136, #7138, #7226, #7228)",
-      "Reactions & suggested replies UX (#7575, #7620)"
+      "Antigravity & ACP driver tail (#7488 delta 3s connector-proxy budget + ownMcpOverHttp, #7494 Windows orphan cleanup, #7427 stderr quota failover, #7304 Hermes/Cursor/Grok/DSH, #7344, #7545, #7520; #7312 explicitly SKIPPED per Q10/upstream #8335 removal)",
+      "GitHub credential broker & sandbox completion (#7265 broker-github.ts, #7340 git-push-guard.ts, #7447 skill-fetch caller wiring, #7134 / #7762 self-hosted bot sandbox)",
+      "Codex multi-account isolation & SSH UID hints (#7342, #7132 Codex SSH hints; paired with #8334 ChatGPT plan sign-in)",
+      "Host / UI / Rooms / Electron tail (#7492 checkRound, #7574 room thread close/reopen, #7300/#7303, #7484 backend performance/isolation P0 subset, #7349, #7130 context-menu spellcheck toggle; #7352 explicitly CLOSED as superseded by #1243/#1320; #7550 explicitly 100% CLOSED by #1293)",
+      "Deferred product/feature families kept excluded per D1-D3 & Q3-Q10 decisions (#7355/#7411 Team Board D1, #7657/#8366 app-host.html Bot Pages D2/Q6, #7055 per-conversation memory D3-c, #7397/#7419/#7573/#7576 D3-a large UI redesigns)"
     ]
   },
   "skipRules": {

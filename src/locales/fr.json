@@ -2278,6 +2278,7 @@
   "pwaBridge.status.timeout": "Le relais a expiré. Vérifiez votre connexion Internet et le relais.",
   "pwaBridge.title": "Relais PWA mobile rapide",
   "question.done": "Terminé",
+  "question.decline": "Refuser",
   "question.somethingElse": "Autre chose…",
   "rail.add": "Ajouter un Cloud ou votre propre serveur",
   "rail.addAny": "Ajouter un lieu pour vos bots",

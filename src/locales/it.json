@@ -7058,6 +7058,7 @@
   "question.status.waiting": "In attesa della tua risposta",
   "question.submit": "Invia la risposta",
   "question.submitAll": "Invia le risposte",
+  "question.decline": "Rifiuta",
   "question.tab.numbered": "Domanda {index}",
   "question.yourAnswer": "La tua risposta",
   "rail.accountSub": "Resta connesso a più account e passa da uno all'altro da qui.",
