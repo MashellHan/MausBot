@@ -1227,6 +1227,7 @@
   "chat.newMessagesAria": "Mensajes nuevos",
   "chat.nextVersion": "Versión siguiente",
   "chat.notice.devinAccountRefused": "Devin rechazó esta solicitud para la cuenta conectada. Revisa el plan y los créditos de Devin e inténtalo de nuevo.",
+  "chat.notice.signedInAgain": "{engine} ha vuelto a iniciar sesión.",
   "chat.now.editedFile": "Editó un archivo",
   "chat.now.editedNamed": "Editó {target}",
   "chat.now.openActivity": "Abrir actividad",

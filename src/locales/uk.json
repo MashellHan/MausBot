@@ -545,6 +545,7 @@
   "chat.liveness.silentMinutes": "нічого нового вже {count} хв",
   "chat.nextVersion": "Наступна версія",
   "chat.notice.devinAccountRefused": "Devin відхилив цей запит для підключеного облікового запису. Перевірте тариф і кредити Devin, а потім спробуйте ще раз.",
+  "chat.notice.signedInAgain": "Вхід у {engine} виконано знову.",
   "chat.now.editedFile": "Змінив файл",
   "chat.now.editedNamed": "Змінив {target}",
   "chat.now.openActivity": "Відкрити активність",

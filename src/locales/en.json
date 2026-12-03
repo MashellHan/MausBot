@@ -2667,6 +2667,7 @@
   "chat.notice.resumingAfterRestart": "Resuming after a restart",
   "chat.notice.signIn": "Sign in",
   "chat.notice.signInHint": "Open AI settings to sign in again",
+  "chat.notice.signedInAgain": "{engine} is signed in again.",
   "chat.notice.stalled": "no activity for {minutes} minutes — the turn was stopped",
   "chat.notice.stalledCommand": "the command `{command}` ran for {minutes} minutes without finishing and looks stuck — the turn was stopped",
   "chat.notice.stop.maxRequests": "The turn made as many model requests as one turn may before it finished (stop reason: {reason}). Ask it to carry on from where it stopped, or split the task.",

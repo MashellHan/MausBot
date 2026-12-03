@@ -2453,6 +2453,7 @@
   "chat.notice.resumingAfterRestart": "Ripresa dopo un riavvio",
   "chat.notice.signIn": "Firma",
   "chat.notice.signInHint": "Aprire le impostazioni AI per accedere di nuovo",
+  "chat.notice.signedInAgain": "{engine} ha effettuato nuovamente l’accesso.",
   "chat.notice.stalled": "nessuna attività per {minutes} minuti — la svolta è stata fermata",
   "chat.notice.stalledCommand": "il comando `{command} ` corsa per {minutes} minuti senza finitura e sembra bloccato — la svolta è stata fermata",
   "chat.notice.stop.maxRequests": "Il giro fatto come molte richieste di modello come una svolta può prima che finisse (ferma ragione: {reason}). Chiedilo di continuare da dove si è fermato, o dividere il compito.",

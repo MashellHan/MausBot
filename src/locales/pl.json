@@ -1561,6 +1561,7 @@
   "chat.newMessagesAria": "Nowe wiadomości",
   "chat.nextVersion": "Następna wersja",
   "chat.notice.devinAccountRefused": "Devin odrzucił to żądanie dla zalogowanego konta. Sprawdź plan i środki w Devin, a potem spróbuj ponownie.",
+  "chat.notice.signedInAgain": "{engine} jest ponownie zalogowany.",
   "chat.now.editedFile": "Edytowano plik",
   "chat.now.editedNamed": "Edytowano: {target}",
   "chat.now.openActivity": "Otwórz aktywność",

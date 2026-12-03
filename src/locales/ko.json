@@ -1626,6 +1626,7 @@
   "chat.newMessagesAria": "새 메시지",
   "chat.nextVersion": "다음 버전",
   "chat.notice.devinAccountRefused": "Devin이 로그인된 계정의 이 요청을 거부했습니다. Devin 요금제와 크레딧을 확인한 다음 다시 시도하세요.",
+  "chat.notice.signedInAgain": "{engine}에 다시 로그인되었습니다.",
   "chat.now.editedFile": "파일 수정함",
   "chat.now.editedNamed": "{target} 수정함",
   "chat.now.openActivity": "활동 열기",
