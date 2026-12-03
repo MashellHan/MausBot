@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { keySaved } from "@/lib/product-events";
 import { addedServers } from "@/lib/openai-compat-endpoints";
@@ -17,7 +18,9 @@ const sameBase = (a: string | undefined, b: string) => a?.trim().replace(/\/+$/,
 
 /** Finds Ollama on this computer, or at an address someone enters, and adds it in one click: no key, no URL to type. */
 export function OllamaServer({ visible }: { visible: boolean }) {
-  const { state, dispatch, refreshInstances } = useStore();
+  const state = useStoreSelector((s) => ({ instances: s.instances, compatUrl: s.config?.openaiCompat?.url }), sameFields);
+  const dispatch = useStoreDispatch();
+  const { refreshInstances } = useStoreActions();
   const [address, setAddress] = useState("");
   const [status, setStatus] = useState<OllamaStatus | null>(null);
   const [checking, setChecking] = useState(false);
@@ -44,7 +47,7 @@ export function OllamaServer({ visible }: { visible: boolean }) {
   }, [visible, check]);
 
   const target = status ? ollamaBaseUrl(status.url) : null;
-  const present = Boolean(target && (addedServers(state.instances).some((server) => server.url === target) || sameBase(state.config?.openaiCompat?.url, target)));
+  const present = Boolean(target && (addedServers(state.instances).some((server) => server.url === target) || sameBase(state.compatUrl, target)));
   const canAdd = Boolean(target && !present && !busy && !checking && (status?.state === "ready" || status?.state === "no-models"));
 
   const add = () => {

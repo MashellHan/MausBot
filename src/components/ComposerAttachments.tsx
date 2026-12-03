@@ -10,6 +10,7 @@ import {
   type PasteAttachment,
 } from "@/lib/composer-attachments";
 import { LazyAttachmentPreviewDialog, previewImage, type PreviewImage } from "./AttachmentPreview";
+import { FileTypeIcon } from "./FileTypeIcon";
 import { CitationBadge } from "./CitationUI";
 import type { CitationAttachment } from "@/lib/citations";
 import { t } from "@/lib/i18n";
@@ -288,7 +289,7 @@ export function ComposerAttachments({
                 title={a.path}
                 className="group relative flex max-w-[168px] shrink-0 items-center gap-1.5 rounded-xl border border-hairline/70 bg-inset py-1.5 ps-2.5 pe-1.5"
               >
-                <FileIcon size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                <FileTypeIcon name={a.name} size={14} className="text-ink-secondary" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[12px] text-ink">{a.name}</div>
                   <div className="text-[11px] text-ink-tertiary">{sizeText(a.size)}</div>
@@ -305,7 +306,7 @@ export function ComposerAttachments({
             ) : (
               <Chip key={a.id} label="FILE" title={a.path} onRemove={() => onRemove(a.id)}>
                 <div className="flex h-[76px] items-center gap-2">
-                  <FileIcon size={16} className="shrink-0 text-ink-secondary" />
+                  <FileTypeIcon name={a.name} size={16} className="text-ink-secondary" />
                   <div className="min-w-0">
                     <div className="truncate text-[12px] text-ink">{a.name}</div>
                     <div className="text-[11px] text-ink-tertiary">{sizeText(a.size)}</div>

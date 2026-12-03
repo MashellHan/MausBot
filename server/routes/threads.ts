@@ -139,12 +139,26 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         bots: shownBots.map((bot) => {
           const item = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
           if (!compact || !Array.isArray(item.tasks)) return item;
-          return {
-            ...item,
-            tasks: item.tasks.filter(
-              (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
-            ),
-          };
+          const filtered = item.tasks.filter(
+            (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
+          );
+          if (filtered.length <= 24) {
+            return { ...item, tasks: filtered };
+          }
+          const pinnedOrActive = filtered.filter(
+            (task) =>
+              task.threadId === item.threadId ||
+              task.threadId === item.mainThreadId ||
+              task.pinned === true ||
+              task.busy === true ||
+              task.unread === true,
+          );
+          const keptIds = new Set(pinnedOrActive.map((task) => task.threadId));
+          const recent = filtered
+            .filter((task) => !keptIds.has(task.threadId))
+            .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+            .slice(0, Math.max(0, 24 - pinnedOrActive.length));
+          return { ...item, tasks: [...pinnedOrActive, ...recent] };
         }),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),

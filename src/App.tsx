@@ -85,7 +85,7 @@ import { t } from "@/lib/i18n";
 import { botCycleStep, isNewThreadShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
-import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
+import { botUnreadCount, showBrowserUnread, titleWithUnread } from "@/lib/bot-unread";
 import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
 import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
@@ -311,22 +311,29 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useReadShownChatOnFocus();
   useEffect(() => {
     if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(unreadCount);
-    else {
+    else if (remotePwa) {
+      document.title = titleWithUnread(document.title, unreadCount);
+      syncAppBadge(unreadCount);
+    } else {
       showBrowserUnread(unreadCount);
-      if (remotePwa) syncAppBadge(unreadCount);
     }
   }, [unreadCount, remotePwa]);
 
   useEffect(() => {
     if (!remotePwa) return;
     const stopSwSync = installWebPushSwSync();
-    void syncPushSubscriptionOnForeground();
+    // Defer foreground Web Push subscription verification past initial paint so iOS standalone boot
+    // does not overlap PushManager/SW IPC with hydration and DPoP signing.
+    const bootTimer = setTimeout(() => {
+      void syncPushSubscriptionOnForeground();
+    }, 2_500);
     const resync = () => {
       if (document.visibilityState === "visible") void syncPushSubscriptionOnForeground();
     };
     window.addEventListener("focus", resync);
     document.addEventListener("visibilitychange", resync);
     return () => {
+      clearTimeout(bootTimer);
       stopSwSync();
       window.removeEventListener("focus", resync);
       document.removeEventListener("visibilitychange", resync);
