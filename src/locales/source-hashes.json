@@ -4460,7 +4460,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11215,7 +11221,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15370,7 +15382,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -19377,7 +19395,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21371,7 +21395,6 @@
       "call.turns.dictationStopped": "0bfd8ec92e253d71ab2ce2976d420d6f50e42ae0d00141b0ea249189e94c7a52",
       "call.turns.groupVoicesReason": "fb7abdef37282ab2d947c8a590e0e58f67ac4f554675ca97674fbb8778e2deb3",
       "call.turns.helperBuildFailed": "1a14049ce804acb2702b368e67e95b5df1998c8442c150f2498f55ee12e62d62",
-      "call.turns.interrupt": "b62523141249e0f2b5370aa7b791e71304e64eb4de37108905b9e2bea71c49f6",
       "call.turns.keysHint": "22f769f0c8c39130bafeb7319c918b4ac115788e313f1c4cdfd19d343ff0e459",
       "call.turns.listening": "49c4605816cfbf30455bf95871bcd0ff7c634d728b9d34a85d1ec9f75235d1d4",
       "call.turns.micFailed": "6b32255e433191845b46e4aca32c9e9d80dd7b6da0e4bf4088967e5552c1234b",
@@ -31077,7 +31100,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -39373,7 +39402,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -47360,7 +47395,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54815,7 +54856,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -56822,7 +56869,6 @@
       "call.turns.dictationStopped": "0bfd8ec92e253d71ab2ce2976d420d6f50e42ae0d00141b0ea249189e94c7a52",
       "call.turns.groupVoicesReason": "fb7abdef37282ab2d947c8a590e0e58f67ac4f554675ca97674fbb8778e2deb3",
       "call.turns.helperBuildFailed": "1a14049ce804acb2702b368e67e95b5df1998c8442c150f2498f55ee12e62d62",
-      "call.turns.interrupt": "b62523141249e0f2b5370aa7b791e71304e64eb4de37108905b9e2bea71c49f6",
       "call.turns.keysHint": "22f769f0c8c39130bafeb7319c918b4ac115788e313f1c4cdfd19d343ff0e459",
       "call.turns.listening": "49c4605816cfbf30455bf95871bcd0ff7c634d728b9d34a85d1ec9f75235d1d4",
       "call.turns.micFailed": "6b32255e433191845b46e4aca32c9e9d80dd7b6da0e4bf4088967e5552c1234b",
@@ -66636,7 +66682,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74145,7 +74197,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -80394,7 +80452,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -84821,7 +84885,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -91233,7 +91303,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -93288,7 +93364,6 @@
       "call.turns.dictationStopped": "0bfd8ec92e253d71ab2ce2976d420d6f50e42ae0d00141b0ea249189e94c7a52",
       "call.turns.groupVoicesReason": "fb7abdef37282ab2d947c8a590e0e58f67ac4f554675ca97674fbb8778e2deb3",
       "call.turns.helperBuildFailed": "1a14049ce804acb2702b368e67e95b5df1998c8442c150f2498f55ee12e62d62",
-      "call.turns.interrupt": "b62523141249e0f2b5370aa7b791e71304e64eb4de37108905b9e2bea71c49f6",
       "call.turns.keysHint": "22f769f0c8c39130bafeb7319c918b4ac115788e313f1c4cdfd19d343ff0e459",
       "call.turns.listening": "49c4605816cfbf30455bf95871bcd0ff7c634d728b9d34a85d1ec9f75235d1d4",
       "call.turns.micFailed": "6b32255e433191845b46e4aca32c9e9d80dd7b6da0e4bf4088967e5552c1234b",
@@ -103627,7 +103702,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -105496,7 +105577,6 @@
       "call.turns.dictationStopped": "0bfd8ec92e253d71ab2ce2976d420d6f50e42ae0d00141b0ea249189e94c7a52",
       "call.turns.groupVoicesReason": "fb7abdef37282ab2d947c8a590e0e58f67ac4f554675ca97674fbb8778e2deb3",
       "call.turns.helperBuildFailed": "1a14049ce804acb2702b368e67e95b5df1998c8442c150f2498f55ee12e62d62",
-      "call.turns.interrupt": "b62523141249e0f2b5370aa7b791e71304e64eb4de37108905b9e2bea71c49f6",
       "call.turns.keysHint": "22f769f0c8c39130bafeb7319c918b4ac115788e313f1c4cdfd19d343ff0e459",
       "call.turns.listening": "49c4605816cfbf30455bf95871bcd0ff7c634d728b9d34a85d1ec9f75235d1d4",
       "call.turns.micFailed": "6b32255e433191845b46e4aca32c9e9d80dd7b6da0e4bf4088967e5552c1234b",
@@ -115341,7 +115421,13 @@
       "routines.server.part.checkedCalendarRuns": "cc2e1e2ec2b3acaaef68f57eeaa6f3d1018e47ee46e29e9e19be7759cace5a6f",
       "routines.server.part.checkedMailRuns": "c35a603ea241e4cebc1fb934af21d35f2107558036c1b6274d3ebf17330b10b8",
       "routines.server.part.checkedCalendarMailRuns": "c7c2862bea234f87fb653aa1138efa69adccd2619ae168c2e5452bf40d074034",
-      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6"
+      "chat.notice.eventsRefused": "0481de51a416279a314cb7446fa7e97afed90f7557b1fa793222ddef287abbd6",
+      "call.turns.with": "a868839a786566d78921275693270226aef9e585dacd5620297f111af1f0accb",
+      "call.turns.muted": "2346f214ad56b180a07802e162dd7c9c8f9c77ad344ee37050a1a57488d67fc1",
+      "call.turns.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
+      "call.turns.stopReading": "78be99f18a5ca21d397668fa2ec4159239eb2460cc4e1135ace8f68cc69d27ec",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     }
   }
 }

@@ -7459,5 +7459,11 @@
   "routines.server.part.checkedCalendarRuns": "Twój kalendarz i wyniki innych automatyzacji",
   "routines.server.part.checkedMailRuns": "Twoją pocztę i wyniki innych automatyzacji",
   "routines.server.part.checkedCalendarMailRuns": "Twój kalendarz, pocztę i wyniki innych automatyzacji",
-  "chat.notice.eventsRefused": "{name} odrzuca nowe zdarzenia, dopóki nie odpowiesz: {question}"
+  "chat.notice.eventsRefused": "{name} odrzuca nowe zdarzenia, dopóki nie odpowiesz: {question}",
+  "call.turns.with": "Połączenie z {name}",
+  "call.turns.muted": "Wyciszono",
+  "call.turns.speaking": "Mówi",
+  "call.turns.stopReading": "Zatrzymaj czytanie",
+  "chat.notice.cloudBusyStart": "Ta chmura jest teraz zbyt zajęta, by uruchomić AI, więc to zadanie się nie wykonało. Poczekaj minutę i wyślij je ponownie, zatrzymaj ciężkie zadanie, które właśnie działa, albo przejdź na większy plan, by mieć więcej miejsca.",
+  "chat.notice.cloudOutOfCpu": "Twojej chmurze zabrakło procesora na to zadanie, więc AI nie mogło się uruchomić i nic się nie wykonało. Poczekaj minutę i wyślij je ponownie, zatrzymaj ciężkie zadanie, które właśnie działa, albo przejdź na większy plan, by mieć więcej procesora."
 }

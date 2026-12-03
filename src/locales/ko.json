@@ -7991,5 +7991,11 @@
   "routines.server.part.checkedCalendarRuns": "캘린더와 다른 자동화 결과",
   "routines.server.part.checkedMailRuns": "메일과 다른 자동화 결과",
   "routines.server.part.checkedCalendarMailRuns": "캘린더, 메일 및 다른 자동화 결과",
-  "chat.notice.eventsRefused": "답변할 때까지 {name}이(가) 새 이벤트를 거부합니다: {question}"
+  "chat.notice.eventsRefused": "답변할 때까지 {name}이(가) 새 이벤트를 거부합니다: {question}",
+  "call.turns.with": "{name}와(과) 통화 중",
+  "call.turns.muted": "음소거됨",
+  "call.turns.speaking": "말하는 중",
+  "call.turns.stopReading": "읽기 중지",
+  "chat.notice.cloudBusyStart": "지금 이 Cloud가 너무 바빠서 AI를 시작하지 못해 이 작업은 실행되지 않았어요. 1분 정도 기다렸다가 다시 보내거나, 실행 중인 무거운 작업을 멈추거나, 여유 있는 더 큰 요금제로 바꿔 주세요.",
+  "chat.notice.cloudOutOfCpu": "이 작업에 쓸 CPU가 Cloud에서 부족해 AI를 시작하지 못했고 아무것도 실행되지 않았어요. 1분 정도 기다렸다가 다시 보내거나, 실행 중인 무거운 작업을 멈추거나, CPU가 더 많은 더 큰 요금제로 바꿔 주세요."
 }

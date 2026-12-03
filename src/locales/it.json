@@ -1965,7 +1965,6 @@
   "call.turns.dictationStopped": "La dittazione si è fermata inaspettatamente. Controlla l'accesso al riconoscimento microfono e vocale.",
   "call.turns.groupVoicesReason": "Dare ad ogni membro del gruppo una voce prima di iniziare una chiamata di gruppo.",
   "call.turns.helperBuildFailed": "L'aiutante di dettatura non poteva essere costruito. Installa gli strumenti di riga di comando di Apple e riprova.",
-  "call.turns.interrupt": "Interruzione",
   "call.turns.keysHint": "Aspetta. {keys} per parlare · Spazio interrompe · Esc si blocca",
   "call.turns.listening": "Ascoltare",
   "call.turns.micFailed": "Il microfono non poteva cominciare. Controlla l'accesso al riconoscimento microfono e vocale.",
@@ -11704,5 +11703,11 @@
   "routines.server.part.checkedCalendarRuns": "il tuo calendario e i risultati delle tue altre automazioni",
   "routines.server.part.checkedMailRuns": "la tua posta e i risultati delle tue altre automazioni",
   "routines.server.part.checkedCalendarMailRuns": "il tuo calendario, la tua posta e i risultati delle altre automazioni",
-  "chat.notice.eventsRefused": "{name} rifiuta nuovi eventi finché non rispondi: {question}"
+  "chat.notice.eventsRefused": "{name} rifiuta nuovi eventi finché non rispondi: {question}",
+  "call.turns.with": "Chiamata con {name}",
+  "call.turns.muted": "Microfono disattivato",
+  "call.turns.speaking": "Sta parlando",
+  "call.turns.stopReading": "Interrompi la lettura",
+  "chat.notice.cloudBusyStart": "Questo Cloud è troppo occupato in questo momento per avviare l'IA, quindi questa attività non è partita. Aspetta un minuto e inviala di nuovo, ferma un'attività pesante in corso o passa a un piano più grande per avere più spazio.",
+  "chat.notice.cloudOutOfCpu": "Il tuo Cloud ha esaurito la CPU per questa attività, quindi l'IA non è partita e non è stato eseguito nulla. Aspetta un minuto e inviala di nuovo, ferma un'attività pesante in corso o passa a un piano più grande per avere più CPU."
 }

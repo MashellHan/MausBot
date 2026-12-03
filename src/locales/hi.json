@@ -4011,5 +4011,11 @@
   "routines.server.part.checkedCalendarRuns": "आपका कैलेंडर और अन्य ऑटोमेशन के परिणाम",
   "routines.server.part.checkedMailRuns": "आपका मेल और अन्य ऑटोमेशन के परिणाम",
   "routines.server.part.checkedCalendarMailRuns": "आपका कैलेंडर, मेल और अन्य ऑटोमेशन के परिणाम",
-  "chat.notice.eventsRefused": "{name} जब तक आप उत्तर नहीं देते तब तक नए इवेंट अस्वीकार करता है: {question}"
+  "chat.notice.eventsRefused": "{name} जब तक आप उत्तर नहीं देते तब तक नए इवेंट अस्वीकार करता है: {question}",
+  "call.turns.with": "{name} के साथ कॉल",
+  "call.turns.muted": "म्यूट किया गया",
+  "call.turns.speaking": "बोल रहा है",
+  "call.turns.stopReading": "पढ़ना बंद करें",
+  "chat.notice.cloudBusyStart": "यह Cloud अभी AI शुरू करने के लिए बहुत व्यस्त है, इसलिए यह काम नहीं चला। एक मिनट रुककर इसे फिर से भेजें, चल रहा कोई भारी काम रोकें, या ज़्यादा जगह के लिए बड़े प्लान पर जाएँ।",
+  "chat.notice.cloudOutOfCpu": "इस काम के लिए आपके Cloud का CPU ख़त्म हो गया, इसलिए AI शुरू नहीं हो सका और कुछ नहीं चला। एक मिनट रुककर इसे फिर से भेजें, चल रहा कोई भारी काम रोकें, या ज़्यादा CPU के लिए बड़े प्लान पर जाएँ।"
 }
