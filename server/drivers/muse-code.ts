@@ -290,7 +290,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
       // command line, where a `&` in any of them starts a second command. Windows runs Muse's .cmd launcher
       // through the shared launcher instead, which resolves an npm shim to the node entry it names.
       // Security: the model list runs in the bot box too while it is on: Muse reads its settings from a HOME a bot can write.
-      const child = spawnCli(config.cli, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: instanceEnvNames(input.environment, env) } }, owner);
+      const child = spawnCli(config.cli, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: instanceEnvNames(input.environment, env), engine: DRIVER_KIND } }, owner);
       let spawnError: NodeJS.ErrnoException | undefined;
       child.once("error", (error) => { spawnError = error; });
       const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));

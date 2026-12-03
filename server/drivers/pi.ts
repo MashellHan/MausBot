@@ -208,7 +208,7 @@ export async function fetchPiModels(
   agentDir?: string,
 ): Promise<ModelCatalog> {
   if (agentDir) assertPiAuthReachableInBox(agentDir, env, cli);
-  const child = spawnCli(cli, PI_ARGS, { stdio: ["pipe", "pipe", "pipe"], env, box: { allowEnv, rw: agentDir ? [agentDir] : [] } });
+  const child = spawnCli(cli, PI_ARGS, { stdio: ["pipe", "pipe", "pipe"], env, box: { allowEnv, engine: DRIVER_KIND, rw: agentDir ? [agentDir] : [] } });
   return new Promise((resolve) => {
     let done = false;
     const fallbackDefault = readPiDefaultModel(env);
@@ -250,7 +250,7 @@ export async function updatePiModelCatalog(
 ): Promise<boolean> {
   if (agentDir) assertPiAuthReachableInBox(agentDir, env, cli);
   return new Promise((resolve) => {
-    execCliBoxed(cli, PI_MODEL_UPDATE_ARGS, { env, timeout: 60_000, maxBuffer: 1024 * 1024, box: { allowEnv, rw: agentDir ? [agentDir] : [] } }, (error) => resolve(!error));
+    execCliBoxed(cli, PI_MODEL_UPDATE_ARGS, { env, timeout: 60_000, maxBuffer: 1024 * 1024, box: { allowEnv, engine: DRIVER_KIND, rw: agentDir ? [agentDir] : [] } }, (error) => resolve(!error));
   });
 }
 
@@ -460,7 +460,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           return spawnCli(config.cli, childArgs, {
             stdio: ["pipe", "pipe", "pipe"],
             cwd: turn.cwd,
-            box: { rw: [...writable, mcpTempDir], allowEnv: instanceEnvNames(input.environment, env) },
+            box: { rw: [...writable, mcpTempDir], allowEnv: instanceEnvNames(input.environment, env), engine: DRIVER_KIND },
             env,
           }, "bot");
         } catch (err) {
@@ -935,7 +935,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         const child = spawnCli(config.cli, ["--version"], {
           stdio: ["ignore", "pipe", "pipe"],
           env,
-          box: { allowEnv: instanceEnvNames(input.environment, env), rw: [agent.dir] },
+          box: { allowEnv: instanceEnvNames(input.environment, env), engine: DRIVER_KIND, rw: [agent.dir] },
         });
         let out = "";
         child.stdout?.setEncoding("utf8");

@@ -18,7 +18,8 @@ import { acpDiscoveryProblem } from "./custom-model-catalog.ts";
 import { decodeInjectId } from "../local-inject.ts";
 import { DeviceAuthController, deviceAuthInstanceSurface, type DeviceSignIn } from "../device-auth.ts";
 import { AcpBrowserAuth, acpBrowserAuthInstanceSurface, type AcpBrowserSignInSpec } from "./browser-auth.ts";
-import { deletePromptSplitReceipt, promptHalves, readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt } from "../prompt-split.ts";
+import { deletePromptSplitReceipt, writePromptSplitReceipt } from "../prompt-split.ts";
+import { liveSessionKey, sessionSystem, turnPrompt } from "./session-system.ts";
 import type { PromptSplitReceipt } from "../prompt-split.ts";
 import { DeliveredOutputCollector, deleteDeliveredOutput, withDeliveredOutputBlock } from "./delivered-output.ts";
 import { boxAudienceKey, describeSpawnFailure, execCli, killCliTree, sharedBoxScope, spawnCli } from "../../procs.ts"; import { stopEngineTree, stopEngineTrees } from "../../engine-stop.ts";
@@ -395,7 +396,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
       }
       const startup = startupRefresh({ enabled: support.modelListStandsIn === true, room: roomForReadBeside, pending: startupModelRefresh, saved: () => startupSaved, catalog: () => catalog.models, normalize: support.normalizeSessionSelection });
       const deviceSignIn = support.deviceSignIn ? new DeviceAuthController(support.deviceSignIn, { cli: config.cli, environment: () => childEnv(), onAuthenticated: refreshModels }) : null;
-      const browserSignIn = support.browserSignIn ? new AcpBrowserAuth(support.browserSignIn, { cli: config.cli, environment: () => childEnv(), onAuthenticated: refreshModels }) : null;
+      const browserSignIn = support.browserSignIn ? new AcpBrowserAuth(support.browserSignIn, { cli: config.cli, engine: DRIVER_KIND, environment: () => childEnv(), onAuthenticated: refreshModels }) : null;
       const listeners = new Set<RuntimeEventListener>();
       let disposing = false;
       const requireRunning = () => {
@@ -565,7 +566,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         hostKey: string | null): AcpHost => {
         const running = sharedHost(hostKey, threadId, cwd);
         if (running) return running;
-        const child = spawnCli(launch.command, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: instanceEnvNames(input.environment, env), botThreads: hostKey !== null, ro: launch.ro } }, "bot");
+        const child = spawnCli(launch.command, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: instanceEnvNames(input.environment, env), botThreads: hostKey !== null, ro: launch.ro, engine: DRIVER_KIND } }, "bot");
         const host = new AcpHost(child, hostKey, { source: SOURCE, logMessage: nativeLogMessage, unrouted: refuse, promptCompletion: support.promptCompletion });
         hosts.add(host); signIn.watch(host); if (support.stderrFailure) watchStderrFailure(host, support.stderrFailure);
         child.once("close", () => hosts.delete(host));
@@ -999,8 +1000,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const pooled = sessions.get(threadId);
         let session: AcpSession;
         if (pooled && !pooled.dead && !pooled.closing && pooled.contractKey === contractKey && !stderrFailureOf(pooled.host)
-            && (!support.restartOnMcpChange || pooled.sessionKey === sessionKey)) {
-          if (pooled.idleTimer) clearTimeout(pooled.idleTimer);
+            && (!support.restartOnMcpChange || pooled.sessionKey === liveSessionKey(sessionKey, sessionSystem(support, pooled.initResult, instanceId, turn)))) {
+          stopIdleClose(`${instanceId}\0${threadId}`, pooled.idleTimer); // busy again: no longer idle
           pooled.idleTimer = null;
           session = pooled;
         } else {
@@ -1141,7 +1142,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   INIT_TIMEOUT,
                 ));
               }
-              if (!skipSubscriptionAuthForLocalInject(turn.model) && !session.authenticated) {
+              if (!skipSubscriptionAuthForLocalInject(turn.model) && !session.authenticated && !support.skipsAuthenticate?.(instanceId)) {
                 const methods: Array<{ id?: string }> = Array.isArray(session.initResult?.authMethods)
                   ? session.initResult.authMethods
                   : [];
@@ -1173,13 +1174,14 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             };
             let runtimeAcceptsImages = await handshake();
             let init = session.initResult;
+            const heldSystem = () => sessionSystem(support, init, instanceId, turn);
 
             await backgroundEnds.get(threadId); const cursor = turn.sessionReset ? null : support.backgroundWork ? support.backgroundWork.resumeCursor(turn.resumeCursor, session.sessionId) : typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
             let promptTurn = turn;
             let rebuiltFromReplay = false;
             for (;;) {
               const liveSessionId = session.sessionId;
-              if (liveSessionId !== null && session.sessionKey === sessionKey && (cursor === null || cursor === liveSessionId)) {
+              if (liveSessionId !== null && session.sessionKey === liveSessionKey(sessionKey, heldSystem()) && (cursor === null || cursor === liveSessionId)) {
                 break;
               }
               const selectionParams = narrowsNativeTools(turn.toolScope)
@@ -1191,13 +1193,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                     link: session.acp, sessionId: cursor, quietMs: support.loadReplayQuietMs?.(turn), replayed: () => session.sessionConfigResult ?? {},
                     send: (receive) => request(
                       support.resumeMethod === "resume" ? "session/resume" : "session/load",
-                      { sessionId: cursor, cwd, mcpServers: support.mcpServersFromLaunch ? [] : acpSessionMcpServers(mcpServers, ownMcp, init, support.takesUnadvertisedHttpMcp, support.sessionToolBudget), ...selectionParams, ...support.sessionSetupParams?.(init) },
+                      { sessionId: cursor, cwd, mcpServers: support.mcpServersFromLaunch ? [] : acpSessionMcpServers(mcpServers, ownMcp, init, support.takesUnadvertisedHttpMcp, support.sessionToolBudget), ...selectionParams, ...support.sessionSetupParams?.(init, heldSystem()) },
                       support.sessionSetupTimeoutMs ?? LOAD_SESSION_TIMEOUT, receive),
                     receive: (result) => {
                       if (result) {
                         loaded = true;
                         session.sessionId = cursor;
-                        session.sessionKey = sessionKey;
+                        session.sessionKey = liveSessionKey(sessionKey, heldSystem());
                         receiveModelVariants(result, true);
                       }
                     },
@@ -1231,12 +1233,15 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   currentText: turn.text,
                   failure: "before-accept",
                 });
-                promptTurn = { ...turn, text: recovery.text };
+                promptTurn = {
+                  ...turn,
+                  text: recovery.replayed && support.sanitizePromptText ? support.sanitizePromptText(recovery.text) : recovery.text,
+                };
                 rebuiltFromReplay = recovery.replayed;
               }
-              await request("session/new", { cwd, mcpServers: support.mcpServersFromLaunch ? [] : acpSessionMcpServers(mcpServers, ownMcp, init, support.takesUnadvertisedHttpMcp, support.sessionToolBudget), ...selectionParams, ...support.sessionSetupParams?.(init) }, support.sessionSetupTimeoutMs ?? NEW_SESSION_TIMEOUT, (result) => {
+              await request("session/new", { cwd, mcpServers: support.mcpServersFromLaunch ? [] : acpSessionMcpServers(mcpServers, ownMcp, init, support.takesUnadvertisedHttpMcp, support.sessionToolBudget), ...selectionParams, ...support.sessionSetupParams?.(init, heldSystem()) }, support.sessionSetupTimeoutMs ?? NEW_SESSION_TIMEOUT, (result) => {
                 session.sessionId = typeof result?.sessionId === "string" ? result.sessionId : null;
-                session.sessionKey = sessionKey;
+                session.sessionKey = liveSessionKey(sessionKey, heldSystem());
                 receiveModelVariants(result, true);
               });
               break;
@@ -1329,32 +1334,29 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               throw error;
             }
             emitSessionStarted();
-            const halves = promptHalves(turn);
-            let promptInput = promptTurn;
-            if (halves.stable !== null) {
-              const receiptKey = JSON.stringify([threadId, sessionId]);
-              const previousReceipt = readPromptSplitReceipt(DRIVER_KIND, receiptKey);
-              state.usagePeak = previousReceipt?.peakUsed ?? previousReceipt?.lastUsed ?? null;
-              const composed = splitSessionPrompt(
-                halves.stable,
-                halves.volatile,
-                previousReceipt,
-                promptTurn.system,
-                promptTurn.text,
-                Boolean(turn.mentionTurn),
-                ACP_PROMPT_RE_ANCHOR_TURNS,
-                { ignoreAvailabilityJitter: true },
-              );
-              promptInput = { ...promptTurn, system: "", text: composed.text };
-              pendingSplitReceipt = { key: receiptKey, receipt: composed.receipt, previous: previousReceipt };
-            }
+            const sanitizeSystem = heldSystem() === undefined ? support.sanitizePromptText : undefined;
+            const promptTurnSource = sanitizeSystem ? {
+              ...turn,
+              ...(typeof turn.system === "string" ? { system: sanitizeSystem(turn.system) } : {}),
+              ...(typeof turn.systemStable === "string" ? { systemStable: sanitizeSystem(turn.systemStable) } : {}),
+              ...(typeof turn.systemVolatile === "string" ? { systemVolatile: sanitizeSystem(turn.systemVolatile) } : {}),
+            } : turn;
+            const promptInputSource = sanitizeSystem && typeof promptTurn.system === "string"
+              ? { ...promptTurn, system: sanitizeSystem(promptTurn.system) }
+              : promptTurn;
+            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, promptTurnSource, promptInputSource, heldSystem(), ACP_PROMPT_RE_ANCHOR_TURNS);
+            if (split) { state.usagePeak = split.previous?.peakUsed ?? split.previous?.lastUsed ?? null; pendingSplitReceipt = split; }
             const rawPromptText = support.buildPromptText
               ? support.buildPromptText(promptInput)
               : promptInput.system
                 ? `${promptInput.system}\n\n${promptInput.text}`
                 : promptInput.text;
             const withDelivered = withDeliveredOutputBlock(DRIVER_KIND, threadId, sessionId, rawPromptText, support.retainsAssistantText === false && !rebuiltFromReplay);
-            const text = support.sanitizePromptText ? support.sanitizePromptText(withDelivered) : withDelivered;
+            // User prompt text is never slash-neutralized; only system prompts (when in-text) and prepended recalled replies are.
+            const text = support.sanitizePromptText && withDelivered.length > rawPromptText.length
+              ? support.sanitizePromptText(withDelivered.slice(0, withDelivered.length - rawPromptText.length)) + rawPromptText
+              : withDelivered;
+            const noteText = contextNote;
             const imageBlocks = support.images === true && runtimeAcceptsImages
               ? await readAcpImageBlocks(turn.images ?? [])
               : [];
@@ -1371,7 +1373,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const quiet = startQuietWatch(threadId, session, current);
             const result = await request(
               "session/prompt",
-              { sessionId, prompt: [{ type: "text", text }, ...imageBlocks] },
+              { sessionId, prompt: [{ type: "text", text }, ...imageBlocks, ...(noteText ? [{ type: "text", text: noteText }] : [])] },
               undefined,
               undefined,
               promptIdleMs,
@@ -1526,17 +1528,18 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const spawnEnv = launch.env ?? env;
           return await runAcpOneShot({
             displayName: support.displayName,
-            spawn: spawnCli, kill: killCliTree, box: { allowEnv: instanceEnvNames(input.environment, spawnEnv), ro: launch.ro },
+            spawn: (...args) => { const child = spawnCli(...args); support.processStarted?.(child, instanceId); return child; }, kill: killCliTree, box: { allowEnv: instanceEnvNames(input.environment, spawnEnv), ro: launch.ro, engine: DRIVER_KIND },
             command: launch.command,
             argv: [...(launch.args ?? []), ...support.spawnArgs(turnConfig, turn)],
             env: spawnEnv,
             cwd,
             prompt,
             defaultModel: catalog.models.default, model,
-            pickAuthMethod: (methods) => support.pickAuthMethod(methods, spawnEnv),
+            pickAuthMethod: (methods) => support.skipsAuthenticate?.(instanceId) ? null : support.pickAuthMethod(methods, spawnEnv),
             ...(support.authMeta ? { authMeta: support.authMeta(spawnEnv) } : {}),
-            authRequired: support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail",
+            authRequired: !support.skipsAuthenticate?.(instanceId) && (support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail"),
             loginNote: support.loginNote,
+            signInRefused: support.skipsAuthenticate?.(instanceId) && support.signInRequest ? (error) => { const refused = support.signInRequest!.rpcError(error, instanceId); if (refused) support.signInRequest!.required(instanceId); return refused; } : undefined,
             clientCapabilitiesMeta: support.clientCapabilitiesMeta,
             ...(support.configureSession ? {
               configure: ({ request, sessionId, session }) => support.configureSession!({

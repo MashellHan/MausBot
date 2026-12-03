@@ -105,22 +105,26 @@ export interface SplitSessionPromptOptions {
   ignoreAvailabilityJitter?: boolean;
 }
 
-/** reAnchorAfterTurns re-sends the full prompt after that many bare turns, for history rewrites no event reports. */
-export function splitSessionPrompt(
+interface SplitTurn {
+  full: boolean;
+  note: string;
+  receipt: PromptSplitReceipt;
+}
+
+function splitTurn(
   stable: string,
   volatile: string,
   previous: PromptSplitReceipt | null,
-  fullSystem: string | undefined,
-  text: string,
-  perTurnVolatile = false,
-  reAnchorAfterTurns = 0,
+  perTurnVolatile: boolean,
+  reAnchorAfterTurns: number,
   options?: SplitSessionPromptOptions,
-): { text: string; receipt: PromptSplitReceipt } {
+): SplitTurn {
   const fingerprints = promptSplitFingerprints(stable, volatile);
   const turnsSinceFull = typeof previous?.turnsSinceFull === "number" ? previous.turnsSinceFull : 0;
   const reAnchor = reAnchorAfterTurns > 0 && previous !== null && turnsSinceFull >= reAnchorAfterTurns;
   if (previous === null || previous.stable !== fingerprints.stable || reAnchor) {
-    return { text: fullSystem ? fullSystem + "\n\n" + text : text, receipt: { ...fingerprints, turnsSinceFull: 0 } };
+    const hadVolatile = previous !== null && previous.volatile !== EMPTY_FINGERPRINT;
+    return { full: true, note: volatileContextNote(volatile, hadVolatile), receipt: { ...fingerprints, turnsSinceFull: 0 } };
   }
   const meaningfulSame = options?.ignoreAvailabilityJitter === true
     && previous.meaningfulVolatile !== undefined
@@ -132,7 +136,37 @@ export function splitSessionPrompt(
   const note = volatileSame && !perTurnVolatile
     ? ""
     : volatileContextNote(volatile, hadVolatile);
-  return { text: withContextNote(note, text), receipt: { ...fingerprints, turnsSinceFull: turnsSinceFull + 1 } };
+  return { full: false, note, receipt: { ...fingerprints, turnsSinceFull: turnsSinceFull + 1 } };
+}
+
+/** reAnchorAfterTurns re-sends the full prompt after that many bare turns, for history rewrites no event reports. */
+export function splitSessionPrompt(
+  stable: string,
+  volatile: string,
+  previous: PromptSplitReceipt | null,
+  fullSystem: string | undefined,
+  text: string,
+  perTurnVolatile = false,
+  reAnchorAfterTurns = 0,
+  options?: SplitSessionPromptOptions,
+): { text: string; receipt: PromptSplitReceipt } {
+  const turn = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, options);
+  if (!turn.full) return { text: withContextNote(turn.note, text), receipt: turn.receipt };
+  return { text: fullSystem ? fullSystem + "\n\n" + text : text, receipt: turn.receipt };
+}
+
+/** splitSessionPrompt for an agent that holds the stable half as its session's system prompt: what the turn carries is
+ * the volatile half's note alone, the whole volatile half wherever splitSessionPrompt would send the full prompt. */
+export function splitSessionNote(
+  stable: string,
+  volatile: string,
+  previous: PromptSplitReceipt | null,
+  perTurnVolatile = false,
+  reAnchorAfterTurns = 0,
+  options?: SplitSessionPromptOptions,
+): { note: string; receipt: PromptSplitReceipt } {
+  const { note, receipt } = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, options);
+  return { note, receipt };
 }
 
 /** The stable half a per-thread process is keyed on: without the team roster (`systemRoster`), which a warm process takes

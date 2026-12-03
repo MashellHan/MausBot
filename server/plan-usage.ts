@@ -7,7 +7,7 @@ import type { InstanceConfigMap } from "./contracts.ts";
 import { resolveClaudeConfigDir } from "./drivers/claude.ts";
 import { codexHome } from "./drivers/codex-identity.ts";
 import { claudeExtraLabel, claudeModelWindow, claudeScopedWeekly } from "./claude-usage-models.ts";
-import { antigravityPlanUsage } from "./drivers/antigravity-usage-limits.ts";
+import { antigravityNativePlanUsage, antigravityPlanUsage, antigravityRunsNativeCli } from "./drivers/antigravity-usage-limits.ts";
 import { harnessHome, sealedFixture } from "./env-path.ts";
 import { openCodeAuthText } from "./plan-usage-opencode-auth.ts";
 import { appLoginKeychainForbidden } from "./app-session-credentials.ts";
@@ -77,6 +77,8 @@ export interface PlanAccount {
   configDir?: string;
   /** No usage reading: a ChatGPT plan has no CLI login on disk, and Claude logins remain unread (a refused turn still fails over). */
   noUsage?: true;
+  /** An Antigravity account's CLI path: whether it runs the native CLI is read when its limits are. */
+  antigravityCli?: string;
 }
 
 export interface PlanCredential {
@@ -162,7 +164,7 @@ export function planAccountsFromInstances(instances: InstanceConfigMap): PlanAcc
       environment: { ...entry.environment },
       ...(configDir ? { configDir } : {}),
       // Reading ~/.codex/auth.json for a ChatGPT-plan provider would report (and hold it on) another account's limit.
-      ...(config?.authMode === "chatgpt-plan" || driver === "claude" ? { noUsage: true as const } : {}),
+      ...(config?.authMode === "chatgpt-plan" || driver === "claude" ? { noUsage: true as const } : driver === "antigravity" && typeof config?.cli === "string" ? { antigravityCli: config.cli } : {}),
     });
   }
   return accounts;
@@ -346,12 +348,7 @@ function closedWindow(): PlanWindow {
 
 function openWindow(usedPercent: number, resetsAt: string | null): PlanWindow {
   const used = clampPercent(usedPercent);
-  return {
-    available: true,
-    usedPercent: used,
-    remainingPercent: clampPercent(100 - used),
-    resetsAt,
-  };
+  return { available: true, usedPercent: used, remainingPercent: clampPercent(100 - used), resetsAt };
 }
 
 function extraLine(label: string, window: PlanWindow): PlanExtra {
@@ -695,7 +692,7 @@ export function planUsageAccountKey(account: PlanAccount): string {
   const environment = Object.entries(account.environment)
     .filter((entry): entry is [string, string] => typeof entry[1] === "string")
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  const identity = [account.id, account.driver, account.name, account.configDir ?? "", environment, account.noUsage === true];
+  const identity = [account.id, account.driver, account.name, account.configDir ?? "", environment, account.noUsage === true, account.antigravityCli ?? ""];
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 
@@ -896,7 +893,7 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
 
 async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise<PlanProviderRow | null> { // null: OpenCode, in every fleet, with no key of its own
   let credential: PlanCredential;
-  if (account.driver === "antigravity") { const windows = await antigravityPlanUsage(account.id, deps); return windows && okRow(account, windows); } // null: no sign-in, or Google gave nothing
+  if (account.driver === "antigravity") { const native = await antigravityRunsNativeCli(account.antigravityCli, { ...process.env, ...account.environment }); const windows = await (native ? antigravityNativePlanUsage(account.id, account.environment, deps) : antigravityPlanUsage(account.id, deps)); return windows && okRow(account, windows); } // null: no sign-in, or Google gave nothing
   try {
     credential = await deps.credentials.read(account);
   } catch {
