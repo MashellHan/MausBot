@@ -7627,9 +7627,11 @@
   "voice.libraryHint": "고르면 내 목소리에 추가돼요.",
   "voice.loading": "목소리 불러오는 중…",
   "voice.macBuiltIn": "Mac 기본 목소리",
+  "voice.windowsBuiltIn": "Windows 기본 목소리",
   "voice.macChoice": "이 Mac에 설치된 목소리로 말할지, 호스트가 만든 오디오로 말할지 고르세요.",
   "voice.macDefault": "Mac 시스템 기본값",
   "voice.macInstalled": "목소리는 이 Mac에 이미 설치된 것을 써요.",
+  "voice.windowsInstalled": "목소리는 이 Windows 컴퓨터에 이미 설치된 것을 써요.",
   "voice.macOnly": "기본 목소리는 macOS에서만 쓸 수 있어요",
   "voice.macOutput": "이 Mac의 음성 출력",
   "voice.macUnavailable": "여기서는 Mac 기본 목소리를 쓸 수 없어요. 음성을 계속 쓰려면 호스팅 음성 제공자로 바꾸세요.",
@@ -7894,5 +7896,9 @@
   "team.coordination.syncCreate": "동기화 그룹 만들기",
   "team.coordination.openTeamHub": "전체 열기",
   "team.coordination.needTwoDepartments": "연결 또는 부서 간 동기화 그룹을 설정하려면 부서를 두 개 이상 만드세요.",
-  "team.coordination.saved": "협업 설정이 저장되었습니다"
+  "team.coordination.saved": "협업 설정이 저장되었습니다",
+  "call.turns.setUpVoiceReasonWindows": "통화 중에 봇이 말할 수 있도록 ElevenLabs, Fish Audio, Chatterbox 또는 Windows 기본 목소리를 설정하세요.",
+  "call.turns.recognizerMissing": "이 컴퓨터에서는 Windows 음성 인식을 사용할 수 없어요. 통화에서 말하려면 설정 → AI → 기타 서비스에서 Fish Audio 또는 ElevenLabs 키를 추가하세요.",
+  "call.turns.addListenKey": "키 추가",
+  "native.context.checkSpelling": "맞춤법 검사"
 }

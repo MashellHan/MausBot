@@ -4363,7 +4363,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11021,7 +11027,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15079,7 +15091,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18989,7 +19007,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20147,6 +20171,7 @@
       "botAccess.scopes.unlimited": "4743b093d3cc01c7c703dee6da5adfd417632d9b069092ad4d5168d76b59cbbd",
       "botAccess.share": "29887a5ff9846ccc23327565a07e17fa6dcaea6211f1898ae825f84ae38f4223",
       "botAccess.teamFiles.adminsOnly": "78b69d593f4ce419176eb42e2e2fd320f500885d106005e0edf75f168a77ddbb",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf",
       "botAccess.teamFiles.off": "2c4905650646cdf562db5af5260a74341ceb874468fa2044b95432189c5f5a0e",
       "botAccess.teamFiles.on": "56d18fbd01530bc0bf2edfdc3bf67add81509fa083345f4986e03302779b4b66",
       "botAccess.teamFiles.title": "edb0b46b6d6a135fcb5fa1a5765be1b166d99c81c61966b59bef860832469c57",
@@ -30592,7 +30617,12 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -38791,7 +38821,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -46681,7 +46717,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54039,7 +54081,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -55208,6 +55256,7 @@
       "botAccess.scopes.unlimited": "4743b093d3cc01c7c703dee6da5adfd417632d9b069092ad4d5168d76b59cbbd",
       "botAccess.share": "29887a5ff9846ccc23327565a07e17fa6dcaea6211f1898ae825f84ae38f4223",
       "botAccess.teamFiles.adminsOnly": "78b69d593f4ce419176eb42e2e2fd320f500885d106005e0edf75f168a77ddbb",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf",
       "botAccess.teamFiles.off": "2c4905650646cdf562db5af5260a74341ceb874468fa2044b95432189c5f5a0e",
       "botAccess.teamFiles.on": "56d18fbd01530bc0bf2edfdc3bf67add81509fa083345f4986e03302779b4b66",
       "botAccess.teamFiles.title": "edb0b46b6d6a135fcb5fa1a5765be1b166d99c81c61966b59bef860832469c57",
@@ -65763,7 +65812,12 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73175,7 +73229,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -79327,7 +79387,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -83657,7 +83723,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89972,7 +90044,13 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -91156,6 +91234,7 @@
       "botAccess.scopes.unlimited": "4743b093d3cc01c7c703dee6da5adfd417632d9b069092ad4d5168d76b59cbbd",
       "botAccess.share": "29887a5ff9846ccc23327565a07e17fa6dcaea6211f1898ae825f84ae38f4223",
       "botAccess.teamFiles.adminsOnly": "78b69d593f4ce419176eb42e2e2fd320f500885d106005e0edf75f168a77ddbb",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf",
       "botAccess.teamFiles.off": "2c4905650646cdf562db5af5260a74341ceb874468fa2044b95432189c5f5a0e",
       "botAccess.teamFiles.on": "56d18fbd01530bc0bf2edfdc3bf67add81509fa083345f4986e03302779b4b66",
       "botAccess.teamFiles.title": "edb0b46b6d6a135fcb5fa1a5765be1b166d99c81c61966b59bef860832469c57",
@@ -102269,7 +102348,12 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -112683,6 +112767,7 @@
       "botAccess.cloud.serverPickOther": "15524e6a8d1c4bd7ec0549a8f3c866770872e76caa5428ff38925306276dca7b",
       "botAccess.nextTurn": "63d7952ebbde7ce64594d3a7171435c70940ac1cf63fb9d4c33bda6e367cf9d7",
       "botAccess.teamFiles.adminsOnly": "78b69d593f4ce419176eb42e2e2fd320f500885d106005e0edf75f168a77ddbb",
+      "native.context.checkSpelling": "2f1912628aecd56dfd95fcb249b3daeece3c6954a2e71721e5fbe09f9e653aaf",
       "botAccess.teamFiles.off": "2c4905650646cdf562db5af5260a74341ceb874468fa2044b95432189c5f5a0e",
       "botAccess.teamFiles.on": "56d18fbd01530bc0bf2edfdc3bf67add81509fa083345f4986e03302779b4b66",
       "botAccess.teamFiles.title": "edb0b46b6d6a135fcb5fa1a5765be1b166d99c81c61966b59bef860832469c57",
@@ -113886,7 +113971,12 @@
       "team.coordination.syncCreate": "2e52161112b8a01ab00fe8d680a9bdee3b016385632d1f24caf24bab28761e0c",
       "team.coordination.openTeamHub": "d2386ff7c2a98843af1aa3dd1c856255d25da54a79f86ca943daa6fbc105d50d",
       "team.coordination.needTwoDepartments": "75c75901aee005691a7b5018eff78263f7b46d5277397c6dd428d7054b918ccd",
-      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47"
+      "team.coordination.saved": "d9d639d44e57ddc3d5063e3ff4f9ace6d27385dc4c299ff3f947153cbc56eb47",
+      "voice.windowsInstalled": "b4d3e7d3c4e2fd8313f3c3a333451f5c5c496c0f3a5233e661ac00d054a7fb78",
+      "voice.windowsBuiltIn": "a53294dd7111cb645d54815926e1a98fe07133022cd708519c37cb1ca7058ee3",
+      "call.turns.setUpVoiceReasonWindows": "45c4df07f2ba470ee8e7f5ebdbf32e655e96dec18da72e4e12d7baad6e5481b6",
+      "call.turns.recognizerMissing": "bd8276894da8ebd5360454fa58bf72bc2ddfef10046144e837cdcb9f6b324e00",
+      "call.turns.addListenKey": "2feab16f91f2793839fe8bf6f8d8c4573359c9901209d44b8858aaff7853aeec"
     }
   }
 }
