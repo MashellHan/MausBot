@@ -6562,5 +6562,10 @@
   "botSandbox.reason.startFailed": "Không thể khởi động hộp cát khi máy chủ khởi chạy; nhật ký máy chủ nêu rõ lý do. Hãy khởi động lại máy chủ sau khi khắc phục.",
   "botSandbox.reason.selfCheckFailed": "Tự kiểm tra thất bại: {failed}. Hãy khởi động lại máy chủ sau khi khắc phục. Trên máy chủ, hãy chạy: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "Tự kiểm tra đã cảnh báo về: {warned}. Bot vẫn được tách biệt khỏi cài đặt và các khóa của máy chủ.",
-  "botSandbox.fix": "Để bật hộp cát, hãy chạy lại lệnh cài đặt trên máy chủ:"
+  "botSandbox.fix": "Để bật hộp cát, hãy chạy lại lệnh cài đặt trên máy chủ:",
+  "task.mainThread": "Chính",
+  "automations.search": "Tìm kiếm tự động hóa",
+  "automations.searchEmpty": "Không có tự động hóa nào khớp với “{query}”.",
+  "chat.notice.acpQuietConnectionOpen": "{name} đã không gửi gì trong {quiet} nhưng vẫn giữ kết nối mở: có thể đang chờ mô hình, bộ hẹn giờ hoặc một lệnh chạy nền.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} đã không gửi gì trong {quiet} nhưng vẫn giữ kết nối mở: có thể đang chờ mô hình, bộ hẹn giờ hoặc một lệnh chạy nền; nếu không có công cụ hoặc câu hỏi nào đang hoạt động, lượt chạy có thể dừng sau {stop} im lặng."
 }

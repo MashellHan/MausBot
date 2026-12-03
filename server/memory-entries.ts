@@ -95,6 +95,14 @@ export function parseMemoryEntries(text: string, path = ""): MemoryEntryLine[] {
   return out;
 }
 
+/** Hand-written lines outside every dated entry: the size rule can never move them. */
+export function undatedLines(text: string): string[] {
+  const inEntry = new Set<number>();
+  for (const entry of parseMemoryEntries(text)) for (let line = entry.line; line < entry.end; line += 1) inEntry.add(line);
+  return text.split("\n").map((line) => line.replace(/\r$/, "").trim())
+    .filter((line, index) => line && !inEntry.has(index) && !line.startsWith("#"));
+}
+
 export function isFuture(entry: Pick<MemoryEntryLine, "validFrom" | "struck">, today: string): boolean {
   return !entry.struck && entry.validFrom > today;
 }

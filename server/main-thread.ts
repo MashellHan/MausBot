@@ -1,3 +1,7 @@
+import { MAIN_THREAD_TITLE } from "../shared/wire.ts";
+import { UNTITLED_THREAD } from "./task-record.ts";
+import { UNTITLED_TASK } from "./thread-title.ts";
+
 interface MainThreadCandidate {
   threadId: string;
   createdAt: number;
@@ -28,4 +32,18 @@ export function mainThread(tasks: readonly MainThreadCandidate[], selectedId?: s
     (latest, task) => ((task.askedAt ?? -1) > (latest?.askedAt ?? -1) ? task : latest), undefined,
   );
   return asked?.threadId ?? open.find((task) => task.threadId === selectedId)?.threadId ?? oldestThread(tasks);
+}
+
+interface TitledThread {
+  threadId: string;
+  title: string;
+  titleMode?: "automatic" | "manual";
+  titleFromFirstMessage?: true;
+}
+
+/** Clients see the main thread as MAIN_THREAD_TITLE until a person names it, never its first message or a generated title.
+ * A title from before titleMode existed counts as a person's unless it is the factory one or came from the first message. */
+export function withMainThreadTitle<T extends TitledThread>(tasks: T[], mainThreadId: string | undefined): T[] {
+  const automatic = (task: T) => task.titleMode === "automatic" || (task.titleMode === undefined && (task.titleFromFirstMessage === true || task.title === UNTITLED_THREAD || task.title === UNTITLED_TASK));
+  return tasks.map((task) => (task.threadId === mainThreadId && automatic(task) ? { ...task, title: MAIN_THREAD_TITLE } : task));
 }

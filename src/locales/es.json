@@ -6905,5 +6905,10 @@
   "botSandbox.reason.startFailed": "No pudo iniciarse cuando arrancó el servidor; el registro del servidor indica por qué. Reinicia el servidor una vez solucionado.",
   "botSandbox.reason.selfCheckFailed": "Su autocomprobación falló: {failed}. Reinicia el servidor una vez solucionado. En el servidor, ejecuta: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "Su autocomprobación advirtió sobre: {warned}. Los bots siguen aislados de la configuración y las claves del servidor.",
-  "botSandbox.fix": "Para activarla, vuelve a ejecutar el comando de instalación en el servidor:"
+  "botSandbox.fix": "Para activarla, vuelve a ejecutar el comando de instalación en el servidor:",
+  "task.mainThread": "Principal",
+  "automations.search": "Buscar automatizaciones",
+  "automations.searchEmpty": "Ninguna automatización coincide con “{query}”.",
+  "chat.notice.acpQuietConnectionOpen": "{name} no ha enviado nada en {quiet}, pero aún mantiene una conexión abierta: puede estar esperando a su modelo, a un temporizador o a un comando en segundo plano.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} no ha enviado nada en {quiet}, pero aún mantiene una conexión abierta: puede estar esperando a su modelo, a un temporizador o a un comando en segundo plano; sin ninguna herramienta o pregunta activa, el turno puede detenerse tras {stop} de silencio."
 }

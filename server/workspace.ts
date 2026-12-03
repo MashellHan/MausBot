@@ -3,7 +3,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
-import { alwaysCore, isExpired, isFuture, isMemoryDate, parseMemoryEntries, untilMark, validFromMark, withoutExpired, type MemoryEntryLine } from "./memory-entries.ts";
+import { alwaysCore, isExpired, isFuture, isMemoryDate, parseMemoryEntries, undatedLines, untilMark, validFromMark, withoutExpired, type MemoryEntryLine } from "./memory-entries.ts";
 import { parseTopicHeader, readTopicHead, renderTopicIndex } from "./memory-topics.ts";
 import { indexMemoryFile, indexedMemoryFiles, recallMemory, recallMemoryEntries, removeMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryHit, type SearchMode } from "./message-db.ts";
 import { redactSecretsInText } from "./redact.ts";
@@ -325,7 +325,7 @@ export interface MemoryUpdateOptions {
 }
 
 export type MemoryUpdateResult =
-  | { ok: true; truncated: boolean; entry?: string; moved: string[] }
+  | { ok: true; truncated: boolean; entry?: string; moved: string[]; undated?: string[] }
   | { ok: false; error: string; code: "invalid" | "conflict" };
 
 export function memoryDate(now: Date = new Date()): string {
@@ -456,7 +456,8 @@ export function updateMemory(botId: string, update: MemoryUpdate, opts: MemoryUp
   // Archive first, with no await before MEMORY.md: a line never leaves MEMORY.md before it is in the archive.
   if (room.moved.length) appendMemoryArchive(botId, room.moved.map((moved) => moved.replace(/^.*/, `$&${SEP}moved ${today}`)));
   writeMemoryFile(botId, room.text);
-  return { ok: true, truncated: memoryOverBudget(room.text), entry, moved: room.moved };
+  const undated = room.moved.length ? undatedLines(redactSecretsInText(room.text)) : [];
+  return { ok: true, truncated: memoryOverBudget(room.text), entry, moved: room.moved, ...(undated.length ? { undated } : {}) };
 }
 
 function makeRoom(text: string, today: string, keep: string | undefined): { text: string; moved: string[] } {

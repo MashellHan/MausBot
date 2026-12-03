@@ -7604,5 +7604,10 @@
   "botSandbox.reason.startFailed": "Nie udało się jej uruchomić przy starcie serwera; powód znajduje się w logach serwera. Po naprawieniu problemu uruchom serwer ponownie.",
   "botSandbox.reason.selfCheckFailed": "Autotest nie powiódł się: {failed}. Po naprawieniu problemu uruchom serwer ponownie. Na serwerze uruchom: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "Autotest zgłosił ostrzeżenia: {warned}. Boty nadal są oddzielone od ustawień i kluczy serwera.",
-  "botSandbox.fix": "Aby ją włączyć, uruchom ponownie polecenie instalacji na serwerze:"
+  "botSandbox.fix": "Aby ją włączyć, uruchom ponownie polecenie instalacji na serwerze:",
+  "task.mainThread": "Główny",
+  "automations.search": "Szukaj automatyzacji",
+  "automations.searchEmpty": "Żadna automatyzacja nie pasuje do „{query}”.",
+  "chat.notice.acpQuietConnectionOpen": "{name} nie wysłał nic od {quiet}, ale nadal ma otwarte połączenie: może czekać na model, minutnik lub polecenie w tle.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} nie wysłał nic od {quiet}, ale nadal ma otwarte połączenie: może czekać na model, minutnik lub polecenie w tle; bez aktywnego narzędzia ani pytania tura może zostać zatrzymana po {stop} ciszy."
 }

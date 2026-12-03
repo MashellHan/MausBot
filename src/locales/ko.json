@@ -8136,5 +8136,10 @@
   "botSandbox.reason.startFailed": "서버가 시작될 때 샌드박스를 시작하지 못했습니다. 원인은 서버 로그를 확인하세요. 문제를 해결한 뒤 서버를 재시작하세요.",
   "botSandbox.reason.selfCheckFailed": "자체 점검 실패: {failed}. 문제를 해결한 뒤 서버를 재시작하세요. 서버에서 다음을 실행하세요: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "자체 점검 경고: {warned}. 봇은 여전히 서버의 설정과 키로부터 분리되어 있습니다.",
-  "botSandbox.fix": "켜려면 서버에서 설치 명령을 다시 실행하세요:"
+  "botSandbox.fix": "켜려면 서버에서 설치 명령을 다시 실행하세요:",
+  "task.mainThread": "메인",
+  "automations.search": "자동화 검색",
+  "automations.searchEmpty": "“{query}”와 일치하는 자동화가 없습니다.",
+  "chat.notice.acpQuietConnectionOpen": "{name}이(가) {quiet} 동안 아무것도 보내지 않았지만 연결은 아직 열려 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리고 있을 수 있습니다.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 아무것도 보내지 않았지만 연결은 아직 열려 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리고 있을 수 있으며, 활성 도구 또는 질문이 없으면 {stop} 동안 응답이 없을 때 턴이 중지될 수 있습니다."
 }

@@ -12729,5 +12729,10 @@
   "botSandbox.reason.startFailed": "It could not start when the server started; the server's log says why. Restart the server once that is fixed.",
   "botSandbox.reason.selfCheckFailed": "Its self-check failed: {failed}. Restart the server once that is fixed. On the server, run: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "Its self-check warned about: {warned}. Bots are still kept from the server's settings and keys.",
-  "botSandbox.fix": "To turn it on, run the install command on the server again:"
+  "botSandbox.fix": "To turn it on, run the install command on the server again:",
+  "task.mainThread": "Main",
+  "automations.search": "Search automations",
+  "automations.searchEmpty": "No automations match “{query}”.",
+  "chat.notice.acpQuietConnectionOpen": "{name} has sent nothing for {quiet} but still has a connection open: it may be waiting on its model, a timer or a background command.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} has sent nothing for {quiet} but still has a connection open: it may be waiting on its model, a timer or a background command; with no tool or question active, the turn may stop after {stop} of silence."
 }

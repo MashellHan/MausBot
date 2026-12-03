@@ -8445,5 +8445,10 @@
   "botSandbox.reason.startFailed": "サーバー起動時にサンドボックスを開始できませんでした。理由はサーバーログを確認してください。修正後にサーバーを再起動してください。",
   "botSandbox.reason.selfCheckFailed": "セルフチェックに失敗しました: {failed}。修正後にサーバーを再起動してください。サーバー上で次を実行してください: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "セルフチェックで警告がありました: {warned}。ボットは引き続きサーバーの設定と鍵から隔離されています。",
-  "botSandbox.fix": "オンにするには、サーバー上でインストールコマンドをもう一度実行してください:"
+  "botSandbox.fix": "オンにするには、サーバー上でインストールコマンドをもう一度実行してください:",
+  "task.mainThread": "メイン",
+  "automations.search": "自動化を検索",
+  "automations.searchEmpty": "「{query}」に一致する自動化はありません。",
+  "chat.notice.acpQuietConnectionOpen": "{name} は {quiet} の間何も送信していませんが、接続はまだ開いています。モデル、タイマー、またはバックグラウンドコマンドを待機している可能性があります。",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} の間何も送信していませんが、接続はまだ開いています。モデル、タイマー、またはバックグラウンドコマンドを待機している可能性があります。実行中のツールや質問がない場合、{stop} の無応答後にターンが停止することがあります。"
 }

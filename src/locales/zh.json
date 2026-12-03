@@ -12541,5 +12541,10 @@
   "botSandbox.reason.startFailed": "服务器启动时无法启动沙箱；请查看服务器日志了解原因。修复后重启服务器。",
   "botSandbox.reason.selfCheckFailed": "自检失败：{failed}。修复后重启服务器。请在服务器上运行：docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "自检发出警告：{warned}。机器人仍与服务器的设置和密钥保持隔离。",
-  "botSandbox.fix": "要开启沙箱，请在服务器上重新运行安装命令："
+  "botSandbox.fix": "要开启沙箱，请在服务器上重新运行安装命令：",
+  "task.mainThread": "主线程",
+  "automations.search": "搜索自动化",
+  "automations.searchEmpty": "没有与“{query}”匹配的自动化。",
+  "chat.notice.acpQuietConnectionOpen": "{name} 已 {quiet} 未发送任何内容，但连接仍处于打开状态：它可能在等待模型、计时器或后台命令。",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} 已 {quiet} 未发送任何内容，但连接仍处于打开状态：它可能在等待模型、计时器或后台命令；若无正在运行的工具或问题，静默 {stop} 后该回合可能会停止。"
 }

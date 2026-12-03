@@ -31,8 +31,8 @@ import type { InboxItem, InboxTask } from "./inbox.ts";
 import type { LiveCallRecord, LiveCallState, LiveCodexProgressFrame, BotLiveOverride } from "./live-call-wire.ts";
 import type { ForkOrigin, TaskClosedBy, TaskOpenedBy } from "./task-provenance.ts"; import type { CompanionEndpointsSnapshot } from "./responses.ts"; import type { RoomThreadOwner } from "./room-threads.ts";
 import type { ModelSelection } from "./model-selection.ts";
-/** What a team bot's main chat is called, beside each person's own chats. */
-export const SHARED_CHAT_TITLE = "Shared chat";
+/** Team bot's main chat (`SHARED_CHAT_TITLE`) and a bot's unnamed main thread (`MAIN_THREAD_TITLE`, never first-message/generated). */
+export const SHARED_CHAT_TITLE = "Shared chat"; export const MAIN_THREAD_TITLE = "Main";
 
 export type { LiveCallRecord, LiveCallState, LiveCallStatus, LiveClient, LiveCodexProgressFrame, LiveElevenLabsSession, LiveElevenLabsTransport, LiveEndReason, LiveFishRelayCommand, LiveFishRelayEvent, LiveFishSessionToken, LiveFishTransport, LiveGeminiSession, LiveGeminiTransport, LiveHistoryLimits, LiveKeySource, LiveProvider, LiveSettings } from "./live-call-wire.ts";
 export type { ForkOrigin, TaskClosedBy, TaskOpenedBy } from "./task-provenance.ts"; export type { DefaultGroupKind, DepartmentBotDefaults, DepartmentCoordination, DepartmentCoordinationMode, DepartmentMetaSnapshot, DepartmentPerson } from "./departments.ts"; export type { RoomThreadOwner } from "./room-threads.ts";

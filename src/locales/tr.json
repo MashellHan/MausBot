@@ -6399,5 +6399,10 @@
   "botSandbox.reason.startFailed": "Sunucu başlatıldığında başlatılamadı; nedeni sunucu günlüğünde yer alıyor. Sorun giderildikten sonra sunucuyu yeniden başlatın.",
   "botSandbox.reason.selfCheckFailed": "Kendi kendine denetim başarısız: {failed}. Sorun giderildikten sonra sunucuyu yeniden başlatın. Sunucuda şunu çalıştırın: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "Kendi kendine denetim şu konularda uyardı: {warned}. Botlar yine de sunucunun ayarlarından ve anahtarlarından ayrı tutulur.",
-  "botSandbox.fix": "Açmak için kurulum komutunu sunucuda yeniden çalıştırın:"
+  "botSandbox.fix": "Açmak için kurulum komutunu sunucuda yeniden çalıştırın:",
+  "task.mainThread": "Ana",
+  "automations.search": "Otomasyonlarda ara",
+  "automations.searchEmpty": "“{query}” ile eşleşen otomasyon yok.",
+  "chat.notice.acpQuietConnectionOpen": "{name}, {quiet} boyunca hiçbir şey göndermedi ancak hâlâ açık bir bağlantısı var: modelini, bir zamanlayıcıyı veya arka plan komutunu bekliyor olabilir.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name}, {quiet} boyunca hiçbir şey göndermedi ancak hâlâ açık bir bağlantısı var: modelini, bir zamanlayıcıyı veya arka plan komutunu bekliyor olabilir; etkin bir araç veya soru yoksa {stop} sessizlikten sonra tur durdurulabilir."
 }

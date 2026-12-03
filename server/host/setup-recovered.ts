@@ -4,7 +4,7 @@ import type { Store } from "../store.ts";
 type TurnRef = Pick<RuntimeEvent, "threadId" | "turnId" | "providerInstanceId">;
 type InstanceOrder = { instanceId: string; order: number };
 
-export function createSetupRecovery(store: Pick<Store, "tasks" | "setTaskActivity">) {
+export function createSetupRecovery(store: Pick<Store, "bot" | "tasks" | "setTaskActivity">) {
   const starts = new Map<string, InstanceOrder & { turnId: string }>();
   const marks = new Map<string, InstanceOrder>();
   let order = 0;
@@ -25,9 +25,12 @@ export function createSetupRecovery(store: Pick<Store, "tasks" | "setTaskActivit
       if (!started || started.turnId !== event.turnId || started.instanceId !== event.providerInstanceId) return;
       starts.delete(event.threadId);
       if (!event.ok || replayed || stopped || event.stopReason === "cancelled" || event.stopReason === "interrupted") return;
+      const bot = store.bot(botId);
       for (const task of store.tasks(botId)) {
         const mark = marks.get(task.threadId);
-        if (task.activity !== "dead" || !mark || mark.instanceId !== started.instanceId || mark.order >= started.order) continue;
+        // Also clear a conversation that follows the bot's default once that default moved to the engine that answered.
+        const nextEngine = (task.modelSelection ?? bot?.modelSelection)?.instanceId;
+        if (task.activity !== "dead" || !mark || (mark.instanceId !== started.instanceId && nextEngine !== started.instanceId) || mark.order >= started.order) continue;
         marks.delete(task.threadId);
         store.setTaskActivity(botId, task.threadId, "idle");
       }

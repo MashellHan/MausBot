@@ -4610,5 +4610,10 @@
   "botSandbox.reason.startFailed": "Sie konnte beim Start des Servers nicht gestartet werden; das Serverprotokoll nennt den Grund. Starte den Server neu, sobald das behoben ist.",
   "botSandbox.reason.selfCheckFailed": "Die Selbstprüfung ist fehlgeschlagen: {failed}. Starte den Server neu, sobald das behoben ist. Auf dem Server ausführen: docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "Die Selbstprüfung meldete Warnungen für: {warned}. Bots bleiben weiterhin von den Einstellungen und Schlüsseln des Servers getrennt.",
-  "botSandbox.fix": "Um sie einzuschalten, führe den Installationsbefehl auf dem Server erneut aus:"
+  "botSandbox.fix": "Um sie einzuschalten, führe den Installationsbefehl auf dem Server erneut aus:",
+  "task.mainThread": "Haupt-Thread",
+  "automations.search": "Automatisierungen durchsuchen",
+  "automations.searchEmpty": "Keine Automatisierungen passen zu „{query}“.",
+  "chat.notice.acpQuietConnectionOpen": "{name} hat seit {quiet} nichts gesendet, hält aber noch eine Verbindung offen: möglicherweise wartet es auf sein Modell, einen Timer oder einen Hintergrundbefehl.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} hat seit {quiet} nichts gesendet, hält aber noch eine Verbindung offen: möglicherweise wartet es auf sein Modell, einen Timer oder einen Hintergrundbefehl; ohne aktives Tool oder offene Frage kann der Durchlauf nach {stop} ohne Aktivität beendet werden."
 }

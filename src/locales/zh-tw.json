@@ -11861,5 +11861,10 @@
   "botSandbox.reason.startFailed": "伺服器啟動時無法啟動沙箱；請查看伺服器日誌了解原因。修正後請重新啟動伺服器。",
   "botSandbox.reason.selfCheckFailed": "自我檢查失敗：{failed}。修正後請重新啟動伺服器。請在伺服器上執行：docker compose exec omb node dist-server/bot-box/box-check.js --public=none",
   "botSandbox.checksWarned": "自我檢查發出警告：{warned}。機器人仍與伺服器的設定及金鑰保持隔離。",
-  "botSandbox.fix": "若要開啟沙箱，請在伺服器上重新執行安裝命令："
+  "botSandbox.fix": "若要開啟沙箱，請在伺服器上重新執行安裝命令：",
+  "task.mainThread": "主執行緒",
+  "automations.search": "搜尋自動化",
+  "automations.searchEmpty": "沒有符合「{query}」的自動化。",
+  "chat.notice.acpQuietConnectionOpen": "{name} 已 {quiet} 未傳送任何內容，但連線仍處於開啟狀態：它可能在等待模型、計時器或背景命令。",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} 已 {quiet} 未傳送任何內容，但連線仍處於開啟狀態：它可能在等待模型、計時器或背景命令；若無執行中的工具或問題，靜默 {stop} 後該回合可能會停止。"
 }
