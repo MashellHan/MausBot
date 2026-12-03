@@ -1,7 +1,7 @@
 import { isPwaPairingInFlight, whenPwaStorageIdle } from "./pwa-config";
 import { isElectronDesktop } from "./pwa-transport";
 
-export const SW_RELOAD_COOLDOWN_MS = 60_000;
+export const SW_RELOAD_COOLDOWN_MS = 180_000;
 const SW_RELOAD_AT_KEY = "omb-sw-controller-reload-at";
 
 export interface PwaSwEnvironment {
