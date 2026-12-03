@@ -4,7 +4,7 @@ import { productName } from "../lib/brand";
 import type { TailnetShareState } from "../lib/companion-types";
 import { usePhoneSetupController, type CompanionState, type PhoneSetupController } from "./PhoneSetupFlow";
 import { deriveTailscalePairingStatus, type TailscalePairingStatus } from "../lib/phone-setup";
-import { useStore } from "@/state/store";
+import { sameFields, useStoreSelector } from "@/state/store-select";
 import { ServerPairingCard } from "./ServerPairingCard";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 
@@ -120,8 +120,11 @@ export function TailnetComputers({
 
 /** The same row wherever it is shown outside its Settings page: its own link to the app, the organization's policy and Tailscale's state. */
 export function OtherComputersSetting({ simple = true }: { simple?: boolean }) {
-  const c = usePhoneSetupController(useStore().state.config?.profile?.email);
-  const policy = useStore().state.config?.managedPolicy;
+  const { email, policy } = useStoreSelector((s) => ({
+    email: s.config?.profile?.email,
+    policy: s.config?.managedPolicy,
+  }), sameFields);
+  const c = usePhoneSetupController(email);
   if (!c.state) return null;
   const blocked = policy?.remoteAccess === false ? t("policy.managedBy", { organization: policy.organizationName }) : null;
   return <TailnetComputers c={c} state={c.state} blocked={blocked} simple={simple} status={deriveTailscalePairingStatus(c.state)} />;
