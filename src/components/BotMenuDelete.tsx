@@ -3,7 +3,8 @@ import { Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isTickable } from "@/lib/bulk-select";
-import { currentTaskBot, useStore, type Action, type Bot } from "@/state/store";
+import { currentTaskBot, type Action, type Bot } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { bulkDeleteBody, bulkDeleteOutcome, deleteThreadsInBulk } from "./BulkSelectBar";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -52,10 +53,10 @@ export function deleteAllThreadsCopy(rows: ReturnType<typeof allThreadRows>, sim
 }
 
 export function useDeleteAllThreads(simple = false) {
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [botId, setBotId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const bot = botId === null ? undefined : state.bots.find((candidate) => candidate.id === botId);
+  const bot = useStoreSelector((state) => (botId === null ? undefined : state.bots.find((candidate) => candidate.id === botId)));
   const run = () => {
     if (!bot || pending) return;
     setPending(true);
