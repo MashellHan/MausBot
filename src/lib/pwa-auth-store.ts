@@ -130,7 +130,8 @@ export function getLastPwaAuthResetNotice(): PwaAuthResetNotice | null {
         ...(typeof parsed.detail === "string" ? { detail: parsed.detail } : {}),
       };
     }
-  } catch {
+  } catch (err) {
+    ignoreWebStorageError("read auth reset notice", err);
   }
   return null;
 }
@@ -717,7 +718,7 @@ export async function pruneStalePendingDpopKeys(keepKey?: string, idbFactory?: I
         const keys = Array.isArray(keysReq.result) ? keysReq.result : [];
         for (const key of keys) {
           if (typeof key === "string" && key.startsWith("pending:") && key !== keepKey) {
-            try { store.delete(key); } catch {}
+            try { store.delete(key); } catch (err) { ignoreWebStorageError("prune pending dpop key", err); }
           }
         }
       };
