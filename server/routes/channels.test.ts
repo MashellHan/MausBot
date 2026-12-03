@@ -74,7 +74,7 @@ function createFixture(overrides: Partial<ChannelRouteDeps> = {}) {
   const botA = store.createBot({ name: "Scout" }, { seedMessages: false });
   const botB = store.createBot({ name: "Builder" }, { seedMessages: false });
   const group = store.createGroup("Engineering", [botA.id, botB.id]);
-  const dm = store.createGroup("Scout & Builder", [botA.id, botB.id], { dm: true });
+  const dm = store.createGroup("Scout & Builder", [botA.id, botB.id], true);
 
   const broadcasts: Array<Record<string, unknown>> = [];
   const threadStarters = new Map<string, string>();
@@ -130,7 +130,7 @@ function createFixture(overrides: Partial<ChannelRouteDeps> = {}) {
     broadcast: (payload) => { broadcasts.push(payload); },
     notificationListed: notificationListedFor(),
     actorKey: (auth) => auth.session.email ?? auth.session.id,
-    threadStarters: { set: (threadId, actor) => { threadStarters.set(threadId, actor); } },
+    threadStarters: { set: (threadId, actor) => { if (actor) threadStarters.set(threadId, actor); } },
     phoneSecretSubmissions: { hasGroup: () => false, hasThread: () => false },
     sendSequencer: new SendSequencer(),
     roomMemberContexts: { request: spies.roomMemberContextRequest },
