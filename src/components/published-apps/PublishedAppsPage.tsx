@@ -8,7 +8,8 @@ import type { LocaleKey } from "@/locales";
 import { showAppBesideChat } from "@/lib/page-open";
 import { rememberPublishedApps } from "@/lib/published-apps";
 import { api, ApiError } from "@/state/api";
-import { useStore, type AppState } from "@/state/store";
+import type { AppState } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 import { PublishedAppCard, type DeleteProblem } from "./PublishedAppCard";
 
@@ -29,7 +30,8 @@ export function chatFor(app: PublishedApp, state: Pick<AppState, "bots" | "group
 
 /** Everything the person's bots put online, as cards. */
 export function PublishedAppsPage() {
-  const { state, dispatch } = useStore();
+  const state = useStoreSelector((s) => ({ bots: s.bots, groups: s.groups }), sameFields);
+  const dispatch = useStoreDispatch();
   const [apps, setApps] = useState<PublishedApp[] | null>(null);
   const [included, setIncluded] = useState<PublishedAppsList["included"]>();
   const [failed, setFailed] = useState(false);
