@@ -10,8 +10,8 @@ import {
   openPwaDb,
 } from "./pwa-config";
 
-export const PWA_SNAPSHOT_MESSAGE_LIMIT = 50;
-export const PWA_SNAPSHOT_TASK_LIMIT = 40;
+export const PWA_SNAPSHOT_MESSAGE_LIMIT = 30;
+export const PWA_SNAPSHOT_TASK_LIMIT = 24;
 
 export interface PwaPrefsRecord {
   ownerKey: string;
