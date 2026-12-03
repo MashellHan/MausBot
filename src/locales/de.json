@@ -4368,5 +4368,9 @@
   "team.coordination.syncCreate": "Abstimmungsgruppe erstellen",
   "team.coordination.openTeamHub": "Alle öffnen",
   "team.coordination.needTwoDepartments": "Erstelle mindestens zwei Abteilungen, um Verknüpfungen oder abteilungsübergreifende Gruppen einzurichten.",
-  "team.coordination.saved": "Koordinationseinstellungen gespeichert"
+  "team.coordination.saved": "Koordinationseinstellungen gespeichert",
+  "accounts.chatgptDeviceHint": "Prüfe vor der Eingabe des Codes, dass ChatGPT das Konto anzeigt, das du hier möchtest. Zeigt es ein anderes, wechsle dort zuerst das Konto.",
+  "limits.unavailable": "Kontingent nicht verfügbar",
+  "limits.chatGptPlanUnavailable": "OpenAI gibt Apps, die mit „Continue with ChatGPT“ angemeldet sind, die verbleibende Nutzung nicht weiter.",
+  "limits.chatGptPlanUsageLink": "Nutzung in ChatGPT öffnen"
 }

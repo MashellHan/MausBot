@@ -7416,5 +7416,9 @@
   "team.coordination.syncCreate": "Создать группу",
   "team.coordination.openTeamHub": "Открыть «Все»",
   "team.coordination.needTwoDepartments": "Создайте как минимум два отдела, чтобы настроить связи или общие группы.",
-  "team.coordination.saved": "Настройки координации сохранены"
+  "team.coordination.saved": "Настройки координации сохранены",
+  "accounts.chatgptDeviceHint": "Прежде чем вводить код, проверьте, что ChatGPT показывает нужный здесь аккаунт. Если показан другой, сначала переключите аккаунт там.",
+  "limits.unavailable": "лимит недоступен",
+  "limits.chatGptPlanUnavailable": "OpenAI не сообщает оставшийся лимит приложениям, вошедшим через «Продолжить с ChatGPT».",
+  "limits.chatGptPlanUsageLink": "Открыть «Использование» в ChatGPT"
 }

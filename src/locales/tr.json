@@ -6156,5 +6156,9 @@
   "team.coordination.syncCreate": "Grup oluştur",
   "team.coordination.openTeamHub": "Herkes’i aç",
   "team.coordination.needTwoDepartments": "Bağlantıları veya departmanlar arası grupları yapılandırmak için en az iki departman oluşturun.",
-  "team.coordination.saved": "Koordinasyon ayarları kaydedildi"
+  "team.coordination.saved": "Koordinasyon ayarları kaydedildi",
+  "accounts.chatgptDeviceHint": "Kodu girmeden önce ChatGPT'nin burada istediğiniz hesabı gösterdiğini kontrol edin. Başka bir hesap gösteriyorsa önce orada hesap değiştirin.",
+  "limits.unavailable": "kota kullanılamıyor",
+  "limits.chatGptPlanUnavailable": "OpenAI, “ChatGPT ile devam et” ile oturum açan uygulamalara kalan kullanımı bildirmiyor.",
+  "limits.chatGptPlanUsageLink": "ChatGPT’de Kullanım’ı aç"
 }

@@ -4062,5 +4062,9 @@
   "team.coordination.syncCreate": "Créer le groupe",
   "team.coordination.openTeamHub": "Ouvrir Tout le monde",
   "team.coordination.needTwoDepartments": "Créez au moins deux départements pour configurer les liens ou les groupes inter-départements.",
-  "team.coordination.saved": "Paramètres de coordination enregistrés"
+  "team.coordination.saved": "Paramètres de coordination enregistrés",
+  "accounts.chatgptDeviceHint": "Avant de saisir le code, vérifiez que ChatGPT affiche le compte voulu ici. S'il en affiche un autre, changez d'abord de compte dans ChatGPT.",
+  "limits.unavailable": "quota indisponible",
+  "limits.chatGptPlanUnavailable": "OpenAI ne fournit pas l’utilisation restante aux apps connectées avec « Continue with ChatGPT ».",
+  "limits.chatGptPlanUsageLink": "Ouvrir Utilisation dans ChatGPT"
 }

@@ -12301,5 +12301,9 @@
   "team.coordination.syncCreate": "创建同步群",
   "team.coordination.openTeamHub": "打开所有人群",
   "team.coordination.needTwoDepartments": "至少创建两个部门后才能配置关联关系或跨部门同步群。",
-  "team.coordination.saved": "协作设置已保存"
+  "team.coordination.saved": "协作设置已保存",
+  "accounts.chatgptDeviceHint": "输入代码前，请确认 ChatGPT 显示的是你要在这里使用的账户。如果显示的是其他账户，请先在那里切换账户。",
+  "limits.unavailable": "额度暂不可读",
+  "limits.chatGptPlanUnavailable": "OpenAI 目前不向通过“使用 ChatGPT 继续”登录的应用提供剩余额度。",
+  "limits.chatGptPlanUsageLink": "在 ChatGPT 中查看用量"
 }

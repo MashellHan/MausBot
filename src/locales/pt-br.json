@@ -11728,5 +11728,9 @@
   "team.coordination.syncCreate": "Criar grupo",
   "team.coordination.openTeamHub": "Abrir Todos",
   "team.coordination.needTwoDepartments": "Crie pelo menos dois departamentos para configurar vínculos ou grupos entre departamentos.",
-  "team.coordination.saved": "Configurações de coordenação salvas"
+  "team.coordination.saved": "Configurações de coordenação salvas",
+  "accounts.chatgptDeviceHint": "Antes de digitar o código, confira se o ChatGPT mostra a conta que você quer aqui. Se mostrar outra, troque de conta lá primeiro.",
+  "limits.unavailable": "cota indisponível",
+  "limits.chatGptPlanUnavailable": "A OpenAI não informa o uso restante para apps conectados com “Continuar com o ChatGPT”.",
+  "limits.chatGptPlanUsageLink": "Abrir Uso no ChatGPT"
 }

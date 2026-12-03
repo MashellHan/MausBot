@@ -4334,5 +4334,9 @@
   "team.coordination.syncCreate": "Створити групу",
   "team.coordination.openTeamHub": "Відкрити «Усі»",
   "team.coordination.needTwoDepartments": "Створіть принаймні два відділи, щоб налаштувати зв’язки або міжвідділові групи.",
-  "team.coordination.saved": "Налаштування координації збережено"
+  "team.coordination.saved": "Налаштування координації збережено",
+  "accounts.chatgptDeviceHint": "Перш ніж вводити код, перевірте, що ChatGPT показує потрібний тут обліковий запис. Якщо показано інший, спочатку перемкніть обліковий запис там.",
+  "limits.unavailable": "ліміт недоступний",
+  "limits.chatGptPlanUnavailable": "OpenAI не надає залишок використання застосункам, у які ввійшли через «Continue with ChatGPT».",
+  "limits.chatGptPlanUsageLink": "Відкрити «Використання» в ChatGPT"
 }

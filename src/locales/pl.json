@@ -7362,5 +7362,9 @@
   "team.coordination.syncCreate": "Utwórz grupę",
   "team.coordination.openTeamHub": "Otwórz Wszyscy",
   "team.coordination.needTwoDepartments": "Utwórz co najmniej dwa działy, aby skonfigurować powiązania lub grupy międzydziałowe.",
-  "team.coordination.saved": "Zapisano ustawienia koordynacji"
+  "team.coordination.saved": "Zapisano ustawienia koordynacji",
+  "accounts.chatgptDeviceHint": "Zanim wpiszesz kod, sprawdź, czy ChatGPT pokazuje konto, którego chcesz tu użyć. Jeśli pokazuje inne, najpierw przełącz tam konto.",
+  "limits.unavailable": "limit niedostępny",
+  "limits.chatGptPlanUnavailable": "OpenAI nie udostępnia pozostałego wykorzystania aplikacjom zalogowanym przez „Kontynuuj przez ChatGPT”.",
+  "limits.chatGptPlanUsageLink": "Otwórz Wykorzystanie w ChatGPT"
 }

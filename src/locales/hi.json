@@ -3914,5 +3914,9 @@
   "team.coordination.syncCreate": "सिंक समूह बनाएँ",
   "team.coordination.openTeamHub": "सभी लोग खोलें",
   "team.coordination.needTwoDepartments": "लिंक या अंतर-विभाग सिंक समूह कॉन्फ़िगर करने के लिए कम से कम दो विभाग बनाएँ।",
-  "team.coordination.saved": "समन्वय सेटिंग्स सहेजी गईं"
+  "team.coordination.saved": "समन्वय सेटिंग्स सहेजी गईं",
+  "accounts.chatgptDeviceHint": "कोड डालने से पहले देख लें कि ChatGPT वही खाता दिखा रहा है जो आप यहाँ चाहते हैं। अगर कोई दूसरा खाता दिखे, तो पहले वहाँ खाता बदलें।",
+  "limits.unavailable": "कोटा उपलब्ध नहीं",
+  "limits.chatGptPlanUnavailable": "OpenAI, “Continue with ChatGPT” से साइन इन किए गए ऐप्स को बचा हुआ उपयोग नहीं बताता।",
+  "limits.chatGptPlanUsageLink": "ChatGPT में उपयोग खोलें"
 }
