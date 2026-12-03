@@ -991,9 +991,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   return (
     <ThreadLinkContext value={threadLink}>
     <main data-look="chat" data-direct-chat="" data-raw-chat={raw ? "" : undefined} className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
-      <CallOverlay bot={bot} />
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-      {/* z-[25]: above the room set-up card (z-20), below the CallOverlay (z-30). */}
+      {/* z-[25]: above the room set-up card (z-20). */}
       <GlassBar edge="top" fade={!remoteClient || phone || remotePwa} data-chathead-float={simpleHead ? "" : undefined} className="z-[25]">
       <div
         {...headerDragProps} data-look="chat-header"
@@ -1233,7 +1232,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           <JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" />
         </div>
       )}
-      <LiveCallBar bot={bot} />
+      <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
       {canWrite === false ? (
         <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
       ) : (

@@ -1965,7 +1965,6 @@
   "call.turns.dictationStopped": "La dittazione si è fermata inaspettatamente. Controlla l'accesso al riconoscimento microfono e vocale.",
   "call.turns.groupVoicesReason": "Dare ad ogni membro del gruppo una voce prima di iniziare una chiamata di gruppo.",
   "call.turns.helperBuildFailed": "L'aiutante di dettatura non poteva essere costruito. Installa gli strumenti di riga di comando di Apple e riprova.",
-  "call.turns.interrupt": "Interruzione",
   "call.turns.keysHint": "Aspetta. {keys} per parlare · Spazio interrompe · Esc si blocca",
   "call.turns.listening": "Ascoltare",
   "call.turns.micFailed": "Il microfono non poteva cominciare. Controlla l'accesso al riconoscimento microfono e vocale.",
@@ -11684,5 +11683,9 @@
   "serverError.auth.proxyPair": "vietato: questa richiesta è passata da un proxy (abbina questo dispositivo per usare il server da remoto)",
   "serverError.auth.loopbackPair": "vietato: è richiesto un host loopback (abbina questo dispositivo per usare il server da remoto)",
   "serverError.auth.lacksScope": "vietato: a questa sessione manca l'ambito {scope}",
-  "sidebar.bot.modelWithProvider": "Modello: {model} ({provider}) · Connessione: {connection}"
+  "sidebar.bot.modelWithProvider": "Modello: {model} ({provider}) · Connessione: {connection}",
+  "call.turns.with": "Chiamata con {name}",
+  "call.turns.muted": "Microfono disattivato",
+  "call.turns.speaking": "Sta parlando",
+  "call.turns.stopReading": "Interrompi la lettura"
 }

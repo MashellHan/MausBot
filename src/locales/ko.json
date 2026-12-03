@@ -7971,5 +7971,9 @@
   "insights.onPlan": "플랜 포함",
   "insights.onPlanNotBilled": "플랜 포함 · 청구되지 않음",
   "insights.onPlanAmount": "플랜 {cost}",
-  "insights.includesPlanValue": "플랜 예상 가치 포함"
+  "insights.includesPlanValue": "플랜 예상 가치 포함",
+  "call.turns.with": "{name}와(과) 통화 중",
+  "call.turns.muted": "음소거됨",
+  "call.turns.speaking": "말하는 중",
+  "call.turns.stopReading": "읽기 중지"
 }

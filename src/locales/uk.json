@@ -4411,5 +4411,9 @@
   "insights.onPlan": "У тарифі",
   "insights.onPlanNotBilled": "У тарифі · не тарифікується",
   "insights.onPlanAmount": "{cost} у тарифі",
-  "insights.includesPlanValue": "Включає орієнтовну вартість за тарифом"
+  "insights.includesPlanValue": "Включає орієнтовну вартість за тарифом",
+  "call.turns.with": "Дзвінок із {name}",
+  "call.turns.muted": "Вимкнено звук",
+  "call.turns.speaking": "Говорить",
+  "call.turns.stopReading": "Зупинити читання"
 }

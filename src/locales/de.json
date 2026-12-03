@@ -4445,5 +4445,9 @@
   "insights.onPlan": "Im Tarif",
   "insights.onPlanNotBilled": "Im Tarif · nicht berechnet",
   "insights.onPlanAmount": "{cost} im Tarif",
-  "insights.includesPlanValue": "Enthält geschätzten Tarifwert"
+  "insights.includesPlanValue": "Enthält geschätzten Tarifwert",
+  "call.turns.with": "Anruf mit {name}",
+  "call.turns.muted": "Stummgeschaltet",
+  "call.turns.speaking": "Spricht",
+  "call.turns.stopReading": "Vorlesen stoppen"
 }

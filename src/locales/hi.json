@@ -3991,5 +3991,9 @@
   "insights.onPlan": "प्लान में शामिल",
   "insights.onPlanNotBilled": "प्लान में शामिल · बिल नहीं किया गया",
   "insights.onPlanAmount": "प्लान में {cost}",
-  "insights.includesPlanValue": "अनुमानित प्लान मूल्य शामिल है"
+  "insights.includesPlanValue": "अनुमानित प्लान मूल्य शामिल है",
+  "call.turns.with": "{name} के साथ कॉल",
+  "call.turns.muted": "म्यूट किया गया",
+  "call.turns.speaking": "बोल रहा है",
+  "call.turns.stopReading": "पढ़ना बंद करें"
 }

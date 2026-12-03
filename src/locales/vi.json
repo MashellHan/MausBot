@@ -6396,5 +6396,9 @@
   "insights.onPlan": "Theo gói",
   "insights.onPlanNotBilled": "Theo gói · không tính phí",
   "insights.onPlanAmount": "{cost} theo gói",
-  "insights.includesPlanValue": "Bao gồm giá trị ước tính theo gói"
+  "insights.includesPlanValue": "Bao gồm giá trị ước tính theo gói",
+  "call.turns.with": "Cuộc gọi với {name}",
+  "call.turns.muted": "Đã tắt tiếng",
+  "call.turns.speaking": "Đang nói",
+  "call.turns.stopReading": "Dừng đọc"
 }

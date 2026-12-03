@@ -6233,5 +6233,9 @@
   "insights.onPlan": "Planda",
   "insights.onPlanNotBilled": "Planda · faturalandırılmaz",
   "insights.onPlanAmount": "Planda {cost}",
-  "insights.includesPlanValue": "Tahmini plan değerini içerir"
+  "insights.includesPlanValue": "Tahmini plan değerini içerir",
+  "call.turns.with": "{name} ile arama",
+  "call.turns.muted": "Sessizde",
+  "call.turns.speaking": "Konuşuyor",
+  "call.turns.stopReading": "Okumayı durdur"
 }

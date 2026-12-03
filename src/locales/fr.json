@@ -4139,5 +4139,9 @@
   "insights.onPlan": "Inclus dans le forfait",
   "insights.onPlanNotBilled": "Inclus dans le forfait · non facturé",
   "insights.onPlanAmount": "{cost} sur forfait",
-  "insights.includesPlanValue": "Inclut la valeur estimée du forfait"
+  "insights.includesPlanValue": "Inclut la valeur estimée du forfait",
+  "call.turns.with": "Appel avec {name}",
+  "call.turns.muted": "Micro coupé",
+  "call.turns.speaking": "En train de parler",
+  "call.turns.stopReading": "Arrêter la lecture"
 }

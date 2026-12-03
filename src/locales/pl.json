@@ -7439,5 +7439,9 @@
   "insights.onPlan": "W planie",
   "insights.onPlanNotBilled": "W planie · bez naliczania",
   "insights.onPlanAmount": "{cost} w planie",
-  "insights.includesPlanValue": "Obejmuje szacowaną wartość planu"
+  "insights.includesPlanValue": "Obejmuje szacowaną wartość planu",
+  "call.turns.with": "Połączenie z {name}",
+  "call.turns.muted": "Wyciszono",
+  "call.turns.speaking": "Mówi",
+  "call.turns.stopReading": "Zatrzymaj czytanie"
 }

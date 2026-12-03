@@ -1860,7 +1860,6 @@
   "call.turns.dictationStopped": "聽寫意外停止。請檢查麥克風和語音辨識存取權。",
   "call.turns.groupVoicesReason": "開始群組通話前，請為每位群組成員設定語音。",
   "call.turns.helperBuildFailed": "無法建置聽寫輔助程式。請安裝 Apple 的 Command Line Tools 後再試一次。",
-  "call.turns.interrupt": "打斷",
   "call.turns.keysHint": "按住 {keys} 說話 · 空白鍵打斷 · Esc 掛斷",
   "call.turns.listening": "正在聆聽",
   "call.turns.micFailed": "無法啟動麥克風。請檢查麥克風和語音辨識存取權。",
@@ -11698,5 +11697,9 @@
   "serverError.auth.proxyPair": "禁止：此請求透過代理傳送（請配對此裝置以遠端使用伺服器）",
   "serverError.auth.loopbackPair": "禁止：需要本機回環主機（請配對此裝置以遠端使用伺服器）",
   "serverError.auth.lacksScope": "禁止：此工作階段缺少 {scope} 權限範圍",
-  "sidebar.bot.modelWithProvider": "模型：{model}（{provider}）· 連線：{connection}"
+  "sidebar.bot.modelWithProvider": "模型：{model}（{provider}）· 連線：{connection}",
+  "call.turns.with": "與 {name} 通話",
+  "call.turns.muted": "已靜音",
+  "call.turns.speaking": "正在說話",
+  "call.turns.stopReading": "停止朗讀"
 }

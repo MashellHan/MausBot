@@ -8280,5 +8280,9 @@
   "insights.onPlan": "プラン内",
   "insights.onPlanNotBilled": "プラン内 · 課金対象外",
   "insights.onPlanAmount": "プラン内 {cost}",
-  "insights.includesPlanValue": "プラン利用分の推定価値を含む"
+  "insights.includesPlanValue": "プラン利用分の推定価値を含む",
+  "call.turns.with": "{name}と通話中",
+  "call.turns.muted": "ミュート中",
+  "call.turns.speaking": "話しています",
+  "call.turns.stopReading": "読み上げを停止"
 }

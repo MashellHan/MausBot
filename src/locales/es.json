@@ -6739,5 +6739,9 @@
   "insights.onPlan": "En el plan",
   "insights.onPlanNotBilled": "En el plan · sin cobro",
   "insights.onPlanAmount": "{cost} en el plan",
-  "insights.includesPlanValue": "Incluye el valor estimado del plan"
+  "insights.includesPlanValue": "Incluye el valor estimado del plan",
+  "call.turns.with": "Llamada con {name}",
+  "call.turns.muted": "Silenciado",
+  "call.turns.speaking": "Hablando",
+  "call.turns.stopReading": "Dejar de leer"
 }

@@ -7493,5 +7493,9 @@
   "insights.onPlan": "По подписке",
   "insights.onPlanNotBilled": "По подписке · не тарифицируется",
   "insights.onPlanAmount": "{cost} по подписке",
-  "insights.includesPlanValue": "Включает ориентировочную стоимость по подписке"
+  "insights.includesPlanValue": "Включает ориентировочную стоимость по подписке",
+  "call.turns.with": "Звонок с {name}",
+  "call.turns.muted": "Микрофон выключен",
+  "call.turns.speaking": "Говорит",
+  "call.turns.stopReading": "Остановить чтение"
 }

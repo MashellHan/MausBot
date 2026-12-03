@@ -2088,7 +2088,6 @@
   "call.turns.dictationStopped": "Dictation stopped unexpectedly. Check Microphone and Speech Recognition access.",
   "call.turns.groupVoicesReason": "Give every group member a voice before starting a group call.",
   "call.turns.helperBuildFailed": "The dictation helper couldn't be built. Install Apple's Command Line Tools and try again.",
-  "call.turns.interrupt": "Interrupt",
   "call.turns.keysHint": "Hold {keys} to talk · Space interrupts · Esc hangs up",
   "call.turns.listening": "Listening",
   "call.turns.micFailed": "The microphone couldn't start. Check Microphone and Speech Recognition access.",
@@ -12566,5 +12565,9 @@
   "serverError.auth.proxyPair": "forbidden: this request came through a proxy (pair this device to use the server remotely)",
   "serverError.auth.loopbackPair": "forbidden: loopback host required (pair this device to use the server remotely)",
   "serverError.auth.lacksScope": "forbidden: this session lacks the {scope} scope",
-  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Connection: {connection}"
+  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Connection: {connection}",
+  "call.turns.with": "Call with {name}",
+  "call.turns.muted": "Muted",
+  "call.turns.speaking": "Speaking",
+  "call.turns.stopReading": "Stop reading"
 }
