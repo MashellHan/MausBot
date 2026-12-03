@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HELD_AFTER_LEAVING, HELD_FOR_PLACE, trimmedHeld } from "./message-history";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
+import { activeMessagePageSize, HELD_AFTER_LEAVING, HELD_FOR_PLACE, MESSAGE_PAGE_SIZE, PWA_MESSAGE_PAGE_SIZE, shortHeld, trimmedHeld } from "./message-history";
 import { initialState, reducer, type Bot, type Group, type Message } from "./store";
 
 const message = (index: number) => ({ id: `m${index}`, at: index, role: "user", kind: "text", text: `m${index}` }) as never as Message;
@@ -59,5 +60,30 @@ describe("letting go of paged rows when a conversation is left", () => {
     const owner = bot({ messages: thread(8).slice(4), hasMore: true });
     const page = reducer(away(owner), { type: "olderMessages", threadId: "thread-1", generation: 0, before: "m6", messages: [message(1), message(4)], hasMore: false });
     expect(page.bots[0]).toBe(owner);
+  });
+
+  it("uses the bounded PWA page size for shortHeld in remote PWA mode", () => {
+    const thirty = bot({ messages: thread(PWA_MESSAGE_PAGE_SIZE), hasMore: true });
+    const eight = bot({ messages: thread(8), hasMore: true });
+    expect(activeMessagePageSize()).toBe(MESSAGE_PAGE_SIZE);
+    expect(shortHeld(thirty)).toBe(true);
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      expect(activeMessagePageSize()).toBe(PWA_MESSAGE_PAGE_SIZE);
+      expect(shortHeld(thirty)).toBe(false);
+      expect(shortHeld(eight)).toBe(true);
+    } finally {
+      setActivePwaAuth(null);
+    }
   });
 });
