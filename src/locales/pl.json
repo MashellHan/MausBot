@@ -7532,5 +7532,9 @@
   "grokMove.movedHandover.comes": "{name}: notatka przekazania trafi do pamięci bota, zastępując poprzednią.",
   "grokMove.movedHandover.written": "{name}: notatka przekazania jest już w jego pamięci.",
   "grokMove.movedHandover.failed": "{name}: nie udało się zapisać notatki przekazania w pamięci. Przenieś go ponownie, aby spróbować jeszcze raz.",
-  "grokMove.filesViaLink": "Strony i pliki są przenoszone przez link: poproś bota MausBot w Grok Bot o ich wysłanie, a następnie wybierz ponownie Importuj."
+  "grokMove.filesViaLink": "Strony i pliki są przenoszone przez link: poproś bota MausBot w Grok Bot o ich wysłanie, a następnie wybierz ponownie Importuj.",
+  "chat.notice.kimiSignInExpired": "Logowanie do Kimi wygasło. Zaloguj się ponownie w Ustawienia → AI.",
+  "native.lendTray.whyShared": "logują się do niego teraz inne osoby, więc nie używa już tego komputera jako tylko twojego.",
+  "native.lendTray.whyNotOwner": "ta aplikacja nie jest już w nim zalogowana jako właściciel. Otwórz go z tej aplikacji i zaloguj się jako właściciel.",
+  "server.lendingLift.checkBack": "Wcześniej ustawione sprawdzenie wybudziło się tutaj. Zezwolenie pozwoli tylko temu sprawdzeniu użyć Twojego urządzenia {device}."
 }

@@ -6832,5 +6832,9 @@
   "grokMove.movedHandover.comes": "{name}: su nota de traspaso pasa a su memoria y sustituye a una anterior.",
   "grokMove.movedHandover.written": "{name}: su nota de traspaso ya está en su memoria.",
   "grokMove.movedHandover.failed": "{name}: no se pudo guardar su nota de traspaso en su memoria. Tráelo de nuevo para intentarlo otra vez.",
-  "grokMove.filesViaLink": "Las páginas y archivos se traen mediante el enlace: pide al bot de MausBot en Grok Bot que los envíe y luego elige Importar de nuevo."
+  "grokMove.filesViaLink": "Las páginas y archivos se traen mediante el enlace: pide al bot de MausBot en Grok Bot que los envíe y luego elige Importar de nuevo.",
+  "chat.notice.kimiSignInExpired": "El inicio de sesión de Kimi ha caducado. Vuelve a iniciar sesión en Ajustes → IA.",
+  "native.lendTray.whyShared": "ahora otras personas inician sesión en él, así que ya no usa este ordenador como solo tuyo.",
+  "native.lendTray.whyNotOwner": "esta app ya no tiene la sesión iniciada en él como propietario. Ábrelo desde esta app e inicia sesión como propietario.",
+  "server.lendingLift.checkBack": "Un recordatorio de revisión que programaste antes se activó aquí. Permitir deja que solo esta revisión use tu {device}."
 }
