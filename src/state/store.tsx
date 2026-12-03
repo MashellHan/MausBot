@@ -2927,7 +2927,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {
         key: "notifications",
         request: async () => {
-          const { notifications } = await api("/api/notifications");
+          const { notifications } = await api(isRemotePwaMode() ? "/api/notifications?limit=80" : "/api/notifications");
           return () => rawDispatch({ type: "notificationsHydrated", notifications: Array.isArray(notifications) ? notifications : [] });
         },
       },

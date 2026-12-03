@@ -1,3 +1,4 @@
+import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { readTranscriptPosition } from "@/lib/transcript-follow";
 import { latestWebPanels } from "@/lib/web-panel-preferences";
 import { placeUnreadDivider } from "@/lib/unread-divider";
@@ -6,6 +7,9 @@ import { visibleMessages } from "./snapshot-navigation";
 import type { Action, AppState, Message } from "./store";
 
 export const MESSAGE_PAGE_SIZE = 200;
+/** Smaller message page for Remote PWA phones to stay within iOS WebKit's memory budget. */
+export const PWA_MESSAGE_PAGE_SIZE = 30;
+export const activeMessagePageSize = (): number => (isRemotePwaMode() ? PWA_MESSAGE_PAGE_SIZE : MESSAGE_PAGE_SIZE);
 type OlderMessages = Extract<Action, { type: "olderMessages" }>;
 type LoadOlderMessages = Extract<Action, { type: "loadOlderMessages" }>;
 type TrimHeldMessages = Extract<Action, { type: "trimHeldMessages" }>;
@@ -100,7 +104,7 @@ export function capHeldInBackground(state: AppState, action: Action): AppState {
 
 /** Holds fewer rows than one page while the server has more: a snapshot's tail, or a conversation switched to. */
 export const shortHeld = <T extends { messages: Message[]; hasMore?: boolean }>(owner: T | undefined): owner is T =>
-  Boolean(owner?.hasMore) && owner!.messages.length < MESSAGE_PAGE_SIZE;
+  Boolean(owner?.hasMore) && owner!.messages.length < activeMessagePageSize();
 
 /** A row from before a short tail (a frame queued while the snapshot was read): appended, it would read as the newest
  * row, even if the conversation opened while its older page was loading. That page brings it in order.
@@ -126,8 +130,9 @@ export function loadOlderPage(action: LoadOlderMessages, current: AppState, inFl
     dispatch({ type: "olderMessages", threadId: action.threadId, generation, messages: [], hasMore: false });
     return;
   }
+  const pageLimit = activeMessagePageSize();
   void api<{ messages: Message[]; hasMore?: boolean }>(
-    `/api/threads/${action.threadId}/messages?limit=${MESSAGE_PAGE_SIZE}&before=${encodeURIComponent(before)}`,
+    `/api/threads/${action.threadId}/messages?limit=${pageLimit}&before=${encodeURIComponent(before)}`,
   ).finally(() => inFlight.delete(action.threadId)).then((page) => dispatch({
     type: "olderMessages", threadId: action.threadId, generation, before, messages: page.messages ?? [], hasMore: Boolean(page.hasMore),
   })).catch((error) => {

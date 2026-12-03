@@ -195,6 +195,11 @@ describe("web-push subscription & preference lifecycle", () => {
     expect(setAppBadge).toHaveBeenCalledWith(5);
     expect(postMessage).toHaveBeenCalledWith({ type: SW_SET_BADGE_TYPE, unreadCount: 5 });
 
+    // Duplicate count is deduped to avoid redundant WebKit badge IPC churn.
+    syncAppBadge(5);
+    expect(setAppBadge).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+
     syncAppBadge(0);
     expect(clearAppBadge).toHaveBeenCalledOnce();
 

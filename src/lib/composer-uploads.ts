@@ -1,4 +1,4 @@
-import { appendDraftAttachments, replaceDraftAttachment } from "./drafts";
+import { appendDraftAttachments, cancelDraftSendRequest, replaceDraftAttachment } from "./drafts";
 import {
   AttachError,
   IMAGE_MAX_BYTES,
@@ -128,6 +128,7 @@ export async function uploadDraftImage(
     try {
       const completed = await imageAttachmentFromFile(uploadFile, activeOptimistic);
       if (!completed) {
+        cancelDraftSendRequest(draftId);
         replaceDraftAttachment(draftId, activeOptimistic.id, null);
         releaseAttachmentImagePreview(activeOptimistic);
         return null;
@@ -145,6 +146,7 @@ export async function uploadDraftImage(
       throw error;
     }
   } catch (error) {
+    cancelDraftSendRequest(draftId);
     replaceDraftAttachment(draftId, activeOptimistic.id, null);
     releaseAttachmentImagePreview(activeOptimistic);
     throw error;

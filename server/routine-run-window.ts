@@ -33,13 +33,22 @@ export function routineRunsFor(listRuns: (from?: number, to?: number) => Routine
     return Number.isFinite(value) ? value : undefined;
   };
   const since = time("since"), thread = query.get("thread");
+  const compact = query.get("compact") === "1";
   const selected = thread
     ? listRuns().filter((run) => run.threadId === thread)
     : since === undefined
       ? listRuns(time("from"), time("to"))
       : appRunWindow(listRuns(), since);
-  if (query.get("compact") !== "1") return selected;
-  return selected.map((run) => {
+  if (!compact) return selected;
+  const bounded = selected.length > 80
+    ? (() => {
+        const active = selected.filter((run) => ACTIVE.has(run.status));
+        const kept = new Set(active.map((run) => run.id));
+        const rest = selected.filter((run) => !kept.has(run.id)).slice(0, Math.max(0, 80 - active.length));
+        return [...active, ...rest];
+      })()
+    : selected;
+  return bounded.map((run) => {
     const { prompt: _prompt, ...rest } = run;
     if (typeof rest.output === "string" && rest.output.length > 600) {
       return { ...rest, output: `${rest.output.slice(0, 600)}…` };

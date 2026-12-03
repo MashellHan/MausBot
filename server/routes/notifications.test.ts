@@ -38,11 +38,16 @@ async function serve(
 }
 
 describe("notification routes", () => {
-  it("lists the feed", async () => {
-    const { base } = await serve();
+  it("lists the feed and respects an optional positive integer limit", async () => {
+    const second = { ...sample, id: "n2", at: 2 };
+    const third = { ...sample, id: "n3", at: 3 };
+    const { base } = await serve([sample, second, third]);
     const res = await fetch(`${base}/api/notifications`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ notifications: [sample] });
+    expect(await res.json()).toEqual({ notifications: [sample, second, third] });
+    const limited = await fetch(`${base}/api/notifications?limit=2`);
+    expect(limited.status).toBe(200);
+    expect(await limited.json()).toEqual({ notifications: [sample, second] });
   });
 
   it("marks one entry read, and all entries read", async () => {

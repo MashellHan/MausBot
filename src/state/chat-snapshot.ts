@@ -1,6 +1,6 @@
 import { api, snapshotArrays } from "./api";
 import { noteSnapshotTails } from "./held-tails";
-import { MESSAGE_PAGE_SIZE, shortHeld } from "./message-history";
+import { activeMessagePageSize, PWA_MESSAGE_PAGE_SIZE, shortHeld } from "./message-history";
 import { hydratedSelectedId } from "./snapshot-navigation";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { DepartmentMetaSnapshot } from "../../shared/departments";
@@ -10,7 +10,9 @@ import type { Action, AppState, Bot, Group, Message } from "./store";
  * the sidebar, the unread divider or the team map reads an older line. */
 export const SNAPSHOT_TAIL = 20;
 /** Smaller initial page for Remote PWA phones to keep WebKit memory low during hydration. */
-export const PWA_SNAPSHOT_PAGE_SIZE = 50;
+export const PWA_SNAPSHOT_PAGE_SIZE = PWA_MESSAGE_PAGE_SIZE;
+/** Smaller tail for unopened conversations on Remote PWA phones. */
+export const PWA_SNAPSHOT_TAIL = 8;
 
 type ThreadPage = { messages: Message[]; hasMore?: boolean; activeLeafId?: string | null };
 type Hydrate = Extract<Action, { type: "hydrate" }>;
@@ -24,9 +26,10 @@ type Read = <T>(path: string) => Promise<T>;
  */
 export async function readChatSnapshot(current: () => Pick<AppState, "selectedId">, resumeId: string | undefined, read: Read = api): Promise<ChatSnapshot> {
   const remotePwa = isRemotePwaMode();
-  const pageLimit = remotePwa ? PWA_SNAPSHOT_PAGE_SIZE : MESSAGE_PAGE_SIZE;
+  const pageLimit = activeMessagePageSize();
+  const tailLimit = remotePwa ? PWA_SNAPSHOT_TAIL : SNAPSHOT_TAIL;
   const open = [...new Set([current().selectedId, resumeId ?? ""].filter(Boolean))].map(encodeURIComponent).join(",");
-  const snapshot = snapshotArrays(await read<ChatSnapshot>(`/api/bots?messages=${pageLimit}&tail=${SNAPSHOT_TAIL}${open ? `&open=${open}` : ""}${remotePwa ? "&compact=1" : ""}`), "bots");
+  const snapshot = snapshotArrays(await read<ChatSnapshot>(`/api/bots?messages=${pageLimit}&tail=${tailLimit}${open ? `&open=${open}` : ""}${remotePwa ? "&compact=1" : ""}`), "bots");
   const filled = new Set<string>();
   for (;;) {
     const id = hydratedSelectedId(current().selectedId, snapshot.bots, snapshot.groups ?? [], resumeId);
