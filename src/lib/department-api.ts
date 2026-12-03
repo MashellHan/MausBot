@@ -1,4 +1,4 @@
-import type { DepartmentCoordination, DepartmentMetaSnapshot, DepartmentPerson } from "../../shared/departments";
+import type { DepartmentBotDefaults, DepartmentCoordination, DepartmentMetaSnapshot, DepartmentPerson } from "../../shared/departments";
 import type { BotAccessLevel } from "../../shared/bot-access";
 import { api } from "../state/api";
 import type { Group } from "../state/store";
@@ -19,6 +19,21 @@ export async function saveDepartmentMembers(
       ...(options?.syncBotAccess ? { syncBotAccess: true } : {}),
       ...(options?.accessLevel ? { accessLevel: options.accessLevel } : {}),
     }),
+  });
+}
+
+export async function saveDepartmentDefaults(
+  section: string,
+  defaults: {
+    modelSelection?: DepartmentBotDefaults["modelSelection"] | null;
+    approvalMode?: DepartmentBotDefaults["approvalMode"] | null;
+    mcpServers?: string[] | null;
+    soul?: string | null;
+  },
+): Promise<{ section: string; defaults: DepartmentBotDefaults | null; departmentMeta: DepartmentMetaSnapshot }> {
+  return api(`/api/sidebar-sections/defaults?section=${encodeURIComponent(section)}`, {
+    method: "PUT",
+    body: JSON.stringify(defaults),
   });
 }
 

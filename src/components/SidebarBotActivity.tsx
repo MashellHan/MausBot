@@ -1,6 +1,8 @@
-import { BellDot, CircleAlert, Clock3, Loader2, Pin, PinOff, type LucideIcon } from "lucide-react";
+import { groupDisplayName } from "@/lib/group-name";
+import { BellDot, CircleAlert, Clock3, Loader2, Pin, PinOff, Users, type LucideIcon } from "lucide-react";
 import type { Dispatch } from "react";
 import type { Action, AppState, Bot, Group, Task } from "@/state/store";
+import { BotAvatar, type BotAvatarProps } from "./Avatar";
 import { cn } from "@/lib/cn";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { t } from "@/lib/i18n";
@@ -62,7 +64,7 @@ export function threadsWaitingOnPerson(bot: Bot, queued: Record<string, unknown[
 /** Must derive each thread's state exactly as GroupThreadList's sidebar rows do. */
 export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Record<string, unknown[]>): Array<Task & { queued: boolean }> {
   if (group.dm) return [];
-  const tasks = (group.tasks ?? [{ threadId: group.threadId, title: group.name, createdAt: group.createdAt }]).map((task) => {
+  const tasks = (group.tasks ?? [{ threadId: group.threadId, title: groupDisplayName(group), createdAt: group.createdAt }]).map((task) => {
     const speakerId = roomThreadSpeakerId(group, task.threadId);
     const waiting = Boolean(speakerId) && bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
     return {
@@ -77,6 +79,17 @@ export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Rec
 export type AttentionThread =
   | { kind: "bot"; botId: string; botName: string; task: Task & { queued: boolean } }
   | { kind: "group"; groupId: string; groupName: string; groupThreadId: string; task: Task & { queued: boolean } };
+
+/** The conversation the chat window has open, matched against the rows these lists render. */
+export type OpenThread =
+  | { kind: "bot"; botId: string; threadId: string }
+  | { kind: "group"; groupId: string; threadId: string };
+
+export function isOpenThread(entry: AttentionThread, open: OpenThread | undefined): boolean {
+  if (!open || entry.task.threadId !== open.threadId) return false;
+  if (entry.kind === "bot") return open.kind === "bot" && entry.botId === open.botId;
+  return open.kind === "group" && entry.groupId === open.groupId;
+}
 
 export function attentionOwnerName(entry: AttentionThread): string {
   return entry.kind === "bot" ? entry.botName : entry.groupName;
@@ -134,7 +147,7 @@ export function crossBotAttentionThreads(
         .map((task) => ({ ...task, botId: bot.id, botName: bot.name }))),
     ...groups
       .flatMap((group): FlatAttentionEntry[] => sidebarGroupActivityTasks(group, bots, queued)
-        .map((task) => ({ ...task, groupId: group.id, groupName: group.name, groupThreadId: group.threadId }))),
+        .map((task) => ({ ...task, groupId: group.id, groupName: groupDisplayName(group), groupThreadId: group.threadId }))),
   ];
   return orderedSidebarThreads(flat, "").map(({ botId, botName, groupId, groupName, groupThreadId, ...task }): AttentionThread =>
     groupId !== undefined
@@ -154,13 +167,38 @@ export function crossBotPinnedThreads(bots: Bot[], groups: Group[], queued: Reco
         const activity = new Map(sidebarGroupActivityTasks(group, bots, queued).map((task) => [task.threadId, task]));
         return (group.tasks ?? [])
           .filter((task) => task.pinned === true)
-          .map((task) => ({ ...task, ...activity.get(task.threadId), queued: Boolean(queued[task.threadId]?.length), groupId: group.id, groupName: group.name, groupThreadId: group.threadId }));
+          .map((task) => ({ ...task, ...activity.get(task.threadId), queued: Boolean(queued[task.threadId]?.length), groupId: group.id, groupName: groupDisplayName(group), groupThreadId: group.threadId }));
       }),
   ];
   return orderedThreadList(flat).map(({ botId, botName, groupId, groupName, groupThreadId, ...task }): AttentionThread =>
     groupId !== undefined
       ? { kind: "group", groupId, groupName: groupName!, groupThreadId: groupThreadId!, task }
       : { kind: "bot", botId: botId!, botName: botName!, task });
+}
+
+/** What a bot's picture is drawn from, and nothing else, so a list of faces re-renders when a picture changes, not on
+ * every message. */
+export type BotFace = BotAvatarProps["bot"] & { id: string };
+
+export function botFaces(bots: readonly Bot[]): BotFace[] {
+  return bots.map(({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }) =>
+    ({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }));
+}
+
+/** Whose conversation a row is, at a glance: the bot's own picture, or the room mark for a room, with the row's status
+ * icon on its corner. */
+export function AttentionFace({ entry, faces, Icon, iconClass }: { entry: AttentionThread; faces: readonly BotFace[]; Icon: LucideIcon; iconClass?: string }) {
+  const bot = entry.kind === "bot" ? faces.find((face) => face.id === entry.botId) : undefined;
+  return (
+    <span data-attention-face={entry.kind} className="relative flex size-5 shrink-0">
+      {entry.kind === "bot"
+        ? <BotAvatar bot={bot ?? { name: entry.botName, color: "blue" }} state="happy" size={20} motion="none" motionKey={0} animated={false} />
+        : <span className="flex size-5 items-center justify-center rounded-full bg-raised"><Users size={12} aria-hidden="true" className="text-ink-secondary" /></span>}
+      <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-panel">
+        <Icon size={10} aria-hidden="true" className={cn("shrink-0", iconClass)} />
+      </span>
+    </span>
+  );
 }
 
 export function AttentionThreadRows({ entries, onJump, inset = false }: { entries: AttentionThread[]; onJump: (entry: AttentionThread) => void; inset?: boolean }) {

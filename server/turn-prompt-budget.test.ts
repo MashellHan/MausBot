@@ -66,11 +66,13 @@ async function measured(): Promise<Record<string, number>> {
  * stable half "memory-rules" too (with its own paths), both moved out of the volatile note: 8,895 before the move and the
  * rewording (when the two rode the note, about 3,800 more bytes per conversation), 8,391 + 2,048 after. */
 const PROMPT_BUDGET_BASELINE: Record<string, number> = {
-  "reply-habits": 2798,
+  // +137 on purpose: a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
+  "reply-habits": 2935,
   "tool-bridge": 593,
   "sign-in": 2552,
   "chief-of-staff": 4856,
-  "memory-rules": 2048,
+  // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
+  "memory-rules": 2338,
   "setup": 2396,
   "meetings": 296,
   "computer-selection": 1381,
@@ -84,11 +86,11 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer:box": 4034,
   "computer:vps": 4678,
   "computer:local": 5277,
-  "claude:direct-chat": 9143,
-  "claude:setup-chat": 11539,
+  "claude:direct-chat": 9441,
+  "claude:setup-chat": 11837,
   "claude:volatile-note": 178,
-  "codex:direct-chat": 9143,
-  "codex:setup-chat": 11539,
+  "codex:direct-chat": 9441,
+  "codex:setup-chat": 11837,
   "codex:resumed-instructions": 213,
   "codex:volatile-note": 97,
 };

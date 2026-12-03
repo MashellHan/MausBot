@@ -10,7 +10,7 @@ import type { ModelCatalog } from "../contracts.ts";
 import { qualifiedModelLabel } from "../contracts.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { isLoopback } from "../provider-key-check.ts";
-import { codexHome } from "./codex-identity.ts";
+import { codexHome, codexReadArgs } from "./codex-identity.ts";
 import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { unconfirmedModelCatalog } from "../startup-model-catalog.ts";
 import { codexInjectHost, codexLocalProviderArgs, localProviderRoute, mergeLocalInject } from "./local-inject.ts";
@@ -117,7 +117,7 @@ export function readCodexAppServerModelCatalog(
   timeoutMs = 8_000,
 ): Promise<ModelCatalog | null> {
   return new Promise((resolve) => {
-    const child = spawnCli(cli, ["app-server"], {
+    const child = spawnCli(cli, codexReadArgs(), {
       cwd: homedir(),
       env,
       stdio: ["pipe", "pipe", "pipe"],

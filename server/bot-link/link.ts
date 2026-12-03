@@ -10,8 +10,13 @@
 // hand-off, its result and its stop go only to the place they belong to.
 //
 // Security: the link joins only servers the same person signs in to as owner (server/routes/bot-link.ts), and work that
-// crosses it counts as the person's own, as it does between two bots of one place. Open risk: whoever controls one side
-// can have the other side's bots act at their own approval levels; turning the link off on the computer ends that.
+// crosses it counts as the person's own, as it does between two bots of one place. Work the Cloud hands a computer, and
+// any turn there started by what the Cloud wrote (a far room member's answer naming a bot), follows the person's grant
+// to their Clouds on that computer (server/bot-link/far-side.ts; turning this link on grants it, the OpenMausBot icon
+// takes it back). While "Let Clouds run commands on this computer" is off, such a turn runs in its thread's scratch
+// folder with no shell, computer use, browser, phones, own MCP servers, Data tools or outside reads; connected apps and
+// Email only read; it writes no memory, schedules nothing, changes no setting, answers nothing for the person and posts
+// nowhere else; an engine that can't be held to that refuses it. Work handed to the Cloud runs in the Cloud's box; returned results/files/room lines are read by the person's own turns, the grant is read at turn start, and turning the link off ends all of it.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";

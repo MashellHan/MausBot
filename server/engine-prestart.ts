@@ -79,7 +79,7 @@ const OWN_SERVERS = new Set(["agents", "phone", "data", "device", "email", "hook
 function startsOnlyOwnServers(input: SendTurnInput): boolean {
   const mounted = input.integrations ?? {};
   return Object.keys(mounted).every((name) => OWN_SERVERS.has(name)) && Object.keys(mounted.custom ?? {}).length === 0
-    && !input.guestConfined && !input.mcpFromUserConfig && input.toolScope === undefined;
+    && !input.guestConfined && !input.linkLimited && !input.mcpFromUserConfig && input.toolScope === undefined;
 }
 
 /** Nothing starts ahead for an archived bot or conversation, or on an engine whose last status read was signed out or
