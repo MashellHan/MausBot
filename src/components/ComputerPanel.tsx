@@ -19,8 +19,8 @@ import { usePageVisible } from "@/lib/page-visible";
 import { listenLiveFrames } from "@/lib/live-events";
 import { CloudScreenPreview } from "./CloudScreenPreview"; import { ResetCloudComputerButton } from "./ResetCloudComputerButton"; import { CloudComputerRecoveryRow } from "./CloudComputerRecovery";
 import { isActiveTurnRefusal, isRemoteScreenshotContention } from "@/lib/remote-desktop";
-import { SimpleVpsChoices } from "./SimpleVpsChoices";
-import { placeManagedBy, worksOnChoices, worksOnHintKey, worksOnSelected } from "./WorksOnGrid";
+import { SimpleVpsChoices } from "./SimpleVpsChoices"; import { placeManagedBy, SharedComputersWorksGrid, worksOnChoices, worksOnHintKey, worksOnSelected } from "./WorksOnGrid";
+import { useBotSharedComputers, type SharedComputerItem } from "@/lib/shared-computers";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { BotOverviewIntro } from "./BotOverviewIntro";
@@ -183,10 +183,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     resolvedCloudBackend: resolvedComputerSelection?.cloudBackend ?? null,
   });
   const updateComputerSelection = useCallback((patch: {
-    computer?: Bot["computer"] | null;
-    cloudBackend?: CloudBackend;
-    browser?: boolean;
-    acknowledgeLocalAuto?: boolean;
+    computer?: Bot["computer"] | null; sharedComputerId?: string | null; sharedComputerName?: string | null; cloudBackend?: CloudBackend; browser?: boolean; acknowledgeLocalAuto?: boolean;
   }) => {
     // Clear in the same render as the optimistic profile change; the resolving effect waits for its PATCH.
     setResolvedComputerSelection(null);
@@ -1110,9 +1107,10 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     : undefined;
   const cloudView = viewOf("cloud", cloudRefused);
   const autoView = viewOf("auto");
+  const { computers: sharedComputers, summaryLine: sharedSummaryLine } = useBotSharedComputers(profileBot, panelView === "computer");
   const localHidden = pageOnRemoteServer(capabilities);
   const placeOptions = worksOnChoices(state.config, capabilities).map(([mode, labelKey, descriptionKey, Icon]) => {
-    const selected = worksOnSelected(mode, profileBot.computer, capabilities);
+    const selected = worksOnSelected(mode, profileBot.computer, capabilities, profileBot.sharedComputerId);
     const managedBy = placeManagedBy(mode, profileBot.cloudBackend, managedPolicy);
     const view = mode === null ? autoView : mode === "cloud" ? cloudView : viewOf(mode);
     const disabled = Boolean(managedBy) || placeBlocked(view);
@@ -1121,6 +1119,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     return { mode, labelKey, descriptionKey, Icon, simpleLabel: worksOnSimpleLabel(mode ?? undefined, capabilities.host.platform), selected, managedBy, disabled, unavailableTitle, view, issue };
   });
   const worksOnView = placeOptions.find(({ selected }) => selected)?.view ?? autoView;
+  const worksSummaryLine = sharedSummaryLine ?? worksOnView.line;
   const runPlaceAction = (id: PlaceActionId) => {
     if (id === "start" || id === "wake") return startCloudComputer();
     if (id === "try-again") return setRetry((n) => n + 1);
@@ -1137,13 +1136,12 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
       </button>
     ) : null;
   const selectPlace = (mode: (typeof placeOptions)[number]["mode"]) => {
-    if ((mode === null && profileBot.computer === undefined) || mode === profileBot.computer) return;
-    if (mode === "local" && approvalModeFor(profileBot) === "auto") {
-      setLocalAutoWarningTarget(bot.id);
-    }
-    else if (mode === "browser") updateComputerSelection({ computer: mode, browser: true });
-    else updateComputerSelection({ computer: mode });
+    if (!profileBot.sharedComputerId && ((mode === null && profileBot.computer === undefined) || mode === profileBot.computer)) return;
+    const clearShared = profileBot.sharedComputerId ? { sharedComputerId: null } : {};
+    if (mode === "local" && approvalModeFor(profileBot) === "auto") setLocalAutoWarningTarget(bot.id);
+    else updateComputerSelection(mode === "browser" ? { computer: mode, browser: true, ...clearShared } : { computer: mode, ...clearShared });
   };
+  const selectSharedComputer = (computer: SharedComputerItem) => { if (profileBot.sharedComputerId !== computer.id) updateComputerSelection({ sharedComputerId: computer.id, sharedComputerName: computer.name, computer: null }); };
   const unpinToWorksOn = () => {
     if (profileBot.computer === "local" && localHidden) updateComputerSelection({ computer: null });
     dispatch({ type: "updateTask", botId: profileBot.id, threadId: profileBot.threadId, patch: { surface: null } });
@@ -1685,12 +1683,13 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
             className="flex w-full min-w-0 items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent">
             <Globe size={17} className="shrink-0 text-ink-secondary" aria-hidden="true" />
             <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-ink">{t("computer.simple.whereWorks", { name: bot.name })}</span>
-              <span className="block truncate text-[12px] text-ink-secondary" title={worksOnView.line}>{worksOnView.line}</span></span>
+              <span className="block truncate text-[12px] text-ink-secondary" title={worksSummaryLine}>{worksSummaryLine}</span></span>
             <ChevronDown size={16} className={cn("shrink-0 text-ink-secondary transition-transform", worksExpanded && "rotate-180")} aria-hidden="true" />
           </button>
           <div id="bot-overview-works-content" hidden={!worksExpanded}>{worksExpanded && <>
-        {advanced ? renderAdvancedWorks({ hintKey: worksOnHintKey(state.config, capabilities), options: placeOptions, selectPlace, livePin,
-          view: worksOnView, placeActionButton, cloudSelected: profileBot.computer === "cloud", cloudBackend,
+        {advanced ? renderAdvancedWorks({ hintKey: worksOnHintKey(state.config, capabilities), options: placeOptions, selectPlace,
+          sharedComputers, selectedSharedComputerId: profileBot.sharedComputerId, onSelectSharedComputer: selectSharedComputer, sharedSummaryLine,
+          livePin, view: worksOnView, placeActionButton, cloudSelected: !profileBot.sharedComputerId && profileBot.computer === "cloud", cloudBackend,
           onBackend: (backend) => updateComputerSelection({ cloudBackend: backend }) }) : (
           <div className="mt-4 rounded-xl bg-card p-4" data-testid="where-works">
             <div className="text-[15px] font-medium text-ink">{t("computer.simple.whereWorks", { name: bot.name })}</div>
@@ -1717,9 +1716,10 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
                 </button>
               ))}
             </div>
+            <SharedComputersWorksGrid compact computers={sharedComputers} selectedId={profileBot.sharedComputerId} onSelect={selectSharedComputer} />
             <div className="mt-3 text-[12px] leading-5 text-ink-secondary" data-testid="place-line">
-              {worksOnView.line}
-              {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
+              {worksSummaryLine}
+              {!sharedSummaryLine && placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
             </div>
             {heldPin && (
               <div className="mt-2 flex items-center gap-2">
@@ -1770,7 +1770,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
         dispatch({
           type: "updateBot",
           botId: targetBotId,
-          patch: { computer: "local", acknowledgeLocalAuto: true },
+          patch: { computer: "local", acknowledgeLocalAuto: true, ...(profileBot.sharedComputerId ? { sharedComputerId: null } : {}) },
         });
       }}
     />

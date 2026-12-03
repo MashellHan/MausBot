@@ -373,6 +373,24 @@
       }
     },
     {
+      "name": "show_draft",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
       "name": "show_html",
       "inputSchema": {
         "type": "object",
@@ -892,6 +910,7 @@
               "anthropicApiKey",
               "openrouterApiKey",
               "mistralApiKey",
+              "minimaxApiKey",
               "cerebrasApiKey",
               "groqApiKey",
               "greenferenceApiKey",

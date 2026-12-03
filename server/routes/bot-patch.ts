@@ -239,6 +239,41 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           return json(res, 400, { error: "computer must be null (Auto), cloud, vm, local, browser, or off" });
         }
       }
+      const sharedComputerSpecified = Object.prototype.hasOwnProperty.call(body, "sharedComputerId");
+      if (sharedComputerSpecified) {
+        if (body.sharedComputerId === null || body.sharedComputerId === "") {
+          patch.sharedComputerId = undefined;
+          patch.sharedComputerName = undefined;
+        } else if (
+          typeof body.sharedComputerId === "string" &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sharedComputerId)
+        ) {
+          patch.sharedComputerId = body.sharedComputerId;
+          if (!computerSpecified && existingBot?.computer !== undefined) {
+            requestedComputer = undefined;
+            patch.computer = undefined;
+          }
+        } else {
+          return json(res, 400, { error: "sharedComputerId must be a UUID or null" });
+        }
+      } else if (computerSpecified && existingBot?.sharedComputerId !== undefined) {
+        patch.sharedComputerId = undefined;
+        patch.sharedComputerName = undefined;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, "sharedComputerName")) {
+        if (body.sharedComputerName === null || body.sharedComputerName === "") {
+          patch.sharedComputerName = undefined;
+        } else if (typeof body.sharedComputerName === "string") {
+          const trimmed = body.sharedComputerName.trim();
+          if (!trimmed || trimmed.length > 120 || /[\r\n]/.test(trimmed)) {
+            return json(res, 400, { error: "sharedComputerName must be a single-line string of at most 120 characters, or null" });
+          }
+          const hasSharedComputer = sharedComputerSpecified ? patch.sharedComputerId !== undefined : existingBot?.sharedComputerId !== undefined && !computerSpecified;
+          if (hasSharedComputer) patch.sharedComputerName = trimmed;
+        } else {
+          return json(res, 400, { error: "sharedComputerName must be a single-line string of at most 120 characters, or null" });
+        }
+      }
       if (normalizedSelection) patch.modelSelection = normalizedSelection;
       // null/"" clears; the id is not checked against the transcript.
       if (body.pinnedMessageId !== undefined) {
@@ -387,7 +422,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (body.mcpServers !== undefined) {
         if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
-          return json(res, 401, { error: "unauthorized: this session has expired or was revoked" });
+          return json(res, 401, userError("serverError.auth.sessionRevoked"));
         }
         if (body.mcpServers === null) {
           requestedMcpServers = undefined;
@@ -717,7 +752,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
         console.warn(`bot ${m[1]}: ${loosened.join(", ")} loosened by ${requestSource(req)} through the local API with no paired session`);
       }
-      if (existingBot?.computer === "local" && computerSpecified && requestedComputer !== "local") {
+      if (existingBot?.computer === "local" && ((computerSpecified && requestedComputer !== "local") || (sharedComputerSpecified && patch.sharedComputerId !== undefined))) {
         await interruptAllDirectThreads(existingBot.id);
         const routine = routines!.activeBotRunForBot(existingBot.id);
         if (routine) await routines!.cancelRun(routine.id);
@@ -745,7 +780,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (Object.hasOwn(body, "toolScope")) {
         if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
-          return json(res, 401, { error: "unauthorized: this session has expired or was revoked" });
+          return json(res, 401, userError("serverError.auth.sessionRevoked"));
         }
         if (toolScopeWidens(freshBrowserBot?.toolScope, patch.toolScope) && auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin && store.bots.some((candidate) => candidate.busy)) {
           return json(res, 409, { error: "A bot is working right now, so this change has to come from the desktop app or a paired device. Try again once every bot is idle." });
@@ -758,7 +793,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (body.mcpServers !== undefined) {
         if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
-          return json(res, 401, { error: "unauthorized: this session has expired or was revoked" });
+          return json(res, 401, userError("serverError.auth.sessionRevoked"));
         }
         if (Array.isArray(freshBrowserBot?.mcpServers) &&
             (requestedMcpServers === undefined || requestedMcpServers.some((name) => !freshBrowserBot.mcpServers!.includes(name))) &&

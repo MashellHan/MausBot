@@ -662,3 +662,72 @@ describe("a vm_exec command that names this computer's own paths", () => {
     expect(failedOnHostPath("ls /Users/ana/Desktop", failed, "linux")).toBe(false);
   });
 });
+
+describe("pinned shared computer guidance", () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+
+  it("binds computer work to the pinned online shared computer and lists its scopes", () => {
+    const text = surfacePrompt(
+      { computer: null, browser: false },
+      {
+        pinnedSharedComputer: {
+          id,
+          name: "Studio Mac",
+          platform: "darwin",
+          status: "online",
+          scopes: {
+            folders: [{ id: "f1", name: "Projects", write: true }],
+            terminal: true,
+            screen: true,
+          },
+        },
+        thisComputer: { bot: "Ada", platform: "linux" },
+      },
+    );
+    expect(text).toContain('shared Mac "Studio Mac"');
+    expect(text).toContain(`computer_id: "${id}"`);
+    expect(text).toContain("Available scopes right now: folders (Projects), terminal, apps and screen.");
+    expect(text).toContain(`use shared_computer targeting computer_id "${id}"`);
+    expect(text).toContain("Do not silently substitute this server's local filesystem, shell, or another computer");
+    expect(text).not.toContain("You cannot open apps, click, or inspect a screen through OpenMausBot.");
+    expect(text).not.toContain("To use files on this computer, switch it to This computer");
+  });
+
+  it("instructs the bot to tell the user to open mymausbot and never substitute host when offline", () => {
+    const lastSeenAt = Date.UTC(2026, 11, 3, 8, 30);
+    const text = surfacePrompt(
+      { computer: null, browser: true },
+      {
+        pinnedSharedComputer: {
+          id,
+          name: "Office PC",
+          platform: "win32",
+          status: "offline",
+          lastSeenAt,
+        },
+      },
+    );
+    expect(text).toContain('shared PC "Office PC"');
+    expect(text).toContain("currently offline (last seen 2026-12-03 08:30 UTC)");
+    expect(text).toContain('tell the user in one sentence to open mymausbot on "Office PC"');
+    expect(text).toContain("never silently substitute this host's local filesystem, terminal, or screen");
+  });
+
+  it("names paused/stopped lending state and refuses host substitution when stopped", () => {
+    const text = surfacePrompt(
+      { computer: null, browser: false },
+      {
+        pinnedSharedComputer: {
+          id,
+          name: "Lab Linux",
+          platform: "linux",
+          status: "stopped",
+        },
+      },
+    );
+    expect(text).toContain('shared computer "Lab Linux"');
+    expect(text).toContain("lending is currently paused or turned off");
+    expect(text).toContain('open mymausbot on "Lab Linux" and resume sharing it');
+    expect(text).toContain("never silently substitute this host's local filesystem, terminal, or screen");
+  });
+});

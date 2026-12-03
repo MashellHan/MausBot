@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkServer, createServerStatus, installServerStatus, reconnectDelay, RECONNECT, versionBehind } from "./server-status.mjs";
+import { checkServer, createServerStatus, installServerStatus, reconnectDelay, RECONNECT, tailscaleHostOfOrigin, versionBehind } from "./server-status.mjs";
 
 test("reconnect waits grow with jitter from about 2 s to a 5 minute cap", () => {
   assert.equal(reconnectDelay(0, () => 0), 1_000);
@@ -35,14 +35,31 @@ const fetchFrom = (routes) => async (url) => {
 test("a check sorts a server into connected, a passing problem, or one that needs the person", async () => {
   const ok = await checkServer("https://maus.example.com", fetchFrom({ "/.well-known/openmausbot/environment": () => descriptor(), "/api/auth/session": () => new Response("{}") }));
   assert.deepEqual(ok, { kind: "ok", version: "0.1.140", install: "docker" });
-  assert.deepEqual(await checkServer("https://maus.example.com", fetchFrom({})), { kind: "transient" });
-  assert.deepEqual(await checkServer("https://maus.example.com", fetchFrom({ "/.well-known/openmausbot/environment": () => new Response("", { status: 502 }) })), { kind: "transient" });
+  assert.deepEqual(await checkServer("https://maus.example.com", fetchFrom({})), { kind: "transient", reason: "unreachable" });
+  assert.deepEqual(await checkServer("https://maus.example.com", fetchFrom({ "/.well-known/openmausbot/environment": () => new Response("", { status: 502 }) })), { kind: "transient", reason: "unreachable" });
   assert.deepEqual(await checkServer("https://maus.example.com", fetchFrom({ "/.well-known/openmausbot/environment": () => descriptor(), "/api/auth/session": () => new Response("", { status: 401 }) })),
     { kind: "blocked", reason: "signedOut" });
   let asked = 0;
   assert.deepEqual(await checkServer("http://203.0.113.9:8799", async () => { asked++; return descriptor(); }), { kind: "blocked", reason: "insecure" });
   assert.equal(asked, 0, "nothing is sent to a public http address");
   assert.equal((await checkServer("http://192.168.1.20:8799", fetchFrom({ "/.well-known/openmausbot/environment": () => descriptor(), "/api/auth/session": () => new Response("{}") }))).kind, "ok");
+
+  let tailnetAsked = 0;
+  assert.deepEqual(
+    await checkServer("https://mac.tail1234.ts.net", async () => { tailnetAsked++; return descriptor(); }, RECONNECT.timeoutMs, { tailnet: () => false }),
+    { kind: "transient", reason: "tailscaleOff" },
+    "Tailscale host fails fast with tailscaleOff when local Tailscale is down",
+  );
+  assert.equal(tailnetAsked, 0);
+
+  const timeoutError = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+  assert.deepEqual(
+    await checkServer("https://mac.tail1234.ts.net", async () => { throw timeoutError; }, RECONNECT.timeoutMs, { tailnet: () => true }),
+    { kind: "transient", reason: "timeout" },
+  );
+  assert.equal(tailscaleHostOfOrigin("https://mac.tail1234.ts.net"), "mac.tail1234.ts.net");
+  assert.equal(tailscaleHostOfOrigin("http://100.100.10.2:8799"), "100.100.10.2");
+  assert.equal(tailscaleHostOfOrigin("https://maus.example.com"), null);
 });
 
 function clock() {
@@ -116,11 +133,27 @@ test("a reachable server is checked again each minute, and a network change or f
   const h = harness([{ kind: "ok", version: "0.1.140", install: "npx" }]);
   h.status.sync();
   await settle();
-  assert.deepEqual(h.status.list(), [{ id: "vps", state: "connected", since: 0, version: "0.1.140", behind: true, install: "npx" }]);
+  assert.deepEqual(h.status.list(), [{
+    id: "vps",
+    state: "connected",
+    since: 0,
+    failingSince: null,
+    downSince: null,
+    lastHealthyAt: 0,
+    reason: null,
+    tailscaleHost: null,
+    version: "0.1.140",
+    behind: true,
+    install: "npx",
+  }]);
   assert.deepEqual(h.c.pending(), [RECONNECT.healthyMs]);
-  const failing = harness([{ kind: "transient" }]);
+  const failing = harness([{ kind: "transient", reason: "tailscaleOff" }], [{ id: "mac", origin: "https://mac.tail1234.ts.net" }]);
   failing.status.sync();
   await settle();
+  assert.equal(failing.status.list()[0].tailscaleHost, "mac.tail1234.ts.net");
+  assert.equal(failing.status.list()[0].reason, "tailscaleOff");
+  assert.equal(failing.status.list()[0].failingSince, 0);
+  assert.equal(failing.status.list()[0].downSince, 0);
   await failing.c.advance(2_000);
   assert.equal(failing.checks.length, 2);
   failing.status.retry();
@@ -143,12 +176,12 @@ test("servers removed from the list stop being checked; new ones start", async (
   assert.equal(h.c.pending().length, 0);
 });
 
-test("the network coming back, the app in front and a wake each retry; the page's channels sync first", async () => {
+test("the network coming back, tailnet returning, the app in front and a wake each retry; the page's channels sync first", async () => {
   const handlers = new Map(), events = new Map(), calls = [];
-  let tick = null, online = false;
-  const status = { sync: () => calls.push("sync"), retry: (id) => calls.push(["retry", id]), list: () => [] };
+  let tick = null, online = false, tailnet = false;
+  const status = { sync: () => calls.push("sync"), retry: (id, options) => calls.push(["retry", id, options?.force === true]), list: () => [] };
   const on = (name, fn) => events.set(name, fn);
-  installServerStatus({ ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) }, guard: (_channel, fn) => fn, status, app: { on }, powerMonitor: { on }, online: () => online, setInterval: (fn) => { tick = fn; return {}; } });
+  installServerStatus({ ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) }, guard: (_channel, fn) => fn, status, app: { on }, powerMonitor: { on }, online: () => online, tailnet: () => tailnet, setInterval: (fn) => { tick = fn; return {}; } });
   assert.deepEqual(await handlers.get("environments:status")(), []);
   handlers.get("environments:retry")({}, "vps");
   handlers.get("environments:retry")({}, { id: "x" });
@@ -158,5 +191,18 @@ test("the network coming back, the app in front and a wake each retry; the page'
   online = true;
   tick();
   tick();
-  assert.deepEqual(calls, ["sync", "sync", ["retry", "vps"], "sync", ["retry", undefined], ["retry", undefined], ["retry", undefined], ["retry", undefined]]);
+  tailnet = true;
+  tick();
+  tick();
+  assert.deepEqual(calls, [
+    "sync",
+    "sync",
+    ["retry", "vps", false],
+    "sync",
+    ["retry", undefined, false],
+    ["retry", undefined, false],
+    ["retry", undefined, true],
+    ["retry", undefined, true],
+    ["retry", undefined, true],
+  ]);
 });

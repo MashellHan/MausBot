@@ -2,6 +2,7 @@
 // doesn't (its name no longer resolves, nothing listens) is the person's choice: try again, remove it, or stay.
 
 import nativeText from "./native-text.cjs";
+import { bareAddress, isTailnetHost } from "./tailnet.mjs";
 
 /** How long a server has to answer before it counts as not answering. */
 export const SERVER_LOOK_MS = 3_000;
@@ -21,16 +22,22 @@ export async function serverAnswers(origin, fetchImpl, timeoutMs = SERVER_LOOK_M
 /**
  * True when the window may go to `entry` now. A server that doesn't answer asks the person, in one dialog: Try again
  * (looks once more), Remove from list (`forget(entry.id)`, then false), or Cancel (false: the window stays where it is).
+ * When the target is a Tailscale host and local Tailscale is off (`tailnet()` is false), explains the Tailscale fix;
+ * when unreachable, triggers `onRetry(entry.id)` so background health monitoring rechecks it right away.
  * @param {{ id: string, name: string, origin: string }} entry
- * @param {{ fetch: typeof fetch, dialog: { showMessageBox(options: object): Promise<{ response: number }> }, forget: (id: string) => unknown, timeoutMs?: number }} deps
+ * @param {{ fetch: typeof fetch, dialog: { showMessageBox(options: object): Promise<{ response: number }> }, forget: (id: string) => unknown, timeoutMs?: number, tailnet?: () => boolean, onRetry?: (id: string) => unknown, t?: (key: string, params?: Record<string, string | number>) => string }} deps
  */
-export async function serverOpens(entry, { fetch: fetchImpl, dialog, forget, timeoutMs = SERVER_LOOK_MS, t = nativeText.englishText.t }) {
+export async function serverOpens(entry, { fetch: fetchImpl, dialog, forget, timeoutMs = SERVER_LOOK_MS, tailnet = null, onRetry = null, t = nativeText.englishText.t }) {
   for (;;) {
-    if (await serverAnswers(entry.origin, fetchImpl, timeoutMs)) return true;
+    const url = new URL(entry.origin);
+    const tailscaleOff = isTailnetHost(bareAddress(url.hostname)) && typeof tailnet === "function" && !tailnet();
+    if (!tailscaleOff && await serverAnswers(entry.origin, fetchImpl, timeoutMs)) return true;
+    onRetry?.(entry.id);
+    const detailKey = tailscaleOff ? "native.connect.tailscaleOff" : "native.server.notAnsweringDetail";
     const { response } = await dialog.showMessageBox({
       type: "warning", buttons: [t("cloudHome.tryAgain"), t("rail.remove"), t("native.common.cancel")], defaultId: 0, cancelId: 2,
       message: t("native.server.notAnswering", { name: entry.name }),
-      detail: t("native.server.notAnsweringDetail", { host: new URL(entry.origin).host }),
+      detail: t(detailKey, { host: url.host }),
     });
     if (response === 1) { await forget(entry.id); return false; }
     if (response !== 0) return false;

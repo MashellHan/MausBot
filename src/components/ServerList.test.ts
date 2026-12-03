@@ -182,3 +182,25 @@ it("a server of the person's own has \"Share this computer\" with its switch; Ch
   await render([{ id: "vps", enabled: true, connected: false, paused: true }]);
   expect(row("vps").querySelector("[data-server-share]")?.textContent).toContain("Paused: hetzner-1's bots can't use this computer until you resume.");
 });
+
+it("Tailscale outages show down duration, Tailscale-off guidance, or a copyable tailscale ping command", async () => {
+  const downSince = Date.now() - 125_000;
+  statuses = [
+    { id: "mac", state: "cantReach", since: downSince, downSince, failingSince: downSince, reason: "unreachable", tailscaleHost: "mac.tail1234.ts.net", version: null, behind: false, install: null },
+  ];
+  await mount();
+  expect(row("mac").querySelector("[data-server-down-for]")?.textContent).toContain("Down for 2 min");
+  expect(row("mac").querySelector("[data-server-tailscale-ping]")?.textContent).toContain("tailscale ping mac.tail1234.ts.net");
+  expect(row("mac").querySelector("[data-server-tailscale-off]")).toBeNull();
+
+  const offSince = Date.now() - 18_000;
+  statuses = [
+    { id: "mac", state: "reconnecting", since: offSince, downSince: offSince, failingSince: offSince, reason: "tailscaleOff", tailscaleHost: "mac.tail1234.ts.net", version: null, behind: false, install: null },
+  ];
+  await act(async () => { tell!(); await Promise.resolve(); });
+  expect(row("mac").querySelector("[data-server-down-for]")?.textContent).toContain("Down for 18 sec");
+  expect(row("mac").querySelector("[data-server-tailscale-off]")?.textContent).toContain("Tailscale is off on this computer");
+  expect(row("mac").querySelector("[data-server-tailscale-ping]")).toBeNull();
+  await click(buttonIn(row("mac").querySelector("[data-server-state]")!, "Try now"));
+  expect(environments.retry).toHaveBeenCalledWith("mac");
+});

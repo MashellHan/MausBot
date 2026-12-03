@@ -52,6 +52,8 @@ export type BotUpdatePatch = Partial<
   >
 > & {
   computer?: Bot["computer"] | null;
+  sharedComputerId?: string | null;
+  sharedComputerName?: string | null;
   connectorTools?: Bot["connectorTools"] | null;
   connectorScopes?: Bot["connectorScopes"] | null;
   phoneApps?: Bot["phoneApps"] | null;
@@ -72,11 +74,13 @@ export type BotUpdatePatch = Partial<
 
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
+  "computer" | "sharedComputerId" | "sharedComputerName" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
 > & {
   mainThreadId?: string;
   peers?: string[];
   computer?: Bot["computer"];
+  sharedComputerId?: Bot["sharedComputerId"];
+  sharedComputerName?: Bot["sharedComputerName"];
   connectorTools?: Bot["connectorTools"];
   connectorScopes?: Bot["connectorScopes"];
   phoneApps?: Bot["phoneApps"];
@@ -129,7 +133,7 @@ const hasOwn = (value: object, key: PropertyKey): boolean =>
 const isAbortError = (error: unknown): boolean =>
   Boolean(error && typeof error === "object" && (error as { name?: unknown }).name === "AbortError");
 
-const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
+export function stateOverlay(patch: BotUpdatePatch): BotStatePatch {
   const {
     acknowledgeLocalAuto: _localAck,
     applyToAllThreads: _allThreads,
@@ -137,6 +141,8 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
     threadId: _threadId,
     mainThreadChoice,
     computer,
+    sharedComputerId,
+    sharedComputerName,
     connectorTools,
     connectorScopes,
     phoneApps,
@@ -148,6 +154,18 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
   const normalized: BotStatePatch = { ...fields };
   if (computer === null) normalized.computer = undefined;
   else if (computer !== undefined) normalized.computer = computer;
+  if (sharedComputerId === null) {
+    normalized.sharedComputerId = undefined;
+    normalized.sharedComputerName = undefined;
+  } else if (sharedComputerId !== undefined) {
+    normalized.sharedComputerId = sharedComputerId;
+    if (computer === undefined) normalized.computer = undefined;
+  } else if (computer !== undefined) {
+    normalized.sharedComputerId = undefined;
+    normalized.sharedComputerName = undefined;
+  }
+  if (sharedComputerName === null) normalized.sharedComputerName = undefined;
+  else if (sharedComputerName !== undefined) normalized.sharedComputerName = sharedComputerName;
   if (connectorTools === null) normalized.connectorTools = undefined;
   else if (connectorTools !== undefined) normalized.connectorTools = connectorTools;
   if (connectorScopes === null) normalized.connectorScopes = undefined;
@@ -159,7 +177,7 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
   // A pending choice shows as the bot's main thread, so a broadcast during the save does not revert it.
   if (typeof mainThreadChoice === "string") normalized.mainThreadId = mainThreadChoice;
   return normalized;
-};
+}
 
 export function createBotPatchQueue(options: BotPatchQueueOptions): BotPatchQueue {
   const entries = new Map<string, BotPatchQueueEntry>();

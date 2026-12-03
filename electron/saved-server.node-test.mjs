@@ -44,6 +44,26 @@ test("one that doesn't answer is the person's choice: Cancel stays put, Remove f
   assert.equal(retry.shown.length, 1);
 });
 
+test("a Tailscale server when Tailscale is off gives the Tailscale fix and triggers background retry", async () => {
+  const mac = { id: "mac", name: "Mac at home", origin: "https://mac.tail1234.ts.net" };
+  const cancel = asked([2]);
+  const retried = [];
+  let fetched = 0;
+  assert.equal(
+    await serverOpens(mac, {
+      fetch: async () => { fetched++; return new Response("{}", { status: 200 }); },
+      dialog: cancel.dialog,
+      forget: () => assert.fail("not asked to"),
+      tailnet: () => false,
+      onRetry: (id) => retried.push(id),
+    }),
+    false,
+  );
+  assert.equal(fetched, 0, "skips network wait when local Tailscale is off");
+  assert.deepEqual(retried, ["mac"]);
+  assert.match(cancel.shown[0].detail, /Tailscale isn't connected on this computer/);
+});
+
 test("the way back opens a saved server that answers, and gives up on one that left the list or a newer show() took over", async () => {
   const entry = { id: "vps", origin: office.origin };
   let opened = null;

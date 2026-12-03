@@ -50,10 +50,16 @@ export function DefaultGroupRow({ kind, section, memberIds, draw, onOpened }: {
   return <div data-default-group={kind === "team" ? "team" : section}>{draw(standIn, (newThread) => void open(newThread))}</div>;
 }
 
+/** Whether "Everyone" should appear as a stand-in before anyone opens it. */
+export function hasTeamHubStandIn(bots: readonly Bot[], sections?: readonly string[]): boolean {
+  const teamBots = bots.filter((b) => !b.hidden && !b.defaultBot);
+  return teamBots.length > 0 && ((sections?.length ?? 0) > 0 || teamBots.length >= 2);
+}
+
 /** "Everyone" before anyone opened it: once there are team bots to put in it. */
 export function TeamHubDefaultRow({ bots, sections, draw, onOpened }: { bots: Bot[]; sections?: string[]; draw: DefaultGroupRowDraw; onOpened?: () => void }) {
+  if (!hasTeamHubStandIn(bots, sections)) return null;
   const teamBots = bots.filter((b) => !b.hidden && !b.defaultBot);
-  if (teamBots.length === 0 || ((sections?.length ?? 0) === 0 && teamBots.length < 2)) return null;
   return <DefaultGroupRow kind="team" memberIds={teamBots.map((bot) => bot.id)} draw={draw} onOpened={onOpened} />;
 }
 

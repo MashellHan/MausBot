@@ -51,6 +51,7 @@ function placeStatus(place: RailPlace, now: number): string {
   if (place.ended) return t("rail.ended", { name });
   const status = place.offline
     ? place.lastSeenAt ? t("rail.lastSeen", { name, when: localizedRelativeTime(place.lastSeenAt, activeLocale(), now) }) : t("rail.offline", { name })
+    : place.reconnecting ? t("rail.reconnecting", { name })
     : place.pairs ? t("rail.notConnected", { name }) : name;
   return [status, place.update && t("rail.update", place.update), place.ownNetwork && t("rail.ownNetwork")].filter(Boolean).join(" · ");
 }
@@ -159,7 +160,7 @@ function PlaceTile({ place, canPair, pending, onOpen, onMenu }: { place: RailPla
       className={cn("pointer-events-none absolute -left-1.5 top-1/2 w-[3px] -translate-y-1/2 rounded-r-full bg-ink transition-[height,opacity] duration-150 motion-reduce:transition-none",
         place.active ? "h-4" : acts ? "h-2 opacity-0 group-hover/tile:opacity-100" : "hidden")} />
     <PlaceMark place={place} />
-    {(place.progress !== undefined || place.settling !== undefined || pending) && <ProgressRing value={place.progress} waiting={place.waiting === true || place.settling !== undefined || pending} />}
+    {(place.progress !== undefined || place.settling !== undefined || place.reconnecting === true || pending) && <ProgressRing value={place.progress} waiting={place.waiting === true || place.settling !== undefined || place.reconnecting === true || pending} />}
     {place.attention && <span aria-hidden="true" data-rail-dot className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-(--rail-surface) bg-danger" />}
     {place.update && !place.attention && <span aria-hidden="true" data-rail-update className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-(--rail-surface) bg-accent" />}
     <KindBadge place={place} />

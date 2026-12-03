@@ -6,8 +6,9 @@ import { createPortal } from "react-dom";
 import { Check, Copy, Laptop, Plus, X } from "lucide-react";
 import { serverTransport } from "../../electron/server-address.mjs";
 import type { ServerInstall, ServerStatus } from "../../electron/server-status.mjs";
+import { formatDownDuration, tailscaleHostOfOrigin, tailscalePingCommand } from "@/lib/calm-status-reveal";
 import { useCopyFeedback } from "@/lib/copy-text";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { OwnServerLink, RailSheet } from "./PlaceAddSheet";
 import { SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
 import { PlaceBadge } from "./settings/SettingsNav";
@@ -45,20 +46,43 @@ function CopyAddress({ origin, name }: { origin: string; name: string }) {
     className="rounded-md p-1.5 text-ink-secondary hover:bg-control hover:text-ink">{state === "copied" ? <Check size={14} /> : <Copy size={14} />}</button>;
 }
 
-/** One row's status line, with at most one button. */
-function StatusLine({ status, onTryNow, onPairAgain, onEdit }: { status: ServerStatus | undefined; onTryNow: () => void; onPairAgain: () => void; onEdit: () => void }) {
+function CopyPing({ host }: { host: string }) {
+  const command = tailscalePingCommand(host);
+  const { state, copy } = useCopyFeedback(command);
+  return <div data-server-tailscale-ping className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-secondary">
+    <span className="shrink-0">{t("servers.state.tailscaleCheck")}</span>
+    <code className="min-w-0 truncate rounded-md bg-inset px-1.5 py-0.5 font-mono text-[11px] text-ink select-text">{command}</code>
+    <button type="button" onClick={copy} aria-label={t("servers.copyCommand")} title={t(state === "copied" ? "servers.copied" : "servers.copyCommand")}
+      className="shrink-0 rounded-md p-1 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
+      {state === "copied" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+    </button>
+  </div>;
+}
+
+/** One row's status line, with outage duration, Tailscale diagnostics when applicable, and at most one primary action. */
+function StatusLine({ origin, status, now, onTryNow, onPairAgain, onEdit }: { origin: string | undefined; status: ServerStatus | undefined; now: number; onTryNow: () => void; onPairAgain: () => void; onEdit: () => void }) {
   if (!status || status.state === "connected") return null;
-  const action = (label: string, run: () => void) => <button type="button" onClick={run} className="ml-2 font-medium text-accent-text hover:underline">{label}</button>;
+  const action = (label: string, run: () => void) => <button type="button" onClick={run} className="ms-2 font-medium text-accent-text hover:underline">{label}</button>;
+  const transient = status.state === "reconnecting" || status.state === "cantReach";
+  const downSince = typeof status.downSince === "number" ? status.downSince : typeof status.failingSince === "number" ? status.failingSince : null;
+  const downFor = transient && downSince !== null && now >= downSince ? t("servers.state.downFor", { duration: formatDownDuration(now - downSince, activeLocale()) }) : null;
+  const tailscaleOff = transient && status.reason === "tailscaleOff";
+  const tailscaleHost = transient ? (status.tailscaleHost ?? tailscaleHostOfOrigin(origin)) : null;
   const text = status.state === "checking" ? t("servers.state.checking")
     : status.state === "reconnecting" ? t("servers.state.reconnecting")
     : status.state === "cantReach" ? t("servers.state.cantReach", { time: clock(status.since) })
     : status.state === "signedOut" ? t("servers.state.signedOut") : t("servers.state.insecure");
   const blocked = status.state === "signedOut" || status.state === "insecure";
-  return <div data-server-state={status.state} className={blocked || status.state === "cantReach" ? "text-[12px] text-danger" : "text-[12px] text-ink-secondary"}>
-    {text}
-    {status.state === "cantReach" && action(t("servers.tryNow"), onTryNow)}
-    {status.state === "signedOut" && action(t("servers.pairAgain"), onPairAgain)}
-    {status.state === "insecure" && action(t("servers.editAddress"), onEdit)}
+  return <div>
+    <div data-server-state={status.state} className={blocked || status.state === "cantReach" || tailscaleOff ? "text-[12px] text-danger" : "text-[12px] text-ink-secondary"}>
+      {text}
+      {downFor && <span data-server-down-for className="ms-1.5 tabular-nums text-ink-tertiary">· {downFor}</span>}
+      {(status.state === "cantReach" || tailscaleOff) && action(t("servers.tryNow"), onTryNow)}
+      {status.state === "signedOut" && action(t("servers.pairAgain"), onPairAgain)}
+      {status.state === "insecure" && action(t("servers.editAddress"), onEdit)}
+    </div>
+    {tailscaleOff && <div data-server-tailscale-off className="mt-0.5 text-[12px] text-ink-secondary">{t("servers.state.tailscaleOff")}</div>}
+    {!tailscaleOff && status.state === "cantReach" && tailscaleHost && <CopyPing host={tailscaleHost} />}
   </div>;
 }
 
@@ -83,10 +107,18 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
   const [statuses, setStatuses] = useState<ServerStatus[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const hasOutage = statuses.some((status) => (status.state === "reconnecting" || status.state === "cantReach") && (typeof status.downSince === "number" || typeof status.failingSince === "number"));
+  useEffect(() => {
+    if (!hasOutage) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [hasOutage]);
   useEffect(() => {
     if (!bridge?.status) return;
     let current = true;
-    const read = () => void bridge.status!().then((next) => { if (current) setStatuses(next); }).catch(() => {});
+    const read = () => void bridge.status!().then((next) => { if (current) { setNow(Date.now()); setStatuses(next); } }).catch(() => {});
     read();
     const stop = bridge.onStatus?.(read);
     return () => { current = false; stop?.(); };
@@ -114,7 +146,7 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 truncate text-[14px] leading-5 text-ink">{entry.name}</div>
               <div data-server-where className="truncate text-[13px] leading-[18px] text-ink-secondary">{where}</div>
-              <StatusLine status={status} onTryNow={() => void bridge?.retry?.(entry.id)} onPairAgain={() => pairAgain(entry)} onEdit={() => editAddress(entry)} />
+              <StatusLine origin={entry.origin} status={status} now={now} onTryNow={() => void bridge?.retry?.(entry.id)} onPairAgain={() => pairAgain(entry)} onEdit={() => editAddress(entry)} />
             </div>
             {active ? <span className="shrink-0 text-[13px] leading-5 text-ink-secondary">{t("servers.current")}</span> :
               <button type="button" disabled={busy} aria-label={t("servers.switchTo", { name: entry.name })} onClick={() => onSwitch(entry.id)} className="ui-button shrink-0">{t("servers.switch")}</button>}
