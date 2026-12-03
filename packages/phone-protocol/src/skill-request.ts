@@ -63,6 +63,8 @@ export interface SkillRequestCardData {
   shareError?: string;
   /** A Chief of Staff's change to its teammates' skills: every one listed is turned on or off together. */
   teammates?: TeammateSkillChange[];
+  /** The change is to a skill on all of the person's bots, not this bot's own. */
+  allBots?: true;
 }
 
 /** The hash a current client may echo after it displayed the complete
