@@ -537,6 +537,10 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/cover$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/media\/[A-Za-z0-9_-]{1,256}$/ },
   { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/(?:catalog|series|playback|history|preferences)$/ },
+  // GitHub sign-in: a Team Cloud member's own only; anywhere else the handler takes the owner or an admin alone and never
+  // answers with a token (routes/github-sign-in.ts)
+  { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },
+  { methods: ["POST"], path: /^\/api\/github\/sign-in\/(?:start|cancel|token|sign-out)$/ },
 ];
 
 export function requiredScope(method: string, path: string, features: { sharedComputers?: boolean } = {}): Scope {
