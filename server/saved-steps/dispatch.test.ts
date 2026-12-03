@@ -854,7 +854,8 @@ describe("SavedStepsDispatch setup recovery routing", () => {
         { threadId: "t1", title: "Later", activity: "idle", createdAt: 2, resumeCursors: {} },
       ]],
     ]);
-    const store: Pick<Store, "tasks" | "setTaskActivity"> = {
+    const store: Pick<Store, "bot" | "tasks" | "setTaskActivity"> = {
+      bot: () => null,
       tasks: (botId) => tasksByBot.get(botId) ?? [],
       setTaskActivity: (botId, threadId, activity) => {
         const task = (tasksByBot.get(botId) ?? []).find((entry) => entry.threadId === threadId);
