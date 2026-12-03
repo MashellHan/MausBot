@@ -10,14 +10,20 @@ const MAX_CACHED_MEDIA_BLOBS = 32;
 const mediaBlobCache = new Map<string, string>();
 const mediaInFlight = new Map<string, Promise<string>>();
 
-export function revokeMediaBlobCache(): void {
-  if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-    for (const blobUrl of mediaBlobCache.values()) {
-      try {
-        URL.revokeObjectURL(blobUrl);
-      } catch {
-      }
+function revokeObjectUrlQuietly(url: string): void {
+  if (typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
+  try {
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    if (typeof console !== "undefined" && typeof console.debug === "function") {
+      console.debug("[pwa-media] revokeObjectURL ignored", err instanceof Error ? err.message : String(err));
     }
+  }
+}
+
+export function revokeMediaBlobCache(): void {
+  for (const blobUrl of mediaBlobCache.values()) {
+    revokeObjectUrlQuietly(blobUrl);
   }
   mediaBlobCache.clear();
   mediaInFlight.clear();
@@ -28,10 +34,7 @@ function setCachedMediaBlob(cacheKey: string, blobUrl: string): void {
     const existing = mediaBlobCache.get(cacheKey)!;
     mediaBlobCache.delete(cacheKey);
     if (existing !== blobUrl) {
-      try {
-        URL.revokeObjectURL(existing);
-      } catch {
-      }
+      revokeObjectUrlQuietly(existing);
     }
   }
   mediaBlobCache.set(cacheKey, blobUrl);
@@ -41,10 +44,7 @@ function setCachedMediaBlob(cacheKey: string, blobUrl: string): void {
     const oldestUrl = mediaBlobCache.get(oldestKey);
     mediaBlobCache.delete(oldestKey);
     if (oldestUrl) {
-      try {
-        URL.revokeObjectURL(oldestUrl);
-      } catch {
-      }
+      revokeObjectUrlQuietly(oldestUrl);
     }
   }
 }
@@ -84,10 +84,7 @@ export function resolveRemoteMediaUrl(src: string, fetchImpl: typeof fetch = fet
       }
       const blobUrl = URL.createObjectURL(blob);
       if (getPwaAuth()?.ownerKey !== auth.ownerKey) {
-        try {
-          URL.revokeObjectURL(blobUrl);
-        } catch {
-        }
+        revokeObjectUrlQuietly(blobUrl);
         throw new Error("PWA session changed");
       }
       setCachedMediaBlob(cacheKey, blobUrl);
@@ -110,10 +107,7 @@ export function clearCachedMediaBlob(src: string): void {
   const prev = mediaBlobCache.get(key);
   if (prev) {
     mediaBlobCache.delete(key);
-    try {
-      URL.revokeObjectURL(prev);
-    } catch {
-    }
+    revokeObjectUrlQuietly(prev);
   }
 }
 
@@ -131,6 +125,6 @@ export async function downloadRemoteUrl(url: string, filename: string, fetchImpl
     link.click();
   } finally {
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    setTimeout(() => revokeObjectUrlQuietly(objectUrl), 1000);
   }
 }
