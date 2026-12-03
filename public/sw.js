@@ -1,7 +1,7 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v12`;
+const CACHE_NAME = `${CACHE_PREFIX}v13`;
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
-const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v2`;
+const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v3`;
 const MAX_CACHED_ASSETS = 96;
 const NAV_NETWORK_TIMEOUT_MS = 2_000;
 const STALE_ASSET_HEAL_COOLDOWN_MS = 30_000;
@@ -101,8 +101,10 @@ async function precacheShell() {
   );
 }
 
+// Wait until all existing clients navigate away rather than calling skipWaiting()+clients.claim()
+// mid-load, which triggers iOS standalone WebKit's "A problem repeatedly occurred" reload trap.
 self.addEventListener("install", (event) => {
-  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
+  event.waitUntil(precacheShell());
 });
 
 // Only prune old shell caches and obsolete asset cache versions; preserve current immutable assets & IndexedDB (omb-pwa-v1).
@@ -120,8 +122,7 @@ self.addEventListener("activate", (event) => {
             )
             .map((key) => caches.delete(key)),
         ),
-      )
-      .then(() => self.clients.claim()),
+      ),
   );
 });
 
@@ -170,8 +171,8 @@ self.addEventListener("fetch", (event) => {
         const cached = await assetCache.match(request);
         if (cached && !isHtmlResponse(cached)) return cached;
         const response = await fetch(request);
-        // Cloudflare Pages returns 200 text/html (SPA fallback) for pruned /assets/* hashes;
-        // never cache it under an asset URL, drop stale cached "/", and notify/reload clients so the fresh shell takes over.
+        // Cloudflare Pages and Caddy return 200 text/html (SPA fallback) for pruned /assets/* hashes;
+        // never cache it under an asset URL, drop stale cached "/", and notify clients once so the fresh shell takes over.
         if (isHtmlResponse(response)) {
           const shellCache = await caches.open(CACHE_NAME);
           if (typeof shellCache.delete === "function") await shellCache.delete("/");
@@ -194,7 +195,7 @@ self.addEventListener("fetch", (event) => {
                           return null;
                         } catch {}
                       }
-                      return typeof client.navigate === "function" ? client.navigate(client.url).catch(() => null) : null;
+                      return null;
                     }),
                   ),
                 )
