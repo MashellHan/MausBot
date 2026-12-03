@@ -181,6 +181,7 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
       database.exec(`RELEASE ${savepoint}`);
       return result;
     } catch (error) {
+      attachmentNameIndex.reset();
       database.exec(`ROLLBACK TO ${savepoint}`);
       database.exec(`RELEASE ${savepoint}`);
       throw error;
@@ -193,6 +194,7 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
     database.exec("COMMIT");
     return result;
   } catch (error) {
+    attachmentNameIndex.reset();
     database.exec("ROLLBACK");
     throw error;
   } finally {
@@ -236,7 +238,7 @@ export function withApplicationWrite<T>(write: (connection: DatabaseSync) => T):
   try {
     connection.exec("BEGIN IMMEDIATE");
     try { const result = write(connection); connection.exec("COMMIT"); return result; }
-    catch (error) { connection.exec("ROLLBACK"); throw error; }
+    catch (error) { attachmentNameIndex.reset(); connection.exec("ROLLBACK"); throw error; }
   } finally { connection.exec("PRAGMA synchronous = NORMAL"); }
 }
 
@@ -427,6 +429,7 @@ function importLegacy(threadId: string, legacyFile: string): ThreadRows {
     setActiveLeaf(threadId, activeLeafId);
     db().exec("COMMIT");
   } catch (error) {
+    attachmentNameIndex.reset();
     db().exec("ROLLBACK");
     throw error;
   }
