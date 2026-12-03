@@ -131,7 +131,7 @@ import { useTranscriptViewport } from "@/hooks/use-transcript-viewport"; import 
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { NewMessagesDivider } from "./NewMessagesDivider";
 import { unreadMessageIds } from "@/lib/unread-divider";
-import { appendComposerDraft, appendDraftAttachments, replyDraft, useReplyDraft } from "@/lib/drafts";
+import { appendComposerDraft, addCitationToDraft, replyDraft, useReplyDraft } from "@/lib/drafts";
 import { canReplyToMessage } from "@/lib/replies";
 import { botLineText, localDay, transcriptLookups, type TranscriptLookups } from "@/lib/transcript-derivations"; import { DaySeparator } from "./DaySeparator";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
@@ -1255,7 +1255,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       <CitationSelectionToolbar
         key={`${bot.id}:${bot.threadId}`}
         viewportRef={scrollRef}
-        onAdd={(citation) => appendDraftAttachments(`bot:${citation.source.ownerId}:${citation.source.threadId}`, [citation])}
+        onAdd={(citation, send) => addCitationToDraft(`bot:${citation.source.ownerId}:${citation.source.threadId}`, citation, send)}
       />
       )}
       </div>

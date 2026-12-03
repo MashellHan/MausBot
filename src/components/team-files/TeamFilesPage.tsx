@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError } from "@/state/api";
-import { useStore } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
 
 // Team files: the Team Cloud's one shared folder (server/routes/team-files.ts), for every teammate and bot. A folder list
@@ -67,7 +67,8 @@ type Editing = { kind: "folder" } | { kind: "rename"; entry: TeamFileView } | nu
 type Preview = { entry: TeamFileView; text?: string; tooLarge?: boolean } | null;
 
 export function TeamFilesPage() {
-  const { state, dispatch } = useStore();
+  const team = useStoreSelector((s) => s.config?.team?.name ?? "");
+  const dispatch = useStoreDispatch();
   const [folder, setFolder] = useState("");
   const [listing, setListing] = useState<TeamFilesListing | null>(null);
   const [failed, setFailed] = useState(false);
@@ -153,7 +154,6 @@ export function TeamFilesPage() {
     if (files.length) void upload(files);
   };
   const crumbs = folder ? folder.split("/") : [];
-  const team = state.config?.team?.name ?? "";
 
   return (
     <ToolPage label={t("teamFiles.title")}>

@@ -59,7 +59,7 @@ describe("the app's run window", () => {
     expect(ids(routineRunsFor(listRuns, new URLSearchParams({ since: String(NOW - 7 * DAY) })))).toEqual(["a", "b"]);
   });
 
-  it("strips prompt copies and truncates long outputs when compact=1 is requested", () => {
+  it("strips prompt copies, truncates long outputs, and caps runs at 80 (preserving active runs) when compact=1 is requested", () => {
     const verbose = [
       run("r1", "r", 1, "completed", { prompt: "x".repeat(4_000), output: "y".repeat(900) }),
       run("r2", "r", 2, "completed", { prompt: "short", output: "ok" }),
@@ -70,6 +70,14 @@ describe("the app's run window", () => {
     expect(compact[0]!.output).toBe(`${"y".repeat(600)}…`);
     expect("prompt" in compact[1]!).toBe(false);
     expect(compact[1]!.output).toBe("ok");
+
+    const many = [
+      ...Array.from({ length: 120 }, (_, i) => run(`done-${i}`, "r", i * 0.01, "completed")),
+      run("live-1", "r", 5, "running"),
+    ];
+    const capped = routineRunsFor(() => many, new URLSearchParams({ since: String(NOW - 7 * DAY), compact: "1" }));
+    expect(capped).toHaveLength(80);
+    expect(capped.some((entry) => entry.id === "live-1")).toBe(true);
   });
 
   it("adds one routine's occurrences when asked for its history, without the lease or what the asker may not see", () => {
