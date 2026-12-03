@@ -148,6 +148,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   shared_computer: "activity.tool.team.sharedComputer",
   show_html: "activity.tool.team.showHtml",
   show_widget: "activity.tool.team.showWidget",
+  show_draft: "activity.tool.team.showDraft",
   skill_manage: "activity.tool.team.skillManage",
   skills_list: "activity.tool.team.skillsList",
   start_thread: "activity.tool.team.startThread",

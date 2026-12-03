@@ -38,6 +38,7 @@ export const USER_ERROR = {
   "serverError.chat.busyEdit": "the thread is working — stop it before editing",
   "serverError.chat.busyVersion": "the thread is working — stop it before switching versions",
   "serverError.emailDraft.notHere": "That draft is not in this conversation.",
+  "serverError.draftBlock.notHere": "That draft is not in this conversation.",
   "serverError.emailDraft.alreadySent": "This email was already sent.",
   "serverError.emailDraft.busy": "This draft is still being saved.",
   "serverError.emailDraft.appsOff": "Connected apps are off for this bot.",
