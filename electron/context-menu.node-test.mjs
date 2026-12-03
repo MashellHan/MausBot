@@ -26,18 +26,25 @@ const VIDEO = `${CLOUD}/api/threads/t1/messages/m1/file?media=${"a".repeat(43)}`
 const editFlags = { canUndo: false, canRedo: false, canCut: false, canCopy: false, canPaste: false, canSelectAll: true };
 const base = { mediaType: "none", srcURL: "", hasImageContents: false, linkURL: "", isEditable: false, misspelledWord: "", dictionarySuggestions: [], selectionText: "", x: 12, y: 34, editFlags, pageURL: `${CLOUD}/` };
 
-function harness() {
+function harness(platform = "darwin") {
   const calls = [];
+  let spellcheckEnabled = true;
   const webContents = {
     copyImageAt: (x, y) => calls.push(["copyImageAt", x, y]),
     downloadURL: (url) => calls.push(["downloadURL", url]),
     reload: () => calls.push(["reload"]),
     replaceMisspelling: (word) => calls.push(["replaceMisspelling", word]),
     paste: () => calls.push(["paste"]),
+    session: {
+      isSpellCheckerEnabled: () => spellcheckEnabled,
+      setSpellCheckerEnabled: (enabled) => {
+        spellcheckEnabled = enabled;
+      },
+    },
   };
   const clipboard = { writeText: (text) => calls.push(["writeText", text]), availableFormats: () => [], readImage: () => ({ isEmpty: () => true }) };
   const downloads = { start: (contents, url, mode) => { assert.equal(contents, webContents); calls.push(["download", url, mode]); return true; } };
-  const menu = (params) => contextMenuTemplate({ ...base, ...params }, { webContents, clipboard, downloads });
+  const menu = (params) => contextMenuTemplate({ ...base, ...params }, { webContents, clipboard, downloads, platform });
   return { calls, menu };
 }
 
@@ -120,6 +127,20 @@ test("a plain spot answers with Copy, Select All and Reload", () => {
   click(items, "Reload");
   assert.deepEqual(calls, [["reload"]]);
 });
+
+for (const platform of ["win32", "linux"]) {
+  test(`an editable field on ${platform} toggles spellcheck in the window session`, () => {
+    const { menu } = harness(platform);
+    const items = menu({ isEditable: true, editFlags: { ...editFlags, canCopy: true, canPaste: true } });
+    const toggle = items.find((item) => item.label === "Check Spelling");
+    assert.equal(toggle?.type, "checkbox");
+    assert.equal(toggle?.checked, true);
+    assert.equal(items.at(-2)?.type, "separator");
+    assert.equal(items.at(-1)?.label, "Check Spelling");
+    toggle.click();
+    assert.equal(menu({ isEditable: true }).find((item) => item.label === "Check Spelling")?.checked, false);
+  });
+}
 
 test("Reload inside an embedded subframe reloads only the subframe and never the whole window", () => {
   const calls = [];

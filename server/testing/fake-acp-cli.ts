@@ -5,7 +5,7 @@
 //   FAKE_ACP_REJECT_LIVE_LOAD_FILE  while it exists, load/resume of a session live in this process errors
 //     (FAKE_ACP_REJECT_LIVE_LOAD_DSH=1: with dsh 0.2's -32602 "session is already active" instead of -32000)
 //   FAKE_ACP_CACHED_LIVE_LOAD  a live session/load is acknowledged but keeps the old MCP credentials, like Qwen
-//   FAKE_ACP_TEXT_REPLY  answer every session/prompt with only this text
+//   FAKE_ACP_TEXT_REPLY  answer every session/prompt with FAKE_ACP_UPDATES_FILE's updates, then only this text
 //   FAKE_STREAM_SCRIPT, FAKE_STREAM_CADENCE  a scripted reply chosen by a marker in the prompt (stream-script.ts)
 //   FAKE_ACP_MODE  happy (default) | image | empty-reply | reasoning-only | exit-early | fail-after-text | crash-in-prompt
 //     | abort-in-prompt (a sign-in link, then a TCMalloc CHECK line on stderr, then exit 134 as bubblewrap reports SIGABRT) | hang
@@ -51,6 +51,7 @@
 //   FAKE_ACP_RPC_FAILURE_FILE  JSON-RPC error for session/prompt; once read the process stays poisoned
 //   FAKE_ACP_RPC_FAILURE_METHOD  initialize, session/new or session/prompt (default)
 //   FAKE_ACP_RPC_FAILURE_GATE  hold the error until this file exists
+//   FAKE_ACP_RPC_FAILURE_ONCE  fail once, then answer as usual (the failure file is removed)
 //   FAKE_ACP_RPC_FAILURE_AFTER_OUTPUT  emit text and a tool result before failing
 //   FAKE_ACP_RPC_FAILURE_AFTER_USAGE  emit the scripted usage updates and FAKE_ACP_UPDATES_FILE's before failing
 //   FAKE_ACP_LOAD_ERROR  JSON-RPC error returned by session/load
@@ -100,6 +101,12 @@
 //   FAKE_ACP_HOLD_FILE  while this file exists, a session/prompt waits before it is answered
 //   FAKE_ACP_GATEWAY_PID_FILE  the first `acp` process starts a stand-in for Hermes' shared gateway the way Hermes does
 //     (a session of its own, HERMES_GATEWAY_DETACHED=1, `gateway run`) and writes its pid here; later ones leave it be
+//   FAKE_ACP_MODE=kimi-log  answer each prompt as Kimi Code does: no usage in the result; KIMI_CODE_HOME's session log
+//     (sessions/fake-workspace/<session>/agents/main/wire.jsonl) gets FAKE_ACP_KIMI_STEPS_FILE's `step.end` usages
+//     (JSON [{inputOther, output, inputCacheRead?, inputCacheCreation}, …]), and 30ms after the answer its
+//     usage_update {used, size} (none with FAKE_ACP_KIMI_USAGE_UPDATE=0) and `turn.ended` (none with
+//     FAKE_ACP_KIMI_TURN_ENDED=0); with
+//     FAKE_ACP_KIMI_SUBAGENT_STEPS_FILE, agents/sub-1 gets those too
 //   FAKE_ACP_AGY_STEPS_FILE  JSON [[stepType, text], …] re-read per prompt and appended to the session's log under
 //     GEMINI_HOME (antigravity-acp/conversations/<session>.db, a folder made at startup), as agy_acp_server 1.4.5
 //     writes its trajectory
@@ -680,6 +687,9 @@ async function listMcpTools(entry: AnyMcpEntry, handshake: unknown, hold = false
   });
 }
 let liveSession: string | null = null;
+let idleModeUpdateSent = false;
+let modeUpdateAfterSetModeSent = false;
+let modeUpdateOnSetModelSent = false;
 let sessionsOpened = 0;
 let rpcFailure: unknown = null;
 function emitSessionReports(): void {
@@ -712,6 +722,10 @@ function failRpc(msg: { method: string; id: unknown }): boolean {
   const fail = () => {
     recordMethod(`${msg.method}.error`);
     out({ jsonrpc: "2.0", id: msg.id, error: rpcFailure });
+    if (process.env.FAKE_ACP_RPC_FAILURE_ONCE === "1") {
+      rpcFailure = null;
+      if (failureFile) try { unlinkSync(failureFile); } catch {}
+    }
   };
   const gate = process.env.FAKE_ACP_RPC_FAILURE_GATE;
   if (gate && !existsSync(gate)) {
@@ -740,6 +754,31 @@ function appendAntigravitySteps(sessionId: unknown): void {
   } finally {
     database.close();
   }
+}
+
+let kimiTurns = 0;
+function kimiLogPrompt(msg: any): void {
+  const sessionId = String(msg.params?.sessionId ?? liveSession), home = process.env.KIMI_CODE_HOME;
+  const session = `${home}/sessions/fake-workspace/${sessionId}/agents`;
+  const turnId = kimiTurns++;
+  const appendSteps = (agent: string, file: string | undefined) => {
+    if (!home || !file || !existsSync(file)) return;
+    mkdirSync(`${session}/${agent}`, { recursive: true });
+    const usages = JSON.parse(readFileSync(file, "utf8")) as unknown[];
+    appendFileSync(`${session}/${agent}/wire.jsonl`, usages.map((usage, step) => JSON.stringify({
+      type: "context.append_loop_event", agentId: agent, event: { type: "step.end", turnId: String(turnId), step: step + 1, usage },
+    }) + "\n").join(""));
+  };
+  appendSteps("sub-1", process.env.FAKE_ACP_KIMI_SUBAGENT_STEPS_FILE);
+  appendSteps("main", process.env.FAKE_ACP_KIMI_STEPS_FILE);
+  out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "kimi reply" } } } });
+  result(msg.id, { stopReason: "end_turn" });
+  setTimeout(() => {
+    if (process.env.FAKE_ACP_KIMI_USAGE_UPDATE !== "0") out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "usage_update", used: 13101, size: 262144 } } });
+    if (!home) return;
+    mkdirSync(`${session}/main`, { recursive: true });
+    if (process.env.FAKE_ACP_KIMI_TURN_ENDED !== "0") setTimeout(() => appendFileSync(`${session}/main/wire.jsonl`, JSON.stringify({ type: "turn.ended", agentId: "main", turnId, reason: "completed" }) + "\n"), 20);
+  }, 30);
 }
 
 async function httpMcpCall(entry: AnyMcpEntry, name: string, args: Record<string, unknown>): Promise<string> {
@@ -1238,6 +1277,25 @@ function handle(msg: any) {
       if (process.env.FAKE_ACP_DUMP) {
         writeFileSync(`${process.env.FAKE_ACP_DUMP}.config.json`, JSON.stringify(configCalls, null, 2));
       }
+      if (msg.method === "session/set_mode" && !modeUpdateAfterSetModeSent && process.env.FAKE_ACP_MODE_UPDATE_AFTER_SET_MODE) {
+        const [trigger, override] = process.env.FAKE_ACP_MODE_UPDATE_AFTER_SET_MODE.split(":");
+        if (trigger && override && msg.params.modeId === trigger) {
+          modeUpdateAfterSetModeSent = true;
+          currentSessionMode = override;
+          const resp = { jsonrpc: "2.0", id: msg.id, result: {} };
+          const notif = { jsonrpc: "2.0", method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "current_mode_update", currentModeId: override } } };
+          process.stdout.write(`${JSON.stringify(resp)}\n${JSON.stringify(notif)}\n`);
+          break;
+        }
+      }
+      if (msg.method === "session/set_model" && !modeUpdateOnSetModelSent && process.env.FAKE_ACP_MODE_UPDATE_ON_SET_MODEL) {
+        const override = process.env.FAKE_ACP_MODE_UPDATE_ON_SET_MODEL.trim();
+        if (override) {
+          modeUpdateOnSetModelSent = true;
+          currentSessionMode = override;
+          out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "current_mode_update", currentModeId: override } } });
+        }
+      }
       result(msg.id, {});
       break;
     }
@@ -1344,6 +1402,7 @@ function handle(msg: any) {
         if (process.env.FAKE_ACP_PROMPT_STDERR_THEN === "hang") return;
       }
       if (failRpc(msg)) return;
+      if (mode === "kimi-log") return kimiLogPrompt(msg);
       if (mode === "hermes-steer") {
         hermesPrompt(msg);
         return;
@@ -1373,6 +1432,7 @@ function handle(msg: any) {
         return;
       }
       if (process.env.FAKE_ACP_TEXT_REPLY !== undefined) {
+        emitSessionReports();
         out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: msg.params?.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_ACP_TEXT_REPLY } } } });
         result(msg.id, { stopReason: "end_turn", _meta: { inputTokens: 12, outputTokens: 4 } });
         return;
@@ -1423,6 +1483,15 @@ function handle(msg: any) {
             ? { stopReason: "end_turn", usage: { inputTokens: 10, outputTokens: 5 }, _meta: {} }
             : { stopReason: "end_turn", _meta: { inputTokens: 10, outputTokens: 5 } },
         );
+        const idleMode = process.env.FAKE_ACP_IDLE_MODE_UPDATE;
+        if (idleMode && !idleModeUpdateSent) {
+          idleModeUpdateSent = true;
+          const sid = msg.params?.sessionId ?? liveSession;
+          setTimeout(() => {
+            currentSessionMode = idleMode;
+            out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "current_mode_update", currentModeId: idleMode } } });
+          }, 10);
+        }
       };
       const script = streamScript((Array.isArray(msg.params?.prompt) ? msg.params.prompt : []).map((block: any) => block?.text ?? "").join(""));
       if (script) {
