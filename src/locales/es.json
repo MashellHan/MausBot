@@ -6802,5 +6802,19 @@
   "server.github.card.clone": "{bot} no pudo clonar {repo}: GitHub no está conectado.",
   "server.github.card.fetch": "{bot} no pudo traer cambios de {repo}: GitHub no está conectado.",
   "server.github.card.description": "Conecta GitHub para que {bot} pueda subir su trabajo a tus repositorios.",
-  "server.github.card.connectInApps": "Conecta GitHub desde esta tarjeta en la app de tu ordenador o en Apps."
+  "server.github.card.connectInApps": "Conecta GitHub desde esta tarjeta en la app de tu ordenador o en Apps.",
+  "grokMove.count.pages": "Páginas",
+  "grokMove.count.files": "Archivos",
+  "grokMove.pagesNamed": "Páginas: {names}",
+  "grokMove.movedWaiting": "{name}: llegaron {pages} páginas y {files} archivos, y también se traerán.",
+  "grokMove.noSetup": "Llegaron páginas o archivos para {names}, pero no la configuración. Pide al bot de MausBot en Grok Bot que envíe también la configuración y entonces se traerán.",
+  "grokMove.movedBrought": "{name}: se trajeron {pages} páginas y {files} archivos.",
+  "grokMove.broughtWhere": "Las páginas se abren en el chat «Pages from Grok Bot» de cada bot. Los archivos están en su carpeta, dentro de from-grok.",
+  "grokMove.brought.skipped": "No se pudo traer: {names}",
+  "grokMove.brought.failed": "No se pudieron traer sus páginas y archivos. Siguen esperando: elige Importar de nuevo.",
+  "grokMove.handover": "Nota de traspaso: estado de cada tarea en curso, leída en cada conversación.",
+  "grokMove.movedHandover.comes": "{name}: su nota de traspaso pasa a su memoria y sustituye a una anterior.",
+  "grokMove.movedHandover.written": "{name}: su nota de traspaso ya está en su memoria.",
+  "grokMove.movedHandover.failed": "{name}: no se pudo guardar su nota de traspaso en su memoria. Tráelo de nuevo para intentarlo otra vez.",
+  "grokMove.filesViaLink": "Las páginas y archivos se traen mediante el enlace: pide al bot de MausBot en Grok Bot que los envíe y luego elige Importar de nuevo."
 }

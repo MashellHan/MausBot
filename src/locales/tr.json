@@ -6296,5 +6296,19 @@
   "server.github.card.clone": "{bot}, {repo} deposunu klonlayamadı: GitHub bağlı değil.",
   "server.github.card.fetch": "{bot}, {repo} deposundan çekemedi: GitHub bağlı değil.",
   "server.github.card.description": "{bot} işini depolarınıza gönderebilsin diye GitHub'ı bağlayın.",
-  "server.github.card.connectInApps": "GitHub'ı bilgisayarınızdaki uygulamada bu karttan ya da Uygulamalar'dan bağlayın."
+  "server.github.card.connectInApps": "GitHub'ı bilgisayarınızdaki uygulamada bu karttan ya da Uygulamalar'dan bağlayın.",
+  "grokMove.count.pages": "Sayfalar",
+  "grokMove.count.files": "Dosyalar",
+  "grokMove.pagesNamed": "Sayfalar: {names}",
+  "grokMove.movedWaiting": "{name}: {pages} sayfa ve {files} dosya ulaştı, bunlar da aktarılacak.",
+  "grokMove.noSetup": "{names} için sayfalar veya dosyalar ulaştı ancak kurulum bilgisi gelmedi. Grok Bot içindeki MausBot botundan kurulumu da göndermesini isteyin, ardından hepsi aktarılır.",
+  "grokMove.movedBrought": "{name}: {pages} sayfa ve {files} dosya aktarıldı.",
+  "grokMove.broughtWhere": "Sayfalar her botun “Pages from Grok Bot” sohbetinde açılır. Dosyalar ise botun klasöründe from-grok altındadır.",
+  "grokMove.brought.skipped": "Aktarılamayanlar: {names}",
+  "grokMove.brought.failed": "Sayfaları ve dosyaları aktarılamadı. Hâlâ bekliyorlar: yeniden İçe aktar'ı seçin.",
+  "grokMove.handover": "Devir notu: Her işin hangi aşamada olduğunu gösterir, her sohbette okunur.",
+  "grokMove.movedHandover.comes": "{name}: devir notu, önceki notun yerine belleğine aktarılır.",
+  "grokMove.movedHandover.written": "{name}: devir notu artık belleğinde.",
+  "grokMove.movedHandover.failed": "{name}: devir notu belleğine kaydedilemedi. Bir kez daha denemek için yeniden taşıyın.",
+  "grokMove.filesViaLink": "Sayfalar ve dosyalar bağlantı üzerinden gelir: Grok Bot içindeki MausBot botundan bunları göndermesini isteyin, ardından yeniden İçe aktar'ı seçin."
 }

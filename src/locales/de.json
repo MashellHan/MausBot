@@ -4508,5 +4508,19 @@
   "server.github.card.clone": "{bot} konnte {repo} nicht klonen: GitHub ist nicht verbunden.",
   "server.github.card.fetch": "{bot} konnte nicht von {repo} abrufen: GitHub ist nicht verbunden.",
   "server.github.card.description": "Verbinde GitHub, damit {bot} seine Arbeit in deine Repositorys pushen kann.",
-  "server.github.card.connectInApps": "Verbinde GitHub über diese Karte in der App auf deinem Computer oder unter Apps."
+  "server.github.card.connectInApps": "Verbinde GitHub über diese Karte in der App auf deinem Computer oder unter Apps.",
+  "grokMove.count.pages": "Seiten",
+  "grokMove.count.files": "Dateien",
+  "grokMove.pagesNamed": "Seiten: {names}",
+  "grokMove.movedWaiting": "{name}: {pages} Seiten und {files} Dateien sind eingetroffen und kommen ebenfalls mit.",
+  "grokMove.noSetup": "Für {names} sind Seiten oder Dateien eingetroffen, aber nicht die Einrichtung. Bitte den MausBot-Bot in Grok Bot, auch die Einrichtung zu senden, dann kommen sie mit.",
+  "grokMove.movedBrought": "{name}: {pages} Seiten und {files} Dateien wurden übernommen.",
+  "grokMove.broughtWhere": "Seiten öffnen sich im Chat „Pages from Grok Bot“ des jeweiligen Bots. Dateien liegen in seinem Ordner unter from-grok.",
+  "grokMove.brought.skipped": "Konnte nicht übernommen werden: {names}",
+  "grokMove.brought.failed": "Die Seiten und Dateien konnten nicht übernommen werden. Sie warten noch: Wähle erneut Importieren.",
+  "grokMove.handover": "Übergabenotiz: Wo jede einzelne Arbeit gerade steht, in jedem Gespräch verfügbar.",
+  "grokMove.movedHandover.comes": "{name}: Die Übergabenotiz wird in seinen Speicher übernommen und ersetzt eine frühere.",
+  "grokMove.movedHandover.written": "{name}: Die Übergabenotiz befindet sich jetzt in seinem Speicher.",
+  "grokMove.movedHandover.failed": "{name}: Die Übergabenotiz konnte nicht in seinem Speicher gespeichert werden. Übertrage ihn erneut, um es noch einmal zu versuchen.",
+  "grokMove.filesViaLink": "Seiten und Dateien kommen über den Link mit: Bitte den MausBot-Bot in Grok Bot, sie zu senden, und wähle dann erneut Importieren."
 }

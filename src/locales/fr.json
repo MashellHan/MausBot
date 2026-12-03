@@ -4202,5 +4202,19 @@
   "server.github.card.clone": "{bot} n'a pas pu cloner {repo} : GitHub n'est pas connecté.",
   "server.github.card.fetch": "{bot} n'a pas pu récupérer {repo} : GitHub n'est pas connecté.",
   "server.github.card.description": "Connectez GitHub pour que {bot} puisse pousser son travail vers vos dépôts.",
-  "server.github.card.connectInApps": "Connectez GitHub depuis cette carte dans l'app de votre ordinateur, ou dans Apps."
+  "server.github.card.connectInApps": "Connectez GitHub depuis cette carte dans l'app de votre ordinateur, ou dans Apps.",
+  "grokMove.count.pages": "Pages",
+  "grokMove.count.files": "Fichiers",
+  "grokMove.pagesNamed": "Pages : {names}",
+  "grokMove.movedWaiting": "{name} : {pages} pages et {files} fichiers sont arrivés et seront aussi importés.",
+  "grokMove.noSetup": "Des pages ou des fichiers sont arrivés pour {names}, mais pas la configuration. Demandez au bot MausBot dans Grok Bot d'envoyer aussi la configuration, puis ils seront importés.",
+  "grokMove.movedBrought": "{name} : {pages} pages et {files} fichiers ont été importés.",
+  "grokMove.broughtWhere": "Les pages s'ouvrent dans la discussion « Pages from Grok Bot » de chaque bot. Les fichiers se trouvent dans son dossier, sous from-grok.",
+  "grokMove.brought.skipped": "Impossible d'importer : {names}",
+  "grokMove.brought.failed": "Ses pages et fichiers n'ont pas pu être importés. Ils attendent toujours : choisissez Importer à nouveau.",
+  "grokMove.handover": "Note de passation : l'état de chaque tâche en cours, lue dans chaque conversation.",
+  "grokMove.movedHandover.comes": "{name} : sa note de passation est ajoutée à sa mémoire, à la place d'une note précédente.",
+  "grokMove.movedHandover.written": "{name} : sa note de passation est maintenant dans sa mémoire.",
+  "grokMove.movedHandover.failed": "{name} : sa note de passation n'a pas pu être enregistrée dans sa mémoire. Relancez le transfert pour réessayer.",
+  "grokMove.filesViaLink": "Les pages et les fichiers arrivent par le lien : demandez au bot MausBot dans Grok Bot de les envoyer, puis choisissez Importer à nouveau."
 }

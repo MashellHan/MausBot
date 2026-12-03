@@ -8034,5 +8034,19 @@
   "server.github.card.clone": "{bot}이(가) {repo}을(를) 복제하지 못했습니다: GitHub가 연결되지 않았습니다.",
   "server.github.card.fetch": "{bot}이(가) {repo}에서 가져오지 못했습니다: GitHub가 연결되지 않았습니다.",
   "server.github.card.description": "GitHub를 연결하면 {bot}이(가) 작업을 내 저장소로 푸시할 수 있습니다.",
-  "server.github.card.connectInApps": "컴퓨터의 앱에서 이 카드로, 또는 앱 화면에서 GitHub를 연결하세요."
+  "server.github.card.connectInApps": "컴퓨터의 앱에서 이 카드로, 또는 앱 화면에서 GitHub를 연결하세요.",
+  "grokMove.count.pages": "페이지",
+  "grokMove.count.files": "파일",
+  "grokMove.pagesNamed": "페이지: {names}",
+  "grokMove.movedWaiting": "{name}: 페이지 {pages}개와 파일 {files}개가 도착했으며 함께 가져옵니다.",
+  "grokMove.noSetup": "{names}의 페이지나 파일은 도착했지만 설정이 아직 오지 않았습니다. Grok Bot의 MausBot 봇에게 설정도 함께 보내 달라고 요청하면 함께 가져옵니다.",
+  "grokMove.movedBrought": "{name}: 페이지 {pages}개와 파일 {files}개를 가져왔습니다.",
+  "grokMove.broughtWhere": "페이지는 각 봇의 “Pages from Grok Bot” 대화에서 열립니다. 파일은 봇 폴더의 from-grok 아래에 있습니다.",
+  "grokMove.brought.skipped": "가져오지 못한 항목: {names}",
+  "grokMove.brought.failed": "페이지와 파일을 가져오지 못했습니다. 아직 대기 중이므로 가져오기를 다시 선택해 주세요.",
+  "grokMove.handover": "인수인계 메모: 각 작업의 현재 진행 상황으로, 모든 대화에서 읽습니다.",
+  "grokMove.movedHandover.comes": "{name}: 이전 메모 대신 새 인수인계 메모가 메모리에 들어갑니다.",
+  "grokMove.movedHandover.written": "{name}: 인수인계 메모가 이제 메모리에 저장되었습니다.",
+  "grokMove.movedHandover.failed": "{name}: 인수인계 메모를 메모리에 저장하지 못했습니다. 다시 옮겨서 한 번 더 시도해 주세요.",
+  "grokMove.filesViaLink": "페이지와 파일은 링크를 통해 가져옵니다. Grok Bot의 MausBot 봇에게 보내 달라고 요청한 뒤 가져오기를 다시 선택하세요."
 }

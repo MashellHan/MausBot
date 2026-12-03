@@ -4474,5 +4474,19 @@
   "server.github.card.clone": "{bot} не вдалося клонувати {repo}: GitHub не підключено.",
   "server.github.card.fetch": "{bot} не вдалося отримати зміни з {repo}: GitHub не підключено.",
   "server.github.card.description": "Підключіть GitHub, щоб {bot} міг надсилати роботу у ваші репозиторії.",
-  "server.github.card.connectInApps": "Підключіть GitHub через цю картку в застосунку на комп'ютері або в розділі «Застосунки»."
+  "server.github.card.connectInApps": "Підключіть GitHub через цю картку в застосунку на комп'ютері або в розділі «Застосунки».",
+  "grokMove.count.pages": "Сторінки",
+  "grokMove.count.files": "Файли",
+  "grokMove.pagesNamed": "Сторінки: {names}",
+  "grokMove.movedWaiting": "{name}: надійшло {pages} сторінок і {files} файлів — вони також перенесуться.",
+  "grokMove.noSetup": "Для {names} надійшли сторінки або файли, але без налаштувань. Попросіть бота MausBot у Grok Bot надіслати також налаштування, і тоді вони перенесуться.",
+  "grokMove.movedBrought": "{name}: перенесено {pages} сторінок і {files} файлів.",
+  "grokMove.broughtWhere": "Сторінки відкриваються в чаті «Pages from Grok Bot» кожного бота. Файли лежать у його папці, в каталозі from-grok.",
+  "grokMove.brought.skipped": "Не вдалося перенести: {names}",
+  "grokMove.brought.failed": "Не вдалося перенести сторінки й файли. Вони ще чекають: виберіть «Імпортувати» ще раз.",
+  "grokMove.handover": "Нотатка передавання справ: стан кожної роботи, яку бот читає в кожній розмові.",
+  "grokMove.movedHandover.comes": "{name}: нотатка передавання справ потрапляє в пам'ять бота замість попередньої.",
+  "grokMove.movedHandover.written": "{name}: нотатка передавання справ тепер у його пам'яті.",
+  "grokMove.movedHandover.failed": "{name}: не вдалося зберегти нотатку передавання справ у пам'яті. Перенесіть бота ще раз, щоб спробувати знову.",
+  "grokMove.filesViaLink": "Сторінки й файли переносяться через посилання: попросіть бота MausBot у Grok Bot надіслати їх, а потім знову виберіть «Імпортувати»."
 }

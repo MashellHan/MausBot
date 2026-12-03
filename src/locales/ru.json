@@ -7556,5 +7556,19 @@
   "server.github.card.clone": "{bot} не удалось клонировать {repo}: GitHub не подключён.",
   "server.github.card.fetch": "{bot} не удалось получить изменения из {repo}: GitHub не подключён.",
   "server.github.card.description": "Подключите GitHub, чтобы {bot} мог отправлять работу в ваши репозитории.",
-  "server.github.card.connectInApps": "Подключите GitHub через эту карточку в приложении на компьютере или в разделе «Приложения»."
+  "server.github.card.connectInApps": "Подключите GitHub через эту карточку в приложении на компьютере или в разделе «Приложения».",
+  "grokMove.count.pages": "Страницы",
+  "grokMove.count.files": "Файлы",
+  "grokMove.pagesNamed": "Страницы: {names}",
+  "grokMove.movedWaiting": "{name}: получено {pages} страниц и {files} файлов — они тоже перенесутся.",
+  "grokMove.noSetup": "Для {names} пришли страницы или файлы, но нет настроек. Попросите бота MausBot в Grok Bot отправить и настройки, тогда они перенесутся.",
+  "grokMove.movedBrought": "{name}: перенесено {pages} страниц и {files} файлов.",
+  "grokMove.broughtWhere": "Страницы открываются в чате «Pages from Grok Bot» каждого бота. Файлы находятся в его папке, в каталоге from-grok.",
+  "grokMove.brought.skipped": "Не удалось перенести: {names}",
+  "grokMove.brought.failed": "Не удалось перенести страницы и файлы. Они ещё ждут — нажмите «Импортировать» ещё раз.",
+  "grokMove.handover": "Заметка о передаче дел: на каком этапе находится каждая задача, читается в каждом разговоре.",
+  "grokMove.movedHandover.comes": "{name}: заметка о передаче дел переносится в память бота вместо прежней.",
+  "grokMove.movedHandover.written": "{name}: заметка о передаче дел теперь в памяти бота.",
+  "grokMove.movedHandover.failed": "{name}: не удалось сохранить заметку о передаче дел в памяти. Перенесите бота ещё раз, чтобы повторить попытку.",
+  "grokMove.filesViaLink": "Страницы и файлы переносятся по ссылке: попросите бота MausBot в Grok Bot отправить их, а затем снова нажмите «Импортировать»."
 }
