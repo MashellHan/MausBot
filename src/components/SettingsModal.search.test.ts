@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), scrolled: [] as Element[], section: "overview" }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), scrolled: [] as Element[], section: "overview", mode: "simple" as "raw" | "simple" | "advanced" }));
 vi.mock("@/lib/scroll-within", () => ({ scrollWithin: (_scroller: unknown, target: Element) => { fixture.scrolled.push(target); }, scrollParent: () => null }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -16,7 +16,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
     refreshInstances: vi.fn(),
   }),
 }));
-vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, useInterfaceMode: () => "simple", setInterfaceMode: vi.fn(), setAdvancedMode: vi.fn() }));
+vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.mode === "advanced", useInterfaceMode: () => fixture.mode, setInterfaceMode: vi.fn(), setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => null }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: {} } }) }));
@@ -41,6 +41,7 @@ beforeAll(() => {
 beforeEach(async () => {
   vi.clearAllMocks();
   fixture.section = "overview";
+  fixture.mode = "simple";
   setLocale("en");
   scrolled.length = 0;
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
@@ -88,6 +89,20 @@ describe("Settings search in Simple mode", () => {
     expect(hit.textContent).toContain("Advanced");
     flushSync(() => hit.click());
     expect(vi.mocked(setAdvancedMode)).toHaveBeenCalledWith(true);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "bots" });
+  });
+
+  it("keeps Raw mode when opening an Advanced-only search hit or section", () => {
+    fixture.mode = "raw";
+    fixture.section = "general";
+    flushSync(() => root.render(createElement(SettingsModal)));
+    expect(vi.mocked(setAdvancedMode)).not.toHaveBeenCalled();
+    fixture.section = "overview";
+    flushSync(() => root.render(createElement(SettingsModal)));
+    type("parallel threads");
+    const hit = document.querySelector<HTMLButtonElement>('[data-settings-hit="parallel"]')!;
+    flushSync(() => hit.click());
+    expect(vi.mocked(setAdvancedMode)).not.toHaveBeenCalled();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "bots" });
   });
 
