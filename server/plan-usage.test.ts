@@ -748,6 +748,23 @@ describe("plan usage fetcher", () => {
     expect(JSON.stringify(report)).not.toContain(SECRET);
   });
 
+  it("keeps a Claude (API key) instance off the subscription meter alongside other Claude instances", async () => {
+    const accounts = planAccountsFromInstances({
+      claude: { driver: "claudeAgent" },
+      api: { driver: "claudeAgent", displayName: "Claude (API key)", config: { requireApiKey: true } },
+    });
+    expect(accounts).toEqual([
+      { id: "claude", name: "Claude", driver: "claude", environment: {}, noUsage: true },
+      { id: "api", name: "Claude (API key)", driver: "claude", environment: {}, noUsage: true },
+    ]);
+    const read = vi.fn((_account: PlanAccount) => ({ token: SECRET, accountId: null, expired: false }));
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({ seven_day: { utilization: 100, resets_at: "2026-10-19T15:40:00Z" } }));
+    const report = await fetchPlanUsage(accounts, { fetch: fetchImpl, now: () => NOW, credentials: { read } });
+    expect(read).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(report.providers).toEqual([]);
+  });
+
   it("never serves a cached report across a Codex auth mode change", async () => {
     const read = vi.fn((_account: PlanAccount) => ({ token: SECRET, accountId: null, expired: false }));
     const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({}));
