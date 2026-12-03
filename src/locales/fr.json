@@ -568,6 +568,7 @@
   "chat.liveness.silentMinutes": "rien de nouveau depuis {count} min",
   "chat.nextVersion": "Version suivante",
   "chat.notice.devinAccountRefused": "Devin a refusé cette demande pour le compte connecté. Vérifie l'offre et les crédits Devin, puis réessaie.",
+  "chat.notice.signedInAgain": "{engine} est de nouveau connecté.",
   "chat.now.editedFile": "A modifié un fichier",
   "chat.now.editedNamed": "A modifié {target}",
   "chat.now.openActivity": "Ouvrir l’activité",

@@ -1009,6 +1009,7 @@
   "chat.newMessagesAria": "Tin nhắn mới",
   "chat.nextVersion": "Phiên bản tiếp theo",
   "chat.notice.devinAccountRefused": "Devin đã từ chối yêu cầu này cho tài khoản đã đăng nhập. Hãy kiểm tra gói và tín dụng Devin, rồi thử lại.",
+  "chat.notice.signedInAgain": "{engine} đã đăng nhập lại.",
   "chat.now.editedFile": "Đã sửa một tệp",
   "chat.now.editedNamed": "Đã sửa {target}",
   "chat.now.openActivity": "Mở hoạt động",

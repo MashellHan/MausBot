@@ -506,6 +506,7 @@
   "chat.liveness.silentMinutes": "{count} मिनट से कुछ नया नहीं",
   "chat.nextVersion": "अगला संस्करण",
   "chat.notice.devinAccountRefused": "Devin ने साइन-इन खाते के लिए यह अनुरोध अस्वीकार कर दिया। उसका Devin प्लान और क्रेडिट जाँचें, फिर दोबारा कोशिश करें।",
+  "chat.notice.signedInAgain": "{engine} फिर से साइन इन हो गया है।",
   "chat.now.editedFile": "एक फ़ाइल संपादित की",
   "chat.now.editedNamed": "{target} संपादित किया",
   "chat.now.openActivity": "गतिविधि खोलें",

@@ -2324,6 +2324,7 @@
   "chat.notice.resumingAfterRestart": "重启后继续",
   "chat.notice.signIn": "登录",
   "chat.notice.signInHint": "打开 AI 设置以重新登录",
+  "chat.notice.signedInAgain": "{engine} 已重新登录。",
   "chat.notice.stalled": "{minutes} 分钟没有活动——该轮次已停止",
   "chat.notice.stop.maxRequests": "这个轮次在写完之前就达到了单个轮次允许的模型请求次数（停止原因：{reason}）。请让它从中断处继续，或把任务拆开。",
   "chat.notice.stop.maxTokens": "{provider} 的回复在写完之前就达到了最大长度（停止原因：{reason}）。请让它继续，或要求它给出更短的答案。",

@@ -1575,6 +1575,7 @@
   "chat.newMessagesAria": "Новые сообщения",
   "chat.nextVersion": "Следующая версия",
   "chat.notice.devinAccountRefused": "Devin отклонил этот запрос для подключённого аккаунта. Проверьте тариф и кредиты Devin, затем попробуйте снова.",
+  "chat.notice.signedInAgain": "Вход в {engine} выполнен снова.",
   "chat.now.editedFile": "Изменил файл",
   "chat.now.editedNamed": "Изменил {target}",
   "chat.now.openActivity": "Открыть активность",

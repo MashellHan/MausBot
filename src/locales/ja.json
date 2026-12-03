@@ -1669,6 +1669,7 @@
   "chat.notice.devinAccountRefused": "Devin はサインイン中のアカウントでのこのリクエストを拒否しました。Devin のプランとクレジットを確認してから、もう一度お試しください。",
   "chat.notice.signIn": "サインイン",
   "chat.notice.signInHint": "AI の設定を開いて、もう一度サインイン",
+  "chat.notice.signedInAgain": "{engine} に再度サインインしました。",
   "chat.now.editedFile": "ファイルを編集しました",
   "chat.now.editedNamed": "{target} を編集しました",
   "chat.now.openActivity": "アクティビティを開く",
