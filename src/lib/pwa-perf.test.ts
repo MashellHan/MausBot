@@ -5,6 +5,7 @@ import {
   getPwaPerfSnapshot,
   MAX_PWA_PERF_EVENTS,
   pwaPerf,
+  readPwaBootBreadcrumbs,
 } from "./pwa-perf";
 
 describe("pwa-perf telemetry ring buffer", () => {
@@ -101,5 +102,42 @@ describe("pwa-perf telemetry ring buffer", () => {
         main_entry: 40,
       },
     });
+  });
+
+  it("persists compact privacy-safe boot breadcrumbs to localStorage when enabled", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    });
+
+    const first = createPwaPerfRegistry(() => 10, undefined, {
+      persistBreadcrumbs: true,
+      wallClockNow: () => 1_700_000_000_000,
+    });
+    first.mark("main_entry");
+    first.mark("pwa_config_ready", "existing");
+    first.setBootPath("cached");
+    first.mark("root_render_called");
+
+    const second = createPwaPerfRegistry(() => 20, undefined, {
+      persistBreadcrumbs: true,
+      wallClockNow: () => 1_700_000_010_000,
+    });
+    second.mark("main_entry");
+    second.mark("first_live_sse_connected");
+
+    expect(readPwaBootBreadcrumbs()).toEqual([
+      {
+        startedAt: 1_700_000_000_000,
+        bootPath: "cached",
+        lastPhase: "root_render_called",
+      },
+      {
+        startedAt: 1_700_000_010_000,
+        bootPath: "unknown",
+        lastPhase: "first_live_sse_connected",
+      },
+    ]);
   });
 });

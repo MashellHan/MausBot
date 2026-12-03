@@ -469,17 +469,18 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(html).not.toContain("data-sidebar-mini-apps");
   });
 
-  it("sets inert and compositor-layer classes on the closed mobile drawer and activates translate-x-0 when open", () => {
+  it("sets inert on the closed mobile drawer and activates translate-x-0 and will-change-transform only when open", () => {
     fixture.phone = true;
     fixture.advanced = false;
     vi.stubGlobal("window", { innerWidth: 390, location: { protocol: "http:", search: "" } });
     const closed = render(false);
     expect(closed).toMatch(/<aside[^>]*inert=""/);
-    expect(closed).toContain("max-md:will-change-transform");
+    expect(closed).not.toContain("max-md:will-change-transform");
     expect(closed).toContain("max-md:duration-[240ms]");
     expect(closed).toContain("max-md:pointer-events-none");
     const opened = render(true);
     expect(opened).not.toMatch(/<aside[^>]*inert=""/);
+    expect(opened).toContain("max-md:will-change-transform");
     expect(opened).toContain("max-md:translate-x-0");
   });
 
