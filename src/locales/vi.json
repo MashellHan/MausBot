@@ -6489,5 +6489,9 @@
   "grokMove.movedHandover.comes": "{name}: ghi chú bàn giao sẽ vào bộ nhớ của bot, thay thế ghi chú trước đó.",
   "grokMove.movedHandover.written": "{name}: ghi chú bàn giao hiện đã nằm trong bộ nhớ của bot.",
   "grokMove.movedHandover.failed": "{name}: không thể lưu ghi chú bàn giao vào bộ nhớ của bot. Hãy chuyển lại để thử thêm lần nữa.",
-  "grokMove.filesViaLink": "Trang và tệp được chuyển qua liên kết: hãy nhờ bot MausBot trong Grok Bot gửi chúng, rồi chọn Nhập lại."
+  "grokMove.filesViaLink": "Trang và tệp được chuyển qua liên kết: hãy nhờ bot MausBot trong Grok Bot gửi chúng, rồi chọn Nhập lại.",
+  "chat.notice.kimiSignInExpired": "Phiên đăng nhập Kimi đã hết hạn. Hãy đăng nhập lại trong Cài đặt → AI.",
+  "native.lendTray.whyShared": "giờ có người khác đăng nhập vào đó, nên nó không còn dùng máy tính này như của riêng bạn.",
+  "native.lendTray.whyNotOwner": "ứng dụng này không còn đăng nhập vào đó với tư cách chủ sở hữu. Hãy mở nó từ ứng dụng này và đăng nhập với tư cách chủ sở hữu.",
+  "server.lendingLift.checkBack": "Một lịch kiểm tra lại bạn đặt trước đó đã thức dậy tại đây. Cho phép chỉ để lần kiểm tra lại này dùng {device} của bạn."
 }

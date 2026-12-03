@@ -8064,5 +8064,9 @@
   "grokMove.movedHandover.comes": "{name}: 이전 메모 대신 새 인수인계 메모가 메모리에 들어갑니다.",
   "grokMove.movedHandover.written": "{name}: 인수인계 메모가 이제 메모리에 저장되었습니다.",
   "grokMove.movedHandover.failed": "{name}: 인수인계 메모를 메모리에 저장하지 못했습니다. 다시 옮겨서 한 번 더 시도해 주세요.",
-  "grokMove.filesViaLink": "페이지와 파일은 링크를 통해 가져옵니다. Grok Bot의 MausBot 봇에게 보내 달라고 요청한 뒤 가져오기를 다시 선택하세요."
+  "grokMove.filesViaLink": "페이지와 파일은 링크를 통해 가져옵니다. Grok Bot의 MausBot 봇에게 보내 달라고 요청한 뒤 가져오기를 다시 선택하세요.",
+  "chat.notice.kimiSignInExpired": "Kimi 로그인이 만료되었습니다. 설정 → AI에서 다시 로그인하세요.",
+  "native.lendTray.whyShared": "이제 다른 사람도 로그인하므로 이 컴퓨터를 나만의 컴퓨터로 더 이상 사용하지 않습니다.",
+  "native.lendTray.whyNotOwner": "이 앱이 더 이상 소유자로 로그인되어 있지 않습니다. 이 앱에서 열고 소유자로 로그인하세요.",
+  "server.lendingLift.checkBack": "이전에 설정한 체크백이 여기서 깨어났습니다. 허용하면 이 체크백만 {device}을(를) 사용할 수 있습니다."
 }

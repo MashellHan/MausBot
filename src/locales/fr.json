@@ -4232,5 +4232,9 @@
   "grokMove.movedHandover.comes": "{name} : sa note de passation est ajoutée à sa mémoire, à la place d'une note précédente.",
   "grokMove.movedHandover.written": "{name} : sa note de passation est maintenant dans sa mémoire.",
   "grokMove.movedHandover.failed": "{name} : sa note de passation n'a pas pu être enregistrée dans sa mémoire. Relancez le transfert pour réessayer.",
-  "grokMove.filesViaLink": "Les pages et les fichiers arrivent par le lien : demandez au bot MausBot dans Grok Bot de les envoyer, puis choisissez Importer à nouveau."
+  "grokMove.filesViaLink": "Les pages et les fichiers arrivent par le lien : demandez au bot MausBot dans Grok Bot de les envoyer, puis choisissez Importer à nouveau.",
+  "chat.notice.kimiSignInExpired": "La connexion à Kimi a expiré. Reconnectez-vous dans Paramètres → IA.",
+  "native.lendTray.whyShared": "d'autres personnes s'y connectent maintenant, il n'utilise donc plus cet ordinateur comme le tien seul.",
+  "native.lendTray.whyNotOwner": "cette app n'y est plus connectée en tant que propriétaire. Ouvre-le depuis cette app et connecte-toi en tant que propriétaire.",
+  "server.lendingLift.checkBack": "Un rappel de vérification que vous aviez programmé plus tôt s’est réveillé ici. Autoriser ne laisse que cette vérification utiliser votre {device}."
 }

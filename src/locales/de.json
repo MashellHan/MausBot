@@ -4538,5 +4538,9 @@
   "grokMove.movedHandover.comes": "{name}: Die Übergabenotiz wird in seinen Speicher übernommen und ersetzt eine frühere.",
   "grokMove.movedHandover.written": "{name}: Die Übergabenotiz befindet sich jetzt in seinem Speicher.",
   "grokMove.movedHandover.failed": "{name}: Die Übergabenotiz konnte nicht in seinem Speicher gespeichert werden. Übertrage ihn erneut, um es noch einmal zu versuchen.",
-  "grokMove.filesViaLink": "Seiten und Dateien kommen über den Link mit: Bitte den MausBot-Bot in Grok Bot, sie zu senden, und wähle dann erneut Importieren."
+  "grokMove.filesViaLink": "Seiten und Dateien kommen über den Link mit: Bitte den MausBot-Bot in Grok Bot, sie zu senden, und wähle dann erneut Importieren.",
+  "chat.notice.kimiSignInExpired": "Die Kimi-Anmeldung ist abgelaufen. Melde dich unter Einstellungen → KI erneut an.",
+  "native.lendTray.whyShared": "dort melden sich jetzt andere Personen an, daher nutzt er diesen Computer nicht mehr als nur deinen.",
+  "native.lendTray.whyNotOwner": "diese App ist dort nicht mehr als Besitzer angemeldet. Öffne ihn aus dieser App und melde dich als Besitzer an.",
+  "server.lendingLift.checkBack": "Ein Check-back, den du vorher eingestellt hast, ist hier aufgewacht. „Erlauben“ lässt nur diesen einen Check-back deinen {device} benutzen."
 }

@@ -6326,5 +6326,9 @@
   "grokMove.movedHandover.comes": "{name}: devir notu, önceki notun yerine belleğine aktarılır.",
   "grokMove.movedHandover.written": "{name}: devir notu artık belleğinde.",
   "grokMove.movedHandover.failed": "{name}: devir notu belleğine kaydedilemedi. Bir kez daha denemek için yeniden taşıyın.",
-  "grokMove.filesViaLink": "Sayfalar ve dosyalar bağlantı üzerinden gelir: Grok Bot içindeki MausBot botundan bunları göndermesini isteyin, ardından yeniden İçe aktar'ı seçin."
+  "grokMove.filesViaLink": "Sayfalar ve dosyalar bağlantı üzerinden gelir: Grok Bot içindeki MausBot botundan bunları göndermesini isteyin, ardından yeniden İçe aktar'ı seçin.",
+  "chat.notice.kimiSignInExpired": "Kimi oturumunun süresi doldu. Ayarlar → AI bölümünden yeniden oturum açın.",
+  "native.lendTray.whyShared": "artık başka kişiler de oturum açıyor, bu yüzden bu bilgisayarı yalnızca sizinki olarak kullanmıyor.",
+  "native.lendTray.whyNotOwner": "bu uygulama artık orada sahibi olarak oturum açmış değil. Bu uygulamadan açın ve sahibi olarak oturum açın.",
+  "server.lendingLift.checkBack": "Daha önce ayarladığınız bir geri kontrol burada uyandı. İzin Ver yalnızca bu geri kontrolün {device} cihazınızı kullanmasına izin verir."
 }
