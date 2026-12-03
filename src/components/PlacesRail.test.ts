@@ -926,3 +926,14 @@ it("a server saved by hand: its menu offers Rename, saved by main on this comput
   expect(rename.mock.calls, "by the circle's own id, which main listed").toEqual([["vps", "家里的服务器"], ["vps", "家里的服务器"]]);
   expect(host.querySelector("[data-rail-menu]"), "saved: the menu closes").toBeNull();
 });
+
+it("a hand-saved server that is reconnecting shows a waiting ring and reconnecting label on the rail", async () => {
+  rail = { places: [
+    place("home", "My Cloud", { active: true }),
+    place("mac", "Mac at home", { kind: "server", reconnecting: true }),
+  ], add: { cloud: false, link: true, address: false } };
+  await mount(createElement(PlacesRail));
+  const mac = host.querySelector('[data-rail-place="mac"]')!;
+  expect(mac.getAttribute("title")).toBe("Mac at home: reconnecting");
+  expect(mac.querySelector("[data-rail-ring]")?.getAttribute("data-rail-ring")).toBe("waiting");
+});

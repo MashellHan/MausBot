@@ -3,8 +3,21 @@ import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { placeRowText, type PlaceRow, type PlaceSource } from "../shared/place-view.ts";
 import { PLAIN_WORDS } from "./local-computer-guidance.ts";
-import { theirComputer, type LentPlatform } from "./lent-computers.ts";
+import { deviceWord, theirComputer, type LentPlatform } from "./lent-computers.ts";
 export type { Surface, PlaceSource };
+
+export interface PinnedSharedComputerTarget {
+  id: string;
+  name: string;
+  platform?: LentPlatform | null;
+  status: "online" | "offline" | "stopped" | "unknown";
+  lastSeenAt?: number;
+  scopes?: {
+    folders?: number | ReadonlyArray<{ id: string; name: string; write: boolean }>;
+    terminal?: boolean;
+    screen?: boolean;
+  };
+}
 
 /** The bot's "Works on" setting; undefined = Auto. */
 export type Destination = Surface | "off" | undefined;
@@ -298,6 +311,44 @@ export function computerSelectionPrompt(opts: { cloudHome?: boolean } = {}): str
   return text;
 }
 
+function sanitizeSharedComputerName(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  return name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0, 80) || "that computer";
+}
+
+function formatUtcMinute(at: number): string {
+  return new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+
+function pinnedSharedComputerScopes(scopes: PinnedSharedComputerTarget["scopes"]): string {
+  if (!scopes) return "";
+  const parts: string[] = [];
+  if (Array.isArray(scopes.folders) && scopes.folders.length > 0) {
+    parts.push(`folders (${scopes.folders.map((folder) => sanitizeSharedComputerName(folder.name)).join(", ")})`);
+  } else if (typeof scopes.folders === "number" && scopes.folders > 0) {
+    parts.push(scopes.folders === 1 ? "1 shared folder" : `${scopes.folders} shared folders`);
+  }
+  if (scopes.terminal) parts.push("terminal");
+  if (scopes.screen) parts.push("apps and screen");
+  return parts.length > 0 ? ` Available scopes right now: ${parts.join(", ")}.` : "";
+}
+
+/** Explicit prompt guidance when a bot is pinned to one lent/shared computer in Works on. */
+export function pinnedSharedComputerPrompt(target: PinnedSharedComputerTarget): string {
+  const name = sanitizeSharedComputerName(target.name);
+  const device = deviceWord(target.platform);
+  if (target.status === "online") {
+    return ` This bot is configured to work on the shared ${device} "${name}" (computer_id: "${target.id}"), which is online right now.${pinnedSharedComputerScopes(target.scopes)} For this bot's computer work — files, commands, apps and screen — use shared_computer targeting computer_id "${target.id}" (call list_shared_computers first when you need folder ids or live scopes; use computer_tools and computer_call for its apps and screen). Do not silently substitute this server's local filesystem, shell, or another computer for "${name}".`;
+  }
+  if (target.status === "stopped") {
+    return ` This bot is configured to work on the shared ${device} "${name}" (computer_id: "${target.id}"), but lending is currently paused or turned off on that ${device}. For any task that needs that computer, tell the user in one sentence to open mymausbot on "${name}" and resume sharing it; never silently substitute this host's local filesystem, terminal, or screen.`;
+  }
+  const lastSeen = typeof target.lastSeenAt === "number" && target.lastSeenAt > 0
+    ? ` (last seen ${formatUtcMinute(target.lastSeenAt)})`
+    : "";
+  return ` This bot is configured to work on the shared ${device} "${name}" (computer_id: "${target.id}"), which is currently offline${lastSeen}. For any task that needs that computer, tell the user in one sentence to open mymausbot on "${name}" so it reconnects; never silently substitute this host's local filesystem, terminal, or screen.`;
+}
+
 /** Built from what was actually mounted, never from the setting, so the model is only told about tools it can call.
  * `ownComputer`: on a Cloud home, the person's lent computers (newest first) when this turn has the shared-computer tools.
  * `lentToServer`: the same on any other server, for a person who lends it a computer. */
@@ -306,6 +357,7 @@ export function surfacePrompt(
   opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; cloudHome?: boolean; botOpened?: boolean;
     ownComputer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
     lentToServer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
+    pinnedSharedComputer?: PinnedSharedComputerTarget;
     /** This computer can be picked for this bot here: its name, and the platform this server runs on. */
     thisComputer?: { bot: string; botId?: string; platform: NodeJS.Platform } } = {},
 ): string {
@@ -351,7 +403,11 @@ export function surfacePrompt(
     for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
     text += ownComputerSentence(opts.lentToServer, computer);
   }
-  if (opts.thisComputer && !opts.cloudHome && !reportBack && mounted.computer !== "local") {
+  if (opts.pinnedSharedComputer) {
+    for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
+    text += pinnedSharedComputerPrompt(opts.pinnedSharedComputer);
+  }
+  if (opts.thisComputer && !opts.cloudHome && !reportBack && mounted.computer !== "local" && !opts.pinnedSharedComputer) {
     text += ownFilesSentence(opts.thisComputer, mounted.computer, Boolean(opts.canSelect), opts.lentToServer);
   }
   return text + (opts.note ?? "");

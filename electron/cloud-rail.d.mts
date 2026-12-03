@@ -33,6 +33,8 @@ export interface RailPlace {
   server?: true;
   /** Not heard from in the last few minutes. */
   offline?: true;
+  /** Temporarily reconnecting after a dropped connection. */
+  reconnecting?: true;
   /** When the Admin last heard from it (ms). */
   lastSeenAt?: number;
   /** Signed in, but only reachable on its own network: nothing to open from here. */
@@ -95,5 +97,5 @@ export type AddCloudView =
 export declare const RAIL_MIN_PLACES: number;
 export declare const PROFILE_PLACE: "profile:";
 /** main's own circles: each as the page sees it, plus the Cloud main acts on for it (never sent to a page). */
-export declare function railPlaces(input: { saved: { environments: any[]; activeId: string }; home?: string | null; mine?: string | null; state?: unknown; offers?: (entry: any) => boolean; waiting?: (id: string) => boolean; accounts?: any[]; profiles?: Array<{ id: string; name?: string | null; color?: string | null; swatch?: string | null; active?: boolean; settling?: string }>; computerSettling?: string | null }): Array<RailPlace & { cloudId?: string }>;
+export declare function railPlaces(input: { saved: { environments: any[]; activeId: string }; home?: string | null; mine?: string | null; state?: unknown; offers?: (entry: any) => boolean; waiting?: (id: string) => boolean; serverStatuses?: Array<{ id: string; state: string; lastHealthyAt?: number | null }> | null; accounts?: any[]; profiles?: Array<{ id: string; name?: string | null; color?: string | null; swatch?: string | null; active?: boolean; settling?: string }>; computerSettling?: string | null }): Array<RailPlace & { cloudId?: string }>;
 export declare function addCloudView(state: unknown, offer: import("./cloud-home.mjs").CloudOffer | null): AddCloudView;
