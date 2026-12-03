@@ -1,5 +1,53 @@
 export const MAX_PWA_PERF_EVENTS = 64;
 export const MAX_SNAPSHOT_WRITE_SAMPLES = 32;
+const PWA_BOOT_BREADCRUMB_KEY = "omb.pwa.boot.breadcrumb.v1";
+const MAX_BOOT_BREADCRUMBS = 5;
+
+export interface PwaBootBreadcrumb {
+  startedAt: number;
+  bootPath: PwaBootPath;
+  lastPhase: PwaPerfPhase;
+  detail?: string;
+}
+
+const BREADCRUMB_PHASES = new Set<PwaPerfPhase>([
+  "main_entry",
+  "pwa_config_ready",
+  "idb_cache_ready",
+  "locale_ready",
+  "root_render_called",
+  "first_cached_paint",
+  "first_live_sse_connected",
+]);
+
+function persistBootBreadcrumb(entry: PwaBootBreadcrumb): void {
+  try {
+    const ls = globalThis.localStorage;
+    if (!ls || typeof ls.getItem !== "function" || typeof ls.setItem !== "function") return;
+    const raw = ls.getItem(PWA_BOOT_BREADCRUMB_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    const list: PwaBootBreadcrumb[] = Array.isArray(parsed) ? parsed : [];
+    const last = list.at(-1);
+    if (last && last.startedAt === entry.startedAt) {
+      list[list.length - 1] = entry;
+    } else {
+      list.push(entry);
+    }
+    ls.setItem(PWA_BOOT_BREADCRUMB_KEY, JSON.stringify(list.slice(-MAX_BOOT_BREADCRUMBS)));
+  } catch {
+  }
+}
+
+export function readPwaBootBreadcrumbs(): PwaBootBreadcrumb[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(PWA_BOOT_BREADCRUMB_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as PwaBootBreadcrumb[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export type PwaPerfPhase =
   | "html_shell_start"
@@ -81,8 +129,11 @@ function roundMs(value: number): number {
 export function createPwaPerfRegistry(
   nowFn: () => number = defaultNow,
   onChange?: (snapshot: PwaPerfSnapshot) => void,
+  options: { persistBreadcrumbs?: boolean; wallClockNow?: () => number } = {},
 ): PwaPerfRegistry {
+  let bootStartedAt = (options.wallClockNow ?? Date.now)();
   let bootPath: PwaBootPath = "unknown";
+  let lastBreadcrumbPhase: PwaPerfPhase = "main_entry";
   let milestones: Partial<Record<PwaPerfPhase, number>> = {};
   let events: PwaPerfEvent[] = [];
   let droppedEvents = 0;
@@ -152,11 +203,27 @@ export function createPwaPerfRegistry(
       }
       pushEvent(detail ? { phase, atMs: ts, detail } : { phase, atMs: ts });
       safePerfMark(phase);
+      if (options.persistBreadcrumbs && BREADCRUMB_PHASES.has(phase)) {
+        lastBreadcrumbPhase = phase;
+        persistBootBreadcrumb({
+          startedAt: bootStartedAt,
+          bootPath,
+          lastPhase: phase,
+          ...(detail ? { detail: detail.slice(0, 64) } : {}),
+        });
+      }
       publish();
       return ts;
     },
     setBootPath(path) {
       bootPath = path;
+      if (options.persistBreadcrumbs) {
+        persistBootBreadcrumb({
+          startedAt: bootStartedAt,
+          bootPath,
+          lastPhase: lastBreadcrumbPhase,
+        });
+      }
       publish();
     },
     recordSnapshotWrite(durationMs, bytesApprox) {
@@ -180,7 +247,9 @@ export function createPwaPerfRegistry(
     },
     snapshot: buildSnapshot,
     reset() {
+      bootStartedAt = (options.wallClockNow ?? Date.now)();
       bootPath = "unknown";
+      lastBreadcrumbPhase = "main_entry";
       milestones = {};
       events = [];
       droppedEvents = 0;
@@ -203,7 +272,7 @@ function publishToWindow(snapshot: PwaPerfSnapshot): void {
   }
 }
 
-export const pwaPerf = createPwaPerfRegistry(defaultNow, publishToWindow);
+export const pwaPerf = createPwaPerfRegistry(defaultNow, publishToWindow, { persistBreadcrumbs: true });
 
 export function bootstrapPwaPerf(): void {
   try {

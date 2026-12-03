@@ -1251,7 +1251,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         // max-md: rather than an md: cancel: Tailwind v4 emits the native `translate`, and any value but `none` makes
         // this a containing block for its `fixed` descendants.
         "max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-full max-md:bg-app",
-        "max-md:transition-transform max-md:duration-[240ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform max-md:[contain:layout_style_paint] max-md:motion-reduce:transition-none",
+        "max-md:transition-transform max-md:duration-[240ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[contain:layout_style_paint] max-md:motion-reduce:transition-none",
+        drawerInteractive && "max-md:will-change-transform",
         draggingDrawer ? "max-md:translate-x-0 max-md:transition-none" : open ? "max-md:translate-x-0" : "max-md:-translate-x-full max-md:pointer-events-none",
       )}
     >
