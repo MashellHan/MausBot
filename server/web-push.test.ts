@@ -407,22 +407,89 @@ describe("WebPushService", () => {
     });
     service.setFocusedThread("session:focused", "t-focused");
 
-    // Focused SSE on t-focused suppresses non-urgent done notification.
+    // Focused SSE on t-focused suppresses done/approval/question on the focused device,
+    // while an unfocused device (session:admin) still receives urgent pushes it subscribes to.
     service.offerBroadcast(
       { kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t-focused" } },
       () => true,
     );
-    await service.flush();
-    expect(requests).toHaveLength(0);
-
-    // Spend only reaches admin devices and respects audience check.
     service.offerBroadcast(
-      { kind: "notify", notification: { kind: "spend", botId: "b1", botName: "Scout", threadId: "t-other" } },
+      { kind: "notify", notification: { kind: "approval", botId: "b1", botName: "Scout", threadId: "t-focused" } },
+      () => true,
+    );
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "question", botId: "b1", botName: "Scout", threadId: "t-focused" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests.map((req) => req.url.pathname)).toEqual(["/fcm/send/admin", "/fcm/send/admin"]);
+
+    // Multi-thread focus (main + fork) suppresses both visible threads on the focused device,
+    // but still pushes notifications for another thread.
+    service.setFocusedThreads("session:focused", ["t-main", "t-fork"]);
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t-fork" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests).toHaveLength(2);
+
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t-other-bot" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests).toHaveLength(3);
+    expect(requests[2]!.url.pathname).toBe("/QMx/focused");
+
+    // Clearing focus immediately resumes pushes for the previously focused thread.
+    service.setFocusedThreads("session:focused", []);
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t-main" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests).toHaveLength(4);
+    expect(requests[3]!.url.pathname).toBe("/QMx/focused");
+
+    // Spend still reaches admin devices even if they are focused on that thread, and respects audience check.
+    liveKeys.add("session:admin");
+    service.setFocusedThreads("session:admin", ["t-spend"]);
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "spend", botId: "b1", botName: "Scout", threadId: "t-spend" } },
       (key) => key === "session:admin" || key === "session:focused",
     );
     await service.flush();
+    expect(requests).toHaveLength(5);
+    expect(requests[4]!.url.pathname).toBe("/fcm/send/admin");
+  });
+
+  it("drops queued urgent retries in attempt() if the device focuses the thread before retry delivery", async () => {
+    const keys = makeDeviceKeys();
+    const liveKeys = new Set<string>(["session:retry-focus"]);
+    const { service, requests } = createHarness({
+      liveKeys,
+      responses: ["network-error", { status: 201 }],
+    });
+    await service.upsertSubscription("session:retry-focus", {
+      endpoint: "https://web.push.apple.com/QMx/retry-focus",
+      keys: { p256dh: keys.p256dh, auth: keys.auth },
+      preferences: { enabled: true, urgent: true },
+    });
+
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "approval", botId: "b1", botName: "Scout", threadId: "t-retry" } },
+      () => true,
+    );
+    await service.flush();
     expect(requests).toHaveLength(1);
-    expect(requests[0]!.url.pathname).toBe("/fcm/send/admin");
+    expect(service.pending()).toBe(1);
+
+    // User opens the thread before the retry fires -> queued urgent push is dropped as focused.
+    service.setFocusedThreads("session:retry-focus", ["t-retry"]);
+    await advance(service, WEB_PUSH_RETRY_MS[0]);
+    expect(requests).toHaveLength(1);
+    expect(service.pending()).toBe(0);
   });
 
   it("suppresses noisy bot/runtime stage pushes (Started working / Waiting) and only pushes real notify events once", async () => {

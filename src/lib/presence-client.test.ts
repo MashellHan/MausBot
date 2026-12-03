@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { setLanguageChoice } from "./language-preference";
-import { composerKey, duePing, dueTyping, openTarget, PRESENCE_MIN_INTERVAL_MS, presenceBody, shownLanguage } from "./presence-client";
+import { composerKey, duePing, dueTyping, openTarget, PRESENCE_MIN_INTERVAL_MS, presenceBody, presenceFocusBody, shownLanguage } from "./presence-client";
 
 describe("presence client", () => {
   it("sends the device's zone and the app's language with the desktop source", () => {
@@ -49,5 +49,21 @@ describe("presence client", () => {
     expect(openTarget({ ok: true, returned: true, open: { botId: 5, threadId: "t1" } })).toBeNull();
     expect(openTarget(null)).toBeNull();
     expect(openTarget("nope")).toBeNull();
+  });
+
+  it("builds focus-only payloads with deduplicated thread ids and explicit null clear", () => {
+    expect(presenceFocusBody([])).toEqual({ focusOnly: true, focusedThreadIds: [], threadId: null });
+    expect(presenceFocusBody(["t1", "t1", "t2", "t3"])).toEqual({
+      focusOnly: true,
+      focusedThreadIds: ["t1", "t2"],
+      threadId: "t1",
+    });
+    expect(presenceBody("UTC", "en", "t1", false, ["t1", "fork-1"])).toEqual({
+      source: "desktop",
+      timeZone: "UTC",
+      language: "en",
+      threadId: "t1",
+      focusedThreadIds: ["t1", "fork-1"],
+    });
   });
 });

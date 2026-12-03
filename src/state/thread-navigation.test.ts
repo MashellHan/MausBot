@@ -21,6 +21,18 @@ it("treats a visible fork as read without hiding notifications for another threa
   expect(visibleNotificationThread({ ...state, forkPanel: { ...state.forkPanel, ownerId: "other" } }, "fork")).toBe("main");
 });
 
+it("prefers bot.switchingTo over the previous threadId while a thread switch is loading", () => {
+  const state = {
+    activeView: "chat" as const,
+    selectedId: "bot",
+    bots: [{ id: "bot", threadId: "old-thread", switchingTo: "target-thread" }],
+    groups: [],
+  };
+  expect(visibleNotificationThread(state, "target-thread")).toBe("target-thread");
+  expect(visibleNotificationThread(state, "old-thread")).toBe("target-thread");
+  expect(visibleNotificationThread({ ...state, activeView: "routines" as const }, "target-thread")).toBeNull();
+});
+
 describe("what a bot's row or tile is marked for", () => {
   it("is what waits on the person first, then an unread reply, then work under way", () => {
     const working = { threadId: "work", busy: true }, unread = { threadId: "reply", unread: true }, waiting = { threadId: "ask", activity: "waiting-on-you" };

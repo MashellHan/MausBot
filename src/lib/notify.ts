@@ -91,6 +91,14 @@ function webPushHandlesKind(kind: NotifyFrame["kind"]): boolean {
   }
 }
 
+export function isPageAttended(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.visibilityState === "hidden") return false;
+  if (typeof document.hasFocus === "function" && document.hasFocus()) return true;
+  // iOS/iPadOS standalone PWAs can return document.hasFocus() === false while foregrounded and visible.
+  return isStandalonePwa() && document.visibilityState === "visible";
+}
+
 export function showNotification(
   frame: NotifyFrame,
   onOpen: (target: NotificationTarget) => void,
@@ -102,7 +110,7 @@ export function showNotification(
   if (!hasNotificationGlobal && !(isStandalonePwa() && hasServiceWorker)) return;
   if (frame.kind === "done" && !finishedNotificationsEnabled()) return;
   const spend = frame.kind === "spend";
-  if (!spend && document.hasFocus() && visibleThreadId === frame.threadId) return;
+  if (!spend && isPageAttended() && visibleThreadId === frame.threadId) return;
   if (hasNotificationGlobal && Notification.permission !== "granted") return;
 
   const title = placeName ? `${placeName} · ${frame.title}` : frame.title;

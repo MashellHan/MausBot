@@ -7,12 +7,13 @@ function call(auth: RequestAuth, body: unknown, active = vi.fn(async () => ({ re
   const answers: Array<[number, unknown]> = [];
   const heard = vi.fn((_auth: RequestAuth, _language: string) => {});
   const sawChat = vi.fn((_auth: RequestAuth, _threadId: string, _typing: boolean) => {});
-  const route = createPresenceRoutes({ isOwner: (who) => who.scopes.includes("admin"), active, heard, sawChat, ...(team ? { member: () => ({ returned: false }) } : {}) });
+  const setFocus = vi.fn((_auth: RequestAuth, _threadIds: string[]) => {});
+  const route = createPresenceRoutes({ isOwner: (who) => who.scopes.includes("admin"), active, heard, sawChat, setFocus, ...(team ? { member: () => ({ returned: false }) } : {}) });
   const done = route({
     req: {} as never, res: {} as never, url: new URL("http://x/api/presence/active"), path: "/api/presence/active", method: "POST", auth,
     json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never, readBody: (async () => body) as never,
   });
-  return { done, answers, active, heard, sawChat };
+  return { done, answers, active, heard, sawChat, setFocus };
 }
 
 describe("POST /api/presence/active", () => {
@@ -69,8 +70,38 @@ describe("POST /api/presence/active", () => {
     const onTeam = call(member, { threadId: "t1" }, undefined, true);
     await onTeam.done;
     expect(onTeam.sawChat, "a User's open chat is in front of them as an admin's is").toHaveBeenCalledWith(member, "t1", false);
+    expect(onTeam.setFocus).toHaveBeenCalledWith(member, ["t1"]);
     const guest = call(member, { threadId: "t1" });
     await guest.done;
     expect(guest.sawChat, "a My Cloud guest's is not the owner's").not.toHaveBeenCalled();
+    expect(guest.setFocus).not.toHaveBeenCalled();
+  });
+
+  it("handles focusOnly updates (multi-thread focus and explicit null clear) without triggering arrival briefs or sawChat", async () => {
+    const owner = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const multi = call(owner, { focusOnly: true, focusedThreadIds: ["t1", "fork-1", "t1", "../bad", "t3"], threadId: "t1" });
+    await multi.done;
+    expect(multi.setFocus).toHaveBeenCalledWith(owner, ["t1", "fork-1"]);
+    expect(multi.active).not.toHaveBeenCalled();
+    expect(multi.sawChat).not.toHaveBeenCalled();
+    expect(multi.heard).not.toHaveBeenCalled();
+    expect(multi.answers).toEqual([[200, { ok: true }]]);
+
+    const clearedByNull = call(owner, { focusOnly: true, threadId: null });
+    await clearedByNull.done;
+    expect(clearedByNull.setFocus).toHaveBeenCalledWith(owner, []);
+    expect(clearedByNull.active).not.toHaveBeenCalled();
+    expect(clearedByNull.answers).toEqual([[200, { ok: true }]]);
+
+    const clearedByArray = call(owner, { focusOnly: true, focusedThreadIds: [], threadId: null });
+    await clearedByArray.done;
+    expect(clearedByArray.setFocus).toHaveBeenCalledWith(owner, []);
+    expect(clearedByArray.active).not.toHaveBeenCalled();
+
+    const guest = call({ kind: "loopback", scopes: ["client"] }, { focusOnly: true, focusedThreadIds: ["t1"] });
+    await guest.done;
+    expect(guest.setFocus).not.toHaveBeenCalled();
+    expect(guest.active).not.toHaveBeenCalled();
+    expect(guest.answers).toEqual([[200, { ok: true }]]);
   });
 });

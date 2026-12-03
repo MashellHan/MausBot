@@ -9,6 +9,7 @@ vi.mock("./notification-preferences", () => ({
 import { setLocale } from "./i18n";
 import {
   buildNotificationOptions,
+  isPageAttended,
   requestNotificationPermission,
   showNotification,
   type NotifyFrame,
@@ -365,5 +366,50 @@ describe("iOS standalone PWA fallback", () => {
 
     showNotification(frame, vi.fn());
     await vi.waitFor(() => expect(swShow).toHaveBeenCalledOnce());
+  });
+
+  it("treats a visible standalone PWA page as attended even when document.hasFocus() is false, and suppresses active-thread alerts", async () => {
+    const swShow = vi.fn(async () => {});
+    vi.stubGlobal("Notification", class {
+      static permission = "granted" as NotificationPermission;
+      constructor() {
+        throw new TypeError("Illegal constructor");
+      }
+    });
+    vi.stubGlobal("document", { hasFocus: () => false, visibilityState: "visible" });
+    vi.stubGlobal("window", { focus: vi.fn(), matchMedia: () => ({ matches: true }) });
+    vi.stubGlobal("navigator", {
+      standalone: true,
+      serviceWorker: {
+        getRegistration: vi.fn(async () => ({ showNotification: swShow })),
+      },
+    });
+
+    expect(isPageAttended()).toBe(true);
+    showNotification(frame, vi.fn(), undefined, frame.threadId);
+    showNotification({ ...frame, kind: "approval" }, vi.fn(), undefined, frame.threadId);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(swShow).not.toHaveBeenCalled();
+
+    // Another thread still notifies while foregrounded.
+    showNotification(frame, vi.fn(), undefined, "other-thread");
+    await vi.waitFor(() => expect(swShow).toHaveBeenCalledTimes(1));
+
+    // Spend alert still notifies even on the active thread.
+    showNotification({ ...frame, kind: "spend", title: "Spend limit" }, vi.fn(), undefined, frame.threadId);
+    await vi.waitFor(() => expect(swShow).toHaveBeenCalledTimes(2));
+
+    // Backgrounded standalone PWA is never treated as attended.
+    vi.stubGlobal("document", { hasFocus: () => true, visibilityState: "hidden" });
+    expect(isPageAttended()).toBe(false);
+    showNotification(frame, vi.fn(), undefined, frame.threadId);
+    await vi.waitFor(() => expect(swShow).toHaveBeenCalledTimes(3));
+  });
+
+  it("does not treat a blurred desktop browser tab as attended even while visible", () => {
+    vi.stubGlobal("document", { hasFocus: () => false, visibilityState: "visible" });
+    vi.stubGlobal("window", { focus: vi.fn(), matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("navigator", { standalone: false });
+    expect(isPageAttended()).toBe(false);
   });
 });
