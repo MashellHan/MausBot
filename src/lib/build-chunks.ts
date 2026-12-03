@@ -8,6 +8,9 @@ const MARKDOWN_VENDOR_RE =
   /\/node_modules\/(?:react-markdown|remark-[^/]+|rehype-[^/]+|unified|micromark[^/]*|mdast-[^/]+|hast-[^/]+|unist-[^/]+|vfile[^/]*|property-information|space-separated-tokens|comma-separated-tokens|decode-named-character-reference|character-entities|bail|trough|is-plain-obj|devlop|zwitch|estree-util-[^/]+)\//;
 const SHIKI_CORE_RE =
   /\/node_modules\/(?:@shikijs\/core|@shikijs\/engine-javascript|@shikijs\/types|shiki\/dist\/core)\//;
+const AG_GRID_VENDOR_RE = /\/node_modules\/ag-grid-(?:community|react)\//;
+const CODEMIRROR_VENDOR_RE = /\/node_modules\/(?:codemirror|@codemirror|@lezer)\//;
+const NOVNC_VENDOR_RE = /\/node_modules\/@novnc\//;
 
 export function resolveManualChunk(rawId: string): string | undefined {
   const id = rawId.replace(/\\/g, "/");
@@ -30,5 +33,8 @@ export function resolveManualChunk(rawId: string): string | undefined {
   if (ICONS_VENDOR_RE.test(id)) return "vendor-icons";
   if (MARKDOWN_VENDOR_RE.test(id)) return "vendor-markdown";
   if (SHIKI_CORE_RE.test(id)) return "vendor-shiki-core";
+  if (AG_GRID_VENDOR_RE.test(id)) return "vendor-ag-grid";
+  if (CODEMIRROR_VENDOR_RE.test(id)) return "vendor-codemirror";
+  if (NOVNC_VENDOR_RE.test(id)) return "vendor-novnc";
   return undefined;
 }
