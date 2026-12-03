@@ -1,10 +1,117 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "4c16d70054148520213453be884694b3cdedfb12",
-  "lastSyncedUpstreamTag": "v0.1.192+5",
+  "lastSyncedUpstreamSha": "a480bdabdb88b66990f986f02f35cad8c6ce92b1",
+  "lastSyncedUpstreamTag": "v0.1.193+15",
   "lastSyncedAt": "2026-12-03",
-  "lastSyncPrs": ["#1672", "#1680", "#1732", "#1749"],
+  "lastSyncPrs": [
+    "#1725",
+    "#1726",
+    "#1730",
+    "#1733",
+    "#1740",
+    "#1741",
+    "#1742",
+    "#1743",
+    "#1744",
+    "#1746",
+    "#1750",
+    "#1752",
+    "#1754",
+    "#1755",
+    "#1756",
+    "#1780",
+    "#1781",
+    "#1782",
+    "#1784",
+    "#1786",
+    "#1787",
+    "#1789",
+    "#1791",
+    "#1792",
+    "#1793",
+    "#1794",
+    "#1795",
+    "#1796",
+    "#1797",
+    "#1798",
+    "#1799",
+    "#1800",
+    "#1801",
+    "#1802",
+    "#1803",
+    "#1804",
+    "#1805",
+    "#1806",
+    "#1807",
+    "#1808",
+    "#1809",
+    "#1810",
+    "#1811",
+    "#1812"
+  ],
+  "explicitDispositions": [
+    {
+      "upstreamPrs": ["#8335"],
+      "upstreamSha": "387da34075",
+      "decision": "PARTIAL_PENDING_USER_DECISION",
+      "forkPrs": ["#1782"],
+      "reason": "Q10: items 4-5 ported in #1782; items 1-3 remain PENDING_USER_DECISION between Q10-a (Full Official CLI Compliance) and Q10-b (Conservative Split retaining antigravity-local.ts, antigravity-usage-limits.ts, and Google account failover)."
+    },
+    {
+      "upstreamPrs": ["#8336"],
+      "upstreamSha": "c08ab31bbb",
+      "decision": "PARTIAL_DEFERRED",
+      "forkPrs": ["#1724", "#1725", "#1726", "#1784"],
+      "reason": "Q8: features.continueAfterLimit ported default-OFF in #1784; automatic desktop updater default-ON explicitly DEFERRED to protect local self-signed /Applications/MausBot.app."
+    },
+    {
+      "upstreamPrs": ["#8333", "#8366"],
+      "upstreamSha": "fae1b3d895,b958c9e6bc",
+      "decision": "PARTIAL_SKIPPED",
+      "forkPrs": ["#1725", "#1726", "#1733"],
+      "reason": "Q6: core fixes ported in #1725/#1726/#1733; shared/app-frame/app-host.html and Bot Pages citations explicitly SKIPPED to protect the fork Mini Apps sandbox."
+    },
+    {
+      "upstreamPrs": ["#8384", "#8435"],
+      "upstreamSha": "74cbcc3421,ef1145d404",
+      "decision": "PORTED_LEAST_PRIVILEGE",
+      "forkPrs": ["#1803"],
+      "reason": "Q3/Q5: ported in #1803 with strict least-privilege enforcement (no #8339 server/department-access.ts, admin-only /api/sidebar-sections/defaults)."
+    },
+    {
+      "upstreamPrs": ["#8399"],
+      "upstreamSha": "d79804b0dd",
+      "decision": "SKIPPED",
+      "reason": "Upstream Cloud Pro commercial upsell popup (CloudOfferPopup.tsx)."
+    },
+    {
+      "upstreamPrs": ["#8374"],
+      "upstreamSha": "682a4aa060",
+      "decision": "SKIPPED",
+      "reason": "Upstream commercial Server plan licence signing key."
+    },
+    {
+      "upstreamPrs": ["#8451"],
+      "upstreamSha": "eb9059671a",
+      "decision": "SKIPPED",
+      "reason": "Upstream v0.1.193 release version bump."
+    },
+    {
+      "upstreamPrs": ["#8484"],
+      "upstreamSha": "1837218444",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#1809"],
+      "reason": "Train A11 ported in #1809; D3-a src/components/room-feed/* (3 files) and src/locales/th.json explicitly excluded per D3-a and 16-locale policy."
+    },
+    {
+      "upstreamPrs": ["#7349", "#7248"],
+      "upstreamSha": "3d2d2043df,2f4d2eb0e7",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#1736", "#1806", "#1796"],
+      "reason": "server/perf/disk-categories.ts and server/skill-burger/* excluded because those modules are not present in this fork; aa155b8c13 far-side skill_manage refusal assertion carried in #1796."
+    }
+  ],
   "historicalGapBackfill": {
     "range": "3aec210054cdbafec0701100796335f0de1a5b8e..9b1e9d3da3131a842332afc090afc641212dd7f3",
     "reason": "Watermark jumped between #1133 (ending 2026-11-23) and T16 (starting 2026-11-26 v0.1.182), skipping 142 first-parent upstream commits.",
@@ -188,14 +295,108 @@
         "topic": "Wave A9-A10-ChatUI: attachment FileTypeIcon, bubble reply-quote contrast, Cite upload race/Cmd+Enter, MessageActions column bounds",
         "forkPr": "#1746",
         "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#5367"],
+        "topic": "MCP elicitation forms and #1726/#1746 store/draft wiring",
+        "forkPr": "#1752",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7265", "#7340", "#7447", "#8385"],
+        "topic": "GitHub credential broker, git-push-guard, skill-fetch token wiring, and Z1 backup/MCP security fixes",
+        "forkPr": "#1754",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7130", "#8421"],
+        "topic": "Take-turns call defaults, Windows voices, and context-menu spellcheck toggle",
+        "forkPr": "#1756",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7492", "#8337", "#8385"],
+        "topic": "Phone MCP cross-turn mount stability, Chrome browserPageUrl, and check-work round metadata",
+        "forkPr": "#1780",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7304", "#7427", "#7488", "#7494", "#8335"],
+        "topic": "Wave A2-3 ACP runtime improvements (connector-proxy 3s budget, ownMcpOverHttp, Windows orphan cleanup, stderr quota failover, Hermes/Cursor/Grok/DSH, #8335 items 4-5)",
+        "forkPr": "#1782",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7374", "#7391"],
+        "topic": "Linked Chief Roster and Electron/Server launch probe deferrals & compile cache (#7484 subset)",
+        "forkPr": "#1786",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7342", "#8334"],
+        "topic": "Codex multi-account CODEX_HOME isolation and ChatGPT plan sign-in",
+        "forkPr": "#1787",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7134", "#7394"],
+        "topic": "Cloud tool caches in bot-box and opened-chat engine prestart (#7484 subset)",
+        "forkPr": "#1789",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7492", "#8385"],
+        "topic": "Train Z1 closeout and check-rounds folding",
+        "forkPr": "#1791",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7409", "#7545"],
+        "topic": "Busy-Cloud engine probe hold and health start-failure telemetry (#7484 subset)",
+        "forkPr": "#1793",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7375", "#7349"],
+        "topic": "Far-side commands grant, route fencing, and #7349x#7375 aa155b8c13 skill_manage refusal guard (#7484 10/10 closeout)",
+        "forkPr": "#1796",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7278", "#8383"],
+        "topic": "GitHub sign-in card UI, chat Connect GitHub card, and connector version floor",
+        "forkPr": "#1798",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7520"],
+        "topic": "Sign-in resume for turns interrupted by sign-out",
+        "forkPr": "#1802",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7344", "#7391", "#7409"],
+        "topic": "list_models engine unavailability hints and #7391x#7409 probe cache closure",
+        "forkPr": "#1804",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#7349"],
+        "topic": "Skills on all of a person's bots (managed per-bot copy model + Train T2 2f4d2eb0e7 409 guard)",
+        "forkPr": "#1806",
+        "status": "ported"
+      },
+      {
+        "upstreamPrs": ["#6886", "#8413"],
+        "topic": "Browser sign-in cookie import and import-flow test flake fix",
+        "forkPr": "#1810",
+        "status": "ported"
       }
     ],
     "pendingAuditCategories": [
-      "Antigravity & ACP driver tail (#7488 delta 3s connector-proxy budget + ownMcpOverHttp, #7494 Windows orphan cleanup, #7427 stderr quota failover, #7304 Hermes/Cursor/Grok/DSH, #7344, #7545, #7520; #7312 explicitly SKIPPED per Q10/upstream #8335 removal)",
-      "GitHub credential broker & sandbox completion (#7265 broker-github.ts, #7340 git-push-guard.ts, #7447 skill-fetch caller wiring, #7134 / #7762 self-hosted bot sandbox)",
-      "Codex multi-account isolation & SSH UID hints (#7342, #7132 Codex SSH hints; paired with #8334 ChatGPT plan sign-in)",
-      "Host / UI / Rooms / Electron tail (#7492 checkRound, #7574 room thread close/reopen, #7300/#7303, #7484 backend performance/isolation P0 subset, #7349, #7130 context-menu spellcheck toggle; #7352 explicitly CLOSED as superseded by #1243/#1320; #7550 explicitly 100% CLOSED by #1293)",
-      "Deferred product/feature families kept excluded per D1-D3 & Q3-Q10 decisions (#7355/#7411 Team Board D1, #7657/#8366 app-host.html Bot Pages D2/Q6, #7055 per-conversation memory D3-c, #7397/#7419/#7573/#7576 D3-a large UI redesigns)"
+      "CLOSED: w6:p6 10/10 priority list and #7484 10/10 core sync chain are 100% ported and verified through #1810.",
+      "Explicit user-decision / policy deferrals per D1-D3 & Q3-Q10: #8335 items 1-3 (Q10 PENDING_USER_DECISION), #8336 auto-updater default-ON (Q8 DEFERRED), #7355/#7411 Team Board (D1), #7657/#8366 app-host.html Bot Pages (D2/Q6), #7055 per-conversation memory (D3-c), #7397/#7419/#7573/#7576/#8484 room-feed UI redesigns (D3-a).",
+      "Minor historical tail items not yet prioritized: #7574 (room thread close/reopen), #7300/#7303, and 2e34319da7."
     ]
   },
   "skipRules": {
