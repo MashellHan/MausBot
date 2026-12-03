@@ -828,6 +828,7 @@ const TOOL_DEFINITIONS = [
             required: ["bot_id", "skill_name", "on"],
           },
         },
+        all_bots: { type: "boolean", description: "create/import: on all the person's bots, if they asked." },
       },
       required: ["action"],
     },
