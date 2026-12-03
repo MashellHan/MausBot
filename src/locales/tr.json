@@ -1128,6 +1128,7 @@
   "chat.showFull": "Mesajın tamamını göster",
   "chat.showLater": "Daha sonraki mesajları göster ({count} tane daha)",
   "chat.showLess": "Daha az göster",
+  "chat.checkWork.earlierAnswer": "Kontrol {round} öncesi",
   "chat.showRawMarkdown": "Ham markdown'ı göster",
   "chat.showRenderedMarkdown": "İşlenmiş markdown'ı göster",
   "chat.speak.needsKey": "Mesajları sesli okumak için bir ajan profiline ElevenLabs anahtarı ekleyin",

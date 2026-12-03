@@ -681,6 +681,7 @@
   "chat.showFull": "Afficher le message entier",
   "chat.showLater": "Afficher les messages suivants ({count} de plus)",
   "chat.showLess": "Afficher moins",
+  "chat.checkWork.earlierAnswer": "Avant la vérification {round}",
   "chat.speak.needsKey": "Ajoutez une clé ElevenLabs dans le profil d'un agent pour lire les messages à voix haute",
   "chat.speak.needsVoice": "Choisissez une voix dans le profil de cet agent pour lire les messages à voix haute",
   "chat.speak.read": "Lire ceci à voix haute",

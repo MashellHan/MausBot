@@ -2519,6 +2519,7 @@
   "chat.showFull": "顯示完整訊息",
   "chat.showLater": "顯示較新的訊息（還有 {count} 則）",
   "chat.showLess": "收合",
+  "chat.checkWork.earlierAnswer": "第 {round} 次檢查之前",
   "chat.showRawMarkdown": "顯示原始 Markdown",
   "chat.showRenderedMarkdown": "顯示渲染後的 Markdown",
   "chat.speak.needsKey": "在機器人的角色資料中新增 ElevenLabs 金鑰，即可朗讀訊息",

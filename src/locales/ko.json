@@ -1753,6 +1753,7 @@
   "chat.showFull": "전체 메시지 보기",
   "chat.showLater": "이후 메시지 보기({count}개 더)",
   "chat.showLess": "간단히 보기",
+  "chat.checkWork.earlierAnswer": "검토 {round} 이전",
   "chat.showRawMarkdown": "원본 마크다운 보기",
   "chat.showRenderedMarkdown": "렌더링된 마크다운 보기",
   "chat.speak.needsKey": "메시지를 소리 내어 읽으려면 에이전트 프로필에서 ElevenLabs 키를 추가하세요",

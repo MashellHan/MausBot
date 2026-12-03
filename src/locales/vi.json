@@ -1128,6 +1128,7 @@
   "chat.showFull": "Hiển thị toàn bộ tin nhắn",
   "chat.showLater": "Hiển thị tin nhắn sau đó (thêm {count} tin nhắn)",
   "chat.showLess": "Thu gọn",
+  "chat.checkWork.earlierAnswer": "Trước lần kiểm tra {round}",
   "chat.showRawMarkdown": "Hiển thị markdown thô",
   "chat.showRenderedMarkdown": "Hiển thị Markdown có định dạng",
   "chat.speak.needsKey": "Thêm khóa ElevenLabs trong hồ sơ agent để đọc to tin nhắn",
