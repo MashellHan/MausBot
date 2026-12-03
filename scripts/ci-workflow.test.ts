@@ -440,6 +440,10 @@ describe("CI concurrency", () => {
     expect(contracts.run).toContain("scripts/qa/*.test.ts scripts/release-ci.test.ts");
     expect(steps.indexOf(result)).toBeLessThan(steps.indexOf(contracts));
     expect(steps.indexOf(steps.find((step) => step.run === "pnpm typecheck")!)).toBeLessThan(steps.indexOf(contracts));
+    const cgroupTest = steps.find((step) => step.name === "The bots' browsers' kernel memory limit, on a real kernel, as root")!;
+    expect(cgroupTest.if).toBe("steps.scope.outputs.build == 'true' && steps.scope.outputs.fast_pr != 'true' && steps.scope.outputs.focused_push != 'true'");
+    expect(cgroupTest.run).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*OMB_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
+    expect(steps.indexOf(cgroupTest)).toBeGreaterThan(steps.findIndex((step) => step.name === "production UI build"));
     expect(workflow.jobs.gate.steps.at(-1).env.OMB_CI_EXECUTION_BINDING).toBe("1");
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate", "shadow"].includes(name)) continue;
