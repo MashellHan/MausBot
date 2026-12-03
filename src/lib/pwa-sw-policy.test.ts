@@ -134,20 +134,20 @@ function makeBasicResponse(body: string, contentType: string): Response {
 describe("public/sw.js bounded asset cache & font protection", () => {
   it("preserves current asset cache across shell upgrades while deleting obsolete shell and asset caches", async () => {
     const harness = createSwHarness(async () => makeBasicResponse("ok", "application/javascript"));
-    harness.storeMap.set("omb-pwa-shell-v11", makeMockCache());
-    harness.storeMap.set("omb-pwa-assets-v1", makeMockCache());
+    harness.storeMap.set("omb-pwa-shell-v12", makeMockCache());
+    harness.storeMap.set("omb-pwa-assets-v2", makeMockCache());
     const assets = makeMockCache();
     await assets.put(
       "https://mausbot.mxhan.com/assets/vendor-react-abc.js",
       makeBasicResponse("react", "application/javascript"),
     );
-    harness.storeMap.set("omb-pwa-assets-v2", assets);
+    harness.storeMap.set("omb-pwa-assets-v3", assets);
 
     await harness.dispatchLifecycle("activate");
-    expect(harness.storeMap.has("omb-pwa-shell-v11")).toBe(false);
-    expect(harness.storeMap.has("omb-pwa-assets-v1")).toBe(false);
-    expect(harness.storeMap.has("omb-pwa-assets-v2")).toBe(true);
-    expect(harness.storeMap.get("omb-pwa-assets-v2")?.entries.size).toBe(1);
+    expect(harness.storeMap.has("omb-pwa-shell-v12")).toBe(false);
+    expect(harness.storeMap.has("omb-pwa-assets-v2")).toBe(false);
+    expect(harness.storeMap.has("omb-pwa-assets-v3")).toBe(true);
+    expect(harness.storeMap.get("omb-pwa-assets-v3")?.entries.size).toBe(1);
   });
 
   it("prunes oldest JS chunks past 96 entries while protecting cached .woff2 fonts", async () => {
@@ -161,7 +161,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
       await harness.dispatchFetch(new Request(`https://mausbot.mxhan.com/assets/chunk-${i}.js`));
     }
 
-    const assetCache = harness.storeMap.get("omb-pwa-assets-v2")!;
+    const assetCache = harness.storeMap.get("omb-pwa-assets-v3")!;
     expect(assetCache.entries.size).toBe(96);
     expect(assetCache.entries.has("https://mausbot.mxhan.com/assets/inter-latin.woff2")).toBe(true);
     expect(assetCache.entries.has("https://mausbot.mxhan.com/assets/chunk-0.js")).toBe(false);
@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v12", shell);
+    harness.storeMap.set("omb-pwa-shell-v13", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -185,7 +185,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v12", shell);
+    harness.storeMap.set("omb-pwa-shell-v13", shell);
 
     for (const url of [
       "https://mausbot.mxhan.com/mini-app-frame",
