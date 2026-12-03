@@ -4334,5 +4334,11 @@
   "team.coordination.syncCreate": "Створити групу",
   "team.coordination.openTeamHub": "Відкрити «Усі»",
   "team.coordination.needTwoDepartments": "Створіть принаймні два відділи, щоб налаштувати зв’язки або міжвідділові групи.",
-  "team.coordination.saved": "Налаштування координації збережено"
+  "team.coordination.saved": "Налаштування координації збережено",
+  "voice.windowsInstalled": "це голоси, які вже встановлені на цьому комп’ютері з Windows.",
+  "voice.windowsBuiltIn": "Вбудовані голоси Windows",
+  "call.turns.setUpVoiceReasonWindows": "Налаштуйте ElevenLabs, Fish Audio, Chatterbox або вбудований голос Windows, щоб бот міг говорити під час дзвінків.",
+  "call.turns.recognizerMissing": "Розпізнавання мовлення Windows недоступне на цьому комп’ютері. Щоб говорити під час дзвінків, додайте ключ Fish Audio або ElevenLabs у Налаштування → ШІ → Інші сервіси.",
+  "call.turns.addListenKey": "Додати ключ",
+  "native.context.checkSpelling": "Перевіряти правопис"
 }

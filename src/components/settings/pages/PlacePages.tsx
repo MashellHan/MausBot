@@ -103,7 +103,7 @@ export function OverviewPage() {
     {ctx.desktop && ctx.cloud && team && team.cloudPage && <div data-settings-block="people-and-plan"><TeamPeopleCard team={team} admin={ctx.admin} owner={teamOwner} /></div>}
     {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is MausBot's to manage, so it
         has none here (no administrator or proxy steps for a person who has no server to set up). */}
-    {place.kind === "server" && !ctx.client && ctx.advanced && <CustomDomainSettings />}
+    {place.kind === "server" && !ctx.client && <AdvancedSection anchor="address"><CustomDomainSettings /></AdvancedSection>}
   </>;
 }
 
@@ -182,22 +182,22 @@ export function BotsPage() {
 }
 
 export function DesktopsPage() {
-  const { ctx, anchor } = useSettingsShell();
+  const { anchor } = useSettingsShell();
   const [details, setDetails] = useState(anchor === "desktop-details");
   return <>
     <SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
-      <SettingsRows><BuiltInBrowserRow /><BrowserIdleTimeoutRow /><ServerSitesRow /><BrowserProxyRow />{ctx.advanced && <div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div>}</SettingsRows>
+      <SettingsRows><BuiltInBrowserRow /><BrowserIdleTimeoutRow /><ServerSitesRow /><BrowserProxyRow /><AdvancedSection anchor="new-browser" also={["browser"]}><div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div></AdvancedSection></SettingsRows>
     </SettingsGroup>
     <AdminOnly><DesktopKinds /></AdminOnly>
     <BrowserProfilesRow />
-    {ctx.advanced && (
+    <AdvancedSection anchor="desktop-details">
       <AdminOnly>
         <SettingsDisclosureRow id="desktop-details" block="desktop-details" title={t("settings.desktops.detailsTitle")} subtitle={t("settings.desktops.detailsLine")}
           open={details} onToggle={() => setDetails((open) => !open)}>
           <div className="flex flex-col gap-6 px-4 py-4"><LocalComputerSection /></div>
         </SettingsDisclosureRow>
       </AdminOnly>
-    )}
+    </AdvancedSection>
     <AdvancedSection anchor="automation"><SettingsGroup label={t("settings.desktops.automation")} block="automation"><SettingsRows><SavedStepsRow /></SettingsRows></SettingsGroup></AdvancedSection>
   </>;
 }
