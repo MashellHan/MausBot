@@ -8,6 +8,7 @@ import type { ModelCatalog } from "../../contracts.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
 import { decodeInjectId, hostApiKey, LOCAL_HOSTS, localHost, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
+import { watchKimiPromptTokens } from "./kimi-usage.ts";
 import { selectAdvertisedMode } from "./session-modes.ts";
 import { currentEngineCatalog } from "../../model-manifest/manifest.ts";
 import { ENGINE_MODEL_ID } from "../../model-manifest/schema.ts";
@@ -600,6 +601,8 @@ const support: AcpSupport = {
   },
 
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
+  // The prompt result has no usage; Kimi's own log of this session has the tokens each model call used (kimi-usage.ts).
+  promptTokens: (env, sessionId) => watchKimiPromptTokens(kimiDataRoot(env), sessionId),
 };
 
 export const KimiAgentDriver = createAcpDriver(support);
