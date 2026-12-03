@@ -1,6 +1,6 @@
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
 import { TeamAudienceLabel } from "./TeamSideSwitch";
-import { useComposerDictation } from "@/lib/use-composer-dictation"; import { DismissWarning } from "./DismissWarning"; import { composerOrderStyle, useComposerLayout } from "@/lib/composer-layout";
+import { useComposerDictation } from "@/lib/use-composer-dictation"; import { DismissWarning } from "./DismissWarning"; import { composerOrderStyle, useComposerLayout } from "@/lib/composer-layout"; import { SideQuestionDrawer, useComposerSideQuestion } from "./SideQuestionDrawer";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Mic, Paperclip, Square, X } from "lucide-react";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
@@ -228,6 +228,7 @@ export function Composer({
     [text, editText, editAttachments],
   );
   const composerLayout = useComposerLayout(), { recording, ready: micReady, speechError, dismissSpeechError, toggle: toggleMic, stop: stopDictation } = useComposerDictation({ draftId, text, onText: editText });
+  const side = useComposerSideQuestion({ target: !group && bot && threadId ? { botId: bot.id, threadId } : undefined, text, editText, stopDictation, focusComposer: () => inputRef.current?.focus() });
   const micShown = !locked && !busy && micReady;
   const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null); const composerFocus = useComposerFocusHandlers(threadId);
@@ -308,8 +309,8 @@ export function Composer({
     (group ? (members ?? []).some((member) => supportsAgents(state.instances, member)) : supportsAgents(state.instances, bot));
   const canAgentCommands = !group && supportsAgents(state.instances, bot);
   const commandCandidates = useMemo(() => composerSlashCandidates({
-    slash, dismissedSlashAt, group, canLearn, canAgentCommands, threadCommandAvailable, slashSkills,
-  }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, threadCommandAvailable, locale, slashSkills]);
+    slash, dismissedSlashAt, group, canLearn, canAgentCommands, sideAvailable: side.available, threadCommandAvailable, slashSkills,
+  }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, side.available, threadCommandAvailable, locale, slashSkills]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail();
@@ -512,7 +513,7 @@ export function Composer({
     : slotColors(bot?.color, Boolean(group));
   const followUpFor = (alternate: boolean) => resolveFollowUp({ running: busy && !group && Boolean(bot), alternate, preferred: followUpDefault, canSteer }) ?? undefined;
   const steersNow = group ? canSteer : followUpFor(false) === "steer";
-  const sendNames = sendLabels({ simple: !advanced, busy, canSteer: steersNow, name: busyName, sendLabel });
+  const sendNames = side.command ? { label: t("composer.command.btwSend"), title: t("composer.command.btwSend") } : sendLabels({ simple: !advanced, busy, canSteer: steersNow, name: busyName, sendLabel });
   const retryFailedSend = (failed: FailedComposerSend) => {
     const failedMode = failed.channelMode ?? "chat";
     if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
@@ -535,6 +536,7 @@ export function Composer({
   };
   const send = (followUp: FollowUp | undefined = followUpFor(false)) => {
     if (locked || attachmentPending || isPwaOfflineDraftBlocked({ connected: store.state().connected, cachedHydrated: state.cachedHydrated, attachments })) return;
+    if (side.command) { setDismissedSlashAt(slash?.start ?? 0); side.submit(); return; }
     if (unresolvedReply) {
       dispatch({ type: "error", message: t("chat.reply.cancelToSend") });
       return;
@@ -700,6 +702,7 @@ export function Composer({
       {speechError && <div className="pointer-events-auto mb-2 flex w-full items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
         <span role="status" className="min-w-0 flex-1 break-words">{speechError}</span><DismissWarning onDismiss={() => { dismissSpeechError(); inputRef.current?.focus(); }} /></div>}
       <div className="pointer-events-auto relative w-full">
+        {side.target && <SideQuestionDrawer target={side.target} onClosed={side.focusComposer} />}
         {failedSends.map((failed) => (
           <div
             key={failed.id}
@@ -844,8 +847,9 @@ export function Composer({
           onKeyDown={(e) => {
             // An input method's confirming Enter and arrows pick its own candidates, not a mention or command.
             if (imeComposing(e.nativeEvent)) return;
+            const submitsSide = side.command && commandCandidates[highlight]?.id === "btw" && sendsMessage(e.nativeEvent, sendKey);
             const submitsThreadCommand = Boolean(threadCommand) && commandCandidates[highlight]?.id === threadCommand && sendsMessage(e.nativeEvent, sendKey);
-            if (commandPickerOpen && !submitsThreadCommand) {
+            if (commandPickerOpen && !submitsSide && !submitsThreadCommand) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 const delta = e.key === "ArrowDown" ? 1 : -1;
@@ -980,7 +984,7 @@ export function Composer({
             label={unresolvedReply ? t("chat.reply.cancelToSend") : sendNames.label}
             title={unresolvedReply ? t("chat.reply.cancelToSend") : sendNames.title} look={slot.button}
             disabled={attachmentPending || unresolvedReply} onSend={(alternate) => send(followUpFor(alternate))} onChoose={send}
-            menu={unresolvedReply || (remotePwa && singleRow) ? undefined : followUpFor(false) && { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) }} />
+            menu={side.command || unresolvedReply || (remotePwa && singleRow) ? undefined : followUpFor(false) && { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) }} />
           )}
           </div>
         </div>
