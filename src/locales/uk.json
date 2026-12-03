@@ -4385,5 +4385,9 @@
   "serverError.auth.proxyPair": "заборонено: цей запит надійшов через проксі (зв'яжіть цей пристрій, щоб користуватися сервером віддалено)",
   "serverError.auth.loopbackPair": "заборонено: потрібен loopback-хост (зв'яжіть цей пристрій, щоб користуватися сервером віддалено)",
   "serverError.auth.lacksScope": "заборонено: цій сесії бракує області прав {scope}",
-  "sidebar.bot.modelWithProvider": "Модель: {model} ({provider}) · Підключення: {connection}"
+  "sidebar.bot.modelWithProvider": "Модель: {model} ({provider}) · Підключення: {connection}",
+  "chat.notice.kimiSignInExpired": "Вхід у Kimi закінчився. Увійдіть знову в розділі «Налаштування → ШІ».",
+  "server.lendingLift.checkBack": "Налаштована раніше перевірка прокинулася тут. «Дозволити» надасть доступ до вашого {device} лише цій перевірці.",
+  "native.lendTray.whyShared": "тепер до нього входять інші люди, тому він більше не використовує цей комп'ютер як лише ваш.",
+  "native.lendTray.whyNotOwner": "цей застосунок більше не ввійшов у нього як власник. Відкрийте його з цього застосунку й увійдіть як власник."
 }

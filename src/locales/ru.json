@@ -7467,5 +7467,9 @@
   "serverError.auth.proxyPair": "запрещено: этот запрос прошёл через прокси (привяжите это устройство для удалённого использования сервера)",
   "serverError.auth.loopbackPair": "запрещено: требуется loopback-хост (привяжите это устройство для удалённого использования сервера)",
   "serverError.auth.lacksScope": "запрещено: у этой сессии нет области прав {scope}",
-  "sidebar.bot.modelWithProvider": "Модель: {model} ({provider}) · Подключение: {connection}"
+  "sidebar.bot.modelWithProvider": "Модель: {model} ({provider}) · Подключение: {connection}",
+  "chat.notice.kimiSignInExpired": "Вход в Kimi истёк. Войдите снова в разделе «Настройки → AI».",
+  "server.lendingLift.checkBack": "Настроенная ранее проверка сработала здесь. «Разрешить» даст доступ к вашему {device} только этой проверке.",
+  "native.lendTray.whyShared": "теперь в него входят другие люди, поэтому он больше не использует этот компьютер как только ваш.",
+  "native.lendTray.whyNotOwner": "это приложение больше не вошло в него как владелец. Откройте его из этого приложения и войдите как владелец."
 }

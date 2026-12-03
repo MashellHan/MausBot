@@ -4113,5 +4113,9 @@
   "serverError.auth.proxyPair": "interdit : cette requête est passée par un proxy (jumelez cet appareil pour utiliser le serveur à distance)",
   "serverError.auth.loopbackPair": "interdit : un hôte loopback est requis (jumelez cet appareil pour utiliser le serveur à distance)",
   "serverError.auth.lacksScope": "interdit : cette session n'a pas la portée {scope}",
-  "sidebar.bot.modelWithProvider": "Modèle : {model} ({provider}) · Connexion : {connection}"
+  "sidebar.bot.modelWithProvider": "Modèle : {model} ({provider}) · Connexion : {connection}",
+  "chat.notice.kimiSignInExpired": "La connexion à Kimi a expiré. Reconnectez-vous dans Paramètres → IA.",
+  "server.lendingLift.checkBack": "Un rappel de vérification que vous aviez programmé plus tôt s’est réveillé ici. Autoriser ne laisse que cette vérification utiliser votre {device}.",
+  "native.lendTray.whyShared": "d'autres personnes s'y connectent maintenant, il n'utilise donc plus cet ordinateur comme le tien seul.",
+  "native.lendTray.whyNotOwner": "cette app n'y est plus connectée en tant que propriétaire. Ouvre-le depuis cette app et connecte-toi en tant que propriétaire."
 }

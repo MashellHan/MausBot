@@ -2702,6 +2702,7 @@
   "server.lendingLift.more": "Mehr in den Einstellungen dieses Bots, unter Memory.",
   "server.lendingLift.notNow": "Nicht jetzt",
   "server.lendingLift.outside": "Ein Webhook oder eine Routine, die du nicht geschrieben hast, hat in diesem Gespräch gepostet. „Erlauben“ lässt nur diese eine Nachricht von dir deinen {device} benutzen.",
+  "server.lendingLift.checkBack": "Ein Check-back, den du vorher eingestellt hast, ist hier aufgewacht. „Erlauben“ lässt nur diesen einen Check-back deinen {device} benutzen.",
   "server.lendingLift.ownerDeviceOnly": "Nur du kannst dies erlauben, von einem deiner eigenen Geräte aus.",
   "server.lendingLift.title": "{bot} dafür deinen {device} benutzen lassen?",
   "server.lendingLift.wholeBotTitle": "Die Notizen von {bot} wurden in Arbeit geändert, die du nicht geschrieben hast. Darf der Bot deinen {device} weiter nutzen?",
@@ -4419,5 +4420,8 @@
   "serverError.auth.proxyPair": "verboten: Diese Anfrage kam über einen Proxy (kopple dieses Gerät, um den Server aus der Ferne zu nutzen)",
   "serverError.auth.loopbackPair": "verboten: Loopback-Host erforderlich (kopple dieses Gerät, um den Server aus der Ferne zu nutzen)",
   "serverError.auth.lacksScope": "verboten: Dieser Sitzung fehlt der Scope {scope}",
-  "sidebar.bot.modelWithProvider": "Modell: {model} ({provider}) · Verbindung: {connection}"
+  "sidebar.bot.modelWithProvider": "Modell: {model} ({provider}) · Verbindung: {connection}",
+  "chat.notice.kimiSignInExpired": "Die Kimi-Anmeldung ist abgelaufen. Melde dich unter Einstellungen → KI erneut an.",
+  "native.lendTray.whyShared": "dort melden sich jetzt andere Personen an, daher nutzt er diesen Computer nicht mehr als nur deinen.",
+  "native.lendTray.whyNotOwner": "diese App ist dort nicht mehr als Besitzer angemeldet. Öffne ihn aus dieser App und melde dich als Besitzer an."
 }

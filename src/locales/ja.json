@@ -8254,5 +8254,9 @@
   "serverError.auth.proxyPair": "禁止：このリクエストはプロキシ経由です（サーバーをリモートで使うにはこのデバイスをペアリングしてください）",
   "serverError.auth.loopbackPair": "禁止：ループバックホストが必要です（サーバーをリモートで使うにはこのデバイスをペアリングしてください）",
   "serverError.auth.lacksScope": "禁止：このセッションには {scope} スコープがありません",
-  "sidebar.bot.modelWithProvider": "モデル：{model} ({provider}) ・接続：{connection}"
+  "sidebar.bot.modelWithProvider": "モデル：{model} ({provider}) ・接続：{connection}",
+  "chat.notice.kimiSignInExpired": "Kimi のサインインの有効期限が切れました。「設定 → AI」でもう一度サインインしてください。",
+  "server.lendingLift.checkBack": "以前設定したチェックバックがここで起動しました。「許可」を押すと、このチェックバックだけがあなたの{device}を使用できます。",
+  "native.lendTray.whyShared": "ほかの人もサインインするようになったため、このコンピューターをあなた専用として使わなくなりました。",
+  "native.lendTray.whyNotOwner": "このアプリは所有者としてサインインしていません。このアプリから開き、所有者としてサインインしてください。"
 }

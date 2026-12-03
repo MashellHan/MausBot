@@ -6207,5 +6207,9 @@
   "serverError.auth.proxyPair": "yasak: bu istek bir proxy üzerinden geldi (sunucuyu uzaktan kullanmak için bu cihazı eşleştirin)",
   "serverError.auth.loopbackPair": "yasak: loopback ana bilgisayar gerekiyor (sunucuyu uzaktan kullanmak için bu cihazı eşleştirin)",
   "serverError.auth.lacksScope": "yasak: bu oturumda {scope} kapsamı eksik",
-  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Bağlantı: {connection}"
+  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Bağlantı: {connection}",
+  "chat.notice.kimiSignInExpired": "Kimi oturumunun süresi doldu. Ayarlar → AI bölümünden yeniden oturum açın.",
+  "server.lendingLift.checkBack": "Daha önce ayarladığınız bir geri kontrol burada uyandı. İzin Ver yalnızca bu geri kontrolün {device} cihazınızı kullanmasına izin verir.",
+  "native.lendTray.whyShared": "artık başka kişiler de oturum açıyor, bu yüzden bu bilgisayarı yalnızca sizinki olarak kullanmıyor.",
+  "native.lendTray.whyNotOwner": "bu uygulama artık orada sahibi olarak oturum açmış değil. Bu uygulamadan açın ve sahibi olarak oturum açın."
 }

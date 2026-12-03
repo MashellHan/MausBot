@@ -4414,7 +4414,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11123,7 +11127,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15232,7 +15240,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -19193,7 +19205,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -30847,7 +30863,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -39097,7 +39117,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -47038,7 +47062,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54447,7 +54475,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -66222,7 +66254,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73685,7 +73721,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -79888,7 +79928,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -84269,7 +84313,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -90635,7 +90683,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -102983,7 +103035,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -114651,7 +114707,11 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
+      "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54"
     }
   }
 }

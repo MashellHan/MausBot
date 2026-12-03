@@ -6713,5 +6713,9 @@
   "serverError.auth.proxyPair": "prohibido: esta solicitud llegó a través de un proxy (vincula este dispositivo para usar el servidor de forma remota)",
   "serverError.auth.loopbackPair": "prohibido: se requiere un host loopback (vincula este dispositivo para usar el servidor de forma remota)",
   "serverError.auth.lacksScope": "prohibido: a esta sesión le falta el permiso {scope}",
-  "sidebar.bot.modelWithProvider": "Modelo: {model} ({provider}) · Conexión: {connection}"
+  "sidebar.bot.modelWithProvider": "Modelo: {model} ({provider}) · Conexión: {connection}",
+  "chat.notice.kimiSignInExpired": "El inicio de sesión de Kimi ha caducado. Vuelve a iniciar sesión en Ajustes → IA.",
+  "server.lendingLift.checkBack": "Un recordatorio de revisión que programaste antes se activó aquí. Permitir deja que solo esta revisión use tu {device}.",
+  "native.lendTray.whyShared": "ahora otras personas inician sesión en él, así que ya no usa este ordenador como solo tuyo.",
+  "native.lendTray.whyNotOwner": "esta app ya no tiene la sesión iniciada en él como propietario. Ábrelo desde esta app e inicia sesión como propietario."
 }

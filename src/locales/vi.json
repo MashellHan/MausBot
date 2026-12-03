@@ -6370,5 +6370,9 @@
   "serverError.auth.proxyPair": "bị cấm: yêu cầu này đi qua proxy (hãy ghép nối thiết bị này để dùng máy chủ từ xa)",
   "serverError.auth.loopbackPair": "bị cấm: cần máy chủ loopback (hãy ghép nối thiết bị này để dùng máy chủ từ xa)",
   "serverError.auth.lacksScope": "bị cấm: phiên này thiếu phạm vi quyền {scope}",
-  "sidebar.bot.modelWithProvider": "Mô hình: {model} ({provider}) · Kết nối: {connection}"
+  "sidebar.bot.modelWithProvider": "Mô hình: {model} ({provider}) · Kết nối: {connection}",
+  "chat.notice.kimiSignInExpired": "Phiên đăng nhập Kimi đã hết hạn. Hãy đăng nhập lại trong Cài đặt → AI.",
+  "server.lendingLift.checkBack": "Một lịch kiểm tra lại bạn đặt trước đó đã thức dậy tại đây. Cho phép chỉ để lần kiểm tra lại này dùng {device} của bạn.",
+  "native.lendTray.whyShared": "giờ có người khác đăng nhập vào đó, nên nó không còn dùng máy tính này như của riêng bạn.",
+  "native.lendTray.whyNotOwner": "ứng dụng này không còn đăng nhập vào đó với tư cách chủ sở hữu. Hãy mở nó từ ứng dụng này và đăng nhập với tư cách chủ sở hữu."
 }

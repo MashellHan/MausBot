@@ -7413,5 +7413,9 @@
   "serverError.auth.proxyPair": "zabronione: to żądanie przyszło przez proxy (sparuj to urządzenie, aby korzystać z serwera zdalnie)",
   "serverError.auth.loopbackPair": "zabronione: wymagany host loopback (sparuj to urządzenie, aby korzystać z serwera zdalnie)",
   "serverError.auth.lacksScope": "zabronione: tej sesji brakuje zakresu {scope}",
-  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Połączenie: {connection}"
+  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Połączenie: {connection}",
+  "chat.notice.kimiSignInExpired": "Logowanie do Kimi wygasło. Zaloguj się ponownie w Ustawienia → AI.",
+  "server.lendingLift.checkBack": "Wcześniej ustawione sprawdzenie wybudziło się tutaj. Zezwolenie pozwoli tylko temu sprawdzeniu użyć Twojego urządzenia {device}.",
+  "native.lendTray.whyShared": "logują się do niego teraz inne osoby, więc nie używa już tego komputera jako tylko twojego.",
+  "native.lendTray.whyNotOwner": "ta aplikacja nie jest już w nim zalogowana jako właściciel. Otwórz go z tej aplikacji i zaloguj się jako właściciel."
 }

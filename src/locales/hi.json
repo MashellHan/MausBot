@@ -3965,5 +3965,9 @@
   "serverError.auth.proxyPair": "निषिद्ध: यह अनुरोध प्रॉक्सी के माध्यम से आया (सर्वर को दूर से उपयोग करने के लिए इस डिवाइस को पेयर करें)",
   "serverError.auth.loopbackPair": "निषिद्ध: लूपबैक होस्ट आवश्यक है (सर्वर को दूर से उपयोग करने के लिए इस डिवाइस को पेयर करें)",
   "serverError.auth.lacksScope": "निषिद्ध: इस सत्र में {scope} स्कोप नहीं है",
-  "sidebar.bot.modelWithProvider": "मॉडल: {model} ({provider}) · कनेक्शन: {connection}"
+  "sidebar.bot.modelWithProvider": "मॉडल: {model} ({provider}) · कनेक्शन: {connection}",
+  "chat.notice.kimiSignInExpired": "Kimi का साइन-इन समाप्त हो गया है। सेटिंग्स → AI में फिर से साइन इन करें।",
+  "server.lendingLift.checkBack": "आपने पहले जो चेक-बैक सेट किया था वह यहाँ सक्रिय हुआ है। अनुमति देने से केवल यह चेक-बैक आपका {device} इस्तेमाल कर सकेगा।",
+  "native.lendTray.whyShared": "अब दूसरे लोग भी इसमें साइन इन करते हैं, इसलिए यह इस कंप्यूटर को सिर्फ़ आपका मानकर इस्तेमाल नहीं करता।",
+  "native.lendTray.whyNotOwner": "यह ऐप अब इसमें मालिक के रूप में साइन इन नहीं है। इसे इस ऐप से खोलें और मालिक के रूप में साइन इन करें।"
 }

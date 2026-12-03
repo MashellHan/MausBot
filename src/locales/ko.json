@@ -7945,5 +7945,9 @@
   "serverError.auth.proxyPair": "금지됨: 이 요청은 프록시를 통해 전달되었습니다(서버를 원격으로 사용하려면 이 기기를 페어링하세요)",
   "serverError.auth.loopbackPair": "금지됨: 루프백 호스트가 필요합니다(서버를 원격으로 사용하려면 이 기기를 페어링하세요)",
   "serverError.auth.lacksScope": "금지됨: 이 세션에 {scope} 범위가 없습니다",
-  "sidebar.bot.modelWithProvider": "모델: {model}({provider}) · 연결: {connection}"
+  "sidebar.bot.modelWithProvider": "모델: {model}({provider}) · 연결: {connection}",
+  "chat.notice.kimiSignInExpired": "Kimi 로그인이 만료되었습니다. 설정 → AI에서 다시 로그인하세요.",
+  "server.lendingLift.checkBack": "이전에 설정한 체크백이 여기서 깨어났습니다. 허용하면 이 체크백만 {device}을(를) 사용할 수 있습니다.",
+  "native.lendTray.whyShared": "이제 다른 사람도 로그인하므로 이 컴퓨터를 나만의 컴퓨터로 더 이상 사용하지 않습니다.",
+  "native.lendTray.whyNotOwner": "이 앱이 더 이상 소유자로 로그인되어 있지 않습니다. 이 앱에서 열고 소유자로 로그인하세요."
 }
