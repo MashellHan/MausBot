@@ -204,7 +204,7 @@ interface QueuedJob {
 }
 
 interface FocusRecord {
-  threadId: string;
+  threadIds: Set<string>;
   updatedAt: number;
 }
 
@@ -430,13 +430,21 @@ export class WebPushService {
     this.removeSubscription(key);
   }
 
-  setFocusedThread(key: string, threadId: string | null): void {
+  setFocusedThreads(key: string, threadIds: readonly string[]): void {
     if (!PUSH_DEVICE_KEY.test(key)) return;
-    if (!threadId || !SAFE_ID.test(threadId)) {
+    const valid = new Set<string>();
+    for (const threadId of threadIds) {
+      if (SAFE_ID.test(threadId)) valid.add(threadId);
+    }
+    if (valid.size === 0) {
       this.focusedByKey.delete(key);
       return;
     }
-    this.focusedByKey.set(key, { threadId, updatedAt: this.now() });
+    this.focusedByKey.set(key, { threadIds: valid, updatedAt: this.now() });
+  }
+
+  setFocusedThread(key: string, threadId: string | null): void {
+    this.setFocusedThreads(key, threadId ? [threadId] : []);
   }
 
   /**
@@ -451,7 +459,7 @@ export class WebPushService {
       this.focusedByKey.delete(key);
       return false;
     }
-    return focus.threadId === threadId;
+    return focus.threadIds.has(threadId);
   }
 
   offerBroadcast(payload: Record<string, unknown>, reaches: (key: string) => boolean): void {
@@ -513,7 +521,7 @@ export class WebPushService {
     let enqueued = false;
     for (const sub of this.subscriptions) {
       if ((isSpend && this.options.isAdmin && !this.options.isAdmin(sub.key)) || !preferenceEnabledForKind(sub.preferences, notification.kind) || !reaches(sub.key)) continue;
-      if (!isUrgent && this.isDeviceFocusedOnThread(sub.key, notification.threadId)) continue;
+      if (!isSpend && this.isDeviceFocusedOnThread(sub.key, notification.threadId)) continue;
 
       const idKey = notification.id ? `${sub.key}|${sub.endpoint}|${notification.id}` : null;
       if (idKey && this.hasSeenNotifyId(idKey)) continue;
@@ -671,7 +679,7 @@ export class WebPushService {
       this.outbox.set(job.slot, { ...job, notBefore: pausedUntil });
       return "dropped";
     }
-    if (job.payload.threadId && job.urgency !== "high" && this.isDeviceFocusedOnThread(sub.key, job.payload.threadId)) return "focused";
+    if (job.payload.threadId && job.payload.kind !== "spend" && this.isDeviceFocusedOnThread(sub.key, job.payload.threadId)) return "focused";
 
     const recent = (this.sentTimestampsByDevice.get(sub.key) ?? []).filter((at) => now - at < WEB_PUSH_DEVICE_WINDOW_MS);
     if (recent.length >= WEB_PUSH_DEVICE_WINDOW_MAX) {

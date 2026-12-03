@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useLanguageChoice } from "@/lib/language-preference";
-import { composerKey, duePing, dueTyping, openTarget, presenceBody, shownLanguage } from "@/lib/presence-client";
+import { isPageAttended } from "@/lib/notify";
+import { composerKey, duePing, dueTyping, openTarget, presenceBody, presenceFocusBody, shownLanguage } from "@/lib/presence-client";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { existingThreadTarget } from "@/lib/thread-target";
 import { openThread } from "@/state/thread-navigation";
@@ -20,19 +21,43 @@ function openChat(state: AppState): string | undefined {
   return bot ? bot.switchingTo ?? bot.threadId : undefined;
 }
 
+/** Threads visibly open on screen when the app is attended (main bot/group thread plus any attached fork panel). */
+export function focusedThreadsOf(state: AppState, attended: boolean): string[] {
+  if (!attended || state.activeView !== "chat") return [];
+  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
+  const primary = bot ? bot.switchingTo ?? bot.threadId : state.groups.find((group) => group.id === state.selectedId)?.threadId;
+  const fork = state.forkPanel?.ownerId === state.selectedId ? state.forkPanel.threadId : undefined;
+  return [...new Set([primary, fork].filter((id): id is string => Boolean(id)))].slice(0, 2);
+}
+
 /** Tells the server the person is here and which chat they have open, and opens the chat the answer names: the brief the
  * Chief posted for this arrival. */
 export function usePresence(state: AppState, dispatch: (action: Action) => void): void {
   const showThreads = useShowThreads();
   const lastPing = useRef<number | null>(null);
   const lastTyping = useRef<{ threadId: string; at: number } | null>(null);
+  const lastFocusSig = useRef<string | null>(null);
   const language = shownLanguage(state.config?.language, useLanguageChoice());
   const latest = useRef({ state, dispatch, showThreads, language });
   latest.current = { state, dispatch, showThreads, language };
   const sentLanguage = useRef(language);
   const pingNow = useRef<() => void>(() => {});
+  const syncFocusNow = useRef<(attended?: boolean, keepalive?: boolean) => void>(() => {});
+  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
+  const primaryThread = bot ? bot.switchingTo ?? bot.threadId : state.groups.find((group) => group.id === state.selectedId)?.threadId ?? "";
+  const forkThread = state.forkPanel?.ownerId === state.selectedId ? state.forkPanel.threadId : "";
+  const viewKey = `${state.activeView}\n${state.selectedId}\n${primaryThread}\n${forkThread}`;
+
   useEffect(() => {
     if (!state.hydrated) return;
+    const syncFocus = (attended = isPageAttended(), keepalive = false) => {
+      const threads = focusedThreadsOf(latest.current.state, attended);
+      const sig = threads.join(",");
+      if (lastFocusSig.current === sig) return;
+      lastFocusSig.current = sig;
+      const init: RequestInit = { method: "POST", body: JSON.stringify(presenceFocusBody(threads)), ...(keepalive ? { keepalive: true } : {}) };
+      void api("/api/presence/active", init).catch(() => {});
+    };
     const ping = (force = false, typing = false) => {
       const now = Date.now();
       if (!force && !duePing(lastPing.current, now)) return;
@@ -41,7 +66,15 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       sentLanguage.current = latest.current.language;
       const chat = openChat(latest.current.state);
       if (typing && chat) lastTyping.current = { threadId: chat, at: now };
-      const body = presenceBody(Intl.DateTimeFormat().resolvedOptions().timeZone, sentLanguage.current, chat, typing);
+      const focused = focusedThreadsOf(latest.current.state, isPageAttended());
+      lastFocusSig.current = focused.join(",");
+      const body = presenceBody(
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+        sentLanguage.current,
+        chat,
+        typing,
+        focused.length === 1 && focused[0] === chat ? undefined : focused,
+      );
       void api("/api/presence/active", { method: "POST", body: JSON.stringify(body) }).then((answer) => {
         const live = latest.current;
         const target = existingThreadTarget(openTarget(answer), live.state);
@@ -52,19 +85,40 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       const chat = composerKey(event) ? openChat(latest.current.state) : undefined;
       if (chat && dueTyping(lastTyping.current, chat, Date.now())) ping(true, true);
       else ping();
+      syncFocus(event?.type === "focus" ? true : isPageAttended(), false);
     };
-    const onVisible = () => { if (document.visibilityState === "visible") ping(); };
+    const onBlur = () => { syncFocus(false, true); };
+    const onPageHide = () => { syncFocus(false, true); };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        ping();
+        syncFocus(isPageAttended(), false);
+      } else if (lastFocusSig.current !== null) {
+        syncFocus(false, true);
+      }
+    };
     pingNow.current = () => ping(true);
+    syncFocusNow.current = syncFocus;
     onVisible();
     for (const name of ACTIVITY) window.addEventListener(name, onActivity, { passive: true });
+    window.addEventListener("blur", onBlur, { passive: true });
+    window.addEventListener("pagehide", onPageHide, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       pingNow.current = () => {};
+      syncFocusNow.current = () => {};
       for (const name of ACTIVITY) window.removeEventListener(name, onActivity);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [state.hydrated]);
   useEffect(() => {
     if (language !== sentLanguage.current) pingNow.current();
   }, [language]);
+  useEffect(() => {
+    if (!state.hydrated) return;
+    if (lastFocusSig.current === null && document.visibilityState === "hidden") return;
+    syncFocusNow.current();
+  }, [state.hydrated, viewKey]);
 }

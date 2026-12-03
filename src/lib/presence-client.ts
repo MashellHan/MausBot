@@ -10,8 +10,31 @@ export function shownLanguage(serverDefault: string | undefined, choice: string 
 
 /** The language lets the brief the server writes match the app; the open chat lets the server get it ready to answer, and
  * `typing` (a key in its composer) says an answer is on its way. */
-export function presenceBody(timeZone: string, language: string, threadId?: string, typing = false): { source: "desktop"; timeZone?: string; language: string; threadId?: string; typing?: true } {
-  return { source: "desktop", ...(timeZone ? { timeZone } : {}), language, ...(threadId ? { threadId } : {}), ...(threadId && typing ? { typing: true } : {}) };
+export function presenceBody(
+  timeZone: string,
+  language: string,
+  threadId?: string,
+  typing = false,
+  focusedThreadIds?: readonly string[],
+): { source: "desktop"; timeZone?: string; language: string; threadId?: string; typing?: true; focusedThreadIds?: string[] } {
+  return {
+    source: "desktop",
+    ...(timeZone ? { timeZone } : {}),
+    language,
+    ...(threadId ? { threadId } : {}),
+    ...(threadId && typing ? { typing: true } : {}),
+    ...(focusedThreadIds !== undefined ? { focusedThreadIds: [...focusedThreadIds] } : {}),
+  };
+}
+
+/** Lightweight focus-sync payload used when the visible chat thread(s) or window attendance change. */
+export function presenceFocusBody(focusedThreadIds: readonly string[]): {
+  focusOnly: true;
+  focusedThreadIds: string[];
+  threadId: string | null;
+} {
+  const unique = [...new Set(focusedThreadIds.filter(Boolean))].slice(0, 2);
+  return { focusOnly: true, focusedThreadIds: unique, threadId: unique[0] ?? null };
 }
 
 export function duePing(lastAt: number | null, now: number): boolean {

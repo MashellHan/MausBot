@@ -6,6 +6,7 @@ import { teamThreadToOpen } from "./team-side";
 interface NotificationThreadOwner {
   id: string;
   threadId: string;
+  switchingTo?: string | null;
   mainThreadId?: string;
   tasks?: Array<RowThread>;
 }
@@ -23,11 +24,9 @@ export function visibleNotificationThread(
 ): string | null {
   if (state.activeView !== "chat") return null;
   if (threadId && state.forkPanel?.threadId === threadId && state.forkPanel.ownerId === state.selectedId) return threadId;
-  return (
-    state.bots.find((candidate) => candidate.id === state.selectedId)?.threadId ??
-    state.groups.find((candidate) => candidate.id === state.selectedId)?.threadId ??
-    null
-  );
+  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
+  if (bot) return bot.switchingTo ?? bot.threadId;
+  return state.groups.find((candidate) => candidate.id === state.selectedId)?.threadId ?? null;
 }
 
 export function botOpensTo(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): string {

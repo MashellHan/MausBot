@@ -40,18 +40,21 @@ function rerender(state: AppState, dispatch: (action: Action) => void) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Listener = { scope: "window" | "document"; name: string; fn: (event?: unknown) => void; options?: unknown };
-function stubDom(options: { visibilityState?: "visible" | "hidden"; ogb?: unknown } = {}) {
+function stubDom(options: { visibilityState?: "visible" | "hidden"; hasFocus?: boolean; standalone?: boolean; ogb?: unknown } = {}) {
   const added: Listener[] = [];
   const removed: Listener[] = [];
   const target = (scope: Listener["scope"]) => ({
     addEventListener: (name: string, fn: (event?: unknown) => void, listenerOptions?: unknown) => { added.push({ scope, name, fn, options: listenerOptions }); },
     removeEventListener: (name: string, fn: (event?: unknown) => void) => { removed.push({ scope, name, fn }); },
   });
-  const doc = { ...target("document"), visibilityState: options.visibilityState ?? "visible" };
-  vi.stubGlobal("window", { ogb: options.ogb, ...target("window") });
+  let focused = options.hasFocus ?? true;
+  const doc = { ...target("document"), visibilityState: options.visibilityState ?? "visible", hasFocus: () => focused };
+  vi.stubGlobal("window", { ogb: options.ogb, ...(options.standalone ? { matchMedia: () => ({ matches: true }) } : {}), ...target("window") });
   vi.stubGlobal("document", doc);
+  if (options.standalone !== undefined) vi.stubGlobal("navigator", { standalone: options.standalone });
   const fire = (name: string, event?: unknown) => { for (const listener of added.filter((entry) => entry.name === name)) listener.fn(event); };
-  return { added, removed, doc, fire };
+  const setFocused = (next: boolean) => { focused = next; };
+  return { added, removed, doc, fire, setFocused };
 }
 
 afterEach(() => {
@@ -235,7 +238,7 @@ describe("usePresence", () => {
     const dom = stubDom();
     fixture.api.mockResolvedValue({ ok: true, returned: false });
     const cleanups = render(loaded, vi.fn());
-    expect(dom.added.map(({ scope, name }) => `${scope}:${name}`).sort()).toEqual(["document:visibilitychange", "window:focus", "window:keydown", "window:pointerdown"]);
+    expect(dom.added.map(({ scope, name }) => `${scope}:${name}`).sort()).toEqual(["document:visibilitychange", "window:blur", "window:focus", "window:keydown", "window:pagehide", "window:pointerdown"]);
     for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup();
     const pairs = (listeners: Listener[]) => listeners.map(({ scope, name, fn }) => [`${scope}:${name}`, fn] as const).sort(([a], [b]) => a.localeCompare(b));
     expect(pairs(dom.removed)).toEqual(pairs(dom.added));
@@ -247,5 +250,114 @@ describe("usePresence", () => {
     render(loaded, vi.fn());
     await flush();
     expect(fixture.api).toHaveBeenCalledWith("/api/presence/active", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("syncs focus immediately across bot/thread/fork/view switches and clears focus with keepalive on blur/hidden/pagehide", async () => {
+    const dom = stubDom();
+    fixture.api.mockResolvedValue({ ok: true, returned: false });
+    const dispatch = vi.fn();
+    const bodies = () => fixture.api.mock.calls.map(([, init]) => ({
+      body: JSON.parse((init as { body: string }).body),
+      keepalive: (init as { keepalive?: boolean }).keepalive ?? false,
+    }));
+
+    render(team, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // Switch to Scout -> immediate focus-only sync (does not wait for 60s ping interval).
+    render({ ...team, selectedId: "scout" }, dispatch);
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: ["scout-main"], threadId: "scout-main" },
+      keepalive: false,
+    });
+
+    // Open a fork panel alongside Scout -> reports both main and fork threads.
+    const withFork: AppState = {
+      ...team,
+      selectedId: "scout",
+      forkPanel: {
+        kind: "bot",
+        ownerId: "scout",
+        threadId: "scout-fork",
+        messages: [],
+        activeLeafId: null,
+        loading: false,
+        loadingAppends: [],
+        loadId: "l1",
+        loadFailed: false,
+      },
+    };
+    render(withFork, dispatch);
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: ["scout-main", "scout-fork"], threadId: "scout-main" },
+      keepalive: false,
+    });
+
+    // Leave chat view -> clears focused threads.
+    render({ ...withFork, activeView: "inbox" }, dispatch);
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: false,
+    });
+
+    // Return to chat view with a group selected -> reports group thread.
+    const groupState: AppState = {
+      ...team,
+      selectedId: "room-1",
+      groups: [{ id: "room-1", name: "Ops", threadId: "room-thread", memberIds: ["chief"], unread: false, messages: [] }],
+    };
+    render(groupState, dispatch);
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: ["room-thread"], threadId: "room-thread" },
+      keepalive: false,
+    });
+
+    // Blur clears focus with keepalive: true.
+    dom.setFocused(false);
+    dom.fire("blur");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: true,
+    });
+
+    // Focus restores focus.
+    dom.setFocused(true);
+    dom.fire("focus", { type: "focus" });
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: ["room-thread"], threadId: "room-thread" },
+      keepalive: false,
+    });
+
+    // Hidden visibilitychange clears focus with keepalive: true.
+    dom.doc.visibilityState = "hidden";
+    dom.fire("visibilitychange");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: true,
+    });
+
+    // Restoring visibility restores focus, then pagehide clears it with keepalive: true.
+    dom.doc.visibilityState = "visible";
+    dom.fire("visibilitychange");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: ["room-thread"], threadId: "room-thread" },
+      keepalive: false,
+    });
+
+    dom.fire("pagehide");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: true,
+    });
   });
 });
