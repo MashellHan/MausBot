@@ -1146,7 +1146,7 @@
   "computer.linux.guide": "Anleitung zur lokalen Steuerung",
   "computer.linux.hyprlandPlugin": "Um Dieser Computer unter Omarchy zu nutzen, installiere und aktiviere das Hyprland-Plugin von Cua (cua-hyprland-plugin), lade Hyprland neu und versuche es dann erneut.",
   "computer.linux.hyprlandReady": "Bereit für Bots, die ausdrücklich diesem Computer zugewiesen sind. Bots arbeiten über einen eigenen Sitz in Hyprland, deine Maus und Tastatur bleiben also deine, außer du erlaubst eine Aktion im Vordergrund. Webseiten öffnen sich im eigenen Browser des Bots.",
-  "computer.linux.meta": "Beta · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.41.3",
+  "computer.linux.meta": "Beta · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.63.3",
   "computer.linux.metaOmarchy": "Experimentell · Omarchy (Hyprland) · Wayland",
   "computer.linux.omarchyGuide": "Omarchy-Anleitung von Cua",
   "computer.linux.pluginBadge": "Plugin nötig",

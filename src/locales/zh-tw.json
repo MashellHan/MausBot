@@ -3488,7 +3488,7 @@
   "computer.linux.guide": "本機控制指南",
   "computer.linux.hyprlandPlugin": "若要在 Omarchy 上使用「這台電腦」，請安裝並啟用 Cua 的 Hyprland 外掛（cua-hyprland-plugin），重新載入 Hyprland 後再試一次。",
   "computer.linux.hyprlandReady": "已可供明確指派到這台電腦的機器人使用。機器人透過 Hyprland 內自己的座位操作，除非你核准前景動作，否則你的指標和鍵盤仍由你使用。網頁會在機器人自己的瀏覽器中開啟。",
-  "computer.linux.meta": "Beta · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.41.3",
+  "computer.linux.meta": "Beta · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.63.3",
   "computer.linux.metaOmarchy": "實驗性 · Omarchy (Hyprland) · Wayland",
   "computer.linux.omarchyGuide": "Cua 的 Omarchy 指南",
   "computer.linux.pluginBadge": "需要外掛",
