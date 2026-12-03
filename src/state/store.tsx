@@ -206,7 +206,7 @@ export interface GroupTask {
   pinned?: boolean;
   updatedAt?: number;
   turnTimeoutMinutes?: number;
-  archivedAt?: number; activity?: "waiting-on-you";
+  archivedAt?: number; activity?: "waiting-on-you"; closedAt?: number; owner?: import("../../shared/room-threads").RoomThreadOwner;
   lastThreadOrderAt?: number;
   working?: boolean;
   busyBotId?: string | null;
@@ -255,6 +255,7 @@ export interface ThreadOpener {
   at: number; burstId?: string;
 }
 
+export type RoomThreadOwner = import("../../shared/room-threads").RoomThreadOwner;
 export interface ThreadCloser {
   botId: string;
   name: string;
