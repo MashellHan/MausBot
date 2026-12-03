@@ -4105,6 +4105,7 @@
   "question.status.waiting": "Esperando tu respuesta",
   "question.submit": "Enviar respuesta",
   "question.submitAll": "Enviar respuestas",
+  "question.decline": "Rechazar",
   "question.tab.numbered": "Pregunta {index}",
   "rail.add": "Añadir una Cloud o tu propio servidor",
   "rail.addAny": "Añadir un lugar para tus bots",
