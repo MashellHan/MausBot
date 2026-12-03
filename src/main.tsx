@@ -111,8 +111,15 @@ async function chooseRoot(
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {
     await pageLanguage;
-    if (session.error === TEAM_LEFT_REFUSAL) return <TeamLeftPage team={await teamName()} />;
-    const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? t("pair.sessionEnded") : session.error} />;
+    if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return <TeamLeftPage team={await teamName()} />;
+    const ended = endedBeforeReload();
+    const pair = (
+      <PairPage
+        initialCode={null}
+        reason={ended ? t("pair.sessionEnded") : session.error}
+        reasonKey={ended ? undefined : session.errorKey}
+      />
+    );
     return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
   }
   if (session.kind === "unreachable" && !home && !isRemotePwaMode()) {
