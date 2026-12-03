@@ -238,6 +238,9 @@ export interface Coordinator {
   liveEdges(): LiveHandoffEdge[];
   /** The conversation stopped: its work and everything that work handed out end, and nothing resumes it. */
   stopAwaitingDirect(threadId: string, reason?: string): void;
+  /** The person stopped one hand-off, not the conversation that made it: that work and everything it handed on end as the
+   * person's stop, and its requester hears it was stopped and goes on. Undefined for no such hand-off. */
+  stopHandoff(id: string): "stopped" | "ended" | undefined;
   /** The next start goes on with this thread's turn, so a shutdown's "cut" line would be false. */
   continuesAfterRestart(threadId: string): boolean;
   note(id: string): string | undefined;
@@ -276,6 +279,13 @@ export interface CoordinatorOptions {
   /** What a turn a restart cut ends with in place of starting again, or null (runtime/runtime.ts RuntimeOptions). */
   restartCut?: (threadId: string, startedAt: number | undefined) => string | null;
 }
+
+/** The outcome clause for the same-turn "finish your response" answer about an assignment this turn handed out, from its
+ * reply mode — the same wording the coordinate_bots receipt gives. */
+export const sameTurnReturns = (reply: Reply | undefined): string =>
+  reply === "none" ? "nothing comes back from it"
+  : reply === "poll" ? "read its result with assignment_status"
+  : "its result returns to this conversation and resumes you";
 
 export function createCoordinator(options: CoordinatorOptions): Coordinator {
   return new RuntimeCoordinator(options);
