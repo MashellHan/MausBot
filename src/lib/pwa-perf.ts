@@ -20,8 +20,18 @@ const BREADCRUMB_PHASES = new Set<PwaPerfPhase>([
   "first_live_sse_connected",
 ]);
 
-function persistBootBreadcrumb(entry: PwaBootBreadcrumb): void {
+function bestEffort(op: string, run: () => void): void {
   try {
+    run();
+  } catch (err) {
+    if (typeof console !== "undefined" && typeof console.debug === "function") {
+      console.debug(`[pwa-perf] ${op} ignored`, err instanceof Error ? err.message : String(err));
+    }
+  }
+}
+
+function persistBootBreadcrumb(entry: PwaBootBreadcrumb): void {
+  bestEffort("persist boot breadcrumb", () => {
     const ls = globalThis.localStorage;
     if (!ls || typeof ls.getItem !== "function" || typeof ls.setItem !== "function") return;
     const raw = ls.getItem(PWA_BOOT_BREADCRUMB_KEY);
@@ -34,8 +44,7 @@ function persistBootBreadcrumb(entry: PwaBootBreadcrumb): void {
       list.push(entry);
     }
     ls.setItem(PWA_BOOT_BREADCRUMB_KEY, JSON.stringify(list.slice(-MAX_BOOT_BREADCRUMBS)));
-  } catch {
-  }
+  });
 }
 
 export function readPwaBootBreadcrumbs(): PwaBootBreadcrumb[] {
@@ -107,12 +116,11 @@ function defaultNow(): number {
 }
 
 function safePerfMark(phase: PwaPerfPhase): void {
-  try {
+  bestEffort("performance.mark", () => {
     if (typeof performance !== "undefined" && typeof performance.mark === "function") {
       performance.mark(`omb:pwa:${phase}`);
     }
-  } catch {
-  }
+  });
 }
 
 function computeP95(samples: readonly number[]): number | null {
@@ -264,23 +272,21 @@ export function createPwaPerfRegistry(
 }
 
 function publishToWindow(snapshot: PwaPerfSnapshot): void {
-  try {
+  bestEffort("publish perf snapshot", () => {
     if (typeof window !== "undefined") {
       window.__ombPwaPerf = snapshot;
     }
-  } catch {
-  }
+  });
 }
 
 export const pwaPerf = createPwaPerfRegistry(defaultNow, publishToWindow, { persistBreadcrumbs: true });
 
 export function bootstrapPwaPerf(): void {
-  try {
+  bestEffort("bootstrap perf", () => {
     if (typeof window !== "undefined" && typeof window.__ombBootTs === "number" && Number.isFinite(window.__ombBootTs)) {
       pwaPerf.mark("html_shell_start", undefined, window.__ombBootTs);
     }
-  } catch {
-  }
+  });
   pwaPerf.mark("main_entry");
 }
 
