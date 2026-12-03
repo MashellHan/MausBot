@@ -1,3 +1,4 @@
+import { groupDisplayName } from "@/lib/group-name";
 import type { Bot, Group } from "@/state/store";
 import { effectiveDefaultResponder, groupComposerHint } from "@/lib/group-routing";
 import { t } from "@/lib/i18n";
@@ -46,12 +47,12 @@ export function composerPlaceholder({ simple, locked, approval, attaching, liste
   if (listening) return t("composer.placeholder.listening");
   if (replying && !busy) return t("composer.placeholder.reply");
   if (simple) {
-    if (!busy && goal) return group ? t("composer.placeholder.goal", { name: group.name }) : t("composer.placeholder.goalSolo", { name: botName });
+    if (!busy && goal) return group ? t("composer.placeholder.goal", { name: groupDisplayName(group) }) : t("composer.placeholder.goalSolo", { name: botName });
     if (!busy && !group && setupHint) return setupHint;
     if (group && !group.dm && effectiveDefaultResponder(group, members).kind === "mentions") {
-      return t("composer.placeholder.group", { name: group.name, hint: t("composer.hint.mentions") });
+      return t("composer.placeholder.group", { name: groupDisplayName(group), hint: t("composer.hint.mentions") });
     }
-    return t("composer.placeholder.bot", { name: group ? group.name : botName });
+    return t("composer.placeholder.bot", { name: group ? groupDisplayName(group) : botName });
   }
   if (busy && canSteer) {
     return queued
@@ -65,8 +66,8 @@ export function composerPlaceholder({ simple, locked, approval, attaching, liste
   }
   if (group) {
     return goal
-      ? t("composer.placeholder.goal", { name: group.name })
-      : t("composer.placeholder.group", { name: group.name, hint: groupComposerHint(group, members, { jevOn }) });
+      ? t("composer.placeholder.goal", { name: groupDisplayName(group) })
+      : t("composer.placeholder.group", { name: groupDisplayName(group), hint: groupComposerHint(group, members, { jevOn }) });
   }
   return setupHint ?? t(goal ? "composer.placeholder.goalSolo" : "composer.placeholder.bot", { name: botName });
 }

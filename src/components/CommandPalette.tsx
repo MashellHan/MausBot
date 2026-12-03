@@ -1,3 +1,4 @@
+import { groupDisplayName } from "@/lib/group-name";
 import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, Search, Users } from "lucide-react";
@@ -86,7 +87,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   if (!open) return null;
 
   const bots = rankByName(state.bots.filter((b) => !b.hidden), q);
-  const rooms = rankByName(state.groups, q);
+  const rooms = rankByName(state.groups.map((group) => ({ ...group, name: groupDisplayName(group) })), q);
   const entries: PaletteEntry[] = [
     ...bots.map((bot): PaletteEntry => ({ kind: "bot", bot })),
     ...rooms.map((group): PaletteEntry => ({ kind: "room", group })),
@@ -212,7 +213,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
               () => void activate({ kind: "room", group }),
               <>
                 <Users size={16} strokeWidth={1.75} className="mx-[3px] shrink-0 text-ink-secondary" />
-                <span className="truncate text-[14px] text-ink">{group.name}</span>
+                <span className="truncate text-[14px] text-ink">{groupDisplayName(group)}</span>
               </>,
             ),
           )}

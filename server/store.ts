@@ -120,7 +120,7 @@ const TASK_PATCH_FIELDS = [
 ] as const satisfies readonly (keyof TaskRecord)[];
 export type TaskPatch = Partial<Pick<TaskRecord, typeof TASK_PATCH_FIELDS[number]>>;
 
-export type GroupTaskPatch = Partial<Pick<GroupTaskRecord, "title" | "titleMode" | "pinned">> & { turnTimeoutMinutes?: number | null; archivedAt?: number | null; activity?: "waiting-on-you" | null };
+export type GroupTaskPatch = Partial<Pick<GroupTaskRecord, "title" | "titleMode" | "pinned">> & { turnTimeoutMinutes?: number | null; archivedAt?: number | null; activity?: "waiting-on-you" | null; owner?: NonNullable<GroupTaskRecord["owner"]> | null };
 
 
 export { ACTIVITY_BUSY };
@@ -930,6 +930,7 @@ export class Store {
       if (patch.pinned) task.pinned = true; else if (patch.pinned === false) delete task.pinned;
       if (patch.activity) task.activity = patch.activity; else if (patch.activity === null) delete task.activity;
       for (const key of ["turnTimeoutMinutes", "archivedAt"] as const) if (patch[key] === null) delete task[key]; else if (patch[key] !== undefined) task[key] = patch[key];
+      if (patch.owner) task.owner = structuredClone(patch.owner); else if (patch.owner === null) delete task.owner;
     });
     this.emit({ type: "group", groupId });
     return task;

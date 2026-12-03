@@ -38,6 +38,7 @@ vi.mock("react", async (original) => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
   useEffect: () => {},
   useLayoutEffect: () => {},
+  useId: () => "dept-people-test",
 }));
 vi.mock("react-dom", () => ({ createPortal: (node: ReactNode) => node }));
 vi.mock("./MenuMotion", () => ({
@@ -165,7 +166,7 @@ describe("Q1 + Q5 sidebar convergence", () => {
 });
 
 describe("Q3 DepartmentPeopleDialog least-privilege defaults", () => {
-  it("defaults the bot access sync checkbox to unchecked even on Team Cloud", async () => {
+  it("defaults the bot access sync checkbox to unchecked even on Team Cloud and only syncs when explicitly ticked", async () => {
     fixture.state = {
       ...fixture.state,
       config: { team: { id: "team-1", name: "Acme" } } as AppState["config"],
@@ -179,12 +180,12 @@ describe("Q3 DepartmentPeopleDialog least-privilege defaults", () => {
     const checkbox = tree.find((node) => node.type === "input" && node.props.type === "checkbox");
     expect(checkbox).toBeDefined();
     expect(checkbox!.props.checked).toBe(false);
+    expect(fixture.saveMembers).not.toHaveBeenCalled();
 
-    const saveButton = tree.find((node) => node.type === "button" && String(node.props.className ?? "").includes("bg-accent"));
-    (saveButton!.props.onClick as () => void)();
+    (checkbox!.props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
     await vi.waitFor(() => expect(fixture.saveMembers).toHaveBeenCalledTimes(1));
     expect(fixture.saveMembers).toHaveBeenCalledWith("Ops", [{ id: "maya@acme.test", name: "Maya", email: "maya@acme.test", lead: true }], {
-      syncBotAccess: false,
+      syncBotAccess: true,
       accessLevel: "chat",
     });
   });
