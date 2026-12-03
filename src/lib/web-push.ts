@@ -179,6 +179,7 @@ export function resetWebPushClientStateForTests(): void {
   snapshotOwner = null;
   clientSnapshot = INITIAL_SNAPSHOT;
   autoSyncInFlight = null;
+  lastSyncedBadgeCount = null;
   setWebPushOptOut(false);
 }
 
@@ -681,8 +682,12 @@ export async function sendTestWebPush(options: { fetchImpl?: typeof fetch } = {}
   }
 }
 
+let lastSyncedBadgeCount: number | null = null;
+
 export function syncAppBadge(unreadCount: number): void {
   const safeCount = Number.isFinite(unreadCount) ? Math.max(0, Math.floor(unreadCount)) : 0;
+  if (lastSyncedBadgeCount === safeCount) return;
+  lastSyncedBadgeCount = safeCount;
   if (typeof navigator !== "undefined") {
     try {
       const result = safeCount > 0 ? navigator.setAppBadge?.(safeCount) : navigator.clearAppBadge?.();

@@ -1,5 +1,6 @@
 const STALE_MODULE_RELOAD_KEY = "omb-stale-module-reload-at";
 const STALE_MODULE_RELOAD_COOLDOWN_MS = 60_000;
+let reloadScheduled = false;
 
 const CHUNK_LOAD_ERROR_PATTERNS = [
   /Importing a module script failed/i,
@@ -44,9 +45,10 @@ export function attemptStaleModuleAutoReload(
   } = {},
 ): boolean {
   if (!isStaleModuleError(error)) return false;
+  if (options.reload === undefined && reloadScheduled) return false;
   const now = options.now ?? Date.now();
   const storage = options.storage === undefined
-    ? (typeof sessionStorage !== "undefined" ? sessionStorage : null)
+    ? (typeof localStorage !== "undefined" ? localStorage : typeof sessionStorage !== "undefined" ? sessionStorage : null)
     : options.storage;
   try {
     const last = Number(storage?.getItem(STALE_MODULE_RELOAD_KEY) ?? 0);
@@ -57,6 +59,7 @@ export function attemptStaleModuleAutoReload(
   } catch {
     // Private browsing or unavailable storage: allow a single reload attempt anyway.
   }
+  if (options.reload === undefined) reloadScheduled = true;
   const doReload = options.reload ?? (() => {
     if (typeof window !== "undefined") window.location.reload();
   });
