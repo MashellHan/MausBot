@@ -286,8 +286,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   modelSelection: ModelSelection;
   /** A new thread starts on this, not modelSelection: its owner's latest pick in a thread, until they pick the bot's model. */
   newThreadModel?: ModelSelection;
-  /** where the bot works ("Works on"). Unset = auto. */
-  computer?: Surface | "off";
+  /** where the bot works ("Works on"). Unset = auto. `sharedComputerId`/`sharedComputerName` pin a lent computer. */
+  computer?: Surface | "off"; sharedComputerId?: string; sharedComputerName?: string;
   /** Which cloud computer backs computer: "cloud"; absent means Boat. */
   cloudBackend?: CloudBackend;
   /** Auto mode may prepare/start this bot's managed VPS container. */
