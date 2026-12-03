@@ -336,13 +336,12 @@ describe("pwa-cache", () => {
     await registerPwaServiceWorker({ protocol: "https:", isDev: false, isElectron: false, serviceWorker: { register } });
     expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", updateViaCache: "none" });
 
-    // Deduplicates controllerchange listeners even when registerPwaServiceWorker is invoked multiple times (main.tsx + web-push.ts).
+    // Does not attach a controllerchange auto-reload listener (avoids iOS standalone WebKit reload traps).
     const addEventListener = vi.fn();
     const sharedSw = { register: vi.fn().mockResolvedValue({ scope: "/" }), addEventListener, controller: {} as ServiceWorker };
     await registerPwaServiceWorker({ protocol: "https:", isDev: false, isElectron: false, serviceWorker: sharedSw });
     await registerPwaServiceWorker({ protocol: "https:", isDev: false, isElectron: false, serviceWorker: sharedSw });
-    expect(addEventListener).toHaveBeenCalledTimes(1);
-    expect(addEventListener).toHaveBeenCalledWith("controllerchange", expect.any(Function));
+    expect(addEventListener).not.toHaveBeenCalled();
 
     // Cooldown prevents controllerchange auto-reload loops within SW_RELOAD_COOLDOWN_MS.
     const store = new Map<string, string>();
@@ -404,13 +403,14 @@ describe("pwa-cache", () => {
       return res;
     });
 
+    const postMessage = vi.fn();
     const navigate = vi.fn(async () => null);
     const swGlobal = {
       location: { origin: "https://mausbot.mxhan.com" },
       skipWaiting: vi.fn(async () => {}),
       clients: {
         claim: vi.fn(async () => {}),
-        matchAll: vi.fn(async () => [{ url: "https://mausbot.mxhan.com/", navigate }]),
+        matchAll: vi.fn(async () => [{ url: "https://mausbot.mxhan.com/", postMessage, navigate }]),
       },
       caches: {
         open: async (name: string) => ensureCache(name),
@@ -442,17 +442,19 @@ describe("pwa-cache", () => {
     const precachedPaths = mockFetch.mock.calls.map((call) => String(call[0]));
     expect(precachedPaths).toContain("/");
     expect(precachedPaths).not.toContain("/index.html");
-    expect(cacheEntries.has("omb-pwa-shell-v12")).toBe(true);
+    expect(cacheEntries.has("omb-pwa-shell-v13")).toBe(true);
+    expect(swGlobal.skipWaiting).not.toHaveBeenCalled();
 
     const activatePromises: Promise<unknown>[] = [];
     listeners.get("activate")!({ waitUntil: (p: Promise<unknown>) => activatePromises.push(p) });
     await Promise.all(activatePromises);
     expect(cacheEntries.has("omb-pwa-shell-v1")).toBe(false);
+    expect(swGlobal.clients.claim).not.toHaveBeenCalled();
 
     // Online navigation serves fresh HTML within timeout (never stale cached "/") and strips `.redirected`.
     const poisoned = new Response("<html>poisoned</html>", { status: 200 });
     Object.defineProperty(poisoned, "redirected", { value: true });
-    cacheEntries.get("omb-pwa-shell-v12")!.set("/", poisoned);
+    cacheEntries.get("omb-pwa-shell-v13")!.set("/", poisoned);
 
     let navResponsePromise!: Promise<Response>;
     const bgPromises: Promise<unknown>[] = [];
@@ -467,7 +469,7 @@ describe("pwa-cache", () => {
     await Promise.all(bgPromises);
 
     // Offline navigation falls back to cached "/" and still strips `.redirected`.
-    cacheEntries.get("omb-pwa-shell-v12")!.set("/", poisoned);
+    cacheEntries.get("omb-pwa-shell-v13")!.set("/", poisoned);
     mockFetch.mockRejectedValueOnce(new Error("offline"));
     let offlineNavPromise!: Promise<Response>;
     const offlineBg: Promise<unknown>[] = [];
@@ -481,7 +483,7 @@ describe("pwa-cache", () => {
     expect(await offlineNav.text()).toBe("<html>poisoned</html>");
     await Promise.all(offlineBg);
 
-    // SPA HTML fallback for a stale /assets/*.js request must return 404, not be cached, clear cached "/", and trigger one reload.
+    // SPA HTML fallback for a stale /assets/*.js request must return 404, not be cached, clear cached "/", and notify clients without client.navigate().
     let staleAssetPromise!: Promise<Response>;
     const staleWait: Promise<unknown>[] = [];
     listeners.get("fetch")!({
@@ -492,12 +494,13 @@ describe("pwa-cache", () => {
     const staleAsset = await staleAssetPromise;
     await Promise.all(staleWait);
     expect(staleAsset.status).toBe(404);
-    expect(cacheEntries.get("omb-pwa-shell-v12")!.has("/assets/App-stale.js")).toBe(false);
-    expect(cacheEntries.get("omb-pwa-shell-v12")!.has("/")).toBe(false);
-    expect(navigate).toHaveBeenCalledWith("https://mausbot.mxhan.com/");
+    expect(cacheEntries.get("omb-pwa-shell-v13")!.has("/assets/App-stale.js")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v13")!.has("/")).toBe(false);
+    expect(postMessage).toHaveBeenCalledWith({ type: "omb:stale-asset-reload" });
+    expect(navigate).not.toHaveBeenCalled();
 
     // Cold cache redirected navigation (e.g. /legacy/) must also resolve with redirected === false.
-    cacheEntries.get("omb-pwa-shell-v12")!.delete("/");
+    cacheEntries.get("omb-pwa-shell-v13")!.delete("/");
     let coldNavPromise!: Promise<Response>;
     listeners.get("fetch")!({
       request: { method: "GET", mode: "navigate", url: "https://mausbot.mxhan.com/legacy/" },
@@ -509,7 +512,7 @@ describe("pwa-cache", () => {
     expect(await coldNav.text()).toBe("<html>/legacy/</html>");
 
     // Non-HTML navigation response must not overwrite cached "/", and uppercase /API/ paths are bypassed by isApiOrDynamicPath.
-    cacheEntries.get("omb-pwa-shell-v12")!.delete("/");
+    cacheEntries.get("omb-pwa-shell-v13")!.delete("/");
     const nonHtmlRes = new Response("{\"not\":\"html\"}", { status: 200, headers: { "content-type": "application/json" } });
     Object.defineProperty(nonHtmlRes, "type", { value: "basic" });
     Object.defineProperty(nonHtmlRes, "redirected", { value: false });
@@ -522,7 +525,7 @@ describe("pwa-cache", () => {
     });
     const nonHtmlNav = await nonHtmlNavPromise;
     expect(await nonHtmlNav.text()).toBe("{\"not\":\"html\"}");
-    expect(cacheEntries.get("omb-pwa-shell-v12")!.has("/")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v13")!.has("/")).toBe(false);
 
     let apiHandled = false;
     listeners.get("fetch")!({

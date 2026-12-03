@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, TriangleAlert } from "lucide-react";
-import { useStore } from "@/state/store";
+import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
 import { installCommandFor } from "@/state/engine-install";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -48,9 +48,9 @@ export function MaskedKey({ saved, label }: { saved: SavedState; label: string }
 }
 
 export function SavedKeyLine({ id }: { id: KeyId }) {
-  const { state } = useStore();
+  const config = useStoreSelector((s) => s.config);
   const entry = keyEntry(id);
-  const saved = savedState(entry, state.config);
+  const saved = savedState(entry, config);
   if (!saved.configured) return null;
   const label = t(entry.labelKey);
   return (
@@ -102,7 +102,8 @@ export function KeyRow({
   className?: string;
   children?: ReactNode;
 }) {
-  const { state, dispatch, refreshInstances } = useStore();
+  const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields);
+  const { dispatch, refreshInstances } = useStoreActions();
   const titleId = useId();
   const [draft, setDraft] = useState("");
   const [shown, setShown] = useState(false);

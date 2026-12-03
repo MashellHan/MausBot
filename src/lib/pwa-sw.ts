@@ -1,4 +1,3 @@
-import { isPwaPairingInFlight, whenPwaStorageIdle } from "./pwa-config";
 import { isElectronDesktop } from "./pwa-transport";
 
 export const SW_RELOAD_COOLDOWN_MS = 180_000;
@@ -16,9 +15,6 @@ export interface PwaSwEnvironment {
   now?: () => number;
   reload?: () => void;
 }
-
-const boundControllerTargets = new WeakSet<object>();
-let pendingControllerReload = false;
 
 export function shouldRegisterPwaServiceWorker(env: PwaSwEnvironment = {}): boolean {
   const isElectron = env.isElectron ?? isElectronDesktop();
@@ -51,42 +47,7 @@ export function canTriggerSwControllerReload(
   return true;
 }
 
-function triggerSafeSwReload(env: Pick<PwaSwEnvironment, "storage" | "now" | "reload"> = {}): void {
-  if (pendingControllerReload) return;
-  if (!canTriggerSwControllerReload({ now: env.now?.(), storage: env.storage })) return;
-  pendingControllerReload = true;
-  const doReload = env.reload ?? (() => {
-    try { globalThis.location?.reload(); } catch {}
-  });
-  const performReload = () => {
-    if (isPwaPairingInFlight()) {
-      setTimeout(performReload, 500);
-      return;
-    }
-    void whenPwaStorageIdle(2000).then(() => {
-      if (isPwaPairingInFlight()) {
-        setTimeout(performReload, 500);
-        return;
-      }
-      doReload();
-    });
-  };
-  // Avoid interrupting an active hidden/backgrounding cycle on iOS WebKit; reload on next visible resume instead.
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      document.removeEventListener("visibilitychange", onVisible);
-      setTimeout(performReload, 150);
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return;
-  }
-  setTimeout(performReload, 150);
-}
-
-export function resetPwaSwForTests(): void {
-  pendingControllerReload = false;
-}
+export function resetPwaSwForTests(): void {}
 
 export async function registerPwaServiceWorker(
   env: PwaSwEnvironment = {},
@@ -94,15 +55,10 @@ export async function registerPwaServiceWorker(
   if (!shouldRegisterPwaServiceWorker(env)) return null;
   const sw = env.serviceWorker ?? navigator.serviceWorker;
   try {
+    // Do not force location.reload() on controllerchange: on iOS standalone PWAs, calling
+    // location.reload() during startup or SW takeover can trigger WebKit's "A problem repeatedly occurred" error.
+    // The next natural launch activates any waiting SW cleanly.
     const registration = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
-    if (typeof sw.addEventListener === "function" && !boundControllerTargets.has(sw)) {
-      boundControllerTargets.add(sw);
-      const hadController = Boolean(sw.controller);
-      sw.addEventListener("controllerchange", () => {
-        if (!hadController) return;
-        triggerSafeSwReload(env);
-      });
-    }
     if (registration && typeof registration.update === "function") {
       void registration.update().catch(() => undefined);
     }
