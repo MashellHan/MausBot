@@ -18,8 +18,8 @@ import { reportedConfigValue } from "./acp/applied-config.ts";
 import { ANTIGRAVITY_HARNESS_FAILURE_LOG } from "./acp/harness-failure.ts";
 import {
   antigravityCliSessionMode,
+  antigravityCliTakesHttpMcp,
   antigravityCliToolBudget,
-  antigravityClientInfo,
   antigravityLaunchArgs,
   antigravityProfileAuthenticated,
   antigravityProfileDirectory,
@@ -37,7 +37,7 @@ import {
   validateAntigravityRuntime,
   verifyAntigravityBrowserHelper,
 } from "./antigravity-acp.ts";
-import { antigravityLimitFacts, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
+import { antigravityHarnessFailure, antigravityLimitFacts, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
 import { splitAntigravityThinking } from "./antigravity-models.ts";
 import { AntigravityAuthController } from "./antigravity-auth.ts";
 import { AntigravityCliLogin, type LoginProcesses } from "./antigravity-native-login.ts";
@@ -55,7 +55,7 @@ import {
 import { ANTIGRAVITY_NATIVE_CLI } from "./antigravity-cli-install.ts";
 import { acpFileEditWithin } from "./permission-command.ts";
 import { resolveAntigravityReleaseAsset } from "./antigravity-release.ts";
-import { AntigravityProcesses } from "./antigravity-processes.ts";
+import { AntigravityProcesses, stopOrphanedAntigravityRuntimesOnce } from "./antigravity-processes.ts";
 import { VERIFICATION_TEMP_KEY, scheduleAntigravityTempSweep } from "./antigravity-temp.ts";
 import { augmentedPath } from "../env-path.ts";
 import { killCliTree } from "../procs.ts";
@@ -246,7 +246,11 @@ const support: AcpSupport = {
   stderrFailure: {
     line: ANTIGRAVITY_HARNESS_FAILURE_LOG,
     message: "Antigravity's local agent connection failed. Send the message again to continue in a fresh Antigravity process.",
+    // A run that failed on an exhausted quota is a usage limit, so the bot's fallback model can carry on.
+    failure: (line) => antigravityHarnessFailure(support.displayName, line),
   },
+  ownMcpOverHttp: "advertised",
+  takesUnadvertisedHttpMcp: antigravityCliTakesHttpMcp,
   clientFileSystem: true,
   trustedContextReading: true,
   drainAsyncToolsOnEndTurn: true,
@@ -321,7 +325,6 @@ const support: AcpSupport = {
   sessionSystemPrompt: (initialized, instanceId) => launched.get(instanceId)?.nativeCli === true && antigravityTakesSystemPrompt(initialized),
   // One model family's quota is not the account's: Gemini and the models that share another allowance keep running.
   limitFacts: (_text, model) => antigravityLimitFacts(model, [...support.models.options.map((option) => option.id), ...offeredModels]),
-  clientInfo: (instanceId) => antigravityClientInfo(launched.get(instanceId)?.version),
   // In `default` the native CLI asks before every edit; Auto-accept edits answers those, as `auto_edit` did.
   // Security: only a file edit inside the turn's folder is answered; one that names a command or another place is asked.
   allowsAlone: (instanceId, turn, toolCall) => launched.get(instanceId)?.nativeCli === true
@@ -407,6 +410,11 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
     const base = await AcpAntigravityDriver.create(input);
     scheduleAntigravityTempSweep(input.instanceId);
     scheduleAntigravityTempSweep(VERIFICATION_TEMP_KEY);
+    // An earlier server run whose Antigravity child survived (kill -9 or a crash) holds a ~1 GB runtime; stop it cleanly
+    // when nothing waits on a live one yet.
+    void stopOrphanedAntigravityRuntimesOnce().then((stopped) => {
+      if (stopped > 0) console.warn(`[antigravity] stopped ${stopped} orphaned runtime process(es)`);
+    });
     const auth = new AntigravityAuthController(() => {
       noteAntigravitySignedIn(antigravityTokenPath(input.instanceId));
       void base.refreshModels?.();

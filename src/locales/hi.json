@@ -3928,5 +3928,11 @@
   "team.coordination.syncCreate": "सिंक समूह बनाएँ",
   "team.coordination.openTeamHub": "सभी लोग खोलें",
   "team.coordination.needTwoDepartments": "लिंक या अंतर-विभाग सिंक समूह कॉन्फ़िगर करने के लिए कम से कम दो विभाग बनाएँ।",
-  "team.coordination.saved": "समन्वय सेटिंग्स सहेजी गईं"
+  "team.coordination.saved": "समन्वय सेटिंग्स सहेजी गईं",
+  "voice.windowsInstalled": "आवाज़ें वे हैं जो पहले से इस Windows कंप्यूटर पर इंस्टॉल हैं।",
+  "voice.windowsBuiltIn": "अंतर्निहित Windows आवाज़ें",
+  "call.turns.setUpVoiceReasonWindows": "ElevenLabs, Fish Audio, Chatterbox या कोई अंतर्निहित Windows आवाज़ सेट करें ताकि बॉट कॉल के दौरान बोल सके।",
+  "call.turns.recognizerMissing": "इस कंप्यूटर पर Windows स्पीच रिकग्निशन उपलब्ध नहीं है। कॉल में बोलने के लिए, सेटिंग्स → AI → दूसरी सेवाएँ में Fish Audio या ElevenLabs कुंजी जोड़ें।",
+  "call.turns.addListenKey": "कुंजी जोड़ें",
+  "native.context.checkSpelling": "वर्तनी जाँचें"
 }

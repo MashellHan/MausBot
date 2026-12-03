@@ -7949,9 +7949,11 @@
   "voice.libraryHint": "選ぶと、あなたの音声に追加されます。",
   "voice.loading": "音声を読み込んでいます…",
   "voice.macBuiltIn": "Mac内蔵の音声",
+  "voice.windowsBuiltIn": "Windows内蔵の音声",
   "voice.macChoice": "このMacにインストールされている音声で読み上げるか、ホストが生成した音声を使うかを選択します。",
   "voice.macDefault": "Macのシステム既定",
   "voice.macInstalled": "使用できる音声は、このMacにインストール済みのものです。",
+  "voice.windowsInstalled": "使用できる音声は、このWindowsパソコンにインストール済みのものです。",
   "voice.macOnly": "内蔵音声はmacOSでのみ利用できます",
   "voice.macOutput": "このMacでの音声出力",
   "voice.macUnavailable": "Macの内蔵音声はここでは利用できません。音声を使い続けるには、ホスト型の音声プロバイダーに切り替えてください。",
@@ -8217,5 +8219,9 @@
   "team.coordination.syncCreate": "同期グループを作成",
   "team.coordination.openTeamHub": "全員を開く",
   "team.coordination.needTwoDepartments": "連携先や部署横断グループを設定するには、部署を2つ以上作成してください。",
-  "team.coordination.saved": "連携設定を保存しました"
+  "team.coordination.saved": "連携設定を保存しました",
+  "call.turns.setUpVoiceReasonWindows": "通話中にボットが話せるように、ElevenLabs、Fish Audio、Chatterbox、または Windows 内蔵の音声を設定してください。",
+  "call.turns.recognizerMissing": "このパソコンでは Windows 音声認識を利用できません。通話で話すには、「設定 → AI → その他のサービス」で Fish Audio または ElevenLabs のキーを追加してください。",
+  "call.turns.addListenKey": "キーを追加",
+  "native.context.checkSpelling": "スペルチェック"
 }

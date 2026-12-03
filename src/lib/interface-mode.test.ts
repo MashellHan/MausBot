@@ -53,8 +53,8 @@ describe("interface mode migration", () => {
     mode.setAdvancedMode(true);
     expect(values.get(mode.INTERFACE_MODE_KEY)).toBe("advanced");
     mode.setAdvancedMode(false);
-    expect(values.get(mode.INTERFACE_MODE_KEY)).toBe("simple");
-    expect((await launch()).readInterfaceMode()).toBe("simple");
+    expect(values.get(mode.INTERFACE_MODE_KEY)).toBe("raw");
+    expect((await launch()).readInterfaceMode()).toBe("raw");
   });
 
   it("keeps a session choice if writing storage fails", async () => {

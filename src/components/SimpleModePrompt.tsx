@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { readAdvancedMode, setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
+import { readAdvancedMode, setInterfaceMode, useAdvancedMode } from "@/lib/interface-mode";
 import { markSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
 
 export const SIMPLE_MODE_PROMPT = "[data-simple-mode-prompt]";
@@ -26,7 +26,7 @@ export function SimpleModePrompt({ onClose }: { onClose: () => void }) {
     onClose();
   };
   const flip = () => {
-    setAdvancedMode(simple);
+    setInterfaceMode(simple ? "advanced" : "simple");
     reportSimpleModePrompt("toggled", simple);
   };
 

@@ -1874,7 +1874,9 @@
   "call.turns.saySomething": "說點什麼…",
   "call.turns.setUpVoice": "請在代理個人資料中設定語音以撥打通話",
   "call.turns.setUpVoiceReason": "請設定 ElevenLabs、Fish Audio、Chatterbox 或 Mac 內建語音，讓機器人可以在通話中說話。",
+  "call.turns.setUpVoiceReasonWindows": "請設定 ElevenLabs、Fish Audio、Chatterbox 或 Windows 內建語音，讓機器人可以在通話中說話。",
   "call.turns.speechNotAuthorized": "請在「系統設定 → 隱私權與安全性」中允許語音辨識，然後再試一次。",
+  "call.turns.recognizerMissing": "這台電腦無法使用 Windows 語音辨識。若要在通話中發言，請在「設定 → AI → 其他服務」中新增 Fish Audio 或 ElevenLabs 金鑰。",
   "call.turns.tryMicrophone": "再試一次麥克風",
   "call.turns.unavailable": "無法通話",
   "call.voiceSetup.allSettings": "所有語音設定",
@@ -5560,6 +5562,7 @@
   "native.connect.scriptKey": "這是指令碼金鑰。配對需要配對碼。",
   "native.connect.unreachable": "無法連到 {host}。請確認伺服器正在執行，且這台電腦連得到它。",
   "native.context.copyLink": "拷貝連結",
+  "native.context.checkSpelling": "檢查拼字",
   "native.decider.accountRequired": "請連同權杖一起加入你的 Cloudflare 帳號 ID。",
   "native.decider.jevRejected": "Jev 拒絕了這個金鑰。請在 typesafe.ai 檢查後重新貼上。",
   "native.decider.routerRejected": "OpenRouter 拒絕了這個金鑰。請在 openrouter.ai/keys 檢查後重新貼上。",
@@ -10196,9 +10199,11 @@
   "voice.libraryHint": "選擇後會加入你的語音。",
   "voice.loading": "正在載入語音…",
   "voice.macBuiltIn": "Mac 內建語音",
+  "voice.windowsBuiltIn": "Windows 內建語音",
   "voice.macChoice": "選擇這台 Mac 要使用已安裝的語音說話，還是使用主機產生的音訊。",
   "voice.macDefault": "Mac 系統預設",
   "voice.macInstalled": "語音是這台 Mac 上已安裝的語音。",
+  "voice.windowsInstalled": "語音是這台 Windows 電腦上已安裝的語音。",
   "voice.macOnly": "內建語音僅適用於 macOS",
   "voice.macOutput": "這台 Mac 的語音輸出",
   "voice.macUnavailable": "這裡無法使用 Mac 內建語音。請切換至代管語音供應商以繼續使用語音。",
@@ -11635,5 +11640,6 @@
   "team.coordination.syncCreate": "建立同步群",
   "team.coordination.openTeamHub": "開啟所有人群",
   "team.coordination.needTwoDepartments": "請先建立至少兩個部門，才能設定關聯關係或跨部門同步群。",
-  "team.coordination.saved": "已儲存協作設定"
+  "team.coordination.saved": "已儲存協作設定",
+  "call.turns.addListenKey": "新增金鑰"
 }

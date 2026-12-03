@@ -73,6 +73,68 @@ export function readTailscaleStatusJson(stdout) {
   return { state, name: isTailnetName(dns) ? dns : null, addresses: addresses.sort((a, b) => Number(a.includes(":")) - Number(b.includes(":"))), https: Boolean(certDomains || capability) };
 }
 
+function normalizedTailnetName(value) {
+  if (typeof value !== "string") return null;
+  const dns = value.trim().toLowerCase().replace(/\.$/, "");
+  return isTailnetName(dns) ? dns : null;
+}
+
+function tailnetAddresses(values) {
+  const unique = [];
+  for (const raw of Array.isArray(values) ? values : []) {
+    const address = bareAddress(raw);
+    if (inTailscaleRange(address) && !unique.includes(address)) unique.push(address);
+  }
+  return unique.sort((a, b) => Number(a.includes(":")) - Number(b.includes(":")));
+}
+
+function parsedLastSeen(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const ms = Date.parse(value);
+  // Go's zero time.Time marshals as "0001-01-01T00:00:00Z", which parses negative.
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/**
+ * Peers reported by `tailscale status --json`, excluding this computer and any peer lacking a valid MagicDNS name or
+ * tailnet address. Null when the text is not that JSON.
+ */
+export function readTailscalePeersJson(stdout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout ?? ""));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const ready = parsed.BackendState === "Running";
+  if (!ready || !parsed.Peer || typeof parsed.Peer !== "object" || Array.isArray(parsed.Peer)) {
+    return { ready, peers: [] };
+  }
+  const self = parsed.Self && typeof parsed.Self === "object" ? parsed.Self : {};
+  const selfId = typeof self.ID === "string" && self.ID ? self.ID : null;
+  const selfKey = typeof self.PublicKey === "string" && self.PublicKey ? self.PublicKey : null;
+  const selfDns = normalizedTailnetName(self.DNSName);
+  const selfAddresses = new Set(tailnetAddresses(self.TailscaleIPs));
+  const seenDns = new Set();
+  const peers = [];
+  for (const [key, peer] of Object.entries(parsed.Peer)) {
+    if (!peer || typeof peer !== "object" || Array.isArray(peer)) continue;
+    if (selfId && peer.ID === selfId) continue;
+    if (selfKey && (key === selfKey || peer.PublicKey === selfKey)) continue;
+    const dnsName = normalizedTailnetName(peer.DNSName);
+    if (!dnsName || dnsName === selfDns || seenDns.has(dnsName)) continue;
+    const addresses = tailnetAddresses(peer.TailscaleIPs);
+    if (addresses.length === 0 || addresses.some((address) => selfAddresses.has(address))) continue;
+    seenDns.add(dnsName);
+    const hostName = typeof peer.HostName === "string" && peer.HostName.trim() ? peer.HostName.trim().slice(0, 128) : dnsName.split(".")[0];
+    const os = typeof peer.OS === "string" && peer.OS.trim() ? peer.OS.trim().toLowerCase().slice(0, 32) : null;
+    peers.push({ dnsName, hostName, os, online: peer.Online === true, addresses, lastSeen: parsedLastSeen(peer.LastSeen) });
+  }
+  peers.sort((a, b) => Number(b.online) - Number(a.online) || a.dnsName.localeCompare(b.dnsName));
+  return { ready, peers };
+}
+
 const authority = (host, port) => (host.includes(":") ? `[${host}]` : host) + (port ? `:${port}` : "");
 
 /** The address another computer opens: `https://<name>` when `tailscale serve` fronts this one with HTTPS, else
