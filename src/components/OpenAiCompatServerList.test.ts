@@ -428,8 +428,9 @@ describe("LmStudioServer and GeminiServer presets", () => {
       }),
     ];
     await act(async () => {
-      root.render(createElement(LmStudioServer, { heading: false }));
+      root.render(createElement<{ heading?: boolean }>(LmStudioServer, { heading: false }));
     });
+    expect(container.textContent).not.toContain(t("lmStudio.title"));
     expect(container.querySelector<HTMLButtonElement>("button")!.disabled).toBe(true);
     expect(container.textContent).toContain(t("lmStudio.added"));
   });
