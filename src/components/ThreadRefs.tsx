@@ -1,3 +1,4 @@
+import { groupDisplayName } from "@/lib/group-name";
 import { MentionText } from "./MentionText";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
@@ -21,7 +22,7 @@ export function useThreadRefs(): ThreadRefsValue {
 
 export function collectThreadRefs(
   bots: ReadonlyArray<Pick<Bot, "id" | "name" | "tasks">>,
-  groups: ReadonlyArray<Pick<Group, "id" | "name" | "tasks" | "dm">>,
+  groups: ReadonlyArray<Pick<Group, "id" | "name" | "tasks" | "dm" | "defaultKind">>,
 ): ThreadRefCandidate[] {
   const refs: ThreadRefCandidate[] = [];
   for (const bot of bots) {
@@ -32,7 +33,7 @@ export function collectThreadRefs(
   for (const group of groups) {
     if (group.dm) continue;
     for (const task of group.tasks ?? []) {
-      refs.push({ botId: group.id, botName: group.name, threadId: task.threadId, title: task.title, activeAt: task.createdAt });
+      refs.push({ botId: group.id, botName: groupDisplayName(group), threadId: task.threadId, title: task.title, activeAt: task.createdAt });
     }
   }
   return refs;
