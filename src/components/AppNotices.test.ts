@@ -41,7 +41,7 @@ import { TwoPlacesCard } from "./TwoPlacesCard";
 import { BOAT_OFFER_NOTICE, CLOUD_INTRO, GROK_MOVE_NOTICE, launchNotice, localDay, MODELGO_OFFER_NOTICE, PRODUCT_HUNT_NOTICE, PRODUCT_HUNT_UNTIL, PRODUCT_HUNT_URL, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { BOAT_OFFER, boatClaimMailto } from "@/lib/boat-offer";
 import { track } from "@/lib/analytics";
-import { INTERFACE_MODE_KEY, setAdvancedMode } from "@/lib/interface-mode";
+import { INTERFACE_MODE_KEY, setAdvancedMode, setInterfaceMode } from "@/lib/interface-mode";
 import { SIMPLE_MODE_PROMPT_KEY } from "@/lib/simple-mode-prompt";
 import { ADVANCED_BACK_KEY } from "@/lib/new-look";
 import { api } from "@/state/store";
@@ -1152,10 +1152,16 @@ describe("the Simple mode popup after the update", () => {
   });
 
   it("tells someone already on Simple mode so, with the switch on", async () => {
-    setAdvancedMode(false);
+    setInterfaceMode("simple");
     const html = await launch();
     expect(html).toContain(ON); expect(html).toContain('aria-checked="true"');
     expect(prompts()).toEqual([{ action: "shown", mode: "simple" }]);
+  });
+
+  it("stays quiet in Raw mode", async () => {
+    setInterfaceMode("raw");
+    expect(await launch()).toBe("");
+    expect(prompts()).toEqual([]);
   });
 
   it("asks on the Cloud's own page and in a plain browser too, not only on this computer's", async () => {

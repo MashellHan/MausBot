@@ -7020,6 +7020,7 @@
   "question.status.waiting": "等待你回答",
   "question.submit": "提交答案",
   "question.submitAll": "提交答案",
+  "question.decline": "拒绝",
   "question.tab.numbered": "问题 {index}",
   "question.yourAnswer": "你的回答",
   "rail.accountSub": "可以同时保持多个账号登录，并在这里切换。",

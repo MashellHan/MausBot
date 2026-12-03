@@ -7126,6 +7126,7 @@
   "question.status.waiting": "Aguardando sua resposta",
   "question.submit": "Enviar resposta",
   "question.submitAll": "Enviar respostas",
+  "question.decline": "Recusar",
   "question.tab.numbered": "Pergunta {index}",
   "question.yourAnswer": "Sua resposta",
   "rail.accountSub": "Mantenha mais de uma conta conectada e alterne entre elas por aqui.",

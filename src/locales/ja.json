@@ -5167,6 +5167,7 @@
   "question.status.waiting": "回答を待っています",
   "question.submit": "回答を送信",
   "question.submitAll": "回答をまとめて送信",
+  "question.decline": "断る",
   "question.tab.numbered": "質問 {index}",
   "question.yourAnswer": "自分の回答",
   "rail.add": "Cloudまたは自分のサーバーを追加",

@@ -4652,6 +4652,7 @@
   "question.status.waiting": "Ожидание вашего ответа",
   "question.submit": "Отправить ответ",
   "question.submitAll": "Отправить ответы",
+  "question.decline": "Отклонить",
   "question.tab.numbered": "Вопрос {index}",
   "rail.add": "Добавить Cloud или свой сервер",
   "rail.addAny": "Добавить место для ботов",

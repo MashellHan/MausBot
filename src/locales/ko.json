@@ -4968,6 +4968,7 @@
   "question.status.waiting": "답변을 기다리는 중",
   "question.submit": "답변 보내기",
   "question.submitAll": "답변 모두 보내기",
+  "question.decline": "거절",
   "question.tab.numbered": "질문 {index}",
   "question.yourAnswer": "내 답변",
   "rail.add": "클라우드나 내 서버 추가",

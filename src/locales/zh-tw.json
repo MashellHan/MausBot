@@ -6575,6 +6575,7 @@
   "question.status.waiting": "等待你回答",
   "question.submit": "提交答案",
   "question.submitAll": "提交答案",
+  "question.decline": "拒絕",
   "question.tab.numbered": "問題 {index}",
   "question.yourAnswer": "你的答案",
   "rail.accountSub": "同時保持多個登入，並從這裡在它們之間切換。",

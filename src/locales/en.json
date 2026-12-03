@@ -7920,6 +7920,7 @@
   "question.status.waiting": "Waiting for your answer",
   "question.submit": "Submit answer",
   "question.submitAll": "Submit answers",
+  "question.decline": "Decline",
   "question.tab.numbered": "Question {index}",
   "question.yourAnswer": "Your answer",
   "rail.accountSub": "Stay signed in to more than one, and move between them from here.",
