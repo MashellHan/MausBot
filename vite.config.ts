@@ -65,12 +65,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },
-      output: {
-        manualChunks: resolveManualChunk,
-        // Merge Rollup's dozens of <20 KB shared helper chunks so mobile WebKit does not fan out
-        // 160+ parallel ES module fetches and thrash the Service Worker's bounded asset cache.
-        experimentalMinChunkSize: 20_000,
-      },
+      output: { manualChunks: resolveManualChunk },
     },
   },
   define: {
