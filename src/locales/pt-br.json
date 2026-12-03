@@ -11828,5 +11828,7 @@
   "call.turns.with": "Chamada com {name}",
   "call.turns.muted": "Microfone desligado",
   "call.turns.speaking": "Falando",
-  "call.turns.stopReading": "Parar a leitura"
+  "call.turns.stopReading": "Parar a leitura",
+  "chat.notice.cloudBusyStart": "Esta Cloud está ocupada demais agora para iniciar a IA, então esta tarefa não rodou. Espere um minuto e envie de novo, pare uma tarefa pesada que esteja rodando ou mude para um plano maior para ter mais espaço.",
+  "chat.notice.cloudOutOfCpu": "Sua Cloud ficou sem CPU para esta tarefa, então a IA não pôde iniciar e nada rodou. Espere um minuto e envie de novo, pare uma tarefa pesada que esteja rodando ou mude para um plano maior para ter mais CPU."
 }

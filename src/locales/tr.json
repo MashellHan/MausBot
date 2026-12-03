@@ -6257,5 +6257,7 @@
   "call.turns.with": "{name} ile arama",
   "call.turns.muted": "Sessizde",
   "call.turns.speaking": "Konuşuyor",
-  "call.turns.stopReading": "Okumayı durdur"
+  "call.turns.stopReading": "Okumayı durdur",
+  "chat.notice.cloudBusyStart": "Bu Cloud şu anda yapay zekâyı başlatamayacak kadar meşgul, bu yüzden bu görev çalışmadı. Bir dakika bekleyip yeniden gönderin, çalışan ağır bir görevi durdurun ya da daha fazla yer için daha büyük bir plana geçin.",
+  "chat.notice.cloudOutOfCpu": "Cloud'unuzun bu görev için CPU'su yetmedi, bu yüzden yapay zekâ başlayamadı ve hiçbir şey çalışmadı. Bir dakika bekleyip yeniden gönderin, çalışan ağır bir görevi durdurun ya da daha fazla CPU için daha büyük bir plana geçin."
 }

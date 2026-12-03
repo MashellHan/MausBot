@@ -4469,5 +4469,7 @@
   "call.turns.with": "Anruf mit {name}",
   "call.turns.muted": "Stummgeschaltet",
   "call.turns.speaking": "Spricht",
-  "call.turns.stopReading": "Vorlesen stoppen"
+  "call.turns.stopReading": "Vorlesen stoppen",
+  "chat.notice.cloudBusyStart": "Diese Cloud ist gerade zu ausgelastet, um die KI zu starten, deshalb lief diese Aufgabe nicht. Warte eine Minute und sende sie erneut, beende eine aufwendige laufende Aufgabe oder wechsle für mehr Platz zu einem größeren Plan.",
+  "chat.notice.cloudOutOfCpu": "Deiner Cloud ist für diese Aufgabe die CPU ausgegangen, deshalb konnte die KI nicht starten und nichts lief. Warte eine Minute und sende sie erneut, beende eine aufwendige laufende Aufgabe oder wechsle für mehr CPU zu einem größeren Plan."
 }

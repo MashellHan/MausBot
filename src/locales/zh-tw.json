@@ -11721,5 +11721,7 @@
   "call.turns.with": "與 {name} 通話",
   "call.turns.muted": "已靜音",
   "call.turns.speaking": "正在說話",
-  "call.turns.stopReading": "停止朗讀"
+  "call.turns.stopReading": "停止朗讀",
+  "chat.notice.cloudBusyStart": "這個 Cloud 現在太忙，無法啟動 AI，所以這項任務沒有執行。請等一分鐘後再傳送，停止一項正在執行的繁重任務，或改用更大的方案以取得更多空間。",
+  "chat.notice.cloudOutOfCpu": "你的 Cloud 沒有足夠的 CPU 來處理這項任務，所以 AI 無法啟動，什麼也沒有執行。請等一分鐘後再傳送，停止一項正在執行的繁重任務，或改用更大的方案以取得更多 CPU。"
 }

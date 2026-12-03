@@ -11707,5 +11707,7 @@
   "call.turns.with": "Chiamata con {name}",
   "call.turns.muted": "Microfono disattivato",
   "call.turns.speaking": "Sta parlando",
-  "call.turns.stopReading": "Interrompi la lettura"
+  "call.turns.stopReading": "Interrompi la lettura",
+  "chat.notice.cloudBusyStart": "Questo Cloud è troppo occupato in questo momento per avviare l'IA, quindi questa attività non è partita. Aspetta un minuto e inviala di nuovo, ferma un'attività pesante in corso o passa a un piano più grande per avere più spazio.",
+  "chat.notice.cloudOutOfCpu": "Il tuo Cloud ha esaurito la CPU per questa attività, quindi l'IA non è partita e non è stato eseguito nulla. Aspetta un minuto e inviala di nuovo, ferma un'attività pesante in corso o passa a un piano più grande per avere più CPU."
 }

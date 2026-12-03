@@ -4163,5 +4163,7 @@
   "call.turns.with": "Appel avec {name}",
   "call.turns.muted": "Micro coupé",
   "call.turns.speaking": "En train de parler",
-  "call.turns.stopReading": "Arrêter la lecture"
+  "call.turns.stopReading": "Arrêter la lecture",
+  "chat.notice.cloudBusyStart": "Ce Cloud est trop occupé pour démarrer l'IA en ce moment, donc cette tâche n'a pas été exécutée. Attendez une minute et renvoyez-la, arrêtez une tâche lourde en cours ou passez à un plan supérieur pour avoir plus de place.",
+  "chat.notice.cloudOutOfCpu": "Votre Cloud a manqué de CPU pour cette tâche, donc l'IA n'a pas pu démarrer et rien n'a été exécuté. Attendez une minute et renvoyez-la, arrêtez une tâche lourde en cours ou passez à un plan supérieur pour avoir plus de CPU."
 }

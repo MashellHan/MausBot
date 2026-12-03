@@ -8304,5 +8304,7 @@
   "call.turns.with": "{name}と通話中",
   "call.turns.muted": "ミュート中",
   "call.turns.speaking": "話しています",
-  "call.turns.stopReading": "読み上げを停止"
+  "call.turns.stopReading": "読み上げを停止",
+  "chat.notice.cloudBusyStart": "この Cloud は今とても混み合っていて AI を起動できなかったため、このタスクは実行されませんでした。1 分ほど待ってからもう一度送るか、実行中の重いタスクを止めるか、余裕のあるより大きなプランに切り替えてください。",
+  "chat.notice.cloudOutOfCpu": "このタスクのための CPU が Cloud で足りなくなったため、AI を起動できず、何も実行されませんでした。1 分ほど待ってからもう一度送るか、実行中の重いタスクを止めるか、CPU に余裕のあるより大きなプランに切り替えてください。"
 }

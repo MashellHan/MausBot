@@ -8,6 +8,8 @@ import { t } from "@/lib/i18n";
 import { InstanceProviderMark } from "./ProviderIcons";
 
 export function engineReady(instance: InstanceInfo): boolean {
+  // Only found installed while its checks could not finish: its sign-in is not known yet.
+  if (instance.snapshot.unverified === true) return false;
   if (instance.driverKind === "clineAgent") {
     return instance.snapshot.state === "available" && instance.snapshot.authenticated === true;
   }

@@ -12589,5 +12589,7 @@
   "call.turns.with": "Call with {name}",
   "call.turns.muted": "Muted",
   "call.turns.speaking": "Speaking",
-  "call.turns.stopReading": "Stop reading"
+  "call.turns.stopReading": "Stop reading",
+  "chat.notice.cloudBusyStart": "This Cloud is too busy right now to start the AI, so this task did not run. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more room.",
+  "chat.notice.cloudOutOfCpu": "The Cloud ran out of CPU for this task, so the AI could not start and nothing ran. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more CPU."
 }
