@@ -4537,7 +4537,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11369,7 +11373,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15601,7 +15609,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -19685,7 +19697,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -31461,7 +31477,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -39834,7 +39854,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -47898,7 +47922,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -55430,7 +55458,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -67327,7 +67359,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74913,7 +74949,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -81239,7 +81279,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -85743,7 +85787,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -92232,7 +92280,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -104702,7 +104754,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -116492,7 +116548,11 @@
       "chat.notice.kimiSignInExpired": "9b114ef4699e93d7a9561e4b278836d04072338d963f71759f3d159dfdb856d4",
       "native.lendTray.whyShared": "ea20373dbdd293f716b0295b45316dbb5c1f8babb3c8cf11d6fbeb048565ae05",
       "native.lendTray.whyNotOwner": "452112cae7473b3b32e11cd7c69a0783100f7bbb7c53d097925cbc0b74dbba54",
-      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b"
+      "server.lendingLift.checkBack": "645c29209ac5e711c105cc2ed707f07e9e6e77469958552f2bb0ab01991ac48b",
+      "accounts.chatgptDeviceHint": "ac45a424f79364c07f769cf0f1274a6be3b2732690bac2a8ee4ecc03b1e6933d",
+      "limits.unavailable": "9a26657d4cdfaf83c2746ed25b3bce91275db1eed1291cea31bd79bc6186bc02",
+      "limits.chatGptPlanUnavailable": "7d8b077941fb1b11d0b8a7b685e1966de2b864be030200ed68bfa3994057b2b4",
+      "limits.chatGptPlanUsageLink": "b253cefe1e12cf55a273a010177fd46c9126e7fca874ebf6a22d205aa0224755"
     }
   }
 }
