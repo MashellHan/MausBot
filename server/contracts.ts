@@ -142,6 +142,10 @@ export interface SendTurnInput {
   toolScope?: ToolScope;
   /** A guest turn: no shell or command execution, no reads outside its folder. Sent only to drivers whose guestTurns is "confined". */
   guestConfined?: boolean;
+  /** Work from the person's other place while it may not run commands here (server/bot-link/far-side.ts): no shell,
+   * command execution or reads outside the working folders, at the level `approvalMode` says (writes in the working
+   * folder only). Sent only to drivers whose guestTurns is "confined". */
+  linkLimited?: true;
   /** Why this turn is confined, in the owner's words, for a refusal to end with. */
   confinedWhy?: string;
   /** Images for this user turn only; kept out of replay transcripts. */
@@ -410,6 +414,8 @@ export interface ProviderSnapshot {
   notEngineCli?: true;
   /** The account runs Google's native Antigravity CLI, not the pinned (Classic) runtime. */
   nativeCli?: true;
+  /** Not ready because its runtime is being installed on this computer right now. */
+  installing?: true;
   /** With `unavailable`: its status check could not finish (out of time, killed, no room to start it), which says nothing
    * about whether it is installed. Never a reason to show that no AI is connected. */
   busy?: true;
@@ -686,6 +692,8 @@ export interface ProviderDriver<Config = unknown> {
     displayName: string;
     supportsMultipleInstances?: boolean;
     access?: EngineAccess;
+    /** Set when the app's sign-in uses a subscription on this account (Google, ChatGPT, Claude): bots may say no API key is needed. */
+    signInAccount?: string;
     /** What the engine's own CLI answers to `--version`; another answer means the CLI path runs another program. */
     cliVersion?: RegExp;
   };

@@ -59,6 +59,18 @@ function withServerInstall(install: AnyProviderDriver["install"], npmPresent: bo
   return { ...clientInstall(install), platform, ...(server ? { server } : {}), ...(appCopy ? { signInCommand: undefined, appCopy: true } : {}) };
 }
 
+/** How Settings signs this engine in, when the app can: what its provider card shows, and what list_models tells a bot. */
+export function signInOf(inst: ProviderInstance) {
+  return inst.startAuthentication
+    ? {
+        // Named, else a link then a code pasted back (Claude), a code to enter at the provider's page (Codex), or a link
+        // and a callback URL (managed engines).
+        method: signInMethodOf(inst),
+        signOut: inst.signOut !== undefined,
+      }
+    : undefined;
+}
+
 type InstallStandalone = (release: StandaloneRelease, options: { baseDir?: string }) => Promise<StandaloneInstalled>;
 
 /** Installed; `useCli` when the copy this engine's CLI finds does not start and it should run the app's own copy instead. */
@@ -133,6 +145,10 @@ export class ProviderRegistry {
   private snapshotGeneration = 0;
   private manifestWatched = false;
   private readonly signedInListeners = new Set<(instanceId: InstanceId) => void>();
+  /** The newest read that said plainly whether each engine is signed in, by the order reads began: a read that does not
+   * say, or began before the one kept, keeps it. */
+  private readonly lastAuth = new Map<InstanceId, { authenticated: boolean; read: number }>();
+  private readsBegun = 0;
   /** Per instance object: settings that reload an engine make a new one, so its status is read afresh. */
   private readsOf = new WeakMap<ProviderInstance, { snapshot: ProviderSnapshot; at: number; generation: number }>();
   private driversByKind: Map<string, AnyProviderDriver>;
@@ -425,6 +441,13 @@ export class ProviderRegistry {
     return this.byId.get(instanceId)?.live ? this.lastSnapshots.get(instanceId) : undefined;
   }
 
+  /** How this engine is installed and signed in, from what its provider card is built from; no status read. */
+  connection(instanceId: InstanceId) {
+    const entry = this.byId.get(instanceId);
+    const driver = entry && this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
+    return { install: clientInstall(driver?.install), signIn: entry?.live && signInOf(entry.live), account: driver?.metadata.signInAccount };
+  }
+
   access(instanceId: InstanceId): EngineAccess | undefined {
     const entry = this.byId.get(instanceId);
     return entry ? this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind)?.metadata.access ?? "subscription" : undefined;
@@ -584,7 +607,7 @@ export class ProviderRegistry {
   private async read(instance: ProviderInstance): Promise<ProviderSnapshot> {
     let snapshot: ProviderSnapshot;
     let answered = true, inconclusive = false;
-    const generation = this.snapshotGeneration;
+    const generation = this.snapshotGeneration, begun = ++this.readsBegun;
     try {
       snapshot = await instance.snapshot();
       inconclusive = snapshot.state === "unavailable" && snapshot.busy === true;
@@ -629,7 +652,10 @@ export class ProviderRegistry {
       this.unread?.delete(instance.instanceId);
       this.saveStatus();
       if (!inconclusive) this.healWrongCli(instance.instanceId, snapshot);
-      if (before?.authenticated === false && snapshot.state === "available" && snapshot.authenticated === true) {
+      const kept = this.lastAuth.get(instance.instanceId), knew = kept ? kept.authenticated : before?.authenticated;
+      const newest = !kept || kept.read < begun;
+      if (newest && !inconclusive && snapshot.state === "available" && typeof snapshot.authenticated === "boolean") this.lastAuth.set(instance.instanceId, { authenticated: snapshot.authenticated, read: begun });
+      if (newest && !inconclusive && knew === false && snapshot.state === "available" && snapshot.authenticated === true) {
         for (const listener of this.signedInListeners) listener(instance.instanceId);
       }
     }
@@ -640,6 +666,11 @@ export class ProviderRegistry {
    * in the app, in the engine's own browser callback, or in a terminal. */
   onSignedIn(listener: (instanceId: InstanceId) => void): void {
     this.signedInListeners.add(listener);
+  }
+
+  /** A sign-in the app made and tells itself: the next read that finds it signed in tells nothing new. */
+  sawSignedIn(instanceId: InstanceId): void {
+    this.lastAuth.set(instanceId, { authenticated: true, read: ++this.readsBegun });
   }
 
   private saveStatus(): void {
@@ -710,14 +741,7 @@ export class ProviderRegistry {
           },
           access: driver?.metadata.access ?? "subscription",
           install: withServerInstall(driver?.install, npmPresent, this.appStandaloneCopy(driver, cli ?? cliDefaultOf(driver))),
-          authentication: inst.startAuthentication
-            ? {
-                // Named, else a link then a code pasted back (Claude), a code to enter at the provider's page (Codex), or a link
-                // and a callback URL (managed engines).
-                method: signInMethodOf(inst),
-                signOut: inst.signOut !== undefined,
-              }
-            : undefined,
+          authentication: signInOf(inst),
           cli,
           cliDefault: cliDefaultOf(driver),
           cliCandidates: candidatesFor(driver),
@@ -734,6 +758,7 @@ export class ProviderRegistry {
     this.byId.clear();
     this.cliByInstance.clear();
     this.lastSnapshots.clear();
+    this.lastAuth.clear();
     this.seeds.clear();
   }
 
@@ -745,6 +770,7 @@ export class ProviderRegistry {
     this.byId.delete(instanceId);
     this.cliByInstance.delete(instanceId);
     this.lastSnapshots.delete(instanceId);
+    this.lastAuth.delete(instanceId);
     this.seeds.delete(instanceId);
     await entry?.live?.dispose();
   }
