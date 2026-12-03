@@ -44,7 +44,8 @@ export interface ThreadRouteDeps {
   store: Pick<Store,
     | "activeLeaf" | "activePath" | "bot" | "botByThread" | "bots" | "groupByThread" | "groupTaskByThread" | "groups" | "messagesFor"
     | "onChange" | "sections" | "taskByThread" | "tasks">;
-  coordinator: Pick<Coordinator, "job">;
+  coordinator: Pick<Coordinator, "job" | "node" | "stopHandoff">;
+  stopRefusal?(auth: RequestAuth, threadId: string): string | null;
   groupThreadIsWorking(groupId: string, threadId: string): boolean;
   /** What people's lines are called in this conversation (replies.ts PersonName). */
   userName(threadId: string): PersonName;
@@ -113,7 +114,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     const cursor = shown.tasks?.find((task) => task.threadId === threadId)?.lastReadMessageId;
     return { ...shown, ...(tail !== undefined && limit !== undefined && tail < limit ? heldTail((size) => messagePage(threadId, size), tail, limit, cursor) : messagePage(threadId, limit)) };
   };
-  const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions });
+  const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions, ...(deps.stopRefusal ? { stopRefusal: deps.stopRefusal } : {}) });
   const handle = async ({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<unknown> => {
     let m: RegExpMatchArray | null = null;
     const member = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
@@ -138,12 +139,26 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         bots: shownBots.map((bot) => {
           const item = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
           if (!compact || !Array.isArray(item.tasks)) return item;
-          return {
-            ...item,
-            tasks: item.tasks.filter(
-              (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
-            ),
-          };
+          const filtered = item.tasks.filter(
+            (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
+          );
+          if (filtered.length <= 24) {
+            return { ...item, tasks: filtered };
+          }
+          const pinnedOrActive = filtered.filter(
+            (task) =>
+              task.threadId === item.threadId ||
+              task.threadId === item.mainThreadId ||
+              task.pinned === true ||
+              task.busy === true ||
+              task.unread === true,
+          );
+          const keptIds = new Set(pinnedOrActive.map((task) => task.threadId));
+          const recent = filtered
+            .filter((task) => !keptIds.has(task.threadId))
+            .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+            .slice(0, Math.max(0, 24 - pinnedOrActive.length));
+          return { ...item, tasks: [...pinnedOrActive, ...recent] };
         }),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
