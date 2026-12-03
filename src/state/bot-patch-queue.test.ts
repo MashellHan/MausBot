@@ -179,6 +179,8 @@ describe("bot patch queue", () => {
         return bot({
           ...patch,
           computer: patch.computer ?? undefined,
+          sharedComputerId: patch.sharedComputerId ?? undefined,
+          sharedComputerName: patch.sharedComputerName ?? undefined,
           connectorTools: patch.connectorTools ?? undefined,
           connectorScopes: patch.connectorScopes ?? undefined,
           phoneApps: patch.phoneApps ?? undefined,

@@ -260,6 +260,15 @@ export class Store {
         delete b.cloudBackend;
         botsMigrated = true;
       }
+      if (b.sharedComputerId !== undefined && (typeof b.sharedComputerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.sharedComputerId))) {
+        delete b.sharedComputerId;
+        delete b.sharedComputerName;
+        botsMigrated = true;
+      }
+      if (b.sharedComputerName !== undefined && (!b.sharedComputerId || typeof b.sharedComputerName !== "string" || !b.sharedComputerName.trim() || b.sharedComputerName.length > 120)) {
+        delete b.sharedComputerName;
+        botsMigrated = true;
+      }
       if (b.autoStartVps !== undefined && b.autoStartVps !== true && b.autoStartVps !== false) {
         delete b.autoStartVps;
         botsMigrated = true;

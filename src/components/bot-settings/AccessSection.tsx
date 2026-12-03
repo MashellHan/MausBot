@@ -15,7 +15,8 @@ import { shortPath } from "@/lib/short-path";
 import { isOwnThreadFolder } from "../../../shared/thread-folder";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { CloudBackendPicker } from "../CloudBackendPicker";
-import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
+import { placeManagedBy, SharedComputersWorksGrid, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
+import { useBotSharedComputers, type SharedComputerItem } from "@/lib/shared-computers";
 import { Switch } from "../SettingsPrimitives";
 import { KeepDesktopRunning } from "./KeepDesktopRunning";
 import { PhoneAppsCard } from "./PhoneAppsCard";
@@ -554,8 +555,8 @@ function RecordStepsRow({ on, browserOn, myChrome, onChange }: { on: boolean; br
   );
 }
 
-export function cloudPreferenceShown(bot: Pick<Bot, "computer">, config: { cloudHome?: boolean } | null | undefined): boolean {
-  return (!bot.computer || bot.computer === "cloud") && !config?.cloudHome;
+export function cloudPreferenceShown(bot: Pick<Bot, "computer" | "sharedComputerId">, config: { cloudHome?: boolean } | null | undefined): boolean {
+  return !bot.sharedComputerId && (!bot.computer || bot.computer === "cloud") && !config?.cloudHome;
 }
 
 export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<typeof useBotSettingsDerived>["patch"] }) {
@@ -595,7 +596,12 @@ export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<ty
   );
 }
 
-function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof useBotSettingsDerived>["patch"]; seat: PlaceSeat }) {
+function DraftWorksOn({ bot, patch, seat, sharedComputers }: {
+  bot: Bot;
+  patch: ReturnType<typeof useBotSettingsDerived>["patch"];
+  seat: PlaceSeat;
+  sharedComputers: readonly SharedComputerItem[];
+}) {
   const { state } = useStore();
   const { capabilities } = useDesktopCapabilities();
   const providerSupportsLocal = instanceSupportsLocalComputer(state.instances, bot);
@@ -612,17 +618,24 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
     const managedBy = placeManagedBy(mode, bot.cloudBackend, state.config?.managedPolicy);
     return {
       mode, labelKey, descriptionKey, Icon, view, managedBy,
-      selected: worksOnSelected(mode, bot.computer, capabilities),
+      selected: worksOnSelected(mode, bot.computer, capabilities, bot.sharedComputerId),
       disabled: Boolean(managedBy) || placeBlocked(view),
       issue: !managedBy && placeHasIssue(view),
       note: placeHasIssue(view) ? view.line : mode === "local" ? localReason ?? undefined : undefined,
     };
   });
-  const choose = (mode: WorksOnMode) => patch(mode === "browser" ? { computer: mode, browser: true } : { computer: mode });
+  const choose = (mode: WorksOnMode) => {
+    const clearShared = bot.sharedComputerId ? { sharedComputerId: null } : {};
+    patch(mode === "browser" ? { computer: mode, browser: true, ...clearShared } : { computer: mode, ...clearShared });
+  };
+  const chooseShared = (computer: SharedComputerItem) => {
+    patch({ sharedComputerId: computer.id, sharedComputerName: computer.name, computer: null });
+  };
   return <>
     <div className="text-[15px] font-medium text-ink">{t("computer.worksOn")}</div>
     <p className="mt-1 text-[12px] leading-5 text-ink-secondary">{t(worksOnHintKey(state.config, capabilities))}</p>
     <WorksOnGrid options={options} onSelect={choose} />
+    <SharedComputersWorksGrid computers={sharedComputers} selectedId={bot.sharedComputerId} onSelect={chooseShared} />
   </>;
 }
 
@@ -653,11 +666,14 @@ export function AccessSection({
     browserEnabled,
   } = derived;
   const browserInstallable = state.config?.browserEngine?.installable === true;
+  const shows = (part: AccessPart) => !parts || parts.includes(part);
   const { capabilities } = useDesktopCapabilities();
   const placeSeat = usePlaceSeat(state.config, capabilities);
+  const { computers: sharedComputers, pinned: pinnedShared, summaryLine: sharedSummaryLine } = useBotSharedComputers(bot, shows("worksOn"));
   const worksOn = placeViewFor(placeFacts({
     bot, place: bot.computer ?? "auto", seat: placeSeat, config: state.config, instances: state.instances,
   }));
+  const worksOnShort = pinnedShared?.name ?? bot.sharedComputerName ?? worksOn.short;
   // The same list the Vault tab shows: Composio's connected accounts plus the native Email connection.
   const apps = useBotApps(bot);
   const inventoryReady = apps.phase === "ready";
@@ -667,14 +683,23 @@ export function AccessSection({
 
   const webhooks = state.webhooks.filter((webhook) => webhook.botId === bot.id);
   const alwaysAllow = bot.alwaysAllow ?? [];
-  const shows = (part: AccessPart) => !parts || parts.includes(part);
 
   return (
     <div className="flex flex-col gap-4">
       {shows("worksOn") && <div className="rounded-xl bg-card p-4" data-testid="access-works-on">
-        {draft ? <DraftWorksOn bot={bot} patch={patch} seat={placeSeat} /> : <>
-          <div className="text-[15px] font-medium text-ink">{t("access.worksOn", { name: bot.name, short: worksOn.short })}</div>
+        {draft ? <DraftWorksOn bot={bot} patch={patch} seat={placeSeat} sharedComputers={sharedComputers} /> : <>
+          <div className="text-[15px] font-medium text-ink">{t("access.worksOn", { name: bot.name, short: worksOnShort })}</div>
+          {sharedSummaryLine && <p className="mt-1 text-[12px] leading-5 text-ink-secondary">{sharedSummaryLine}</p>}
           <ProposalStatus bot={bot} kind="owner" />
+          <SharedComputersWorksGrid
+            computers={sharedComputers}
+            selectedId={bot.sharedComputerId}
+            onSelect={(computer) => patch(
+              bot.sharedComputerId === computer.id
+                ? { sharedComputerId: null }
+                : { sharedComputerId: computer.id, sharedComputerName: computer.name, computer: null },
+            )}
+          />
           <button
             type="button"
             onClick={() => {
