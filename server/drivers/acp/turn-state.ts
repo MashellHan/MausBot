@@ -6,6 +6,7 @@ import { noticeFailure } from "../../chat-notices.ts";
 import { errorReplyFailure, type ErrorReplyFailure } from "../engine-errors.ts";
 import type { ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import type { AcpConfig } from "./core.ts";
+import type { AcpDriverHooks } from "./driver-hooks.ts";
 import type { AcpHost, AcpLink } from "./host.ts"; import type { AppliedConfig } from "./applied-config.ts";
 import type { AcpTurnSteering } from "./steer.ts";
 import { isOwnScreenToolName } from "../../mcp-tool-images.ts";
@@ -32,6 +33,8 @@ export interface AcpTurn {
     usagePeak: number | null;
     usageLast: number | null;
     usageCompacted: boolean;
+    /** A chunk the driver read as a failed model call, kept out of `text` while it is the agent's last words. */
+    failedChunk: { chunk: string; failure: string } | null;
     /** Stop went unanswered: only the cancel timeout settles the turn, once its session is closed or its process gone. */
     cancelling: boolean;
   };
@@ -70,6 +73,8 @@ export interface AcpSession {
   sessionKey: string | null;
   sessionId: string | null;
   sessionConfigResult: any;
+  /** Monotonic counter incremented on live `current_mode_update` notifications so an in-flight `session/set_mode` response cannot overwrite a newer server update. */
+  modeVersion: number;
   initResult: any;
   authenticated: boolean;
   idleTimer: ReturnType<typeof setTimeout> | null;
@@ -96,6 +101,15 @@ export function trackRunningTool(current: AcpTurn, update: { toolCallId?: unknow
   const status = update.status ?? defaultStatus;
   if (status === "completed" || status === "failed") current.runningTools.delete(update.toolCallId);
   else if (status === "pending" || status === "in_progress") current.runningTools.add(update.toolCallId);
+}
+
+/** Adds a text chunk to the unsent reply. A chunk `read` names a failed model call is held back instead, so no flush
+ * sends it; later words return it to the reply, as it was not the agent's last. */
+export function receiveText(state: AcpTurn["state"], delta: string, read: AcpDriverHooks["replyFailure"]): void {
+  if (state.failedChunk) state.text += state.failedChunk.chunk;
+  const failure = read?.(delta) ?? null;
+  state.failedChunk = failure === null ? null : { chunk: delta, failure };
+  if (failure === null) state.text += delta;
 }
 
 /** Words the person can see: the turn has replied, and the wordless window after a tool is closed. */

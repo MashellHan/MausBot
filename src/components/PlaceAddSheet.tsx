@@ -2,11 +2,12 @@
 // organization on the Team plan the person pays for (when they run one), buy a Cloud (the buying sheet: another Cloud right
 // here, or the first one on this computer's own sheet), or connect to a server of the person's own.
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Building2, Cloud, Laptop, Loader2, Server, UserRound, X } from "lucide-react";
+import { Building2, Cloud, Laptop, Loader2, RefreshCw, Server, UserRound, X } from "lucide-react";
 import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { RailAddChoices, RailPlace } from "../../electron/cloud-rail.mjs";
 import { EXAMPLE_ADDRESS, parseServerInput } from "../../electron/server-address.mjs";
 import { CONNECT_PROBLEM_KEYS, type ServerProbe, type ServerProbeProblem } from "../../electron/server-probe.mjs";
+import type { DiscoveredTailnetPeer } from "../../electron/tailnet-peers.mjs";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { CLOUD_LIST_NAME_LIMIT, CLOUD_SWATCH_ORDER, SWATCH_COLOR, swatchFill } from "@/lib/cloud-extra";
@@ -60,12 +61,40 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   const [probing, setProbing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [tailnetPeers, setTailnetPeers] = useState<DiscoveredTailnetPeer[]>([]);
+  const [tailnetScanning, setTailnetScanning] = useState(false);
   const codeField = useRef<HTMLInputElement>(null);
   const workspaces = window.ogb?.workspaces;
   const canProbe = typeof workspaces?.probe === "function";
+  const canDiscoverTailnet = !start?.locked && typeof workspaces?.tailnetPeers === "function";
   const parsed = parseServerInput(address, code);
   const linkHasCode = parsed.ok && !code.trim() && (parsed.code !== null || parsed.credential !== null);
   const showCode = movedCode || (address.trim() !== "" && !linkHasCode && !(parsed.ok === false && parsed.problem === "codeOnly"));
+  useEffect(() => {
+    if (!canDiscoverTailnet) return;
+    let current = true;
+    setTailnetScanning(true);
+    void workspaces!.tailnetPeers!(false)
+      .then((snapshot) => { if (current) setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []); })
+      .catch(() => { if (current) setTailnetPeers([]); })
+      .finally(() => { if (current) setTailnetScanning(false); });
+    return () => { current = false; };
+  }, [canDiscoverTailnet, workspaces]);
+  const refreshTailnet = () => {
+    if (!canDiscoverTailnet || tailnetScanning) return;
+    setTailnetScanning(true);
+    void workspaces!.tailnetPeers!(true)
+      .then((snapshot) => setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []))
+      .catch(() => {})
+      .finally(() => setTailnetScanning(false));
+  };
+  const selectTailnetPeer = (peer: DiscoveredTailnetPeer) => {
+    if (busy || peer.status !== "ready") return;
+    setFailure(null);
+    setMovedCode(false);
+    setAddress(peer.origin);
+    window.setTimeout(() => codeField.current?.focus(), 0);
+  };
   useEffect(() => {
     if (!canProbe || !address.trim()) { setProbe(null); setProbing(false); return; }
     let current = true;
@@ -114,6 +143,41 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   return <form data-place-add={connect ? "connect-server" : "own-server"} onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={connect ? t("rail.connectTitle", { name: connect.name }) : start?.title ?? t("connect.title")} sub={t(connect ? "connect.signedInLede" : "connect.lede")} />
+    {canDiscoverTailnet && tailnetPeers.length > 0 && <div data-tailnet-peers className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-medium text-ink-tertiary">{t("connect.tailnet.found")}</span>
+        <button type="button" data-tailnet-peers-refresh disabled={tailnetScanning || busy} onClick={refreshTailnet}
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-ink/[0.06] hover:text-ink disabled:opacity-50">
+          <RefreshCw size={12} className={cn(tailnetScanning && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
+          {t("connect.tailnet.refresh")}
+        </button>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {tailnetPeers.map((peer) => {
+          const selected = address.trim() === peer.origin;
+          if (peer.status === "unshared") {
+            return <div key={peer.dnsName} data-tailnet-peer={peer.dnsName} data-tailnet-peer-status="unshared"
+              className="flex items-center justify-between gap-3 rounded-xl border border-hairline/70 bg-card/60 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-medium text-ink" title={peer.label}>{peer.label}</p>
+                <p className="truncate text-[12px] text-ink-tertiary" title={peer.dnsName}>{t("connect.tailnet.unshared")}</p>
+              </div>
+              <span className="shrink-0 text-[11px] text-ink-tertiary">{t("connect.found.tailscale")}</span>
+            </div>;
+          }
+          return <button key={peer.dnsName} type="button" data-tailnet-peer={peer.dnsName} data-tailnet-peer-status="ready" disabled={busy}
+            onClick={() => selectTailnetPeer(peer)}
+            className={cn("flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-start transition-colors motion-reduce:transition-none disabled:opacity-50",
+              selected ? "border-accent/60 bg-raised" : "border-hairline bg-card hover:bg-ink/[0.06] active:bg-ink/[0.08]")}>
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-medium text-ink" title={peer.label}>{peer.label}</span>
+              <span className="block truncate font-mono text-[12px] text-ink-tertiary" title={peer.origin}>{peer.dnsName}</span>
+            </span>
+            <span className="shrink-0 text-[11px] text-ink-secondary">{peer.https ? t("connect.found.https") : t("connect.found.tailscale")}</span>
+          </button>;
+        })}
+      </div>
+    </div>}
     <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("connect.address")}
       <input data-autofocus={start?.locked ? undefined : true} data-own-server-link value={address} disabled={busy} readOnly={start?.locked === true} onChange={(event) => { if (!start?.locked) typeAddress(event.target.value, (event.nativeEvent as InputEvent).inputType === "insertFromPaste"); }}
         placeholder={t("connect.addressPlaceholder")} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} aria-invalid={Boolean(shownProblem) || undefined}

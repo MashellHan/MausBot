@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bareAddress, inTailscaleRange, isTailnetHost, isTailnetName, onTailnet, readTailscaleStatusJson, tailnetHosts, tailnetInterfaceAddresses, tailnetOrigin } from "./tailnet.mjs";
+import { bareAddress, inTailscaleRange, isTailnetHost, isTailnetName, onTailnet, readTailscalePeersJson, readTailscaleStatusJson, tailnetHosts, tailnetInterfaceAddresses, tailnetOrigin } from "./tailnet.mjs";
 
 /** The shape `tailscale status --json` prints (Tailscale 1.7x), trimmed to what is read. */
 const status = (overrides = {}, self = {}) => JSON.stringify({
@@ -40,6 +40,97 @@ describe("reading tailscale status --json", () => {
 
   it("is null for the GUI's startup text and for anything not an object", () => {
     for (const text of ["", "Tailscale started", "[]", "null", "{"]) expect(readTailscaleStatusJson(text)).toBeNull();
+  });
+});
+
+describe("reading Tailscale peers from tailscale status --json", () => {
+  it("extracts valid online and offline peers, excludes self and invalid entries, and sorts online first", () => {
+    const raw = status({
+      Peer: {
+        "nodekey:self": {
+          ID: "self-id",
+          PublicKey: "nodekey:self",
+          HostName: "macmini",
+          DNSName: "macmini.tail1234.ts.net.",
+          OS: "macOS",
+          TailscaleIPs: ["100.101.102.103"],
+          Online: true,
+        },
+        "nodekey:studio": {
+          ID: "peer-studio",
+          PublicKey: "nodekey:studio",
+          HostName: "Mac-Studio",
+          DNSName: "Mac-Studio.tail1234.ts.net.",
+          OS: "macOS",
+          TailscaleIPs: ["fd7a:115c:a1e0::2", "100.101.102.200", "192.168.1.50"],
+          Online: true,
+          LastSeen: "2026-12-01T10:00:00Z",
+        },
+        "nodekey:linux": {
+          ID: "peer-linux",
+          PublicKey: "nodekey:linux",
+          HostName: "workstation",
+          DNSName: "workstation.tail1234.ts.net.",
+          OS: "Linux",
+          TailscaleIPs: ["100.101.102.201"],
+          Online: false,
+          LastSeen: "0001-01-01T00:00:00Z",
+        },
+        "nodekey:evil-domain": {
+          ID: "peer-evil",
+          HostName: "evil",
+          DNSName: "evil.example.com.",
+          TailscaleIPs: ["100.101.102.202"],
+          Online: true,
+        },
+        "nodekey:no-tailnet-ip": {
+          ID: "peer-bad-ip",
+          HostName: "badip",
+          DNSName: "badip.tail1234.ts.net.",
+          TailscaleIPs: ["192.168.1.99"],
+          Online: true,
+        },
+        "nodekey:self-by-ip": {
+          ID: "peer-self-ip",
+          HostName: "alias",
+          DNSName: "alias.tail1234.ts.net.",
+          TailscaleIPs: ["100.101.102.103"],
+          Online: true,
+        },
+      },
+    }, { ID: "self-id", PublicKey: "nodekey:self" });
+
+    expect(readTailscalePeersJson(raw)).toEqual({
+      ready: true,
+      peers: [
+        {
+          dnsName: "mac-studio.tail1234.ts.net",
+          hostName: "Mac-Studio",
+          os: "macos",
+          online: true,
+          addresses: ["100.101.102.200", "fd7a:115c:a1e0::2"],
+          lastSeen: Date.parse("2026-12-01T10:00:00Z"),
+        },
+        {
+          dnsName: "workstation.tail1234.ts.net",
+          hostName: "workstation",
+          os: "linux",
+          online: false,
+          addresses: ["100.101.102.201"],
+          lastSeen: null,
+        },
+      ],
+    });
+  });
+
+  it("returns ready: false and empty peers when Tailscale is not running, and null for malformed JSON", () => {
+    expect(readTailscalePeersJson(status({
+      BackendState: "Stopped",
+      Peer: { "nodekey:a": { DNSName: "a.tail1234.ts.net.", TailscaleIPs: ["100.64.0.9"], Online: true } },
+    }))).toEqual({ ready: false, peers: [] });
+    for (const bad of ["", "{", "[]", "null", "Tailscale starting"]) {
+      expect(readTailscalePeersJson(bad)).toBeNull();
+    }
   });
 });
 

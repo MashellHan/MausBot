@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchSkillFromSource, githubSkillLink, latestSkillCommit, MAX_SKILLS_PER_IMPORT, parseSkillSource } from "./skill-fetch.ts";
+import { githubToken, provideGithubSignIn } from "./github/token.ts";
+import { fetchSkillFromSource, githubSkillLink, latestSkillCommit, MAX_SKILLS_PER_IMPORT, parseSkillSource, skillImportToken } from "./skill-fetch.ts";
 import { SKILL_FOLDER_LIMITS } from "./skill-folder.ts";
 import { fakeGitHub, type FakeRepoEntry } from "./testing/fake-github.ts";
 
@@ -25,6 +26,9 @@ const ok = <T,>(result: { skills: T[] } | { error: string }) => {
 };
 
 const SIGNED_IN = "gho_syntheticSkillImportToken";
+const OWNER_SIGN_IN = "gho_ownerSignInMustNotLeak";
+
+afterEach(() => provideGithubSignIn(null));
 
 function recordingFetch(inner: typeof fetch) {
   const calls: Array<{ url: string; headers: Headers; redirect: RequestInit["redirect"] }> = [];
@@ -160,6 +164,57 @@ describe("importing a skill's whole folder", () => {
     expect(raw.every((call) => call.redirect === "error")).toBe(true);
   });
 
+  it("stays anonymous for an explicit empty sign-in even when the server holds an owner token", async () => {
+    const asked: Array<string | null | undefined> = [];
+    provideGithubSignIn({
+      token: async (audience) => { asked.push(audience); return OWNER_SIGN_IN; },
+      reportAuthFailure: () => {},
+      signedIn: () => true,
+    });
+    const github = fakeGitHub({ "a/b": PDF_SKILL });
+    const recorded = recordingFetch(github.fetch);
+    ok(await fetchSkillFromSource("a/b", recorded.fetch, undefined, async () => ({ token: null })));
+    expect(recorded.calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
+    expect(JSON.stringify(recorded.calls)).not.toContain(OWNER_SIGN_IN);
+    expect(asked).toEqual([]);
+  });
+
+  it("does not read the owner sign-in when the audience was refused", async () => {
+    const asked: Array<string | null | undefined> = [];
+    provideGithubSignIn({
+      token: async (audience) => {
+        asked.push(audience);
+        return audience === undefined || audience === null || audience === "owner" ? OWNER_SIGN_IN : null;
+      },
+      reportAuthFailure: () => {},
+      signedIn: () => true,
+    });
+    expect(await githubToken(null)).toBe(OWNER_SIGN_IN);
+    asked.length = 0;
+    expect(await skillImportToken(null)).toEqual({ token: null });
+    expect(asked).toEqual([]);
+    const github = fakeGitHub({ "a/b": PDF_SKILL });
+    const recorded = recordingFetch(github.fetch);
+    ok(await fetchSkillFromSource("a/b", recorded.fetch, undefined, () => skillImportToken(null)));
+    expect(recorded.calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
+    expect(JSON.stringify(recorded.calls)).not.toContain(OWNER_SIGN_IN);
+    expect(asked).toEqual([]);
+  });
+
+  it("uses the server sign-in when the caller does not pass a getter", async () => {
+    provideGithubSignIn({ token: async () => SIGNED_IN, reportAuthFailure: () => {}, signedIn: () => true });
+    const github = fakeGitHub({ "a/b": PDF_SKILL });
+    const recorded = recordingFetch(github.fetch);
+    ok(await fetchSkillFromSource("a/b", recorded.fetch));
+    const api = apiCalls(recorded.calls);
+    const raw = rawCalls(recorded.calls);
+    expect(api.length).toBeGreaterThan(0);
+    expect(raw.length).toBeGreaterThan(0);
+    expect(api.every((call) => call.headers.get("authorization") === `Bearer ${SIGNED_IN}`)).toBe(true);
+    expect(raw.every((call) => call.headers.get("authorization") === null)).toBe(true);
+    expect(recorded.calls.every((call) => !call.url.includes(SIGNED_IN))).toBe(true);
+  });
+
   it("records HEAD for a link that names no branch, so updates follow the default branch", async () => {
     const github = fakeGitHub({ "a/b": { "SKILL.md": SKILL("root-skill"), "notes/a.md": "a" } });
     const [skill] = ok(await fetchSkillFromSource("a/b", github.fetch));
@@ -261,7 +316,7 @@ describe("importing a skill's whole folder", () => {
       skipped: [{ path: "", reason: "unlisted" }],
     });
     expect(await fetchSkillFromSource("https://github.com/a/b/tree/main/skills/pdf", github.fetch))
-      .toEqual({ error: expect.stringContaining("limit for requests without sign-in") });
+      .toEqual({ error: expect.stringContaining("API rate limit was reached") });
   });
 
   it.each([

@@ -151,6 +151,8 @@ export type RuntimeEvent = RuntimeEventBase &
          * set of questions, each with its own options, so the card can offer
          * them instead of an Allow/Deny a person cannot answer. */
         questions?: AskQuestion[];
+        /** The person may decline (an MCP elicitation form): the asker hears the refusal instead of waiting out its timeout. */
+        declinable?: boolean;
         /** "tool" (or absent): a harness tool call; "output": a block parsed
          * from model-authored final output. Untrusted-input rules apply either
          * way. */

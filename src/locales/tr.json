@@ -3634,6 +3634,7 @@
   "question.status.waiting": "Yanıtınız bekleniyor",
   "question.submit": "Yanıtı gönder",
   "question.submitAll": "Yanıtları gönder",
+  "question.decline": "Reddet",
   "question.tab.numbered": "Soru {index}",
   "rail.add": "Cloud veya kendi sunucunuzu ekleyin",
   "rail.addAny": "Botların için bir yer ekle",
@@ -6156,7 +6157,12 @@
   "team.coordination.openTeamHub": "Herkes’i aç",
   "team.coordination.needTwoDepartments": "Bağlantıları veya departmanlar arası grupları yapılandırmak için en az iki departman oluşturun.",
   "team.coordination.saved": "Koordinasyon ayarları kaydedildi",
-  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Bağlantı: {connection}",
+  "voice.windowsInstalled": "sesler bu Windows bilgisayarda zaten yüklü olanlardır.",
+  "voice.windowsBuiltIn": "Yerleşik Windows sesleri",
+  "call.turns.setUpVoiceReasonWindows": "Botun aramalar sırasında konuşabilmesi için ElevenLabs, Fish Audio, Chatterbox veya yerleşik bir Windows sesi ayarlayın.",
+  "call.turns.recognizerMissing": "Bu bilgisayarda Windows konuşma tanıma kullanılamıyor. Aramalarda konuşmak için Ayarlar → AI → Diğer hizmetler bölümünden bir Fish Audio veya ElevenLabs anahtarı ekleyin.",
+  "call.turns.addListenKey": "Anahtar ekle",
+  "native.context.checkSpelling": "Yazımı denetle",
   "pair.deviceOnOs": "{os} üzerinde {browser}",
   "pair.deviceBrowser.edge": "Edge",
   "pair.deviceBrowser.opera": "Opera",
@@ -6182,5 +6188,6 @@
   "serverError.auth.sharedServerServiceOnly": "yasak: bu paylaşılan sunucuda oturumsuz yerel bir istek yalnızca servis rotalarını kullanabilir; ayarları, kişileri veya erişimi değiştirmek için oturum açın",
   "serverError.auth.proxyPair": "yasak: bu istek bir proxy üzerinden geldi (sunucuyu uzaktan kullanmak için bu cihazı eşleştirin)",
   "serverError.auth.loopbackPair": "yasak: loopback ana bilgisayar gerekiyor (sunucuyu uzaktan kullanmak için bu cihazı eşleştirin)",
-  "serverError.auth.lacksScope": "yasak: bu oturumda {scope} kapsamı eksik"
+  "serverError.auth.lacksScope": "yasak: bu oturumda {scope} kapsamı eksik",
+  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Bağlantı: {connection}"
 }

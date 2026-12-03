@@ -2264,6 +2264,7 @@
   "pwaBridge.status.timeout": "Le relais a expiré. Vérifiez votre connexion Internet et le relais.",
   "pwaBridge.title": "Relais PWA mobile rapide",
   "question.done": "Terminé",
+  "question.decline": "Refuser",
   "question.somethingElse": "Autre chose…",
   "rail.add": "Ajouter un Cloud ou votre propre serveur",
   "rail.addAny": "Ajouter un lieu pour vos bots",
@@ -4062,7 +4063,12 @@
   "team.coordination.openTeamHub": "Ouvrir Tout le monde",
   "team.coordination.needTwoDepartments": "Créez au moins deux départements pour configurer les liens ou les groupes inter-départements.",
   "team.coordination.saved": "Paramètres de coordination enregistrés",
-  "sidebar.bot.modelWithProvider": "Modèle : {model} ({provider}) · Connexion : {connection}",
+  "voice.windowsInstalled": "les voix sont celles déjà installées sur cet ordinateur Windows.",
+  "voice.windowsBuiltIn": "Voix Windows intégrées",
+  "call.turns.setUpVoiceReasonWindows": "Configurez ElevenLabs, Fish Audio, Chatterbox ou une voix Windows intégrée afin que le bot puisse parler pendant les appels.",
+  "call.turns.recognizerMissing": "La reconnaissance vocale Windows n'est pas disponible sur cet ordinateur. Pour parler pendant les appels, ajoutez une clé Fish Audio ou ElevenLabs dans Paramètres → IA → Autres services.",
+  "call.turns.addListenKey": "Ajouter une clé",
+  "native.context.checkSpelling": "Vérifier l'orthographe",
   "pair.deviceOnOs": "{browser} sur {os}",
   "pair.deviceBrowser.edge": "Edge",
   "pair.deviceBrowser.opera": "Opera",
@@ -4088,5 +4094,6 @@
   "serverError.auth.sharedServerServiceOnly": "interdit : sur ce serveur partagé, une requête locale sans session ne peut utiliser que les routes de service ; connectez-vous pour modifier les paramètres, les personnes ou les accès",
   "serverError.auth.proxyPair": "interdit : cette requête est passée par un proxy (jumelez cet appareil pour utiliser le serveur à distance)",
   "serverError.auth.loopbackPair": "interdit : un hôte loopback est requis (jumelez cet appareil pour utiliser le serveur à distance)",
-  "serverError.auth.lacksScope": "interdit : cette session n'a pas la portée {scope}"
+  "serverError.auth.lacksScope": "interdit : cette session n'a pas la portée {scope}",
+  "sidebar.bot.modelWithProvider": "Modèle : {model} ({provider}) · Connexion : {connection}"
 }

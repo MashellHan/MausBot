@@ -2187,6 +2187,7 @@
   "pwaBridge.status.timeout": "रिले का समय समाप्त हो गया। अपना इंटरनेट कनेक्शन और रिले जांचें।",
   "pwaBridge.title": "तेज़ मोबाइल PWA रिले",
   "question.done": "हो गया",
+  "question.decline": "अस्वीकार करें",
   "question.somethingElse": "कुछ और…",
   "rail.add": "Cloud या अपना सर्वर जोड़ें",
   "rail.addAny": "अपने बॉट्स के लिए एक जगह जोड़ें",
@@ -3914,7 +3915,12 @@
   "team.coordination.openTeamHub": "सभी लोग खोलें",
   "team.coordination.needTwoDepartments": "लिंक या अंतर-विभाग सिंक समूह कॉन्फ़िगर करने के लिए कम से कम दो विभाग बनाएँ।",
   "team.coordination.saved": "समन्वय सेटिंग्स सहेजी गईं",
-  "sidebar.bot.modelWithProvider": "मॉडल: {model} ({provider}) · कनेक्शन: {connection}",
+  "voice.windowsInstalled": "आवाज़ें वे हैं जो पहले से इस Windows कंप्यूटर पर इंस्टॉल हैं।",
+  "voice.windowsBuiltIn": "अंतर्निहित Windows आवाज़ें",
+  "call.turns.setUpVoiceReasonWindows": "ElevenLabs, Fish Audio, Chatterbox या कोई अंतर्निहित Windows आवाज़ सेट करें ताकि बॉट कॉल के दौरान बोल सके।",
+  "call.turns.recognizerMissing": "इस कंप्यूटर पर Windows स्पीच रिकग्निशन उपलब्ध नहीं है। कॉल में बोलने के लिए, सेटिंग्स → AI → दूसरी सेवाएँ में Fish Audio या ElevenLabs कुंजी जोड़ें।",
+  "call.turns.addListenKey": "कुंजी जोड़ें",
+  "native.context.checkSpelling": "वर्तनी जाँचें",
   "pair.deviceOnOs": "{os} पर {browser}",
   "pair.deviceBrowser.edge": "Edge",
   "pair.deviceBrowser.opera": "Opera",
@@ -3940,5 +3946,6 @@
   "serverError.auth.sharedServerServiceOnly": "निषिद्ध: इस साझा सर्वर पर बिना सत्र वाला स्थानीय अनुरोध केवल सेवा रूट्स का उपयोग कर सकता है; सेटिंग्स, लोगों या एक्सेस को बदलने के लिए साइन इन करें",
   "serverError.auth.proxyPair": "निषिद्ध: यह अनुरोध प्रॉक्सी के माध्यम से आया (सर्वर को दूर से उपयोग करने के लिए इस डिवाइस को पेयर करें)",
   "serverError.auth.loopbackPair": "निषिद्ध: लूपबैक होस्ट आवश्यक है (सर्वर को दूर से उपयोग करने के लिए इस डिवाइस को पेयर करें)",
-  "serverError.auth.lacksScope": "निषिद्ध: इस सत्र में {scope} स्कोप नहीं है"
+  "serverError.auth.lacksScope": "निषिद्ध: इस सत्र में {scope} स्कोप नहीं है",
+  "sidebar.bot.modelWithProvider": "मॉडल: {model} ({provider}) · कनेक्शन: {connection}"
 }

@@ -2405,6 +2405,7 @@
   "question.status.waiting": "Чекаємо на вашу відповідь",
   "question.submit": "Надіслати відповідь",
   "question.submitAll": "Надіслати відповіді",
+  "question.decline": "Відхилити",
   "question.tab.numbered": "Запитання {index}",
   "rail.add": "Додати Cloud або власний сервер",
   "rail.addAny": "Додати місце для ботів",
@@ -4334,7 +4335,12 @@
   "team.coordination.openTeamHub": "Відкрити «Усі»",
   "team.coordination.needTwoDepartments": "Створіть принаймні два відділи, щоб налаштувати зв’язки або міжвідділові групи.",
   "team.coordination.saved": "Налаштування координації збережено",
-  "sidebar.bot.modelWithProvider": "Модель: {model} ({provider}) · Підключення: {connection}",
+  "voice.windowsInstalled": "це голоси, які вже встановлені на цьому комп’ютері з Windows.",
+  "voice.windowsBuiltIn": "Вбудовані голоси Windows",
+  "call.turns.setUpVoiceReasonWindows": "Налаштуйте ElevenLabs, Fish Audio, Chatterbox або вбудований голос Windows, щоб бот міг говорити під час дзвінків.",
+  "call.turns.recognizerMissing": "Розпізнавання мовлення Windows недоступне на цьому комп’ютері. Щоб говорити під час дзвінків, додайте ключ Fish Audio або ElevenLabs у Налаштування → ШІ → Інші сервіси.",
+  "call.turns.addListenKey": "Додати ключ",
+  "native.context.checkSpelling": "Перевіряти правопис",
   "pair.deviceOnOs": "{browser} на {os}",
   "pair.deviceBrowser.edge": "Edge",
   "pair.deviceBrowser.opera": "Opera",
@@ -4360,5 +4366,6 @@
   "serverError.auth.sharedServerServiceOnly": "заборонено: на цьому спільному сервері локальний запит без сесії може використовувати лише службові маршрути; увійдіть, щоб змінити налаштування, людей або доступ",
   "serverError.auth.proxyPair": "заборонено: цей запит надійшов через проксі (зв'яжіть цей пристрій, щоб користуватися сервером віддалено)",
   "serverError.auth.loopbackPair": "заборонено: потрібен loopback-хост (зв'яжіть цей пристрій, щоб користуватися сервером віддалено)",
-  "serverError.auth.lacksScope": "заборонено: цій сесії бракує області прав {scope}"
+  "serverError.auth.lacksScope": "заборонено: цій сесії бракує області прав {scope}",
+  "sidebar.bot.modelWithProvider": "Модель: {model} ({provider}) · Підключення: {connection}"
 }

@@ -2342,6 +2342,7 @@
   "question.status.closed": "Ohne Antwort geschlossen",
   "question.submit": "Antwort senden",
   "question.submitAll": "Antworten senden",
+  "question.decline": "Ablehnen",
   "question.tab.numbered": "Frage {index}",
   "rail.add": "Cloud oder eigenen Server hinzufügen",
   "rail.addAny": "Einen Ort für deine Bots hinzufügen",
@@ -4368,7 +4369,12 @@
   "team.coordination.openTeamHub": "Alle öffnen",
   "team.coordination.needTwoDepartments": "Erstelle mindestens zwei Abteilungen, um Verknüpfungen oder abteilungsübergreifende Gruppen einzurichten.",
   "team.coordination.saved": "Koordinationseinstellungen gespeichert",
-  "sidebar.bot.modelWithProvider": "Modell: {model} ({provider}) · Verbindung: {connection}",
+  "voice.windowsInstalled": "die Stimmen sind die, die bereits auf diesem Windows-Computer installiert sind.",
+  "voice.windowsBuiltIn": "Integrierte Windows-Stimmen",
+  "call.turns.setUpVoiceReasonWindows": "Richte ElevenLabs, Fish Audio, Chatterbox oder eine integrierte Windows-Stimme ein, damit der Bot bei Anrufen sprechen kann.",
+  "call.turns.recognizerMissing": "Die Windows-Spracherkennung ist auf diesem Computer nicht verfügbar. Um in Anrufen zu sprechen, füge einen Fish Audio- oder ElevenLabs-Schlüssel unter Einstellungen → KI → Weitere Dienste hinzu.",
+  "call.turns.addListenKey": "Schlüssel hinzufügen",
+  "native.context.checkSpelling": "Rechtschreibung prüfen",
   "pair.deviceOnOs": "{browser} auf {os}",
   "pair.deviceBrowser.edge": "Edge",
   "pair.deviceBrowser.opera": "Opera",
@@ -4394,5 +4400,6 @@
   "serverError.auth.sharedServerServiceOnly": "verboten: Auf diesem geteilten Server darf eine lokale Anfrage ohne Sitzung nur die Dienst-Routen nutzen; melde dich an, um Einstellungen, Personen oder Zugänge zu ändern",
   "serverError.auth.proxyPair": "verboten: Diese Anfrage kam über einen Proxy (kopple dieses Gerät, um den Server aus der Ferne zu nutzen)",
   "serverError.auth.loopbackPair": "verboten: Loopback-Host erforderlich (kopple dieses Gerät, um den Server aus der Ferne zu nutzen)",
-  "serverError.auth.lacksScope": "verboten: Dieser Sitzung fehlt der Scope {scope}"
+  "serverError.auth.lacksScope": "verboten: Dieser Sitzung fehlt der Scope {scope}",
+  "sidebar.bot.modelWithProvider": "Modell: {model} ({provider}) · Verbindung: {connection}"
 }

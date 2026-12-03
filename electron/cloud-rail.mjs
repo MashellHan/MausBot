@@ -258,6 +258,10 @@ export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, bes
     if (!add.choices().link || !add.probe) throw new Error(t("native.places.cannotAdd"));
     return add.probe(plain(address).trim().slice(0, 4096), plain(code).trim().slice(0, 256));
   });
+  handle("workspaces:tailnet-peers", (_event, force) => {
+    if (!add.choices().link || !add.tailnetPeers) return { peers: [], scannedAt: Date.now(), tailnetReady: false };
+    return add.tailnetPeers(force === true);
+  });
   handle("cloud-add:state", () => view());
   handle("cloud-add:start", async (_event, tier, name, color, source) => {
     const client = account();
