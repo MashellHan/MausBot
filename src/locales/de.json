@@ -588,6 +588,7 @@
   "chat.notice.acpNodeTooOld": "{provider} braucht Node.js {needed} oder neuer, aber auf diesem Computer ist Node.js {found}. Aktualisiere Node.js von nodejs.org und sende deine Nachricht dann erneut.",
   "chat.notice.devinAccountRefused": "Devin hat diese Anfrage für das angemeldete Konto abgelehnt. Prüfe den Devin-Tarif und das Guthaben und versuche es dann erneut.",
   "chat.notice.outOfProcesses": "Es ist kein Platz, um ein weiteres Programm zu starten ({code}), deshalb konnte diese Aufgabe nicht laufen. An die KI wurde nichts gesendet. Sie startet von selbst neu, sobald Platz ist.",
+  "chat.notice.signedInAgain": "{engine} ist wieder angemeldet.",
   "chat.now.editedFile": "Hat eine Datei bearbeitet",
   "chat.now.editedNamed": "Hat {target} bearbeitet",
   "chat.now.openActivity": "Aktivität öffnen",

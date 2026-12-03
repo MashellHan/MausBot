@@ -1009,6 +1009,7 @@
   "chat.newMessagesAria": "Yeni mesajlar",
   "chat.nextVersion": "Sonraki sürüm",
   "chat.notice.devinAccountRefused": "Devin, oturum açılmış hesap için bu isteği reddetti. Devin planını ve kredilerini kontrol edip yeniden deneyin.",
+  "chat.notice.signedInAgain": "{engine} yeniden oturum açtı.",
   "chat.now.editedFile": "Bir dosyayı düzenledi",
   "chat.now.editedNamed": "{target} dosyasını düzenledi",
   "chat.now.openActivity": "Etkinliği aç",
