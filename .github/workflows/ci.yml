@@ -560,6 +560,8 @@ jobs:
       - run: pnpm test
         env:
           RELAY_FUZZ_MS: ${{ github.event_name == 'schedule' && '600000' || '20000' }}
+      - name: Rust relay unit + blackbox tests
+        run: pnpm test:rust
 
   pwa-relay:
     needs: static
