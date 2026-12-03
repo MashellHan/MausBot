@@ -3589,7 +3589,7 @@
   "computer.linux.guide": "本机控制指南",
   "computer.linux.hyprlandPlugin": "要在 Omarchy 上使用“这台电脑”，请安装并启用 Cua 的 Hyprland 插件（cua-hyprland-plugin），重新加载 Hyprland 后再试一次。",
   "computer.linux.hyprlandReady": "已准备好服务于明确分配到这台电脑的机器人。机器人通过 Hyprland 内自己的座位操作，除非你批准前台操作，否则你的指针和键盘仍归你使用。网页会在机器人自己的浏览器中打开。",
-  "computer.linux.meta": "测试版 · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.41.3",
+  "computer.linux.meta": "测试版 · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.63.3",
   "computer.linux.metaOmarchy": "实验性 · Omarchy (Hyprland) · Wayland",
   "computer.linux.omarchyGuide": "Cua 的 Omarchy 指南",
   "computer.linux.pluginBadge": "需要插件",

@@ -1771,7 +1771,7 @@
   "computer.linux.guide": "Hướng dẫn điều khiển cục bộ",
   "computer.linux.hyprlandPlugin": "Để dùng Máy tính này trên Omarchy, hãy cài và bật plugin Hyprland của Cua (cua-hyprland-plugin), tải lại Hyprland rồi thử lại.",
   "computer.linux.hyprlandReady": "Sẵn sàng cho các bot được chỉ định rõ ràng cho máy tính này. Bot thao tác qua chỗ ngồi riêng bên trong Hyprland, nên con trỏ và bàn phím vẫn là của bạn trừ khi bạn duyệt một thao tác ở tiền cảnh. Trang web mở trong trình duyệt riêng của bot.",
-  "computer.linux.meta": "Beta · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.41.3",
+  "computer.linux.meta": "Beta · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.63.3",
   "computer.linux.metaOmarchy": "Thử nghiệm · Omarchy (Hyprland) · Wayland",
   "computer.linux.omarchyGuide": "Hướng dẫn Omarchy của Cua",
   "computer.linux.pluginBadge": "Cần plugin",

@@ -2716,7 +2716,7 @@
   "computer.linux.guide": "ローカル操作ガイド",
   "computer.linux.hyprlandPlugin": "Omarchy で「このコンピューター」を使うには、Cua の Hyprland プラグイン（cua-hyprland-plugin）をインストールして有効にし、Hyprland を再読み込みしてからもう一度お試しください。",
   "computer.linux.hyprlandReady": "このコンピューターに明示的に割り当てられたボットの準備ができています。ボットは Hyprland 内の専用シートから操作するため、前面での操作を許可しない限り、ポインターとキーボードはあなたのものです。Web ページはボット専用のブラウザーで開きます。",
-  "computer.linux.meta": "ベータ · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.41.3",
+  "computer.linux.meta": "ベータ · Ubuntu 24.04 GNOME/{session} · Cua Driver 0.63.3",
   "computer.linux.metaOmarchy": "試験的 · Omarchy (Hyprland) · Wayland",
   "computer.linux.omarchyGuide": "Cua の Omarchy ガイド",
   "computer.linux.pluginBadge": "プラグインが必要",
