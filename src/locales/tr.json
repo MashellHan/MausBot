@@ -5462,6 +5462,7 @@
   "task.renameTitle": "Bu konuyu yeniden adlandır",
   "task.search": "Konuları ara",
   "task.sharedChat": "Paylaşılan sohbet",
+  "task.mainThread": "Ana",
   "task.showAll": "Tüm {count} konuyu göster",
   "task.snooze": "Ertele",
   "task.snoozeTomorrow": "Yarın 09:00'a kadar",
@@ -6297,5 +6298,9 @@
   "server.github.card.clone": "{bot}, {repo} deposunu klonlayamadı: GitHub bağlı değil.",
   "server.github.card.fetch": "{bot}, {repo} deposundan çekemedi: GitHub bağlı değil.",
   "server.github.card.description": "{bot} işini depolarınıza gönderebilsin diye GitHub'ı bağlayın.",
-  "server.github.card.connectInApps": "GitHub'ı bilgisayarınızdaki uygulamada bu karttan ya da Uygulamalar'dan bağlayın."
+  "server.github.card.connectInApps": "GitHub'ı bilgisayarınızdaki uygulamada bu karttan ya da Uygulamalar'dan bağlayın.",
+  "automations.search": "Otomasyonlarda ara",
+  "automations.searchEmpty": "“{query}” ile eşleşen otomasyon yok.",
+  "chat.notice.acpQuietConnectionOpen": "{name}, {quiet} boyunca hiçbir şey göndermedi ancak hâlâ açık bir bağlantısı var: modelini, bir zamanlayıcıyı veya arka plan komutunu bekliyor olabilir.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name}, {quiet} boyunca hiçbir şey göndermedi ancak hâlâ açık bir bağlantısı var: modelini, bir zamanlayıcıyı veya arka plan komutunu bekliyor olabilir; etkin bir araç veya soru yoksa {stop} sessizlikten sonra tur durdurulabilir."
 }

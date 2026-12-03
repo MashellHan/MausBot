@@ -104,4 +104,27 @@ describe("teammate setup recovery", () => {
     complete();
     expect(activity()).toBe("idle");
   });
+
+  it("clears a conversation that follows the bot's default once that default moved to the engine that just answered", () => {
+    const { store, bot, later, recovery, mark, activity, status } = setup();
+    mark();
+    expect(activity()).toBe("dead");
+    store.patchBot(bot.id, { modelSelection: { instanceId: "antigravity", model: "gemini-4-hydrogen" } });
+    const moved = { threadId: later.threadId, turnId: "moved-turn", providerInstanceId: "antigravity" };
+    recovery.started(moved);
+    recovery.completed(bot.id, { ...moved, ok: true }, engineTurn);
+    expect(activity()).toBe("idle");
+    expect(status()).not.toBe("unavailable — needs setup");
+  });
+
+  it("keeps a conversation set to its own engine marked when the bot's default moved to the engine that answered", () => {
+    const { store, bot, failed, later, recovery, mark, activity } = setup();
+    store.patchTask(bot.id, failed.threadId, { modelSelection: { instanceId: "claude", model: "claude-opus-5" } });
+    mark();
+    store.patchBot(bot.id, { modelSelection: { instanceId: "antigravity", model: "gemini-4-hydrogen" } });
+    const moved = { threadId: later.threadId, turnId: "moved-turn", providerInstanceId: "antigravity" };
+    recovery.started(moved);
+    recovery.completed(bot.id, { ...moved, ok: true }, engineTurn);
+    expect(activity()).toBe("dead");
+  });
 });

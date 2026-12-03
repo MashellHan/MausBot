@@ -3459,6 +3459,7 @@
   "task.renameTitle": "इस थ्रेड का नाम बदलें",
   "task.search": "थ्रेड खोजें",
   "task.sharedChat": "साझा चैट",
+  "task.mainThread": "मुख्य",
   "task.switch": "सभी थ्रेड",
   "task.switchWithUsage": "सभी थ्रेड · {label} ({input} इन · {output} आउट)",
   "task.updated.days": "{count} दिन पहले",
@@ -4055,5 +4056,9 @@
   "server.github.card.clone": "{bot} {repo} को क्लोन नहीं कर सका: GitHub कनेक्ट नहीं है।",
   "server.github.card.fetch": "{bot} {repo} से फ़ेच नहीं कर सका: GitHub कनेक्ट नहीं है।",
   "server.github.card.description": "GitHub कनेक्ट करें ताकि {bot} अपना काम आपकी रिपॉज़िटरी में पुश कर सके।",
-  "server.github.card.connectInApps": "अपने कंप्यूटर के ऐप में इस कार्ड से, या Apps में, GitHub कनेक्ट करें।"
+  "server.github.card.connectInApps": "अपने कंप्यूटर के ऐप में इस कार्ड से, या Apps में, GitHub कनेक्ट करें।",
+  "automations.search": "ऑटोमेशन खोजें",
+  "automations.searchEmpty": "“{query}” से कोई ऑटोमेशन मेल नहीं खाता।",
+  "chat.notice.acpQuietConnectionOpen": "{name} ने {quiet} से कुछ नहीं भेजा है, लेकिन अभी भी एक कनेक्शन खुला है: हो सकता है वह अपने मॉडल, किसी टाइमर या बैकग्राउंड कमांड का इंतज़ार कर रहा हो।",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} ने {quiet} से कुछ नहीं भेजा है, लेकिन अभी भी एक कनेक्शन खुला है: हो सकता है वह अपने मॉडल, किसी टाइमर या बैकग्राउंड कमांड का इंतज़ार कर रहा हो; कोई टूल या प्रश्न सक्रिय न होने पर {stop} की चुप्पी के बाद यह टर्न रुक सकता है।"
 }

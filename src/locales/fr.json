@@ -3538,6 +3538,7 @@
   "task.renameTitle": "Renommer ce fil",
   "task.search": "Rechercher des fils",
   "task.sharedChat": "Conversation partagée",
+  "task.mainThread": "Principal",
   "task.switch": "Tous les fils",
   "task.switchWithUsage": "Tous les fils · {label} ({input} en entrée · {output} en sortie)",
   "task.updated.days": "il y a {count} j",
@@ -4203,5 +4204,9 @@
   "server.github.card.clone": "{bot} n'a pas pu cloner {repo} : GitHub n'est pas connecté.",
   "server.github.card.fetch": "{bot} n'a pas pu récupérer {repo} : GitHub n'est pas connecté.",
   "server.github.card.description": "Connectez GitHub pour que {bot} puisse pousser son travail vers vos dépôts.",
-  "server.github.card.connectInApps": "Connectez GitHub depuis cette carte dans l'app de votre ordinateur, ou dans Apps."
+  "server.github.card.connectInApps": "Connectez GitHub depuis cette carte dans l'app de votre ordinateur, ou dans Apps.",
+  "automations.search": "Rechercher des automatisations",
+  "automations.searchEmpty": "Aucune automatisation ne correspond à « {query} ».",
+  "chat.notice.acpQuietConnectionOpen": "{name} n'a rien envoyé depuis {quiet}, mais maintient encore une connexion ouverte : il attend peut-être son modèle, un minuteur ou une commande en arrière-plan.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} n'a rien envoyé depuis {quiet}, mais maintient encore une connexion ouverte : il attend peut-être son modèle, un minuteur ou une commande en arrière-plan ; sans outil ni question active, le tour peut s'arrêter après {stop} de silence."
 }

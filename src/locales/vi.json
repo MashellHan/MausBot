@@ -5462,6 +5462,7 @@
   "task.renameTitle": "Đổi tên luồng này",
   "task.search": "Tìm kiếm luồng",
   "task.sharedChat": "Trò chuyện chung",
+  "task.mainThread": "Chính",
   "task.showAll": "Hiển thị tất cả {count} luồng",
   "task.snooze": "Tạm ẩn",
   "task.snoozeTomorrow": "Cho đến 9:00 sáng mai",
@@ -6460,5 +6461,9 @@
   "server.github.card.clone": "{bot} không thể sao chép {repo}: GitHub chưa được kết nối.",
   "server.github.card.fetch": "{bot} không thể lấy dữ liệu từ {repo}: GitHub chưa được kết nối.",
   "server.github.card.description": "Kết nối GitHub để {bot} có thể đẩy công việc lên kho mã của bạn.",
-  "server.github.card.connectInApps": "Kết nối GitHub từ thẻ này trong ứng dụng trên máy tính, hoặc trong Ứng dụng."
+  "server.github.card.connectInApps": "Kết nối GitHub từ thẻ này trong ứng dụng trên máy tính, hoặc trong Ứng dụng.",
+  "automations.search": "Tìm kiếm tự động hóa",
+  "automations.searchEmpty": "Không có tự động hóa nào khớp với “{query}”.",
+  "chat.notice.acpQuietConnectionOpen": "{name} đã không gửi gì trong {quiet} nhưng vẫn giữ kết nối mở: có thể đang chờ mô hình, bộ hẹn giờ hoặc một lệnh chạy nền.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} đã không gửi gì trong {quiet} nhưng vẫn giữ kết nối mở: có thể đang chờ mô hình, bộ hẹn giờ hoặc một lệnh chạy nền; nếu không có công cụ hoặc câu hỏi nào đang hoạt động, lượt chạy có thể dừng sau {stop} im lặng."
 }

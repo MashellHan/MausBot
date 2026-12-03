@@ -475,6 +475,8 @@
   "automations.address.title": "Вставьте этот адрес в другое приложение",
   "automations.address.unavailable": "Сейчас этот компьютер не может принимать.",
   "automations.allBots": "Все боты",
+  "automations.search": "Поиск автоматизаций",
+  "automations.searchEmpty": "Нет автоматизаций, подходящих под «{query}».",
   "automations.app.about": "о «{value}»",
   "automations.app.checks": "проверяет каждые 15 минут",
   "automations.app.from": "от {value}",
@@ -6584,6 +6586,7 @@
   "task.renameTitle": "Переименовать эту ветку",
   "task.search": "Поиск по веткам",
   "task.sharedChat": "Общий чат",
+  "task.mainThread": "Основной",
   "task.showAll": "Показать все ветки ({count})",
   "task.snooze": "Отложить",
   "task.snoozeTomorrow": "До 9 утра завтра",
@@ -7557,5 +7560,7 @@
   "server.github.card.clone": "{bot} не удалось клонировать {repo}: GitHub не подключён.",
   "server.github.card.fetch": "{bot} не удалось получить изменения из {repo}: GitHub не подключён.",
   "server.github.card.description": "Подключите GitHub, чтобы {bot} мог отправлять работу в ваши репозитории.",
-  "server.github.card.connectInApps": "Подключите GitHub через эту карточку в приложении на компьютере или в разделе «Приложения»."
+  "server.github.card.connectInApps": "Подключите GitHub через эту карточку в приложении на компьютере или в разделе «Приложения».",
+  "chat.notice.acpQuietConnectionOpen": "{name} ничего не отправлял в течение {quiet}, но соединение всё ещё открыто: возможно, он ждёт ответа модели, таймера или фоновой команды.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} ничего не отправлял в течение {quiet}, но соединение всё ещё открыто: возможно, он ждёт ответа модели, таймера или фоновой команды; если нет активного инструмента или вопроса, ход может остановиться после {stop} тишины."
 }

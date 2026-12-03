@@ -481,6 +481,8 @@
   "automations.address.title": "이 주소를 다른 앱에 붙여 넣으세요",
   "automations.address.unavailable": "지금은 이 컴퓨터에서 받을 수 없어요.",
   "automations.allBots": "모든 봇",
+  "automations.search": "자동화 검색",
+  "automations.searchEmpty": "“{query}”와 일치하는 자동화가 없습니다.",
   "automations.app.about": "(제목: “{value}”)",
   "automations.app.checks": "15분마다 확인",
   "automations.app.from": "(보낸 사람: {value})",
@@ -6982,6 +6984,7 @@
   "task.renameTitle": "이 스레드 이름 바꾸기",
   "task.search": "스레드 검색",
   "task.sharedChat": "공유 채팅",
+  "task.mainThread": "메인",
   "task.showAll": "스레드 {count}개 모두 보기",
   "task.snooze": "잠시 미루기",
   "task.snoozeTomorrow": "내일 오전 9시까지",
@@ -8035,5 +8038,7 @@
   "server.github.card.clone": "{bot}이(가) {repo}을(를) 복제하지 못했습니다: GitHub가 연결되지 않았습니다.",
   "server.github.card.fetch": "{bot}이(가) {repo}에서 가져오지 못했습니다: GitHub가 연결되지 않았습니다.",
   "server.github.card.description": "GitHub를 연결하면 {bot}이(가) 작업을 내 저장소로 푸시할 수 있습니다.",
-  "server.github.card.connectInApps": "컴퓨터의 앱에서 이 카드로, 또는 앱 화면에서 GitHub를 연결하세요."
+  "server.github.card.connectInApps": "컴퓨터의 앱에서 이 카드로, 또는 앱 화면에서 GitHub를 연결하세요.",
+  "chat.notice.acpQuietConnectionOpen": "{name}이(가) {quiet} 동안 아무것도 보내지 않았지만 연결은 아직 열려 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리고 있을 수 있습니다.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 아무것도 보내지 않았지만 연결은 아직 열려 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리고 있을 수 있으며, 활성 도구 또는 질문이 없으면 {stop} 동안 응답이 없을 때 턴이 중지될 수 있습니다."
 }

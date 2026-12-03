@@ -25,10 +25,12 @@ import { resolveAntigravityReleaseAsset } from "./antigravity-release.ts";
 import { antigravityCliUpdate, installAntigravityRuntime, resolveAntigravityRuntime } from "./antigravity-runtime.ts";
 import { antigravityManagedRuntime } from "../engine-updates-host.ts";
 import { createEngineUpdater } from "../engine-updates.ts";
-import { AntigravityDriver, neutralizeAntigravitySlashCommands } from "./antigravity.ts";
+import { ANTIGRAVITY_WAIT_NOTE, AntigravityDriver, neutralizeAntigravitySlashCommands } from "./antigravity.ts";
 
 // The opt-in, before any module reads it: this file tests the native CLI switched on.
 vi.hoisted(() => { process.env.OMB_ANTIGRAVITY_NATIVE_CLI = "1"; });
+
+const WAIT_NOTE = { type: "text", text: ANTIGRAVITY_WAIT_NOTE };
 
 const FAKE_ACP = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-acp-cli.ts");
 const WINDOWS = process.platform === "win32";
@@ -569,6 +571,7 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     expect(await thread.send("/learn what we did", RULES, MEMORY)).toEqual([
       { type: "text", text: "/learn what we did" },
       { type: "text", text: expect.stringContaining(MEMORY.trim()) },
+      WAIT_NOTE,
     ]);
     expect(thread.setups()).toEqual([expect.objectContaining({ method: "session/new", meta: { antigravity: { systemPrompt: { append: RULES } } } })]);
 
@@ -577,7 +580,7 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     expect(againBlock!.text.endsWith("\n\nagain")).toBe(true);
     expect(againBlock!.text).not.toContain(RULES);
     expect(againBlock!.text).not.toContain(MEMORY.trim());
-    expect(againRest).toEqual([]);
+    expect(againRest).toEqual([WAIT_NOTE]);
     expect(thread.setups()).toHaveLength(1);
 
     const revised = RULES + " Reply in French.";
@@ -585,7 +588,7 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     expect(thirdBlock!.text).toContain("[Already delivered");
     expect(thirdBlock!.text.endsWith("\n\nthird")).toBe(true);
     expect(thirdMemory!.text).toContain(MEMORY.trim());
-    expect(thirdRest).toEqual([]);
+    expect(thirdRest).toEqual([WAIT_NOTE]);
     expect(thread.setups().at(-1)).toEqual(expect.objectContaining({
       method: "session/resume", sessionId: thread.sessionId(), meta: { antigravity: { systemPrompt: { append: revised } } },
     }));
@@ -595,7 +598,7 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     const thread = await systemThread("system-in-text", {});
     const [first, ...rest] = await thread.send("hello", RULES, MEMORY);
     expect(first.text).toBe(`${neutralizeAntigravitySlashCommands(RULES + MEMORY)}\n\nhello`);
-    expect(rest).toEqual([]);
+    expect(rest).toEqual([WAIT_NOTE]);
     expect(thread.setups()).toEqual([expect.not.objectContaining({ meta: expect.anything() })]);
   }, 90_000);
 

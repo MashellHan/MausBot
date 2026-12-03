@@ -499,6 +499,8 @@
   "automations.address.title": "このアドレスを、もう一方のアプリに貼り付けてください",
   "automations.address.unavailable": "このコンピューターは現在受信できません。",
   "automations.allBots": "すべてのボット",
+  "automations.search": "自動化を検索",
+  "automations.searchEmpty": "「{query}」に一致する自動化はありません。",
   "automations.app.about": "件名：「{value}」",
   "automations.app.checks": "15分ごとに確認します",
   "automations.app.from": "送信元：{value}",
@@ -7272,6 +7274,7 @@
   "task.renameTitle": "このスレッド名を変更",
   "task.search": "スレッドを検索",
   "task.sharedChat": "共有チャット",
+  "task.mainThread": "メイン",
   "task.showAll": "{count} 件のスレッドをすべて表示",
   "task.snooze": "スヌーズ",
   "task.snoozeTomorrow": "明日の午前 9 時まで",
@@ -8344,5 +8347,7 @@
   "server.github.card.clone": "{bot} は {repo} をクローンできませんでした: GitHub が接続されていません。",
   "server.github.card.fetch": "{bot} は {repo} からフェッチできませんでした: GitHub が接続されていません。",
   "server.github.card.description": "GitHub に接続すると、{bot} が作業をあなたのリポジトリにプッシュできます。",
-  "server.github.card.connectInApps": "コンピューターのアプリのこのカード、またはアプリ画面から GitHub に接続してください。"
+  "server.github.card.connectInApps": "コンピューターのアプリのこのカード、またはアプリ画面から GitHub に接続してください。",
+  "chat.notice.acpQuietConnectionOpen": "{name} は {quiet} の間何も送信していませんが、接続はまだ開いています。モデル、タイマー、またはバックグラウンドコマンドを待機している可能性があります。",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} の間何も送信していませんが、接続はまだ開いています。モデル、タイマー、またはバックグラウンドコマンドを待機している可能性があります。実行中のツールや質問がない場合、{stop} の無応答後にターンが停止することがあります。"
 }

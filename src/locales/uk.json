@@ -3831,6 +3831,7 @@
   "task.renameTitle": "Перейменувати цю гілку",
   "task.search": "Пошук гілок",
   "task.sharedChat": "Спільний чат",
+  "task.mainThread": "Основний",
   "task.showAll": "Показати всі {count} гілок",
   "task.switch": "Усі гілки",
   "task.switchWithUsage": "Усі гілки · {label} ({input} вхід · {output} вихід)",
@@ -4475,5 +4476,9 @@
   "server.github.card.clone": "{bot} не вдалося клонувати {repo}: GitHub не підключено.",
   "server.github.card.fetch": "{bot} не вдалося отримати зміни з {repo}: GitHub не підключено.",
   "server.github.card.description": "Підключіть GitHub, щоб {bot} міг надсилати роботу у ваші репозиторії.",
-  "server.github.card.connectInApps": "Підключіть GitHub через цю картку в застосунку на комп'ютері або в розділі «Застосунки»."
+  "server.github.card.connectInApps": "Підключіть GitHub через цю картку в застосунку на комп'ютері або в розділі «Застосунки».",
+  "automations.search": "Пошук автоматизацій",
+  "automations.searchEmpty": "Немає автоматизацій, що відповідають «{query}».",
+  "chat.notice.acpQuietConnectionOpen": "{name} нічого не надсилав протягом {quiet}, але з'єднання все ще відкрите: можливо, він чекає на відповідь моделі, таймер або фонову команду.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} нічого не надсилав протягом {quiet}, але з'єднання все ще відкрите: можливо, він чекає на відповідь моделі, таймер або фонову команду; за відсутності активного інструмента чи запитання хід може зупинитися після {stop} тиші."
 }

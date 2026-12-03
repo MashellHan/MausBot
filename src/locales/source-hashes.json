@@ -4504,7 +4504,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11303,7 +11308,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15502,7 +15512,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -19553,7 +19568,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -31296,7 +31316,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -39636,7 +39661,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -47667,7 +47697,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -55166,7 +55201,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -67030,7 +67070,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74583,7 +74628,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -80876,7 +80926,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -85347,7 +85402,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -91803,7 +91863,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -104240,7 +104305,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -115997,7 +116067,12 @@
       "server.github.card.fetch": "dec517e83d4eb81a911f73675cc43c1b4b9be16e07748398b096d83473cc1a57",
       "server.github.card.description": "03af79bfc8dd9f02aa1b65c41a556748059391ea1c098a7501a79b7b8cdadead",
       "server.github.card.connectInApps": "2360dc1e61bdfbe9a204c0e21d1f42b98a284cca9e8198e9047b333a511d1c3a",
-      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "task.mainThread": "eb814be3ca3b78c0734c560518be2a03e8d8f6e7e26447224cc7c7b105e1193e",
+      "automations.search": "bdff71b20b9cf3920ec6dbe9eca2690f7d2f9c08808cf3d4dc2fb90c446e00d6",
+      "automations.searchEmpty": "30c4fc7c5dddfbfe7fd3023f16f5048d43f414c22f53d25f6b0fd64c3b6e9766",
+      "chat.notice.acpQuietConnectionOpen": "82a15ab88ba93e4a18cb581dadcee6e17d1e56dcbb7293cd63dff7f066bba5a6",
+      "chat.notice.acpQuietConnectionOpenStop": "f1a4fb3ba09245eded3a8c49c47c4d3b3760f0fdc2d23332e8ae7d74b3f720f4"
     }
   }
 }

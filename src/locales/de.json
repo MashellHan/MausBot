@@ -3805,6 +3805,7 @@
   "task.renameTitle": "Diesen Thread umbenennen",
   "task.search": "Threads suchen",
   "task.sharedChat": "Gemeinsamer Chat",
+  "task.mainThread": "Haupt-Thread",
   "task.switch": "Alle Threads",
   "task.switchWithUsage": "Alle Threads · {label} ({input} ein · {output} aus)",
   "task.updated.days": "vor {count} T.",
@@ -4509,5 +4510,9 @@
   "server.github.card.clone": "{bot} konnte {repo} nicht klonen: GitHub ist nicht verbunden.",
   "server.github.card.fetch": "{bot} konnte nicht von {repo} abrufen: GitHub ist nicht verbunden.",
   "server.github.card.description": "Verbinde GitHub, damit {bot} seine Arbeit in deine Repositorys pushen kann.",
-  "server.github.card.connectInApps": "Verbinde GitHub über diese Karte in der App auf deinem Computer oder unter Apps."
+  "server.github.card.connectInApps": "Verbinde GitHub über diese Karte in der App auf deinem Computer oder unter Apps.",
+  "automations.search": "Automatisierungen durchsuchen",
+  "automations.searchEmpty": "Keine Automatisierungen passen zu „{query}“.",
+  "chat.notice.acpQuietConnectionOpen": "{name} hat seit {quiet} nichts gesendet, hält aber noch eine Verbindung offen: möglicherweise wartet es auf sein Modell, einen Timer oder einen Hintergrundbefehl.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} hat seit {quiet} nichts gesendet, hält aber noch eine Verbindung offen: möglicherweise wartet es auf sein Modell, einen Timer oder einen Hintergrundbefehl; ohne aktives Tool oder offene Frage kann der Durchlauf nach {stop} ohne Aktivität beendet werden."
 }

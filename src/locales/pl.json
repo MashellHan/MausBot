@@ -475,6 +475,8 @@
   "automations.address.title": "Wklej ten adres do drugiej aplikacji",
   "automations.address.unavailable": "Ten komputer nie może teraz odbierać.",
   "automations.allBots": "Wszystkie boty",
+  "automations.search": "Szukaj automatyzacji",
+  "automations.searchEmpty": "Żadna automatyzacja nie pasuje do „{query}”.",
   "automations.app.about": "dotyczy „{value}”",
   "automations.app.checks": "sprawdza co 15 minut",
   "automations.app.from": "od {value}",
@@ -6530,6 +6532,7 @@
   "task.renameTitle": "Zmień nazwę tego wątku",
   "task.search": "Szukaj wątków",
   "task.sharedChat": "Czat wspólny",
+  "task.mainThread": "Główny",
   "task.showAll": "Pokaż wszystkie wątki: {count}",
   "task.snooze": "Odłóż",
   "task.snoozeTomorrow": "Do 9:00 jutro",
@@ -7503,5 +7506,7 @@
   "server.github.card.clone": "{bot} nie może sklonować {repo}: GitHub nie jest połączony.",
   "server.github.card.fetch": "{bot} nie może pobrać zmian z {repo}: GitHub nie jest połączony.",
   "server.github.card.description": "Połącz z GitHubem, aby {bot} mógł wysyłać swoją pracę do Twoich repozytoriów.",
-  "server.github.card.connectInApps": "Połącz z GitHubem przez tę kartę w aplikacji na komputerze albo w Aplikacjach."
+  "server.github.card.connectInApps": "Połącz z GitHubem przez tę kartę w aplikacji na komputerze albo w Aplikacjach.",
+  "chat.notice.acpQuietConnectionOpen": "{name} nie wysłał nic od {quiet}, ale nadal ma otwarte połączenie: może czekać na model, minutnik lub polecenie w tle.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} nie wysłał nic od {quiet}, ale nadal ma otwarte połączenie: może czekać na model, minutnik lub polecenie w tle; bez aktywnego narzędzia ani pytania tura może zostać zatrzymana po {stop} ciszy."
 }

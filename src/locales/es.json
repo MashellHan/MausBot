@@ -430,6 +430,8 @@
   "automations.address.title": "Pega esta dirección en la otra app",
   "automations.address.unavailable": "Este equipo no puede recibir ahora mismo.",
   "automations.allBots": "Todos los bots",
+  "automations.search": "Buscar automatizaciones",
+  "automations.searchEmpty": "Ninguna automatización coincide con “{query}”.",
   "automations.app.about": "sobre «{value}»",
   "automations.app.checks": "revisa cada 15 minutos",
   "automations.app.from": "de {value}",
@@ -5968,6 +5970,7 @@
   "task.renameTitle": "Renombrar este hilo",
   "task.search": "Buscar hilos",
   "task.sharedChat": "Chat compartido",
+  "task.mainThread": "Principal",
   "task.showAll": "Mostrar los {count} hilos",
   "task.snooze": "Posponer",
   "task.snoozeTomorrow": "Hasta mañana a las 9:00",
@@ -6803,5 +6806,7 @@
   "server.github.card.clone": "{bot} no pudo clonar {repo}: GitHub no está conectado.",
   "server.github.card.fetch": "{bot} no pudo traer cambios de {repo}: GitHub no está conectado.",
   "server.github.card.description": "Conecta GitHub para que {bot} pueda subir su trabajo a tus repositorios.",
-  "server.github.card.connectInApps": "Conecta GitHub desde esta tarjeta en la app de tu ordenador o en Apps."
+  "server.github.card.connectInApps": "Conecta GitHub desde esta tarjeta en la app de tu ordenador o en Apps.",
+  "chat.notice.acpQuietConnectionOpen": "{name} no ha enviado nada en {quiet}, pero aún mantiene una conexión abierta: puede estar esperando a su modelo, a un temporizador o a un comando en segundo plano.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} no ha enviado nada en {quiet}, pero aún mantiene una conexión abierta: puede estar esperando a su modelo, a un temporizador o a un comando en segundo plano; sin ninguna herramienta o pregunta activa, el turno puede detenerse tras {stop} de silencio."
 }
