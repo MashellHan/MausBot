@@ -12,6 +12,7 @@ import { UsageSection } from "../../UsageSection";
 import { VaultSettings } from "../../VaultSettings";
 import { WorkspaceBackupSettings } from "../../WorkspaceBackupSettings";
 import { WorkspacesSection } from "../../WorkspacesSection";
+import { AdvancedSection } from "../AdvancedSection";
 import { useSettingsShell } from "../settings-shell";
 import { MoveSection } from "./PlacePages";
 
@@ -44,7 +45,7 @@ export function DataPage() {
     <SettingsGroup label={t("settings.data.storage")} block="storage">
       <SettingsRows><AttachmentStorageSettings /></SettingsRows>
     </SettingsGroup>
-    {ctx.advanced && <ThreadCleanupSettings />}
+    <AdvancedSection anchor="cleanup" also={["storage"]}><ThreadCleanupSettings /></AdvancedSection>
     {!ctx.desktop && ctx.admin && <ActivitySection />}
   </>;
 }

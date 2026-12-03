@@ -45,7 +45,7 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
     read: () => readInterfaceMode() === "advanced",
     write: (on) => {
       if (on) setInterfaceMode("advanced");
-      else if (readInterfaceMode() === "advanced") setInterfaceMode("simple");
+      else if (readInterfaceMode() === "advanced") setInterfaceMode("raw");
     },
   },
   "appearance.font": { read: () => readFont(), write: (font) => applyFont(font) },

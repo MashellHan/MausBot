@@ -230,7 +230,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       write: async (value: boolean | WindowPrefValue<"appearance.mode">) => {
         if (typeof value !== "boolean") return deps.window.write("appearance.mode", value);
         if (value) return deps.window.write("appearance.mode", "advanced");
-        return deps.window.write("appearance.mode", deps.window.read("appearance.mode") === "raw" ? "raw" : "simple");
+        return deps.window.write("appearance.mode", deps.window.read("appearance.mode") === "simple" ? "simple" : "raw");
       },
     }),
     windowPref("appearance.font", "Font", "The app's typeface.", "Settings → Appearance", ["typeface", "typography"], enumOf(WINDOW_PREFS["appearance.font"].options)),

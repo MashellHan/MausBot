@@ -65,9 +65,11 @@ function OtherPlaces() {
 }
 
 export function PhonePage() {
-  const { ctx, place } = useSettingsShell();
+  const { ctx, place, anchor } = useSettingsShell();
   const { state } = useStore();
   const focus = state.appSettingsPhonePairing;
+  const reachAsked = anchor === "reach";
+  const showReachAdvanced = ctx.advanced || reachAsked;
   const funnel = useTailscaleFunnel(!ctx.client && !ctx.cloud);
   const funnelPairs = funnel?.state?.status === "ready" || funnel?.state?.status === "unavailable" && funnel.state.reason === "unverified";
   const showLocalFunnel = ctx.here && Boolean(funnel?.checking || funnelPairs);
@@ -148,12 +150,12 @@ export function PhonePage() {
 
   return <>
     {ctx.here
-      ? <PhoneDevicesSection profileEmail={state.config?.profile?.email} focusRequest={!funnel?.checking && !funnelPairs ? focus : 0} simple={!ctx.advanced} placeName={place.name} top={<PairWithCloud />} extraPairedRows={extraPairedRows} extraPairedCount={serverDevices.length} unifiedLayout />
+      ? <PhoneDevicesSection profileEmail={state.config?.profile?.email} focusRequest={!funnel?.checking && !funnelPairs ? focus : 0} simple={!showReachAdvanced} placeName={place.name} top={<PairWithCloud />} extraPairedRows={extraPairedRows} extraPairedCount={serverDevices.length} unifiedLayout />
       : <ServerPairingCard funnel={funnel} cloudHome={ctx.cloud} focusRequest={focus} team={state.config?.team?.name} placeName={place.name} simple={!ctx.advanced}
         teamPhoneBlocked={state.config?.managedPolicy?.remoteAccess === false ? t("policy.teamRemoteBlocked", { organization: state.config.managedPolicy.organizationName }) : null} />}
     {showLocalFunnel && <ServerPairingCard focusRequest={funnelPairs ? focus : 0} funnel={funnel} placeName={place.name} simple={!ctx.advanced} hidePairedList onSessionsChange={onSessionsChange} />}
     {showPwaBridge && <PwaBridgeCard remoteBlocked={remoteBlocked} onInviteChange={onSessionsChange} />}
-    {ctx.here && <PhoneComputerAndAdvanced profileEmail={state.config?.profile?.email} simple={!ctx.advanced} onSessionsChange={onSessionsChange} />}
+    {ctx.here && <PhoneComputerAndAdvanced profileEmail={state.config?.profile?.email} simple={!showReachAdvanced} openReach={reachAsked} onSessionsChange={onSessionsChange} />}
     <OtherPlaces />
   </>;
 }
