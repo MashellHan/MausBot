@@ -138,12 +138,14 @@ export function PairPage({
   initialCode,
   initialEmail = null,
   reason,
+  reasonKey,
   pendingPwaReplace,
   storageRetry = false,
 }: {
   initialCode: string | null;
   initialEmail?: string | null;
   reason?: string;
+  reasonKey?: string;
   pendingPwaReplace?: PendingPwaReplace;
   storageRetry?: boolean;
 }) {
@@ -306,7 +308,7 @@ export function PairPage({
           {environment && !cloudHome ? `${t("pair.version", { version: environment.version, platform: environment.platform })} ` : ""}
           {pairIntro({ mode, sent, email, cloudHome })}
         </p>
-        {reasonWorthShowing(reason) && !connected ? <p className="mt-3 text-[13px] text-ink-secondary">{reasonWorthShowing(reason)}</p> : null}
+        {reasonWorthShowing(reason, reasonKey) && !connected ? <p className="mt-3 text-[13px] text-ink-secondary">{reasonWorthShowing(reason, reasonKey)}</p> : null}
         {storageRetry && !connected ? (
           <button
             type="button"

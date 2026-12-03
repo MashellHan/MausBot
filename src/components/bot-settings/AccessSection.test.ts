@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   mcpError: false,
   servers: null as null | Array<{ name: string; enabled: boolean }>,
+  sharedComputers: [] as Array<{ id: string; name: string; platform: "darwin" | "win32" | "linux" | null; online: boolean; busy: boolean; lent: boolean; lastSeenAt: number }>,
   config: null as unknown,
   instances: [] as unknown[],
   capabilities: { host: { homeDir: undefined } as { homeDir: undefined; platform?: string }, localComputer: { available: false, reasonCode: "unsupported" } },
@@ -30,6 +31,21 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/mcp-servers")>(),
   useMcpServers: () => ({ servers: fixture.servers, error: fixture.mcpError, refresh: vi.fn() }),
 }));
+vi.mock("@/lib/shared-computers", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/shared-computers")>();
+  return {
+    ...original,
+    useSharedComputers: () => fixture.sharedComputers,
+    useBotSharedComputers: (bot: Pick<Bot, "sharedComputerId" | "sharedComputerName">) => {
+      const computers = original.normalizeSharedComputers(
+        { known: fixture.sharedComputers },
+        bot.sharedComputerId ? { id: bot.sharedComputerId, name: bot.sharedComputerName } : undefined,
+      );
+      const pinned = bot.sharedComputerId ? computers.find((candidate) => candidate.id === bot.sharedComputerId) : undefined;
+      return { computers, pinned, summaryLine: pinned ? original.sharedComputerSummaryLine(pinned) : null };
+    },
+  };
+});
 
 // DesktopCapabilities reads window.ogb at module scope, and this suite runs in the node environment.
 vi.mock("../DesktopCapabilities", () => ({
@@ -44,6 +60,7 @@ beforeEach(() => {
   fixture.dispatch.mockReset();
   fixture.mcpError = false;
   fixture.servers = null;
+  fixture.sharedComputers = [];
   fixture.config = null;
   fixture.instances = [];
   fixture.capabilities.host = { homeDir: undefined };
@@ -298,6 +315,46 @@ describe("AccessSection Works on", () => {
     fixture.config = { cloudHome: true } as Partial<ConfigStatus>;
     expect(render(makeBot())).not.toContain("Cloud backend");
     expect(render(makeBot({ computer: "cloud" }))).not.toContain("Boat");
+  });
+
+  it("shows connected and offline shared computers, pins on click, and clears sharedComputerId when picking a standard Works on mode", () => {
+    const studioId = "11111111-2222-4333-8444-555555555555";
+    const officeId = "22222222-2222-4333-8444-555555555555";
+    fixture.sharedComputers = [
+      { id: studioId, name: "Studio Mac", platform: "darwin", online: true, busy: false, lent: true, lastSeenAt: 200 },
+      { id: officeId, name: "Office PC", platform: "win32", online: false, busy: false, lent: true, lastSeenAt: 100 },
+    ];
+
+    const derived = makeDerived();
+    const pinnedBot = makeBot({ sharedComputerId: studioId, sharedComputerName: "Studio Mac" });
+    const html = render(pinnedBot, derived);
+    expect(html).toContain("Where Scout works: Studio Mac");
+    expect(html).toContain("Works on Studio Mac (online).");
+    expect(html).toContain("Other computers");
+    expect(html).toContain("Office PC");
+    expect(html).toContain("Offline");
+
+    // Clicking a different shared computer patches sharedComputerId and clears explicit computer pin.
+    let savedTree!: ReturnType<typeof AccessSection>;
+    function CaptureSaved() { savedTree = AccessSection({ bot: pinnedBot, derived }); return savedTree; }
+    renderToStaticMarkup(createElement(StoreProvider, null, createElement(CaptureSaved)));
+    const sharedGrid = nodes(savedTree).find((node) => (node.type as { name?: string }).name === "SharedComputersWorksGrid")!;
+    (sharedGrid.props.onSelect as (c: typeof fixture.sharedComputers[number]) => void)(fixture.sharedComputers[1]!);
+    expect(derived.patch).toHaveBeenCalledWith({ sharedComputerId: officeId, sharedComputerName: "Office PC", computer: null });
+
+    // In draft Works on, selecting a standard mode clears sharedComputerId.
+    const draftDerived = makeDerived();
+    let draftTree!: ReturnType<typeof AccessSection>;
+    function CaptureDraft() { draftTree = AccessSection({ bot: pinnedBot, derived: draftDerived }); return draftTree; }
+    renderToStaticMarkup(createElement(StoreProvider, null,
+      createElement(BotEditorContext.Provider, { value: { request: api, draft: true } }, createElement(CaptureDraft))));
+    const picker = nodes(draftTree).find((node) => (node.type as { name?: string }).name === "DraftWorksOn")!;
+    let pickerRendered: ReactNode = null;
+    function Picker() { pickerRendered = (picker.type as (props: unknown) => ReactNode)(picker.props); return pickerRendered; }
+    renderToStaticMarkup(createElement(StoreProvider, null, createElement(Picker)));
+    const standardGrid = nodes(pickerRendered).find((node) => (node.type as { name?: string }).name === "WorksOnGrid")!;
+    (standardGrid.props.onSelect as (mode: string | null) => void)("cloud");
+    expect(draftDerived.patch).toHaveBeenCalledWith({ computer: "cloud", sharedComputerId: null });
   });
 });
 

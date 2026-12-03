@@ -220,6 +220,7 @@ export function createBotLink(deps: BotLinkDeps) {
     ...(deps.model?.(bot) ? { model: deps.model(bot)!.slice(0, 200) } : {}), level: deps.level(bot),
     ...(bot.color ? { color: bot.color.slice(0, 64) } : {}), ...(bot.mascotBody ? { mascotBody: bot.mascotBody.slice(0, 64) } : {}), ...(bot.mascotFaceColor ? { mascotFaceColor: bot.mascotFaceColor.slice(0, 64) } : {}),
     ...(bot.chiefOfStaff ? { chief: true } : {}), ...(bot.threadId ? { threadId: bot.threadId } : {}),
+    ...(deps.refusal?.(bot) ? { paused: true as const } : {}),
   })).slice(0, 500);
 
   function send(peer: string, frame: Frame): void {

@@ -1,4 +1,4 @@
-import { Box, Check, Cloud, Globe, Monitor, Power, Sparkles } from "lucide-react";
+import { Box, Check, Cloud, Globe, Laptop, Monitor, Power, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Bot, ConfigStatus } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { pageOnRemoteServer } from "@/lib/local-computer";
 import { placeOffered, type Place } from "@/lib/place";
+import { sharedComputerStatusKind, type SharedComputerItem } from "@/lib/shared-computers";
 import type { LocaleKey } from "@/locales";
 
 export type WorksOnMode = Place | "off" | null;
@@ -29,7 +30,13 @@ export function worksOnHintKey(config: Parameters<typeof placeOffered>[1], capab
   return pageOnRemoteServer(capabilities) ? "computer.worksOnHintServer" : "computer.worksOnHint";
 }
 
-export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"], capabilities: DesktopCapabilities): boolean {
+export function worksOnSelected(
+  mode: WorksOnMode,
+  computer: Bot["computer"],
+  capabilities: DesktopCapabilities,
+  sharedComputerId?: Bot["sharedComputerId"],
+): boolean {
+  if (sharedComputerId) return false;
   return mode === null ? !computer || (computer === "local" && pageOnRemoteServer(capabilities)) : computer === mode;
 }
 
@@ -82,6 +89,76 @@ export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOp
           </span>
         </button>
       ))}
+    </div>
+  );
+}
+
+const SHARED_STATUS_LABEL = {
+  online: "computer.shared.online",
+  offline: "computer.shared.offline",
+  paused: "computer.shared.paused",
+} as const satisfies Record<"online" | "offline" | "paused", LocaleKey>;
+
+export function SharedComputersWorksGrid({
+  computers,
+  selectedId,
+  onSelect,
+  compact = false,
+}: {
+  computers: readonly SharedComputerItem[];
+  selectedId?: string;
+  onSelect: (computer: SharedComputerItem) => void;
+  compact?: boolean;
+}) {
+  if (!computers.length) return null;
+  return (
+    <div className="mt-3 border-t border-hairline/40 pt-3" data-testid="works-on-shared-computers">
+      <div className="text-[12px] font-medium text-ink-secondary">{t("computer.shared.heading")}</div>
+      <div
+        role="group"
+        aria-label={t("computer.shared.aria")}
+        className={cn("mt-2 grid gap-2", compact ? "grid-cols-2" : "auto-rows-fr grid-cols-2")}
+      >
+        {computers.map((computer) => {
+          const selected = selectedId === computer.id;
+          const status = sharedComputerStatusKind(computer);
+          const DeviceIcon = computer.platform === "darwin" ? Laptop : Monitor;
+          return (
+            <button
+              key={computer.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onSelect(computer)}
+              data-testid={`shared-computer-option-${computer.id}`}
+              className={cn(
+                "min-w-0 rounded-lg border px-2.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+                selected
+                  ? "border-accent/60 bg-accent/10 text-ink"
+                  : "border-hairline/50 bg-panel/30 text-ink-secondary hover:border-accent/40 hover:bg-control/60",
+              )}
+            >
+              <span className="flex items-center gap-2 text-[12px] font-medium leading-4">
+                {selected ? (
+                  <Check size={14} className="shrink-0 text-accent" />
+                ) : (
+                  <DeviceIcon size={14} className="shrink-0 text-ink-secondary" />
+                )}
+                <span className="min-w-0 flex-1 truncate">{computer.name}</span>
+              </span>
+              <span className="mt-1.5 flex items-center gap-1.5 text-[11px] leading-4 text-ink-secondary">
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    status === "online" ? "bg-success" : "bg-ink-tertiary",
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{t(SHARED_STATUS_LABEL[status])}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
