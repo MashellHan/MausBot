@@ -40,7 +40,7 @@ function rerender(state: AppState, dispatch: (action: Action) => void) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Listener = { scope: "window" | "document"; name: string; fn: (event?: unknown) => void; options?: unknown };
-function stubDom(options: { visibilityState?: "visible" | "hidden"; hasFocus?: boolean; standalone?: boolean; ogb?: unknown } = {}) {
+function stubDom(options: { visibilityState?: "visible" | "hidden"; hasFocus?: boolean; activeElement?: { tagName: string } | null; standalone?: boolean; ogb?: unknown } = {}) {
   const added: Listener[] = [];
   const removed: Listener[] = [];
   const target = (scope: Listener["scope"]) => ({
@@ -48,7 +48,12 @@ function stubDom(options: { visibilityState?: "visible" | "hidden"; hasFocus?: b
     removeEventListener: (name: string, fn: (event?: unknown) => void) => { removed.push({ scope, name, fn }); },
   });
   let focused = options.hasFocus ?? true;
-  const doc = { ...target("document"), visibilityState: options.visibilityState ?? "visible", hasFocus: () => focused };
+  const doc = {
+    ...target("document"),
+    visibilityState: options.visibilityState ?? "visible",
+    hasFocus: () => focused,
+    activeElement: options.activeElement ?? null,
+  };
   vi.stubGlobal("window", { ogb: options.ogb, ...(options.standalone ? { matchMedia: () => ({ matches: true }) } : {}), ...target("window") });
   vi.stubGlobal("document", doc);
   if (options.standalone !== undefined) vi.stubGlobal("navigator", { standalone: options.standalone });
@@ -467,6 +472,36 @@ describe("usePresence", () => {
       focusOnly: true,
       focusedThreadIds: ["scout-main"],
       threadId: "scout-main",
+    });
+  });
+
+  it("keeps focus on desktop window.blur when focus moved into an embedded iframe, and still clears when leaving the window", async () => {
+    const dom = stubDom({ visibilityState: "visible", hasFocus: true, activeElement: { tagName: "IFRAME" } });
+    fixture.api.mockResolvedValue({ ok: true, returned: false });
+    const dispatch = vi.fn();
+    const bodies = () => fixture.api.mock.calls.map(([, init]) => ({
+      body: JSON.parse((init as { body: string }).body),
+      keepalive: (init as { keepalive?: boolean }).keepalive ?? false,
+    }));
+
+    render({ ...team, connected: true }, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // Clicking into an embedded HTML page / MCP app iframe blurs the host window while document.activeElement is the iframe.
+    dom.setFocused(false);
+    dom.fire("blur");
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // Leaving the app window (activeElement is no longer an iframe) clears focus immediately with keepalive: true.
+    dom.doc.activeElement = { tagName: "BODY" };
+    dom.fire("blur");
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(2);
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: true,
     });
   });
 });
