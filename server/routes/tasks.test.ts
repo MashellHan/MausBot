@@ -75,7 +75,7 @@ function createFixture(overrides: Partial<TaskRouteDeps> = {}) {
     threadRead: vi.fn(),
     modelSwitched: vi.fn(),
     autoTitleDrop: vi.fn(),
-    generateThreadTitle: vi.fn(async () => "Generated title"),
+    generateThreadTitle: vi.fn(async (): Promise<string | null> => "Generated title"),
     isActiveRoutineThread: vi.fn(() => false),
     sideGet: vi.fn(() => null),
     sideDrop: vi.fn(),
