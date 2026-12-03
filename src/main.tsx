@@ -94,6 +94,7 @@ async function chooseRoot(
       await pageLanguage;
       return preview ? <BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} /> : <PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />;
     }
+    await pageLanguage;
     return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
   }
   if (location.pathname !== "/desktop-viewer") {
@@ -108,9 +109,9 @@ async function chooseRoot(
       return <App />;
     }
   }
+  await pageLanguage;
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {
-    await pageLanguage;
     if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return <TeamLeftPage team={await teamName()} />;
     const ended = endedBeforeReload();
     const pair = (
@@ -129,7 +130,6 @@ async function chooseRoot(
         ((typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
           Boolean((navigator as { standalone?: boolean } | undefined)?.standalone)));
     if (isStandalonePwaHost) {
-      await pageLanguage;
       const reason = endedBeforeReload()
         ? t("pair.sessionEnded")
         : session.error === "Invalid session response"
@@ -141,7 +141,6 @@ async function chooseRoot(
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
   if (session.kind === "loopback" && session.trust === "service") {
-    await pageLanguage;
     return <PairPage initialCode={null} reason={t("pair.serviceTrust")} />;
   }
   if (location.pathname === "/desktop-viewer") {
