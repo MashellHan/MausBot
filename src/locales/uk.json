@@ -4354,5 +4354,9 @@
   "call.turns.setUpVoiceReasonWindows": "Налаштуйте ElevenLabs, Fish Audio, Chatterbox або вбудований голос Windows, щоб бот міг говорити під час дзвінків.",
   "call.turns.recognizerMissing": "Розпізнавання мовлення Windows недоступне на цьому комп’ютері. Щоб говорити під час дзвінків, додайте ключ Fish Audio або ElevenLabs у Налаштування → ШІ → Інші сервіси.",
   "call.turns.addListenKey": "Додати ключ",
-  "native.context.checkSpelling": "Перевіряти правопис"
+  "native.context.checkSpelling": "Перевіряти правопис",
+  "settings.continueAfterLimit.group": "Коли досягнуто ліміт використання",
+  "settings.continueAfterLimit.title": "Продовжувати автоматично після скидання ліміту",
+  "settings.continueAfterLimit.desc": "Якщо хід зупинився на ліміті використання і ШІ повідомив, коли ліміт скинеться, після скидання він продовжиться з того місця, де зупинився, без натискання кнопки. Після скидання ліміту знову витрачається ваш тариф.",
+  "settings.continueAfterLimit.error": "Не вдалося зберегти це налаштування. Спробуйте ще раз."
 }
