@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLanguageChoice } from "@/lib/language-preference";
 import { isPageAttended } from "@/lib/notify";
 import { composerKey, duePing, dueTyping, openTarget, presenceBody, presenceFocusBody, shownLanguage } from "@/lib/presence-client";
+import { isStandalonePwa } from "@/lib/web-push";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { existingThreadTarget } from "@/lib/thread-target";
 import { openThread } from "@/state/thread-navigation";
@@ -37,12 +38,13 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
   const lastPing = useRef<number | null>(null);
   const lastTyping = useRef<{ threadId: string; at: number } | null>(null);
   const lastFocusSig = useRef<string | null>(null);
+  const wasConnected = useRef(state.connected);
   const language = shownLanguage(state.config?.language, useLanguageChoice());
   const latest = useRef({ state, dispatch, showThreads, language });
   latest.current = { state, dispatch, showThreads, language };
   const sentLanguage = useRef(language);
   const pingNow = useRef<() => void>(() => {});
-  const syncFocusNow = useRef<(attended?: boolean, keepalive?: boolean) => void>(() => {});
+  const syncFocusNow = useRef<(attended?: boolean, keepalive?: boolean, force?: boolean) => void>(() => {});
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   const primaryThread = bot ? bot.switchingTo ?? bot.threadId : state.groups.find((group) => group.id === state.selectedId)?.threadId ?? "";
   const forkThread = state.forkPanel?.ownerId === state.selectedId ? state.forkPanel.threadId : "";
@@ -50,13 +52,15 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
 
   useEffect(() => {
     if (!state.hydrated) return;
-    const syncFocus = (attended = isPageAttended(), keepalive = false) => {
+    const syncFocus = (attended = isPageAttended(), keepalive = false, force = false) => {
       const threads = focusedThreadsOf(latest.current.state, attended);
       const sig = threads.join(",");
-      if (lastFocusSig.current === sig) return;
+      if (!force && lastFocusSig.current === sig) return;
       lastFocusSig.current = sig;
       const init: RequestInit = { method: "POST", body: JSON.stringify(presenceFocusBody(threads)), ...(keepalive ? { keepalive: true } : {}) };
-      void api("/api/presence/active", init).catch(() => {});
+      void api("/api/presence/active", init).catch(() => {
+        if (lastFocusSig.current === sig) lastFocusSig.current = null;
+      });
     };
     const ping = (force = false, typing = false) => {
       const now = Date.now();
@@ -87,7 +91,10 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       else ping();
       syncFocus(event?.type === "focus" ? true : isPageAttended(), false);
     };
-    const onBlur = () => { syncFocus(false, true); };
+    const onBlur = () => {
+      if (isStandalonePwa() && document.visibilityState === "visible") return;
+      syncFocus(false, true);
+    };
     const onPageHide = () => { syncFocus(false, true); };
     const onVisible = () => {
       if (document.visibilityState === "visible") {
@@ -121,4 +128,12 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
     if (lastFocusSig.current === null && document.visibilityState === "hidden") return;
     syncFocusNow.current();
   }, [state.hydrated, viewKey]);
+  useEffect(() => {
+    const reconnected = !wasConnected.current && state.connected;
+    wasConnected.current = state.connected;
+    if (!reconnected || !state.hydrated) return;
+    if (document.visibilityState === "hidden") return;
+    lastFocusSig.current = null;
+    syncFocusNow.current(isPageAttended(), false, true);
+  }, [state.hydrated, state.connected]);
 }

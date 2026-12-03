@@ -30,7 +30,7 @@ it("prefers bot.switchingTo over the previous threadId while a thread switch is 
   };
   expect(visibleNotificationThread(state, "target-thread")).toBe("target-thread");
   expect(visibleNotificationThread(state, "old-thread")).toBe("target-thread");
-  expect(visibleNotificationThread({ ...state, activeView: "inbox" as const }, "target-thread")).toBeNull();
+  expect(visibleNotificationThread({ ...state, activeView: "routines" as const }, "target-thread")).toBeNull();
 });
 
 describe("what a bot's row or tile is marked for", () => {

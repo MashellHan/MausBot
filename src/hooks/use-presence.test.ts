@@ -297,7 +297,7 @@ describe("usePresence", () => {
     });
 
     // Leave chat view -> clears focused threads.
-    render({ ...withFork, activeView: "inbox" }, dispatch);
+    render({ ...withFork, activeView: "routines" }, dispatch);
     await flush();
     expect(bodies().at(-1)).toEqual({
       body: { focusOnly: true, focusedThreadIds: [], threadId: null },
@@ -308,7 +308,17 @@ describe("usePresence", () => {
     const groupState: AppState = {
       ...team,
       selectedId: "room-1",
-      groups: [{ id: "room-1", name: "Ops", threadId: "room-thread", memberIds: ["chief"], unread: false, messages: [] }],
+      groups: [{
+        id: "room-1",
+        name: "Ops",
+        threadId: "room-thread",
+        memberIds: ["chief"],
+        defaultResponder: { kind: "everyone" },
+        bulletin: "",
+        unread: false,
+        createdAt: 1,
+        messages: [],
+      }],
     };
     render(groupState, dispatch);
     await flush();
@@ -358,6 +368,105 @@ describe("usePresence", () => {
     expect(bodies().at(-1)).toEqual({
       body: { focusOnly: true, focusedThreadIds: [], threadId: null },
       keepalive: true,
+    });
+  });
+
+  it("re-syncs the current focused thread when SSE reconnects (connected: false -> true)", async () => {
+    stubDom();
+    fixture.api.mockResolvedValue({ ok: true, returned: false });
+    const dispatch = vi.fn();
+    const bodies = () => fixture.api.mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body));
+
+    render({ ...team, connected: true }, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // SSE disconnects -> no spurious sync while disconnected on same view.
+    render({ ...team, connected: false }, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // SSE reconnects while still on Chief -> forces focus re-sync even though viewKey did not change.
+    render({ ...team, connected: true }, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(2);
+    expect(bodies().at(-1)).toEqual({
+      focusOnly: true,
+      focusedThreadIds: ["chief-main"],
+      threadId: "chief-main",
+    });
+  });
+
+  it("keeps focus on window.blur in foreground standalone PWA, clearing only on hidden/pagehide, while desktop blur clears immediately", async () => {
+    const pwaDom = stubDom({ standalone: true, hasFocus: false, visibilityState: "visible" });
+    fixture.api.mockResolvedValue({ ok: true, returned: false });
+    const dispatch = vi.fn();
+    const bodies = () => fixture.api.mock.calls.map(([, init]) => ({
+      body: JSON.parse((init as { body: string }).body),
+      keepalive: (init as { keepalive?: boolean }).keepalive ?? false,
+    }));
+
+    render({ ...team, connected: true }, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // Keyboard dismiss / overlay triggers window.blur while still visible in standalone PWA -> must NOT clear focus.
+    pwaDom.fire("blur");
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // Truly backgrounding via visibilitychange=hidden clears focus with keepalive: true.
+    pwaDom.doc.visibilityState = "hidden";
+    pwaDom.fire("visibilitychange");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: true,
+    });
+
+    // Returning to foreground restores focus, and pagehide clears it.
+    pwaDom.doc.visibilityState = "visible";
+    pwaDom.fire("visibilitychange");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: ["chief-main"], threadId: "chief-main" },
+      keepalive: false,
+    });
+
+    pwaDom.fire("pagehide");
+    await flush();
+    expect(bodies().at(-1)).toEqual({
+      body: { focusOnly: true, focusedThreadIds: [], threadId: null },
+      keepalive: true,
+    });
+  });
+
+  it("resets lastFocusSig when a focus-only sync fails so a subsequent render or reconnect retries", async () => {
+    stubDom();
+    const dispatch = vi.fn();
+    fixture.api
+      .mockResolvedValueOnce({ ok: true, returned: false })
+      .mockRejectedValueOnce(new Error("network blip"))
+      .mockResolvedValueOnce({ ok: true, returned: false });
+
+    render({ ...team, connected: true }, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(1);
+
+    // Switch to Scout -> sync fails transiently, resetting lastFocusSig.
+    const onScout = { ...team, selectedId: "scout", connected: true };
+    render(onScout, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(2);
+
+    // Re-running effect on the same thread retries successfully instead of being deduped away.
+    render(onScout, dispatch);
+    await flush();
+    expect(fixture.api).toHaveBeenCalledTimes(3);
+    expect(JSON.parse((fixture.api.mock.calls[2]![1] as { body: string }).body)).toEqual({
+      focusOnly: true,
+      focusedThreadIds: ["scout-main"],
+      threadId: "scout-main",
     });
   });
 });
