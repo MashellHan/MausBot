@@ -18,7 +18,7 @@ import {
   type RegistryStore,
 } from "./registry-store.ts";
 import { batchSaves, saveLater, saveSoon, supersedeLaterSave } from "./save-batch.ts";
-import type { BotRecord, GroupRecord, TaskRecord } from "./store.ts";
+import type { BotRecord, GroupRecord, GroupTaskRecord, TaskRecord } from "./store.ts";
 
 export const REGISTRY_DB_FILE = join(DATA_DIR, "registry.db");
 /** Set to "sqlite" to store bots, rooms, and threads as rows in registry.db instead of rewriting bots.json whole. */
@@ -66,7 +66,7 @@ function persistedGroupShell(group: GroupRecord): Record<string, unknown> {
   return shell;
 }
 
-function persistedGroupTask(task: TaskRecord): TaskRecord {
+function persistedGroupTask(task: GroupTaskRecord): GroupTaskRecord {
   return persistedPin(task);
 }
 
@@ -396,7 +396,7 @@ export class SqliteRegistry implements RegistryStore {
     if (ready && (diskSig === null || diskSig === savedSig)) {
       const groupRows = stmts.selectGroups.all() as Array<{ id: string; position: number; has_tasks: number; json: string }>;
       const threadRows = stmts.selectGroupThreads.all() as Array<{ group_id: string; thread_id: string; position: number; json: string }>;
-      const threadsByGroup = new Map<string, TaskRecord[]>();
+      const threadsByGroup = new Map<string, GroupTaskRecord[]>();
       this.groupShells.clear();
       this.groupThreads.clear();
       for (const row of threadRows) {
@@ -405,7 +405,7 @@ export class SqliteRegistry implements RegistryStore {
           list = [];
           threadsByGroup.set(row.group_id, list);
         }
-        list.push(JSON.parse(row.json) as TaskRecord);
+        list.push(JSON.parse(row.json) as GroupTaskRecord);
         let cmap = this.groupThreads.get(row.group_id);
         if (!cmap) {
           cmap = new Map();
