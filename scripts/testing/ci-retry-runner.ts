@@ -1,7 +1,8 @@
-// vitest's own runner plus CI-only retries for the known flaky tests in
-// ci-retry-list.json; a test that needed a retry is logged to
-// OMB_VITEST_RETRY_LOG for the job summary. Retries are bounded per file: once
-// a listed test fails every attempt, the file's later listed tests get none.
+// vitest's own runner plus CI-only retries: every test gets the config's one
+// retry in CI (vite.config.ts), and the known flaky tests in ci-retry-list.json
+// get two. A test that needed a retry is logged to OMB_VITEST_RETRY_LOG for the
+// job summary. Retries are bounded per file: once a test fails every attempt,
+// the file's later tests get none.
 import { appendFileSync, writeSync } from "node:fs";
 import { relative } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -30,7 +31,7 @@ function safeRetryList() {
 }
 
 export default class CiRetryRunner extends TestRunner {
-  /** Files where a listed test failed every attempt: no more retries there. */
+  /** Files where a test failed every attempt: no more retries there. */
   private readonly exhausted = new Set<string>();
   private readonly collecting = new Map<string, { file: RunnerTestFile; started: number }>();
 
@@ -67,7 +68,9 @@ export default class CiRetryRunner extends TestRunner {
   }
 
   override onBeforeRunTask(test: RunnerTestCase) {
-    if (list.length > 0 && !this.exhausted.has(test.file.filepath) && findRetryEntry(list, testIdentity(this.config.root, test))) test.retry = CI_RETRIES;
+    // A broken file, not a flake: retrying each of its tests would multiply the shard's time past its job cap.
+    if (this.exhausted.has(test.file.filepath)) test.retry = 0;
+    else if (list.length > 0 && findRetryEntry(list, testIdentity(this.config.root, test))) test.retry = CI_RETRIES;
     return super.onBeforeRunTask(test);
   }
 
