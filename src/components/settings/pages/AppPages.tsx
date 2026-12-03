@@ -29,6 +29,7 @@ import { resolveSkin, SKINS } from "@/lib/skins";
 import { setInterfaceMode, useInterfaceMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { Select } from "../../Select";
+import { AdvancedSection } from "../AdvancedSection";
 import { versionLine } from "../settings-context";
 import { useSettingsShell } from "../settings-shell";
 import { PlaceBadge } from "../SettingsNav";
@@ -68,10 +69,18 @@ export function AppPage() {
       </SettingsGroup>
     )}
     {/* Your computers is Advanced: in Simple the rail switches places, and the page stays one window tall. */}
-    {ctx.desktop && ctx.advanced && (window.ogb?.environments
-      ? <ConnectedWorkspacesSettings label={t("settings.app.computers")} description={t("settings.app.computersLine")} />
-      : !ctx.client && <PlacesFromHere />)}
-    {ctx.desktop && ctx.advanced && <RemoteComputerSection hideWhenUnavailable legacyOnly />}
+    {ctx.desktop && (
+      <AdvancedSection anchor="your-computers" also={["environments"]}>
+        {window.ogb?.environments
+          ? <ConnectedWorkspacesSettings label={t("settings.app.computers")} description={t("settings.app.computersLine")} />
+          : !ctx.client && <PlacesFromHere />}
+      </AdvancedSection>
+    )}
+    {ctx.desktop && (
+      <AdvancedSection anchor="your-computers">
+        <RemoteComputerSection hideWhenUnavailable legacyOnly />
+      </AdvancedSection>
+    )}
     {ctx.desktop && !ctx.client && (
       <SettingsGroup label={t("settings.general.privacy")} block="permissions">
         <SettingsRows><SystemPermissionsSettingsRow /></SettingsRows>
@@ -205,23 +214,27 @@ export function AppearancePage() {
     <SettingsGroup label={t("settings.appearance.chat")} block="chat">
       <SettingsRows>
         {!ctx.client && <ToolCallsRow />}
-        {ctx.advanced && <RunCardRow />}
-        {ctx.advanced && <ChatWidthRow />}
-        {ctx.advanced && <FontRow />}
-        {ctx.advanced && <UsageIndicatorRow />}
+        <AdvancedSection anchor="chat">
+          <RunCardRow />
+          <ChatWidthRow />
+          <FontRow />
+          <UsageIndicatorRow />
+        </AdvancedSection>
       </SettingsRows>
     </SettingsGroup>
     {/* Simple keeps the Look card and Tool calls; the window's layout is Advanced. */}
-    {ctx.advanced && <SettingsGroup label={t("settings.appearance.layout")} block="appearance">
-      <SettingsRows>
-        <ChromeRailRow />
-        <WindowFrameRow />
-        {ctx.advanced && <ShowThreadsRow />}
-        {ctx.advanced && <SidebarToolsLayoutRow />}
-        {ctx.advanced && <PinnedCirclesRow />}
-        {ctx.advanced && <UniversalPinsRow />}
-      </SettingsRows>
-    </SettingsGroup>}
-    {ctx.advanced && <PinnedPanelsSettings />}
+    <AdvancedSection anchor="appearance" also={["pinned-panels"]}>
+      <SettingsGroup label={t("settings.appearance.layout")} block="appearance">
+        <SettingsRows>
+          <ChromeRailRow />
+          <WindowFrameRow />
+          <ShowThreadsRow />
+          <SidebarToolsLayoutRow />
+          <PinnedCirclesRow />
+          <UniversalPinsRow />
+        </SettingsRows>
+      </SettingsGroup>
+      <PinnedPanelsSettings />
+    </AdvancedSection>
   </>;
 }

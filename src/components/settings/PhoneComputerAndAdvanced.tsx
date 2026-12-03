@@ -114,16 +114,18 @@ function AdvancedRouteRow({
 export function PhoneComputerAndAdvanced({
   profileEmail = "",
   simple = false,
+  openReach = false,
   onSessionsChange,
 }: {
   profileEmail?: string;
   simple?: boolean;
+  openReach?: boolean;
   onSessionsChange?: () => void;
 }) {
   const c = usePhoneSetupController(profileEmail);
   const state = c.state;
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [moreOpenAsked, setMoreOpen] = useState<boolean | null>(null);
+  const [advancedOverride, setAdvancedOverride] = useState<{ reach: boolean; open: boolean } | null>(null);
+  const [moreOverride, setMoreOverride] = useState<{ reach: boolean; open: boolean } | null>(null);
   const managedPolicy = useStore().state.config?.managedPolicy;
   const managedBy = managedPolicy?.remoteAccess === false
     ? t("policy.managedBy", { organization: managedPolicy.organizationName })
@@ -137,7 +139,8 @@ export function PhoneComputerAndAdvanced({
   const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
   const anyRoute = companionRoutesOn(state);
   const moreWays = !simple || tailscaleOn || httpsOn;
-  const moreOpen = moreOpenAsked ?? (tailscaleOn || httpsOn);
+  const advancedOpen = advancedOverride?.reach === openReach ? advancedOverride.open : openReach;
+  const moreOpen = moreOverride?.reach === openReach ? moreOverride.open : (openReach || tailscaleOn || httpsOn);
   const accountActionError = companionAccountActionError(c.account, c.accountError);
 
   return (
@@ -158,84 +161,86 @@ export function PhoneComputerAndAdvanced({
         subtitle={t("phone.reach.title")}
         block="advanced"
         open={advancedOpen}
-        onToggle={() => setAdvancedOpen((prev) => !prev)}
+        onToggle={() => setAdvancedOverride({ reach: openReach, open: !advancedOpen })}
       >
-        <AdvancedRouteRow c={c} state={state} route="wifi" blocked={managedBy} />
-        <AdvancedRouteRow c={c} state={state} route="relay" blocked={managedBy} />
-        <SettingRow
-          title={t("remote.keepAwake")}
-          subtitle={t("phone.reach.awakeLine")}
-          inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}
-        >
-          <Switch
-            checked={state.keepAwake}
-            aria-label={t("remote.keepAwakeAria")}
-            disabled={c.busy || !anyRoute}
-            onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))}
+        <div data-settings-block="reach" className="contents">
+          <AdvancedRouteRow c={c} state={state} route="wifi" blocked={managedBy} />
+          <AdvancedRouteRow c={c} state={state} route="relay" blocked={managedBy} />
+          <SettingRow
+            title={t("remote.keepAwake")}
+            subtitle={t("phone.reach.awakeLine")}
+            inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}
+          >
+            <Switch
+              checked={state.keepAwake}
+              aria-label={t("remote.keepAwakeAria")}
+              disabled={c.busy || !anyRoute}
+              onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))}
+            />
+          </SettingRow>
+          <RemoteAccessCheckRow account={c.account} state={state} />
+          <TailnetComputers
+            c={c}
+            state={state}
+            blocked={managedBy}
+            simple={simple}
+            status={tailscaleStatus}
+            mode="advanced-row"
           />
-        </SettingRow>
-        <RemoteAccessCheckRow account={c.account} state={state} />
-        <TailnetComputers
-          c={c}
-          state={state}
-          blocked={managedBy}
-          simple={simple}
-          status={tailscaleStatus}
-          mode="advanced-row"
-        />
-        {moreWays && (
-          <SettingsFoldRow id="more-ways" title={t("devices.moreWays")} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
-            <SettingRow
-              title="Tailscale"
-              subtitle={<>{t("remote.tailscaleSwitch.short", { app: productName() })}{" "}<LearnMore href={TAILSCALE_HELP} /></>}
-              message={tailscaleStatus.kind !== "off"
-                ? <span data-tailscale-status={tailscaleStatus.kind} aria-live="polite">{tailscaleStatus.title}{tailscaleStatus.detail ? ` ${tailscaleStatus.detail}` : ""}</span>
-                : undefined}
-            >
-              <span data-route-row="tailscale" className="contents">
-                {tailscaleStatus.kind === "not-installed" && (
-                  <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="ui-button">{t("remote.tailscale.getIt")}</a>
-                )}
-                {tailscaleOn && tailscaleStatus.kind !== "error" && tailscaleStatus.kind !== "not-installed" && (
-                  <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy || c.accountBusy} onClick={c.refreshTailscale}>
-                    {c.busy ? t("common.checking") : t("remote.checkAgain")}
-                  </button>
-                )}
-                <Switch
-                  checked={tailscaleOn}
-                  aria-label="Tailscale"
-                  disabled={c.busy || c.accountBusy || (Boolean(managedBy) && !tailscaleOn)}
-                  onClick={() => void c.act((companion) => setCompanionTailscale(companion, !tailscaleOn))}
-                />
-              </span>
-            </SettingRow>
-            {showHttpsAddressRow(state, c.account, companionBridge()) && (
+          {moreWays && (
+            <SettingsFoldRow id="more-ways" title={t("devices.moreWays")} open={moreOpen} onToggle={() => setMoreOverride({ reach: openReach, open: !moreOpen })}>
               <SettingRow
-                title={t("devices.route.https")}
-                subtitle={t("devices.route.httpsDetail", { app: productName() })}
-                message={(httpsOn && hosted) || c.account?.status === "ready" || accountActionError ? (
-                  <>
-                    {httpsOn && hosted ? t("devices.route.httpsOn", { address: endpointHost(hosted.url) }) : null}
-                    {c.account?.status === "ready" && <span className="block">{t("devices.route.httpsAccount", { app: productName() })}</span>}
-                    {accountActionError && <span className="block text-danger">{accountActionError}</span>}
-                  </>
-                ) : undefined}
+                title="Tailscale"
+                subtitle={<>{t("remote.tailscaleSwitch.short", { app: productName() })}{" "}<LearnMore href={TAILSCALE_HELP} /></>}
+                message={tailscaleStatus.kind !== "off"
+                  ? <span data-tailscale-status={tailscaleStatus.kind} aria-live="polite">{tailscaleStatus.title}{tailscaleStatus.detail ? ` ${tailscaleStatus.detail}` : ""}</span>
+                  : undefined}
               >
-                <span data-route-row="https" className="contents">
-                  {httpsOn ? (
-                    <button type="button" className="ui-button" disabled={c.busy} onClick={() => void c.act((companion) => setRoute(companion, "https", false))}>
-                      {t("devices.route.turnOff")}
-                    </button>
-                  ) : (
-                    <button type="button" className="ui-button" disabled={c.busy || c.accountBusy || Boolean(managedBy)} onClick={() => c.start()}>
-                      {t("devices.route.setUp")}
+                <span data-route-row="tailscale" className="contents">
+                  {tailscaleStatus.kind === "not-installed" && (
+                    <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="ui-button">{t("remote.tailscale.getIt")}</a>
+                  )}
+                  {tailscaleOn && tailscaleStatus.kind !== "error" && tailscaleStatus.kind !== "not-installed" && (
+                    <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy || c.accountBusy} onClick={c.refreshTailscale}>
+                      {c.busy ? t("common.checking") : t("remote.checkAgain")}
                     </button>
                   )}
+                  <Switch
+                    checked={tailscaleOn}
+                    aria-label="Tailscale"
+                    disabled={c.busy || c.accountBusy || (Boolean(managedBy) && !tailscaleOn)}
+                    onClick={() => void c.act((companion) => setCompanionTailscale(companion, !tailscaleOn))}
+                  />
                 </span>
               </SettingRow>
-            )}
-          </SettingsFoldRow>
-        )}
+              {showHttpsAddressRow(state, c.account, companionBridge()) && (
+                <SettingRow
+                  title={t("devices.route.https")}
+                  subtitle={t("devices.route.httpsDetail", { app: productName() })}
+                  message={(httpsOn && hosted) || c.account?.status === "ready" || accountActionError ? (
+                    <>
+                      {httpsOn && hosted ? t("devices.route.httpsOn", { address: endpointHost(hosted.url) }) : null}
+                      {c.account?.status === "ready" && <span className="block">{t("devices.route.httpsAccount", { app: productName() })}</span>}
+                      {accountActionError && <span className="block text-danger">{accountActionError}</span>}
+                    </>
+                  ) : undefined}
+                >
+                  <span data-route-row="https" className="contents">
+                    {httpsOn ? (
+                      <button type="button" className="ui-button" disabled={c.busy} onClick={() => void c.act((companion) => setRoute(companion, "https", false))}>
+                        {t("devices.route.turnOff")}
+                      </button>
+                    ) : (
+                      <button type="button" className="ui-button" disabled={c.busy || c.accountBusy || Boolean(managedBy)} onClick={() => c.start()}>
+                        {t("devices.route.setUp")}
+                      </button>
+                    )}
+                  </span>
+                </SettingRow>
+              )}
+            </SettingsFoldRow>
+          )}
+        </div>
       </SettingsDisclosureRow>
 
       <PhonesList />

@@ -78,7 +78,7 @@ export function setInterfaceMode(mode: InterfaceMode): void {
   windowPrefChanged();
 }
 
-export const setAdvancedMode = (enabled: boolean): void => setInterfaceMode(enabled ? "advanced" : "simple");
+export const setAdvancedMode = (enabled: boolean): void => setInterfaceMode(enabled ? "advanced" : "raw");
 
 export function useInterfaceMode(): InterfaceMode {
   return useSyncExternalStore(subscribe, readInterfaceMode, () => "raw");
