@@ -22,6 +22,8 @@ export const botDefaultsProfileSchema = profilePatchSchema.extend({
   mascotExpression: z.string().max(60).nullable().optional(),
   modelSelection: botDefaultModelSchema.optional(),
   computer: z.enum(["cloud", "vm", "local", "browser", "off"]).nullable().optional(),
+  sharedComputerId: z.string().uuid().nullable().optional(),
+  sharedComputerName: z.string().trim().min(1).max(120).refine(fitsOnOneLine, "sharedComputerName must fit on one line").nullable().optional(),
   cloudBackend: z.enum(["box", "vps"]).optional(),
   autoStartVps: z.boolean().optional(),
   cwd: z.string().max(4096).nullable().optional(),

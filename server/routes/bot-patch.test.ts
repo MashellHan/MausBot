@@ -685,3 +685,48 @@ describe("PATCH /api/bots/:id fallback reasoning", () => {
     expect(checkedModelSelection).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("PATCH /api/bots/:id sharedComputerId", () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+
+  it("saves a valid UUID and display name, rejects malformed values, and clears on null or standard computer choice", async () => {
+    const { store, bot, patch } = fixture();
+    store.patchBot(bot.id, { computer: "vm" });
+
+    const pinned = await patch(bot.id, { sharedComputerId: id, sharedComputerName: "Studio Mac" });
+    expect(pinned.status).toBe(200);
+    expect(pinned.body.bot.sharedComputerId).toBe(id);
+    expect(pinned.body.bot.sharedComputerName).toBe("Studio Mac");
+    expect(store.bot(bot.id)?.computer).toBeUndefined();
+
+    for (const invalid of ["not-a-uuid", 42, "11111111-2222-4333-8444-55555555555z"]) {
+      const refused = await patch(bot.id, { sharedComputerId: invalid });
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toBe("sharedComputerId must be a UUID or null");
+    }
+    expect(store.bot(bot.id)?.sharedComputerId).toBe(id);
+
+    const badName = await patch(bot.id, { sharedComputerName: "Line 1\nLine 2" });
+    expect(badName.status).toBe(400);
+
+    const switched = await patch(bot.id, { computer: "cloud" });
+    expect(switched.status).toBe(200);
+    expect(store.bot(bot.id)?.computer).toBe("cloud");
+    expect(store.bot(bot.id)?.sharedComputerId).toBeUndefined();
+    expect(store.bot(bot.id)?.sharedComputerName).toBeUndefined();
+
+    await patch(bot.id, { sharedComputerId: id, sharedComputerName: "Studio Mac" });
+    const cleared = await patch(bot.id, { sharedComputerId: null });
+    expect(cleared.status).toBe(200);
+    expect(store.bot(bot.id)?.sharedComputerId).toBeUndefined();
+    expect(store.bot(bot.id)?.sharedComputerName).toBeUndefined();
+  });
+
+  it("refuses a member session or paired companion from pinning sharedComputerId", async () => {
+    const { store, bot, patch } = fixture();
+    const member = { kind: "session", via: "bearer", scopes: ["client"], session: { id: "s", label: "Laptop", scopes: ["client"] } } as unknown as RequestAuth;
+    expect((await patch(bot.id, { sharedComputerId: id }, { auth: member })).status).toBe(403);
+    expect((await patch(bot.id, { sharedComputerId: id }, { headers: { "x-openmausbot-companion": "1" } })).status).toBe(403);
+    expect(store.bot(bot.id)?.sharedComputerId).toBeUndefined();
+  });
+});
