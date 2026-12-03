@@ -4431,5 +4431,9 @@
   "routines.server.part.checkedCalendarRuns": "ваш календар і результати інших автоматизацій",
   "routines.server.part.checkedMailRuns": "вашу пошту й результати інших автоматизацій",
   "routines.server.part.checkedCalendarMailRuns": "ваш календар, пошту й результати інших автоматизацій",
-  "chat.notice.eventsRefused": "{name} відхиляє нові події, доки ви не відповісте: {question}"
+  "chat.notice.eventsRefused": "{name} відхиляє нові події, доки ви не відповісте: {question}",
+  "call.turns.with": "Дзвінок із {name}",
+  "call.turns.muted": "Вимкнено звук",
+  "call.turns.speaking": "Говорить",
+  "call.turns.stopReading": "Зупинити читання"
 }

@@ -4159,5 +4159,9 @@
   "routines.server.part.checkedCalendarRuns": "votre calendrier et les résultats de vos autres automatisations",
   "routines.server.part.checkedMailRuns": "vos e-mails et les résultats de vos autres automatisations",
   "routines.server.part.checkedCalendarMailRuns": "votre calendrier, vos e-mails et les résultats des autres automatisations",
-  "chat.notice.eventsRefused": "{name} refuse les nouveaux événements jusqu'à votre réponse : {question}"
+  "chat.notice.eventsRefused": "{name} refuse les nouveaux événements jusqu'à votre réponse : {question}",
+  "call.turns.with": "Appel avec {name}",
+  "call.turns.muted": "Micro coupé",
+  "call.turns.speaking": "En train de parler",
+  "call.turns.stopReading": "Arrêter la lecture"
 }

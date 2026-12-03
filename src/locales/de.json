@@ -4465,5 +4465,9 @@
   "routines.server.part.checkedCalendarRuns": "deinen Kalender und die Ergebnisse deiner anderen Automationen",
   "routines.server.part.checkedMailRuns": "deine E-Mails und die Ergebnisse deiner anderen Automationen",
   "routines.server.part.checkedCalendarMailRuns": "deinen Kalender, deine E-Mails und die Ergebnisse anderer Automationen",
-  "chat.notice.eventsRefused": "{name} lehnt neue Ereignisse ab, bis du antwortest: {question}"
+  "chat.notice.eventsRefused": "{name} lehnt neue Ereignisse ab, bis du antwortest: {question}",
+  "call.turns.with": "Anruf mit {name}",
+  "call.turns.muted": "Stummgeschaltet",
+  "call.turns.speaking": "Spricht",
+  "call.turns.stopReading": "Vorlesen stoppen"
 }

@@ -6416,5 +6416,9 @@
   "routines.server.part.checkedCalendarRuns": "lịch và kết quả từ các tự động hóa khác của bạn",
   "routines.server.part.checkedMailRuns": "thư và kết quả từ các tự động hóa khác của bạn",
   "routines.server.part.checkedCalendarMailRuns": "lịch, thư và kết quả từ các tự động hóa khác của bạn",
-  "chat.notice.eventsRefused": "{name} từ chối các sự kiện mới cho đến khi bạn trả lời: {question}"
+  "chat.notice.eventsRefused": "{name} từ chối các sự kiện mới cho đến khi bạn trả lời: {question}",
+  "call.turns.with": "Cuộc gọi với {name}",
+  "call.turns.muted": "Đã tắt tiếng",
+  "call.turns.speaking": "Đang nói",
+  "call.turns.stopReading": "Dừng đọc"
 }

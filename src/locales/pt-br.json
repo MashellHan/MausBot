@@ -1978,7 +1978,6 @@
   "call.turns.dictationStopped": "O Ditado parou inesperadamente. Verifique o acesso ao Microfone e ao Reconhecimento de Fala.",
   "call.turns.groupVoicesReason": "Dê uma voz a cada membro do grupo antes de iniciar uma chamada em grupo.",
   "call.turns.helperBuildFailed": "Não foi possível montar o auxiliar de ditado. Instale as Command Line Tools da Apple e tente novamente.",
-  "call.turns.interrupt": "Interromper",
   "call.turns.keysHint": "Segure {keys} para falar · Space interrompe · Esc desliga",
   "call.turns.listening": "Ouvindo",
   "call.turns.micFailed": "Não foi possível iniciar o microfone. Verifique o acesso ao Microfone e ao Reconhecimento de Fala.",
@@ -11825,5 +11824,9 @@
   "routines.server.part.checkedCalendarRuns": "sua agenda e os resultados das suas outras automações",
   "routines.server.part.checkedMailRuns": "seus e-mails e os resultados das suas outras automações",
   "routines.server.part.checkedCalendarMailRuns": "sua agenda, seus e-mails e os resultados das outras automações",
-  "chat.notice.eventsRefused": "{name} recusa novos eventos até você responder: {question}"
+  "chat.notice.eventsRefused": "{name} recusa novos eventos até você responder: {question}",
+  "call.turns.with": "Chamada com {name}",
+  "call.turns.muted": "Microfone desligado",
+  "call.turns.speaking": "Falando",
+  "call.turns.stopReading": "Parar a leitura"
 }

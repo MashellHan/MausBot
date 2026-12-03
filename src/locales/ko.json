@@ -7991,5 +7991,9 @@
   "routines.server.part.checkedCalendarRuns": "캘린더와 다른 자동화 결과",
   "routines.server.part.checkedMailRuns": "메일과 다른 자동화 결과",
   "routines.server.part.checkedCalendarMailRuns": "캘린더, 메일 및 다른 자동화 결과",
-  "chat.notice.eventsRefused": "답변할 때까지 {name}이(가) 새 이벤트를 거부합니다: {question}"
+  "chat.notice.eventsRefused": "답변할 때까지 {name}이(가) 새 이벤트를 거부합니다: {question}",
+  "call.turns.with": "{name}와(과) 통화 중",
+  "call.turns.muted": "음소거됨",
+  "call.turns.speaking": "말하는 중",
+  "call.turns.stopReading": "읽기 중지"
 }

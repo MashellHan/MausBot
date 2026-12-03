@@ -8300,5 +8300,9 @@
   "routines.server.part.checkedCalendarRuns": "カレンダーと他のオートメーションの結果",
   "routines.server.part.checkedMailRuns": "メールと他のオートメーションの結果",
   "routines.server.part.checkedCalendarMailRuns": "カレンダー、メール、他のオートメーションの結果",
-  "chat.notice.eventsRefused": "回答するまで{name}は新しいイベントを受け付けません: {question}"
+  "chat.notice.eventsRefused": "回答するまで{name}は新しいイベントを受け付けません: {question}",
+  "call.turns.with": "{name}と通話中",
+  "call.turns.muted": "ミュート中",
+  "call.turns.speaking": "話しています",
+  "call.turns.stopReading": "読み上げを停止"
 }

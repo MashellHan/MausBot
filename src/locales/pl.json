@@ -7459,5 +7459,9 @@
   "routines.server.part.checkedCalendarRuns": "Twój kalendarz i wyniki innych automatyzacji",
   "routines.server.part.checkedMailRuns": "Twoją pocztę i wyniki innych automatyzacji",
   "routines.server.part.checkedCalendarMailRuns": "Twój kalendarz, pocztę i wyniki innych automatyzacji",
-  "chat.notice.eventsRefused": "{name} odrzuca nowe zdarzenia, dopóki nie odpowiesz: {question}"
+  "chat.notice.eventsRefused": "{name} odrzuca nowe zdarzenia, dopóki nie odpowiesz: {question}",
+  "call.turns.with": "Połączenie z {name}",
+  "call.turns.muted": "Wyciszono",
+  "call.turns.speaking": "Mówi",
+  "call.turns.stopReading": "Zatrzymaj czytanie"
 }

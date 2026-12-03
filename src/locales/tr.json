@@ -6253,5 +6253,9 @@
   "routines.server.part.checkedCalendarRuns": "takviminiz ve diğer otomasyonlarınızın sonuçları",
   "routines.server.part.checkedMailRuns": "e-postalarınız ve diğer otomasyonlarınızın sonuçları",
   "routines.server.part.checkedCalendarMailRuns": "takviminiz, e-postalarınız ve diğer otomasyonlarınızın sonuçları",
-  "chat.notice.eventsRefused": "{name}, yanıtlayana kadar yeni etkinlikleri reddediyor: {question}"
+  "chat.notice.eventsRefused": "{name}, yanıtlayana kadar yeni etkinlikleri reddediyor: {question}",
+  "call.turns.with": "{name} ile arama",
+  "call.turns.muted": "Sessizde",
+  "call.turns.speaking": "Konuşuyor",
+  "call.turns.stopReading": "Okumayı durdur"
 }
