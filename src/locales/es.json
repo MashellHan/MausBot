@@ -6096,6 +6096,7 @@
   "thread.goneShowing": "Ese hilo ya no está aquí. Se muestra {name} en su lugar.",
   "together.switch.failed": "No se pudo guardar. Inténtalo de nuevo.",
   "together.switch.line": "Desactivado de forma predeterminada. Los bots del Cloud y los de este equipo aparecen en una sola lista, y cada uno se abre donde está.",
+  "together.switch.commands": "Al activarlo, los bots de My Cloud también pueden ejecutar comandos en este equipo; puedes desactivarlo desde el icono de OpenMausBot.",
   "together.switch.title": "Este equipo y My Cloud juntos",
   "toolDetail.completed": "Completado",
   "toolDetail.failed": "Falló",

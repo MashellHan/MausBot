@@ -5590,6 +5590,7 @@
   "thread.goneShowing": "Bu konu artık burada değil. Bunun yerine {name} gösteriliyor.",
   "together.switch.failed": "Kaydedilemedi. Yeniden deneyin.",
   "together.switch.line": "Varsayılan olarak kapalı. Cloud'daki botlar ile bu bilgisayardaki botlar tek listede görünür ve her biri bulunduğu yerde açılır.",
+  "together.switch.commands": "Açtığınızda Cloud'um içindeki botlar bu bilgisayarda komut da çalıştırabilir; bunu OpenMausBot simgesinden kapatabilirsiniz.",
   "together.switch.title": "Bu bilgisayar ve Cloud'um birlikte",
   "toolDetail.completed": "Tamamlandı",
   "toolDetail.failed": "Başarısız oldu",

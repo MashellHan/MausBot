@@ -10588,6 +10588,7 @@
   "together.state.waking": "La mia nuvola si sta svegliando...",
   "together.switch.failed": "Non è stato possibile salvare. Riprova.",
   "together.switch.line": "Disattivato per impostazione predefinita. I bot del Cloud e quelli di questo computer compaiono in un unico elenco, e ognuno si apre dove si trova.",
+  "together.switch.commands": "Attivandolo, i bot di Il mio Cloud possono anche eseguire comandi su questo computer; puoi disattivarlo dall'icona di OpenMausBot.",
   "together.switch.title": "Questo computer e Il mio Cloud insieme",
   "toolDetail.completed": "Completato",
   "toolDetail.failed": "Non riuscito",
