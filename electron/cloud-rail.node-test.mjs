@@ -436,6 +436,20 @@ test("a place with inbox lines waiting says so on its circle, this computer's to
   assert.equal(railPlaces({ saved: saved("home"), mine: HOME, state: session() }).find(place => place.id === "a").attention, undefined, "with nothing to say, nothing fires");
 });
 
+test("hand-saved servers reflect live serverStatus health on the rail (reconnecting, offline, attention)", () => {
+  const reconnecting = railPlaces({ saved: saved("home"), mine: HOME, state: session(), serverStatuses: [{ id: "vps", state: "reconnecting", lastHealthyAt: 1_000 }] });
+  assert.equal(reconnecting.find(place => place.id === "vps").reconnecting, true);
+  assert.equal(reconnecting.find(place => place.id === "vps").offline, undefined);
+
+  const offline = railPlaces({ saved: saved("home"), mine: HOME, state: session(), serverStatuses: [{ id: "vps", state: "cantReach", lastHealthyAt: 1_761_000_000_000 }] });
+  assert.equal(offline.find(place => place.id === "vps").offline, true);
+  assert.equal(offline.find(place => place.id === "vps").lastSeenAt, 1_761_000_000_000);
+
+  const signedOut = railPlaces({ saved: saved("home"), mine: HOME, state: session(), serverStatuses: [{ id: "vps", state: "signedOut", lastHealthyAt: null }] });
+  assert.equal(signedOut.find(place => place.id === "vps").attention, true);
+  assert.equal(signedOut.find(place => place.id === "vps").offline, undefined);
+});
+
 test("once My Cloud is home, This Mac is a circle of its own, first, by its profile id: the frozen copy is never a place again", () => {
   const places = railPlaces({ saved: saved("home"), home: HOME, mine: HOME, state: session(), profiles: [{ id: "default" }] });
   assert.deepEqual(places.map(place => place.id), ["profile:default", "home", "a", "acme", "vps"]);
