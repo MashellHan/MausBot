@@ -66,6 +66,98 @@ describe("proactive QA audit", () => {
     expect(second[0].key).toBe(first[0].key);
   });
 
+  it("ignores multiline fetch() calls guarded by AbortSignal and still flags unguarded multiline fetch()", () => {
+    const files: Record<string, string> = {
+      "server/tts/fish.ts": [
+        "export async function synthesize(url: string, key: string, signal?: AbortSignal) {",
+        "  return await fetch(url, {",
+        "    method: \"POST\",",
+        "    headers: {",
+        "      authorization: `Bearer ${key}`,",
+        "      \"content-type\": \"application/json\",",
+        "      accept: \"audio/mpeg\",",
+        "    },",
+        "    body: JSON.stringify({",
+        "      text: \"hello (world)\",",
+        "      format: \"mp3\",",
+        "      sample_rate: 44_100,",
+        "      mp3_bitrate: 64,",
+        "      latency: \"normal\",",
+        "      temperature: 0.7,",
+        "      top_p: 0.9,",
+        "    }),",
+        "    redirect: \"error\",",
+        "    signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]),",
+        "  });",
+        "}",
+      ].join("\n"),
+      "server/routes/no-timeout.ts": [
+        "export async function push(url: string, payload: unknown) {",
+        "  return await fetch(url, {",
+        "    method: \"POST\",",
+        "    headers: {",
+        "      \"content-type\": \"application/json\",",
+        "      \"x-client\": \"openmausbot\",",
+        "    },",
+        "    body: JSON.stringify({",
+        "      payload,",
+        "      nested: { a: 1, b: 2 },",
+        "      flags: [1, 2, 3],",
+        "    }),",
+        "  });",
+        "}",
+      ].join("\n"),
+    };
+    const findings = scanCodebaseFindings({
+      allFiles: Object.keys(files),
+      recentFiles: [],
+      readText: (file) => files[file],
+      fileExists: (file) => file in files,
+    });
+    expect(findings.filter((f) => f.rule === "fetch-no-timeout")).toEqual([
+      expect.objectContaining({ file: "server/routes/no-timeout.ts", line: 2 }),
+    ]);
+  });
+
+  it("recognizes hyphen-prefixed and directly importing tests for hot modules while still flagging uncovered modules", () => {
+    const body = (prefix: string) => Array.from({ length: 170 }, (_, i) => `export const ${prefix}${i} = ${i};`).join("\n");
+    const files: Record<string, string> = {
+      "server/routes/threads.ts": body("t"),
+      "server/routes/threads-export.test.ts": "import { expect, it } from 'vitest';\nit('runs', () => expect(1).toBe(1));\n",
+      "server/host/skills-library.ts": body("s"),
+      "server/skills-library.test.ts": "import { s0 } from './host/skills-library.ts';\nexport const used = s0;\n",
+      "src/components/bot-panel/pages.tsx": body("p"),
+      "src/components/bot-panel/MemoryPage.text.test.ts": "const { p0 } = await import('./pages');\nexport const used = p0;\n",
+      "shared/report-mini-app-template.ts": body("r"),
+      "src/components/mini-apps/report-template.test.ts": "import { r0 } from '../../../shared/report-mini-app-template';\nexport const used = r0;\n",
+      "server/type-only-covered.ts": body("u"),
+      "server/unrelated.test.ts": "import type { u0 } from './type-only-covered.ts';\nexport type T = typeof u0;\n",
+      "server/contracts.ts": body("c"),
+      "server/driver.test.ts": "import { c0, type c1, type c2 } from './contracts.ts';\nexport const used = c0;\n",
+      "src/lib/pwa-auth-store.ts": body("a"),
+      "src/lib/other.test.ts": "import { expect, it } from 'vitest';\nit('unrelated', () => expect(true).toBe(true));\n",
+    };
+    const findings = scanCodebaseFindings({
+      allFiles: Object.keys(files),
+      recentFiles: [
+        "server/routes/threads.ts",
+        "server/host/skills-library.ts",
+        "src/components/bot-panel/pages.tsx",
+        "shared/report-mini-app-template.ts",
+        "server/type-only-covered.ts",
+        "server/contracts.ts",
+        "src/lib/pwa-auth-store.ts",
+      ],
+      readText: (file) => files[file],
+      fileExists: (file) => file in files,
+    });
+    expect(findings.filter((f) => f.rule === "untested-hot-module").map((f) => f.file)).toEqual([
+      "server/contracts.ts",
+      "server/type-only-covered.ts",
+      "src/lib/pwa-auth-store.ts",
+    ]);
+  });
+
   it("publishes deduplicated audit issues up to the daily floor without refiling existing keys", async () => {
     const now = Date.parse("2026-11-30T13:00:00Z");
     const existingKey = auditSignature("fetch-no-timeout", "server/a.ts:10");
