@@ -2163,7 +2163,9 @@ body {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .glass-scroller[data-top-fade] {
+  .glass-bar[data-glass-bar="bottom"]::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     -webkit-mask-image: none;
     mask-image: none;
   }
@@ -2192,6 +2194,12 @@ body {
   --top-fade: 60px;
   -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--glass-top, 0px) - var(--top-fade)), #000 var(--glass-top, 0px));
   mask-image: linear-gradient(to bottom, transparent calc(var(--glass-top, 0px) - var(--top-fade)), #000 var(--glass-top, 0px));
+}
+@media (max-width: 767.98px) {
+  .glass-scroller[data-top-fade] {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }
 [data-chathead-float] {
   pointer-events: none;

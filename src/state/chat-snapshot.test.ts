@@ -72,7 +72,7 @@ describe("reading the first snapshot", () => {
     }
   });
 
-  it("uses compact=1 and a smaller initial page size in remote PWA mode", async () => {
+  it("uses compact=1 and a smaller initial page size in remote PWA mode without triggering shortHeld backfill", async () => {
     setActivePwaAuth({
       ownerKey: "https://relay.mxhan.com::env::s1",
       relayUrl: "https://relay.mxhan.com",
@@ -85,9 +85,16 @@ describe("reading the first snapshot", () => {
       pairedAt: 1,
     });
     try {
-      const read = vi.fn(async (_path: string) => ({ bots: [pageOf("a")], groups: [] }));
-      await readChatSnapshot(() => ({ selectedId: "a" }), undefined, read as never);
+      const pwaPageA = bot("a", full.a.slice(-PWA_SNAPSHOT_PAGE_SIZE), true);
+      const pwaTailB = bot("b", full.b.slice(-PWA_SNAPSHOT_TAIL), true);
+      const read = vi.fn(async (_path: string) => ({ bots: [pwaPageA, pwaTailB], groups: [] }));
+      const snapshot = await readChatSnapshot(() => ({ selectedId: "a" }), undefined, read as never);
       expect(read.mock.calls.map(([path]) => path)).toEqual([`/api/bots?messages=${PWA_SNAPSHOT_PAGE_SIZE}&tail=${PWA_SNAPSHOT_TAIL}&open=a&compact=1`]);
+      expect(snapshot.bots[0]!.messages).toHaveLength(PWA_SNAPSHOT_PAGE_SIZE);
+      expect(snapshot.bots[1]!.messages).toHaveLength(PWA_SNAPSHOT_TAIL);
+      const { shortHeld } = await import("./message-history");
+      expect(shortHeld(snapshot.bots[0]!)).toBe(false);
+      expect(shortHeld(snapshot.bots[1]!)).toBe(true);
     } finally {
       setActivePwaAuth(null);
     }
