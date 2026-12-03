@@ -4070,5 +4070,19 @@
   "skills.allBots.useName": "{name} को अपने सभी बॉट्स पर इस्तेमाल करें",
   "skills.allBots.removeConfirm": "“{name}” को अपने सभी बॉट्स से हटाएँ?",
   "skills.allBots.kept": "ये बॉट्स अपनी अलग कॉपी रखते हैं: {names}",
-  "skills.allBots.failed": "यह स्किल आपके सभी बॉट्स पर नहीं लगाई जा सकी।"
+  "skills.allBots.failed": "यह स्किल आपके सभी बॉट्स पर नहीं लगाई जा सकी।",
+  "grokMove.count.pages": "पेज",
+  "grokMove.count.files": "फ़ाइलें",
+  "grokMove.pagesNamed": "पेज: {names}",
+  "grokMove.movedWaiting": "{name}: {pages} पेज और {files} फ़ाइलें आ गई हैं, और वे भी साथ आएंगी।",
+  "grokMove.noSetup": "{names} के लिए पेज या फ़ाइलें आ गई हैं, लेकिन सेटअप नहीं आया। Grok Bot में MausBot बॉट से सेटअप भी भेजने को कहें, फिर वे साथ आ जाएंगी।",
+  "grokMove.movedBrought": "{name}: {pages} पेज और {files} फ़ाइलें आ गईं।",
+  "grokMove.broughtWhere": "पेज हर बॉट की “Pages from Grok Bot” चैट में खुलते हैं। फ़ाइलें उसके फ़ोल्डर में from-grok के अंदर हैं।",
+  "grokMove.brought.skipped": "इन्हें नहीं लाया जा सका: {names}",
+  "grokMove.brought.failed": "इसके पेज और फ़ाइलें नहीं लाई जा सकीं। वे अभी इंतज़ार में हैं: फिर से आयात करें चुनें।",
+  "grokMove.handover": "हैंडओवर नोट: इसके हर काम की मौजूदा स्थिति, जिसे हर बातचीत में पढ़ा जाता है।",
+  "grokMove.movedHandover.comes": "{name}: इसका हैंडओवर नोट पहले वाले नोट की जगह इसकी मेमोरी में आ जाएगा।",
+  "grokMove.movedHandover.written": "{name}: इसका हैंडओवर नोट अब इसकी मेमोरी में है।",
+  "grokMove.movedHandover.failed": "{name}: इसका हैंडओवर नोट इसकी मेमोरी में सेव नहीं हो सका। एक बार फिर कोशिश करने के लिए इसे दोबारा लाएं।",
+  "grokMove.filesViaLink": "पेज और फ़ाइलें लिंक के ज़रिए आती हैं: Grok Bot में MausBot बॉट से उन्हें भेजने को कहें, फिर दोबारा आयात करें चुनें।"
 }
