@@ -2405,6 +2405,7 @@
   "question.status.waiting": "Чекаємо на вашу відповідь",
   "question.submit": "Надіслати відповідь",
   "question.submitAll": "Надіслати відповіді",
+  "question.decline": "Відхилити",
   "question.tab.numbered": "Запитання {index}",
   "rail.add": "Додати Cloud або власний сервер",
   "rail.addAny": "Додати місце для ботів",

@@ -31,6 +31,7 @@ export function AskCard({
   header,
   icon,
   title,
+  subtitle,
   meta,
   explanation,
   onDismiss,
@@ -46,6 +47,7 @@ export function AskCard({
   header?: ReactNode;
   icon?: ReactNode;
   title: ReactNode;
+  subtitle?: ReactNode;
   meta?: ReactNode;
   explanation?: ReactNode;
   onDismiss?: () => void;
@@ -90,6 +92,7 @@ export function AskCard({
           </button>
         )}
       </div>
+      {subtitle && <div dir="auto" className="mt-0.5 break-words text-[14px] leading-5 text-ink-secondary">{subtitle}</div>}
       {explanation && <div className="mt-1 text-[14px] leading-5 text-ink-secondary">{explanation}</div>}
       {children && <div className="mt-3">{children}</div>}
       {footer && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{footer}</div>}
