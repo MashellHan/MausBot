@@ -7413,5 +7413,7 @@
   "serverError.auth.proxyPair": "zabronione: to żądanie przyszło przez proxy (sparuj to urządzenie, aby korzystać z serwera zdalnie)",
   "serverError.auth.loopbackPair": "zabronione: wymagany host loopback (sparuj to urządzenie, aby korzystać z serwera zdalnie)",
   "serverError.auth.lacksScope": "zabronione: tej sesji brakuje zakresu {scope}",
-  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Połączenie: {connection}"
+  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Połączenie: {connection}",
+  "chat.notice.cloudBusyStart": "Ta chmura jest teraz zbyt zajęta, by uruchomić AI, więc to zadanie się nie wykonało. Poczekaj minutę i wyślij je ponownie, zatrzymaj ciężkie zadanie, które właśnie działa, albo przejdź na większy plan, by mieć więcej miejsca.",
+  "chat.notice.cloudOutOfCpu": "Twojej chmurze zabrakło procesora na to zadanie, więc AI nie mogło się uruchomić i nic się nie wykonało. Poczekaj minutę i wyślij je ponownie, zatrzymaj ciężkie zadanie, które właśnie działa, albo przejdź na większy plan, by mieć więcej procesora."
 }

@@ -5,7 +5,7 @@ import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortc
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer } from "@/components/onboarding/WelcomeGate";
 import { NewBotNameHost } from "@/components/NewBotName";
-import { cloudSignInDue, type WelcomeViewer } from "@/lib/onboarding";
+import { cloudSignInDue, noEnginesDue, workedEarlier, type WelcomeViewer } from "@/lib/onboarding";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
 import { parseComputerHelp } from "@/lib/computer-control";
@@ -214,11 +214,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const miniAppRunnerFocus = state.activeView === "mini-apps" && Boolean(state.requestedMiniAppId);
   const notificationTray = notificationFeed && !calendarFocus;
 
-  const noEngines =
-    state.connected &&
-    state.instances.length > 0 &&
-    !state.instances.some((i) => i.snapshot.state === "available");
-  const cloudSignIn = cloudSignInDue(viewer, state, engineReady);
+  // Only engines truly absent, never status checks that could not finish on a busy machine (onboarding.ts).
+  const noEngines = noEnginesDue(state);
+  const cloudSignIn = cloudSignInDue(viewer, state, (instance) => engineReady(instance) || instance.snapshot.busy === true || (workedEarlier(instance) && instance.snapshot.authenticated !== false));
   const cloudIntent = useCloudIntent();
   const cloudAsk = cloudIntentShown(cloudIntentDue({
     viewer, connected: state.connected, enginesKnown: state.instances.length > 0,

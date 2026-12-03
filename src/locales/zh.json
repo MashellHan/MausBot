@@ -12352,5 +12352,7 @@
   "serverError.auth.proxyPair": "禁止：此请求通过代理发送（请配对此设备以远程使用服务器）",
   "serverError.auth.loopbackPair": "禁止：需要本地回环主机（请配对此设备以远程使用服务器）",
   "serverError.auth.lacksScope": "禁止：此会话缺少 {scope} 权限范围",
-  "sidebar.bot.modelWithProvider": "模型：{model}（{provider}）· 连接：{connection}"
+  "sidebar.bot.modelWithProvider": "模型：{model}（{provider}）· 连接：{connection}",
+  "chat.notice.cloudBusyStart": "这个 Cloud 现在太忙，无法启动 AI，所以这个任务没有运行。请等一分钟后再发送，停止一个正在运行的繁重任务，或换用更大的方案以获得更多空间。",
+  "chat.notice.cloudOutOfCpu": "你的 Cloud 没有足够的 CPU 来处理这个任务，所以 AI 无法启动，什么也没有运行。请等一分钟后再发送，停止一个正在运行的繁重任务，或换用更大的方案以获得更多 CPU。"
 }

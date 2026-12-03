@@ -4113,5 +4113,7 @@
   "serverError.auth.proxyPair": "interdit : cette requête est passée par un proxy (jumelez cet appareil pour utiliser le serveur à distance)",
   "serverError.auth.loopbackPair": "interdit : un hôte loopback est requis (jumelez cet appareil pour utiliser le serveur à distance)",
   "serverError.auth.lacksScope": "interdit : cette session n'a pas la portée {scope}",
-  "sidebar.bot.modelWithProvider": "Modèle : {model} ({provider}) · Connexion : {connection}"
+  "sidebar.bot.modelWithProvider": "Modèle : {model} ({provider}) · Connexion : {connection}",
+  "chat.notice.cloudBusyStart": "Ce Cloud est trop occupé pour démarrer l'IA en ce moment, donc cette tâche n'a pas été exécutée. Attendez une minute et renvoyez-la, arrêtez une tâche lourde en cours ou passez à un plan supérieur pour avoir plus de place.",
+  "chat.notice.cloudOutOfCpu": "Votre Cloud a manqué de CPU pour cette tâche, donc l'IA n'a pas pu démarrer et rien n'a été exécuté. Attendez une minute et renvoyez-la, arrêtez une tâche lourde en cours ou passez à un plan supérieur pour avoir plus de CPU."
 }

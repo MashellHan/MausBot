@@ -6370,5 +6370,7 @@
   "serverError.auth.proxyPair": "bị cấm: yêu cầu này đi qua proxy (hãy ghép nối thiết bị này để dùng máy chủ từ xa)",
   "serverError.auth.loopbackPair": "bị cấm: cần máy chủ loopback (hãy ghép nối thiết bị này để dùng máy chủ từ xa)",
   "serverError.auth.lacksScope": "bị cấm: phiên này thiếu phạm vi quyền {scope}",
-  "sidebar.bot.modelWithProvider": "Mô hình: {model} ({provider}) · Kết nối: {connection}"
+  "sidebar.bot.modelWithProvider": "Mô hình: {model} ({provider}) · Kết nối: {connection}",
+  "chat.notice.cloudBusyStart": "Cloud này hiện quá bận để khởi động AI, nên việc này chưa chạy. Hãy chờ một phút rồi gửi lại, dừng một việc nặng đang chạy, hoặc chuyển sang gói lớn hơn để có thêm chỗ.",
+  "chat.notice.cloudOutOfCpu": "Cloud của bạn đã hết CPU cho việc này, nên AI không khởi động được và chưa có gì chạy. Hãy chờ một phút rồi gửi lại, dừng một việc nặng đang chạy, hoặc chuyển sang gói lớn hơn để có thêm CPU."
 }

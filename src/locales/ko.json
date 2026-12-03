@@ -7945,5 +7945,7 @@
   "serverError.auth.proxyPair": "금지됨: 이 요청은 프록시를 통해 전달되었습니다(서버를 원격으로 사용하려면 이 기기를 페어링하세요)",
   "serverError.auth.loopbackPair": "금지됨: 루프백 호스트가 필요합니다(서버를 원격으로 사용하려면 이 기기를 페어링하세요)",
   "serverError.auth.lacksScope": "금지됨: 이 세션에 {scope} 범위가 없습니다",
-  "sidebar.bot.modelWithProvider": "모델: {model}({provider}) · 연결: {connection}"
+  "sidebar.bot.modelWithProvider": "모델: {model}({provider}) · 연결: {connection}",
+  "chat.notice.cloudBusyStart": "지금 이 Cloud가 너무 바빠서 AI를 시작하지 못해 이 작업은 실행되지 않았어요. 1분 정도 기다렸다가 다시 보내거나, 실행 중인 무거운 작업을 멈추거나, 여유 있는 더 큰 요금제로 바꿔 주세요.",
+  "chat.notice.cloudOutOfCpu": "이 작업에 쓸 CPU가 Cloud에서 부족해 AI를 시작하지 못했고 아무것도 실행되지 않았어요. 1분 정도 기다렸다가 다시 보내거나, 실행 중인 무거운 작업을 멈추거나, CPU가 더 많은 더 큰 요금제로 바꿔 주세요."
 }

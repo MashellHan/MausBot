@@ -12540,5 +12540,7 @@
   "serverError.auth.proxyPair": "forbidden: this request came through a proxy (pair this device to use the server remotely)",
   "serverError.auth.loopbackPair": "forbidden: loopback host required (pair this device to use the server remotely)",
   "serverError.auth.lacksScope": "forbidden: this session lacks the {scope} scope",
-  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Connection: {connection}"
+  "sidebar.bot.modelWithProvider": "Model: {model} ({provider}) · Connection: {connection}",
+  "chat.notice.cloudBusyStart": "This Cloud is too busy right now to start the AI, so this task did not run. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more room.",
+  "chat.notice.cloudOutOfCpu": "The Cloud ran out of CPU for this task, so the AI could not start and nothing ran. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more CPU."
 }

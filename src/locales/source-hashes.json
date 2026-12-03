@@ -4414,7 +4414,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11123,7 +11125,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15232,7 +15236,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -19193,7 +19199,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -30847,7 +30855,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -39097,7 +39107,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -47038,7 +47050,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54447,7 +54461,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -66222,7 +66238,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73685,7 +73703,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -79888,7 +79908,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -84269,7 +84291,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -90635,7 +90659,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -102983,7 +103009,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -114651,7 +114679,9 @@
       "serverError.auth.proxyPair": "29c5d8b7c04f8894d042476eba18bd1aa94cf14b058f454713afc1e2e450abcf",
       "serverError.auth.loopbackPair": "1c2ad04f684acae5af213d496a31c667cd960d42bf45467deeae5f57e134bae5",
       "serverError.auth.lacksScope": "7fb5169dac79dbf0adc306aff88c8e174007e26b39e5bfb0314484d7e74d342e",
-      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667"
+      "sidebar.bot.modelWithProvider": "730419e20f9f418d6e6ecf7c029e144eca9d47e3715b2d6f6effef7a75ab0667",
+      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
+      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221"
     }
   }
 }

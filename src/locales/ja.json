@@ -8254,5 +8254,7 @@
   "serverError.auth.proxyPair": "禁止：このリクエストはプロキシ経由です（サーバーをリモートで使うにはこのデバイスをペアリングしてください）",
   "serverError.auth.loopbackPair": "禁止：ループバックホストが必要です（サーバーをリモートで使うにはこのデバイスをペアリングしてください）",
   "serverError.auth.lacksScope": "禁止：このセッションには {scope} スコープがありません",
-  "sidebar.bot.modelWithProvider": "モデル：{model} ({provider}) ・接続：{connection}"
+  "sidebar.bot.modelWithProvider": "モデル：{model} ({provider}) ・接続：{connection}",
+  "chat.notice.cloudBusyStart": "この Cloud は今とても混み合っていて AI を起動できなかったため、このタスクは実行されませんでした。1 分ほど待ってからもう一度送るか、実行中の重いタスクを止めるか、余裕のあるより大きなプランに切り替えてください。",
+  "chat.notice.cloudOutOfCpu": "このタスクのための CPU が Cloud で足りなくなったため、AI を起動できず、何も実行されませんでした。1 分ほど待ってからもう一度送るか、実行中の重いタスクを止めるか、CPU に余裕のあるより大きなプランに切り替えてください。"
 }

@@ -3965,5 +3965,7 @@
   "serverError.auth.proxyPair": "निषिद्ध: यह अनुरोध प्रॉक्सी के माध्यम से आया (सर्वर को दूर से उपयोग करने के लिए इस डिवाइस को पेयर करें)",
   "serverError.auth.loopbackPair": "निषिद्ध: लूपबैक होस्ट आवश्यक है (सर्वर को दूर से उपयोग करने के लिए इस डिवाइस को पेयर करें)",
   "serverError.auth.lacksScope": "निषिद्ध: इस सत्र में {scope} स्कोप नहीं है",
-  "sidebar.bot.modelWithProvider": "मॉडल: {model} ({provider}) · कनेक्शन: {connection}"
+  "sidebar.bot.modelWithProvider": "मॉडल: {model} ({provider}) · कनेक्शन: {connection}",
+  "chat.notice.cloudBusyStart": "यह Cloud अभी AI शुरू करने के लिए बहुत व्यस्त है, इसलिए यह काम नहीं चला। एक मिनट रुककर इसे फिर से भेजें, चल रहा कोई भारी काम रोकें, या ज़्यादा जगह के लिए बड़े प्लान पर जाएँ।",
+  "chat.notice.cloudOutOfCpu": "इस काम के लिए आपके Cloud का CPU ख़त्म हो गया, इसलिए AI शुरू नहीं हो सका और कुछ नहीं चला। एक मिनट रुककर इसे फिर से भेजें, चल रहा कोई भारी काम रोकें, या ज़्यादा CPU के लिए बड़े प्लान पर जाएँ।"
 }

@@ -6713,5 +6713,7 @@
   "serverError.auth.proxyPair": "prohibido: esta solicitud llegó a través de un proxy (vincula este dispositivo para usar el servidor de forma remota)",
   "serverError.auth.loopbackPair": "prohibido: se requiere un host loopback (vincula este dispositivo para usar el servidor de forma remota)",
   "serverError.auth.lacksScope": "prohibido: a esta sesión le falta el permiso {scope}",
-  "sidebar.bot.modelWithProvider": "Modelo: {model} ({provider}) · Conexión: {connection}"
+  "sidebar.bot.modelWithProvider": "Modelo: {model} ({provider}) · Conexión: {connection}",
+  "chat.notice.cloudBusyStart": "Esta Cloud está demasiado ocupada ahora mismo para iniciar la IA, así que esta tarea no se ejecutó. Espera un minuto y vuelve a enviarla, detén una tarea pesada que esté en marcha o pasa a un plan mayor para tener más espacio.",
+  "chat.notice.cloudOutOfCpu": "Tu Cloud se quedó sin CPU para esta tarea, así que la IA no pudo iniciarse y no se ejecutó nada. Espera un minuto y vuelve a enviarla, detén una tarea pesada que esté en marcha o pasa a un plan mayor para tener más CPU."
 }
