@@ -30,7 +30,7 @@ const samePanel = (a, b) => a.botId === b.botId && a.threadId === b.threadId && 
  * `createView(options)`: a WebContentsView. `fromPartition(name)`: Electron's session. `owner()`: the app window or null.
  * `chromeVersion`: process.versions.chrome.
  */
-export function createBrowserPanes({ createView, fromPartition, owner, chromeVersion, log = () => {}, now = Date.now, captureMs = CAPTURE_MS }) {
+export function createBrowserPanes({ createView, fromPartition, owner, chromeVersion, log = () => {}, now = Date.now, captureMs = CAPTURE_MS, platform = process.platform }) {
   const browsers = new Map();
   const configured = new Set();
   const pings = new Map();
@@ -98,6 +98,16 @@ export function createBrowserPanes({ createView, fromPartition, owner, chromeVer
     return session;
   }
 
+  function restoreHostFocus({ visible, window: win, contents }) {
+    if (platform !== "darwin" || !visible || !win) return;
+    try {
+      // Electron's WebContents.focus() can activate its owner window on macOS.
+      if (win.isDestroyed() || !win.isFocused() || contents.isDestroyed() || !contents.isFocused()) return;
+      const hostContents = win.webContents;
+      if (hostContents && !hostContents.isDestroyed()) hostContents.focus();
+    } catch {}
+  }
+
   function size() {
     return panel.bounds ? { width: panel.bounds.width, height: panel.bounds.height } : HIDDEN_SIZE;
   }
@@ -112,6 +122,7 @@ export function createBrowserPanes({ createView, fromPartition, owner, chromeVer
             entry.view.setBounds(panel.bounds);
             if (!entry.visible && win && !win.isDestroyed()) win.contentView.addChildView(entry.view);
           }
+          if (!visible) restoreHostFocus(entry);
           entry.view.setVisible(visible);
         } catch (error) {
           log(`browser pane: could not place ${tab}: ${error?.message ?? error}`);
@@ -214,6 +225,7 @@ export function createBrowserPanes({ createView, fromPartition, owner, chromeVer
     if (!entry) return;
     browser.tabs.delete(tab);
     if (browser.active === tab) browser.active = [...browser.tabs.keys()].at(-1) ?? null;
+    restoreHostFocus(entry);
     try { entry.view.setVisible(false); } catch {}
     try { if (!entry.window.isDestroyed()) entry.window.contentView.removeChildView(entry.view); } catch {}
     try { if (entry.contents.debugger.isAttached()) entry.contents.debugger.detach(); } catch {}

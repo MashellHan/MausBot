@@ -75,7 +75,7 @@ export interface PlanAccount {
   driver: PlanDriver;
   environment: Record<string, string | undefined>;
   configDir?: string;
-  /** No usage reading: a ChatGPT plan has no CLI login on disk, and Claude logins remain unread (a refused turn still fails over). */
+  /** No usage reading: a ChatGPT plan has no CLI login on disk, a Claude instance that runs on its own API key has no plan to read, and Claude logins remain unread (a refused turn still fails over). */
   noUsage?: true;
   /** An Antigravity account's CLI path: whether it runs the native CLI is read when its limits are. */
   antigravityCli?: string;

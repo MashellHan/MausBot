@@ -4124,6 +4124,15 @@ button:disabled.bg-danger {
   -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
 }
+@media (max-width: 767.98px) {
+  /* Mobile WebKit creates a separate offscreen mask backing layer per masked span; fall back to clean ellipsis on phones. */
+  .fade-end,
+  .fade-end:dir(rtl) {
+    -webkit-mask-image: none;
+    mask-image: none;
+    text-overflow: ellipsis;
+  }
+}
 
 /* The Teams What's new: the card fades in growing slightly, then the four teammates join the bot one after another,
    about 600 ms in all. Each rests visible, so without motion everything is simply there. */
@@ -4208,6 +4217,12 @@ button:disabled.bg-danger {
 .chat-row-cv {
   content-visibility: auto;
   contain: layout style;
+}
+@media (max-width: 767.98px) {
+  /* WebKit iOS standalone PWAs have known layout-tree / repaint instability with content-visibility: auto in chat scrollers. */
+  .chat-row-cv {
+    content-visibility: visible;
+  }
 }
 .chat-code-block pre {
   -webkit-overflow-scrolling: touch;

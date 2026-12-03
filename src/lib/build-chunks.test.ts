@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveManualChunk } from "./build-chunks";
 
 describe("resolveManualChunk", () => {
-  it("groups stable React, Lucide icons, Markdown pipeline, and Shiki core into dedicated vendor chunks", () => {
+  it("groups stable React, Lucide icons, and Markdown pipeline into dedicated vendor chunks", () => {
     expect(resolveManualChunk("/repo/node_modules/react/index.js")).toBe("vendor-react");
     expect(resolveManualChunk("/repo/node_modules/react-dom/client.js")).toBe("vendor-react");
     expect(resolveManualChunk("/repo/node_modules/scheduler/cjs/scheduler.production.js")).toBe("vendor-react");
@@ -10,7 +10,6 @@ describe("resolveManualChunk", () => {
     expect(resolveManualChunk("/repo/node_modules/react-markdown/lib/index.js")).toBe("vendor-markdown");
     expect(resolveManualChunk("/repo/node_modules/remark-gfm/index.js")).toBe("vendor-markdown");
     expect(resolveManualChunk("/repo/node_modules/micromark-core-commonmark/lib/initialize.js")).toBe("vendor-markdown");
-    expect(resolveManualChunk("/repo/node_modules/@shikijs/core/dist/index.mjs")).toBe("vendor-shiki-core");
     expect(resolveManualChunk("/repo/node_modules/ag-grid-community/dist/main.js")).toBe("vendor-ag-grid");
     expect(resolveManualChunk("/repo/node_modules/ag-grid-react/dist/main.js")).toBe("vendor-ag-grid");
     expect(resolveManualChunk("/repo/node_modules/codemirror/dist/index.js")).toBe("vendor-codemirror");
@@ -26,8 +25,9 @@ describe("resolveManualChunk", () => {
     expect(resolveManualChunk("C:\\repo\\node_modules\\@novnc\\novnc\\lib\\rfb.js")).toBe("vendor-novnc");
   });
 
-  it("leaves app code and heavy async chunks (shiki langs, mermaid, elk, livekit, katex) unmerged", () => {
+  it("leaves app code and heavy async chunks (shiki core/langs, mermaid, elk, livekit, katex) unmerged", () => {
     expect(resolveManualChunk("/repo/src/components/ComputerPanel.tsx")).toBeUndefined();
+    expect(resolveManualChunk("/repo/node_modules/@shikijs/core/dist/index.mjs")).toBeUndefined();
     expect(resolveManualChunk("/repo/node_modules/shiki/langs/typescript.mjs")).toBeUndefined();
     expect(resolveManualChunk("/repo/node_modules/@shikijs/langs/dist/python.mjs")).toBeUndefined();
     expect(resolveManualChunk("/repo/node_modules/mermaid/dist/mermaid.core.mjs")).toBeUndefined();
