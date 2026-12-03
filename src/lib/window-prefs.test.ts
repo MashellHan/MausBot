@@ -35,6 +35,10 @@ describe("window preferences", () => {
     expect((await windowPrefValues())["appearance.mode"]).toBe("advanced");
     applyWindowPref({ kind: "window-pref", id: "appearance.mode", value: "simple" });
     expect((await windowPrefValues())["appearance.mode"]).toBe("simple");
+    applyWindowPref({ kind: "window-pref", id: "appearance.advanced", value: true });
+    expect((await windowPrefValues())["appearance.mode"]).toBe("advanced");
+    applyWindowPref({ kind: "window-pref", id: "appearance.advanced", value: false });
+    expect((await windowPrefValues())["appearance.mode"]).toBe("raw");
   });
 
   it("applies a frame with the preference's setter and ignores a value the schema refuses", async () => {

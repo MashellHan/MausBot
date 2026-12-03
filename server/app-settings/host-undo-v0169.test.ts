@@ -103,11 +103,11 @@ it("keeps Raw when the legacy setting is explicitly false", async () => {
   expect(fx.frames).toEqual([{ kind: "window-pref", id: "appearance.mode", value: "raw" }]);
 });
 
-it("rejects mode Undo after a later Raw choice even though both Raw and Simple read as false", async () => {
+it("rejects mode Undo after a later Simple choice even though both Raw and Simple read as false", async () => {
   const fx = await fixture("advanced");
   expect((await fx.set("appearance.advanced", false)).status).toBe(200);
-  expect(fx.window.read("appearance.mode")).toBe("simple");
-  expect(await fx.reportMode("raw")).toMatchObject({ status: 200 });
+  expect(fx.window.read("appearance.mode")).toBe("raw");
+  expect(await fx.reportMode("simple")).toMatchObject({ status: 200 });
   expect(await fx.undo()).toMatchObject({ claimed: true, state: "invalid", status: 409, stale: true });
   expect(fx.frames).toHaveLength(1);
 });

@@ -7163,9 +7163,11 @@
   "voice.libraryHint": "Выбранный голос добавится в ваш список.",
   "voice.loading": "Загрузка голосов…",
   "voice.macBuiltIn": "Встроенные голоса Mac",
+  "voice.windowsBuiltIn": "Встроенные голоса Windows",
   "voice.macChoice": "Выберите, будет ли этот Mac говорить установленными на нём голосами или аудио, сгенерированным хостом.",
   "voice.macDefault": "Системный голос Mac по умолчанию",
   "voice.macInstalled": "это голоса, уже установленные на этом Mac.",
+  "voice.windowsInstalled": "это голоса, уже установленные на этом компьютере с Windows.",
   "voice.macOnly": "Встроенные голоса доступны только на macOS",
   "voice.macOutput": "Голосовой вывод на этом Mac",
   "voice.macUnavailable": "встроенные голоса Mac здесь недоступны. Переключитесь на облачного поставщика голосов, чтобы продолжить пользоваться голосовыми функциями.",
@@ -7416,5 +7418,9 @@
   "team.coordination.syncCreate": "Создать группу",
   "team.coordination.openTeamHub": "Открыть «Все»",
   "team.coordination.needTwoDepartments": "Создайте как минимум два отдела, чтобы настроить связи или общие группы.",
-  "team.coordination.saved": "Настройки координации сохранены"
+  "team.coordination.saved": "Настройки координации сохранены",
+  "call.turns.setUpVoiceReasonWindows": "Настройте ElevenLabs, Fish Audio, Chatterbox или встроенный голос Windows, чтобы бот мог говорить во время звонков.",
+  "call.turns.recognizerMissing": "Распознавание речи Windows недоступно на этом компьютере. Чтобы говорить во время звонков, добавьте ключ Fish Audio или ElevenLabs в Настройки → AI → Другие сервисы.",
+  "call.turns.addListenKey": "Добавить ключ",
+  "native.context.checkSpelling": "Проверять орфографию"
 }

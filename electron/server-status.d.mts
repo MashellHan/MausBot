@@ -5,8 +5,23 @@ export type ServerInstall = "npx" | "global" | "docker" | "source";
 /** checking: the first look; connected; reconnecting / cantReach: a passing problem (cantReach after two minutes);
  * signedOut: it needs a new pairing code; insecure: a public http address, never contacted. */
 export type ServerState = "checking" | "connected" | "reconnecting" | "cantReach" | "signedOut" | "insecure";
-/** One saved server's row in Settings → Servers. `since`: when this state began (ms). `behind`: an older release than this app. */
-export interface ServerStatus { id: string; state: ServerState; since: number; version: string | null; behind: boolean; install: ServerInstall | null }
+/** Why a saved server check failed, when known. */
+export type ServerStatusReason = "tailscaleOff" | "timeout" | "unreachable" | "signedOut" | "insecure";
+/** One saved server's row in Settings → Servers and the rail. `since`: when this state began (ms). `behind`: an older release than this app. */
+export interface ServerStatus {
+  id: string;
+  state: ServerState;
+  since: number;
+  failingSince?: number | null;
+  downSince?: number | null;
+  lastHealthyAt?: number | null;
+  reason?: ServerStatusReason | null;
+  tailscaleHost?: string | null;
+  version: string | null;
+  behind: boolean;
+  install: ServerInstall | null;
+}
 
 export declare function reconnectDelay(attempt: number, random?: () => number): number;
 export declare function versionBehind(server: string | null | undefined, app: string): boolean;
+export declare function tailscaleHostOfOrigin(origin: string): string | null;

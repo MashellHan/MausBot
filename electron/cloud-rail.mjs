@@ -31,9 +31,18 @@ const machineProgress = machine => {
   return setup ? stepProgress(setup.step) : null;
 };
 
+/** Live health fields for a hand-saved server from main's server-status watcher: offline once unreachable, reconnecting
+ * while retrying, or attention when blocked on a new pairing code or insecure public HTTP. */
+function liveServerHealth(status) {
+  if (!status || status.state === "checking" || status.state === "connected") return {};
+  if (status.state === "cantReach") return { offline: true, ...(typeof status.lastHealthyAt === "number" ? { lastSeenAt: status.lastHealthyAt } : {}) };
+  if (status.state === "reconnecting") return { reconnecting: true };
+  return { attention: true };
+}
+
 /** One saved place as a circle: what it is, its colour (and who may change it from the rail) and how it is doing, from
  * the session's word for it. */
-function circle(entry, { activeId, mine, state, offers, waiting }) {
+function circle(entry, { activeId, mine, state, offers, waiting, serverStatus }) {
   const connected = state?.status === "connected" ? state : null;
   const listed = connected?.clouds?.find(cloud => cloud.origin === entry.origin) ?? null;
   const kind = entry.origin === mine || entry.home || entry.cloud ? "cloud" : entry.team ? "team" : "server";
@@ -41,10 +50,11 @@ function circle(entry, { activeId, mine, state, offers, waiting }) {
   const machine = entry.origin === mine ? connected?.machine ?? null : team?.machine ?? null;
   const progress = listed ? cloudSetupProgress(listed) : machineProgress(machine);
   const problem = listed ? listed.status === "payment_problem" && listed.role === "owner" : entry.origin === mine && machine?.status === "payment-problem";
+  const health = kind === "server" && listed?.managed !== false ? liveServerHealth(serverStatus?.get(entry.id) ?? null) : {};
   const color = environments.ENTRY_COLORS.includes(entry.color) ? entry.color : listed ? swatchColor(listed.color) : null;
   const paint = railPaint(placeLook(entry, { clouds: connected?.clouds ?? null, homeOrigin: mine }), color);
   return { id: entry.id, name: entry.name, color, kind, opens: true, ...(paint ? { paint } : {}), ...(entry.id === activeId ? { active: true } : {}),
-    ...(progress !== null ? { progress } : {}), ...(problem || waiting(entry.id) ? { attention: true } : {}), ...(listed?.managed === false ? serverState(listed, connected?.latestVersion ?? null) : {}),
+    ...(progress !== null ? { progress } : {}), ...health, ...(problem || waiting(entry.id) || health.attention ? { attention: true } : {}), ...(listed?.managed === false ? serverState(listed, connected?.latestVersion ?? null) : {}),
     ...(kind === "cloud" && cloudState(listed) === "ended" ? { ended: true } : {}), ...(listed?.removable && kind === "cloud" ? { removable: true, cloudId: listed.id } : {}), ...(kind === "server" ? { removable: true, forget: true, renames: true } : {}),
     ...(kind === "server" && offers(entry) ? { makeHome: true } : {}) };
 }
@@ -71,15 +81,16 @@ const unlisted = (entry, { clouds, home, mine }) => Array.isArray(clouds) && (en
  * computer opens once that bot finishes.
  * @param {{ saved: { environments: any[], activeId: string }, home?: string | null, mine?: string | null, state?: any, offers?: (entry: any) => boolean, waiting?: (id: string) => boolean, accounts?: any[], profiles?: Array<{ id: string, name?: string | null, color?: string | null, swatch?: string | null, active?: boolean, settling?: string }>, computerSettling?: string | null }} input
  */
-export function railPlaces({ saved, home = null, mine = null, state = null, offers = () => false, waiting = () => false, accounts = [], profiles = [], computerSettling = null }) {
+export function railPlaces({ saved, home = null, mine = null, state = null, offers = () => false, waiting = () => false, serverStatuses = null, accounts = [], profiles = [], computerSettling = null }) {
   const connected = state?.status === "connected" ? state : null;
   const clouds = Array.isArray(connected?.clouds) ? connected.clouds : [];
+  const serverStatus = Array.isArray(serverStatuses) ? new Map(serverStatuses.map(item => [item.id, item])) : null;
   const order = entry => { const at = clouds.findIndex(cloud => cloud.origin === entry.origin); return at === -1 ? clouds.length : at; };
   const rank = entry => (entry.origin === mine || entry.home ? 0 : environments.listedPlace(entry) ? 1 : 2);
   const remote = saved.environments.filter(entry => entry.kind !== "local" && entry.origin && !(connected && unlisted(entry, { clouds: connected.clouds, home, mine })))
     .map((entry, index) => ({ entry, index }))
     .sort((a, b) => rank(a.entry) - rank(b.entry) || order(a.entry) - order(b.entry) || a.index - b.index)
-    .map(({ entry }) => circle(entry, { activeId: saved.activeId, mine, state: connected, offers, waiting }));
+    .map(({ entry }) => circle(entry, { activeId: saved.activeId, mine, state: connected, offers, waiting, serverStatus }));
   const making = otherOwnClouds(clouds).filter(cloud => !cloud.origin && ["checkout", "setting_up"].includes(cloud.status))
     .map(cloud => ({ id: `${PENDING}${cloud.id}`, name: cloud.name, color: swatchColor(cloud.color), kind: "cloud", opens: true, progress: cloudSetupProgress(cloud) ?? 0,
       ...(cloud.status === "checkout" ? { waiting: true } : {}), cloudId: cloud.id }));
@@ -257,6 +268,10 @@ export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, bes
   handle("workspaces:probe", (_event, address, code) => {
     if (!add.choices().link || !add.probe) throw new Error(t("native.places.cannotAdd"));
     return add.probe(plain(address).trim().slice(0, 4096), plain(code).trim().slice(0, 256));
+  });
+  handle("workspaces:tailnet-peers", (_event, force) => {
+    if (!add.choices().link || !add.tailnetPeers) return { peers: [], scannedAt: Date.now(), tailnetReady: false };
+    return add.tailnetPeers(force === true);
   });
   handle("cloud-add:state", () => view());
   handle("cloud-add:start", async (_event, tier, name, color, source) => {

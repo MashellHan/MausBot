@@ -116,7 +116,7 @@ function rail(over = {}) {
   const installed = installCloudRail({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, guard: handler => handler, trusted: () => w.trusted,
     lists: () => w.lists, beside: () => w.beside,
     places: () => railPlaces({ saved: saved(), home: HOME, mine: HOME, state: w.state }), open: id => opened.push(id), account: () => account,
-    add: { choices: () => ({ cloud: true, link: true, address: false }), run: (...args) => ran.push(args), probe: (...args) => ran.push(["probe", ...args]) }, clipboard: { writeText: text => sent.push(text) },
+    add: { choices: () => ({ cloud: true, link: true, address: false }), run: (...args) => ran.push(args), probe: (...args) => ran.push(["probe", ...args]), tailnetPeers: (force) => ({ peers: [], scannedAt: 1, tailnetReady: force === true }) }, clipboard: { writeText: text => sent.push(text) },
     openCloud: async id => opened.push(`cloud:${id}`), targets: () => [{ isDestroyed: () => false, send: (channel) => sent.push(`page:${channel}`) }, null,
       { isDestroyed: () => false, send: (channel) => sent.push(`rail:${channel}`) }], ...over });
   return { handlers, opened, ran, sent, w, installed, call: (channel, ...args) => handlers.get(channel)({ sender: {} }, ...args) };
@@ -180,10 +180,12 @@ test("Settings → Servers on this computer's own page looks a server up and con
   r.w.lists = false;
   r.call("workspaces:probe", " 192.168.1.20:8799 ", " abcd-efgh-jklm ");
   r.call("workspaces:add", "link", "192.168.1.20:8799", " abcd-efgh-jklm ");
+  assert.deepEqual(r.call("workspaces:tailnet-peers", true), { peers: [], scannedAt: 1, tailnetReady: true });
   assert.deepEqual(r.ran, [["probe", "192.168.1.20:8799", "abcd-efgh-jklm"], ["link", "192.168.1.20:8799", "abcd-efgh-jklm"]],
     "the Connect sheet in Settings → Servers runs in the main window, beside the rail, not on it");
   r.w.trusted = false;
   assert.throws(() => r.call("workspaces:probe", "192.168.1.20:8799", "x"), /only available/, "a server's own page can't make main look anywhere up");
+  assert.throws(() => r.call("workspaces:tailnet-peers", false), /only available/, "a server's own page can't read tailnet peers");
   assert.throws(() => r.call("workspaces:add", "link", "192.168.1.20:8799", "x"), /only available/);
   assert.equal(r.ran.length, 2);
 });
@@ -358,7 +360,7 @@ function preload(origin, { activation = false } = {}) {
 
 test("a Cloud's page gets the rail and the add sheet's narrow bridges; a circle, ＋ and checkout open only from the person's click", async () => {
   const page = preload(HOME);
-  assert.deepEqual(Object.keys(page.bridge.workspaces), ["state", "menu", "line", "places", "open", "add", "probe", "thisComputer", "look", "color", "recolor", "remove", "rename", "makeHome", "onChanged", "local", "onNewLocal"]);
+  assert.deepEqual(Object.keys(page.bridge.workspaces), ["state", "menu", "line", "places", "open", "add", "probe", "tailnetPeers", "thisComputer", "look", "color", "recolor", "remove", "rename", "makeHome", "onChanged", "local", "onNewLocal"]);
   assert.deepEqual(Object.keys(page.bridge.cloudAdd), ["state", "start", "reopen", "copyLink", "open", "interest", "sheet", "organization"]);
   await page.bridge.workspaces.places();
   await page.bridge.cloudAdd.state();
@@ -434,6 +436,20 @@ test("a place with inbox lines waiting says so on its circle, this computer's to
   assert.equal(places.find(place => place.id === "local").attention, true);
   assert.equal(places.find(place => place.id === "vps").attention, undefined);
   assert.equal(railPlaces({ saved: saved("home"), mine: HOME, state: session() }).find(place => place.id === "a").attention, undefined, "with nothing to say, nothing fires");
+});
+
+test("hand-saved servers reflect live serverStatus health on the rail (reconnecting, offline, attention)", () => {
+  const reconnecting = railPlaces({ saved: saved("home"), mine: HOME, state: session(), serverStatuses: [{ id: "vps", state: "reconnecting", lastHealthyAt: 1_000 }] });
+  assert.equal(reconnecting.find(place => place.id === "vps").reconnecting, true);
+  assert.equal(reconnecting.find(place => place.id === "vps").offline, undefined);
+
+  const offline = railPlaces({ saved: saved("home"), mine: HOME, state: session(), serverStatuses: [{ id: "vps", state: "cantReach", lastHealthyAt: 1_761_000_000_000 }] });
+  assert.equal(offline.find(place => place.id === "vps").offline, true);
+  assert.equal(offline.find(place => place.id === "vps").lastSeenAt, 1_761_000_000_000);
+
+  const signedOut = railPlaces({ saved: saved("home"), mine: HOME, state: session(), serverStatuses: [{ id: "vps", state: "signedOut", lastHealthyAt: null }] });
+  assert.equal(signedOut.find(place => place.id === "vps").attention, true);
+  assert.equal(signedOut.find(place => place.id === "vps").offline, undefined);
 });
 
 test("once My Cloud is home, This Mac is a circle of its own, first, by its profile id: the frozen copy is never a place again", () => {

@@ -20,6 +20,7 @@ function makeTurnAndSession() {
     usagePeak: null,
     usageLast: null,
     usageCompacted: false,
+    failedChunk: null,
     cancelling: false,
   };
   const current: AcpTurn = {
@@ -53,6 +54,7 @@ function makeTurnAndSession() {
     sessionKey: null,
     sessionId: "s-1",
     sessionConfigResult: null,
+    modeVersion: 0,
     initResult: null,
     authenticated: true,
     idleTimer: null,

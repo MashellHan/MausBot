@@ -6662,5 +6662,11 @@
   "team.coordination.syncCreate": "Crear grupo",
   "team.coordination.openTeamHub": "Abrir Todos",
   "team.coordination.needTwoDepartments": "Crea al menos dos departamentos para configurar enlaces o grupos entre departamentos.",
-  "team.coordination.saved": "Ajustes de coordinación guardados"
+  "team.coordination.saved": "Ajustes de coordinación guardados",
+  "voice.windowsInstalled": "las voces son las que ya están instaladas en este equipo Windows.",
+  "voice.windowsBuiltIn": "Voces integradas de Windows",
+  "call.turns.setUpVoiceReasonWindows": "Configura ElevenLabs, Fish Audio, Chatterbox o una voz integrada de Windows para que el bot pueda hablar durante las llamadas.",
+  "call.turns.recognizerMissing": "El reconocimiento de voz de Windows no está disponible en este equipo. Para hablar en las llamadas, añade una clave de Fish Audio o ElevenLabs en Ajustes → IA → Otros servicios.",
+  "call.turns.addListenKey": "Añadir una clave",
+  "native.context.checkSpelling": "Comprobar ortografía"
 }

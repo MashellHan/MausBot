@@ -10,5 +10,5 @@ export declare function reopenSavedServerAtLaunch(
 ): Promise<boolean | "own" | "sign-in">;
 export declare function serverOpens(
   entry: { id: string; name: string; origin: string },
-  deps: { fetch: typeof fetch; dialog: { showMessageBox(options: object): Promise<{ response: number }> }; forget: (id: string) => unknown; timeoutMs?: number; t?: (key: string, params?: Record<string, string | number>) => string },
+  deps: { fetch: typeof fetch; dialog: { showMessageBox(options: object): Promise<{ response: number }> }; forget: (id: string) => unknown; timeoutMs?: number; tailnet?: () => boolean; onRetry?: (id: string) => unknown; t?: (key: string, params?: Record<string, string | number>) => string },
 ): Promise<boolean>;

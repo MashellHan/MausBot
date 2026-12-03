@@ -7,7 +7,7 @@ import { suggestedLocalName } from "@/lib/places";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("./cloud-buy/CloudMascotScene", () => ({ CloudMascotScene: () => null }));
-const { NewLocalFromMenu, RailSheet } = await import("./PlaceAddSheet");
+const { NewLocalFromMenu, OwnServerLink, RailSheet } = await import("./PlaceAddSheet");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null, ask: (() => void) | null = null;
@@ -53,4 +53,91 @@ it("a parent re-render with a new onClose keeps focus inside the sheet instead o
   expect(document.activeElement).toBe(second);
   await act(async () => { root!.render(createElement("div")); });
   expect(document.activeElement, "closing still returns focus to the opener").toBe(opener);
+});
+
+it("lists discovered Tailscale peers, prefills and probes on click, focuses the pairing code input, and supports refresh", async () => {
+  vi.useFakeTimers();
+  try {
+    const probe = vi.fn(async (address: string) => ({
+      outcome: "found" as const,
+      origin: address,
+      label: "Mac Studio",
+      version: "0.1.169",
+      transport: "tailscale" as const,
+      code: null,
+      credential: null,
+    }));
+    const tailnetPeers = vi.fn(async () => ({
+      scannedAt: 1_000,
+      tailnetReady: true,
+      peers: [
+        {
+          status: "ready" as const,
+          environmentId: "env-studio",
+          label: "Mac Studio",
+          version: "0.1.169",
+          origin: "https://mac-studio.tail1234.ts.net",
+          https: true,
+          dnsName: "mac-studio.tail1234.ts.net",
+          hostName: "mac-studio",
+          os: "macos",
+          online: true,
+        },
+        {
+          status: "unshared" as const,
+          environmentId: null,
+          label: "Work Laptop",
+          version: null,
+          origin: "http://work-laptop.tail1234.ts.net:8799",
+          https: false,
+          dnsName: "work-laptop.tail1234.ts.net",
+          hostName: "work-laptop",
+          os: "macos",
+          online: true,
+        },
+      ],
+    }));
+    Object.assign(window, { ogb: { workspaces: { probe, tailnetPeers, add: vi.fn() } } });
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(OwnServerLink, { onBack: null, onConnected: vi.fn() }));
+      await Promise.resolve();
+    });
+    expect(tailnetPeers).toHaveBeenCalledWith(false);
+    const list = document.querySelector("[data-tailnet-peers]");
+    expect(list).not.toBeNull();
+    const readyRow = document.querySelector<HTMLButtonElement>('[data-tailnet-peer="mac-studio.tail1234.ts.net"]')!;
+    expect(readyRow.dataset.tailnetPeerStatus).toBe("ready");
+    expect(readyRow.textContent).toContain("Mac Studio");
+    const unsharedRow = document.querySelector<HTMLElement>('[data-tailnet-peer="work-laptop.tail1234.ts.net"]')!;
+    expect(unsharedRow.dataset.tailnetPeerStatus).toBe("unshared");
+    expect(unsharedRow.textContent).toContain("Turn on Your other computers");
+
+    await act(async () => {
+      readyRow.click();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+    });
+    const addressInput = document.querySelector<HTMLInputElement>("[data-own-server-link]")!;
+    const codeInput = document.querySelector<HTMLInputElement>("[data-own-server-code]")!;
+    expect(addressInput.value).toBe("https://mac-studio.tail1234.ts.net");
+    expect(document.activeElement).toBe(codeInput);
+
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+      await Promise.resolve();
+    });
+    expect(probe).toHaveBeenCalledWith("https://mac-studio.tail1234.ts.net", "");
+    expect(document.querySelector("[data-connect-found]")?.textContent).toContain("Mac Studio");
+
+    const refresh = document.querySelector<HTMLButtonElement>("[data-tailnet-peers-refresh]")!;
+    await act(async () => {
+      refresh.click();
+      await Promise.resolve();
+    });
+    expect(tailnetPeers).toHaveBeenLastCalledWith(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
