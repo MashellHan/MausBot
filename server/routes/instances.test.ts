@@ -85,7 +85,7 @@ async function serve(extra: Partial<InstanceRouteDeps> = {}, auth: RequestAuth =
     await call("GET", "/api/instances");
     return fake.probes.length;
   };
-  return { sign, call, probesAfterList, base, fake };
+  return { sign, call, probesAfterList, base, fake, registry };
 }
 
 describe("engine sign-in routes", () => {
@@ -115,6 +115,28 @@ describe("engine sign-in routes", () => {
 
     await call("POST", "/api/instances/a/auth/sign-out", {});
     expect(await probesAfterList()).toBe(5);
+  });
+});
+
+describe("browser sign-in from a remote browser", () => {
+  const start = (base: string, headers: Record<string, string> = {}) =>
+    fetch(`${base}/api/instances/a/auth/start`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
+
+  it("refuses proxied browser-pkce without claiming hosted-app approval, while a device-code account starts from any browser", async () => {
+    const remote = await serve();
+    const instance = remote.registry.get("a") as { authenticationMethod?: string };
+    const proxied = { "x-forwarded-for": "203.0.113.10" };
+
+    instance.authenticationMethod = "browser-pkce";
+    const pkce = await start(remote.base, proxied);
+    expect(pkce.status).toBe(403);
+    const pkceError = ((await pkce.json()) as { error: string }).error;
+    expect(pkceError).toMatch(/Continue with ChatGPT on the computer/);
+    expect(pkceError).not.toMatch(/hosted-app approval/);
+
+    // A Cloud's added ChatGPT account signs in by device code (no browser callback), from any browser.
+    instance.authenticationMethod = undefined;
+    expect((await start(remote.base, proxied)).status).toBe(200);
   });
 });
 
