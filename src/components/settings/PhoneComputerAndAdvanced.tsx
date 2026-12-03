@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { deriveTailscalePairingStatus } from "@/lib/phone-setup";
@@ -124,13 +124,8 @@ export function PhoneComputerAndAdvanced({
 }) {
   const c = usePhoneSetupController(profileEmail);
   const state = c.state;
-  const [advancedOpen, setAdvancedOpen] = useState(openReach);
-  const [moreOpenAsked, setMoreOpen] = useState<boolean | null>(openReach ? true : null);
-  useEffect(() => {
-    if (!openReach) return;
-    setAdvancedOpen(true);
-    setMoreOpen(true);
-  }, [openReach]);
+  const [advancedOverride, setAdvancedOverride] = useState<{ reach: boolean; open: boolean } | null>(null);
+  const [moreOverride, setMoreOverride] = useState<{ reach: boolean; open: boolean } | null>(null);
   const managedPolicy = useStore().state.config?.managedPolicy;
   const managedBy = managedPolicy?.remoteAccess === false
     ? t("policy.managedBy", { organization: managedPolicy.organizationName })
@@ -144,7 +139,8 @@ export function PhoneComputerAndAdvanced({
   const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
   const anyRoute = companionRoutesOn(state);
   const moreWays = !simple || tailscaleOn || httpsOn;
-  const moreOpen = moreOpenAsked ?? (tailscaleOn || httpsOn);
+  const advancedOpen = advancedOverride?.reach === openReach ? advancedOverride.open : openReach;
+  const moreOpen = moreOverride?.reach === openReach ? moreOverride.open : (openReach || tailscaleOn || httpsOn);
   const accountActionError = companionAccountActionError(c.account, c.accountError);
 
   return (
@@ -165,7 +161,7 @@ export function PhoneComputerAndAdvanced({
         subtitle={t("phone.reach.title")}
         block="advanced"
         open={advancedOpen}
-        onToggle={() => setAdvancedOpen((prev) => !prev)}
+        onToggle={() => setAdvancedOverride({ reach: openReach, open: !advancedOpen })}
       >
         <div data-settings-block="reach" className="contents">
           <AdvancedRouteRow c={c} state={state} route="wifi" blocked={managedBy} />
@@ -192,7 +188,7 @@ export function PhoneComputerAndAdvanced({
             mode="advanced-row"
           />
           {moreWays && (
-            <SettingsFoldRow id="more-ways" title={t("devices.moreWays")} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
+            <SettingsFoldRow id="more-ways" title={t("devices.moreWays")} open={moreOpen} onToggle={() => setMoreOverride({ reach: openReach, open: !moreOpen })}>
               <SettingRow
                 title="Tailscale"
                 subtitle={<>{t("remote.tailscaleSwitch.short", { app: productName() })}{" "}<LearnMore href={TAILSCALE_HELP} /></>}

@@ -165,16 +165,14 @@ describe("Settings search in Simple mode", () => {
         renderCurrent();
       }
     };
-    const settleAnchor = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      renderCurrent();
-    };
 
     // 1. Plain Appearance in Raw hides the Advanced layout & pinned-panels blocks, while clicking the "layout" hit renders both.
     fixture.section = "appearance";
     renderCurrent();
-    expect(document.querySelector('[data-settings-block="appearance"]')).toBeNull();
-    expect(document.querySelector('[data-settings-block="pinned-panels"]')).toBeNull();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-settings-block="appearance"]')).toBeNull();
+      expect(document.querySelector('[data-settings-block="pinned-panels"]')).toBeNull();
+    });
 
     fixture.section = "overview";
     renderCurrent();
@@ -182,34 +180,35 @@ describe("Settings search in Simple mode", () => {
     const layoutHit = document.querySelector<HTMLButtonElement>('[data-settings-hit="layout"]')!;
     flushSync(() => layoutHit.click());
     followDispatch();
-    await settleAnchor();
-    expect(document.querySelector('[data-settings-block="appearance"]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-block="pinned-panels"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-settings-block="appearance"]')).not.toBeNull();
+      expect(document.querySelector('[data-settings-block="pinned-panels"]')).not.toBeNull();
+    });
 
     // 2. Plain Overview (self-hosted server) in Raw hides CustomDomainSettings, while clicking the "domain" hit renders block="address".
     fixture.section = "overview";
     renderCurrent();
-    expect(document.querySelector('[data-settings-block="address"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-settings-block="address"]')).toBeNull());
     type("custom domain");
     const domainHit = document.querySelector<HTMLButtonElement>('[data-settings-hit="domain"]')!;
     flushSync(() => domainHit.click());
     followDispatch();
-    await settleAnchor();
-    expect(document.querySelector('[data-settings-block="address"]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-settings-block="address"]')).not.toBeNull());
 
     // 3. Plain Data in Raw hides ThreadCleanupSettings, while clicking the "storage" hit renders both storage and cleanup.
     fixture.section = "data";
     renderCurrent();
-    expect(document.querySelector('[data-settings-block="cleanup"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-settings-block="cleanup"]')).toBeNull());
     fixture.section = "overview";
     renderCurrent();
     type("retention");
     const storageHit = document.querySelector<HTMLButtonElement>('[data-settings-hit="storage"]')!;
     flushSync(() => storageHit.click());
     followDispatch();
-    await settleAnchor();
-    expect(document.querySelector('[data-settings-block="storage"]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-block="cleanup"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-settings-block="storage"]')).not.toBeNull();
+      expect(document.querySelector('[data-settings-block="cleanup"]')).not.toBeNull();
+    });
 
     // 4. Desktop This computer: "your-computers" deep link (desktopWorkspaces) renders block="your-computers",
     //    and "tailscale" search hit reveals More ways + Tailscale switch on Phone without mutating omb-interface-mode.
@@ -223,18 +222,15 @@ describe("Settings search in Simple mode", () => {
 
     fixture.section = "app";
     renderCurrent();
-    await settleAnchor();
-    expect(document.querySelector('[data-settings-block="your-computers"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-settings-block="your-computers"]')).toBeNull());
 
     fixture.section = "desktopWorkspaces";
     renderCurrent();
-    await settleAnchor();
-    expect(document.querySelector('[data-settings-block="your-computers"]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-settings-block="your-computers"]')).not.toBeNull());
 
     fixture.section = "phone";
     renderCurrent();
-    await settleAnchor();
-    expect(document.querySelector('[data-route-row="tailscale"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-route-row="tailscale"]')).toBeNull());
 
     fixture.section = "overview";
     renderCurrent();
@@ -242,10 +238,11 @@ describe("Settings search in Simple mode", () => {
     const tailscaleHit = document.querySelector<HTMLButtonElement>('[data-settings-hit="tailscale"]')!;
     flushSync(() => tailscaleHit.click());
     followDispatch();
-    await settleAnchor();
-    expect(document.querySelector('[data-settings-block="reach"]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-disclosure="more-ways"]')).not.toBeNull();
-    expect(document.querySelector('[data-route-row="tailscale"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-settings-block="reach"]')).not.toBeNull();
+      expect(document.querySelector('[data-settings-disclosure="more-ways"]')).not.toBeNull();
+      expect(document.querySelector('[data-route-row="tailscale"]')).not.toBeNull();
+    });
 
     expect(vi.mocked(setAdvancedMode)).not.toHaveBeenCalled();
     expect(vi.mocked(setInterfaceMode)).not.toHaveBeenCalled();
