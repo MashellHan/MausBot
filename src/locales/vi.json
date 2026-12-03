@@ -6318,5 +6318,11 @@
   "team.coordination.syncCreate": "Tạo nhóm đồng bộ",
   "team.coordination.openTeamHub": "Mở Mọi người",
   "team.coordination.needTwoDepartments": "Tạo ít nhất hai phòng ban để cấu hình liên kết hoặc nhóm đồng bộ liên phòng ban.",
-  "team.coordination.saved": "Đã lưu cài đặt phối hợp"
+  "team.coordination.saved": "Đã lưu cài đặt phối hợp",
+  "voice.windowsInstalled": "giọng nói là những giọng đã được cài sẵn trên máy tính Windows này.",
+  "voice.windowsBuiltIn": "Giọng nói Windows tích hợp",
+  "call.turns.setUpVoiceReasonWindows": "Thiết lập ElevenLabs, Fish Audio, Chatterbox hoặc giọng nói Windows tích hợp để bot có thể nói trong cuộc gọi.",
+  "call.turns.recognizerMissing": "Tính năng nhận dạng giọng nói Windows không khả dụng trên máy tính này. Để nói chuyện trong cuộc gọi, hãy thêm khóa Fish Audio hoặc ElevenLabs trong Cài đặt → AI → Dịch vụ khác.",
+  "call.turns.addListenKey": "Thêm khóa",
+  "native.context.checkSpelling": "Kiểm tra chính tả"
 }

@@ -341,7 +341,7 @@ function reloadContextTarget(params, webContents, onReloadSubframe, probeMiniApp
 }
 
 /** The window's right-click menu, built from Electron's context-menu params: never empty, so right-click always answers. */
-export function contextMenuTemplate(params, { webContents, clipboard, downloads, onReloadSubframe, probeMiniAppSurface, probeSurface = false, t = nativeText.englishText.t }) {
+export function contextMenuTemplate(params, { webContents, clipboard, downloads, onReloadSubframe, probeMiniAppSurface, probeSurface = false, platform = process.platform, t = nativeText.englishText.t }) {
   let activeProbe = probeMiniAppSurface;
   if (!activeProbe && probeSurface && !isSubframe(resolveContextFrame(params, webContents), webContents)
     && typeof params?.x === "number" && typeof params?.y === "number") {
@@ -373,6 +373,16 @@ export function contextMenuTemplate(params, { webContents, clipboard, downloads,
       { type: "separator" },
       { label: t("native.role.reload"), click: () => reloadContextTarget(params, webContents, onReloadSubframe, activeProbe) },
     ]);
+  }
+  if (params.isEditable && (platform === "win32" || platform === "linux")) {
+    const { session } = webContents;
+    const checked = session.isSpellCheckerEnabled();
+    sections.push([{
+      label: t("native.context.checkSpelling"),
+      type: "checkbox",
+      checked,
+      click: () => session.setSpellCheckerEnabled(!checked),
+    }]);
   }
   return sections.filter((section) => section.length > 0).flatMap((section, index) => index === 0 ? section : [{ type: "separator" }, ...section]);
 }
