@@ -11760,5 +11760,20 @@
   "server.github.card.clone": "{bot} 無法複製 {repo}：GitHub 尚未連線。",
   "server.github.card.fetch": "{bot} 無法從 {repo} 擷取：GitHub 尚未連線。",
   "server.github.card.description": "連線 GitHub 後，{bot} 就能把工作推送到你的儲存庫。",
-  "server.github.card.connectInApps": "請在電腦上的應用程式中透過此卡片連線 GitHub，或在「應用程式」中連線。"
+  "server.github.card.connectInApps": "請在電腦上的應用程式中透過此卡片連線 GitHub，或在「應用程式」中連線。",
+  "server.allBotsSkill.create.title": "要把技能「{name}」放到你所有的機器人上嗎？",
+  "server.allBotsSkill.create.done": "技能「{name}」已在你所有的機器人上",
+  "server.allBotsSkill.update.title": "要在你所有的機器人上更新技能「{name}」嗎？",
+  "server.allBotsSkill.update.done": "已在你所有的機器人上更新技能「{name}」",
+  "server.allBotsSkill.delete.title": "要從你所有的機器人移除技能「{name}」嗎？",
+  "server.allBotsSkill.delete.done": "已從你所有的機器人移除技能「{name}」",
+  "server.allBotsSkill.body": "你所有的機器人都使用同一份副本，包括之後新增的機器人。若只想為某個機器人關閉，請到該機器人的技能頁面操作。",
+  "server.allBotsSkill.deleteBody": "它會從你所有的機器人上移除；之前就有它的機器人會保留自己的副本。下方顯示它的 SKILL.md，並已隱藏所有機密資訊。",
+  "skills.allBots.tag": "所有機器人",
+  "skills.allBots.tagHint": "在你所有的機器人上，包括之後新增的。開關只會為這個機器人關閉它。",
+  "skills.allBots.use": "用於所有機器人",
+  "skills.allBots.useName": "將 {name} 用於你所有的機器人",
+  "skills.allBots.removeConfirm": "要從你所有的機器人移除「{name}」嗎？",
+  "skills.allBots.kept": "這些機器人保留了各自不同的副本：{names}",
+  "skills.allBots.failed": "無法把這個技能放到你所有的機器人上。"
 }
