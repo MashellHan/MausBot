@@ -6730,6 +6730,7 @@
   "thread.goneShowing": "Tego wątku już tu nie ma. Zamiast niego wyświetlany jest {name}.",
   "together.switch.failed": "Nie udało się zapisać. Spróbuj ponownie.",
   "together.switch.line": "Domyślnie wyłączone. Boty z Cloud i boty z tego komputera są na jednej liście, a każdy otwiera się tam, gdzie działa.",
+  "together.switch.commands": "Włączenie pozwala też botom z My Cloud uruchamiać polecenia na tym komputerze; możesz to wyłączyć w ikonie OpenMausBot.",
   "together.switch.title": "Ten komputer i My Cloud razem",
   "toolDetail.completed": "Ukończone",
   "toolDetail.failed": "Niepowodzenie",

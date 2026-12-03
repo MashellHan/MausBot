@@ -11729,6 +11729,7 @@
   "together.state.waking": "My Cloud is waking up…",
   "together.switch.failed": "That couldn't be saved. Try again.",
   "together.switch.line": "Off by default. The Cloud's bots and this computer's bots show in one list, and each opens where it lives.",
+  "together.switch.commands": "Turning it on also lets My Cloud's bots run commands on this computer; you can turn that off from the OpenMausBot icon.",
   "together.switch.title": "This computer and My Cloud together",
   "toolDetail.completed": "Completed",
   "toolDetail.failed": "Failed",

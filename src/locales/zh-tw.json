@@ -9646,6 +9646,7 @@
   "time.yesterday": "昨天",
   "together.switch.failed": "無法儲存。請再試一次。",
   "together.switch.line": "預設為關閉。Cloud 上的機器人和這台電腦上的機器人顯示在同一個清單中，各自在所在的位置開啟。",
+  "together.switch.commands": "開啟後，My Cloud 上的機器人也能在這台電腦上執行指令；你可以從 OpenMausBot 圖示關閉這項權限。",
   "together.switch.title": "這台電腦和 My Cloud 合在一起",
   "toolDetail.completed": "已完成",
   "toolDetail.failed": "失敗",
