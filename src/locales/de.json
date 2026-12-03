@@ -2342,6 +2342,7 @@
   "question.status.closed": "Ohne Antwort geschlossen",
   "question.submit": "Antwort senden",
   "question.submitAll": "Antworten senden",
+  "question.decline": "Ablehnen",
   "question.tab.numbered": "Frage {index}",
   "rail.add": "Cloud oder eigenen Server hinzufügen",
   "rail.addAny": "Einen Ort für deine Bots hinzufügen",
