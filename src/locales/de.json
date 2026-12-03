@@ -3908,6 +3908,7 @@
   "teamSettings.general": "Allgemein",
   "together.switch.failed": "Das konnte nicht gespeichert werden. Versuch es noch einmal.",
   "together.switch.line": "Standardmäßig aus. Die Bots der Cloud und die Bots dieses Computers stehen in einer Liste, und jeder öffnet sich dort, wo er läuft.",
+  "together.switch.commands": "Wenn du es einschaltest, dürfen die Bots von Meine Cloud auch Befehle auf diesem Computer ausführen; das kannst du über das OpenMausBot-Symbol wieder ausschalten.",
   "together.switch.title": "Dieser Computer und Meine Cloud zusammen",
   "toolDetail.unverified": "Kein Ergebnis",
   "toolStep.checkAutomations": "Automatisierungen prüfen",
