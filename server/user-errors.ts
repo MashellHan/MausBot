@@ -38,6 +38,7 @@ export const USER_ERROR = {
   "serverError.chat.busyEdit": "the thread is working — stop it before editing",
   "serverError.chat.busyVersion": "the thread is working — stop it before switching versions",
   "serverError.emailDraft.notHere": "That draft is not in this conversation.",
+  "serverError.draftBlock.notHere": "That draft is not in this conversation.",
   "serverError.sideQuestion.noText": "This conversation has nothing to ask about yet.",
   "serverError.sideQuestion.unavailable": "This bot's AI can't answer side questions. Ask in the chat instead.",
   "serverError.sideQuestion.failed": "Couldn't get an answer. Try again.",
