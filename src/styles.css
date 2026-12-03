@@ -2139,8 +2139,8 @@ body {
   mask-image: none;
 }
 @media (max-width: 767.98px) {
-  /* WebKit on iOS allocates full-screen offscreen backing stores for each backdrop-filter layer, which can push
-     standalone PWAs over the Jetsam memory cap ("A problem repeatedly occurred"). Use clean translucent fills on phones. */
+  /* WebKit on iOS allocates full-screen offscreen backing stores for backdrop-filter and masked scroll layers,
+     which can push standalone PWAs over the Jetsam memory cap ("A problem repeatedly occurred"). */
   .glass-bar::before {
     background: color-mix(in srgb, var(--glass-tint, var(--color-panel)) 92%, transparent);
     -webkit-backdrop-filter: none;
@@ -2163,6 +2163,24 @@ body {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  .glass-bar[data-glass-bar="bottom"]::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .backdrop-blur,
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl,
+  [class*="backdrop-blur-["] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* Simple mode's chat header has no band at all: the transcript runs up to the window's top edge under the floating pill
    and buttons, and the scroller itself fades it in, in even steps, over the --top-fade just above the bar's bottom
@@ -2176,6 +2194,12 @@ body {
   --top-fade: 60px;
   -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--glass-top, 0px) - var(--top-fade)), #000 var(--glass-top, 0px));
   mask-image: linear-gradient(to bottom, transparent calc(var(--glass-top, 0px) - var(--top-fade)), #000 var(--glass-top, 0px));
+}
+@media (max-width: 767.98px) {
+  .glass-scroller[data-top-fade] {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }
 [data-chathead-float] {
   pointer-events: none;
@@ -3535,6 +3559,14 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
   main.bg-app > * {
     image-rendering: auto;
+  }
+}
+@media (max-width: 767.98px) {
+  @scope ([data-skin="aurora"]:not([data-skin-preview])) to ([data-skin]) {
+    main.bg-app {
+      background-image: none;
+      background-attachment: scroll;
+    }
   }
 }
 

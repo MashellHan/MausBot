@@ -96,6 +96,9 @@ let painted = false;
 // screen change if that is ever noticed.
 export function paintAuroraField(): void {
   if (painted || typeof document === "undefined") return;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767.98px)").matches) {
+    return;
+  }
   const w = Math.ceil(Math.max(window.screen?.width ?? 0, window.innerWidth));
   const h = Math.ceil(Math.max(window.screen?.height ?? 0, window.innerHeight));
   const canvas = document.createElement("canvas");

@@ -28,9 +28,9 @@ describe("stale-module-recovery", () => {
     expect(clearCaches).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(1);
 
-    // Within 15s cooldown: do not trigger another reload loop
+    // Within cooldown: do not trigger another reload loop
     expect(attemptStaleModuleAutoReload(new TypeError("Importing a module script failed."), {
-      now: 105_000,
+      now: 130_000,
       storage,
       reload,
       clearCaches,
@@ -39,7 +39,7 @@ describe("stale-module-recovery", () => {
 
     // After cooldown expires: allow recovery again
     expect(attemptStaleModuleAutoReload(new TypeError("Importing a module script failed."), {
-      now: 120_000,
+      now: 165_000,
       storage,
       reload,
       clearCaches,

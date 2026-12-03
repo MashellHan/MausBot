@@ -1,5 +1,5 @@
 const STALE_MODULE_RELOAD_KEY = "omb-stale-module-reload-at";
-const STALE_MODULE_RELOAD_COOLDOWN_MS = 15_000;
+const STALE_MODULE_RELOAD_COOLDOWN_MS = 60_000;
 
 const CHUNK_LOAD_ERROR_PATTERNS = [
   /Importing a module script failed/i,
