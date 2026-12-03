@@ -5,6 +5,10 @@ import type { ChildProcess } from "node:child_process";
 import type { SendTurnInput } from "../../contracts.ts";
 import type { AcpConfig } from "./core.ts";
 import type { AcpHost } from "./host.ts";
+import type { PromptTokenUsage } from "./prompt-usage.ts";
+
+/** The `clientInfo` of every ACP initialize this app sends to an engine: its own name, never another editor's. */
+export const ACP_CLIENT_INFO = { name: "openmausbot", version: "0.0.0" } as const;
 
 export interface AcpDriverHooks {
   /** An agent that asks for a sign-in no turn can give. Its turns fail at once with `loginNote`, its process is closed
@@ -28,16 +32,22 @@ export interface AcpDriverHooks {
   /** Whether this instance's agent takes the system prompt through sessionSetupParams instead of in the prompt text, where
    * it would read words of it as the person's commands. A changed system prompt then loads the live session again. */
   sessionSystemPrompt?(initializeResult: unknown, instanceId: string): boolean;
-  /** The `clientInfo` of initialize, for an agent that reads it; the app's own name when unset or undefined. */
-  clientInfo?(instanceId: string): { name: string; version: string } | undefined;
   /** Whether the driver answers this permission request with "allow" itself, with no card: for an agent that asks
    * about actions the turn's approval level already covers. Never consulted for a question or a never-list command. */
   allowsAlone?(instanceId: string, turn: { approvalMode?: string; approvalModeNow?: () => string; cwd?: string }, toolCall: { kind?: unknown; rawInput?: unknown; locations?: unknown }): boolean;
   /** Called before each session/prompt. The check it returns gets that prompt's result and names the failure the agent
    * reported as an ordinary reply, which then fails the turn. Neither may throw. */
   promptOutcome?(instanceId: string, sessionId: string): Promise<(result: unknown) => Promise<Error | undefined>>;
+  /** For an agent whose prompt result carries no usage: called before each session/prompt with the session's env. The
+   * check it returns gets that prompt's result and returns the tokens the agent recorded for it elsewhere, or null. The
+   * context count is used only when the agent sent no usage_update during the turn. Neither may throw. */
+  promptTokens?(env: Record<string, string | undefined>, sessionId: string): Promise<(result: unknown) => Promise<(PromptTokenUsage & { contextTokens?: number }) | null>>;
   /** The failure a turn's thrown error stands for, in the person's words, or undefined to keep the error as it is. */
   reportedFailure?(error: unknown): Error | undefined;
+  /** Gets the last text chunk of a prompt the agent answered with end_turn. When the agent sent a failed model call as
+   * that chunk instead of failing the prompt, returns the failure in its words, which fails the turn as a thrown one
+   * does; the text before the chunk stays the reply. Null for any other chunk. */
+  replyFailure?(chunk: string): string | null;
   /** initialize's own `_meta` (beside clientCapabilities' vendor `_meta`), for an agent that reads who its client is there. */
   initializeMeta?: Record<string, unknown>;
   /** session/cancel's `_meta`, for an agent that reads how its turn was stopped there. */

@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { glassPopupFrameStyle, glassPopupTopInset, GLASS_POPUP_GUTTER } from "@/lib/glass-popup";
 import { scrollWithin } from "@/lib/scroll-within";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { setAdvancedMode, setInterfaceMode, type InterfaceMode } from "@/lib/interface-mode";
+import { setAdvancedMode, setInterfaceMode, useInterfaceMode, type InterfaceMode } from "@/lib/interface-mode";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { useIsTopLayer } from "../Layer";
 import { SessionCredentialNotice } from "../SessionCredentialNotice";
@@ -53,6 +53,7 @@ export function SettingsWindow() {
   const isTop = useIsTopLayer();
   const { state, dispatch } = useStore();
   const ctx = useSettingsContext();
+  const mode = useInterfaceMode();
   const place = useSettingsPlace();
   const narrow = useMediaQuery(NARROW, false);
   const target = resolveSettingsTarget(state.appSettingsSection, ctx);
@@ -72,8 +73,8 @@ export function SettingsWindow() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [anchor, target.page]);
-  // A link, a notice or a search result that asks for what only Advanced mode shows turns Advanced on and lands there.
-  useEffect(() => { if (target.advanced) setAdvancedMode(true); }, [target.advanced]);
+  // In Simple mode, opening an Advanced-only link or search hit turns Advanced on; Raw stays on Raw.
+  useEffect(() => { if (target.advanced && mode !== "raw") setAdvancedMode(true); }, [target.advanced, mode]);
   useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   useEffect(markOpened, []);
 
@@ -97,7 +98,7 @@ export function SettingsWindow() {
     if (entry.jump === "shortcuts") { close(); dispatch({ type: "toggleShortcuts", open: true }); return; }
     if (entry.jump === "bot") { close(); return; }
     if (hit.elsewhere) { computer.open?.(); return; }
-    if (hit.advanced || needsAdvanced({ page: entry.page, anchor: entry.anchor }, ctx)) setAdvancedMode(true);
+    if (mode !== "raw" && (hit.advanced || needsAdvanced({ page: entry.page, anchor: entry.anchor }, ctx))) setAdvancedMode(true);
     go(entry.page, entry.anchor);
   };
   /** Turning Advanced off on a page Simple doesn't show lands on the place's Overview; anywhere else it stays put. */

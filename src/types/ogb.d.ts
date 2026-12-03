@@ -198,6 +198,8 @@ const __APP_VERSION__: string;
         add?: (choice: "cloud" | "link" | "address", link?: string, code?: string) => Promise<import("../../electron/server-probe.mjs").ConnectOutcome | boolean | void>;
         /** Finds the MausBot server at what the Connect sheet holds, without connecting. Absent on an older app. */
         probe?: (address: string, code?: string) => Promise<import("../../electron/server-probe.mjs").ServerProbe>;
+        /** MausBot servers discovered on this computer's Tailscale network. Absent on an older app. */
+        tailnetPeers?: (force?: boolean) => Promise<import("../../electron/tailnet-peers.mjs").TailnetPeersSnapshot>;
         /** The colour of the place this page is (This computer's too), and whether it can be changed here. Absent on an
          * older app. */
         look?: () => Promise<import("../../electron/place-look.mjs").PlaceLook | null>;

@@ -4368,5 +4368,11 @@
   "team.coordination.syncCreate": "Abstimmungsgruppe erstellen",
   "team.coordination.openTeamHub": "Alle öffnen",
   "team.coordination.needTwoDepartments": "Erstelle mindestens zwei Abteilungen, um Verknüpfungen oder abteilungsübergreifende Gruppen einzurichten.",
-  "team.coordination.saved": "Koordinationseinstellungen gespeichert"
+  "team.coordination.saved": "Koordinationseinstellungen gespeichert",
+  "voice.windowsInstalled": "die Stimmen sind die, die bereits auf diesem Windows-Computer installiert sind.",
+  "voice.windowsBuiltIn": "Integrierte Windows-Stimmen",
+  "call.turns.setUpVoiceReasonWindows": "Richte ElevenLabs, Fish Audio, Chatterbox oder eine integrierte Windows-Stimme ein, damit der Bot bei Anrufen sprechen kann.",
+  "call.turns.recognizerMissing": "Die Windows-Spracherkennung ist auf diesem Computer nicht verfügbar. Um in Anrufen zu sprechen, füge einen Fish Audio- oder ElevenLabs-Schlüssel unter Einstellungen → KI → Weitere Dienste hinzu.",
+  "call.turns.addListenKey": "Schlüssel hinzufügen",
+  "native.context.checkSpelling": "Rechtschreibung prüfen"
 }

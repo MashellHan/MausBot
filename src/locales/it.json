@@ -1979,7 +1979,9 @@
   "call.turns.saySomething": "Di' qualcosa...",
   "call.turns.setUpVoice": "Impostare una voce in un profilo agente per effettuare chiamate",
   "call.turns.setUpVoiceReason": "Impostare ElevenLabs, Fish Audio, Chatterbox, o una voce Mac incorporata in modo che il bot possa parlare durante le chiamate.",
+  "call.turns.setUpVoiceReasonWindows": "Imposta ElevenLabs, Fish Audio, Chatterbox o una voce integrata di Windows in modo che il bot possa parlare durante le chiamate.",
   "call.turns.speechNotAuthorized": "Consentire il riconoscimento vocale in Impostazioni di sistema → Privacy & Security, quindi riprovare.",
+  "call.turns.recognizerMissing": "Il riconoscimento vocale di Windows non è disponibile su questo computer. Per parlare durante le chiamate, aggiungi una chiave Fish Audio o ElevenLabs in Impostazioni → IA → Altri servizi.",
   "call.turns.tryMicrophone": "Prova il microfono di nuovo",
   "call.turns.unavailable": "Chiamata non disponibile",
   "call.voiceSetup.allSettings": "Tutte le impostazioni voce",
@@ -5942,6 +5944,7 @@
   "native.context.cannotOpen": "Questo file non può essere aperto da qui. Usa Save As... invece.",
   "native.context.copyImage": "Copia immagine",
   "native.context.copyLink": "Copia Link",
+  "native.context.checkSpelling": "Controlla ortografia",
   "native.context.openFailed": "Impossibile aprire il file",
   "native.context.openInDefaultApp": "Aprire in App di default",
   "native.context.saveAudioAs": "Salva audio come...",
@@ -11135,9 +11138,11 @@
   "voice.libraryHint": "Se ne scegli una, si aggiunge alle tue voci.",
   "voice.loading": "Caricamento delle voci…",
   "voice.macBuiltIn": "Voci integrate del Mac",
+  "voice.windowsBuiltIn": "Voci integrate di Windows",
   "voice.macChoice": "Scegli se questo Mac parla con le voci già installate o con l’audio generato dall’host.",
   "voice.macDefault": "Predefinita di sistema del Mac",
   "voice.macInstalled": "le voci sono quelle già installate su questo Mac.",
+  "voice.windowsInstalled": "le voci sono quelle già installate su questo computer Windows.",
   "voice.macOnly": "Le voci integrate sono disponibili solo su macOS",
   "voice.macOutput": "Uscita vocale su questo Mac",
   "voice.macUnavailable": "le voci integrate del Mac non sono disponibili qui. Passa a un provider vocale in hosting per continuare a usare la voce.",
@@ -11607,5 +11612,6 @@
   "team.coordination.syncCreate": "Crea gruppo di sync",
   "team.coordination.openTeamHub": "Apri Tutti",
   "team.coordination.needTwoDepartments": "Crea almeno due reparti per configurare collegamenti o gruppi tra reparti.",
-  "team.coordination.saved": "Impostazioni di coordinamento salvate"
+  "team.coordination.saved": "Impostazioni di coordinamento salvate",
+  "call.turns.addListenKey": "Aggiungi una chiave"
 }
