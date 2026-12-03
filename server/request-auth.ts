@@ -377,6 +377,8 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/job\/[\w-]+\/stop$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/messages$/ },
   { methods: ["POST"], path: /^\/api\/email-draft$/ },
+  // Save the person's version of a bot's draft block (draft-block.ts).
+  { methods: ["POST"], path: /^\/api\/draft-block$/ },
   // Only says whether a line is a stop, so the Team map knows where an @everyone line goes (routes/stop-line.ts).
   { methods: ["POST"], path: /^\/api\/stop-line$/ },
   // A /btw side question on a conversation the caller reads and may write in, and its dismissal (routes/side-question.ts).
