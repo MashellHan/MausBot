@@ -236,6 +236,7 @@ describe("the switch", () => {
       const button = host.querySelector<HTMLButtonElement>("[data-pair-computer-setup]");
       expect(button).not.toBeNull();
       expect(button!.textContent).toContain("Pair a computer");
+      expect(host.querySelector("[data-tailscale-setup]")).toBeNull();
       await act(async () => {
         button!.click();
       });

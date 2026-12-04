@@ -140,7 +140,7 @@ export function TailnetComputers({
             </span>
           </SettingRow>
         </SettingsRows>
-        {showSetupCard && <div className="mt-2"><TailscaleSetupCard mode="host" onReady={handleTailscaleReady} /></div>}
+        {!canOpenSetupPopup && showSetupCard && <div className="mt-2"><TailscaleSetupCard mode="host" onReady={handleTailscaleReady} /></div>}
       </SettingsGroup>
     );
   }
