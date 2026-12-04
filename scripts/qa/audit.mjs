@@ -110,6 +110,59 @@ function isNearbyTestDir(modFile, testFile) {
   return false;
 }
 
+export function isPureTypeModule(file, text) {
+  if (!file.endsWith(".ts")) return false;
+  const lines = text.split("\n");
+  let nonEmpty = 0;
+  let typeDeclLines = 0;
+  let inBlockComment = false;
+  let inTypeBlock = false;
+  let braceDepth = 0;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (inBlockComment) {
+      if (line.includes("*/")) inBlockComment = false;
+      continue;
+    }
+    if (!line || line.startsWith("//")) continue;
+    if (line.startsWith("/*")) {
+      if (!line.includes("*/")) inBlockComment = true;
+      continue;
+    }
+    nonEmpty++;
+    if (inTypeBlock) {
+      typeDeclLines++;
+      for (const ch of line) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+      }
+      if (braceDepth <= 0 && (line.endsWith(";") || line.endsWith("}"))) {
+        inTypeBlock = false;
+        braceDepth = 0;
+      }
+      continue;
+    }
+    if (/^(?:export\s+)?(?:type|interface)\s+/.test(line)
+      || /^import\s+type\b/.test(line)
+      || /^export\s+type\s+(?:\{|\*)/.test(line)
+      || /^declare\s+(?:global|module|namespace|type|interface)\b/.test(line)) {
+      typeDeclLines++;
+      for (const ch of line) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+      }
+      const endsSingle = (braceDepth <= 0 && line.endsWith(";"))
+        || (braceDepth === 0 && line.endsWith("}") && line.includes("{"))
+        || (/^(?:import|export)\s+type\b/.test(line) && braceDepth <= 0 && /\bfrom\s*["'][^"']+["']\s*;?$/.test(line));
+      if (!endsSingle) inTypeBlock = true;
+      else braceDepth = 0;
+      continue;
+    }
+    return false;
+  }
+  return nonEmpty > 0 && typeDeclLines === nonEmpty;
+}
+
 function isTypeDominatedContract(file, text) {
   if (!file.endsWith(".ts")) return false;
   const lines = text.split("\n");
@@ -551,6 +604,7 @@ export function scanCodebaseFindings({
     if (!isProdSource(file) || !fileExists(file)) continue;
     if (hasSiblingTest(file, trackedSet, prodStems)) continue;
     const text = readText(file);
+    if (isPureTypeModule(file, text)) continue;
     const loc = text.split("\n").length;
     if (loc < 150) continue;
     testImportIndex ??= buildTestImportIndex(tracked, { readText, fileExists });

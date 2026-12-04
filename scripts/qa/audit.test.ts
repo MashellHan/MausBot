@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { auditMarker, auditSignature, classifyAuditScope, publishDailyAudit, scanCodebaseFindings } from "./audit.mjs";
+import { auditMarker, auditSignature, classifyAuditScope, isPureTypeModule, publishDailyAudit, scanCodebaseFindings } from "./audit.mjs";
 
 describe("proactive QA audit", () => {
   it("classifies scopes and owners across fork subsystems", () => {
@@ -199,6 +199,60 @@ describe("proactive QA audit", () => {
       "electron/boot.mjs",
       "server/typeof-only.ts",
       "shared/unreferenced-types.ts",
+    ]);
+  });
+
+  it("skips pure TypeScript type/interface-only modules for untested-hot-module while still auditing modules with runtime exports", () => {
+    const pureTypesBody = [
+      "// Type-only config status declarations",
+      "import type { Foo } from './foo';",
+      "import type {",
+      "  Bar,",
+      "  Baz,",
+      "} from './bar';",
+      "export type { Foo, Bar };",
+      "export interface ConfigStatus {",
+      ...Array.from({ length: 165 }, (_, i) => `  prop${i}?: string | number;`),
+      "}",
+      "export type StatusKind =",
+      "  | 'ok'",
+      "  | 'error';",
+    ].join("\n");
+    const outboxWithConstantsBody = [
+      "import type { Action } from './store';",
+      "export const OUTBOX_TIMEOUT_MS = 5_000;",
+      "export interface OutboxRecord {",
+      ...Array.from({ length: 165 }, (_, i) => `  field${i}: string;`),
+      "}",
+      "export function classifyError(msg: string): string { return msg; }",
+    ].join("\n");
+    const themeTokensBody = [
+      "export const THEME_ASSET_PREFIX = '/api/theme-assets/';",
+      "export interface ThemeFile {",
+      ...Array.from({ length: 165 }, (_, i) => `  token${i}?: string;`),
+      "}",
+      "export function themeUrlAllowed(url: string) { return url.startsWith('/'); }",
+    ].join("\n");
+
+    expect(isPureTypeModule("src/state/config-status.ts", pureTypesBody)).toBe(true);
+    expect(isPureTypeModule("src/state/pwa-outbox-types.ts", outboxWithConstantsBody)).toBe(false);
+    expect(isPureTypeModule("shared/theme-tokens.ts", themeTokensBody)).toBe(false);
+    expect(isPureTypeModule("src/components/View.tsx", pureTypesBody)).toBe(false);
+
+    const files: Record<string, string> = {
+      "src/state/config-status.ts": pureTypesBody,
+      "src/state/pwa-outbox-types.ts": outboxWithConstantsBody,
+      "shared/theme-tokens.ts": themeTokensBody,
+    };
+    const findings = scanCodebaseFindings({
+      allFiles: Object.keys(files),
+      recentFiles: Object.keys(files),
+      readText: (file) => files[file],
+      fileExists: (file) => file in files,
+    });
+    expect(findings.filter((f) => f.rule === "untested-hot-module").map((f) => f.file)).toEqual([
+      "src/state/pwa-outbox-types.ts",
+      "shared/theme-tokens.ts",
     ]);
   });
 
