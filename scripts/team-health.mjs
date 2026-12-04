@@ -14,6 +14,7 @@ const DEFAULT_WINDOW_MIN = 60;
 const STALE_WORKTREE_DAYS = 2;
 const WORKTREE_TOTAL_ALERT_THRESHOLD = 15;
 const POLL_ALERT_THRESHOLD = 5;
+const DEV_TSC_ALERT_THRESHOLD = 3;
 const MAX_DELIVERY_BACKUPS = 3;
 
 export function parseArgs(argv) {
@@ -116,11 +117,11 @@ export function detectAnomalies({ seats, load1m, cpuCount, totalWorktrees = 0, s
       detail: `1m load average ${load1m.toFixed(1)} exceeds 2x CPU count (${cpuCount}); parallel local checks/builds will thrash.`,
     });
   }
-  if (stuckTscCount > 0) {
+  if (stuckTscCount > 2) {
     anomalies.push({
       severity: "high",
       code: "feature-dev-tsc",
-      detail: `${stuckTscCount} local tsc/typecheck process(es) running outside CI/build-owner.`,
+      detail: `${stuckTscCount} concurrent local tsc/typecheck processes exceed the 2-slot host cap.`,
     });
   }
   for (const seat of seats) {
@@ -132,12 +133,14 @@ export function detectAnomalies({ seats, load1m, cpuCount, totalWorktrees = 0, s
         detail: `${seat.name} called manage_task ${seat.polls} times in window (> ${POLL_ALERT_THRESHOLD}); wait for async completion notifications instead of polling.`,
       });
     }
-    if (!/front|lead/i.test(seat.name) && (seat.tscRuns > 0 || seat.buildRuns > 0)) {
+    if (!/front|lead/i.test(seat.name) && (seat.buildRuns > 0 || seat.tscRuns > DEV_TSC_ALERT_THRESHOLD)) {
       anomalies.push({
-        severity: "high",
+        severity: seat.buildRuns > 0 ? "high" : "medium",
         code: "dev-local-build",
         seat: seat.name,
-        detail: `${seat.name} ran local tsc (${seat.tscRuns}) / build (${seat.buildRuns}) in window; feature devs must skip local tsc/builds and rely on CI + single build owner.`,
+        detail: seat.buildRuns > 0
+          ? `${seat.name} ran local build (${seat.buildRuns}) in window; feature devs must leave packaging/builds to the single build owner.`
+          : `${seat.name} ran local tsc/typecheck ${seat.tscRuns} times in window (> ${DEV_TSC_ALERT_THRESHOLD}); run incremental \`pnpm typecheck --changed\` once before pushing instead of per-edit.`,
       });
     }
     if (seat.errors >= 5) {

@@ -1,14 +1,43 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { parseTypecheckArgs, typecheckProjectsForFiles } from "./typecheck.mjs";
+
+describe("typecheck project selection & args", () => {
+  it("maps changed paths to only the affected TypeScript projects", () => {
+    expect(typecheckProjectsForFiles(["README.md", "docs/ci.md"])).toEqual([]);
+    expect(typecheckProjectsForFiles(["src/lib/notify.test.ts"])).toEqual(["ui"]);
+    expect(typecheckProjectsForFiles(["server/web-push.ts"])).toEqual(["server"]);
+    expect(typecheckProjectsForFiles(["shared/wire.ts"])).toEqual(["ui", "server"]);
+    expect(typecheckProjectsForFiles(["packages/phone-protocol/src/index.ts"])).toEqual(["server", "phone-protocol"]);
+    expect(typecheckProjectsForFiles(["electron/desktop-notifications.d.mts"])).toEqual(["ui"]);
+    expect(typecheckProjectsForFiles(["package.json"])).toEqual(["ui", "server", "phone-protocol"]);
+  });
+
+  it("parses --changed, --base, --project, and --fresh options", () => {
+    expect(parseTypecheckArgs(["--changed"], {})).toEqual({
+      ci: false, fresh: false, changed: true, base: "origin/main", explicitProjects: [],
+    });
+    expect(parseTypecheckArgs(["--changed", "--base", "HEAD~1"], {})).toEqual({
+      ci: false, fresh: false, changed: true, base: "HEAD~1", explicitProjects: [],
+    });
+    expect(parseTypecheckArgs(["--project", "ui", "--project", "server"], {})).toEqual({
+      ci: false, fresh: false, changed: false, base: "origin/main", explicitProjects: ["ui", "server"],
+    });
+    expect(() => parseTypecheckArgs(["--changed", "--project", "ui"], {})).toThrow(/Cannot combine/);
+  });
+});
 
 it("rechecks changed source and imported types while keeping independent compiler state for each project", () => {
   const root = mkdtempSync(join(tmpdir(), "mausbot-typecheck-"));
+  const lockDir = mkdtempSync(join(tmpdir(), "mausbot-typecheck-locks-"));
   const script = fileURLToPath(new URL("./typecheck.mjs", import.meta.url));
-  const run = (ci = "", args: string[] = []) => spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8", env: { ...process.env, CI: ci } });
+  const run = (ci = "", args: string[] = []) => spawnSync(process.execPath, [script, ...args], {
+    cwd: root, encoding: "utf8", env: { ...process.env, CI: ci, OMB_LOCAL_LOCK_DIR: lockDir },
+  });
   const write = (file: string, value: string) => writeFileSync(join(root, file), value);
   try {
     const options = { strict: true, noEmit: true, types: [], target: "ES2023", module: "ESNext", moduleResolution: "bundler", skipLibCheck: true };
@@ -72,5 +101,29 @@ it("rechecks changed source and imported types while keeping independent compile
     });
     expect(ciForcedFresh.status, ciForcedFresh.stdout + ciForcedFresh.stderr).toBe(0);
     expect(ciForcedFresh.stdout.match(/fresh; exit 0/g)).toHaveLength(3);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+
+    // --changed runs only the projects touched since --base and skips cleanly when only docs changed.
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("config", "user.name", "Fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    git("config", "commit.gpgsign", "false");
+    write(".gitignore", ".omb-scratch\n");
+    mkdirSync(join(root, "src"), { recursive: true });
+    write("src/app.ts", "export const ok = true;\n");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    write("README.md", "docs only\n");
+    const docsOnly = run("", ["--changed", "--base", "HEAD"]);
+    expect(docsOnly.status, docsOnly.stdout + docsOnly.stderr).toBe(0);
+    expect(docsOnly.stdout).toContain("0 affected TypeScript projects");
+    write("src/app.ts", "export const ok = false;\n");
+    const uiChanged = run("", ["--changed", "--base", "HEAD"]);
+    expect(uiChanged.status, uiChanged.stdout + uiChanged.stderr).toBe(0);
+    expect(uiChanged.stdout).toContain("Typecheck ui:");
+    expect(uiChanged.stdout).not.toContain("Typecheck server:");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(lockDir, { recursive: true, force: true });
+  }
 }, 30_000);
