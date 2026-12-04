@@ -117,7 +117,7 @@ export function VoiceNoteBubble({
           disabled={onLiveCall && !playing}
           aria-label={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
           title={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity motion-reduce:transition-none hover:opacity-90 disabled:opacity-40"
         >
           {playing ? <Pause size={13} className="fill-current" /> : <Play size={13} className="translate-x-px fill-current" />}
         </button>
