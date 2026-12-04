@@ -112,6 +112,34 @@ describe("drainPostEndTurnAsyncTools", () => {
     expect(resolved).toBe(true);
   });
 
+  it("keeps draining for the full async tool window when only an internal WAIT_FOR_* marker preceded end_turn", async () => {
+    vi.useFakeTimers();
+    const { session, current } = makeTurnAndSession();
+    current.state.text = "WAIT_FOR_FIN_TRADER_0950_PATROL";
+    let resolved = false;
+    const draining = drainPostEndTurnAsyncTools(
+      { replyQuietMs: 500, modelWaitMs: 5_000, textedProbeMs: 1_000, maxWaitMs: 30_000 },
+      session,
+      current,
+      30_000,
+    ).then(() => {
+      resolved = true;
+    });
+
+    // Must not cut short at textedProbeMs (1s) because the pre-end_turn text was only a wait marker.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(resolved).toBe(false);
+
+    current.runningTools.clear();
+    current.onPostEndActivity?.({ sessionUpdate: "tool_call_update", toolCallId: "tc-1", status: "completed" });
+    current.state.text = "Final patrol summary.";
+    current.onPostEndActivity?.({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Final patrol summary." } });
+    current.onPostEndActivity?.({ sessionUpdate: "usage_update", used: 120, size: 1000 });
+    await vi.advanceTimersByTimeAsync(500);
+    await draining;
+    expect(resolved).toBe(true);
+  });
+
   it("wakes immediately when stopped or closing during post-end_turn wait", async () => {
     vi.useFakeTimers();
     const { session, current } = makeTurnAndSession();

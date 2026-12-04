@@ -26,7 +26,7 @@ import { boxAudienceKey, describeSpawnFailure, killCliTree, sharedBoxScope, spaw
 import { applyOneShotEnv, oneShotTurnModel, runAcpOneShot } from "./background-text.ts"; import type { OpenCodeBackgroundWork } from "./opencode-background.ts";
 import { acpCapabilities } from "./capabilities.ts";
 import { acpNativeLogMessage } from "./tool-log.ts";
-import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
+import { isInternalWaitMarker, stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
 import { stripThoughtTags, ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import { formatQuietLimit, lastSeenPhrase, LIMIT_WORDS, promptIdleTimeoutMs, type LogSignal, type QuietHints } from "./quiet-status.ts"; import { startAcpQuietWatch } from "./quiet-watch.ts"; import { AppliedConfig } from "./applied-config.ts"; import { modelRefused, roomForReadBeside, startupRefresh } from "./startup-refresh.ts"; import { stderrFailureOf, watchStderrFailure, type StderrFailure } from "./harness-failure.ts"; import { timed, turnStartClock, type TurnStartClock } from "../../perf/turn-starts.ts";
 import { acpMissingSession } from "./rpc-error.ts"; import { busyOf, inconclusiveMark } from "../../harness/probe-hold.ts"; import { sessionNewRetried } from "./busy-start.ts";
@@ -770,7 +770,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   const trimmed = current.state.text.trimStart();
                   if (!trimmed.startsWith("<SYSTEM_MESSAGE") &&
                       !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
-                      !trimmed.startsWith("<SYSTEM_NOTIFICATION")) {
+                      !trimmed.startsWith("<SYSTEM_NOTIFICATION") &&
+                      !isInternalWaitMarker(trimmed)) {
                     emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: split.assistant });
                   }
                 }
@@ -811,7 +812,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
             case "tool_call_update": {
               trackRunningTool(current, u); current.toolDetails.record(u);
-              if (finished) toolEnded((typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : current.unkeyedToolIds.shift());
+              if (finished) {
+                if (isInternalWaitMarker(current.state.text)) current.state.text = "";
+                toolEnded((typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : current.unkeyedToolIds.shift());
+              }
               break;
             }
             case "usage_update":

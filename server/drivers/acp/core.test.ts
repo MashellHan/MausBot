@@ -895,6 +895,75 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     expect(children.at(-1)?.sent.some((m) => m.method === "session/cancel")).toBe(true);
   });
 
+  it("suppresses standalone WAIT_FOR_* markers before end_turn and keeps draining until the async tool and final reply arrive", async () => {
+    const cwd = makeTempDir();
+    let activeChild: MockAcpChild | null = null;
+    installMockSpawn((msg, child) => {
+      activeChild = child;
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId: "s-wait-marker" });
+      else if (msg.method === "session/prompt") {
+        const sid = "s-wait-marker";
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: sid,
+            update: { sessionUpdate: "tool_call", toolCallId: "tc-bg", name: "run_command", status: "in_progress", title: "slow patrol" },
+          },
+        });
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: sid,
+            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "WAIT_FOR_FIN_TRADER_0950_PATROL" } },
+          },
+        });
+        child.reply(msg.id, { stopReason: "end_turn" });
+        // Tool finishes after textedProbeMs (50ms), followed by the real final answer.
+        setTimeout(() => {
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: { sessionUpdate: "tool_call_update", toolCallId: "tc-bg", status: "completed", title: "slow patrol" },
+            },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Real final patrol report." } },
+            },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId: sid, update: { sessionUpdate: "usage_update", used: 100, size: 1000 } },
+          });
+        }, 120);
+      }
+    });
+
+    const { instance, recorder } = await createTestInstance({
+      drainAsyncToolsOnEndTurn: { textedProbeMs: 50, replyQuietMs: 50, modelWaitMs: 500, maxWaitMs: 2_000 },
+    });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-wait-marker", cwd, text: "run patrol" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId, 2_000);
+    const texts = recorder.events
+      .filter((e) => e.turnId === turnId && e.type === "item.completed" && e.itemType === "assistant_text")
+      .map((e) => (e as { text: string }).text);
+    const deltas = recorder.events
+      .filter((e) => e.turnId === turnId && e.type === "content.delta" && e.streamKind === "assistant_text")
+      .map((e) => (e as { delta: string }).delta);
+    expect(texts).toEqual(["Real final patrol report."]);
+    expect(deltas.join("")).not.toContain("WAIT_FOR_FIN_TRADER_0950_PATROL");
+    expect(activeChild).not.toBeNull();
+  });
+
   it("strips cross-chunk <thought>/<thinking> tags from agent_message_chunk and routes them to reasoning_text", async () => {
     const cwd = makeTempDir();
     let activeChild: MockAcpChild | null = null;

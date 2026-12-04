@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "./system-message-guard.ts";
+import { isInternalWaitMarker, isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "./system-message-guard.ts";
 
 describe("system-message-guard", () => {
   it("leaves ordinary conversational text alone", () => {
@@ -55,5 +55,18 @@ Everything compiled successfully and all tests pass!`;
 
     expect(stripLeakedSystemHarnessMessages(unclosed)).toBe("");
     expect(isPureLeakedSystemHarnessMessage(unclosed)).toBe(true);
+  });
+
+  it("treats standalone UPPER_SNAKE_CASE wait markers as internal harness noise while keeping normal prose", () => {
+    for (const marker of ["WAIT_FOR_FIN_TRADER_0950_PATROL", "WAITING_FOR_FIN_TRADER_BACKGROUND_TASK", "  WAIT_FOR_TASK  "]) {
+      expect(isInternalWaitMarker(marker), marker).toBe(true);
+      expect(stripLeakedSystemHarnessMessages(marker), marker).toBe("");
+      expect(isPureLeakedSystemHarnessMessage(marker), marker).toBe(true);
+    }
+    for (const prose of ["WAIT_TIME", "WAIT_FOR_IT — here is the result.", "Waiting for the build to finish.", "NOTHING NEW"]) {
+      expect(isInternalWaitMarker(prose), prose).toBe(false);
+      expect(stripLeakedSystemHarnessMessages(prose), prose).toBe(prose);
+      expect(isPureLeakedSystemHarnessMessage(prose), prose).toBe(false);
+    }
   });
 });
