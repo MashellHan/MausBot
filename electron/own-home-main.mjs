@@ -36,8 +36,8 @@ export function parseChoice(value) {
   return value;
 }
 
-/** A saved place that is a server the person connected by hand: never This computer, My Cloud or a team's Cloud. */
-export const handSaved = (entry) => record(entry) && entry.kind === "remote" && typeof entry.origin === "string" && !entry.home && !entry.team && !entry.cloud;
+/** A saved place that is a server the person connected by hand: never This computer, My Cloud, a team's Cloud, or an auto-synced Tailnet peer. */
+export const handSaved = (entry) => record(entry) && entry.kind === "remote" && typeof entry.origin === "string" && !entry.home && !entry.team && !entry.cloud && entry.tailnetAuto !== true;
 
 /**
  * This window's sign-in at a server, as one request after another: the session cookie, same-origin. `who()` is that

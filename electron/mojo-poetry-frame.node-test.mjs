@@ -28,6 +28,10 @@ test("the local host may start only its named, direct-child Mojo Poetry frame at
   ]) assert.equal(allowed(change), false, JSON.stringify(change));
   assert.equal(allowed({}, main, "https://cloud.example"), false);
   assert.equal(allowed({}, { ...main }, LOCAL), false);
+  const tailnetMain = { origin: "https://macmini-2.tail2fae13.ts.net", url: "https://macmini-2.tail2fae13.ts.net/" };
+  const tailnetFrame = { ...frame, parent: tailnetMain };
+  assert.equal(mojoPoetryHostNavigationAllowed({ ...navigation, frame: tailnetFrame, initiator: tailnetMain }, tailnetMain, (origin) => origin === "https://macmini-2.tail2fae13.ts.net"), true);
+  assert.equal(mojoPoetryHostNavigationAllowed({ ...navigation, frame: tailnetFrame, initiator: tailnetMain }, tailnetMain, (origin) => origin === LOCAL), false);
 });
 
 test("an opaque Mini App cannot use the same name, target and parent to navigate itself", () => {

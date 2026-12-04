@@ -406,6 +406,8 @@ describe("tailnet automatic peer auth", () => {
       expect(verified?.label).toBe("MacBook Pro");
       expect(verified?.scopes).toEqual(["admin", "client"]);
       expect(verified?.email).toBeUndefined();
+      expect(verified?.cookieOnly).toBe(true);
+      expect(verified?.tailnetPeer).toBe(true);
     } finally {
       server.close();
       sessions.close();

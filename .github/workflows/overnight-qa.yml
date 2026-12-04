@@ -1,0 +1,56 @@
+name: Overnight UI QA
+
+on:
+  schedule:
+    # 02:30 Asia/Shanghai (18:30 UTC) — runs inside the sleep window before 06:00 team triage.
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+    inputs:
+      publish_issues:
+        description: File deduplicated GitHub issues on failures
+        type: boolean
+        default: true
+
+concurrency:
+  group: mausbot-overnight-ui-qa
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  overnight-qa:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run isolated overnight real-UI + security + audit QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_ISSUES: ${{ github.event_name == 'schedule' || inputs.publish_issues }}
+        run: |
+          ARGS="--out .omb-scratch/overnight-qa/ci-run"
+          if [ "$PUBLISH_ISSUES" = "true" ]; then
+            ARGS="$ARGS --publish-issues"
+          fi
+          node scripts/qa/overnight-qa.mjs $ARGS
+      - name: Upload overnight QA report and screenshots
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: mausbot-overnight-ui-qa
+          path: .omb-scratch/overnight-qa/ci-run
+          if-no-files-found: warn
+          retention-days: 14
