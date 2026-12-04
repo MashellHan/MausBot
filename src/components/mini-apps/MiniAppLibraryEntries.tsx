@@ -118,22 +118,22 @@ export function MiniAppLibraryEntries({
           data-mini-app-item={app?.status === "active" ? app.id : undefined}
           data-mini-app-dragging={isDragging ? "true" : undefined}
           data-mini-app-drop={drop ?? undefined}
-          className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
+          className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform motion-reduce:transition-none ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
           <button type="button" data-mini-app-grid-item={kind} disabled={(!canAct && !canOpenInPwa) || actionDisabled}
             draggable={false}
             onDragStart={(event) => event.preventDefault()}
             onPointerDown={canDragItem ? (event) => startPress(app!.id, event) : undefined}
             onClick={() => { if (consumeSuppressedClick()) return; if (canOpen) onOpen(app!.id); else onAdd(kind); }}
             aria-label={`${text(canOpen ? "computer.miniApps.catalog.open" : "computer.miniApps.catalog.add")} ${name}`}
-            title={name} className={`flex min-w-0 select-none flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${canDragItem ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""}`}>
+            title={name} className={`flex min-w-0 select-none flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60 ${canDragItem ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""}`}>
             <MiniAppIcon kind={kind} app={app ?? undefined} launcher />
             <span className="w-full text-[11px] leading-4 text-ink [overflow-wrap:anywhere]">{name}</span>
           </button>
-          {busyKind === kind && <Loader2 size={12} className="mt-1 animate-spin text-ink-secondary" aria-hidden="true" />}
-          {state !== "active" && <span className="mt-1 text-[10px] leading-3 text-ink-secondary">{text(state === "removed" ? "computer.miniApps.catalog.removed"
+          {busyKind === kind && <Loader2 size={12} className="mt-1 animate-spin motion-reduce:animate-none text-ink-secondary" aria-hidden="true" />}
+          {state !== "active" && <span className="mt-1 text-[11px] leading-4 text-ink-secondary">{text(state === "removed" ? "computer.miniApps.catalog.removed"
             : state === "needs-access" ? "computer.miniApps.catalog.needsAccessShort"
               : state === "conflict" ? "computer.miniApps.catalog.nameInUseShort" : "computer.miniApps.catalog.available")}</span>}
-          {issue && <span role="status" className="mt-1 text-[10px] leading-3 text-warning [overflow-wrap:anywhere]">{kind === "hongguo" ? text("computer.miniApps.hongguo.requestFailed") : issue.error}</span>}
+          {issue && <span role="status" className="mt-1 text-[12px] leading-4 text-warning [overflow-wrap:anywhere]">{kind === "hongguo" ? text("computer.miniApps.hongguo.requestFailed") : issue.error}</span>}
           {canUpdateSelected && <button
             ref={updateButtonRef}
             type="button"
@@ -142,15 +142,15 @@ export function MiniAppLibraryEntries({
             aria-busy={isUpdating || undefined}
             aria-label={t("computer.miniApps.update.actionFor", { name, version: availableCandidate!.appVersion })}
             onClick={() => onUpdate!(app!, availableCandidate!)}
-            className="mt-1 inline-flex items-center justify-center gap-1 rounded-md bg-control px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+            className="mt-1 inline-flex items-center justify-center gap-1 rounded-md bg-control px-1.5 py-0.5 text-[12px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
           >
             {isUpdating && <Loader2 size={10} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {t(isUpdating ? "computer.miniApps.update.updating" : "computer.miniApps.update.action")}
           </button>}
-          {canUpdateSelected && updateError && <span role="alert" data-mini-app-update-error className="mt-1 text-[10px] leading-3 text-danger [overflow-wrap:anywhere]">{updateError}</span>}
+          {canUpdateSelected && updateError && <span role="alert" data-mini-app-update-error className="mt-1 text-[12px] leading-4 text-danger [overflow-wrap:anywhere]">{updateError}</span>}
           {app?.status === "active" && canAct && <button type="button" data-mini-app-remove={kind} disabled={actionDisabled}
             onClick={() => onRemove(app!)} aria-label={`${text("computer.miniApps.catalog.remove")} ${name}`}
-            className="mt-1 rounded px-1.5 py-0.5 text-[10px] text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
+            className="mt-1 rounded px-1.5 py-0.5 text-[12px] text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50">
             {text("computer.miniApps.catalog.remove")}</button>}
         </li>;
       })}
@@ -173,13 +173,13 @@ export function MiniAppLibraryEntries({
             data-mini-app-item={app.status === "active" ? app.id : undefined}
             data-mini-app-dragging={isDragging ? "true" : undefined}
             data-mini-app-drop={drop ?? undefined}
-            className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
+            className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform motion-reduce:transition-none ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
             <button type="button" data-mini-app-grid-item={app.id} disabled={app.status !== "active" || owner !== true || !frameGuard || actionDisabled}
               draggable={false}
               onDragStart={(event) => event.preventDefault()}
               onPointerDown={canDragItem ? (event) => startPress(app.id, event) : undefined}
               onClick={() => { if (!consumeSuppressedClick()) onOpen(app.id); }} aria-label={`${t("computer.miniApps.catalog.open")} ${app.title}`}
-              className={`flex min-w-0 select-none flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${canDragItem ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""}`}>
+              className={`flex min-w-0 select-none flex-col items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60 ${canDragItem ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""}`}>
               <MiniAppIcon kind={null} app={app} launcher /><span className="w-full text-[11px] leading-4 text-ink [overflow-wrap:anywhere]">{app.title}</span>
             </button>
             {canUpdateSelected && <button
@@ -190,13 +190,13 @@ export function MiniAppLibraryEntries({
               aria-busy={isUpdating || undefined}
               aria-label={t("computer.miniApps.update.actionFor", { name: app.title, version: availableCandidate!.appVersion })}
               onClick={() => onUpdate!(app, availableCandidate!)}
-              className="mt-1 inline-flex items-center justify-center gap-1 rounded-md bg-control px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              className="mt-1 inline-flex items-center justify-center gap-1 rounded-md bg-control px-1.5 py-0.5 text-[12px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
             >
               {isUpdating && <Loader2 size={10} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               {t(isUpdating ? "computer.miniApps.update.updating" : "computer.miniApps.update.action")}
             </button>}
-            {canUpdateSelected && updateError && <span role="alert" data-mini-app-update-error className="mt-1 text-[10px] leading-3 text-danger [overflow-wrap:anywhere]">{updateError}</span>}
-            {app.status === "archived" && <span className="mt-1 text-[10px] text-ink-secondary">{t("computer.miniApps.archived")}</span>}
+            {canUpdateSelected && updateError && <span role="alert" data-mini-app-update-error className="mt-1 text-[12px] leading-4 text-danger [overflow-wrap:anywhere]">{updateError}</span>}
+            {app.status === "archived" && <span className="mt-1 text-[11px] leading-4 text-ink-secondary">{t("computer.miniApps.archived")}</span>}
           </li>;
         })}
       </ul>
