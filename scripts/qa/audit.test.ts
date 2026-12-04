@@ -232,4 +232,76 @@ describe("proactive QA audit", () => {
     expect(posted[0].labels).toEqual(["qa:audit", "qa:p1", "qa:scope:mini-apps", "owner:front", "qa:untriaged"]);
     expect(posted[1].labels).toEqual(["qa:audit", "qa:p2", "qa:scope:memory", "owner:back", "qa:untriaged"]);
   });
+
+  it("detects UI listener leaks, client unguarded JSON.parse, shell:true, and unsanitized HTML sinks without false positives", () => {
+    const files: Record<string, string> = {
+      "src/components/LeakyPanel.tsx": [
+        "export function LeakyPanel() {",
+        "  window.addEventListener('resize', () => {});",
+        "  const raw = localStorage.getItem('panel-state') ?? '{}';",
+        "  const parsed = JSON.parse(raw);",
+        "  return <div dangerouslySetInnerHTML={{ __html: parsed.html }} />;",
+        "}",
+      ].join("\n"),
+      "src/components/SafePanel.tsx": [
+        "import { highlightFence } from '@/lib/highlight';",
+        "export function SafePanel(code: string, spec: { a: number }) {",
+        "  const specText = JSON.stringify(spec);",
+        "  const parsed = JSON.parse(specText);",
+        "  const markup = { __html: highlightFence(code, 'ts') };",
+        "  const pad1 = 1;",
+        "  const pad2 = 2;",
+        "  const pad3 = 3;",
+        "  const pad4 = 4;",
+        "  const pad5 = 5;",
+        "  const pad6 = 6;",
+        "  window.addEventListener('resize', () => {}, { once: true });",
+        "  return <div data-p={parsed.a + pad1 + pad2 + pad3 + pad4 + pad5 + pad6} dangerouslySetInnerHTML={markup} />;",
+        "}",
+      ].join("\n"),
+      "src/components/StaticSvgAvatar.tsx": [
+        "export function StaticSvgAvatar(silhouette: { body: string; clip: string }) {",
+        "  const body = { __html: silhouette.body };",
+        "  const clip = { __html: silhouette.clip };",
+        "  const gap1 = 1; const gap2 = 2; const gap3 = 3; const gap4 = 4; const gap5 = 5; const gap6 = 6;",
+        "  return <svg data-g={gap1 + gap2 + gap3 + gap4 + gap5 + gap6}><clipPath dangerouslySetInnerHTML={clip} /><g dangerouslySetInnerHTML={body} /></svg>;",
+        "}",
+      ].join("\n"),
+      "src/components/mini-apps/mini-app-document.ts": [
+        "export function buildIframeDoc() {",
+        "  return `<script>window.addEventListener('message', () => {});</script>`;",
+        "}",
+      ].join("\n"),
+      "src/hooks/useLeakyResize.ts": [
+        "export function useLeakyResize() {",
+        "  window.addEventListener('resize', () => {});",
+        "}",
+      ].join("\n"),
+      "src/lib/guarded-storage.ts": [
+        "export function loadLongTry() {",
+        "  try {",
+        ...Array.from({ length: 18 }, (_, i) => `    const step${i} = ${i};`),
+        "    const raw = localStorage.getItem('k') ?? '{}';",
+        "    return JSON.parse(raw);",
+        "  } catch {",
+        "    return null;",
+        "  }",
+        "}",
+      ].join("\n"),
+      "server/unsafe-exec.ts": "import { spawn } from 'node:child_process';\nexport const run = (cmd: string) => spawn(cmd, { shell: true });\n",
+    };
+    const findings = scanCodebaseFindings({
+      allFiles: Object.keys(files),
+      recentFiles: [],
+      readText: (file) => files[file],
+      fileExists: (file) => file in files,
+    });
+    expect(findings.map((f) => [f.rule, f.file, f.priority])).toEqual([
+      ["security-shell-true", "server/unsafe-exec.ts", "p1"],
+      ["security-unsafe-html", "src/components/LeakyPanel.tsx", "p1"],
+      ["ui-listener-leak", "src/components/LeakyPanel.tsx", "p2"],
+      ["ui-listener-leak", "src/hooks/useLeakyResize.ts", "p2"],
+      ["unguarded-json-parse", "src/components/LeakyPanel.tsx", "p2"],
+    ]);
+  });
 });

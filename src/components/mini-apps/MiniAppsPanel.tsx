@@ -19,9 +19,9 @@ import { MiniAppUpdateToast } from "./MiniAppUpdateToast";
 import { forgetHongguoHome } from "./HongguoView";
 import { miniAppDisplayName } from "./mini-app-display";
 import {
-  MINI_APP_RUNTIME_READY_TIMEOUT_MS, clearPendingUpdateRecovery, hasAnnouncedUpdateVersion,
+  MINI_APP_RUNTIME_READY_TIMEOUT_MS, clearPendingUpdateRecovery, hasDismissedUpdateVersion,
   isPendingUpdateApplied, matchesAppliedUpdateIntent, parseMiniAppUpdateInfo, readAppPackageId,
-  readPendingUpdate, reconcilePendingUpdateWithSummary, rememberAnnouncedUpdateVersion, writePendingUpdate,
+  readPendingUpdate, reconcilePendingUpdateWithSummary, rememberDismissedUpdateVersion, writePendingUpdate,
   type MiniAppUpdateCandidate, type MiniAppUpdateInfo, type MiniAppUpdateRequest,
   type PendingMiniAppUpdate, type PendingMiniAppUpdateIntent, type PendingMiniAppUpdateRecovery,
 } from "./mini-app-update";
@@ -91,6 +91,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const environmentResolvedRef = useRef(environmentResolved);
   const ownerRef = useRef(owner);
   const updatingAppIdRef = useRef(updatingAppId);
+  const toastRef = useRef(toast);
   const panelRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<string | null>(null);
@@ -117,6 +118,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   environmentResolvedRef.current = environmentResolved;
   ownerRef.current = owner;
   updatingAppIdRef.current = updatingAppId;
+  toastRef.current = toast;
   const selected = apps?.find((app) => app.id === selectedId) ?? null;
   const selectedUpdate = selected ? (updateByApp[selected.id] ?? null) : null;
   const currentHead = !!document && !!appState && !!selected && document.app.status === "active" && appState.status === "active"
@@ -290,6 +292,9 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
       }
       return next;
     });
+    for (const [appId, appVersion] of promotedApps) {
+      rememberDismissedUpdateVersion(storageKeyRef.current, appId, appVersion);
+    }
     setToast((prev) => prev && promotedApps.has(prev.appId) ? null : prev);
     if (selectedRef.current && promotedApps.has(selectedRef.current)) {
       setUpdateError("");
@@ -691,10 +696,12 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
       return;
     }
     const candidate = info.available;
-    if (!hasAnnouncedUpdateVersion(storageKey, selected.id, candidate.appVersion)) {
-      rememberAnnouncedUpdateVersion(storageKey, selected.id, candidate.appVersion);
-      setUpdateError("");
-      setToast({ appId: selected.id, appVersion: candidate.appVersion, sourceCommit: candidate.sourceCommit });
+    if (!hasDismissedUpdateVersion(storageKey, selected.id, candidate.appVersion)) {
+      const prev = toastRef.current;
+      if (!prev || prev.appId !== selected.id || prev.appVersion !== candidate.appVersion || prev.sourceCommit !== candidate.sourceCommit) {
+        setUpdateError("");
+        setToast({ appId: selected.id, appVersion: candidate.appVersion, sourceCommit: candidate.sourceCommit });
+      }
       return;
     }
     setToast((prev) => prev && (prev.appId !== selected.id || prev.appVersion !== candidate.appVersion) ? null : prev);
@@ -859,6 +866,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         ...prev,
         [targetApp.id]: { installedVersion: candidate.appVersion, status: "current", available: null },
       }));
+      rememberDismissedUpdateVersion(capturedStorageKey, targetApp.id, candidate.appVersion);
       setToast((prev) => prev?.appId === targetApp.id ? null : prev);
       setUpdateError("");
       updateInventoryEntry(result.app);
@@ -915,6 +923,8 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   };
 
   const dismissToast = () => {
+    const dismissed = toast;
+    if (dismissed) rememberDismissedUpdateVersion(storageKey, dismissed.appId, dismissed.appVersion);
     setToast(null); setUpdateError("");
     const tab = [...panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []].find((entry) => entry.dataset.appId === selectedRef.current);
     (tab ?? panelRef.current?.querySelector<HTMLButtonElement>("[data-mini-app-collapsed-current], [data-mini-app-all]"))?.focus();

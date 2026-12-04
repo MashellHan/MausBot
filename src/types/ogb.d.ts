@@ -159,6 +159,8 @@ const __APP_VERSION__: string;
       };
       /** This computer's page and My Cloud's own page: the other one's bots in this sidebar (electron/places-together.mjs). */
       placesTogether?: import("../../electron/places-together.mjs").PlacesTogetherBridge;
+      /** Same-account Tailscale computers synced automatically into this sidebar (electron/tailnet-auto-sync.mjs). */
+      tailnetSync?: import("../../electron/tailnet-auto-sync.mjs").TailnetAutoSyncBridge;
       /** Settings on the person's own Cloud: the plan, read only. */
       cloudPlan?: import("../../electron/cloud-account.mjs").CloudPlanBridge;
       /** This computer's page, and My Cloud's own page once it is the person's home: the window onto My Cloud. */
