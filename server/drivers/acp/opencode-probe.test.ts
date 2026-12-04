@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const spawnCliMock = vi.fn();
-const killCliTreeMock = vi.fn(async () => undefined);
+const killCliTreeMock = vi.fn(async (..._args: unknown[]) => undefined);
 
 vi.mock("../../procs.ts", async () => {
   const actual = await vi.importActual<typeof import("../../procs.ts")>("../../procs.ts");
