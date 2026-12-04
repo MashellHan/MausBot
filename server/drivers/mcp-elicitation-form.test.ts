@@ -304,7 +304,7 @@ describe("mcp-elicitation-form", () => {
       );
 
       const handler = asks.get("card-11")!;
-      const outcome = await handler("answer", "true", "auto");
+      const outcome = await handler("answer", "true", "system");
       expect(outcome).toBe("rejected");
       expect(send).toHaveBeenCalledWith({
         jsonrpc: "2.0",
@@ -315,7 +315,7 @@ describe("mcp-elicitation-form", () => {
         type: "request.resolved",
         requestId: "card-11",
         behavior: "deny",
-        source: "auto",
+        source: "system",
       });
     });
   });
