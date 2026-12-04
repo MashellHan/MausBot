@@ -38,6 +38,7 @@ import { parseReportTool, reportKindSchema } from "../mini-apps/report-schema.ts
 import { localDashboardProviders, type LocalDashboardProviders } from "./local-dashboard.ts";
 import type { RoutineManager } from "../routines.ts";
 import { isPwaBridgeRequest } from "../pwa-bridge.ts";
+import { tailnetRequestPeerInfo } from "../tailnet-auto-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
@@ -61,6 +62,8 @@ interface MiniAppRouteDeps {
   reports: ReportStore;
   routines(): Pick<RoutineManager, "listRoutines" | "runForThread" | "isActiveThread"> | null;
   localEnabled(): boolean;
+  tailnetSharingEnabled?: () => boolean;
+  tailnetServedOrigin?: () => string | null;
   bots(): Array<{ id: string; name: string; toolScope?: unknown }>;
   suggestions?: MiniAppSuggestions;
   hongguoProvider?: HongguoProvider;
@@ -137,9 +140,11 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       deps.localEnabled() && isPwaBridgeRequest(req) && auth.kind === "session" &&
       auth.session.pwa === true && !auth.session.teamRole && auth.scopes.includes("client");
     const isAuthorizedTailnetPeer = () =>
-      deps.localEnabled() && auth.kind === "session" && auth.via === "cookie" &&
-      auth.scopes.includes("admin") && !auth.session.teamRole && auth.session.pwa !== true &&
-      typeof auth.session.userId === "string" && auth.session.userId.startsWith("tailscale:");
+      deps.localEnabled() && deps.tailnetSharingEnabled?.() === true &&
+      tailnetRequestPeerInfo(req, { servedOrigin: deps.tailnetServedOrigin?.() }) !== null &&
+      auth.kind === "session" && auth.via === "cookie" && auth.session.cookieOnly === true &&
+      auth.session.tailnetPeer === true && auth.scopes.includes("admin") &&
+      !auth.session.teamRole && !auth.session.membershipAuthority && !auth.session.email && auth.session.pwa !== true;
     const ownerError = () => appFailure(403, "Mini Apps are available only to this local workspace's owner.");
     const assertOwner = () => {
       if (!isLocalOwner()) throw ownerError();

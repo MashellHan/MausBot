@@ -466,11 +466,17 @@ describe("Mini Apps panel", () => {
     expect(host.querySelector<HTMLIFrameElement>('[data-app-preview-frame]')?.src).toBe("https://mao.hexly.ai/#poem=03");
   });
 
-  it("does not open the remote sibling for a paired desktop's owner-like UI state", async () => {
+  it("does not open the remote sibling for a paired desktop's owner-like UI state or untrusted remote server", async () => {
     fixture.apps = [app(MOJO_ID, "Mojo")];
     fixture.mojoHtml = `<html><head>${MOJO_MARKER}</head><body>Quotes</body></html>`;
     vi.stubGlobal("ogb", { platform: "darwin", app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
       remoteClient: { active: true } });
+    await render();
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe(MOJO_ID));
+    expect(host.querySelector('[data-testid="mojo-whole-page"]')).toBeNull();
+
+    await act(async () => root.render(null));
+    vi.stubGlobal("ogb", { platform: "darwin", app: { version: "fixture", ownPage: false, blocksOpaqueFrameNavigation: true } });
     await render();
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe(MOJO_ID));
     expect(host.querySelector('[data-testid="mojo-whole-page"]')).toBeNull();
