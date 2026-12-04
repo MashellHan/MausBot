@@ -24,7 +24,7 @@ import { preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
 import { installStaleModuleRecovery } from "./lib/stale-module-recovery";
-import { endedBeforeReload, forgetEndedSession, verifyActiveSession } from "./lib/session-ended";
+import { endedBeforeReload, forgetEndedSession, tryTailnetPeerReauth, verifyActiveSession } from "./lib/session-ended";
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import "./styles.css";
 
@@ -110,7 +110,10 @@ async function chooseRoot(
     }
   }
   await pageLanguage;
-  const session = await readSessionState();
+  let session = await readSessionState();
+  if (session.kind === "unauthenticated" && await tryTailnetPeerReauth()) {
+    session = await readSessionState();
+  }
   if (session.kind === "unauthenticated") {
     if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return <TeamLeftPage team={await teamName()} />;
     const ended = endedBeforeReload();
