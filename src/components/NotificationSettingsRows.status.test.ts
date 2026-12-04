@@ -15,8 +15,6 @@ vi.mock("@/lib/notification-preferences", () => ({
   setNotificationFeed: vi.fn(),
   useFinishedNotifications: () => true,
   setFinishedNotifications: prefs.setFinishedNotifications,
-  useReportNotifications: () => true,
-  setReportNotifications: vi.fn(),
 }));
 
 let root: Root | undefined;
