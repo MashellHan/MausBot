@@ -146,7 +146,7 @@ export function GeneralPage() {
     </SettingsGroup>
     <SettingsGroup label={t("notifications.title")} block="notifications"
       footnote={!ctx.client && <>{t("settings.general.awayEmails")}{" "}<button type="button" className="cursor-pointer text-accent-text hover:underline" onClick={() => go("bots", "about-you")}>{`${place.name} › ${t("settings.page.bots")}`}</button></>}>
-      <SettingsRows><NotificationRows simple /></SettingsRows>
+      <SettingsRows><NotificationRows simple advanced /></SettingsRows>
     </SettingsGroup>
     {ctx.desktop && !ctx.client && (
       <SettingsGroup label={t("settings.general.startup")} block="startup">
