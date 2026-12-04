@@ -102,7 +102,7 @@ function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
     serverName: () => "My Mac",
     phoneRelay: () => null,
     phoneSecretsReady: () => true,
-    sessionPersonName: () => undefined,
+    sessionPersonName: () => "Alice",
     ...overrides,
   };
 
@@ -228,6 +228,27 @@ describe("createAuthSessionRoutes", () => {
       expect((result.body as { inviteUrl: unknown }).inviteUrl).toMatch(/^openmausbot:\/\/pair\?/);
     });
 
+    it("returns 403 when pairing is refused on a cloud personal workspace", async () => {
+      const { deps, sessions } = makeDeps();
+      sessions.openPairing.mockImplementation(() => {
+        const err = new Error("Pairing is disabled on personal cloud workspaces") as Error & { code: string };
+        err.code = "cloud_personal";
+        throw err;
+      });
+
+      const result = await invoke(deps, {
+        method: "POST",
+        path: "/api/auth/pairing",
+        body: { label: "Phone" },
+      });
+
+      expect(result.status).toBe(403);
+      expect(result.body).toMatchObject({
+        code: "cloud_personal",
+        error: "Pairing is disabled on personal cloud workspaces",
+      });
+    });
+
     it("lists open pairings and cancels existing or missing pairing codes", async () => {
       const { deps } = makeDeps();
       const listed = await invoke(deps, { method: "GET", path: "/api/auth/pairing" });
@@ -262,6 +283,16 @@ describe("createAuthSessionRoutes", () => {
       });
       expect(revokedCurrent.status).toBe(200);
       expect(String(revokedCurrent.headers.get("set-cookie"))).toContain("omb_session=");
+
+      const otherDeps = makeDeps();
+      otherDeps.sessions.revoke.mockReturnValue(true);
+      const revokedOther = await invoke(otherDeps.deps, {
+        method: "DELETE",
+        path: "/api/auth/sessions/sess-2",
+        auth: makeSessionAuth(),
+      });
+      expect(revokedOther.status).toBe(200);
+      expect(revokedOther.headers.get("set-cookie")).toBeUndefined();
 
       const missing = await invoke(deps, { method: "DELETE", path: "/api/auth/sessions/nope" });
       expect(missing.status).toBe(404);

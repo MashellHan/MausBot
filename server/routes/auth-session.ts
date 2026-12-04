@@ -34,13 +34,9 @@ export interface AuthSessionRouteDeps {
     status(): unknown;
   } | null;
   phoneSecretsReady(): boolean;
-  sessionPersonName(session: SessionRecord): string | undefined;
+  sessionPersonName(session: SessionRecord): string;
 }
 
-/**
- * Authenticated session, stream-ticket, logout, and pairing-code management routes.
- * Extracted from server/index.ts to keep request routing modular without changing route semantics.
- */
 export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (method === "GET" && path === "/api/auth/session") {
