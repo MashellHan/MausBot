@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MINI_APP_ICON_PRESETS, MINI_APP_SHIPPED_TEMPLATE_KINDS, type MiniAppCustomIcon, type MiniAppDashboardRead, type MiniAppGrantsUpdate, type MiniAppIconPreset, type MiniAppPublish, type MiniAppQuery, type MiniAppQueryBatchRequest, type MiniAppUpdateApply } from "../../shared/mini-apps.ts";
-import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR } from "../../shared/local-dashboard.ts";
+import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR, LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID } from "../../shared/local-dashboard.ts";
 
 export const bindingNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/);
 const name = bindingNameSchema;
@@ -109,14 +109,14 @@ export const queryBatchSchema = z.object({
 }).strict();
 const dashboardRevision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER - 1);
 const occupantId = z.string().regex(/^o[0-9a-f]{16}$/);
-const agentId = z.string().regex(/^w\d+:p[0-9A-Za-z]+$/);
+const agentId = z.string().regex(LOCAL_AGENT_PANE_ID);
 export const dashboardReadSchema = z.discriminatedUnion("resource", [
   z.object({ resource: z.literal("teams"), expectedRevision: dashboardRevision }).strict(),
   z.object({ resource: z.literal("activity"), expectedRevision: dashboardRevision,
     agentId, occupantId, history: z.literal(1).optional(), before: z.string().regex(LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR).optional() }).strict(),
   z.object({ resource: z.literal("configuration"), expectedRevision: dashboardRevision, agentId, occupantId }).strict(),
   z.object({ resource: z.literal("team-rules"), expectedRevision: dashboardRevision,
-    teamId: z.string().regex(/^w\d+$/) }).strict(),
+    teamId: z.string().regex(LOCAL_AGENT_TEAM_ID) }).strict(),
   z.object({ resource: z.literal("skill"), expectedRevision: dashboardRevision, agentId, occupantId,
     skillId: z.string().regex(/^s[0-9a-f]{16}$/) }).strict(),
   z.object({ resource: z.literal("usage"), expectedRevision: dashboardRevision }).strict(),

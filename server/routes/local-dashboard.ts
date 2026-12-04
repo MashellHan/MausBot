@@ -46,10 +46,10 @@ const unavailableTeamPr: LocalTeamPrSnapshot = {
 
 export function createLocalDashboardRoutes(providers: LocalDashboardProviders): RouteHandler {
   return async ({ req, res, url, path, method, auth, json }) => {
-    const activity = /^\/api\/local-dashboard\/agents\/(w\d+(?::|%3A)p[0-9a-z]+)\/activity$/i.exec(path);
-    const configuration = /^\/api\/local-dashboard\/agents\/(w\d+(?::|%3A)p[0-9a-z]+)\/configuration$/i.exec(path);
-    const skill = /^\/api\/local-dashboard\/agents\/(w\d+(?::|%3A)p[0-9a-z]+)\/skills\/(s[0-9a-f]{16})$/i.exec(path);
-    const teamRules = /^\/api\/local-dashboard\/teams\/(w\d+)\/rules$/.exec(path);
+    const activity = /^\/api\/local-dashboard\/agents\/(w[0-9A-Za-z]+(?::|%3A)p[0-9A-Za-z]+)\/activity$/i.exec(path);
+    const configuration = /^\/api\/local-dashboard\/agents\/(w[0-9A-Za-z]+(?::|%3A)p[0-9A-Za-z]+)\/configuration$/i.exec(path);
+    const skill = /^\/api\/local-dashboard\/agents\/(w[0-9A-Za-z]+(?::|%3A)p[0-9A-Za-z]+)\/skills\/(s[0-9a-f]{16})$/i.exec(path);
+    const teamRules = /^\/api\/local-dashboard\/teams\/(w[0-9A-Za-z]+)\/rules$/.exec(path);
     const isTeamPrRefresh = path === "/api/local-dashboard/team-pr/refresh";
     const isTeamPrGet = path === "/api/local-dashboard/team-pr";
     if (isTeamPrRefresh) {

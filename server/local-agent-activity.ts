@@ -3,7 +3,7 @@ import { lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import type { LocalAgentActivityEvent, LocalAgentActivityHistoryRequest, LocalAgentActivityResponse } from "../shared/local-dashboard.ts";
+import { LOCAL_AGENT_PANE_ID, type LocalAgentActivityEvent, type LocalAgentActivityHistoryRequest, type LocalAgentActivityResponse } from "../shared/local-dashboard.ts";
 import { redactedAgentText as safeText, trackAgentToolCalls, visibleAgentMessage, visibleToolDetail } from "./local-agent-visible-message.ts";
 import { createActivityHistory, isToolActivity, MAX_ACTIVITY_EVENTS, MAX_ACTIVITY_HISTORY_EVENTS, MAX_ACTIVITY_TOOL_EVENTS,
   unavailableActivityHistory, type ActivityHistoryRead } from "./local-agent-activity-history.ts";
@@ -16,7 +16,7 @@ import { verifiedLocalAgentMembers } from "./local-agent-association.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
 import { herdrRows, runHerdr, type HerdrRunner } from "./local-agent-teams.ts";
 
-const PANE_ID = /^w\d+:p[0-9A-Za-z]+$/;
+const PANE_ID = LOCAL_AGENT_PANE_ID;
 const HEAD_BYTES = 64 * 1024;
 const TAIL_BYTES = 512 * 1024;
 const HISTORY_TAIL_BYTES = 4 * 1024 * 1024;

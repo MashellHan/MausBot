@@ -546,9 +546,21 @@ describe("persistent Mini Apps", () => {
       .toMatchObject({ resource: "skill", snapshot: skillSnapshot });
     expect(await apps.dashboardRead(owner, app.id, { resource: "team-rules", expectedRevision: 1, teamId: "w6" }))
       .toMatchObject({ resource: "team-rules", snapshot: teamRulesSnapshot });
+    const alnumTeam: LocalAgentTeamsResponse = {
+      ...teamsSnapshot,
+      teams: [{ ...teamsSnapshot.teams[0]!, id: "wA", agents: [{ ...teamsSnapshot.teams[0]!.agents[0]!, id: "wA:p3" }] }],
+    };
+    readers.agents.get.mockResolvedValueOnce(alnumTeam).mockResolvedValueOnce(alnumTeam);
+    readers.configuration.getTeamRules.mockResolvedValueOnce({ ...teamRulesSnapshot, teamId: "wA" });
+    expect(await apps.dashboardRead(owner, app.id, { resource: "team-rules", expectedRevision: 1, teamId: "wA" }))
+      .toMatchObject({ resource: "team-rules", snapshot: { teamId: "wA" } });
+    readers.agents.get.mockResolvedValueOnce(alnumTeam).mockResolvedValueOnce(alnumTeam);
+    readers.configuration.getAgent.mockResolvedValueOnce({ ...configurationSnapshot, agentId: "wA:p3", teamId: "wA" });
+    expect(await apps.dashboardRead(owner, app.id, { resource: "configuration", expectedRevision: 1, agentId: "wA:p3", occupantId }))
+      .toMatchObject({ resource: "configuration", snapshot: { agentId: "wA:p3", teamId: "wA" } });
     await expect(apps.dashboardRead(owner, app.id, { resource: "configuration", ...base,
       occupantId: "o0000000000000000" })).rejects.toMatchObject({ status: 409 });
-    expect(readers.configuration.getAgent).toHaveBeenCalledTimes(1);
+    expect(readers.configuration.getAgent).toHaveBeenCalledTimes(2);
     readers.agents.get.mockResolvedValueOnce(teamsSnapshot).mockResolvedValueOnce({ ...teamsSnapshot,
       teams: [{ ...teamsSnapshot.teams[0]!, agents: [{ ...teamsSnapshot.teams[0]!.agents[0]!, occupantId: "o0000000000000000" }] }] });
     await expect(apps.dashboardRead(owner, app.id, { resource: "activity", ...base })).rejects.toMatchObject({ status: 409 });

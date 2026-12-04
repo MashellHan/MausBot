@@ -463,4 +463,61 @@ describe("Antigravity CLI (agy) support in Agent Team", () => {
     await teams.get(true);
     expect(processInfoCalls).toBe(3);
   });
+
+  it("verifies alphanumeric Herdr workspace IDs such as wA across teams, configuration, and activity", async () => {
+    const nowMs = Date.UTC(2026, 10, 26, 10, 0);
+    const { home, project } = await createAgyFixture(nowMs);
+    const seat = {
+      pane_id: "wA:p3",
+      workspace_id: "wA",
+      name: "mausbot-review",
+      agent: "agy",
+      agent_status: "done",
+      cwd: project,
+      terminal_id: "term_wa_3",
+      agent_session: { agent: "agy", kind: "id", source: "herdr:antigravity_cli", value: SESSION },
+    };
+    const run = async (args: readonly string[]) => {
+      if (args.includes("workspace")) {
+        return JSON.stringify({ result: { workspaces: [{ workspace_id: "wA", label: "Finance Research" }] } });
+      }
+      if (args.includes("process-info")) {
+        return JSON.stringify({
+          result: {
+            process_info: {
+              pane_id: "wA:p3",
+              foreground_processes: [{ argv: ["antigravity", "--model", "gemini-4-neon-1m"] }],
+            },
+          },
+        });
+      }
+      return JSON.stringify({ result: { agents: [seat] } });
+    };
+
+    const teams = createLocalAgentTeamsProvider({ home, codexHome: join(home, ".codex"), run, now: () => nowMs });
+    const snapshot = await teams.get();
+    const team = snapshot.teams[0]!;
+    const member = team.agents[0]!;
+    expect(team).toMatchObject({ id: "wA", name: "Finance Research", tokenUsage24h: { coverage: "partial", knownTokens: 36_000 } });
+    expect(member).toMatchObject({
+      id: "wA:p3",
+      name: "mausbot-review",
+      role: "Reviewer One",
+      model: "gemini-4-neon",
+      contextUsed: 35_000,
+      tokenUsage24h: { coverage: "partial", knownTokens: 36_000 },
+    });
+
+    const config = createLocalAgentConfigurationProvider({ home, run });
+    const rules = await config.getTeamRules("wA");
+    expect(rules).toMatchObject({ teamId: "wA", status: "ready" });
+    const cfg = await config.getAgent("wA:p3");
+    expect(cfg.occupantId).toBe(localAgentOccupantId(seat, "wA:p3"));
+    expect(cfg.agent.status).toBe("ready");
+
+    const activity = createLocalAgentActivityProvider({ home, codexHome: join(home, ".codex"), run, now: () => nowMs });
+    const recent = await activity.get("wA:p3");
+    expect(recent.status).toBe("ready");
+    expect(recent.events).toHaveLength(3);
+  });
 });
