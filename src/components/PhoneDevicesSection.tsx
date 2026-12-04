@@ -371,6 +371,8 @@ export function PhoneDevicesSection({
   extraPairedRows = null,
   extraPairedCount = 0,
   unifiedLayout = false,
+  hidePairRow = false,
+  pairSectionExtra = null,
 }: {
   profileEmail?: string;
   focusRequest?: number;
@@ -382,6 +384,10 @@ export function PhoneDevicesSection({
   extraPairedCount?: number;
   /** True on PhonePage: renders Paired (top) + Pair a phone card, leaving Computer & Advanced to PhoneComputerAndAdvanced. */
   unifiedLayout?: boolean;
+  /** True when another phone-app pairing option (e.g. Tailscale Funnel) owns the native phone app slot in the Pair a phone section. */
+  hidePairRow?: boolean;
+  /** Extra rows or cards rendered inside the single "Pair a phone" section (e.g. Funnel phone app and PWA bridge). */
+  pairSectionExtra?: React.ReactNode;
 }) {
   const c = usePhoneSetupController(profileEmail);
   const state = c.state;
@@ -463,9 +469,12 @@ export function PhoneDevicesSection({
             </SettingsGroup>
           )}
           <SettingsGroup label={t("phone.pair.section")} block="pair">
-            <SettingsRows>
-              <PairRow reason={remoteBlocked}>{pairButton}</PairRow>
-            </SettingsRows>
+            {!hidePairRow && (
+              <SettingsRows>
+                <PairRow reason={remoteBlocked}>{pairButton}</PairRow>
+              </SettingsRows>
+            )}
+            {pairSectionExtra}
           </SettingsGroup>
         </>
       ) : (
