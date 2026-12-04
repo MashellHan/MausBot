@@ -66,13 +66,15 @@ it("with parallel room jobs off, tells the requester and the room that three sam
   }
 }, 90_000);
 
-it("shows a round of @mentioned members waiting on the one replying", async () => {
+it("with parallel room jobs off, shows a round of @mentioned members waiting on the one replying", async () => {
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });
   const env = { OPENMAUSBOT_URL: session.info.url };
   const cli = (...args: string[]) => runControlOmb(args, { env }) as Promise<any>;
+  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, headers: { Origin: session.info.url }, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
   const events = await openSse(`${session.info.url}/api/events`, { Origin: session.info.url });
   try {
+    expect((await api("/api/config", { features: { parallelRoomJobs: false } }, "PATCH")).features.parallelRoomJobs).toBe(false);
     const first = (await cli("new-bot", "--name", "First", "--section", "A")).bot;
     const second = (await cli("new-bot", "--name", "Second", "--section", "A")).bot;
     const room = (await tool("create_channel", { name: "Studio", member_ids: [first.id, second.id] })).channel;
