@@ -183,8 +183,8 @@ vi.mock("./ProgressiveIntakeNote", () => ({
 }));
 
 vi.mock("./RoomQueueList", () => ({
-  RoutedByLine: ({ routedBy }: { routedBy: string }) =>
-    createElement("div", { "data-testid": "routed-by-line" }, routedBy),
+  RoutedByLine: ({ routedBy }: { routedBy: NonNullable<Message["routedBy"]> }) =>
+    createElement("div", { "data-testid": "routed-by-line" }, `${routedBy.provider}:${Math.round(routedBy.probability * 100)}`),
 }));
 
 import { RoomTextMessage } from "./RoomTextMessage";
@@ -283,7 +283,7 @@ describe("RoomTextMessage", () => {
   it("renders a bot message stripping leaked harness/thought tags, toggles raw markdown view, and wires reply/speak/fork actions", async () => {
     const message = makeMessage({
       text: "<thought>hidden reasoning</thought>Visible answer",
-      routedBy: "Coordinator",
+      routedBy: { provider: "gemini", probability: 0.92 },
       concurrentWorker: { label: "Worker A" } as unknown as Message["concurrentWorker"],
       attachments: [{ kind: "audio", path: "/tmp/note.ogg" } as unknown as NonNullable<Message["attachments"]>[number]],
     });
@@ -292,7 +292,7 @@ describe("RoomTextMessage", () => {
     expect(host.querySelector('[data-look="message-bot"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="chat-markdown"]')?.textContent).toBe("Visible answer");
     expect(host.querySelector('[data-testid="concurrent-worker-note"]')?.textContent).toBe("Worker A");
-    expect(host.querySelector('[data-testid="routed-by-line"]')?.textContent).toBe("Coordinator");
+    expect(host.querySelector('[data-testid="routed-by-line"]')?.textContent).toBe("gemini:92");
     expect(host.querySelector('[data-testid="voice-note"]')?.textContent).toBe("/tmp/note.ogg");
     expect(host.querySelector('[data-testid="speak-btn"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="react-btn"]')).toBeTruthy();
