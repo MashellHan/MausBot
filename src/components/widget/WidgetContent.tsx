@@ -76,7 +76,7 @@ export function WidgetBadge({ node }: { node: WidgetNode }) {
       dir="auto"
       className={cn(
         "inline-flex shrink-0 items-center whitespace-nowrap font-medium", BADGE_SIZE[widgetString(node, "size") ?? "md"] ?? BADGE_SIZE.md,
-        node.pill === false ? "rounded-[8px]" : "rounded-full",
+        node.pill === false ? "rounded-lg" : "rounded-full",
         variant === "solid" ? BADGE_SOLID[color] ?? BADGE_SOLID.secondary : BADGE_INK[color] ?? BADGE_INK.secondary,
         variant === "outline" && "shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_45%,transparent)]",
         variant !== "solid" && variant !== "outline" && "bg-[color:color-mix(in_srgb,currentColor_13%,transparent)]",
@@ -101,7 +101,7 @@ export function WidgetProgress({ node }: { node: WidgetNode }) {
         aria-valuetext={label ? `${percent}%, ${label}` : undefined}
         className="h-1.5 overflow-hidden rounded-full bg-ink/[0.1]"
       >
-        <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-accent transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-3 text-[13px] leading-[18px]">
         <span className="tabular-nums text-ink-secondary">{percent}%</span>

@@ -11,7 +11,7 @@ import type { LocaleKey } from "@/locales";
 import type { BurstCardData, BurstChildRow, BurstChildStatus, BurstView } from "../../shared/burst";
 
 const BUTTON = "rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-50";
-const PRIMARY = "rounded-lg bg-accent px-3 py-1 text-[12px] font-medium text-white hover:bg-accent/90 disabled:opacity-50";
+const PRIMARY = "rounded-lg bg-accent px-3 py-1 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50";
 
 const STATUS: Record<BurstChildStatus, LocaleKey> = {
   queued: "burst.status.queued", running: "burst.status.running", done: "burst.status.done", failed: "burst.status.failed", cancelled: "burst.status.cancelled",

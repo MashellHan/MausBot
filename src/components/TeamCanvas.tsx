@@ -170,7 +170,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     return { sizes, columns: bestColumns(sizes, { width: Math.round(viewportSize.width / 200) * 200, height: Math.round(viewportSize.height / 200) * 200 }) };
   }, [geometries, sections, viewportSize]);
   const tiles = useMemo(() => layoutTeams(sections, positions, columnsFor), [sections, positions, columnsFor]);
-  const deptLinks = useMemo(() => departmentLinkLines(sections, tiles, coordination), [sections, tiles, coordination]);
+  const deptLinks = useMemo(() => departmentLinkLines(sections, tiles, coordination, state.bots), [sections, tiles, coordination, state.bots]);
   const liveDeptLinks = useMemo(() => activeDepartmentLinks(edges, state.bots), [edges, state.bots]);
   const placedDeptLinks = useMemo(() => deptLinks.map((line) => {
     const others = deptLinks.filter((other) => other !== line).map((other) => other.path);

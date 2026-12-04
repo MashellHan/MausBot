@@ -6,16 +6,61 @@ import { forgetSharedSession } from "./session-reuse";
 
 export const SESSION_ENDED_REASON = "Your session ended. Pair this device again to keep using it.";
 const ENDED_KEY = "omb.session-ended";
+const TAILNET_REAUTH_ATTEMPTED_KEY = "omb.tailnet-reauth-attempted";
 const SESSION_CONFIRM_BACKOFF_MS = 400;
 
 let ended = false;
 let checking: Promise<SessionState | null> | null = null;
+let tailnetReauthAttempted = false;
+let tailnetReauthPending: Promise<boolean> | null = null;
 const listeners = new Set<() => void>();
+
+function hasAttemptedTailnetReauth(): boolean {
+  if (tailnetReauthAttempted) return true;
+  try { return sessionStorage.getItem(TAILNET_REAUTH_ATTEMPTED_KEY) === "1"; } catch { return false; }
+}
+
+function recordTailnetReauthAttempt(): void {
+  tailnetReauthAttempted = true;
+  try { sessionStorage.setItem(TAILNET_REAUTH_ATTEMPTED_KEY, "1"); } catch { }
+}
+
+export function clearTailnetPeerReauthAttempt(): void {
+  tailnetReauthAttempted = false;
+  try { sessionStorage.removeItem(TAILNET_REAUTH_ATTEMPTED_KEY); } catch { }
+}
 
 export function isConfirmedSessionRevocation(state: SessionState): boolean {
   if (state.kind !== "unauthenticated") return false;
   if (state.error === TEAM_LEFT_REFUSAL) return true;
   return /expired or was revoked|invalid bearer|session.*ended/i.test(state.error);
+}
+
+/** Attempt silent same-account Tailscale peer re-authentication when running inside the desktop app on a peer's `*.ts.net` origin. */
+export async function tryTailnetPeerReauth(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (typeof window === "undefined" || typeof location === "undefined") return false;
+  if (isRemotePwaMode()) return false;
+  const ogb = window.ogb;
+  if (!ogb || ogb.app?.ownPage === true || ogb.remoteClient?.active === true) return false;
+  if (!/\.ts\.net$/i.test(location.hostname)) return false;
+  if (tailnetReauthPending) return tailnetReauthPending;
+  if (hasAttemptedTailnetReauth()) return false;
+  recordTailnetReauthAttempt();
+  tailnetReauthPending = (async () => {
+    try {
+      const res = await fetchImpl("/api/auth/tailnet-peer", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ cookie: true }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  })().finally(() => { tailnetReauthPending = null; });
+  return tailnetReauthPending;
 }
 
 export function markSessionEnded(options?: { clearStoredPwaAuth?: boolean }): void {
@@ -36,6 +81,7 @@ export function verifyActiveSession(): Promise<SessionState | null> {
   checking = (async () => {
     const first = await readSessionState();
     if (first.kind === "session") {
+      clearTailnetPeerReauthAttempt();
       rememberTeamSignIn(first.teamSignIn);
       return first;
     }
@@ -43,10 +89,19 @@ export function verifyActiveSession(): Promise<SessionState | null> {
     await new Promise((resolve) => setTimeout(resolve, SESSION_CONFIRM_BACKOFF_MS));
     const confirmed = await readSessionState();
     if (confirmed.kind === "session") {
+      clearTailnetPeerReauthAttempt();
       rememberTeamSignIn(confirmed.teamSignIn);
       return confirmed;
     }
     if (confirmed.kind === "unauthenticated") {
+      if (await tryTailnetPeerReauth()) {
+        const refreshed = await readSessionState();
+        if (refreshed.kind === "session") {
+          clearTailnetPeerReauthAttempt();
+          rememberTeamSignIn(refreshed.teamSignIn);
+          return refreshed;
+        }
+      }
       markSessionEnded({ clearStoredPwaAuth: isConfirmedSessionRevocation(confirmed) });
     }
     return confirmed;
@@ -82,5 +137,6 @@ export function endedBeforeReload(): boolean {
 }
 
 export function forgetEndedSession(): void {
+  clearTailnetPeerReauthAttempt();
   try { sessionStorage.removeItem(ENDED_KEY); } catch { }
 }

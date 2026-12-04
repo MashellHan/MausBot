@@ -5,6 +5,8 @@ export interface RoomLineItem {
   threadId: string;
   state: "running" | "queued";
   assignmentId?: string;
+  /** True when the round runs members in parallel: queued members wait only on their own availability elsewhere, never on another member in this room. */
+  parallel?: boolean;
 }
 
 export function roomQueue(items: readonly RoomLineItem[], speakers: ReadonlyMap<string, string> = new Map()): RoomQueueEntry[] {
@@ -15,18 +17,22 @@ export function roomQueue(items: readonly RoomLineItem[], speakers: ReadonlyMap<
     const placed = line[index];
     if (!placed) line.push(item);
     else line[index] = { ...placed, ...(item.state === "running" ? { state: "running" as const } : {}),
+      ...(item.parallel ? { parallel: true } : {}),
       ...(!placed.assignmentId && item.assignmentId ? { assignmentId: item.assignmentId } : {}) };
     lines.set(item.threadId, line);
   }
   const entries: RoomQueueEntry[] = [];
   for (const [threadId, raw] of lines) {
     const line = [...raw.filter(item => item.state === "running"), ...raw.filter(item => item.state === "queued")];
-    if (!line.some(item => item.state === "queued")) continue;
+    const parallel = line.some(item => item.parallel);
+    const hasQueued = line.some(item => item.state === "queued");
+    const runningCount = line.filter(item => item.state === "running").length;
+    if (!hasQueued && !(parallel && runningCount > 1)) continue;
     const running = line.find(item => item.state === "running");
     const speaker = speakers.get(threadId);
     line.forEach((item, index) => {
       const ahead = index > 0 ? line[index - 1]!.botId : undefined;
-      const waitingFor = item.state === "running" ? undefined
+      const waitingFor = item.state === "running" || item.parallel ? undefined
         : running?.botId ?? ahead ?? (speaker !== item.botId ? speaker : undefined);
       entries.push({
         botId: item.botId, threadId, state: item.state, position: index + 1, of: line.length,

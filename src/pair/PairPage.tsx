@@ -20,6 +20,7 @@ import {
 import { pairedDestination } from "../lib/phone-pairing";
 import { activatePwaPairing, clearPendingPwaPairHash, parsePwaPairHash, remoteFetch, type PwaAuthRecord } from "../lib/pwa-config";
 import { requestWebPushPermissionOnGesture } from "../lib/web-push";
+import { tryTailnetPeerReauth } from "../lib/session-ended";
 import type { PwaPairingPayload } from "../../shared/pwa-bridge";
 import { t } from "../lib/i18n";
 import { formatPairingCode, PAIRING_INPUT_PROBLEM_KEY, readPairingInput } from "../../shared/pairing-code";
@@ -173,6 +174,20 @@ export function PairPage({
       setOpening(false);
       setError(result.error);
     });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (pendingPwaReplace || opening || initialCode || initialEmail) return;
+    let active = true;
+    void (async () => {
+      if (!await tryTailnetPeerReauth()) return;
+      if (!active) return;
+      const state = await readSessionState();
+      if (!active || state.kind !== "session") return;
+      location.replace(pairedDestination(location.search));
+    })();
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

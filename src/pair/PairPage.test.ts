@@ -2,23 +2,30 @@ import { createElement, type EffectCallback } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const f = vi.hoisted(() => ({ effects: [] as EffectCallback[], pair: vi.fn(), activatePwa: vi.fn() }));
+const f = vi.hoisted(() => ({ effects: [] as EffectCallback[], pair: vi.fn(), activatePwa: vi.fn(), readSessionState: vi.fn() }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useEffect: (effect: EffectCallback) => { f.effects.push(effect); } }));
-vi.mock("../lib/session", async original => ({ ...await original<typeof import("../lib/session")>(), pairWithCode: f.pair, readSessionState: vi.fn().mockResolvedValue({ kind: "unauthenticated", error: "" }) }));
+vi.mock("../lib/session", async original => ({ ...await original<typeof import("../lib/session")>(), pairWithCode: f.pair, readSessionState: f.readSessionState }));
 vi.mock("../lib/pwa-config", async original => ({ ...await original<typeof import("../lib/pwa-config")>(), activatePwaPairing: f.activatePwa }));
 vi.mock("../components/DesktopWorkspaceSwitcher", () => ({ DesktopWorkspaceSwitcher: () => null }));
 import { backToComputer, codeProblem, codeReady, noCodeHint, openInAppLink, PairPage, pairIntro, pairsAutomatically, pairTitle, parsePwaLinkInput, phoneBrowser, TeamLeftPage, teamPage, unencryptedPublic } from "./PairPage";
+import { clearTailnetPeerReauthAttempt, tryTailnetPeerReauth } from "../lib/session-ended";
 import en from "../locales/en.json";
 import type { EnvironmentDescriptor } from "../lib/session";
 
 const code = "ABCD-EFGH-JK23";
 const androidChrome = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const windowsChrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-const render = (initialCode: string | null) => { f.effects = []; return renderToStaticMarkup(createElement(PairPage, { initialCode })); };
+const render = (initialCode: string | null, extraProps?: Partial<Parameters<typeof PairPage>[0]>) => {
+  f.effects = [];
+  return renderToStaticMarkup(createElement(PairPage, { initialCode, ...extraProps }));
+};
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 let replaced: string[];
 beforeEach(() => {
-  f.pair.mockReset(); replaced = [];
+  clearTailnetPeerReauthAttempt();
+  f.pair.mockReset();
+  f.readSessionState.mockReset().mockResolvedValue({ kind: "unauthenticated", error: "" });
+  replaced = [];
   vi.stubGlobal("location", { replace: (url: string) => replaced.push(url) });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
 });
@@ -45,6 +52,64 @@ it("a code that no longer works falls back to the form, with the reason", async 
   vi.stubGlobal("window", { ogb: { workspaces: {} } });
   f.pair.mockResolvedValue({ ok: false, error: "That pairing code has expired." });
   render(code); f.effects[0](); await flush();
+  expect(replaced).toEqual([]);
+});
+
+it("silently re-authenticates a desktop Tailnet peer page and returns once the session cookie is confirmed", async () => {
+  vi.stubGlobal("window", { ogb: { app: { ownPage: false } } });
+  vi.stubGlobal("location", { hostname: "macmini-2.tail2fae13.ts.net", search: "", replace: (url: string) => replaced.push(url) });
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  f.readSessionState.mockResolvedValue({ kind: "session", id: "s1", scopes: ["admin", "client"] });
+  render(null);
+  f.effects[1]();
+  await flush();
+  expect(fetchMock).toHaveBeenCalledWith("/api/auth/tailnet-peer", expect.objectContaining({ method: "POST" }));
+  expect(f.readSessionState).toHaveBeenCalledOnce();
+  expect(replaced).toEqual(["/"]);
+});
+
+it("stays on PairPage without reloading when Tailnet re-auth returns 200 but the session cookie does not persist", async () => {
+  vi.stubGlobal("window", { ogb: { app: { ownPage: false } } });
+  vi.stubGlobal("location", { hostname: "macmini-2.tail2fae13.ts.net", search: "", replace: (url: string) => replaced.push(url) });
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  f.readSessionState.mockResolvedValue({ kind: "unauthenticated", error: "" });
+  render(null);
+  f.effects[1]();
+  await flush();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(replaced).toEqual([]);
+  render(null);
+  f.effects[1]();
+  await flush();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(replaced).toEqual([]);
+});
+
+it("does not repeat POST /api/auth/tailnet-peer when an earlier boot or session check was already refused", async () => {
+  vi.stubGlobal("window", { ogb: { app: { ownPage: false } } });
+  vi.stubGlobal("location", { hostname: "macmini-2.tail2fae13.ts.net", search: "", replace: (url: string) => replaced.push(url) });
+  const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 403 });
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await tryTailnetPeerReauth()).toBe(false);
+  render(null);
+  f.effects[1]();
+  await flush();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(replaced).toEqual([]);
+});
+
+it("skips silent Tailnet peer re-auth when an invited email link opens PairPage", async () => {
+  vi.stubGlobal("window", { ogb: { app: { ownPage: false } } });
+  vi.stubGlobal("location", { hostname: "macmini-2.tail2fae13.ts.net", search: "?email=alice@example.com", replace: (url: string) => replaced.push(url) });
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  f.readSessionState.mockResolvedValue({ kind: "session", id: "s1", scopes: ["admin", "client"] });
+  render(null, { initialEmail: "alice@example.com" });
+  f.effects[1]();
+  await flush();
+  expect(fetchMock).not.toHaveBeenCalled();
   expect(replaced).toEqual([]);
 });
 
