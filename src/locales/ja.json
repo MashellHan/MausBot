@@ -8121,7 +8121,6 @@
   "computer.miniApps.pinToBot": "{name} にピン留め（デフォルトで開く）",
   "computer.miniApps.unpinFromBot": "{name} のピン留めを解除（デフォルト設定中）",
   "botIdentity.ai.getGeminiKey": "Gemini の API キーを取得",
-  "botIdentity.ai.keyNeeded": "画像の作成には画像用の API キーが必要です。Antigravity や Gemini などの AI サブスクリプションでは、ここで画像を作成できません。",
   "call.live.geminiNoSpeechEnd": "Gemini は話し始めを検出しましたが、話し終わりを検出していません。応答がない場合は、マイクをミュートしてからミュートを解除してください。",
   "call.live.historyHint": "通話の開始時に通話サービスへ送られます。最大 {messages} 件、各 {messageChars} 文字、合計 {totalChars} 文字までです。",
   "call.live.historyMessageChars": "1 メッセージあたりの文字数",
@@ -12043,5 +12042,9 @@
   "webPanels.settings.renamePage": "パネルの名前を変更",
   "botOverview.line.worksAcross": "所属部門と連携し、他部門とは次と連携します: {names}。",
   "botOverview.line.worksThrough": "所属部門と連携し、他部門とは {chief} を通じて連携します。",
-  "botOverview.line.worksOnlyDepartment": "所属部門内でのみ連携します。"
+  "botOverview.line.worksOnlyDepartment": "所属部門内でのみ連携します。",
+  "imageGen.engine.codex": "{names} のボットは Codex 自身の画像ツールで画像を作成でき、ChatGPT プランの利用枠にカウントされます。無料プランでは利用できません。",
+  "imageGen.engine.grok": "アカウントに SuperGrok がある場合、{names} のボットは Grok 自身の画像ツールで画像を作成できます。",
+  "imageGen.engine.none": "{names} のボットにはここでプロバイダーを設定する必要があります。これらのサインインはこのアプリで画像を作成できません。",
+  "botIdentity.ai.providerNeeded": "アバターには画像プロバイダー（画像 API キーまたは Higgsfield サインイン）が必要です。AI サブスクリプションではアバターを作成できません。"
 }

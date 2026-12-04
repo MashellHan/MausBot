@@ -12249,7 +12249,6 @@
   "computer.usage.teamPr.windowDays": "近 {days} 天",
   "computer.usage.teamPr.windowMtd": "本月至今",
   "botIdentity.ai.getGeminiKey": "获取 Gemini API 密钥",
-  "botIdentity.ai.keyNeeded": "生成图片需要图片 API 密钥。Antigravity 或 Gemini 等 AI 订阅无法在这里生成图片。",
   "call.live.geminiNoSpeechEnd": "Gemini 听到你开始说话，但没听到你说完。如果它没有回应，请将麦克风静音后再取消静音。",
   "call.live.historyHint": "通话开始时发送给通话服务。最多 {messages} 条消息，每条 {messageChars} 个字符，总计 {totalChars} 个字符。",
   "call.live.historyMessageChars": "每条消息字符数",
@@ -12642,5 +12641,9 @@
   "settings.vault.connect.secrets.paste": "粘贴访问令牌",
   "settings.vault.connect.onePassword.keptHere": "密钥会加密保存在这台电脑上。你可以随时在这里或在 1Password 中将其移除。",
   "settings.vault.connect.bitwarden.keptHere": "API 密钥和主密码会加密保存在这台电脑上。你可以随时断开连接。",
-  "settings.vault.connect.secrets.keptHere": "访问令牌会加密保存在这台电脑上。你可以随时在这里或在 Bitwarden 中将其移除。"
+  "settings.vault.connect.secrets.keptHere": "访问令牌会加密保存在这台电脑上。你可以随时在这里或在 Bitwarden 中将其移除。",
+  "imageGen.engine.codex": "使用 {names} 的机器人可以通过 Codex 自带的图像工具生成图片，额度计入你的 ChatGPT 套餐。免费套餐不支持。",
+  "imageGen.engine.grok": "如果账号拥有 SuperGrok，使用 {names} 的机器人可以通过 Grok 自带的图像工具生成图片。",
+  "imageGen.engine.none": "使用 {names} 的机器人需要在这里配置图片提供方：这些登录方式无法在本应用中生成图片。",
+  "botIdentity.ai.providerNeeded": "生成头像需要图片提供方：图片 API 密钥或 Higgsfield 登录。AI 订阅无法生成头像。"
 }

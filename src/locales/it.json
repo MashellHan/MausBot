@@ -11558,7 +11558,6 @@
   "computer.miniApps.pinToBot": "Fissa su {name} (apri per impostazione predefinita)",
   "computer.miniApps.unpinFromBot": "Rimuovi da {name} (fissato come predefinito)",
   "botIdentity.ai.getGeminiKey": "Ottieni una chiave API Gemini",
-  "botIdentity.ai.keyNeeded": "Le immagini richiedono una chiave API per immagini. Gli abbonamenti IA come Antigravity o Gemini non possono crearle qui.",
   "call.live.geminiNoSpeechEnd": "Gemini ti ha sentito iniziare a parlare, ma non smettere. Se non risponde, disattiva e riattiva il microfono.",
   "call.live.historyHint": "Inviato al servizio di chiamata all'inizio di una chiamata. Accetta fino a {messages} messaggi, {messageChars} caratteri ciascuno e {totalChars} in tutto.",
   "call.live.historyMessageChars": "Caratteri per messaggio",
@@ -11948,5 +11947,9 @@
   "settings.vault.connect.secrets.paste": "Incolla il token di accesso",
   "settings.vault.connect.onePassword.keptHere": "La chiave è conservata cifrata su questo computer. Rimuovila quando vuoi, qui o in 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "La chiave API e la password principale sono conservate cifrate su questo computer. Disconnetti quando vuoi.",
-  "settings.vault.connect.secrets.keptHere": "Il token di accesso è conservato cifrato su questo computer. Rimuovilo quando vuoi, qui o in Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Il token di accesso è conservato cifrato su questo computer. Rimuovilo quando vuoi, qui o in Bitwarden.",
+  "imageGen.engine.codex": "I bot su {names} possono creare immagini con lo strumento immagini di Codex, conteggiate nel tuo piano ChatGPT. I piani gratuiti non possono.",
+  "imageGen.engine.grok": "I bot su {names} possono creare immagini con lo strumento immagini di Grok se l'account ha SuperGrok.",
+  "imageGen.engine.none": "I bot su {names} richiedono un fornitore configurato qui: quegli accessi non possono creare immagini in questa app.",
+  "botIdentity.ai.providerNeeded": "Gli avatar richiedono un fornitore di immagini: una chiave API per immagini o un accesso Higgsfield. Gli abbonamenti IA non possono creare avatar."
 }

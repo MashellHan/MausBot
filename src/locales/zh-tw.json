@@ -10510,7 +10510,6 @@
   "botApi.call.asOwner": "代表你的身分",
   "botApi.hintAsOwner": "應用程式與腳本可透過金鑰傳送訊息給 {name} 並取得回覆。此金鑰將代表你的身分執行，因此 {name} 會依其既有的存取權限等級處理請求。",
   "botIdentity.ai.getGeminiKey": "取得 Gemini API 金鑰",
-  "botIdentity.ai.keyNeeded": "產生圖片需要圖片 API 金鑰。Antigravity 或 Gemini 等 AI 訂閱無法在這裡產生圖片。",
   "botOverview.line.allDepartments": "負責所有部門，包含新建的部門。",
   "botPanel.advanced.hint": "「代表你傳送內容」與應用程式存取權限皆在該處設定。",
   "botPanel.advanced.title": "進階模式中有更多設定",
@@ -11962,5 +11961,9 @@
   "settings.vault.connect.secrets.paste": "貼上存取權杖",
   "settings.vault.connect.onePassword.keptHere": "金鑰會加密保存在這台電腦上。你隨時可以在這裡或在 1Password 中將它移除。",
   "settings.vault.connect.bitwarden.keptHere": "API 金鑰和主密碼會加密保存在這台電腦上。你隨時可以中斷連線。",
-  "settings.vault.connect.secrets.keptHere": "存取權杖會加密保存在這台電腦上。你隨時可以在這裡或在 Bitwarden 中將它移除。"
+  "settings.vault.connect.secrets.keptHere": "存取權杖會加密保存在這台電腦上。你隨時可以在這裡或在 Bitwarden 中將它移除。",
+  "imageGen.engine.codex": "使用 {names} 的機器人可以透過 Codex 內建的圖片工具產生圖片，並計入你的 ChatGPT 方案額度。免費方案不支援。",
+  "imageGen.engine.grok": "若帳號擁有 SuperGrok，使用 {names} 的機器人可以透過 Grok 內建的圖片工具產生圖片。",
+  "imageGen.engine.none": "使用 {names} 的機器人需要在這裡設定圖片供應商：這些登入方式無法在此應用程式中產生圖片。",
+  "botIdentity.ai.providerNeeded": "頭像需要圖片供應商：圖片 API 金鑰或 Higgsfield 登入。AI 訂閱無法產生頭像。"
 }

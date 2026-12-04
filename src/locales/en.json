@@ -1334,7 +1334,6 @@
   "botIdentity.ai.generating": "Generating…",
   "botIdentity.ai.getGeminiKey": "Get a Gemini API key",
   "botIdentity.ai.imageModel": "Image model",
-  "botIdentity.ai.keyNeeded": "Pictures need an image API key. AI subscriptions such as Antigravity or Gemini can't make them here.",
   "botIdentity.ai.keyless": "Leave blank for a keyless connection",
   "botIdentity.ai.modelInvalid": "Use a model ID of at most 200 characters without control characters",
   "botIdentity.ai.modelPlaceholder": "Model ID from your image provider",
@@ -12897,5 +12896,9 @@
   "settings.vault.connect.secrets.paste": "Paste the access token",
   "settings.vault.connect.onePassword.keptHere": "The key is kept encrypted on this computer. Remove it any time, here or in 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "The API key and master password are kept encrypted on this computer. Disconnect any time.",
-  "settings.vault.connect.secrets.keptHere": "The access token is kept encrypted on this computer. Remove it any time, here or in Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "The access token is kept encrypted on this computer. Remove it any time, here or in Bitwarden.",
+  "imageGen.engine.codex": "Bots on {names} can make images with Codex's own image tool, counted against your ChatGPT plan. Free plans can't.",
+  "imageGen.engine.grok": "Bots on {names} can make images with Grok's own image tool if the account has SuperGrok.",
+  "imageGen.engine.none": "Bots on {names} need a provider set up here: those sign-ins can't make images in this app.",
+  "botIdentity.ai.providerNeeded": "Avatars need an image provider: an image API key or a Higgsfield sign-in. AI subscriptions can't make avatars."
 }

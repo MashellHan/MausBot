@@ -4240,7 +4240,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -4718,7 +4717,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11253,7 +11256,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -11731,7 +11733,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15666,7 +15672,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -16144,7 +16149,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -19932,7 +19941,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -20410,7 +20418,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -31885,7 +31897,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -32362,7 +32373,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -40487,7 +40502,6 @@
       "computer.miniApps.pinToBot": "766644d3c8094d2b7b08c8140ef19c235204fac184113d16443e2101e3594d34",
       "computer.miniApps.unpinFromBot": "39910f3a9dad48020254dd814744ce691c064e36d05aca08edf8a9e2687f00cd",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -44409,7 +44423,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -52175,7 +52193,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -52653,7 +52670,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -59887,7 +59908,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -60365,7 +60385,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -71896,7 +71920,6 @@
       "botAccess.keepDesktop.description": "c9640596715855eda9ac7cd4c6ef2446e66c7b35f1c9fa0852ec4a15f9ea24fe",
       "botAccess.keepDesktop.title": "9d9dab72fa3162929c13921a96d12304dd4b0010742acebcb84e2a68e6ba1100",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "botIdentity.soul.openLarge": "ad11ee8b09b49752c213515fa2f5b2c9bc5c6d51fcf859d2e7d33cebb70b9935",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
@@ -72438,7 +72461,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -79726,7 +79753,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -80204,7 +80230,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -86233,7 +86263,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -86711,7 +86740,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -90920,7 +90953,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -91397,7 +91429,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -97589,7 +97625,6 @@
       "chat.selectText": "3370146d6d466cb3f995368c8e13f1852d5d27a780ca2ff654e9c72c1ef912cb",
       "chat.selectTextHint": "8162ac64cc6baadf9bc67b11d198aea97bf8f98613294549e50e98b31165e359",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "call.live.geminiNoSpeechEnd": "dd45304cd8109cb2234bd2b1bb9eb1fabac34bb96de34675b23cc9623a03cee2",
       "call.live.historyHint": "1b1fcdeca4d88719300bc5d3f30fa4dd9642e64185b385b729e2f6e3fb974926",
       "call.live.historyMessageChars": "789ca501327c09708338fc68a0261dc14a8be0c2dcb9a160941d0f0b985fc881",
@@ -98067,7 +98102,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99366,7 +99405,6 @@
       "botIdentity.ai.generating": "d20a4476a0a85978547a5781e7e575e8358f102137bf253706db20ee0fe6061c",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
       "botIdentity.ai.imageModel": "c1329b9fbe25eeb806af69fbffc373cd415e74ad8d05a087e8e36f34288777ec",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "botIdentity.ai.keyless": "30754b8365e359328829aa4379b1d9eef2124da0efb7ab06ab94b85df88b874c",
       "botIdentity.ai.modelInvalid": "910705fd04cb1c888e0e27f7be042ae529e040c76bee7a4d4bd6a95289dac98e",
       "botIdentity.ai.modelPlaceholder": "a1ad3d9907fb6b6b09e20d4916c5a40474aede02afd09f075425312c8990b6cd",
@@ -110713,7 +110751,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -121146,7 +121188,6 @@
       "botApi.call.asOwner": "1bd1e440219a2870b1dd232ff770118dcdc123605baf5ffb6769f9bf090114c7",
       "botApi.hintAsOwner": "55b0e4cf6813f99313508d54749fac951cf72290c037bc78694847913c0ec2bb",
       "botIdentity.ai.getGeminiKey": "d1215fec7c234a1d1b76df434e3217caaf1277ecf639181ff0da60578684cab4",
-      "botIdentity.ai.keyNeeded": "0a29669c56506e0be3757e4e7671dfe02da71bc6321a3361d305709b80e92416",
       "botOverview.line.allDepartments": "952492092b6cc68ca329b8042c1cd8ea5c7b90da3934aff0a9beaa94c9bdc55c",
       "botPanel.advanced.hint": "434ef07a7c8eafd2789a2fc936f8d050b62d7658d6777b0494db07e3c7d6294f",
       "botPanel.advanced.title": "d823803689ad1713989d7cd80dde661392f93c2a6a5690e748ab88ed10c98237",
@@ -122679,7 +122720,11 @@
       "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
       "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
       "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
-      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8",
+      "imageGen.engine.codex": "6c46eec2badaccc361d33c47e7bf439f3f18fc7446f376dc9c8dce41ee3a665e",
+      "imageGen.engine.grok": "d0dd532ae856d55a1a1fbccdfd38c9bc016656bc6ef26e5e320f79a2c29ac37e",
+      "imageGen.engine.none": "13a5a73cbf1f8bb569955569e34d605c0a32ace4f8449632929d721fbe1a1e8a",
+      "botIdentity.ai.providerNeeded": "e2daf1369fd56124eb1749d812d9a131c08df1d088f8af5359de5e1fe4fc3cac"
     }
   }
 }
