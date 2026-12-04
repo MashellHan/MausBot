@@ -84,6 +84,7 @@ const FILES = [
   "src/components/settings/PwaBridgeViews.tsx",
   "src/components/settings/SettingsDialog.tsx",
   "src/components/settings/SettingsNav.tsx",
+  "src/components/settings/SettingsNavSearch.tsx",
   "src/components/settings/SettingsPageHeader.tsx",
   "src/components/settings/SettingsStates.tsx",
   "src/components/settings/SettingsWindow.tsx",

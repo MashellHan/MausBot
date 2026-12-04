@@ -319,6 +319,11 @@
   "apps.subtitle": "Bir uygulamayı veya kendi MCP sunucunuzu bir kez bağlayın. Ardından hangi botların kullanabileceğini seçin.",
   "apps.title": "Uygulamalar",
   "apps.usedBy": "{names} tarafından kullanılıyor",
+  "apps.onlyYou": "Yalnızca sen",
+  "apps.whom.me": "Yalnızca ben",
+  "apps.whom.team": "{team} içindeki herkes",
+  "apps.whom.meHint": "Bu hesabı yalnızca kendi özel sohbetlerin kullanır.",
+  "apps.whom.teamHint": "{team} içindeki her bot, oda ve sohbet bu hesabı kullanır.",
   "apps.viewAll": "Tümünü gör",
   "apps.x.addKey": "treg anahtarınızı ekleyin",
   "apps.x.addKeyHelp": "Botlarınızın X'i arayıp okuyabilmesi için bir treg anahtarı yapıştırın. Çağrılar treg bakiyenizden ücretlendirilir.",
@@ -6160,6 +6165,8 @@
   "team.defaultGroup.teamHub": "Herkes",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "{name} içinde yeni konu",
+  "team.defaultGroup.departmentBulletin": "{name} departmanı için varsayılan grup. Her proje, istek veya tartışma için yeni bir konu başlatın.",
+  "team.defaultGroup.teamBulletin": "Tüm departmanlar için varsayılan grup. Departmanlar arası koordinasyon sağlamak ve herkesi uyumlu tutmak için buradaki konuları kullanın.",
   "team.coordination.button": "Koordinasyon",
   "team.coordination.buttonChoice": "Koordinasyon · {choice}",
   "team.coordination.title": "Departmanlar arası koordinasyon",
@@ -6494,5 +6501,7 @@
   "settings.vault.connect.secrets.paste": "Erişim belirtecini yapıştır",
   "settings.vault.connect.onePassword.keptHere": "Anahtar bu bilgisayarda şifrelenmiş olarak saklanır. İstediğin zaman buradan veya 1Password'den kaldır.",
   "settings.vault.connect.bitwarden.keptHere": "API anahtarı ve ana parola bu bilgisayarda şifrelenmiş olarak saklanır. İstediğin zaman bağlantıyı kes.",
-  "settings.vault.connect.secrets.keptHere": "Erişim belirteci bu bilgisayarda şifrelenmiş olarak saklanır. İstediğin zaman buradan veya Bitwarden'dan kaldır."
+  "settings.vault.connect.secrets.keptHere": "Erişim belirteci bu bilgisayarda şifrelenmiş olarak saklanır. İstediğin zaman buradan veya Bitwarden'dan kaldır.",
+  "serverError.browser.signedInSitesMyChrome": "Bu profil kendi Chrome tarayıcınızı kullanır. Sitelere oradan giriş yapın ve çıkış yapın.",
+  "serverError.browser.signedInSitesNewBrowser": "Yeni tarayıcı henüz oturum açılmış siteleri listelemiyor. Doğrudan tarayıcı içinden çıkış yapın veya Ayarlar'dan Yeni tarayıcıyı kapatın."
 }

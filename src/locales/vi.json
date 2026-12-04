@@ -319,6 +319,11 @@
   "apps.subtitle": "Kết nối một ứng dụng hoặc máy chủ MCP của riêng bạn một lần. Sau đó chọn những bot nào có thể sử dụng ứng dụng đó.",
   "apps.title": "Ứng dụng",
   "apps.usedBy": "Được dùng bởi {names}",
+  "apps.onlyYou": "Chỉ mình bạn",
+  "apps.whom.me": "Chỉ mình tôi",
+  "apps.whom.team": "Mọi người tại {team}",
+  "apps.whom.meHint": "Chỉ các cuộc trò chuyện riêng tư của bạn mới dùng tài khoản này.",
+  "apps.whom.teamHint": "Mọi bot, phòng và cuộc trò chuyện tại {team} đều dùng tài khoản này.",
   "apps.viewAll": "Xem tất cả",
   "apps.x.addKey": "Thêm khóa treg của bạn",
   "apps.x.addKeyHelp": "Dán một khóa treg để các bot của bạn có thể tìm và đọc X. Lượt gọi được tính vào số dư treg của bạn.",
@@ -6323,6 +6328,8 @@
   "team.defaultGroup.teamHub": "Mọi người",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Chủ đề mới trong {name}",
+  "team.defaultGroup.departmentBulletin": "Nhóm mặc định cho phòng ban {name}. Hãy mở một chuỗi mới cho từng dự án, yêu cầu hoặc cuộc thảo luận.",
+  "team.defaultGroup.teamBulletin": "Nhóm mặc định cho tất cả các phòng ban. Hãy dùng các chuỗi tại đây để phối hợp giữa các phòng ban và giữ mọi người đồng bộ.",
   "team.coordination.button": "Phối hợp",
   "team.coordination.buttonChoice": "Phối hợp · {choice}",
   "team.coordination.title": "Phối hợp giữa các phòng ban",
@@ -6657,5 +6664,7 @@
   "settings.vault.connect.secrets.paste": "Dán token truy cập",
   "settings.vault.connect.onePassword.keptHere": "Khóa được lưu ở dạng mã hóa trên máy tính này. Bạn có thể gỡ bất cứ lúc nào, tại đây hoặc trong 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "Khóa API và mật khẩu chính được lưu ở dạng mã hóa trên máy tính này. Bạn có thể ngắt kết nối bất cứ lúc nào.",
-  "settings.vault.connect.secrets.keptHere": "Token truy cập được lưu ở dạng mã hóa trên máy tính này. Bạn có thể gỡ bất cứ lúc nào, tại đây hoặc trong Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Token truy cập được lưu ở dạng mã hóa trên máy tính này. Bạn có thể gỡ bất cứ lúc nào, tại đây hoặc trong Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Hồ sơ này dùng chính Chrome của bạn. Hãy đăng nhập và đăng xuất các trang web tại đó.",
+  "serverError.browser.signedInSitesNewBrowser": "Trình duyệt mới chưa liệt kê các trang đã đăng nhập. Hãy đăng xuất trực tiếp trong trình duyệt hoặc tắt Trình duyệt mới trong Cài đặt."
 }

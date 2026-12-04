@@ -375,6 +375,11 @@
   "apps.subtitle": "Подключите приложение или свой MCP-сервер один раз. Затем выберите, какие боты могут его использовать.",
   "apps.title": "Приложения",
   "apps.usedBy": "Используется: {names}",
+  "apps.onlyYou": "Только вы",
+  "apps.whom.me": "Только я",
+  "apps.whom.team": "Все в {team}",
+  "apps.whom.meHint": "Только ваши личные чаты используют этот аккаунт.",
+  "apps.whom.teamHint": "Каждый бот, комната и чат в {team} используют этот аккаунт.",
   "apps.viewAll": "Показать все",
   "apps.x.addKey": "Добавить treg-ключ",
   "apps.x.addKeyHelp": "Вставьте treg-ключ, чтобы боты могли искать и читать X. Вызовы тарифицируются с баланса treg.",
@@ -7421,6 +7426,8 @@
   "team.defaultGroup.teamHub": "Все",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Новая тема в {name}",
+  "team.defaultGroup.departmentBulletin": "Группа по умолчанию для отдела {name}. Создавайте новую ветку для каждого проекта, запроса или обсуждения.",
+  "team.defaultGroup.teamBulletin": "Группа по умолчанию для всех отделов. Используйте ветки здесь, чтобы координировать работу между отделами и держать всех в курсе.",
   "team.coordination.button": "Координация",
   "team.coordination.buttonChoice": "Координация · {choice}",
   "team.coordination.title": "Координация между отделами",
@@ -7753,5 +7760,7 @@
   "settings.vault.connect.secrets.paste": "Вставьте токен доступа",
   "settings.vault.connect.onePassword.keptHere": "Ключ хранится в зашифрованном виде на этом компьютере. Удалить его можно в любой момент, здесь или в 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "Ключ API и мастер-пароль хранятся в зашифрованном виде на этом компьютере. Отключить можно в любой момент.",
-  "settings.vault.connect.secrets.keptHere": "Токен доступа хранится в зашифрованном виде на этом компьютере. Удалить его можно в любой момент, здесь или в Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Токен доступа хранится в зашифрованном виде на этом компьютере. Удалить его можно в любой момент, здесь или в Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Этот профиль использует ваш собственный Chrome. Входите на сайты и выходите из них там.",
+  "serverError.browser.signedInSitesNewBrowser": "Новый браузер пока не показывает список сайтов, на которых выполнен вход. Выйдите прямо в самом браузере или отключите «Новый браузер» в Настройках."
 }
