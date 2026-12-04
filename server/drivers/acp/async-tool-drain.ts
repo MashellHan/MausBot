@@ -1,3 +1,5 @@
+import { isInternalWaitMarker, stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
+import { stripThoughtTags } from "../../../shared/thought-tags.ts";
 import type { PromptSplitReceipt } from "../prompt-split.ts";
 import type { AcpSession, AcpTurn } from "./turn-state.ts";
 
@@ -89,7 +91,8 @@ export async function drainPostEndTurnAsyncTools(
   const replyQuietMs = drainCfg.replyQuietMs ?? 2_000;
   const modelWaitMs = drainCfg.modelWaitMs ?? Math.min(60_000, promptIdleMs);
   const maxWaitMs = drainCfg.maxWaitMs ?? promptIdleMs;
-  const hasTextBeforeEnd = state.repliedText || state.text.trim().length > 0;
+  const visibleBeforeEnd = stripThoughtTags(stripLeakedSystemHarnessMessages(state.text));
+  const hasTextBeforeEnd = state.repliedText || (visibleBeforeEnd.trim().length > 0 && !isInternalWaitMarker(visibleBeforeEnd));
   const initialToolWaitMs = hasTextBeforeEnd ? Math.min(drainCfg.textedProbeMs ?? 5_000, maxWaitMs) : maxWaitMs;
   await new Promise<void>((resolve) => {
     let done = false;
@@ -133,7 +136,7 @@ export async function drainPostEndTurnAsyncTools(
       if (kind === "tool_call") {
         sawPostEndReplyText = false;
       } else if (kind === "agent_message_chunk" && typeof u?.content?.text === "string" && u.content.text.length > 0) {
-        if (hasVisibleReplyAfterThoughtTags(u.content.text, thoughtState)) {
+        if (hasVisibleReplyAfterThoughtTags(u.content.text, thoughtState) && !isInternalWaitMarker(state.text)) {
           sawPostEndReplyText = true;
         }
       }

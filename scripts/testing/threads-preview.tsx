@@ -1,7 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "../../src/App";
 import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
-import { setAdvancedMode } from "../../src/lib/interface-mode";
+import { setInterfaceMode } from "../../src/lib/interface-mode";
+import { parseFixtureMode } from "./preview-mode";
 import { languageChoice, setLanguageChoice } from "../../src/lib/language-preference";
 import { BOAT_OFFER_NOTICE, GROK_MOVE_NOTICE, MODELGO_OFFER_NOTICE, TEAMS_NOTICE } from "../../src/lib/notices";
 import { markSimpleModePromptSeen } from "../../src/lib/simple-mode-prompt";
@@ -18,8 +19,8 @@ if (query.has("ombVoiceProbe")) {
 setAnalyticsEnabled(false);
 if (languageChoice() === null) setLanguageChoice("en");
 // ?onboarding=1 plays a brand-new install with the default interface mode.
-const fixtureMode = query.get("fixtureMode");
-if (fixtureMode === "simple" || fixtureMode === "advanced") setAdvancedMode(fixtureMode === "advanced");
+const fixtureMode = parseFixtureMode(query.get("fixtureMode"));
+if (fixtureMode) setInterfaceMode(fixtureMode);
 if (!query.has("onboarding")) setEmailGateDone("skipped");
 // Every launch is a new browser, so the once-per-browser Simple mode popup shows only with ?simpleModePrompt=1.
 if (!query.has("simpleModePrompt")) markSimpleModePromptSeen();

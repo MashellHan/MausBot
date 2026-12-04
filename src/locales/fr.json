@@ -4099,7 +4099,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "non autorisé : ce navigateur n'est pas connecté. Ouvrez le lien de connexion qu'openmausbot serve ou openmausbot pair affiche sur cet ordinateur, ou jumelez-le avec un code depuis Paramètres → Appareils",
+  "serverError.auth.browserNotSignedIn": "non autorisé : ce navigateur n'est pas connecté. Ouvrez le lien de connexion qu'openmausbot serve ou openmausbot pair affiche sur cet ordinateur, ou jumelez-le avec un code depuis Paramètres → Téléphone et appareils",
   "serverError.auth.sessionExpired": "non autorisé : cette session a expiré ou a été révoquée ; jumelez à nouveau cet appareil",
   "serverError.auth.sessionRevoked": "non autorisé : cette session a expiré ou a été révoquée",
   "serverError.auth.crossOrigin": "interdit : requête cross-origin",

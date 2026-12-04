@@ -7931,7 +7931,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "인증되지 않음: 이 브라우저가 로그인되어 있지 않습니다. 이 컴퓨터에서 openmausbot serve 또는 openmausbot pair가 출력하는 로그인 링크를 열거나 설정 → 기기의 코드로 페어링하세요",
+  "serverError.auth.browserNotSignedIn": "인증되지 않음: 이 브라우저가 로그인되어 있지 않습니다. 이 컴퓨터에서 openmausbot serve 또는 openmausbot pair가 출력하는 로그인 링크를 열거나 설정 → 휴대폰 및 기기의 코드로 페어링하세요",
   "serverError.auth.sessionExpired": "인증되지 않음: 이 세션이 만료되었거나 해지되었습니다. 이 기기를 다시 페어링하세요",
   "serverError.auth.sessionRevoked": "인증되지 않음: 이 세션이 만료되었거나 해지되었습니다",
   "serverError.auth.crossOrigin": "금지됨: 교차 출처 요청입니다",

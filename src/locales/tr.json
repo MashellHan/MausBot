@@ -6194,7 +6194,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "yetkisiz: bu tarayıcı oturum açmamış. Bu bilgisayarda openmausbot serve veya openmausbot pair komutunun yazdırdığı oturum açma bağlantısını açın ya da Ayarlar → Cihazlar bölümündeki bir kodla eşleştirin",
+  "serverError.auth.browserNotSignedIn": "yetkisiz: bu tarayıcı oturum açmamış. Bu bilgisayarda openmausbot serve veya openmausbot pair komutunun yazdırdığı oturum açma bağlantısını açın ya da Ayarlar → Telefon ve cihazlar bölümündeki bir kodla eşleştirin",
   "serverError.auth.sessionExpired": "yetkisiz: bu oturumun süresi dolmuş veya iptal edilmiş; bu cihazı yeniden eşleştirin",
   "serverError.auth.sessionRevoked": "yetkisiz: bu oturumun süresi dolmuş veya iptal edilmiş",
   "serverError.auth.crossOrigin": "yasak: farklı kaynaklı (cross-origin) istek",

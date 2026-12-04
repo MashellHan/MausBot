@@ -6357,7 +6357,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "chưa được ủy quyền: trình duyệt này chưa đăng nhập. Hãy mở liên kết đăng nhập mà openmausbot serve hoặc openmausbot pair hiển thị trên máy tính này, hoặc ghép nối bằng mã trong Cài đặt → Thiết bị",
+  "serverError.auth.browserNotSignedIn": "chưa được ủy quyền: trình duyệt này chưa đăng nhập. Hãy mở liên kết đăng nhập mà openmausbot serve hoặc openmausbot pair hiển thị trên máy tính này, hoặc ghép nối bằng mã trong Cài đặt → Điện thoại và thiết bị",
   "serverError.auth.sessionExpired": "chưa được ủy quyền: phiên này đã hết hạn hoặc bị thu hồi; hãy ghép nối lại thiết bị này",
   "serverError.auth.sessionRevoked": "chưa được ủy quyền: phiên này đã hết hạn hoặc bị thu hồi",
   "serverError.auth.crossOrigin": "bị cấm: yêu cầu khác nguồn (cross-origin)",

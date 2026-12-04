@@ -8,6 +8,15 @@ const PREAMBLE_REGEX = /^(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:M
 const SYSTEM_TAG_BLOCK_REGEX = /(?:(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>[\s\S]*?<\/SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
 const UNCLOSED_SYSTEM_TAG_REGEX = /(?:(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>[\s\S]*$/gi;
 const ORPHANED_TAG_REGEX = /<\/?SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
+// Single-token UPPER_SNAKE_CASE wait markers (e.g. WAIT_FOR_FIN_TRADER_0950_PATROL, WAITING_FOR_TASK) emitted by
+// agents pausing for a background task; never user-facing prose.
+const INTERNAL_WAIT_MARKER_REGEX = /^(?:WAIT|WAITING)_FOR_[A-Z0-9]+(?:_[A-Z0-9]+)*$/;
+
+/** Returns true when text is solely a synthetic internal wait-marker token emitted while waiting on an async tool. */
+export function isInternalWaitMarker(text: string | null | undefined): boolean {
+  if (!text || typeof text !== "string") return false;
+  return INTERNAL_WAIT_MARKER_REGEX.test(text.trim());
+}
 
 /** Strips leaked harness system messages and prompt injection preambles from text. */
 export function stripLeakedSystemHarnessMessages(text: string | null | undefined): string {
@@ -16,12 +25,14 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
   result = result.replace(UNCLOSED_SYSTEM_TAG_REGEX, "");
   result = result.replace(PREAMBLE_REGEX, "");
   result = result.replace(ORPHANED_TAG_REGEX, "");
-  return result.trim();
+  const trimmed = result.trim();
+  return INTERNAL_WAIT_MARKER_REGEX.test(trimmed) ? "" : trimmed;
 }
 
-/** Returns true if the message text consists entirely of leaked system harness messages. */
+/** Returns true if the message text consists entirely of leaked system harness messages or internal wait markers. */
 export function isPureLeakedSystemHarnessMessage(text: string | null | undefined): boolean {
   if (!text || typeof text !== "string") return false;
+  if (isInternalWaitMarker(text)) return true;
   const hasMarkers = /<SYSTEM_(?:MESSAGE|NOTIFICATION)>/i.test(text) || /The following is a <SYSTEM_/i.test(text);
   if (!hasMarkers) return false;
   return stripLeakedSystemHarnessMessages(text).length === 0;

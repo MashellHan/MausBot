@@ -7399,7 +7399,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "brak autoryzacji: ta przeglądarka nie jest zalogowana. Otwórz link logowania, który wypisuje openmausbot serve lub openmausbot pair na tym komputerze, albo sparuj ją kodem z Ustawienia → Urządzenia",
+  "serverError.auth.browserNotSignedIn": "brak autoryzacji: ta przeglądarka nie jest zalogowana. Otwórz link logowania, który wypisuje openmausbot serve lub openmausbot pair na tym komputerze, albo sparuj ją kodem z Ustawienia → Telefon i urządzenia",
   "serverError.auth.sessionExpired": "brak autoryzacji: ta sesja wygasła lub została unieważniona; sparuj to urządzenie ponownie",
   "serverError.auth.sessionRevoked": "brak autoryzacji: ta sesja wygasła lub została unieważniona",
   "serverError.auth.crossOrigin": "zabronione: żądanie z innego źródła (cross-origin)",

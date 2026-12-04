@@ -11805,7 +11805,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "não autorizado: este navegador não está conectado. Abra o link de login que openmausbot serve ou openmausbot pair mostra neste computador, ou pareie-o com um código de Configurações → Dispositivos",
+  "serverError.auth.browserNotSignedIn": "não autorizado: este navegador não está conectado. Abra o link de login que openmausbot serve ou openmausbot pair mostra neste computador, ou pareie-o com um código de Configurações → Celular e dispositivos",
   "serverError.auth.sessionExpired": "não autorizado: esta sessão expirou ou foi revogada; pareie este dispositivo de novo",
   "serverError.auth.sessionRevoked": "não autorizado: esta sessão expirou ou foi revogada",
   "serverError.auth.crossOrigin": "proibido: pedido de outra origem",

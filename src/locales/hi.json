@@ -3952,7 +3952,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "अनधिकृत: यह ब्राउज़र साइन इन नहीं है। इस कंप्यूटर पर openmausbot serve या openmausbot pair द्वारा दिखाया गया साइन-इन लिंक खोलें, या इसे सेटिंग्स → डिवाइस से कोड द्वारा पेयर करें",
+  "serverError.auth.browserNotSignedIn": "अनधिकृत: यह ब्राउज़र साइन इन नहीं है। इस कंप्यूटर पर openmausbot serve या openmausbot pair द्वारा दिखाया गया साइन-इन लिंक खोलें, या इसे सेटिंग्स → फ़ोन और डिवाइस से कोड द्वारा पेयर करें",
   "serverError.auth.sessionExpired": "अनधिकृत: यह सत्र समाप्त हो गया है या रद्द कर दिया गया है; इस डिवाइस को फिर से पेयर करें",
   "serverError.auth.sessionRevoked": "अनधिकृत: यह सत्र समाप्त हो गया है या रद्द कर दिया गया है",
   "serverError.auth.crossOrigin": "निषिद्ध: क्रॉस-ऑरिजिन अनुरोध",

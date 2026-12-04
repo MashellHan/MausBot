@@ -8,7 +8,7 @@ import { issueLabels } from "./contracts.mjs";
 
 export const DEFAULT_MIN_DAILY_ISSUES = 20;
 const PROD_EXT = /\.(?:ts|tsx|mjs)$/;
-const IGNORED_PATH = /(?:\.(?:test|spec|node-test|d)\.|(?:^|\/)(?:testing|fixtures)\/|(?:^|\/)loca(?:les)\/)/;
+const IGNORED_PATH = /(?:\.(?:test|spec|node-test|d)\.|(?:^|\/)(?:testing|fixtures)\/|(?:^|\/)loca(?:les)\/|(?:^|\/)[^/]+-preview\.tsx$)/;
 const PROD_ROOTS = /^(?:src|server|electron|shared|pwa-relay)\//;
 const AUDIT_MARKER_PREFIX = "mausbot-qa-audit:";
 
@@ -39,7 +39,11 @@ function isProdSource(file) {
   return PROD_ROOTS.test(file) && PROD_EXT.test(file) && !IGNORED_PATH.test(file);
 }
 
-function hasSiblingTest(file, allFiles) {
+function testStem(file) {
+  return file.replace(/\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/, "");
+}
+
+function hasSiblingTest(file, allFiles, prodStems) {
   const stem = stripModuleExt(file);
   const dir = dirname(stem);
   const base = basename(stem);
@@ -47,20 +51,25 @@ function hasSiblingTest(file, allFiles) {
   const dashPrefix = dir === "." ? `${base}-` : `${dir}/${base}-`;
   for (const candidate of allFiles) {
     if (!TEST_FILE.test(candidate)) continue;
-    if (candidate.startsWith(dotPrefix) || candidate.startsWith(dashPrefix)) return true;
+    if (candidate.startsWith(dotPrefix)) return true;
+    if (candidate.startsWith(dashPrefix)) {
+      const candidateStem = testStem(candidate);
+      if (candidateStem !== stem && prodStems?.has(candidateStem)) continue;
+      return true;
+    }
   }
   return false;
 }
 
-function extractRuntimeImports(testFile, text) {
-  const targets = new Set();
+function extractTestImports(testFile, text) {
+  const runtime = new Set();
+  const all = new Set();
   const dir = dirname(testFile);
-  const addTarget = (specifier) => {
-    const normalized = stripModuleExt(posix.normalize(posix.join(dir, specifier)));
-    targets.add(normalized);
-  };
+  const normalize = (specifier) => stripModuleExt(posix.normalize(posix.join(dir, specifier)));
   const staticRe = /(?:^|[;\n])\s*import\s+([^;\n"']*(?:\{[^}]*\}[^;\n"']*)?)\s+from\s*["'](\.[^"']+)["']/g;
   for (const match of text.matchAll(staticRe)) {
+    const target = normalize(match[2]);
+    all.add(target);
     const clause = match[1].trim();
     if (/^type\b/.test(clause)) continue;
     const namedOnly = clause.match(/^\{([\s\S]*)\}$/);
@@ -70,27 +79,97 @@ function extractRuntimeImports(testFile, text) {
       const typeCount = specifiers.length - runtimeCount;
       if (runtimeCount === 0 || (typeCount > 0 && typeCount >= runtimeCount)) continue;
     }
-    addTarget(match[2]);
+    runtime.add(target);
   }
   const sideEffectRe = /(?:^|[;\n])\s*import\s*["'](\.[^"']+)["']/g;
-  for (const match of text.matchAll(sideEffectRe)) addTarget(match[1]);
+  for (const match of text.matchAll(sideEffectRe)) {
+    const target = normalize(match[1]);
+    all.add(target);
+    runtime.add(target);
+  }
   const dynamicRe = /(?:\bimport|\brequire)\s*\(\s*["'](\.[^"']+)["']\s*\)/g;
   for (const match of text.matchAll(dynamicRe)) {
+    const target = normalize(match[1]);
+    all.add(target);
     const before = text.slice(Math.max(0, match.index - 40), match.index);
-    if (/\btype\s+[\w$<>,\s]+=\s*$/.test(before) || /:\s*$/.test(before)) continue;
-    addTarget(match[1]);
+    if (/\btype\s+[\w$<>,\s]+=\s*$/.test(before) || /:\s*$/.test(before) || /\btypeof\s+$/.test(before)) continue;
+    runtime.add(target);
   }
-  return targets;
+  return { runtime, all };
 }
 
 function isNearbyTestDir(modFile, testFile) {
   const modDir = dirname(modFile);
   const testDir = dirname(testFile);
-  return testDir === modDir || testDir === dirname(modDir) || dirname(testDir) === modDir;
+  if (testDir === modDir || testDir === dirname(modDir) || dirname(testDir) === modDir) return true;
+  if (modDir === "server/host" && testDir.startsWith("server/")) {
+    const base = basename(stripModuleExt(modFile));
+    const subDir = testDir.slice("server/".length).split("/")[0];
+    if (subDir && (base === subDir || base.startsWith(`${subDir}-`))) return true;
+  }
+  return false;
+}
+
+function isTypeDominatedContract(file, text) {
+  if (!file.endsWith(".ts")) return false;
+  const lines = text.split("\n");
+  let nonEmpty = 0;
+  let typeDeclLines = 0;
+  let runtimeExportFnsClasses = 0;
+  let inBlockComment = false;
+  let inTypeBlock = false;
+  let braceDepth = 0;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (inBlockComment) {
+      if (line.includes("*/")) inBlockComment = false;
+      continue;
+    }
+    if (!line || line.startsWith("//")) continue;
+    if (line.startsWith("/*")) {
+      if (!line.includes("*/")) inBlockComment = true;
+      continue;
+    }
+    nonEmpty++;
+    if (inTypeBlock) {
+      typeDeclLines++;
+      for (const ch of line) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+      }
+      if (braceDepth <= 0 && (line.endsWith(";") || line.endsWith("}"))) {
+        inTypeBlock = false;
+        braceDepth = 0;
+      }
+      continue;
+    }
+    if (/^(?:export\s+)?(?:type|interface)\s+/.test(line) || /^import\s+type\b/.test(line) || /^export\s+type\s+\{/.test(line)) {
+      typeDeclLines++;
+      for (const ch of line) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+      }
+      const endsSingle = (braceDepth <= 0 && line.endsWith(";")) || (braceDepth === 0 && line.endsWith("}") && line.includes("{"));
+      if (!endsSingle) inTypeBlock = true;
+      else braceDepth = 0;
+      continue;
+    }
+    if (/^export\s+(?:async\s+)?(?:function|class)\b/.test(line)) runtimeExportFnsClasses++;
+  }
+  return nonEmpty > 0 && typeDeclLines / nonEmpty > 0.85 && runtimeExportFnsClasses <= 1;
 }
 
 function buildTestImportIndex(allFiles, { readText, fileExists }) {
-  const index = new Map();
+  const runtime = new Map();
+  const any = new Map();
+  const add = (map, target, candidate) => {
+    let importers = map.get(target);
+    if (!importers) {
+      importers = new Set();
+      map.set(target, importers);
+    }
+    importers.add(candidate);
+  };
   for (const candidate of allFiles) {
     if (!TEST_FILE.test(candidate) || !fileExists(candidate)) continue;
     let text;
@@ -99,29 +178,33 @@ function buildTestImportIndex(allFiles, { readText, fileExists }) {
     } catch {
       continue;
     }
-    for (const target of extractRuntimeImports(candidate, text)) {
-      let importers = index.get(target);
-      if (!importers) {
-        importers = new Set();
-        index.set(target, importers);
-      }
-      importers.add(candidate);
-    }
+    const imports = extractTestImports(candidate, text);
+    for (const target of imports.runtime) add(runtime, target, candidate);
+    for (const target of imports.all) add(any, target, candidate);
   }
-  return index;
+  return { runtime, any };
 }
 
-function hasDirectImportingTest(file, testImportIndex) {
+function importersFor(file, map) {
   const stem = stripModuleExt(file);
   const candidates = new Set();
-  for (const tf of testImportIndex.get(stem) ?? []) candidates.add(tf);
+  for (const tf of map.get(stem) ?? []) candidates.add(tf);
   if (basename(stem) === "index") {
-    for (const tf of testImportIndex.get(dirname(stem)) ?? []) candidates.add(tf);
+    for (const tf of map.get(dirname(stem)) ?? []) candidates.add(tf);
   }
-  if (!candidates.size) return false;
-  if (file.startsWith("shared/")) return true;
-  for (const tf of candidates) {
-    if (isNearbyTestDir(file, tf)) return true;
+  return candidates;
+}
+
+function hasDirectImportingTest(file, text, testImportIndex) {
+  const runtimeCandidates = importersFor(file, testImportIndex.runtime);
+  if (runtimeCandidates.size) {
+    if (file.startsWith("shared/")) return true;
+    for (const tf of runtimeCandidates) {
+      if (isNearbyTestDir(file, tf)) return true;
+    }
+  }
+  if (isTypeDominatedContract(file, text)) {
+    return importersFor(file, testImportIndex.any).size > 0;
   }
   return false;
 }
@@ -290,15 +373,17 @@ export function scanCodebaseFindings({
     });
   }
 
+  const prodStems = new Set(tracked.filter((file) => isProdSource(file)).map((file) => stripModuleExt(file)));
   const untestedHot = [];
   let testImportIndex = null;
   for (const file of recent) {
     if (!isProdSource(file) || !fileExists(file)) continue;
-    if (hasSiblingTest(file, trackedSet)) continue;
-    const loc = readText(file).split("\n").length;
+    if (hasSiblingTest(file, trackedSet, prodStems)) continue;
+    const text = readText(file);
+    const loc = text.split("\n").length;
     if (loc < 150) continue;
     testImportIndex ??= buildTestImportIndex(tracked, { readText, fileExists });
-    if (hasDirectImportingTest(file, testImportIndex)) continue;
+    if (hasDirectImportingTest(file, text, testImportIndex)) continue;
     untestedHot.push({ file, loc });
   }
   untestedHot.sort((a, b) => b.loc - a.loc || a.file.localeCompare(b.file));
