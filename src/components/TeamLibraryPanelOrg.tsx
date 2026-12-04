@@ -13,10 +13,10 @@ import {
 } from "@/lib/org-library";
 
 const GLYPHS = [
-  "bg-cyan-500/15 text-cyan-300",
-  "bg-purple-500/15 text-purple-300",
-  "bg-emerald-500/15 text-emerald-300",
-  "bg-orange-500/15 text-orange-300",
+  "bg-[color-mix(in_srgb,var(--identity-cyan)_15%,transparent)] text-[color:var(--identity-cyan)]",
+  "bg-[color-mix(in_srgb,var(--identity-purple)_15%,transparent)] text-[color:var(--identity-purple)]",
+  "bg-[color-mix(in_srgb,var(--identity-green)_15%,transparent)] text-[color:var(--identity-green)]",
+  "bg-[color-mix(in_srgb,var(--identity-orange)_15%,transparent)] text-[color:var(--identity-orange)]",
 ] as const;
 
 export function OrgLibraryTab({
@@ -92,7 +92,7 @@ function OrgPackageCard({
             onClick={() => onAdd(entry)}
             disabled={busy !== null}
             aria-label={t("orgLibrary.addAria", { name: entry.name })}
-            className="flex min-w-[72px] items-center justify-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-[13px] font-medium text-white hover:bg-accent/90 disabled:opacity-40"
+            className="flex min-w-[72px] items-center justify-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-40"
           >
             {adding && <Loader2 size={13} className="animate-spin" />}
             {adding ? t("orgLibrary.adding") : t("orgLibrary.add")}
