@@ -488,7 +488,7 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
       {!series && !seriesError && <p role="status" className="text-[13px] text-ink-secondary">{t("computer.miniApps.hongguo.loading")}</p>}
       {series && <div className="grid gap-6">
         <div className="min-w-0">
-          <div className="flex min-h-[260px] aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-[#181818] text-center text-white">
+          <div className="flex min-h-[260px] aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-inset text-center text-ink">
             {playback?.status === "ready" ? <video key={`${episodeId}:${playback.mediaUrl}`} ref={(video) => { videoRef.current = video; if (video) restoration.prepare(video, restoreRequest()); }} controls autoPlay={!qualityResume.current?.paused && (visible || !!window.document.fullscreenElement)} playsInline
               src={scopedMediaUrl(playback.mediaUrl, appId, revision)} className="h-full min-w-0 w-full object-contain"
               onLoadedMetadata={(event) => { restorePosition(event.currentTarget, true); completionMetadata(event.currentTarget); }}
