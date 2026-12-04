@@ -355,10 +355,18 @@ function CrossDeviceSetupDialog({
   useEffect(() => {
     if (!ready) return;
     scanPeers(true);
+    void window.ogb?.tailnetSync?.refresh?.().catch(() => {});
     if (typeof companion?.state !== "function") return;
     let alive = true;
     void companion.state().then((state) => {
-      if (alive) setShareOn(state?.routes?.tailscale?.computers === true);
+      if (!alive) return;
+      const alreadyOn = state?.routes?.tailscale?.computers === true;
+      setShareOn(alreadyOn);
+      if (!alreadyOn && typeof companion?.setTailscaleComputers === "function") {
+        void companion.setTailscaleComputers(true).then((updated) => {
+          if (alive) setShareOn(updated?.routes?.tailscale?.computers === true);
+        }).catch(() => {});
+      }
     }).catch(() => {});
     return () => {
       alive = false;
