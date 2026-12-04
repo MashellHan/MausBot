@@ -1,37 +1,49 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { ApprovalMode, BotRecord, MessageRecord } from "../contracts.ts";
-import type { Coordinator } from "../coordinator.ts";
-import { ENDED } from "../coordinator.ts";
-import type { HandoffOpener } from "../coordinator.ts";
-import type { WorkOrigin } from "../peer-provenance.ts";
-import type { InternalCapability } from "../internal-capabilities.ts";
+import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import type { Coordinator, HandoffOpener, HandoffView } from "../coordinator.ts";
 import type { OrgLibrary } from "../org-library.ts";
+import type { WorkOrigin } from "../peer-provenance.ts";
 import type { SharedComputerControl } from "../shared-computer-control.ts";
+import type { BotRecord, Message } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+
+const ENDED: ReadonlySet<HandoffView["status"]> = new Set(["completed", "failed", "cancelled"]);
+
+export interface TestInternalCapabilityInput {
+  botId: string;
+  threadId: string;
+  kind: "agents" | "connectors" | "computer" | "data" | "email" | "device";
+  depth: number;
+  skillAuthoring: boolean;
+  deliversSavedFiles?: boolean;
+  generation: string;
+  createdBots: number;
+  openedThreads: number;
+}
 
 export interface DesktopControlTestingRouteDeps {
   sharedComputersEnabled(): boolean;
   desktopManaged: boolean;
   sharedComputerControl: Pick<SharedComputerControl, "acquire" | "release" | "renew">;
-  computerRefusal(kind: "thisComputer"): string | null;
+  computerRefusal(kind: "thisComputer"): string | null | undefined;
   orgLibrary(): Pick<OrgLibrary, "applyRelay" | "settled" | "lastReport"> | null;
   maxCommsDepth: number;
   store: {
     bot(id: string): BotRecord | undefined;
-    activePath(threadId: string): readonly MessageRecord[];
+    activePath(threadId: string): readonly Message[];
     projectBotForTask(botId: string, threadId: string): BotRecord | undefined;
   };
   activeInternalGenerationByThread: Map<string, string>;
   standInRoots: Set<string>;
   coordinator: Pick<Coordinator, "node" | "beginTurn">;
   beginInternalCapabilityGeneration(threadId: string): string;
-  connectorThread(botId: string, threadId: string): { group?: { id: string } } | undefined;
-  handoffOpener(capability: Pick<InternalCapability, "botId" | "threadId">, threadId: string): HandoffOpener | undefined;
+  connectorThread(botId: string, threadId: string): { group?: { id: string } } | null | undefined;
+  handoffOpener(capability: { botId: string; threadId: string }, threadId: string): HandoffOpener | undefined;
   delegatedRoomLevel(bot: BotRecord, threadId: string): ApprovalMode;
   approvalModeForTurn(bot: BotRecord, threadId: string): ApprovalMode;
-  requestWorkOrigin(input: { line: MessageRecord | undefined }): WorkOrigin;
-  mintInternalCapability(capability: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt">): string;
+  requestWorkOrigin(input: { line: Message | undefined }): WorkOrigin;
+  mintInternalCapability(capability: TestInternalCapabilityInput): string;
   env?: () => NodeJS.ProcessEnv;
 }
 

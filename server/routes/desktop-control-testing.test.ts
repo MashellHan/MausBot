@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { BotRecord, MessageRecord } from "../contracts.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import type { BotRecord, Message } from "../store.ts";
 import { createDesktopControlTestingRoutes, type DesktopControlTestingRouteDeps } from "./desktop-control-testing.ts";
 import { PASS } from "./table.ts";
 
@@ -13,11 +13,12 @@ const SESSION_AUTH: RequestAuth = {
   scopes: ["admin", "client"],
   session: {
     id: "sess-1",
+    tokenHash: "hash-1",
     label: "Browser",
     scopes: ["admin", "client"],
-    createdAt: "2026-12-05T00:00:00.000Z",
-    expiresAt: "2026-12-06T00:00:00.000Z",
-    lastSeenAt: "2026-12-05T00:00:00.000Z",
+    createdAt: 1000,
+    expiresAt: 999999,
+    lastSeenAt: 1000,
   },
 };
 
@@ -53,7 +54,7 @@ async function invoke(
 
 function makeDeps(overrides: Partial<DesktopControlTestingRouteDeps> = {}) {
   const sharedComputerControl = {
-    acquire: vi.fn(() => null as string | null),
+    acquire: vi.fn((): string | undefined => undefined),
     release: vi.fn(),
     renew: vi.fn(),
   };
@@ -69,7 +70,7 @@ function makeDeps(overrides: Partial<DesktopControlTestingRouteDeps> = {}) {
     beginTurn: vi.fn(),
   };
   const bot = { id: "bot-1", name: "Helper", threadId: "thread-1" } as unknown as BotRecord;
-  const latestMessage = { role: "user", kind: "text", text: "Check status" } as unknown as MessageRecord;
+  const latestMessage = { role: "user", kind: "text", text: "Check status" } as unknown as Message;
   const beginInternalCapabilityGeneration = vi.fn(() => "gen-new");
   const mintInternalCapability = vi.fn(() => "cap-token-123");
 
