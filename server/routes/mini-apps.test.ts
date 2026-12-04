@@ -824,4 +824,106 @@ describe("paired PWA bridge access on Mini App routes", () => {
       await removeTempDir(dataDir);
     }
   });
+
+  it("bridges Mini App viewer, query, dashboard, KV, action, suggestions, and media routes for verified Tailnet peer cookie sessions while keeping host mutations owner-only", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const list = vi.fn((_actor: { canBind(id: string): boolean }) => [{ id, status: "active" }]);
+    const reorder = vi.fn(() => [{ id, status: "active" }]);
+    const document = vi.fn(() => ({ app: { id, revision: 1, templateVersion: 1, status: "active", slug: "test" }, html: "<p>ok</p>", bindings: [] }));
+    const state = vi.fn(async () => ({ appId: id, revision: 1, templateVersion: 1, status: "active", data: [] }));
+    const query = vi.fn(async () => ({ rows: [], truncated: false }));
+    const dashboardRead = vi.fn(async () => ({ appId: id, revision: 1, resource: "teams", snapshot: {} }));
+    const suggestionsRead = vi.fn(() => ({ botId: "bot-1", threadId: "t-1", suggestions: [], refreshPending: false, status: "ready" as const }));
+    const publish = vi.fn();
+    const archive = vi.fn();
+    const checkUpdate = vi.fn();
+    const applyUpdate = vi.fn();
+    let localEnabled = true;
+
+    const route = createMiniAppRoutes({
+      localEnabled: () => localEnabled,
+      apps: { list, reorder, document, state, query, dashboardRead, publish, archive, checkUpdate, applyUpdate },
+      suggestions: { read: suggestionsRead },
+    } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
+
+    const tailnetCookieAuth: RequestAuth = {
+      kind: "session",
+      via: "cookie",
+      scopes: ["admin", "client"],
+      session: {
+        id: "tailnet-session-1",
+        tokenHash: "c".repeat(64),
+        label: "MengxiongHans-MacBook-Pro",
+        userId: "tailscale:6388675453746008",
+        scopes: ["admin", "client"],
+        createdAt: 1,
+        lastSeenAt: 1,
+        expiresAt: Date.now() + 60_000,
+      },
+    };
+
+    const call = async (method: string, path: string, auth: RequestAuth = tailnetCookieAuth, body?: unknown) => {
+      const req = new IncomingMessage(new Socket());
+      Object.defineProperty(req.socket, "remoteAddress", { value: "100.66.4.35", configurable: true });
+      const res = new ServerResponse(req);
+      const json = vi.fn();
+      await route({
+        method,
+        path,
+        url: new URL(`https://macmini-2.tail2fae13.ts.net${path}`),
+        req,
+        res,
+        auth,
+        json,
+        readBody: async () => body ?? {},
+      });
+      return { status: json.mock.calls.at(-1)?.[1] as number | undefined, body: json.mock.calls.at(-1)?.[2] };
+    };
+
+    expect((await call("GET", "/api/mini-apps")).status).toBe(200);
+    expect(list).toHaveBeenCalledTimes(1);
+    const passedActor = list.mock.calls[0]?.[0];
+    expect(passedActor?.canBind("any")).toBe(false);
+    expect((await call("PUT", "/api/mini-apps/order", tailnetCookieAuth, { appIds: [id] })).status).toBe(200);
+    expect((await call("GET", `/api/mini-apps/${id}`)).status).toBe(200);
+    expect((await call("GET", `/api/mini-apps/${id}/state`)).status).toBe(200);
+    expect((await call("POST", `/api/mini-apps/${id}/query`, tailnetCookieAuth, { queryId: "q", expectedRevision: 1 })).status).toBe(200);
+    expect((await call("POST", `/api/mini-apps/${id}/dashboard`, tailnetCookieAuth, { resource: "teams", expectedRevision: 1 })).status).toBe(200);
+    expect((await call("POST", "/api/mini-apps/suggestions", tailnetCookieAuth, { botId: "bot-1", threadId: "t-1" })).status).toBe(200);
+    expect(suggestionsRead).toHaveBeenCalledTimes(1);
+
+    // Host-owner mutations remain 403 for Tailnet peer sessions.
+    for (const [method, path, body] of [
+      ["POST", "/api/mini-apps", { slug: "evil" }],
+      ["POST", "/api/mini-apps/defaults", {}],
+      ["POST", `/api/mini-apps/${id}/publish`, {}],
+      ["POST", `/api/mini-apps/${id}/archive`, {}],
+      ["GET", `/api/mini-apps/${id}/update`, undefined],
+      ["POST", `/api/mini-apps/${id}/update`, {}],
+      ["POST", `/api/mini-apps/${id}/agent-md`, {}],
+      ["GET", "/api/mini-apps/sources", undefined],
+    ] as const) {
+      expect((await call(method, path, tailnetCookieAuth, body)).status, `${method} ${path}`).toBe(403);
+    }
+    expect(publish).not.toHaveBeenCalled();
+    expect(archive).not.toHaveBeenCalled();
+    expect(checkUpdate).not.toHaveBeenCalled();
+    expect(applyUpdate).not.toHaveBeenCalled();
+
+    // Negative invariants: bearer auth, non-tailscale userId, teamRole, missing admin scope, pwa flag, or !localEnabled stay 403.
+    const invalidAuths: RequestAuth[] = [
+      { ...tailnetCookieAuth, via: "bearer" },
+      { ...tailnetCookieAuth, scopes: ["client"] },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, userId: "user:123" } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, userId: undefined } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, teamRole: "admin" } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, pwa: true } },
+    ];
+    for (const invalid of invalidAuths) {
+      expect((await call("GET", "/api/mini-apps", invalid)).status).toBe(403);
+    }
+
+    localEnabled = false;
+    expect((await call("GET", "/api/mini-apps")).status).toBe(403);
+  });
 });

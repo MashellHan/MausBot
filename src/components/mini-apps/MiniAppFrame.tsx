@@ -18,7 +18,7 @@ import { MiniAppSiteOverlay } from "./MiniAppSiteOverlay";
 import { isCustomLocalMiniApp, miniAppFrameDocument } from "./mini-app-document";
 import { createMiniAppSitePresentation, managedMiniAppSite, type MiniAppSite, type MiniAppSiteView } from "./mini-app-site";
 import { miniAppClientCache } from "./mini-app-client-cache";
-import { canRunMiniAppFrame, miniAppNativeFrameGuard } from "./native-frame-guard";
+import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { miniAppPerfTelemetry } from "./mini-app-telemetry";
 import {
   buildMausRpcError,
@@ -156,15 +156,16 @@ export function mountMiniAppFrame(options: {
   let active = true;
   let host: AppFrameHost | null = null;
   const installed = document.app;
-  const localWindow = () => miniAppNativeFrameGuard() && window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true;
-  const site = localWindow() && options.site === managedMiniAppSite(document) ? options.site : undefined;
-  const hongguo = localWindow() && options.hongguo === true && isManagedHongguoDocument(document);
+  const trustedDesktopWindow = () => miniAppNativeFrameGuard() && isTrustedDesktopMiniAppPage();
+  const localWindow = () => miniAppNativeFrameGuard() && isLocalDesktopMiniAppOwner();
+  const site = trustedDesktopWindow() && options.site === managedMiniAppSite(document) ? options.site : undefined;
+  const hongguo = trustedDesktopWindow() && options.hongguo === true && isManagedHongguoDocument(document);
   const roleEditor = localWindow() && window.ogb?.platform === "darwin" && !!options.onAgentRoleEdit && isAgentRoleEditorApp(installed);
   const openerAvailable = typeof window.ogb?.openExternal === "function" || isRemotePwaMode();
   const frameDocument = miniAppFrameDocument(document, openerAvailable, { site, hongguo, roleEditor });
   let hongguoMount: ReturnType<typeof mountManagedHongguoFrame> | undefined;
   let refreshKey = options.refreshKey ?? 0;
-  const scopeCurrent = () => active && localWindow() && !!host && host.iframe.parentNode === container && host.iframe.srcdoc === frameDocument.srcdoc
+  const scopeCurrent = () => active && trustedDesktopWindow() && !!host && host.iframe.parentNode === container && host.iframe.srcdoc === frameDocument.srcdoc
     && state.status === "active" && state.appId === installed.id && state.revision === installed.revision && state.templateVersion === installed.templateVersion
     && document.app.id === installed.id && document.app.revision === installed.revision && document.app.templateVersion === installed.templateVersion
     && managedMiniAppSite(document) === site;
@@ -217,7 +218,7 @@ export function mountMiniAppFrame(options: {
       && dashboard?.renderer === "html" && dashboard.kind === app.dashboardIdentity
       && (dashboard.resources as readonly MiniAppDashboardResource[]).includes(resource)
       && (resource !== "usage" || frameInitialized && usageFrameVisible() && bindings.length === 0 && state.data.length === 0
-        && (isRemotePwaMode() || (window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true)));
+        && (isRemotePwaMode() || isTrustedDesktopMiniAppPage()));
   };
   const replyDashboard = (id: string, result?: MiniAppDashboardReadResult, error?: string) => {
     if (!active) return;

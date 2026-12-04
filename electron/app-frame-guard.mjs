@@ -51,11 +51,12 @@ function givenByOpenParent(details) {
   }
 }
 
-export function createAppFrameFallback({ webContents, localOrigin, serverOrigins, log }) {
+export function createAppFrameFallback({ webContents, localOrigin, hostOriginAllowed, serverOrigins, log }) {
+  const allowHost = typeof hostOriginAllowed === "function" ? hostOriginAllowed : (origin) => origin === localOrigin();
   return (details, url = details.url) => {
     if (details.isMainFrame) return;
     if (!appFrameNavigationAllowed(details)
-      && !mojoPoetryHostNavigationAllowed(details, webContents.mainFrame, localOrigin())) {
+      && !mojoPoetryHostNavigationAllowed(details, webContents.mainFrame, allowHost)) {
       details.preventDefault();
       return;
     }

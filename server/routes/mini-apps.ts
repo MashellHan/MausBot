@@ -136,12 +136,19 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
     const isAuthorizedPwaClient = () =>
       deps.localEnabled() && isPwaBridgeRequest(req) && auth.kind === "session" &&
       auth.session.pwa === true && !auth.session.teamRole && auth.scopes.includes("client");
+    const isAuthorizedTailnetPeer = () =>
+      deps.localEnabled() && auth.kind === "session" && auth.via === "cookie" &&
+      auth.scopes.includes("admin") && !auth.session.teamRole && auth.session.pwa !== true &&
+      typeof auth.session.userId === "string" && auth.session.userId.startsWith("tailscale:");
     const ownerError = () => appFailure(403, "Mini Apps are available only to this local workspace's owner.");
     const assertOwner = () => {
       if (!isLocalOwner()) throw ownerError();
     };
     const assertViewerOrOwner = () => {
-      if (!isLocalOwner() && !isAuthorizedPwaClient()) throw ownerError();
+      if (!isLocalOwner() && !isAuthorizedPwaClient() && !isAuthorizedTailnetPeer()) throw ownerError();
+    };
+    const assertSuggestionsReader = () => {
+      if (!isLocalOwner() && !isAuthorizedTailnetPeer()) throw ownerError();
     };
     const owner: MiniAppActor = { writeAllowed: true, assertActive: assertOwner, canBind: () => true };
     const actor: MiniAppActor = isLocalOwner() ? owner : { writeAllowed: true, assertActive: assertViewerOrOwner, canBind: () => false };
@@ -290,10 +297,10 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         return json(res, 200, response);
       }
       if (path === `${ROOT}/suggestions`) {
-        assertOwner();
+        assertSuggestionsReader();
         if (method === "POST") {
           if (!deps.suggestions) throw appFailure(503, "Mini App suggestions are unavailable.");
-          return json(res, 200, deps.suggestions.read(owner, await readBody(req, 4096)));
+          return json(res, 200, deps.suggestions.read(actor, await readBody(req, 4096)));
         }
       }
       if (path === `${ROOT}/defaults`) {
