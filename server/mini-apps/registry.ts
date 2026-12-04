@@ -9,13 +9,13 @@ import { MINI_APP_AGENT_TEAM_BASE_RESOURCES, MINI_APP_DASHBOARD_RESOURCES, MINI_
   type MiniAppDashboardKind, type MiniAppDashboardReadResult, type MiniAppDocument, type MiniAppMutationResult,
   type MiniAppDashboardResource, type MiniAppQuery, type MiniAppQueryBatchEntryResult, type MiniAppQueryBatchRequest, type MiniAppQueryBatchResult, type MiniAppQueryResult, type MiniAppReleaseProvenance,
   type MiniAppRollback, type MiniAppState, type MiniAppShippedTemplateKind, type MiniAppNativeKind,
-  type MiniAppSummary, type MiniAppUpdateCheckResult } from "../../shared/mini-apps.ts";
+  type MiniAppSummary, type MiniAppUpdateCheckResult, type MiniAppUpdatePolicy } from "../../shared/mini-apps.ts";
 import { AppDocs } from "../app-docs.ts";
 import { rowRate } from "../chat-apps.ts";
 import type { DataEngine } from "../data/types.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import type { LocalDashboardProviders } from "../routes/local-dashboard.ts";
-import { ACTION_CAPABILITY_RE, appFailure, archiveSchema, miniAppIconSchema, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, rollbackSchema } from "./validation.ts";
+import { ACTION_CAPABILITY_RE, appFailure, archiveSchema, miniAppIconSchema, parseAppAutoUpdate, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, parseUpdatePolicyUpdate, rollbackSchema } from "./validation.ts";
 import { developedMiniApps, ensureMiniAppDevelopment, recordMiniAppDevelopment } from "./development.ts";
 import { AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256, REVIEWED_AGENT_TEAM_HTML_SHA256 } from "./default-template-history.ts";
 import { parseHongguoHistory, parseHongguoPreferences } from "./hongguo-validation.ts";
@@ -63,7 +63,13 @@ export function ensureMiniApps(db: DatabaseSync): void {
       release_provenance TEXT,
       icon TEXT,
       sort_order INTEGER,
+      auto_update INTEGER CHECK(auto_update IN (0, 1) OR auto_update IS NULL),
       UNIQUE(owner_id, slug)
+    );
+    CREATE TABLE IF NOT EXISTS mini_app_update_preferences (
+      owner_id TEXT PRIMARY KEY,
+      auto_update INTEGER NOT NULL DEFAULT 0 CHECK(auto_update IN (0, 1)),
+      updated_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS mini_app_versions (
       app_id TEXT NOT NULL, version INTEGER NOT NULL, doc TEXT NOT NULL, title TEXT NOT NULL,
@@ -144,6 +150,7 @@ export function ensureMiniApps(db: DatabaseSync): void {
   if (!columns.some(({ name }) => name === "release_provenance")) db.exec("ALTER TABLE mini_apps ADD COLUMN release_provenance TEXT");
   if (!columns.some(({ name }) => name === "icon")) db.exec("ALTER TABLE mini_apps ADD COLUMN icon TEXT");
   if (!columns.some(({ name }) => name === "sort_order")) db.exec("ALTER TABLE mini_apps ADD COLUMN sort_order INTEGER");
+  if (!columns.some(({ name }) => name === "auto_update")) db.exec("ALTER TABLE mini_apps ADD COLUMN auto_update INTEGER CHECK(auto_update IN (0, 1) OR auto_update IS NULL)");
   if (!versionColumns.some(({ name }) => name === "release_provenance")) db.exec("ALTER TABLE mini_app_versions ADD COLUMN release_provenance TEXT");
   if (!versionColumns.some(({ name }) => name === "icon")) db.exec("ALTER TABLE mini_app_versions ADD COLUMN icon TEXT");
   ensureMiniAppDevelopment(db);
@@ -171,6 +178,7 @@ type AppRow = {
   responsible_bot_id: string | null; capabilities: string;
   release_provenance: string | null;
   icon: string | null;
+  auto_update?: number | null;
 };
 type VersionRow = { version: number; doc: string; title: string; description: string; bindings: string; created_at: number; dashboard_html: number; release_provenance: string | null; icon: string | null };
 const parseJson = (raw: string): unknown => { try { return JSON.parse(raw); } catch { return undefined; } };
@@ -211,6 +219,7 @@ const summary = (row: AppRow): MiniAppSummary => ({
   shippedTemplateKind: row.shipped_template_kind,
   icon: parseIcon(row.icon),
   release: parseProvenance(row.release_provenance),
+  autoUpdate: row.auto_update === 1 ? true : row.auto_update === 0 ? false : null,
   createdAt: row.created_at, updatedAt: row.updated_at,
 });
 
@@ -477,7 +486,7 @@ export class MiniApps {
     const app = saved as MiniAppSummary;
     return { app: { ...app, dashboard: app.dashboard ?? null, dashboardIdentity: app.dashboardIdentity ?? app.dashboard?.kind ?? null,
       shippedTemplateKind: app.shippedTemplateKind ?? null, icon: app.icon ?? null, responsibleBotId: app.responsibleBotId ?? null,
-      capabilities: app.capabilities ?? [], release: app.release ?? null }, replayed: true };
+      capabilities: app.capabilities ?? [], release: app.release ?? null, autoUpdate: app.autoUpdate ?? null }, replayed: true };
   }
 
   private hash(input: unknown): string { return createHash("sha256").update(canonical(input)).digest("hex"); }
@@ -619,7 +628,7 @@ export class MiniApps {
         status: "active", revision: (current?.revision ?? 0) + 1, templateVersion: last.version + 1,
         publisherBotIds: publishers, responsibleBotId, capabilities,
         dashboard: declaration(dashboardKind, dashboardHtml, agentTeamDetails), dashboardIdentity, nativeKind, nativeIdentity, shippedTemplateKind,
-        icon, release: releaseProvenance, createdAt, updatedAt: now };
+        icon, release: releaseProvenance, autoUpdate: current?.autoUpdate ?? null, createdAt, updatedAt: now };
       db.prepare(`INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at, dashboard_kind, dashboard_identity, dashboard_html, agent_team_detail_grant, native_kind, native_identity, shipped_template_kind, responsible_bot_id, capabilities, release_provenance, icon)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description, status=excluded.status,
@@ -667,6 +676,43 @@ export class MiniApps {
       db.prepare("UPDATE mini_apps SET responsible_bot_id = ?, capabilities = ?, revision = ?, updated_at = ? WHERE id = ?")
         .run(responsibleBotId, JSON.stringify(capabilities), app.revision, app.updatedAt, id);
       return this.receipt(db, actor, id, "grants", input, app);
+    });
+  }
+
+  updatePolicy(actor: MiniAppActor): MiniAppUpdatePolicy {
+    this.authorize(actor);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can view Mini App update policy.");
+    const row = this.db().prepare("SELECT auto_update FROM mini_app_update_preferences WHERE owner_id = ?")
+      .get(MINI_APPS_OWNER) as { auto_update: number } | undefined;
+    return { autoUpdate: row?.auto_update === 1 };
+  }
+
+  setUpdatePolicy(actor: MiniAppActor, raw: unknown): MiniAppUpdatePolicy {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can change Mini App update policy.");
+    const input = parseUpdatePolicyUpdate(raw);
+    return this.access.write((db) => {
+      this.authorize(actor, undefined, true);
+      db.prepare(`INSERT INTO mini_app_update_preferences (owner_id, auto_update, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(owner_id) DO UPDATE SET auto_update = excluded.auto_update, updated_at = excluded.updated_at`)
+        .run(MINI_APPS_OWNER, input.autoUpdate ? 1 : 0, Date.now());
+      return { autoUpdate: input.autoUpdate };
+    });
+  }
+
+  setAppAutoUpdate(actor: MiniAppActor, id: string, raw: unknown): MiniAppSummary {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can change Mini App auto-update settings.");
+    const input = parseAppAutoUpdate(raw);
+    return this.access.write((db) => {
+      const current = this.require(actor, id, true);
+      const now = Date.now();
+      const stored = input.autoUpdate === null ? null : input.autoUpdate ? 1 : 0;
+      db.prepare("UPDATE mini_apps SET auto_update = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
+        .run(stored, now, id, MINI_APPS_OWNER);
+      const updated: MiniAppSummary = { ...current, autoUpdate: input.autoUpdate, updatedAt: now };
+      this.notifyChanged(updated);
+      return updated;
     });
   }
 

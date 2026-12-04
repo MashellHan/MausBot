@@ -16,6 +16,7 @@ import { botFileSource, canonicalRoots, containedBy, PageBundleError, readContai
 import type { json as sendJson } from "../harness/http.ts";
 import { MINI_APP_TOOL_ROUTES } from "../drivers/agents-mini-app-tools.ts";
 import { MiniApps, MINI_APPS_OWNER, miniAppDocRefs, type MiniAppActor, type MiniAppChangedEvent } from "../mini-apps/registry.ts";
+import { MiniAppAutoUpdater } from "../mini-apps/auto-updater.ts";
 import { MiniAppKvStore } from "../mini-apps/kv.ts";
 import { MiniAppActionBridge, type MiniAppActionHandlers } from "../mini-apps/actions.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
@@ -42,7 +43,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
 const REPORT_SOURCE = `${ROOT}/report-source`;
-const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|agent-md|kv|action))?$/;
+const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|agent-md|kv|action))?$/;
 const HONGGUO_ACTION = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/(catalog|series|playback|history|preferences)$/;
 const HONGGUO_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/media\/([A-Za-z0-9_-]{1,256})$/;
 const HONGGUO_COVER = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/cover$/;
@@ -86,8 +87,13 @@ export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" 
   apps.initialize();
   const deps = { ...shared, apps, roleConfiguration: (dashboardProviders ?? localDashboardProviders).configuration, suggestions: new MiniAppSuggestions({ apps, store,
     writer: suggestionWriter ?? (() => null) }), reports: new ReportStore(shared.data, createReportTemplate) };
+  const autoUpdater = new MiniAppAutoUpdater({
+    apps,
+    enabled: () => shared.localEnabled() && !(paused?.() ?? false),
+    onError: (appId, error) => console.warn(`mini-apps: auto-update failed for ${appId}:`, error),
+  });
   return { chatApps, owner: createMiniAppRoutes(deps), internal: createMiniAppsInternalRoutes(deps),
-    reportAppsForBot: (botId: string) => reportAppsForBot(deps, botId) };
+    reportAppsForBot: (botId: string) => reportAppsForBot(deps, botId), autoUpdater };
 }
 
 export function miniAppError(error: unknown): { status: number; error: string; code?: string } {
@@ -354,6 +360,12 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
           return json(res, 200, { dataset: await datasetInfo(deps.data, result.datasetId) });
         }
       }
+      if (path === `${ROOT}/update-policy`) {
+        assertOwner();
+        if (method === "GET") return json(res, 200, deps.apps.updatePolicy(owner));
+        if (method === "PUT") return json(res, 200, deps.apps.setUpdatePolicy(owner, await readBody(req, 4096)));
+        throw appFailure(405, "Method not allowed.");
+      }
       if (path === `${ROOT}/order`) {
         if (method !== "PUT") throw appFailure(405, "Method not allowed.");
         const parsed = ORDER_BODY.safeParse(await readBody(req, 16_384));
@@ -397,6 +409,11 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         }
         throw appFailure(405, "Method not allowed.");
       }
+      if (action === "auto-update") {
+        assertOwner();
+        if (method !== "PUT") throw appFailure(405, "Method not allowed.");
+        return json(res, 200, { app: deps.apps.setAppAutoUpdate(owner, id, await readBody(req, 4096)) });
+      }
       if (method === "GET" && !action) {
         const meta = typeof deps.apps.documentMeta === "function" ? deps.apps.documentMeta(actor, id) : null;
         if (meta) {
@@ -413,7 +430,6 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       }
       if (method === "GET" && action === "state") return json(res, 200, await deps.apps.state(actor, id));
       if (method === "GET" && action === "update") {
-        assertOwner();
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);
@@ -421,7 +437,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         let result: MiniAppUpdateCheckResult;
         try {
           if (abort.signal.aborted) return;
-          result = await deps.apps.checkUpdate(owner, id, abort.signal);
+          result = await deps.apps.checkUpdate(actor, id, abort.signal);
         } catch (error) {
           if (abort.signal.aborted) return;
           throw error;
@@ -437,13 +453,8 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         if (action === "query-batch") return json(res, 200, await deps.apps.queryBatch(actor, id, body));
         return json(res, 200, await actionBridge.invoke(actor, id, body));
       }
-      if (action === "publish" || action === "grants" || action === "rollback" || action === "archive" || action === "update") {
-        assertOwner();
-        const body: unknown = await readBody(req, action === "publish" ? 900_000 : 20_000);
-        if (action === "publish") return json(res, 200, await deps.apps.publish(owner, body, id));
-        if (action === "grants") return json(res, 200, deps.apps.updateGrants(owner, id, body));
-        if (action === "rollback") return json(res, 200, await deps.apps.rollback(owner, id, body));
-        if (action === "archive") return json(res, 200, deps.apps.archive(owner, id, body));
+      if (action === "update") {
+        const body: unknown = await readBody(req, 20_000);
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);
@@ -451,13 +462,21 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         let result: Awaited<ReturnType<MiniApps["applyUpdate"]>>;
         try {
           if (abort.signal.aborted) return;
-          result = await deps.apps.applyUpdate(owner, id, body, abort.signal);
+          result = await deps.apps.applyUpdate(actor, id, body, abort.signal);
         } catch (error) {
           if (abort.signal.aborted) return;
           throw error;
         } finally { res.off("close", onClose); }
         if (abort.signal.aborted || res.destroyed) return;
         return json(res, 200, result);
+      }
+      if (action === "publish" || action === "grants" || action === "rollback" || action === "archive") {
+        assertOwner();
+        const body: unknown = await readBody(req, action === "publish" ? 900_000 : 20_000);
+        if (action === "publish") return json(res, 200, await deps.apps.publish(owner, body, id));
+        if (action === "grants") return json(res, 200, deps.apps.updateGrants(owner, id, body));
+        if (action === "rollback") return json(res, 200, await deps.apps.rollback(owner, id, body));
+        return json(res, 200, deps.apps.archive(owner, id, body));
       }
       throw appFailure(404, "Mini App action not found.");
     } catch (error) {
