@@ -1,5 +1,7 @@
+import { runsOnce } from "../shared/limit-reset.ts";
 import { stopCause } from "./drivers/engine-errors.ts";
 import { redactSecretsInText } from "./redact.ts";
+import { planOccurrence } from "./routine-catch-up.ts";
 import { waitsToWakeAgain } from "./routine-wake-retry.ts";
 import type { Routine, RoutineContextAttachment, RoutineRun, RoutineRunOn, RoutineRunTrigger } from "./routines.ts";
 
@@ -133,12 +135,51 @@ export function routineFailure(error: string | undefined, stopReason: string | n
 
 /** How long a routine may be held up before it acts: a deferred run tells the owner, a waiting run gives way. */
 export const ROUTINE_DEFERRAL_NOTICE_MS = 30 * 60_000;
+/** Hard ceiling on how long a waiting run may hold its routine when delegated work is still reported live. */
+export const ROUTINE_HANDOFF_WAIT_MAX_MS = 24 * 60 * 60_000;
 export const ROUTINE_SUPERSEDED = "Stopped waiting: the next scheduled run of this routine started instead";
 
-/** Waiting since a notice window before its routine's next occurrence came due, with no hand-off still open, or queued to
- * wake its cloud computer again (routine-wake-retry.ts): that occurrence starts instead. */
-export function supersededBy(dueAt: number, run: Pick<RoutineRun, "status" | "waitingSince" | "threadId" | "wakeRetries" | "startedAt" | "retried">, handedOffWorkLive?: (threadId: string) => boolean): boolean {
+/** Waiting since a notice window before its routine's next occurrence came due, with no fresh hand-off still open (or
+ * past ROUTINE_HANDOFF_WAIT_MAX_MS regardless of hand-off state), or queued to wake its cloud computer again
+ * (routine-wake-retry.ts): that occurrence starts instead. */
+export function supersededBy(
+  dueAt: number,
+  run: Pick<RoutineRun, "status" | "waitingSince" | "startedAt" | "createdAt" | "threadId" | "wakeRetries" | "retried">,
+  handedOffWorkLive?: (threadId: string) => boolean,
+): boolean {
   if (waitsToWakeAgain(run)) return true;
-  return run.status === "waiting" && run.waitingSince !== undefined && run.waitingSince <= dueAt - ROUTINE_DEFERRAL_NOTICE_MS &&
-    !(run.threadId && handedOffWorkLive?.(run.threadId));
+  if (run.status !== "waiting") return false;
+  const waitingSince = run.waitingSince ?? run.startedAt ?? run.createdAt;
+  if (waitingSince > dueAt - ROUTINE_DEFERRAL_NOTICE_MS) return false;
+  const handoffLive = Boolean(run.threadId && handedOffWorkLive?.(run.threadId));
+  if (!handoffLive) return true;
+  return dueAt - waitingSince >= ROUTINE_HANDOFF_WAIT_MAX_MS;
+}
+
+/** Runs of due routines or queued scheduled runs that should yield to a newer occurrence. */
+export function staleRunsForDueRoutine(
+  routine: Pick<Routine, "id" | "checks" | "schedule" | "nextRunAt">,
+  runs: readonly RoutineRun[],
+  now: number,
+  cloud: boolean,
+  heldUp: boolean,
+  handedOffWorkLive?: (threadId: string) => boolean,
+): RoutineRun[] {
+  if (routine.checks || runsOnce(routine.schedule)) return [];
+  const plan = planOccurrence(routine, now, cloud, heldUp);
+  if (plan.fields.status === "missed") return [];
+  return runs.filter((run) => run.routineId === routine.id && supersededBy(plan.scheduledFor, run, handedOffWorkLive));
+}
+
+export function staleWaitingRunsForQueued(
+  run: Pick<RoutineRun, "id" | "routineId" | "scheduledFor">,
+  definition: Pick<Routine, "checks" | "schedule"> | undefined,
+  runs: readonly RoutineRun[],
+  now: number,
+  handedOffWorkLive?: (threadId: string) => boolean,
+): RoutineRun[] {
+  if (!definition || definition.checks || runsOnce(definition.schedule)) return [];
+  return runs.filter((other) =>
+    other.id !== run.id && other.routineId === run.routineId && other.status === "waiting" &&
+    supersededBy(Math.max(now, run.scheduledFor), other, handedOffWorkLive));
 }

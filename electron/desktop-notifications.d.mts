@@ -7,6 +7,8 @@ export interface DesktopNotificationNote {
   picture?: string;
   botId: string;
   threadId: string;
+  /** Skip showing a desktop banner when the main app window is already visible and focused on this thread. */
+  suppressIfFocused?: boolean;
 }
 
 export interface DesktopNotificationsBridge {
