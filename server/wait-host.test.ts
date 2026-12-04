@@ -116,6 +116,31 @@ describe("the store side of waits", () => {
     expect(enqueue.mock.lastCall![0]).not.toHaveProperty("waitSetBy");
   });
 
+  it("includes requester handoff context when a wait belongs to a cross-bot assignment", () => {
+    const handedHost = createWaitHost({
+      store: store as unknown as WaitHostDeps["store"],
+      directChat: () => true,
+      threadBusy: () => false,
+      wrote,
+      notify,
+      enqueue,
+      assignmentRequester: (id) => (id === "assign-1" ? { botId: "bot-requester", botName: "Coordinator" } : id === "assign-self" ? { botId: "bot-1", botName: "Pepper" } : null),
+      cloudHome: false,
+      now: () => NOW,
+    });
+    handedHost.followUp({ ...wait, followUp: "Publish the app.", assignmentId: "assign-1" });
+    expect(enqueue.mock.lastCall![0].prompt).toContain("[Wait finished: the build] Publish the app.");
+    expect(enqueue.mock.lastCall![0].prompt).toContain("Coordinator (bot-requester)");
+    expect(enqueue.mock.lastCall![0].prompt).toContain("assignment assign-1");
+    expect(enqueue.mock.lastCall![0].prompt).toContain("coordinate_bots");
+
+    // Self-delegated or unknown assignments do not inject cross-bot handoff instructions.
+    handedHost.followUp({ ...wait, followUp: "Publish the app.", assignmentId: "assign-self" });
+    expect(enqueue.mock.lastCall![0].prompt).toBe("[Wait finished: the build] Publish the app.");
+    handedHost.followUp({ ...wait, followUp: "Publish the app.", assignmentId: "assign-missing" });
+    expect(enqueue.mock.lastCall![0].prompt).toBe("[Wait finished: the build] Publish the app.");
+  });
+
   it("takes whose turn sets a wait from the turn's own records, and keeps it wait after wait", () => {
     const person = { personStarted: true, guest: false, outsideDriven: false, run: null, continuation: false, ownerOnly: () => true };
     expect(waitSetBy(person)).toBe("owner");

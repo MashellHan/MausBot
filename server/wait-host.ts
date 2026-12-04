@@ -6,6 +6,11 @@ import type { RoutineManager, RoutineRun } from "./routines.ts";
 import type { BotRecord, Store } from "./store.ts";
 import type { WaitManager, WaitManagerOptions, WaitSetBy } from "./waits.ts";
 
+export interface WaitRequesterHandoff {
+  botId: string;
+  botName?: string;
+}
+
 export interface WaitHostDeps {
   store: Pick<Store, "appendMessage" | "patchMessage" | "patchTask" | "messagesFor" | "bot">;
   /** A one-to-one chat this bot owns; a room is not one. */
@@ -14,6 +19,8 @@ export interface WaitHostDeps {
   wrote(bot: BotRecord, threadId: string): void;
   notify(notification: Notification | null): void;
   enqueue(input: Parameters<RoutineManager["enqueueWebhook"]>[0]): { id: string };
+  /** Resolves the peer bot that originally handed off `assignmentId`, when a wait was created during handed-off work. */
+  assignmentRequester?: (assignmentId: string) => WaitRequesterHandoff | null;
   cloudHome: boolean;
   now?: () => number;
 }
@@ -149,10 +156,14 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       return true;
     },
     followUp(wait) {
+      const requester = wait.assignmentId ? deps.assignmentRequester?.(wait.assignmentId) ?? null : null;
+      const requesterLine = requester && requester.botId !== wait.botId
+        ? `\n[Handed-off wait context: This wait was created during work delegated by teammate ${requester.botName ? `${requester.botName} (${requester.botId})` : requester.botId} (assignment ${wait.assignmentId}). After finishing the follow-up, report the final outcome back to that teammate via coordinate_bots if they still need the result.]`
+        : "";
       deps.enqueue({
         webhookId: `wait:${wait.id}`,
         webhookName: wait.label,
-        prompt: `[Wait finished: ${wait.label}] ${wait.followUp}`,
+        prompt: `[Wait finished: ${wait.label}] ${wait.followUp}${requesterLine}`,
         botId: wait.botId,
         runOn: "maus",
         deliveryId: wait.id,
