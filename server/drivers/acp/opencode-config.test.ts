@@ -144,13 +144,8 @@ describe("opencode-config", () => {
         XDG_CONFIG_HOME: xdg,
         OPENCODE_CONFIG: explicitFile,
         OPENCODE_CONFIG_DIR: customDir,
-        OPENCODE_CONFIG_CONTENT: JSON.stringify({
-          provider: {
-            acme: { name: "Acme Inline" },
-            __proto__: { name: "Polluted" },
-            constructor: { name: "Polluted" },
-          },
-        }),
+        OPENCODE_CONFIG_CONTENT:
+          '{"provider":{"acme":{"name":"Acme Inline"},"__proto__":{"name":"Polluted"},"constructor":{"name":"Polluted"}}}',
       });
 
       expect(providers.has("__proto__")).toBe(false);
@@ -222,8 +217,7 @@ describe("opencode-config", () => {
       };
 
       const catalog: ModelCatalog = {
-        source: "live",
-        defaultModel: "local/qwen",
+        default: "local/qwen",
         options: [
           { id: "local/qwen", label: "Qwen" },
           {
@@ -263,12 +257,11 @@ describe("opencode-config", () => {
 
     it("returns the original catalog reference when empty or unchanged", () => {
       const root = makeTempDir();
-      const empty: ModelCatalog = { source: "live", defaultModel: "", options: [] };
+      const empty: ModelCatalog = { default: "", options: [] };
       expect(enrichOpenCodeCatalog(empty, { HOME: root, XDG_CONFIG_HOME: root })).toBe(empty);
 
       const unchanged: ModelCatalog = {
-        source: "live",
-        defaultModel: "a/b",
+        default: "a/b",
         options: [{ id: "a/b", label: "AB" }],
       };
       expect(enrichOpenCodeCatalog(unchanged, { HOME: root, XDG_CONFIG_HOME: root })).toBe(unchanged);
