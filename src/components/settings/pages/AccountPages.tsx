@@ -9,7 +9,7 @@ import { InertRow, useSwitchToComputer } from "../inert";
 import { PlaceBadge, YouAvatar } from "../SettingsNav";
 import { SignOutConfirm } from "../SignOutConfirm";
 import { CloudAccountSettings } from "../../CloudAccountSettings";
-import { openCrossDeviceSetupPopup } from "../../CrossDeviceSetupPopup";
+import { openCrossDeviceSetupPopup } from "@/lib/cross-device-setup";
 import { useCloudUsageSettings } from "../../CloudUsageMeter";
 import { OrganizationSettings } from "../../OrganizationSettings";
 import { PlacesTogetherSwitch } from "../../PlacesTogetherSwitch";

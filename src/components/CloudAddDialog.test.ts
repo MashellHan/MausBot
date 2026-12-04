@@ -635,6 +635,25 @@ describe("the sheet", () => {
     expect(bridge.sheet).toHaveBeenLastCalledWith(false);
   });
 
+  it("opened at Sign in (Settings) with a free account: closes the Cloud-buy dialog and hands off to Cross-Device Setup instead of showing plan upsell", async () => {
+    const opened = vi.fn();
+    const origDispatch = globalThis.window?.dispatchEvent;
+    const targetWindow = { ogb: { cloudAccount: bridge }, addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: opened };
+    vi.stubGlobal("window", targetWindow);
+    f.state = { cloudAdd: { source: "app_settings", signIn: true }, config: {} };
+    expect(await settle()).toContain("Sign in to MausBot Cloud");
+    bridge.signInVerify.mockResolvedValueOnce({ outcome: "signed-in", state: free });
+    tree().find(node => node.props.id === "cloud-add-email")!.props.onChange({ target: { value: EMAIL } });
+    await settle();
+    tree().find(node => node.type === "form")!.props.onSubmit({ preventDefault() {} }); await flush(); await settle();
+    tree().filter(node => node.type === "input")[0]!.props.onChange({ target: { value: "48201937" }, currentTarget: { parentElement: { querySelectorAll: () => [] } } });
+    await flush(); await flush();
+    expect(f.dispatch).toHaveBeenCalledWith({ type: "closeCloudAdd" });
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ type: "omb:open-cross-device-setup" }));
+    expect(bridge.checkout).not.toHaveBeenCalled();
+    void origDispatch;
+  });
+
   it("opened at Sign in (the card, Settings): the sign-in first, without a plan; signed in, a ready Cloud is theirs to open", async () => {
     f.state = { cloudAdd: { source: "app_settings", signIn: true }, config: {} };
     expect(await settle()).toContain("Sign in to MausBot Cloud");

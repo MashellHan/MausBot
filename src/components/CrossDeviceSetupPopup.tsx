@@ -8,6 +8,7 @@ import type { CompanionBridge } from "@/lib/companion-types";
 import { emailGateDone } from "@/lib/analytics";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
+import { CROSS_DEVICE_SETUP_OPEN_EVENT, openCrossDeviceSetupPopup } from "@/lib/cross-device-setup";
 import { t } from "@/lib/i18n";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
@@ -23,13 +24,8 @@ import { TailscaleSetupCard } from "./TailscaleSetupCard";
 export const CROSS_DEVICE_SETUP_DISMISSED = "cross-device-setup-dismissed-v1";
 const DISMISS_STORAGE_KEY = "omb.crossDeviceSetup.dismissed.v1";
 const SNOOZE_STORAGE_KEY = "omb.crossDeviceSetup.snoozed.v1";
-const OPEN_EVENT = "omb:open-cross-device-setup";
 
-/** Opens the guided Cross-Device Setup popup on demand from any entry point (e.g., Settings → Account or Profile menu). */
-export function openCrossDeviceSetupPopup(): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT));
-}
+export { openCrossDeviceSetupPopup };
 
 function readDismissed(): boolean {
   try {
@@ -165,10 +161,10 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
         if (alive) setTailscaleStatus(next);
       }).catch(() => {});
     };
-    window.addEventListener(OPEN_EVENT, onManualOpen);
+    window.addEventListener(CROSS_DEVICE_SETUP_OPEN_EVENT, onManualOpen);
     return () => {
       alive = false;
-      window.removeEventListener(OPEN_EVENT, onManualOpen);
+      window.removeEventListener(CROSS_DEVICE_SETUP_OPEN_EVENT, onManualOpen);
     };
   }, [eligible, setupBridge]);
 
@@ -221,7 +217,10 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       setSignedInThisLaunch(true);
       checkedSessionRef.current = false;
     }
-    if (permanentlyDismissed || (snoozed && !justSignedIn) || suppressed || open || checkedSessionRef.current) {
+    const blockedNow = justSignedIn
+      ? !eligible || !config || welcomeOpen || tourOpen || firstRunDue || mausBotDue || otherDialogBlocked
+      : suppressed;
+    if (permanentlyDismissed || (snoozed && !justSignedIn) || blockedNow || open || checkedSessionRef.current) {
       return;
     }
     let alive = true;
@@ -232,6 +231,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       if (next.state !== "ready") {
         // Claim the launch-dialog slot so MausBotWelcome / AppNotices cannot stack over an open setup modal.
         markLaunchDialog("notices");
+        if (justSignedIn && appSettingsOpen) setManualOpen(true);
         setOpen(true);
       }
     }).catch(() => {
