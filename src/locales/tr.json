@@ -6590,5 +6590,9 @@
   "settings.notificationStatus.openSettings": "Ayarlar'ı aç",
   "settings.notificationStatus.testTitle": "{app} sana bildirim gönderebilir",
   "settings.notificationStatus.testBody": "Bir bot işini bitirdiğinde veya sana ihtiyaç duyduğunda buna benzer bir bildirim görürsün.",
-  "helperIntro.chip.notify": "Bildirimleri aç"
+  "helperIntro.chip.notify": "Bildirimleri aç",
+  "voice.builtInPlatforms": "Yerleşik sesler yalnızca macOS ve Windows'ta kullanılabilir",
+  "call.live.verbatim": "Botun yanıtlarını kelimesi kelimesine oku",
+  "call.live.verbatimHint": "Gemini yalnızca dinler. Söylediğiniz her şey botun kendi modeline gönderilir ve yanıtları botun sesli okuma sesiyle okunur. Gemini'nin kendisinin yanıtlaması için bunu kapatın.",
+  "call.live.verbatimNeedsVoice": "Bu aramada Gemini kendisi yanıt veriyor. Kendi yanıtlarını kelimesi kelimesine duymak için bu bota bir sesli okuma sesi ayarlayın."
 }

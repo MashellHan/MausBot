@@ -4349,5 +4349,9 @@
   "settings.chatTextSize.aria": "चैट टेक्स्ट आकार",
   "settings.chatTextSize.small": "छोटा",
   "settings.chatTextSize.medium": "मध्यम",
-  "settings.chatTextSize.large": "बड़ा"
+  "settings.chatTextSize.large": "बड़ा",
+  "voice.builtInPlatforms": "बिल्ट-इन आवाज़ें केवल macOS और Windows पर उपलब्ध हैं",
+  "call.live.verbatim": "बॉट के उत्तर शब्दशः पढ़ें",
+  "call.live.verbatimHint": "Gemini केवल सुनता है। आप जो कुछ कहते हैं वह बॉट के अपने मॉडल को जाता है, और उसके उत्तर बॉट की रीड-अलाउड आवाज़ में पढ़े जाते हैं। Gemini को स्वयं उत्तर देने देने के लिए इसे बंद करें।",
+  "call.live.verbatimNeedsVoice": "इस कॉल में Gemini स्वयं उत्तर देता है। बॉट के अपने उत्तर शब्दशः सुनने के लिए इस बॉट हेतु रीड-अलाउड आवाज़ सेट करें।"
 }

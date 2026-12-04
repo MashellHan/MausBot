@@ -12040,5 +12040,9 @@
   "settings.notificationStatus.openSettings": "開啟設定",
   "settings.notificationStatus.testTitle": "{app} 可以通知你",
   "settings.notificationStatus.testBody": "機器人完成工作或需要你時，你會看到這樣的通知。",
-  "helperIntro.chip.notify": "開啟通知"
+  "helperIntro.chip.notify": "開啟通知",
+  "voice.builtInPlatforms": "內建語音僅適用於 macOS 和 Windows",
+  "call.live.verbatim": "逐字朗讀機器人的回覆",
+  "call.live.verbatimHint": "Gemini 僅負責聆聽。你說的一切都會送往機器人自己的模型，其回覆會以機器人的朗讀語音讀出。關閉此項則讓 Gemini 自行回答。",
+  "call.live.verbatimNeedsVoice": "本次通話由 Gemini 自行回答。請先為此機器人設定朗讀語音，即可逐字聆聽它自己的回覆。"
 }

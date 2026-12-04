@@ -12026,5 +12026,9 @@
   "settings.notificationStatus.testBody": "Ne vedrai una così quando un bot finisce o ha bisogno di te.",
   "helperIntro.chip.notify": "Attiva le notifiche",
   "grokMove.warning.mergedFields": "Le parti di {name} non concordavano su titolo, descrizione o istruzioni. È stato tenuto il testo più lungo; controllalo dopo l’importazione.",
-  "shortcuts.focus-composer": "Vai al campo di input della chat"
+  "shortcuts.focus-composer": "Vai al campo di input della chat",
+  "voice.builtInPlatforms": "Le voci integrate sono disponibili solo su macOS e Windows",
+  "call.live.verbatim": "Leggi le risposte del bot parola per parola",
+  "call.live.verbatimHint": "Gemini si limita ad ascoltare. Tutto ciò che dici viene inviato al modello del bot e le sue risposte vengono lette ad alta voce con la voce di lettura del bot. Disattiva per lasciare rispondere Gemini.",
+  "call.live.verbatimNeedsVoice": "In questa chiamata Gemini risponde da solo. Configura una voce di lettura per questo bot per ascoltare le sue risposte parola per parola."
 }

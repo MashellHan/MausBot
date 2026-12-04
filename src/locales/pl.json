@@ -7795,5 +7795,9 @@
   "settings.notificationStatus.openSettings": "Otwórz Ustawienia",
   "settings.notificationStatus.testTitle": "{app} może wysyłać ci powiadomienia",
   "settings.notificationStatus.testBody": "Zobaczysz takie powiadomienie, gdy bot skończy albo będzie cię potrzebować.",
-  "helperIntro.chip.notify": "Włącz powiadomienia"
+  "helperIntro.chip.notify": "Włącz powiadomienia",
+  "voice.builtInPlatforms": "Wbudowane głosy są dostępne tylko w systemach macOS i Windows",
+  "call.live.verbatim": "Czytaj odpowiedzi bota słowo w słowo",
+  "call.live.verbatimHint": "Gemini tylko słucha. Wszystko, co mówisz, trafia do własnego modelu bota, a jego odpowiedzi są odczytywane głosem lektora bota. Wyłącz tę opcję, aby pozwolić Gemini odpowiadać samodzielnie.",
+  "call.live.verbatimNeedsVoice": "Podczas tej rozmowy Gemini odpowiada samodzielnie. Skonfiguruj głos lektora dla tego bota, aby słyszeć jego odpowiedzi słowo w słowo."
 }

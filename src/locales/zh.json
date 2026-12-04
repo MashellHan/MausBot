@@ -12720,5 +12720,9 @@
   "settings.notificationStatus.openSettings": "打开设置",
   "settings.notificationStatus.testTitle": "{app} 可以通知你",
   "settings.notificationStatus.testBody": "机器人完成工作或需要你时，你会看到这样的通知。",
-  "helperIntro.chip.notify": "开启通知"
+  "helperIntro.chip.notify": "开启通知",
+  "voice.builtInPlatforms": "内置语音仅适用于 macOS 和 Windows",
+  "call.live.verbatim": "逐字朗读机器人的回复",
+  "call.live.verbatimHint": "Gemini 仅负责倾听。你说的一切都会发给机器人自己的模型，其回复会用机器人的朗读语音读出。关闭此项则让 Gemini 自行回答。",
+  "call.live.verbatimNeedsVoice": "本次通话由 Gemini 自行回答。请先为此机器人设置朗读语音，即可逐字收听它自己的回复。"
 }

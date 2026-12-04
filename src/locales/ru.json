@@ -7849,5 +7849,9 @@
   "settings.notificationStatus.openSettings": "Открыть Параметры",
   "settings.notificationStatus.testTitle": "{app} может присылать вам уведомления",
   "settings.notificationStatus.testBody": "Вы увидите такое уведомление, когда бот закончит работу или вы ему понадобитесь.",
-  "helperIntro.chip.notify": "Включить уведомления"
+  "helperIntro.chip.notify": "Включить уведомления",
+  "voice.builtInPlatforms": "Встроенные голоса доступны только в macOS и Windows",
+  "call.live.verbatim": "Зачитывать ответы бота дословно",
+  "call.live.verbatimHint": "Gemini только слушает. Всё сказанное передаётся собственной модели бота, а его ответы зачитываются вслух выбранным голосом бота. Выключите, чтобы Gemini отвечал сам.",
+  "call.live.verbatimNeedsVoice": "В этом звонке Gemini отвечает сам. Настройте голос чтения вслух для этого бота, чтобы слышать его ответы дословно."
 }

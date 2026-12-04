@@ -8327,5 +8327,9 @@
   "settings.notificationStatus.openSettings": "설정 열기",
   "settings.notificationStatus.testTitle": "{app}에서 알림을 보낼 수 있습니다",
   "settings.notificationStatus.testBody": "봇이 작업을 마치거나 도움이 필요할 때 이런 알림이 표시됩니다.",
-  "helperIntro.chip.notify": "알림 켜기"
+  "helperIntro.chip.notify": "알림 켜기",
+  "voice.builtInPlatforms": "기본 제공 음성은 macOS와 Windows에서만 사용할 수 있습니다",
+  "call.live.verbatim": "봇의 답변을 그대로 읽어 주기",
+  "call.live.verbatimHint": "Gemini는 듣기만 합니다. 사용자가 말하는 모든 내용은 봇 자체 모델로 전달되며, 답변은 봇의 읽기 음성으로 소리 내어 읽힙니다. Gemini가 직접 답하게 하려면 끄세요.",
+  "call.live.verbatimNeedsVoice": "이 통화에서는 Gemini가 직접 답합니다. 봇의 답변을 그대로 들으려면 이 봇에 읽기 음성을 설정하세요."
 }
