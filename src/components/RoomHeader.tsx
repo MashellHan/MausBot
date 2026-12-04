@@ -117,14 +117,14 @@ function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEn
         {busy && (
           showPlace ? (
             <span
-              className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-app bg-accent text-white"
+              className="absolute -end-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-app bg-accent text-accent-ink"
               role="img"
               aria-label={t("place.chipAria", { place: t(placeLabelKey(effective)) })}
             >
               <PlaceIcon place={effective} size={9} strokeWidth={2.5} aria-hidden="true" />
             </span>
           ) : (
-            <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-app bg-accent" />
+            <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full border border-app bg-accent" />
           )
         )}
       </span>
