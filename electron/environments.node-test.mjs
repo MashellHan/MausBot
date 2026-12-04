@@ -59,6 +59,13 @@ test("adding the same server twice updates the name instead of duplicating; forg
   state = env.withEnvironment(state, { origin: "https://mini.example", name: "Cab mini" }, makeId);
   state = env.withEnvironment(state, { origin: "nonsense" }, makeId);
   assert.deepEqual(state.environments, [{ id: "id1", kind: "remote", name: "Cab mini", origin: "https://mini.example" }]);
+  let autoState = env.withEnvironment({ environments: [], activeId: "local" }, { origin: "https://macmini-2.tail2fae13.ts.net", name: "MacMini-2", tailnetAuto: true }, () => "auto1");
+  assert.deepEqual(env.parseEnvironments(env.serializeEnvironments(autoState)), {
+    environments: [{ id: "auto1", kind: "remote", name: "MacMini-2", origin: "https://macmini-2.tail2fae13.ts.net", tailnetAuto: true }],
+    activeId: "local",
+  });
+  autoState = env.withEnvironment(autoState, { origin: "https://macmini-2.tail2fae13.ts.net", name: "MacMini-2", tailnetAuto: false }, () => "auto2");
+  assert.equal(autoState.environments[0].tailnetAuto, false);
   state = env.withActive(state, "id1");
   assert.equal(env.activeEnvironment(state)?.origin, "https://mini.example");
   assert.equal(env.withActive(state, "nope"), state);

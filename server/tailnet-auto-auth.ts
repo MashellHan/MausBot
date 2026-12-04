@@ -484,7 +484,9 @@ export async function handleTailnetPeerAuthRoute(
   const issued = deps.sessions.issue({
     label,
     scopes: ["admin", "client"],
-    ...(verified.peer.loginName ? { email: verified.peer.loginName } : {}),
+    // Omit `email` on personal tailnet-peer sessions: SessionRegistry.revalidateEmailSessions()
+    // treats any non-team/non-portal session with `email` as an email-allowlist session and revokes it
+    // when signIn.admins/members is empty.
     ...(verified.peer.userId ? { userId: `tailscale:${verified.peer.userId}` } : {}),
   });
   const environment = deps.environment();

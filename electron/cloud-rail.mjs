@@ -87,7 +87,7 @@ export function railPlaces({ saved, home = null, mine = null, state = null, offe
   const serverStatus = Array.isArray(serverStatuses) ? new Map(serverStatuses.map(item => [item.id, item])) : null;
   const order = entry => { const at = clouds.findIndex(cloud => cloud.origin === entry.origin); return at === -1 ? clouds.length : at; };
   const rank = entry => (entry.origin === mine || entry.home ? 0 : environments.listedPlace(entry) ? 1 : 2);
-  const remote = saved.environments.filter(entry => entry.kind !== "local" && entry.origin && !(connected && unlisted(entry, { clouds: connected.clouds, home, mine })))
+  const remote = saved.environments.filter(entry => entry.kind !== "local" && entry.origin && entry.tailnetAuto !== true && !(connected && unlisted(entry, { clouds: connected.clouds, home, mine })))
     .map((entry, index) => ({ entry, index }))
     .sort((a, b) => rank(a.entry) - rank(b.entry) || order(a.entry) - order(b.entry) || a.index - b.index)
     .map(({ entry }) => circle(entry, { activeId: saved.activeId, mine, state: connected, offers, waiting, serverStatus }));

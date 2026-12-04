@@ -324,7 +324,7 @@ function parseEnvironments(raw) {
     const color = cleanColor(entry?.color), team = entry?.home === true ? null : cleanTeam(entry?.team);
     const cloud = entry?.home === true || team ? null : cleanCloud(entry?.cloud);
     environments.push({ id, kind: "remote", name: cleanName(entry?.name, nameFromOrigin(origin)), origin, ...(entry?.microphone === true ? { microphone: true } : {}),
-      ...(color ? { color } : {}), ...(entry?.home === true ? { home: true } : {}), ...(team ? { team } : {}), ...(cloud ? { cloud } : {}) });
+      ...(color ? { color } : {}), ...(entry?.home === true ? { home: true } : {}), ...(typeof entry?.tailnetAuto === "boolean" ? { tailnetAuto: entry.tailnetAuto } : {}), ...(team ? { team } : {}), ...(cloud ? { cloud } : {}) });
   }
   const activeId = typeof value?.activeId === "string" && environments.some((e) => e.id === value.activeId) ? value.activeId : LOCAL_ID;
   const localColor = cleanColor(value?.localColor);
@@ -343,11 +343,13 @@ function withEnvironment(state, input, makeId) {
   const existing = state.environments.find((e) => e.origin === origin);
   if (existing) {
     const name = cleanName(input?.name, existing.name);
-    const environments = state.environments.map((e) => (e === existing ? { ...e, kind: "remote", name } : e));
+    const { tailnetAuto: _prevAuto, ...base } = existing;
+    const autoFlag = typeof input?.tailnetAuto === "boolean" ? input.tailnetAuto : existing.tailnetAuto;
+    const environments = state.environments.map((e) => (e === existing ? { ...base, kind: "remote", name, ...(typeof autoFlag === "boolean" ? { tailnetAuto: autoFlag } : {}) } : e));
     return { ...state, environments };
   }
   const id = makeId();
-  const environments = [...state.environments, { id, kind: "remote", name: cleanName(input?.name, nameFromOrigin(origin)), origin }];
+  const environments = [...state.environments, { id, kind: "remote", name: cleanName(input?.name, nameFromOrigin(origin)), origin, ...(typeof input?.tailnetAuto === "boolean" ? { tailnetAuto: input.tailnetAuto } : {}) }];
   return { ...state, environments };
 }
 

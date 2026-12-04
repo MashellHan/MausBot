@@ -1,6 +1,12 @@
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
 
+import { SessionRegistry, cookieMaxAgeSeconds } from "./sessions.ts";
+import { parseCookies, requestOrigin, serializeSessionCookie } from "./request-auth.ts";
 import {
   handleTailnetPeerAuthRoute,
   parseTailscaleSelfIdentity,
@@ -341,5 +347,69 @@ describe("tailnet automatic peer auth", () => {
     expect(ok.payload.token).toBeUndefined();
     expect(ok.headers.get("set-cookie")).toContain("omb_session=secret-token; HttpOnly");
     expect(ok.issued).toBe(1);
+  });
+
+  it("issues a durable session that survives SessionRegistry email-allowlist revalidation on personal desktops", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-tailnet-auth-"));
+    let now = 1_700_000_000_000;
+    const sessions = new SessionRegistry({
+      file: join(dir, "sessions.json"),
+      now: () => now,
+      emailScopesSnapshot: () => () => null,
+      recheckMs: 1_000,
+    });
+    const server = createServer((req, res) => {
+      void handleTailnetPeerAuthRoute(req, res, {
+        rejectPreGate: () => false,
+        unsupported: false,
+        sharingEnabled: true,
+        servedOrigin: null,
+        source: "100.66.4.35",
+        sessions,
+        readBody: async () => ({ cookie: true, label: "MacBook Pro" }),
+        localAccountEmail: "alice@example.com",
+        verifyPeer: async () => ({
+          ok: true,
+          peer: parseTailscaleWhois(PEER_WHOIS)!,
+          self: parseTailscaleSelfIdentity(SELF_STATUS)!,
+        }),
+        environment: () => ({ environmentId: "env-mini2", label: "MacMini-2" }),
+        sessionCookieName: "omb_session_8799_test",
+        parseCookies,
+        requestOrigin,
+        serializeSessionCookie,
+        cookieMaxAgeSeconds,
+        json: (response, status, body) => {
+          response.writeHead(status, { "content-type": "application/json" });
+          response.end(JSON.stringify(body));
+        },
+      });
+    });
+
+    try {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const { port } = server.address() as { port: number };
+      const response = await fetch(`http://127.0.0.1:${port}/api/auth/tailnet-peer`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cookie: true, label: "MacBook Pro" }),
+      });
+      expect(response.status).toBe(200);
+      const setCookie = response.headers.get("set-cookie") ?? "";
+      const token = /omb_session_8799_test=([^;]+)/.exec(setCookie)?.[1];
+      expect(token).toBeTruthy();
+
+      // Advance past recheckMs so SessionRegistry runs revalidateEmailSessions() on authenticate().
+      now += 2_000;
+      const verified = sessions.authenticate(token);
+      expect(verified).not.toBeNull();
+      expect(verified?.label).toBe("MacBook Pro");
+      expect(verified?.scopes).toEqual(["admin", "client"]);
+      expect(verified?.email).toBeUndefined();
+    } finally {
+      server.close();
+      sessions.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

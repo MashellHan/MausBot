@@ -301,9 +301,13 @@ export function createTailnetAutoSync({
           const orig = cleanOrigin(saved?.origin);
           if (!orig || orig === localOrig) continue;
           const isSameAccount = sameAccountOrigins.has(orig) || verifiedOrigins.has(orig);
+          const cleanName = typeof saved.name === "string" ? saved.name.replace(/\.local$/i, "").trim() : "";
+          const normalized = saved.tailnetAuto === undefined && isSameAccount
+            ? await Promise.resolve().then(() => registerPeer({ origin: orig, name: cleanName || saved.name })).catch(() => saved)
+            : saved;
           targets.set(orig, {
-            id: saved.id,
-            name: saved.name || new URL(orig).hostname,
+            id: normalized?.id ?? saved.id,
+            name: cleanName || normalized?.name || new URL(orig).hostname,
             origin: orig,
             local: false,
             discovered: false,
@@ -323,16 +327,18 @@ export function createTailnetAutoSync({
             // Only persist and sync a newly discovered peer after same-account authentication succeeds.
             const authed = await authenticatePeer(orig, { force });
             if (!authed) return;
+            const cleanDiscoveredName = String(discovered.label || discovered.hostName || discovered.dnsName || "").replace(/\.local$/i, "").trim();
             const registered = await Promise.resolve()
-              .then(() => registerPeer({ origin: orig, name: discovered.label || discovered.hostName || discovered.dnsName, environmentId: discovered.environmentId }))
+              .then(() => registerPeer({ origin: orig, name: cleanDiscoveredName || discovered.dnsName, environmentId: discovered.environmentId }))
               .catch(() => null);
             if (registered?.id) {
               targets.set(orig, {
                 id: registered.id,
-                name: registered.name || discovered.label || discovered.hostName,
+                name: String(registered.name || cleanDiscoveredName || discovered.hostName || "").replace(/\.local$/i, "").trim() || discovered.dnsName,
                 origin: orig,
                 local: false,
                 discovered: true,
+                sameAccount: true,
                 alreadyAuthed: true,
               });
             }
@@ -523,10 +529,19 @@ export function installDesktopTailnetAutoSync(deps) {
     localHostName: deps.localHostName,
     accountEmail: deps.accountEmail,
     registerPeer: ({ origin, name }) => {
+      const cleanName = typeof name === "string" ? name.replace(/\.local$/i, "").trim() : name;
       const state = deps.environments();
       const existing = state.environments.find((entry) => entry.origin === origin);
-      if (existing) return existing;
-      const next = deps.withEnvironment(state, { origin, name }, deps.randomUUID);
+      if (existing) {
+        const shouldMarkAuto = !existing.home && !existing.cloud && !existing.team && existing.tailnetAuto === undefined;
+        if (shouldMarkAuto || (existing.tailnetAuto === true && cleanName && existing.name !== cleanName)) {
+          const updated = deps.withEnvironment(state, { origin, name: cleanName || existing.name, tailnetAuto: true }, deps.randomUUID);
+          deps.persistEnvironments(updated);
+          return updated.environments.find((entry) => entry.origin === origin) ?? existing;
+        }
+        return existing;
+      }
+      const next = deps.withEnvironment(state, { origin, name: cleanName, tailnetAuto: true }, deps.randomUUID);
       deps.persistEnvironments(next);
       return next.environments.find((entry) => entry.origin === origin) ?? null;
     },

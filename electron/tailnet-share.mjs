@@ -24,6 +24,29 @@ export function servePortTaken(stdout, port = HTTPS_PORT) {
   return holds(parsed) || Object.values(parsed.Foreground ?? {}).some(holds);
 }
 
+/** Returns the existing `https://<name>` origin if `tailscale serve` already proxies `port` on 443 to this local server. */
+export function existingServeOrigin(stdout, name, localPort, httpsPort = HTTPS_PORT) {
+  if (!name || !Number.isSafeInteger(localPort) || localPort <= 0) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const target = `${name.trim().toLowerCase().replace(/\.$/, "")}:${httpsPort}`;
+  const expectedProxy = new Set([`http://127.0.0.1:${localPort}`, `http://localhost:${localPort}`]);
+  const matches = (config) => {
+    const web = config?.Web && typeof config.Web === "object" ? config.Web[target] : null;
+    const proxy = web?.Handlers?.["/"]?.Proxy;
+    return typeof proxy === "string" && expectedProxy.has(proxy.trim().replace(/\/+$/, ""));
+  };
+  if (matches(parsed) || Object.values(parsed.Foreground ?? {}).some(matches)) {
+    return tailnetOrigin(name, httpsPort, true);
+  }
+  return null;
+}
+
 const readServeStatus = (cli) =>
   new Promise((resolve) => {
     execFile(cli, ["serve", "status", "--json"], { timeout: 5_000, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, env: tailscaleEnvironment(), windowsHide: true },
@@ -129,7 +152,13 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
 
   /** The HTTPS origin once `tailscale serve` is up and Tailscale lists it, else null. */
   async function startServing(cli, name, port) {
-    if (servePortTaken(await serveStatus(cli))) {
+    const currentServe = await serveStatus(cli);
+    if (servePortTaken(currentServe)) {
+      const reused = existingServeOrigin(currentServe, name, port);
+      if (reused) {
+        log("tailnet: port 443 already proxies to this server; reusing existing tailscale serve origin");
+        return { origin: reused, external: true };
+      }
       log("tailnet: port 443 already serves something; listening on the tailnet instead");
       return null;
     }
@@ -174,7 +203,7 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       forgetMarker();
       void enqueue(reconcile);
     });
-    return tailnetOrigin(name, HTTPS_PORT, true);
+    return { origin: tailnetOrigin(name, HTTPS_PORT, true), external: false };
   }
 
   async function reconcile() {
@@ -198,11 +227,12 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       return shown;
     }
     if (serving && (serving.port !== server.port || serving.name !== name)) await stopServing();
-    const origin = serving
-      ? tailnetOrigin(name, HTTPS_PORT, true)
+    const served = serving
+      ? { origin: tailnetOrigin(name, HTTPS_PORT, true), external: false }
       : ready && status.https && status.cli && !httpsBroken ? await startServing(status.cli, name, server.port) : null;
     if (quitting) return shown;
-    const reply = await tell(origin ? { name, served: origin } : { name });
+    const origin = served?.origin ?? null;
+    const reply = await tell(origin ? (served.external ? { name, served: origin, addresses: "interface" } : { name, served: origin }) : { name });
     const reached = reply?.origin ?? null;
     shown = { on: true, origin: reached, https: Boolean(origin), problem: reached ? null : ready ? "not-listening" : status.state };
     return shown;

@@ -55,6 +55,8 @@ test("a Cloud of your own is a rail even alone, for its ＋; otherwise one place
   assert.deepEqual(two.map(place => place.id), ["home", "vps"], "a server saved by hand is a place");
   const typed = { activeId: "local", environments: [{ id: "vps", kind: "remote", name: "Office", origin: VPS }] };
   assert.deepEqual(railPlaces({ saved: typed, home: null, state: null }).map(place => place.id), ["local", "vps"], "This computer and one server: two circles");
+  const autoPeer = { activeId: "local", environments: [{ id: "mini2", kind: "remote", name: "MacMini-2", origin: "https://macmini-2.tail2fae13.ts.net", tailnetAuto: true }] };
+  assert.deepEqual(railPlaces({ saved: autoPeer, home: null, state: null }), [], "auto-synced Tailscale peers live in the unified sidebar without forcing the leftmost PlacesRail");
   assert.deepEqual(railPlaces({ saved: { activeId: "local", environments: [] }, home: null, state: null }), [], "This computer alone: no rail");
 });
 
