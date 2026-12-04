@@ -116,4 +116,70 @@ describe("the switch", () => {
     await vi.waitFor(() => expect(calls).toEqual(["computers:true"]));
     flushSync(() => root.unmount());
   });
+
+  it("shows the guided Tailscale setup card when not installed and auto-enables sharing once ready", async () => {
+    vi.useFakeTimers();
+    try {
+      let ready = false;
+      const calls: string[] = [];
+      const companion = {
+        state: async () => ({}) as CompanionState,
+        setTailscaleComputers: async (on: boolean) => { calls.push(`computers:${on}`); return {} as CompanionState; },
+      } as unknown as CompanionBridge;
+      const actFn = vi.fn(async (call: (bridge: CompanionBridge) => Promise<CompanionState>) => call(companion));
+      Object.assign(window, {
+        ogb: {
+          tailscaleSetup: {
+            status: vi.fn(async () => ({
+              state: ready ? ("ready" as const) : ("not-installed" as const),
+              name: ready ? "macmini.tail1234.ts.net" : null,
+              https: ready,
+              platform: "darwin",
+              installing: false,
+              canAutoInstall: true,
+              installer: "brew" as const,
+              canOpenApp: false,
+              canCliLogin: false,
+              downloadUrl: "https://tailscale.com/download/mac",
+              adminUrl: "https://login.tailscale.com/admin/dns",
+              installCommand: null,
+              permissionCommand: null,
+              error: null,
+            })),
+            install: vi.fn(),
+            open: vi.fn(),
+            signIn: vi.fn(),
+            openDownload: vi.fn(),
+            openAdmin: vi.fn(),
+          },
+        },
+      });
+      const { createRoot } = await import("react-dom/client");
+      const { act } = await import("react");
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      const state = { routes: { tailscale: tailscale(false) }, tailscaleProblem: "not-installed" } as CompanionState;
+      await act(async () => {
+        root.render(createElement(TailnetComputers, {
+          c: { busy: false, accountBusy: false, act: actFn } as unknown as PhoneSetupController,
+          blocked: null,
+          simple: true,
+          state,
+          status: deriveTailscalePairingStatus(state),
+        }));
+        await Promise.resolve();
+      });
+      expect(host.querySelector('[data-tailscale-setup="not-installed"]')).not.toBeNull();
+      ready = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_500);
+        await Promise.resolve();
+      });
+      expect(calls).toEqual(["computers:true"]);
+      await act(async () => { root.unmount(); });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

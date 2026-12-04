@@ -7,6 +7,7 @@ import { deriveTailscalePairingStatus, type TailscalePairingStatus } from "../li
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { ServerPairingCard } from "./ServerPairingCard";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
+import { TailscaleSetupCard } from "./TailscaleSetupCard";
 
 /** What the row says about the share right now; null while it is off. */
 export function tailnetShareLine(share: TailnetShareState | undefined): string | null {
@@ -73,6 +74,12 @@ export function TailnetComputers({
     </SettingRow>
   );
 
+  const showSetupCard = !blocked && (status.kind === "not-installed" || status.kind === "signed-out");
+  const handleTailscaleReady = () => {
+    if (blocked || c.busy || c.accountBusy) return;
+    void c.act((companion) => companion.setTailscaleComputers?.(true) ?? companion.refreshTailscale?.() ?? companion.state());
+  };
+
   if (mode === "advanced-row") {
     return toggleRow;
   }
@@ -104,6 +111,7 @@ export function TailnetComputers({
             </span>
           </SettingRow>
         </SettingsRows>
+        {showSetupCard && <div className="mt-2"><TailscaleSetupCard mode="host" onReady={handleTailscaleReady} /></div>}
       </SettingsGroup>
     );
   }
@@ -112,6 +120,7 @@ export function TailnetComputers({
     <>
       <SettingsGroup block="computers">
         <SettingsRows>{toggleRow}</SettingsRows>
+        {showSetupCard && <div className="mt-2"><TailscaleSetupCard mode="host" onReady={handleTailscaleReady} /></div>}
       </SettingsGroup>
       {address && <ServerPairingCard simple={simple} reveal={false} forComputer address={address} />}
     </>
