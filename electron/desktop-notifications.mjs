@@ -64,8 +64,10 @@ export function installDesktopNotifications({ ipcMain, Notification, nativeImage
   ipcMain.handle("desktop-notifications:show", async (event, note) => {
     const origin = askingOrigin(event);
     if (!origin || !Notification.isSupported() || !note || typeof note !== "object") return false;
-    const { title, body, tag, silent, picture, botId, threadId } = note;
+    const { title, body, tag, silent, picture, botId, threadId, suppressIfFocused } = note;
     if (!text(title) || !ID.test(String(botId)) || !ID.test(String(threadId))) return false;
+    const win = window();
+    if (suppressIfFocused === true && win && !win.isDestroyed?.() && win.isVisible?.() && win.isFocused?.()) return true;
     const key = `${origin}\n${text(tag) || threadId}`;
     const image = await pictureOf(origin, picture);
     const shown = new Notification({ title: text(title), body: text(body), silent: silent === true, ...(image ? { icon: image } : {}) });

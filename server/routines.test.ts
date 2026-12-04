@@ -689,6 +689,66 @@ describe("a run left waiting for the person", () => {
     expect(h.manager.listRuns().map((run) => run.status)).toEqual(["missed", "waiting"]);
     expect(h.started).toHaveLength(1);
   });
+
+  it("supersedes a stale waiting run after multi-day downtime when a newer occurrence is within the catch-up window", async () => {
+    const h = harness(monday);
+    const routine = h.manager.create(daily);
+    const day1 = routine.nextRunAt!;
+    h.setNow(day1); await h.manager.tick();
+    h.setNow(day1 + minutes(2)); parkOnPerson(h, "thread-1");
+
+    // Offline for 3 days, waking 1 hour after day 4's scheduled occurrence (within CATCH_UP_MS even though day 2 is >12h ago).
+    const day4 = Date.parse("2026-10-15T06:30:00Z");
+    h.setNow(day4 + minutes(60)); await h.manager.tick();
+
+    const runs = h.manager.listRuns();
+    expect(runs.find((run) => run.threadId === "thread-1")).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
+    expect(runs.find((run) => run.threadId === "thread-2")).toMatchObject({ status: "running", scheduledFor: day4 });
+    expect(h.interruptedTurns).toEqual([{ botId: "maus-1", threadId: "thread-1" }]);
+  });
+
+  it("supersedes a stale waiting run on dispatch when overlap queue already holds a queued scheduled run", async () => {
+    const h = harness(monday);
+    const routine = h.manager.create({ ...daily, overlap: "queue", schedule: { type: "interval", everyMinutes: 15, anchorAt: monday } });
+    const first = routine.nextRunAt!;
+    h.setNow(first); await h.manager.tick();
+    h.setNow(first + minutes(2)); parkOnPerson(h, "thread-1");
+
+    // At +15m the wait is still fresh (<30m), so overlap: "queue" enqueues the next run behind it.
+    h.setNow(first + minutes(15)); await h.manager.tick();
+    expect(realRuns(h.manager.listRuns()).map((run) => run.status).sort()).toEqual(["queued", "waiting"]);
+    expect(h.started).toHaveLength(1);
+
+    // Once the wait crosses the deferral notice window, dispatch supersedes it even before the next routine tick is due.
+    h.setNow(first + minutes(35)); await h.manager.tick();
+    const runs = realRuns(h.manager.listRuns());
+    expect(runs.find((run) => run.threadId === "thread-1")).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
+    expect(runs.find((run) => run.threadId === "thread-2")).toMatchObject({ status: "running", triggerSource: "schedule" });
+    expect(h.interruptedTurns).toEqual([{ botId: "maus-1", threadId: "thread-1" }]);
+  });
+
+  it("supersedes a waiting run whose hand-off stays live past the 24-hour ceiling", async () => {
+    const h = harness(monday);
+    h.options.handedOffWorkLive = (threadId) => threadId === "thread-1";
+    const routine = h.manager.create(daily);
+    const day1 = routine.nextRunAt!;
+    h.setNow(day1); await h.manager.tick();
+    h.setNow(day1 + minutes(1)); parkOnPerson(h, "thread-1");
+
+    // 23h59m later on day 2: still within the 24h ceiling, so live hand-off keeps waiting.
+    const day2 = h.manager.listRoutines()[0].nextRunAt!;
+    h.setNow(day2); await h.manager.tick();
+    expect(realRuns(h.manager.listRuns())).toHaveLength(1);
+    expect(realRuns(h.manager.listRuns())[0]).toMatchObject({ status: "waiting", threadId: "thread-1" });
+
+    // On day 3 (>24h waiting): the stale hand-off gives way so future scheduled runs resume.
+    const day3 = h.manager.listRoutines()[0].nextRunAt!;
+    h.setNow(day3); await h.manager.tick();
+    const runs = realRuns(h.manager.listRuns());
+    expect(runs.find((run) => run.threadId === "thread-1")).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
+    expect(runs.find((run) => run.threadId === "thread-2")).toMatchObject({ status: "running", scheduledFor: day3 });
+    expect(h.interruptedTurns).toEqual([{ botId: "maus-1", threadId: "thread-1" }]);
+  });
 });
 
 describe("a run waiting on an approval nobody is there to give", () => {
