@@ -839,9 +839,13 @@ describe("paired PWA bridge access on Mini App routes", () => {
     const checkUpdate = vi.fn();
     const applyUpdate = vi.fn();
     let localEnabled = true;
+    let tailnetSharingEnabled = true;
+    let tailnetServedOrigin: string | null = "https://macmini-2.tail2fae13.ts.net";
 
     const route = createMiniAppRoutes({
       localEnabled: () => localEnabled,
+      tailnetSharingEnabled: () => tailnetSharingEnabled,
+      tailnetServedOrigin: () => tailnetServedOrigin,
       apps: { list, reorder, document, state, query, dashboardRead, publish, archive, checkUpdate, applyUpdate },
       suggestions: { read: suggestionsRead },
     } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
@@ -853,8 +857,10 @@ describe("paired PWA bridge access on Mini App routes", () => {
       session: {
         id: "tailnet-session-1",
         tokenHash: "c".repeat(64),
-        label: "MengxiongHans-MacBook-Pro",
+        label: "Alice-MacBook-Pro",
         userId: "tailscale:6388675453746008",
+        cookieOnly: true,
+        tailnetPeer: true,
         scopes: ["admin", "client"],
         createdAt: 1,
         lastSeenAt: 1,
@@ -862,9 +868,16 @@ describe("paired PWA bridge access on Mini App routes", () => {
       },
     };
 
-    const call = async (method: string, path: string, auth: RequestAuth = tailnetCookieAuth, body?: unknown) => {
+    const call = async (
+      method: string,
+      path: string,
+      auth: RequestAuth = tailnetCookieAuth,
+      body?: unknown,
+      transport: { remoteAddress?: string; headers?: Record<string, string> } = {},
+    ) => {
       const req = new IncomingMessage(new Socket());
-      Object.defineProperty(req.socket, "remoteAddress", { value: "100.66.4.35", configurable: true });
+      Object.defineProperty(req.socket, "remoteAddress", { value: transport.remoteAddress ?? "100.66.4.35", configurable: true });
+      if (transport.headers) Object.assign(req.headers, transport.headers);
       const res = new ServerResponse(req);
       const json = vi.fn();
       await route({
@@ -884,6 +897,15 @@ describe("paired PWA bridge access on Mini App routes", () => {
     expect(list).toHaveBeenCalledTimes(1);
     const passedActor = list.mock.calls[0]?.[0];
     expect(passedActor?.canBind("any")).toBe(false);
+    // Verified tailscale serve loopback proxy request is also allowed.
+    expect((await call("GET", "/api/mini-apps", tailnetCookieAuth, undefined, {
+      remoteAddress: "127.0.0.1",
+      headers: {
+        host: "macmini-2.tail2fae13.ts.net",
+        "tailscale-user-login": "alice@example.com",
+        "x-forwarded-for": "100.66.4.35",
+      },
+    })).status).toBe(200);
     expect((await call("PUT", "/api/mini-apps/order", tailnetCookieAuth, { appIds: [id] })).status).toBe(200);
     expect((await call("GET", `/api/mini-apps/${id}`)).status).toBe(200);
     expect((await call("GET", `/api/mini-apps/${id}/state`)).status).toBe(200);
@@ -910,12 +932,42 @@ describe("paired PWA bridge access on Mini App routes", () => {
     expect(checkUpdate).not.toHaveBeenCalled();
     expect(applyUpdate).not.toHaveBeenCalled();
 
-    // Negative invariants: bearer auth, non-tailscale userId, teamRole, missing admin scope, pwa flag, or !localEnabled stay 403.
+    // Negative transport invariants: Funnel header, non-Tailnet LAN IP, loopback without tailscale-serve headers, or disabled sharing stay 403.
+    expect((await call("GET", "/api/mini-apps", tailnetCookieAuth, undefined, {
+      remoteAddress: "100.66.4.35",
+      headers: { "tailscale-funnel-request": "?1" },
+    })).status).toBe(403);
+    expect((await call("GET", "/api/mini-apps", tailnetCookieAuth, undefined, {
+      remoteAddress: "192.168.1.42",
+    })).status).toBe(403);
+    expect((await call("GET", "/api/mini-apps", tailnetCookieAuth, undefined, {
+      remoteAddress: "127.0.0.1",
+      headers: { host: "127.0.0.1:8799" },
+    })).status).toBe(403);
+
+    tailnetSharingEnabled = false;
+    expect((await call("GET", "/api/mini-apps")).status).toBe(403);
+    tailnetSharingEnabled = true;
+
+    tailnetServedOrigin = null;
+    expect((await call("GET", "/api/mini-apps", tailnetCookieAuth, undefined, {
+      remoteAddress: "127.0.0.1",
+      headers: {
+        host: "macmini-2.tail2fae13.ts.net",
+        "tailscale-user-login": "alice@example.com",
+        "x-forwarded-for": "100.66.4.35",
+      },
+    })).status).toBe(403);
+    tailnetServedOrigin = "https://macmini-2.tail2fae13.ts.net";
+
+    // Negative session invariants: bearer auth, missing tailnetPeer/cookieOnly flags, email/membershipAuthority, teamRole, missing admin scope, pwa flag, or !localEnabled stay 403.
     const invalidAuths: RequestAuth[] = [
       { ...tailnetCookieAuth, via: "bearer" },
       { ...tailnetCookieAuth, scopes: ["client"] },
-      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, userId: "user:123" } },
-      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, userId: undefined } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, tailnetPeer: undefined } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, cookieOnly: undefined } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, email: "alice@example.com" } },
+      { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, membershipAuthority: "portal" } },
       { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, teamRole: "admin" } },
       { ...tailnetCookieAuth, session: { ...tailnetCookieAuth.session, pwa: true } },
     ];
