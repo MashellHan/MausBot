@@ -8,7 +8,7 @@ import type { HongguoCatalogResponse, HongguoHistoryEntry, HongguoHistoryRespons
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
 import { mountHongguoPlayer } from "./hongguo-frame-player";
 import { scopedMediaUrl } from "./hongguo-playback";
-import { miniAppNativeFrameGuard } from "./native-frame-guard";
+import { isTrustedDesktopMiniAppPage, miniAppNativeFrameGuard } from "./native-frame-guard";
 
 const MAX_COVER_BYTES = 1024 * 1024;
 const MAX_RESULT_BYTES = 1_000_000;
@@ -93,8 +93,8 @@ export function mountManagedHongguoFrame({ container, iframe, document, getState
   const available = () => {
     const state = getState();
     return active && eligible && deniedStatus === null && iframe.parentNode === container && iframe.srcdoc === srcdoc
-      && frame !== null && iframe.contentWindow === frame && miniAppNativeFrameGuard() && win.ogb?.app?.ownPage === true
-      && win.ogb?.remoteClient?.active !== true && state.appId === app.id && state.revision === app.revision
+      && frame !== null && iframe.contentWindow === frame && miniAppNativeFrameGuard() && isTrustedDesktopMiniAppPage(win)
+      && state.appId === app.id && state.revision === app.revision
       && state.templateVersion === app.templateVersion && state.status === "active";
   };
   const fullscreenPreserved = () => Boolean(player?.native.isFullscreen() || enteringFullscreen || exitGraceTimer !== null);

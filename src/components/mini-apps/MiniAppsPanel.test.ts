@@ -411,6 +411,16 @@ describe("Mini Apps panel", () => {
     await render();
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe(DAILY_X_APP_ID));
     expect(host.querySelector("[data-daily-x-frame]")).toBeNull();
+    await act(async () => root.render(null));
+    fixture.defaultCalls.length = 0;
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: false, blocksOpaqueFrameNavigation: true },
+      tailnetSync: { state: vi.fn(), refresh: vi.fn(), openBot: vi.fn(), onChanged: vi.fn(() => () => {}) },
+    });
+    await render();
+    await vi.waitFor(() => expect(host.querySelector("[data-daily-x-frame]")).not.toBeNull());
+    expect(fixture.defaultCalls).toHaveLength(0);
   });
 
   it("keeps copied or missing markers on the ordinary Mini App path", async () => {

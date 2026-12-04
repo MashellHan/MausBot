@@ -2037,13 +2037,10 @@ function createWindow({ deferNavigation = false } = {}) {
   };
   win.webContents.on("will-navigate", guardNavigation);
   // No page may embed the local server, or any saved server, in this preload-bearing window.
-  const githubActivityGuards = createGithubActivityFrameGuards({ webContents: win.webContents, localOrigin: rendererOrigin,
-    redirectFallback: guardNavigation,
-    frameFallback: createAppFrameFallback({ webContents: win.webContents, localOrigin: rendererOrigin,
-      serverOrigins: () => allowedOrigins(environmentsState, rendererOrigin()), log: slog }) });
-  installDailyXFrameGuards(win.webContents, { localOrigin: rendererOrigin,
-    redirectFallback: githubActivityGuards.redirectFallback,
-    frameFallback: githubActivityGuards.frameFallback });
+  const miniAppHostAllowed = (origin) => origin === rendererOrigin() || Boolean(tailnetAutoSync?.allowsOrigin(origin));
+  const githubActivityGuards = createGithubActivityFrameGuards({ webContents: win.webContents, localOrigin: rendererOrigin, hostOriginAllowed: miniAppHostAllowed, redirectFallback: guardNavigation,
+    frameFallback: createAppFrameFallback({ webContents: win.webContents, localOrigin: rendererOrigin, hostOriginAllowed: miniAppHostAllowed, serverOrigins: () => allowedOrigins(environmentsState, rendererOrigin()), log: slog }) });
+  installDailyXFrameGuards(win.webContents, { localOrigin: rendererOrigin, hostOriginAllowed: miniAppHostAllowed, redirectFallback: githubActivityGuards.redirectFallback, frameFallback: githubActivityGuards.frameFallback });
   win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // -3: aborted by a newer navigation
     const remote = activeRemote(environmentsState);

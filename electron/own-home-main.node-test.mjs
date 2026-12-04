@@ -56,9 +56,10 @@ test("a choice is kept only whole: the server's address, identity and name", () 
   }
 });
 
-test("only a server connected by hand can be made home: never This computer, My Cloud or a team's Cloud", () => {
+test("only a server connected by hand can be made home: never This computer, My Cloud, a team's Cloud, or an auto-synced Tailnet peer", () => {
   assert.equal(handSaved(garage), true);
-  for (const place of [{ id: "local", kind: "local", name: "This computer" }, { ...garage, home: true }, { ...garage, cloud: { id: "c" } }, { ...garage, team: { id: "t" } }]) {
+  assert.equal(handSaved({ ...garage, tailnetAuto: false }), true);
+  for (const place of [{ id: "local", kind: "local", name: "This computer" }, { ...garage, home: true }, { ...garage, cloud: { id: "c" } }, { ...garage, team: { id: "t" } }, { ...garage, tailnetAuto: true }]) {
     assert.equal(handSaved(place), false);
   }
 });

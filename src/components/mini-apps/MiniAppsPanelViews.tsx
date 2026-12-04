@@ -23,7 +23,7 @@ import { managedMiniAppSite } from "./mini-app-site";
 import { readAppReleaseMeta, shortCommit, type MiniAppUpdateInfo } from "./mini-app-update";
 import { mojoHostEligible } from "./mojo-host";
 import { reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
-import { canRunMiniAppFrame } from "./native-frame-guard";
+import { canRunMiniAppFrame, isTrustedDesktopMiniAppPage } from "./native-frame-guard";
 
 function stamp(value: number): string {
   return Number.isFinite(value) && value > 0 ? new Date(value).toLocaleString(activeLocale()) : t("computer.miniApps.timeUnavailable");
@@ -259,6 +259,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   handleRuntimeReady(info: { appId: string; revision: number; templateVersion: number }): void;
 }) {
   const frameGuard = nativeGuard || canRunMiniAppFrame();
+  const trustedDesktopPage = isTrustedDesktopMiniAppPage();
   const dashboard = document?.app.dashboard;
   const dashboardCurrent = currentHead && !!selected && !!dashboard && owner === true && frameGuard
     && selected.dashboard?.kind === dashboard.kind && dashboard.renderer === "native" && dashboard.htmlRole === "fallback-only";
@@ -266,7 +267,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
     && selected.dashboard.renderer === "html" && document?.app.dashboard?.kind === "agent-team"
     && document.app.dashboard.renderer === "html" && document.app.dashboardIdentity === "agent-team";
   const usageHtmlCurrent = currentHead && owner === true && frameGuard
-    && ((window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true) || canRunMiniAppFrame() && !nativeGuard)
+    && (trustedDesktopPage || canRunMiniAppFrame() && !nativeGuard)
     && selected?.dashboardIdentity === "usage"
     && selected.dashboard?.kind === "usage" && selected.dashboard.renderer === "html"
     && document?.app.dashboardIdentity === "usage" && dashboard?.kind === "usage" && dashboard.renderer === "html"
@@ -277,8 +278,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   const nativeInstalled = !!(selected?.nativeIdentity || document?.app.nativeIdentity || selected?.nativeKind || document?.app.nativeKind);
   const hongguoCurrent = currentHead && owner === true && selected?.nativeIdentity === "hongguo" && document?.app.nativeIdentity === "hongguo"
     && selected?.nativeKind === "hongguo" && document?.app.nativeKind === "hongguo";
-  const managedScope = !stale && currentHead && owner === true && nativeGuard && window.ogb?.app?.ownPage === true
-    && window.ogb?.remoteClient?.active !== true;
+  const managedScope = !stale && currentHead && owner === true && nativeGuard && trustedDesktopPage;
   const managedSite = managedScope ? managedMiniAppSite(document) : undefined;
   const managedHongguo = managedScope && hongguoCurrent && isManagedHongguoDocument(document);
   const hongguoRecovery = currentHead && owner === true && selected?.nativeIdentity === "hongguo" && document?.app.nativeIdentity === "hongguo"
@@ -286,11 +286,9 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   const mojoCurrent = !stale && mojoHostEligible({ selected, document, state: appState,
     localOwner: owner === true && typeof window !== "undefined" && window.ogb?.remoteClient?.active !== true, nativeGuard });
   const dailyXCurrent = !stale && dailyXHostEligible({ selected, document, state: appState,
-    localOwner: owner === true && typeof window !== "undefined" && window.ogb?.app?.ownPage === true
-      && window.ogb?.remoteClient?.active !== true, nativeGuard });
+    localOwner: owner === true && trustedDesktopPage, nativeGuard });
   const githubActivityCurrent = !stale && githubActivityHostEligible({ selected, document, state: appState,
-    localOwner: owner === true && typeof window !== "undefined" && window.ogb?.app?.ownPage === true
-      && window.ogb?.remoteClient?.active !== true, nativeGuard });
+    localOwner: owner === true && trustedDesktopPage, nativeGuard });
 
 
   return (
