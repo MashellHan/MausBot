@@ -2378,6 +2378,8 @@
   "chat.now.readPage": "已閱讀網頁",
   "chat.now.readSite": "已閱讀 {target}",
   "chat.now.searchedFiles": "已搜尋檔案",
+  "chat.activity.stepsOne": "1 步",
+  "chat.activity.stepsMany": "{count} 步",
   "chat.now.searchedWeb": "已搜尋網路",
   "chat.now.searchedWebFor": "已在網路上搜尋「{target}」",
   "chat.now.stateDone": "已完成",

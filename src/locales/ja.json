@@ -1680,6 +1680,8 @@
   "chat.now.readPage": "ページを読みました",
   "chat.now.readSite": "{target} を読みました",
   "chat.now.searchedFiles": "ファイルを検索しました",
+  "chat.activity.stepsOne": "1 ステップ",
+  "chat.activity.stepsMany": "{count} ステップ",
   "chat.now.searchedWeb": "ウェブを検索しました",
   "chat.now.searchedWebFor": "ウェブで「{target}」を検索しました",
   "chat.now.stateDone": "完了",

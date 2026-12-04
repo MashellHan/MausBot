@@ -2506,6 +2506,8 @@
   "chat.now.readPage": "Ha letto una pagina",
   "chat.now.readSite": "Ha letto {target}",
   "chat.now.searchedFiles": "Ha cercato nei file",
+  "chat.activity.stepsOne": "1 passo",
+  "chat.activity.stepsMany": "{count} passi",
   "chat.now.searchedWeb": "Ha cercato sul web",
   "chat.now.searchedWebFor": "Ha cercato «{target}» sul web",
   "chat.now.stateDone": "fatto",

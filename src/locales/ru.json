@@ -1594,6 +1594,8 @@
   "chat.now.readPage": "Прочитал страницу",
   "chat.now.readSite": "Прочитал {target}",
   "chat.now.searchedFiles": "Искал в файлах",
+  "chat.activity.stepsOne": "1 шаг",
+  "chat.activity.stepsMany": "{count} шагов",
   "chat.now.searchedWeb": "Искал в интернете",
   "chat.now.searchedWebFor": "Искал в интернете «{target}»",
   "chat.now.stateDone": "готово",

@@ -1580,6 +1580,8 @@
   "chat.now.readPage": "Przeczytano stronę",
   "chat.now.readSite": "Przeczytano: {target}",
   "chat.now.searchedFiles": "Przeszukano pliki",
+  "chat.activity.stepsOne": "1 krok",
+  "chat.activity.stepsMany": "{count} kroków",
   "chat.now.searchedWeb": "Przeszukano sieć",
   "chat.now.searchedWebFor": "Wyszukano w sieci: „{target}”",
   "chat.now.stateDone": "gotowe",

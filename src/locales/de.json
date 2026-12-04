@@ -607,6 +607,8 @@
   "chat.now.readPage": "Hat eine Seite gelesen",
   "chat.now.readSite": "Hat {target} gelesen",
   "chat.now.searchedFiles": "Hat Dateien durchsucht",
+  "chat.activity.stepsOne": "1 Schritt",
+  "chat.activity.stepsMany": "{count} Schritte",
   "chat.now.searchedWeb": "Hat das Web durchsucht",
   "chat.now.searchedWebFor": "Hat das Web nach „{target}“ durchsucht",
   "chat.now.stateDone": "erledigt",

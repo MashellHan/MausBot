@@ -94,6 +94,7 @@ export function TurnPresence({
   hover,
   quiet,
   threadId,
+  stepCount,
   card,
   cardLabel,
   className,
@@ -117,6 +118,8 @@ export function TurnPresence({
   quiet?: StepQuiet;
   /** The thread whose live frames tell whether the turn has gone silent. */
   threadId?: string;
+  /** Tool calls started in the current turn, shown beside the timer while the bot is working. */
+  stepCount?: number;
   card?: ReactNode;
   cardLabel?: string;
   className?: string;
@@ -170,6 +173,9 @@ export function TurnPresence({
     return () => document.removeEventListener("keydown", fold);
   }, [open]);
   const lead = label ?? (strictStatus ? undefined : t("chat.activity.working"));
+  const stepsLabel = !simple && stepCount !== undefined && stepCount > 0
+    ? (stepCount === 1 ? t("chat.activity.stepsOne") : t("chat.activity.stepsMany", { count: stepCount }))
+    : null;
   const now = phrases && phrases.length > 0 ? phrases : null;
   // Shown in the commit that makes it visible, not a frame later: the rows above it take their places once.
   const shown = mounted || visible;
@@ -199,12 +205,18 @@ export function TurnPresence({
           <WorkingTimer since={since} className="text-[12px] text-ink-tertiary" />
         </>
       )}
+      {stepsLabel && (
+        <>
+          {(lead || since !== null) && <Dot />}
+          <span data-turn-step-count="" className="text-[12px] tabular-nums text-ink-tertiary">{stepsLabel}</span>
+        </>
+      )}
       {!now && !lead && strictStatus && (
         <WorkingDots size={3.5} className="ms-1 self-center text-ink-tertiary" />
       )}
       {now && (
         <>
-          {(lead || since !== null) && <Dot />}
+          {(lead || since !== null || stepsLabel) && <Dot />}
           {/* One phrase at a time: a fading old phrase sat out of flow and a longer one drew over the size beside it. */}
           <span className="turn-phrase relative grid min-w-0 max-w-full text-[13px]" title={strictStatus ? undefined : hover} data-turn-now>
             <ShimmerPhrase

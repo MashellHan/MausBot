@@ -2369,6 +2369,8 @@
   "chat.now.readPage": "已阅读网页",
   "chat.now.readSite": "已阅读 {target}",
   "chat.now.searchedFiles": "已搜索文件",
+  "chat.activity.stepsOne": "1 步",
+  "chat.activity.stepsMany": "{count} 步",
   "chat.now.searchedWeb": "已搜索网页",
   "chat.now.searchedWebFor": "已在网上搜索「{target}」",
   "chat.now.stateDone": "已完成",

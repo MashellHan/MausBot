@@ -2728,6 +2728,8 @@
   "chat.now.readPage": "Read a page",
   "chat.now.readSite": "Read {target}",
   "chat.now.searchedFiles": "Searched files",
+  "chat.activity.stepsOne": "1 step",
+  "chat.activity.stepsMany": "{count} steps",
   "chat.now.searchedWeb": "Searched the web",
   "chat.now.searchedWebFor": "Searched the web for “{target}”",
   "chat.now.stateDone": "done",
