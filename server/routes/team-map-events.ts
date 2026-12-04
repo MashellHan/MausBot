@@ -10,7 +10,6 @@ export interface TeamMapEdge {
   targetBotId: string;
   groupId?: string;
   state: "queued" | "running";
-  [key: string]: unknown;
 }
 
 export interface TeamMapBot {
@@ -50,6 +49,7 @@ export interface TeamMapEventsRouteDeps<
   TViewer extends TeamMapViewer,
   TClient extends EventFeedClient,
   TBuffered extends BufferedEventFrame,
+  TEdge extends TeamMapEdge = TeamMapEdge,
 > {
   store: {
     readonly bots: readonly TeamMapBot[];
@@ -58,9 +58,9 @@ export interface TeamMapEventsRouteDeps<
   viewerFor(auth: RequestAuth): TViewer;
   visibleTo(viewer: TViewer): TeamMapVisibility;
   lastRowAt(threadId: string): number | undefined;
-  liveEdges(): readonly TeamMapEdge[];
-  phoneKey(auth: RequestAuth): string | undefined;
-  focusKeyForAuth(auth: RequestAuth): string | undefined;
+  liveEdges(): readonly TEdge[];
+  phoneKey(auth: RequestAuth): string | null | undefined;
+  focusKeyForAuth(auth: RequestAuth): string | null | undefined;
   openEventFeed(
     req: IncomingMessage,
     res: ServerResponse,
@@ -97,7 +97,8 @@ export function createTeamMapEventsRoutes<
   TViewer extends TeamMapViewer,
   TClient extends EventFeedClient,
   TBuffered extends BufferedEventFrame,
->(deps: TeamMapEventsRouteDeps<TViewer, TClient, TBuffered>): RouteHandler {
+  TEdge extends TeamMapEdge = TeamMapEdge,
+>(deps: TeamMapEventsRouteDeps<TViewer, TClient, TBuffered, TEdge>): RouteHandler {
   return async ({ req, res, url, path, method, auth, json }) => {
     // Prompts and replies never leave their transcripts: this projection carries only ids, relationships, labels and timestamps.
     if (method === "GET" && path === "/api/team-map") {
@@ -150,8 +151,8 @@ export function createTeamMapEventsRoutes<
             writer,
             auth,
             viewer,
-            pushKey,
-            focusKey,
+            pushKey: pushKey ?? undefined,
+            focusKey: focusKey ?? undefined,
             sessionId: auth.kind === "session" ? auth.session.id : undefined,
             screens: url.searchParams.get("screens") !== "off",
             threadFrames: url.searchParams.get("frames") === "thread",
