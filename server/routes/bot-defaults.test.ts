@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../config.ts";
-import type { ModelSelection, ProviderInstanceDescription } from "../contracts.ts";
+import type { ModelSelection } from "../contracts.ts";
 import type { SelectableInstance } from "../default-model-selection.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createBotDefaultsRoutes, type BotDefaultsRouteDeps } from "./bot-defaults.ts";
@@ -39,18 +39,16 @@ async function invoke(
   return { passed: out === PASS, status, body: replyBody };
 }
 
-function makeEngine(id: string, driverKind: "codex" | "claude", model: string): ProviderInstanceDescription {
+function makeEngine(id: string, driverKind: "codex" | "claude", model: string): SelectableInstance {
   return {
     instanceId: id,
-    label: id,
     driverKind,
-    transport: "acp",
-    snapshot: { state: "available", authenticated: true, ready: true },
+    snapshot: { state: "available", authenticated: true, checkedAt: 1 },
     models: {
       default: model,
       options: [{ id: model, label: model }],
     },
-  } as unknown as ProviderInstanceDescription;
+  };
 }
 
 function makeDeps(overrides: Partial<BotDefaultsRouteDeps> = {}) {
@@ -60,7 +58,7 @@ function makeDeps(overrides: Partial<BotDefaultsRouteDeps> = {}) {
   ];
   const describeEngines = vi.fn(async () => engines);
   const broadcastConfig = vi.fn();
-  const defaultSelection = vi.fn(async (_preferred: ModelSelection | undefined, list: readonly ProviderInstanceDescription[]) => {
+  const defaultSelection = vi.fn(async (_preferred: ModelSelection | null | undefined, list: readonly SelectableInstance[]) => {
     const first = list[0];
     return first
       ? { instanceId: first.instanceId, model: first.models.default ?? "" }
@@ -87,7 +85,7 @@ function makeDeps(overrides: Partial<BotDefaultsRouteDeps> = {}) {
     broadcastConfig,
     defaultSelection,
     hostedModels: false,
-    selectableInstances: (list) => list as unknown as SelectableInstance[],
+    selectableInstances: (list) => [...list],
     selectionContext: () => ({}),
     botNames: () => [],
     cloudTeam: false,

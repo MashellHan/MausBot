@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { otherProviderSelection } from "../checker-model.ts";
 import type { AppConfig } from "../config.ts";
-import type { ModelSelection, ProviderInstanceDescription } from "../contracts.ts";
+import type { ModelSelection } from "../contracts.ts";
 import type { DefaultSelectionContext, SelectableInstance } from "../default-model-selection.ts";
 import { ENGINE_LIST_REUSE_MS } from "../harness/registry.ts";
 import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "../host/suggested-selection.ts";
@@ -14,11 +14,11 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotDefaultsRouteDeps {
   cfg(): AppConfig;
-  describeEngines(options?: { reuse?: { ms: number; maxAgeMs: number; changed: () => void } }): Promise<ProviderInstanceDescription[]>;
+  describeEngines(options?: { reuse?: { ms: number; maxAgeMs: number; changed: () => void } }): Promise<SelectableInstance[]>;
   broadcastConfig(): void;
-  defaultSelection(preferred: ModelSelection | undefined, instances: readonly ProviderInstanceDescription[]): Promise<ModelSelection>;
+  defaultSelection(preferred: ModelSelection | null | undefined, instances: readonly SelectableInstance[]): Promise<ModelSelection>;
   hostedModels: boolean;
-  selectableInstances(instances: readonly ProviderInstanceDescription[]): SelectableInstance[];
+  selectableInstances(instances: readonly SelectableInstance[]): SelectableInstance[];
   selectionContext(): DefaultSelectionContext;
   botNames(): string[];
   cloudTeam: boolean;
