@@ -102,13 +102,19 @@ export function updateProfileKey(storageKey: string | null): string {
   return storageKey ?? "default";
 }
 
-export function updateAnnouncementStorageKey(storageKey: string | null, appId: string): string {
-  return `omb-mini-app-update-announced:${updateProfileKey(storageKey)}:${appId}`;
+const sessionDismissedUpdates = new Set<string>();
+
+function sessionDismissedKey(storageKey: string | null, appId: string, appVersion: string): string {
+  return `${updateDismissedStorageKey(storageKey, appId)}:${appVersion}`;
 }
 
-export function readAnnouncedUpdateVersions(storageKey: string | null, appId: string): string[] {
+export function updateDismissedStorageKey(storageKey: string | null, appId: string): string {
+  return `omb-mini-app-update-dismissed:${updateProfileKey(storageKey)}:${appId}`;
+}
+
+export function readDismissedUpdateVersions(storageKey: string | null, appId: string): string[] {
   try {
-    const raw = localStorage.getItem(updateAnnouncementStorageKey(storageKey, appId));
+    const raw = localStorage.getItem(updateDismissedStorageKey(storageKey, appId));
     if (!raw) return [];
     if (raw.startsWith("[")) {
       const parsed: unknown = JSON.parse(raw);
@@ -120,23 +126,34 @@ export function readAnnouncedUpdateVersions(storageKey: string | null, appId: st
   }
 }
 
-export function hasAnnouncedUpdateVersion(storageKey: string | null, appId: string, appVersion: string): boolean {
-  return readAnnouncedUpdateVersions(storageKey, appId).includes(appVersion);
+export function hasDismissedUpdateVersion(storageKey: string | null, appId: string, appVersion: string): boolean {
+  return sessionDismissedUpdates.has(sessionDismissedKey(storageKey, appId, appVersion))
+    || readDismissedUpdateVersions(storageKey, appId).includes(appVersion);
 }
 
-export function rememberAnnouncedUpdateVersion(storageKey: string | null, appId: string, appVersion: string): void {
+export function rememberDismissedUpdateVersion(storageKey: string | null, appId: string, appVersion: string): void {
   try {
-    const existing = readAnnouncedUpdateVersions(storageKey, appId);
+    const existing = readDismissedUpdateVersions(storageKey, appId);
     if (existing.includes(appVersion)) return;
     const next = [...existing, appVersion].slice(-20);
-    localStorage.setItem(updateAnnouncementStorageKey(storageKey, appId), JSON.stringify(next));
+    localStorage.setItem(updateDismissedStorageKey(storageKey, appId), JSON.stringify(next));
   } catch (error) {
-    // Non-fatal: announcement dedupe falls back to in-memory/per-session prompt if storage is blocked or full.
+    sessionDismissedUpdates.add(sessionDismissedKey(storageKey, appId, appVersion));
+    // Non-fatal: dismissal falls back to in-memory/per-session hiding if storage is blocked or full.
     if (typeof console !== "undefined" && typeof console.warn === "function") {
-      console.warn("[mini-app-update] Failed to persist announced update version.", error);
+      console.warn("[mini-app-update] Failed to persist dismissed update version.", error);
     }
   }
 }
+
+export function clearSessionDismissedUpdateVersions(): void {
+  sessionDismissedUpdates.clear();
+}
+
+export const updateAnnouncementStorageKey = updateDismissedStorageKey;
+export const readAnnouncedUpdateVersions = readDismissedUpdateVersions;
+export const hasAnnouncedUpdateVersion = hasDismissedUpdateVersion;
+export const rememberAnnouncedUpdateVersion = rememberDismissedUpdateVersion;
 
 export const MINI_APP_RUNTIME_READY_TIMEOUT_MS = 10_000;
 export const PENDING_UPDATE_INTENT_TTL_MS = 10 * 60_000;
