@@ -115,7 +115,7 @@ function railKeepsItsSize() {
 if (typeof window !== "undefined") {
   for (const type of ["resize", "DOMContentLoaded"]) window.addEventListener(type, () => { leaveRailRoom(); railKeepsItsSize(); });
 }
-const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "placesTogether", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "onMiniAppReload", "windowFrame", "softwareRendering", "appUpdate"]);
+const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "placesTogether", "tailnetSync", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "onMiniAppReload", "windowFrame", "softwareRendering", "appUpdate"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
 const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
 function updaterOffered() {
@@ -662,6 +662,18 @@ const bridge = {
       return () => newBotListeners.delete(cb);
     },
   } : undefined,
+  tailnetSync: {
+    state: () => ipcRenderer.invoke("tailnet-sync:state"),
+    refresh: () => ipcRenderer.invoke("tailnet-sync:refresh"),
+    openBot: (peerId, botId) => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("tailnet-sync:open-bot", String(peerId), String(botId))
+      : Promise.reject(new Error("Choose a bot to open it.")),
+    onChanged: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on("tailnet-sync:changed", handler);
+      return () => ipcRenderer.removeListener("tailnet-sync:changed", handler);
+    },
+  },
   // This computer's page only (never in REMOTE_SAFE, and main refuses any other): bots in two places, brought together on one.
   twoPlaces: {
     state: () => ipcRenderer.invoke("two-places:state"),
