@@ -197,7 +197,18 @@ export function triageOf(issue) {
   return { complete, owner: owner?.[1], due };
 }
 
-export function holdsFor(issues, areas, repairIds = []) {
+export function isOvernightQaWindow(now = Date.now()) {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(now)));
+  return hour >= 0 && hour < 8;
+}
+
+export function holdsFor(issues, areas, repairIds = [], { now = Date.now(), enforceWindow = false } = {}) {
+  // Outside the overnight QA window (00:00-08:00 Asia/Shanghai), QA holds do not block daytime fast PR merges.
+  if (enforceWindow && !isOvernightQaWindow(now)) return [];
   return issues.filter((issue) => {
     if (repairIds.includes(issue.number)) return false;
     const labels = issueLabels(issue);

@@ -6,6 +6,7 @@ import { expectedJobs } from "./contracts.mjs";
 import { recheckHeldPr, recheckReleasedHolds } from "./hold-release.mjs";
 
 const repository = "example/mausbot";
+const overnightNow = () => Date.parse("2026-11-18T19:00:00Z"); // 03:00 Asia/Shanghai
 const repo = { id: 21, full_name: repository };
 const base = "a".repeat(40), head = "b".repeat(40), merge = "c".repeat(40), tree = "d".repeat(40);
 const live = { number: 12, state: "open", mergeable: true, mergeable_state: "blocked", labels: [] as { name: string }[],
@@ -50,7 +51,7 @@ function fixture() {
     if (path === `/commits/${merge}`) return commit;
     throw new Error(`Unexpected read ${path}`);
   });
-  const check = () => recheckHeldPr(live, { repository, api, loadPlan: async () => data.plan });
+  const check = (now = overnightNow) => recheckHeldPr(live, { repository, api, loadPlan: async () => data.plan, now });
   return { data, api, writes, check };
 }
 

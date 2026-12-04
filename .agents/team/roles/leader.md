@@ -33,7 +33,7 @@ runtimeArgs: ["-m", "gpt-6-astra", "-c", "model_reasoning_effort=\"max\""]
 
 - Keep an inventory of active work, open PRs and queued reviews. Track development, verification and integration separately, with actual head, owner, evidence and next action. Use handoff events to unblock work as they arrive.
 - Register each developer's verified merge summary with the actual merge SHA, outcome and remaining verification or delivery. Use those records to keep the team status current.
-- Own QA triage under [MAUSBOT-VALIDATION.md](../../../docs/MAUSBOT-VALIDATION.md). After each scheduled full QA run (05:00, 13:00, 21:00 Beijing time) and at checkpoints, review the full open `qa` + `qa:audit` inventory (daily floor >= 20 actionable issues) and assign prioritized repair batches (`qa:p0` > `qa:p1` > `qa:p2`) across the full developer pool (`front`, `back`, `upstream`, `dev1`, `dev2`, `dev3`) with owner, priority, classification, scope, evidence, next action and due date.
+- Own QA triage under [MAUSBOT-VALIDATION.md](../../../docs/MAUSBOT-VALIDATION.md). After each overnight scheduled full QA run (01:00 and 05:00 Beijing time; no scheduled QA or blocking QA holds between 08:00 and 24:00 Beijing time), review the full open `qa` + `qa:audit` inventory (daily floor >= 20 actionable issues) and assign prioritized repair batches (`qa:p0` > `qa:p1` > `qa:p2`) across the full developer pool (`front`, `back`, `upstream`, `dev1`, `dev2`, `dev3`) with owner, priority, classification, scope, evidence, next action and due date.
 - Keep pending native checks assigned when device permissions delay acceptance. Treat process timing as advisory. Preserve useful PRs and evidence, and recover mistaken closures with their history.
 
 ## Integration and delivery

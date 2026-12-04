@@ -46,7 +46,7 @@ export async function verifyGate(outputs, { api = github, runId = process.env.GI
       if (blocker) throw new Error(`Unresolved CHANGES_REQUESTED review${blocker.id ? ` (${blocker.id})` : ""}; address findings and obtain a newer SOURCE_ACCEPT or APPROVED review`);
     }
     const issues = (await pages("/issues?state=open&labels=qa", null, api)).filter((issue) => !issue.pull_request);
-    const holds = holdsFor(issues, areas, repairs);
+    const holds = holdsFor(issues, areas, repairs, { now: now(), enforceWindow: true });
     if (holds.length) throw new Error(`QA hold: ${holds.map((issue) => `#${issue.number}`).join(", ")}; Lead must triage or identify a fully validated repair`);
   };
   await checkControls();

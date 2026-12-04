@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { ALL_OS, ciOutputs, FULL_SCOPE, MAIN_SCOPE, PLATFORM_POLICY, readCheckPolicy, selectCheckPlan } from "../ci-scope.mjs";
-import { executionComplete, expectedJobs, fullPushPlan, inspectJobs, eligibleRun, holdsFor, MERGE_JOBS, narrowPushPlan, triageOf } from "./contracts.mjs";
+import { executionComplete, expectedJobs, fullPushPlan, inspectJobs, eligibleRun, holdsFor, isOvernightQaWindow, MERGE_JOBS, narrowPushPlan, triageOf } from "./contracts.mjs";
 import { artifactFiles, fullRunEvidence, github, runJobs } from "./github.mjs";
 import { qaHealth } from "./health.mjs";
 import { deliverReport, makeReport, reportRun, sanitize, setupIncident, signature, supersedingMainRun, testFindings } from "./report.mjs";
@@ -14,6 +14,7 @@ import { gateRun, verifyGate } from "./gate.mjs";
 
 const repository = "example/mausbot";
 const now = Date.parse("2026-11-05T05:00:00Z");
+const overnightNow = () => Date.parse("2026-11-05T19:00:00Z"); // 03:00 Asia/Shanghai
 const HOUR_MS = 60 * 60_000;
 const run = { id: 100, run_attempt: 1, head_sha: "a".repeat(40), path: ".github/workflows/ci.yml", head_branch: "main", head_repository: { full_name: repository }, event: "schedule", status: "completed", created_at: new Date(now - 60_000).toISOString(), updated_at: new Date(now).toISOString(), html_url: "https://github.com/example/mausbot/actions/runs/100" };
 const report = { version: 1, runId: run.id, attempt: 1, sha: run.head_sha, finishedAt: run.updated_at, executionComplete: true, deliveryComplete: true };
@@ -273,7 +274,7 @@ describe("complete CI and trusted QA health", () => {
     const api = async (path: string) => path === "/pulls/7" ? { head: { sha: currentHead }, labels: labels.map((name) => ({ name })) }
       : path.startsWith("/pulls/7/reviews") ? reviews
       : path.startsWith("/issues?") ? issues : { jobs };
-    const check = (plan = outputs) => verifyGate(plan, { api, runId: 100, attempt: 1, createdAt: 1_000_000, deadlineMs: 0 });
+    const check = (plan = outputs, clock = overnightNow) => verifyGate(plan, { api, runId: 100, attempt: 1, createdAt: 1_000_000, deadlineMs: 0, now: clock });
     await expect(check()).rejects.toThrow("Incomplete required validation");
     jobs = [staticJob, control];
     await expect(check()).rejects.toThrow("Incomplete required validation");
@@ -756,10 +757,38 @@ describe("complete CI and trusted QA health", () => {
       if (path.startsWith("/issues?")) return completed ? [{ number: 1, labels: ["qa:p0"] }] : [];
       return { jobs: outputs.expected_jobs.map((item) => ({ ...item, run_attempt: 1, status: completed ? "completed" : "in_progress", conclusion: completed ? "success" : null })) };
     };
-    await expect(verifyGate(outputs, { api, wait: async () => { completed = true; } })).rejects.toThrow("QA hold: #1");
+    await expect(verifyGate(outputs, { api, now: overnightNow, wait: async () => { completed = true; } })).rejects.toThrow("QA hold: #1");
     labels = ["qa:repair"];
-    await expect(verifyGate(outputs, { api })).resolves.toBeUndefined();
-    await expect(verifyGate({ ...outputs, full_required: false }, { api })).rejects.toThrow("fresh full CI");
+    await expect(verifyGate(outputs, { api, now: overnightNow })).resolves.toBeUndefined();
+    await expect(verifyGate({ ...outputs, full_required: false }, { api, now: overnightNow })).rejects.toThrow("fresh full CI");
+  });
+
+  it("enforces QA holds only during 00:00-08:00 Asia/Shanghai and allows daytime PR merges", async () => {
+    expect(isOvernightQaWindow(Date.parse("2026-12-04T15:59:59Z"))).toBe(false); // 23:59:59 CST
+    expect(isOvernightQaWindow(Date.parse("2026-12-04T16:00:00Z"))).toBe(true); // 00:00:00 CST
+    expect(isOvernightQaWindow(Date.parse("2026-12-04T19:00:00Z"))).toBe(true); // 03:00:00 CST
+    expect(isOvernightQaWindow(Date.parse("2026-12-04T23:59:59Z"))).toBe(true); // 07:59:59 CST
+    expect(isOvernightQaWindow(Date.parse("2026-12-05T00:00:00Z"))).toBe(false); // 08:00:00 CST
+    expect(isOvernightQaWindow(Date.parse("2026-12-05T08:00:00Z"))).toBe(false); // 16:00:00 CST
+
+    const outputs = fastOutputs();
+    const staticJob = { name: "typecheck + lint", run_attempt: 1, status: "completed", conclusion: "success" };
+    const api = async (path: string) => path.startsWith("/issues?")
+      ? [{ number: 1753, labels: ["qa:p1", "qa:scope:global"], body: "" }]
+      : { jobs: [staticJob] };
+
+    await expect(verifyGate(outputs, {
+      api, createdAt: 1_000_000, deadlineMs: 0, now: () => Date.parse("2026-12-04T16:00:00Z"),
+    })).rejects.toThrow("QA hold: #1753");
+    await expect(verifyGate(outputs, {
+      api, createdAt: 1_000_000, deadlineMs: 0, now: () => Date.parse("2026-12-04T23:59:59Z"),
+    })).rejects.toThrow("QA hold: #1753");
+    await expect(verifyGate(outputs, {
+      api, createdAt: 1_000_000, deadlineMs: 0, now: () => Date.parse("2026-12-05T00:00:00Z"),
+    })).resolves.toBeUndefined();
+    await expect(verifyGate(outputs, {
+      api, createdAt: 1_000_000, deadlineMs: 0, now: () => Date.parse("2026-12-05T08:00:00Z"),
+    })).resolves.toBeUndefined();
   });
 
   it("accepts only a selection artifact from the exact run, attempt and revision", async () => {

@@ -135,7 +135,7 @@ does not silently turn a failed test into a skip.
 | Ordinary PR | One Ubuntu fast path and the current-head `CI` gate; first attempt includes queue time in its five-minute target |
 | Explicit `ci:full`, `qa:repair` or `windows` label | Full macOS validation; the legacy `windows` label selects no Windows test runner; holds and review still apply |
 | Ordinary main push | Focused cumulative integration on hosted Ubuntu; a source-bound plan records its exact green main baseline, intervening revisions and deferred coverage |
-| Full QA (05:00 / 13:00 / 21:00 Asia/Shanghai), manual CI, release | Four multi-worker macOS all-E2E shards (single wave within the 5-runner macOS cap) plus macOS native smokes and `pwa-relay`; path-scoped Ubuntu specialists (`behavior-evals`, `foss`, `control-plane`, `relay`) run only when their own directories change; platform builds/publication retain their own required checks |
+| Full QA (overnight 01:00 / 05:00 Asia/Shanghai; no scheduled QA 08:00–24:00), manual CI, release | Four multi-worker macOS all-E2E shards (single wave within the 5-runner macOS cap) plus macOS native smokes and `pwa-relay`; path-scoped Ubuntu specialists (`behavior-evals`, `foss`, `control-plane`, `relay`) run only when their own directories change; platform builds/publication retain their own required checks |
 | Missing or unreadable controls; applicable P0 or P1 hold | Fail closed or hold the affected merge; do not manufacture a green gate |
 | Stale full QA report without an applicable hold | Request shared recovery and restrict optional broader-lane reduction; ordinary fast PR selection remains available |
 
@@ -249,9 +249,8 @@ cancellation. A clock alone is never a disposition reason.
 
 ## Automated QA and Lead rhythm
 
-The existing CI full lane runs on pinned main three times daily at **05:00, 13:00
-and 21:00 Asia/Shanghai** (`0 21 * * *`, `0 5 * * *`, `0 13 * * *` UTC),
-including unchanged source. It uses the complete macOS selection, with four
+The existing CI full lane runs on pinned main only during the overnight window at **01:00 and 05:00 Asia/Shanghai** (`0 17 * * *`, `0 21 * * *` UTC — no scheduled QA between 08:00 and 24:00 Asia/Shanghai),
+including unchanged source. QA holds enforce merge holds during the **00:00–08:00 Asia/Shanghai** overnight window and do not block daytime (08:00–24:00 Asia/Shanghai) PR merges. It uses the complete macOS selection, with four
 multi-worker all-E2E shards. PR pushes cannot cancel it. Root `pnpm test`
 alone is not a full QA run.
 

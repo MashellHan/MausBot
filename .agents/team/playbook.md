@@ -467,14 +467,15 @@ Dev leaves a durable PR-body handoff with `QA-Handoff: <current head SHA>`.
 The existing Lead owns review and CI follow-through while local delivery and
 independent development continue.
 
-The automated QA runner is the existing CI full lane, three times daily at 05:00,
-13:00 and 21:00 Asia/Shanghai, using the full macOS selection. It does not need
-another persistent model. Its trusted reporter records the selected platform policy
-and files deduplicated issues, and runs the proactive daily QA audit
-(`scripts/qa/audit.mjs`, `qa:audit`) so the team maintains at least 20 actionable
-QA/audit issues per day without holding unrelated feature PRs;
-one Root-owned MausBot Automation calls the existing Lead at 06:00 and 21:00
-Asia/Shanghai (plus mid-day triage after the 13:00 full QA run). Lead inspects
+The automated QA runner is the existing CI full lane, running only during the
+overnight window at **01:00 and 05:00 Asia/Shanghai** (no scheduled QA or
+blocking QA holds between 08:00 and 24:00 Asia/Shanghai), using the full macOS
+selection. It does not need another persistent model. Its trusted reporter
+records the selected platform policy and files deduplicated issues, and runs the
+proactive daily QA audit (`scripts/qa/audit.mjs`, `qa:audit`) so the team
+maintains at least 20 actionable QA/audit issues per day without holding
+unrelated feature PRs; one Root-owned MausBot Automation calls the existing Lead
+at 06:00 Asia/Shanghai (overnight triage window before 08:00). Lead inspects
 the full backlog (`qa` + `qa:audit`) and active work, holds a brief triage meeting,
 starts the next prioritized repair batch (`qa:p0` > `qa:p1` > `qa:p2`) across the
 full developer pool (`front`, `back`, `upstream`, `dev1`, `dev2`, `dev3`) and
