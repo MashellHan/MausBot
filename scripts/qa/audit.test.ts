@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { auditMarker, auditSignature, classifyAuditScope, isPureTypeModule, publishDailyAudit, scanCodebaseFindings } from "./audit.mjs";
 
@@ -247,6 +249,22 @@ describe("proactive QA audit", () => {
       "  | { kind: 'open'; base: Base }",
       "  | { kind: 'close'; reason?: string };",
     ].join("\n"))).toBe(true);
+
+    // Positive boundary: multibyte non-ASCII characters (→, é, CJK, emoji) replaced by Unicode whitespace in strip mode
+    expect(isPureTypeModule("src/state/multibyte-types.ts", [
+      "/** 中文说明 → café 🚀 */",
+      "export type Label = '→' | 'é' | '中文' | '🚀';",
+      "export interface StatusMap {",
+      "  /** 路径 A → B (résumé) */",
+      "  label: Label;",
+      "}",
+    ].join("\n"))).toBe(true);
+    expect(
+      isPureTypeModule(
+        "src/state/config-status.ts",
+        readFileSync(resolve(process.cwd(), "src/state/config-status.ts"), "utf8"),
+      ),
+    ).toBe(true);
 
     // Negative boundaries: runtime statements after or alongside type declarations must fail closed
     expect(isPureTypeModule("src/string-brace.ts", [

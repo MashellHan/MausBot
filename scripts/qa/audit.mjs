@@ -116,7 +116,7 @@ function hasRemainingRuntimeTokens(code) {
   const len = code.length;
   while (i < len) {
     const ch = code[i];
-    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n" || ch === "\f" || ch === "\v" || ch === ";") {
+    if (/\s/.test(ch) || ch === ";") {
       i++;
       continue;
     }
