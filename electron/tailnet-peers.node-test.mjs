@@ -26,11 +26,11 @@ const peer = (name, overrides = {}) => ({
   ...overrides,
 });
 
-test("listTailscalePeers fails closed when CLI is absent, app-only, or Tailscale is stopped", async () => {
+test("listTailscalePeers fails closed when CLI is absent, app-only offline, or Tailscale is stopped, and queries standalone macOS app when on tailnet", async () => {
   let runs = 0;
   const run = async () => { runs++; return { missing: false, stdout: "", stderr: "" }; };
   assert.deepEqual(await listTailscalePeers({ install: () => "none", run }), []);
-  assert.deepEqual(await listTailscalePeers({ install: () => "app-only", run }), []);
+  assert.deepEqual(await listTailscalePeers({ install: () => "app-only", interfaces: () => ({}), run }), []);
   assert.equal(runs, 0);
   const readyJson = JSON.stringify({
     BackendState: "Running",
@@ -45,6 +45,15 @@ test("listTailscalePeers fails closed when CLI is absent, app-only, or Tailscale
     run: async (cli) => (cli === "/missing/tailscale" ? { missing: true, stdout: "", stderr: "" } : { missing: false, stdout: readyJson, stderr: "" }),
   });
   assert.deepEqual(peers.map((item) => item.dnsName), ["office.tail1234.ts.net"]);
+  const appOnlyPeers = await listTailscalePeers({
+    install: () => "app-only",
+    interfaces: () => ({ utun9: [{ address: "100.64.0.1" }, { address: "fd7a:115c:a1e0::1" }] }),
+    macAppCandidates: ["/Applications/Tailscale.app/Contents/MacOS/Tailscale"],
+    run: async (cli) => (cli === "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+      ? { missing: false, stdout: readyJson, stderr: "" }
+      : { missing: true, stdout: "", stderr: "" }),
+  });
+  assert.deepEqual(appOnlyPeers.map((item) => item.dnsName), ["office.tail1234.ts.net"]);
   const stopped = await listTailscalePeers({
     install: () => "cli",
     candidates: ["/usr/bin/tailscale"],

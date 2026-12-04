@@ -13,11 +13,17 @@ import {
   findTailscaleCli,
   findWinget,
   installTailscaleSetupIpc,
+  parseSha256Text,
+  resolveDirectDownloadTarget,
   TAILSCALE_ADMIN_URLS,
   TAILSCALE_DOWNLOAD_URLS,
   TAILSCALE_LINUX_INSTALL_COMMAND,
   TAILSCALE_LINUX_OPERATOR_COMMAND,
   TAILSCALE_MAC_BREW_INSTALL_COMMAND,
+  TAILSCALE_PACKAGES_BASE_URL,
+  TAILSCALE_PACKAGES_FEED_URL,
+  verifyWindowsAuthenticode,
+  WINDOWS_TAILSCALE_SUBJECT_PATTERN,
 } from "./tailscale-setup.mjs";
 
 function makeFakeChild() {
@@ -133,31 +139,56 @@ test("platform detectors locate brew, winget, app bundle, and CLI without runnin
   assert.equal(findTailscaleCli({ exists: winExists, platform: "win32", env: {} }), "C:\\Program Files\\Tailscale\\tailscale.exe");
 });
 
-test("macOS setup avoids non-interactive brew cask sudo, opens the download page, and exposes brew tailscale-app command", async () => {
+const SAMPLE_MAC_SHA256 = "e6f0e0e1a51732bbc9ecacb37633eb7bf14cf2f5ee3478da5b7a69f1360716a5";
+const SAMPLE_WIN_SHA256 = "96358f3daccafe57f6277e2a1da49d27e2e3442a152a3ce283e35f3db692010a";
+
+test("macOS setup avoids non-interactive brew cask sudo, uses direct verified app zip install, and still exposes brew tailscale-app command", async () => {
   const files = new Set(["/opt/homebrew/bin/brew"]);
-  const openedUrls = [];
+  const openedPaths = [];
   const ran = [];
   const setup = createTailscaleSetup({
     platform: "darwin",
     home: "/Users/alice",
     env: {},
     exists: (target) => files.has(target),
-    check: async () => ({ state: "not-installed" }),
-    openExternal: async (url) => { openedUrls.push(url); },
-    run: async (bin, args) => { ran.push({ bin, args }); return { ok: true, code: null }; },
+    check: async () => (files.has("/Applications/Tailscale.app") ? { state: "not-running" } : { state: "not-installed" }),
+    openPath: async (target) => { openedPaths.push(target); return ""; },
+    openExternal: async () => { throw new Error("should not open browser"); },
+    tmpdir: () => "/tmp",
+    mkdtemp: () => "/tmp/omb-tailscale-brew",
+    rename: (from, to) => { files.delete(from); files.add(to); },
+    rm: (target) => { files.delete(target); },
+    writable: (dir) => dir === "/Applications",
+    fetchImpl: async (url) => {
+      if (url === TAILSCALE_PACKAGES_FEED_URL) {
+        return new Response(JSON.stringify({ MacZips: { universal: "Tailscale-1.106.4-macos.zip" } }), { status: 200 });
+      }
+      if (url.endsWith(".sha256")) {
+        return new Response(`${SAMPLE_MAC_SHA256}\n`, { status: 200 });
+      }
+      throw new Error(`unexpected url ${url}`);
+    },
+    download: async (_url, destination) => { files.add(destination); return { bytes: 1024, sha256: SAMPLE_MAC_SHA256 }; },
+    verifyMacApp: async () => true,
+    run: async (bin, args) => {
+      ran.push({ bin, args });
+      if (args[0] === "-xk") files.add("/tmp/omb-tailscale-brew/extracted/Tailscale.app");
+      else files.add(args[1]);
+      return { ok: true, code: null, stdout: "", stderr: "" };
+    },
   });
 
   const before = await setup.status();
   assert.equal(before.state, "not-installed");
-  assert.equal(before.canAutoInstall, false);
-  assert.equal(before.installer, null);
+  assert.equal(before.canAutoInstall, true);
+  assert.equal(before.installer, "direct");
   assert.equal(before.installCommand, TAILSCALE_MAC_BREW_INSTALL_COMMAND);
   assert.equal(before.downloadUrl, TAILSCALE_DOWNLOAD_URLS.darwin);
 
   const result = await setup.install();
-  assert.equal(result.outcome, "opened-download");
-  assert.deepEqual(openedUrls, [TAILSCALE_DOWNLOAD_URLS.darwin]);
-  assert.deepEqual(ran, []);
+  assert.equal(result.outcome, "installed");
+  assert.equal(ran.some((entry) => entry.bin.includes("brew")), false);
+  assert.deepEqual(openedPaths, ["/Applications/Tailscale.app"]);
 });
 
 test("Windows setup with winget runs single-flight install, launches Tailscale, and clears stale install-failed once installed", async () => {
@@ -223,6 +254,219 @@ test("Windows setup with winget runs single-flight install, launches Tailscale, 
   assert.equal(r1.status.state, "not-running");
   assert.equal(r1.status.installing, false);
   assert.deepEqual(openedPaths, [guiPath]);
+});
+
+test("resolveDirectDownloadTarget validates official macOS zip and Windows exe filenames and sha256 parsing", () => {
+  assert.deepEqual(
+    resolveDirectDownloadTarget({ MacZips: { universal: "Tailscale-1.106.4-macos.zip" } }, "darwin"),
+    {
+      filename: "Tailscale-1.106.4-macos.zip",
+      url: `${TAILSCALE_PACKAGES_BASE_URL}Tailscale-1.106.4-macos.zip`,
+      sha256Url: `${TAILSCALE_PACKAGES_BASE_URL}Tailscale-1.106.4-macos.zip.sha256`,
+    },
+  );
+  assert.equal(resolveDirectDownloadTarget({ MacZips: { universal: "../evil.zip" } }, "darwin"), null);
+  assert.deepEqual(
+    resolveDirectDownloadTarget({ Exes: ["tailscale-setup-1.106.4.exe", "tailscale-setup-full-1.106.4.exe"] }, "win32"),
+    {
+      filename: "tailscale-setup-1.106.4.exe",
+      url: `${TAILSCALE_PACKAGES_BASE_URL}tailscale-setup-1.106.4.exe`,
+      sha256Url: `${TAILSCALE_PACKAGES_BASE_URL}tailscale-setup-1.106.4.exe.sha256`,
+    },
+  );
+  assert.equal(resolveDirectDownloadTarget({ Exes: ["https://evil.test/a.exe"] }, "win32"), null);
+  assert.equal(resolveDirectDownloadTarget({ MacZips: { universal: "Tailscale-1.106.4-macos.zip" } }, "linux"), null);
+  assert.equal(parseSha256Text(`${SAMPLE_MAC_SHA256}  Tailscale-1.106.4-macos.zip\n`), SAMPLE_MAC_SHA256);
+  assert.equal(parseSha256Text("not-a-hash"), null);
+});
+
+test("macOS setup without Homebrew verifies SHA-256 + codesign, atomically swaps Tailscale.app, and launches it", async () => {
+  const files = new Set();
+  const openedPaths = [];
+  const downloads = [];
+  const ran = [];
+  const removed = [];
+  const createdDirs = [];
+  let releaseDownload;
+  const setup = createTailscaleSetup({
+    platform: "darwin",
+    home: "/Users/alice",
+    env: {},
+    exists: (target) => files.has(target),
+    check: async () => (files.has("/Users/alice/Applications/Tailscale.app") ? { state: "not-running" } : { state: "not-installed" }),
+    openPath: async (target) => { openedPaths.push(target); return ""; },
+    openExternal: async () => { throw new Error("should not open browser"); },
+    tmpdir: () => "/tmp",
+    mkdtemp: () => "/tmp/omb-tailscale-test",
+    mkdir: (dir) => { createdDirs.push(dir); files.add(dir); },
+    rename: (from, to) => { files.delete(from); files.add(to); },
+    rm: (target) => { removed.push(target); files.delete(target); },
+    writable: (dir) => dir !== "/Applications",
+    fetchImpl: async (url, options) => {
+      assert.equal(options.redirect, "error");
+      assert.equal(options.credentials, "omit");
+      if (url === TAILSCALE_PACKAGES_FEED_URL) {
+        return new Response(JSON.stringify({ MacZips: { universal: "Tailscale-1.106.4-macos.zip" } }), { status: 200 });
+      }
+      if (url === `${TAILSCALE_PACKAGES_BASE_URL}Tailscale-1.106.4-macos.zip.sha256`) {
+        return new Response(`${SAMPLE_MAC_SHA256}\n`, { status: 200 });
+      }
+      throw new Error(`unexpected url ${url}`);
+    },
+    download: async (url, destination) => {
+      downloads.push({ url, destination });
+      await new Promise((resolve) => { releaseDownload = resolve; });
+      files.add(destination);
+      return { bytes: 1024, sha256: SAMPLE_MAC_SHA256 };
+    },
+    run: async (bin, args) => {
+      ran.push({ bin, args });
+      if (bin === "/usr/bin/ditto" && args[0] === "-xk") {
+        files.add("/tmp/omb-tailscale-test/extracted/Tailscale.app");
+        return { ok: true, code: null, stdout: "", stderr: "" };
+      }
+      if (bin === "/usr/bin/codesign" && args[0] === "--verify") {
+        return { ok: true, code: null, stdout: "", stderr: "" };
+      }
+      if (bin === "/usr/bin/codesign" && args[0] === "-dv") {
+        return { ok: true, code: null, stdout: "", stderr: "TeamIdentifier=W5364U7YZB\n" };
+      }
+      if (bin === "/usr/bin/ditto") {
+        files.add(args[1]);
+        return { ok: true, code: null, stdout: "", stderr: "" };
+      }
+      return { ok: false, code: 1, stdout: "", stderr: "" };
+    },
+  });
+
+  const before = await setup.status();
+  assert.equal(before.canAutoInstall, true);
+  assert.equal(before.installer, "direct");
+  assert.equal(before.installPhase, "idle");
+
+  const inflight = setup.install();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const during = await setup.status();
+  assert.equal(during.installing, true);
+  assert.equal(during.installPhase, "downloading");
+  releaseDownload();
+
+  const result = await inflight;
+  assert.equal(result.outcome, "installed");
+  assert.equal(result.status.state, "not-running");
+  assert.equal(result.status.installing, false);
+  assert.equal(result.status.installPhase, "idle");
+  assert.deepEqual(downloads, [{
+    url: `${TAILSCALE_PACKAGES_BASE_URL}Tailscale-1.106.4-macos.zip`,
+    destination: "/tmp/omb-tailscale-test/Tailscale-1.106.4-macos.zip",
+  }]);
+  assert.deepEqual(createdDirs, ["/Users/alice/Applications"]);
+  assert.equal(ran.some((entry) => entry.bin === "/usr/bin/codesign" && entry.args[0] === "--verify"), true);
+  assert.equal(ran.some((entry) => entry.bin === "/usr/bin/codesign" && entry.args[0] === "-dv"), true);
+  assert.deepEqual(openedPaths, ["/Users/alice/Applications/Tailscale.app"]);
+  assert.equal(removed.includes("/tmp/omb-tailscale-test"), true);
+});
+
+test("macOS direct install rejects checksum mismatch or bad codesign without touching an existing Tailscale.app", async () => {
+  const files = new Set(["/Applications/Tailscale.app"]);
+  const openedPaths = [];
+  const setup = createTailscaleSetup({
+    platform: "darwin",
+    home: "/Users/alice",
+    env: {},
+    exists: (target) => files.has(target),
+    check: async () => ({ state: "not-installed" }),
+    openPath: async (target) => { openedPaths.push(target); return ""; },
+    tmpdir: () => "/tmp",
+    mkdtemp: () => "/tmp/omb-tailscale-bad",
+    rm: (target) => { files.delete(target); },
+    writable: () => true,
+    fetchImpl: async (url) => {
+      if (url === TAILSCALE_PACKAGES_FEED_URL) {
+        return new Response(JSON.stringify({ MacZips: { universal: "Tailscale-1.106.4-macos.zip" } }), { status: 200 });
+      }
+      return new Response(`${SAMPLE_MAC_SHA256}\n`, { status: 200 });
+    },
+    download: async (_url, destination) => {
+      files.add(destination);
+      return { bytes: 1024, sha256: "0".repeat(64) };
+    },
+  });
+
+  const failed = await setup.install();
+  assert.equal(failed.outcome, "failed");
+  assert.equal(failed.status.error, "install-failed");
+  assert.equal(files.has("/Applications/Tailscale.app"), true, "existing app bundle stays intact");
+  assert.deepEqual(openedPaths, []);
+});
+
+test("Windows setup without Winget verifies SHA-256 + Authenticode, opens installer, and cleans staging on launch error", async () => {
+  const openedPaths = [];
+  const downloads = [];
+  const removed = [];
+  let openReturn = "";
+  const setup = createTailscaleSetup({
+    platform: "win32",
+    env: {},
+    exists: () => false,
+    check: async () => ({ state: "not-installed" }),
+    openPath: async (target) => { openedPaths.push(target); return openReturn; },
+    tmpdir: () => "C:\\Temp",
+    mkdtemp: () => "C:\\Temp\\omb-tailscale-win",
+    rm: (target) => { removed.push(target); },
+    fetchImpl: async (url) => {
+      if (url === TAILSCALE_PACKAGES_FEED_URL) {
+        return new Response(JSON.stringify({ Exes: ["tailscale-setup-1.106.4.exe"] }), { status: 200 });
+      }
+      return new Response(`${SAMPLE_WIN_SHA256}\n`, { status: 200 });
+    },
+    download: async (url, destination) => {
+      downloads.push({ url, destination });
+      return { bytes: 2048, sha256: SAMPLE_WIN_SHA256 };
+    },
+    verifyWinExe: async () => true,
+  });
+
+  const before = await setup.status();
+  assert.equal(before.canAutoInstall, true);
+  assert.equal(before.installer, "direct");
+  const result = await setup.install();
+  assert.equal(result.outcome, "installed");
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].url, `${TAILSCALE_PACKAGES_BASE_URL}tailscale-setup-1.106.4.exe`);
+  assert.equal(openedPaths.length, 1);
+  assert.ok(openedPaths[0].endsWith("tailscale-setup-1.106.4.exe"));
+
+  // Non-empty shell.openPath error fails closed and cleans up the staging directory.
+  openReturn = "Access denied";
+  const failedLaunch = await setup.install();
+  assert.equal(failedLaunch.outcome, "failed");
+  assert.equal(failedLaunch.status.error, "install-failed");
+  assert.equal(removed.includes("C:\\Temp\\omb-tailscale-win"), true);
+});
+
+test("verifyWindowsAuthenticode builds an uncorrupted regex matching real Tailscale X.509 subjects", async () => {
+  const regex = new RegExp(WINDOWS_TAILSCALE_SUBJECT_PATTERN, "i");
+  assert.equal(regex.test("CN=Tailscale Inc., O=Tailscale Inc., L=Toronto, S=Ontario, C=CA"), true);
+  assert.equal(regex.test('CN="Tailscale Inc.", O="Tailscale Inc.", C=CA'), true);
+  assert.equal(regex.test("OU=Code Signing, CN=Tailscale Inc, C=CA"), true);
+  assert.equal(regex.test("CN=Evil Tailscale Inc., O=Evil"), false);
+  assert.equal(regex.test("CN=Tailscale Inc. Evil, O=Evil"), false);
+
+  let captured = null;
+  const ok = await verifyWindowsAuthenticode("C:\\Temp\\tailscale-setup-1.106.4.exe", {
+    run: async (bin, args, opts) => {
+      captured = { bin, args, opts };
+      return { ok: true, code: null, stdout: "", stderr: "" };
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(captured.bin, "powershell.exe");
+  assert.equal(captured.opts.env.OMB_TS_EXE, "C:\\Temp\\tailscale-setup-1.106.4.exe");
+  const script = captured.args[captured.args.length - 1];
+  assert.equal(script.includes(`-match '${WINDOWS_TAILSCALE_SUBJECT_PATTERN}'`), true);
+  assert.equal(script.includes('\\"'), false, "must not double-escape quotes inside PowerShell single-quoted regex");
+  assert.equal(script.includes("\\\\."), false, "must not double-escape dot inside PowerShell single-quoted regex");
 });
 
 test("setup without a package manager opens the official download URL and Linux exposes shell commands", async () => {

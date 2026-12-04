@@ -182,4 +182,68 @@ describe("the switch", () => {
       vi.useRealTimers();
     }
   });
+
+  it("opens the guided Cross-Device Setup popup from Pair a computer in Devices panel mode", async () => {
+    const dispatched: string[] = [];
+    const onEvent = (event: Event) => { dispatched.push(event.type); };
+    window.addEventListener("omb:open-cross-device-setup", onEvent);
+    try {
+      Object.assign(window, {
+        ogb: {
+          remoteClient: { active: false },
+          tailscaleSetup: {
+            status: vi.fn(async () => ({
+              state: "not-installed" as const,
+              name: null,
+              https: false,
+              platform: "darwin",
+              installing: false,
+              canAutoInstall: true,
+              installer: "direct" as const,
+              canOpenApp: false,
+              canCliLogin: false,
+              downloadUrl: "https://tailscale.com/download/mac",
+              adminUrl: "https://login.tailscale.com/admin/dns",
+              installCommand: null,
+              permissionCommand: null,
+              error: null,
+            })),
+            install: vi.fn(),
+            open: vi.fn(),
+            signIn: vi.fn(),
+            openDownload: vi.fn(),
+            openAdmin: vi.fn(),
+          },
+        },
+      });
+      const { createRoot } = await import("react-dom/client");
+      const { act } = await import("react");
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      const state = { routes: { tailscale: tailscale(false) }, tailscaleProblem: "not-installed" } as CompanionState;
+      await act(async () => {
+        root.render(createElement(TailnetComputers, {
+          c: { busy: false, accountBusy: false, act: vi.fn() } as unknown as PhoneSetupController,
+          blocked: null,
+          simple: true,
+          mode: "panel",
+          state,
+          status: deriveTailscalePairingStatus(state),
+        }));
+        await Promise.resolve();
+      });
+      const button = host.querySelector<HTMLButtonElement>("[data-pair-computer-setup]");
+      expect(button).not.toBeNull();
+      expect(button!.textContent).toContain("Pair a computer");
+      expect(host.querySelector("[data-tailscale-setup]")).toBeNull();
+      await act(async () => {
+        button!.click();
+      });
+      expect(dispatched).toEqual(["omb:open-cross-device-setup"]);
+      await act(async () => { root.unmount(); });
+    } finally {
+      window.removeEventListener("omb:open-cross-device-setup", onEvent);
+    }
+  });
 });

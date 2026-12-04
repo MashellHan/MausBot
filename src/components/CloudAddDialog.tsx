@@ -9,6 +9,7 @@ import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { cloudColor, cloudNameShown, DEFAULT_CLOUD_COLOR } from "@/lib/cloud-look";
 import { blockedProblem, cloudAddView, offerPlan, sameTerms, startedSleeps, type CloudAddView, type CloudSignInPhase } from "@/lib/cloud-plan";
+import { openCrossDeviceSetupPopup } from "@/lib/cross-device-setup";
 import { t } from "@/lib/i18n";
 import { welcomeOnScreen } from "@/lib/onboarding";
 import { useStore } from "@/state/store";
@@ -157,8 +158,8 @@ export function CloudAddDialog({ now = Date.now }: { now?: () => number }) {
   }, [offerKey, bridge]);
   const defaultName = t("cloudSetup.myCloud");
   const shownLook = { typed: look?.typed ?? defaultName, color: look?.color ?? DEFAULT_CLOUD_COLOR, name: cloudNameShown(look?.typed ?? defaultName, defaultName) };
-  const close = () => {
-    if (signIn) void bridge?.signInCancel?.().catch(() => {});
+  const close = (options?: { cancelSignIn?: boolean }) => {
+    if (options?.cancelSignIn !== false && signIn) void bridge?.signInCancel?.().catch(() => {});
     dispatch({ type: "closeCloudAdd" });
     setError(null); setConflict(false); setChoosing(false); setOpenFailed(false); setReported([]); setChosen(null);
     setSignIn(null); setForm({ email: "", code: "" }); setLook(null); setAuto(null); setNote(null); setArrived(false); setTerms(false);
@@ -203,6 +204,13 @@ export function CloudAddDialog({ now = Date.now }: { now?: () => number }) {
   useEffect(() => {
     if (!kind || !request) return;
     if (kind === "settings") { close(); dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" }); return; }
+    // Browser-based sign-in opened solely for Sign in (request.signIn) finished with a free account:
+    // close the Cloud-buy dialog instead of showing plan upsell cards, and open Cross-Device Setup.
+    if (request.signIn && kind === "offer" && view?.kind === "offer" && !view.signedOut && !signIn) {
+      close({ cancelSignIn: false });
+      openCrossDeviceSetupPopup({ onlyIfNeeded: true });
+      return;
+    }
     if (kind === "checking") return;
     const first = reported.length === 0;
     if (first) track("cloud_dialog_shown", { source: request.source, view: kind });
@@ -328,6 +336,16 @@ export function CloudAddDialog({ now = Date.now }: { now?: () => number }) {
           // The account's own offer may differ from the one shown signed out (a trial already used, another price).
           if (sameTerms(offerShown, result.state.offer, plan)) { setSignIn({ step: "done", intent: true }); await openCheckout(plan); }
           else { setTerms(true); setChosen(plan); }
+          setSignIn(null); setForm({ email: form.email, code: "" });
+          return;
+        }
+        if (request.signIn && free(result.state)) {
+          // Opened solely to sign in (no purchase intent) and the account has no paid Cloud:
+          // close the Cloud-buy dialog without cancelling the completed sign-in, and hand off to Cross-Device Setup if needed.
+          setSignIn(null); setForm({ email: form.email, code: "" });
+          close({ cancelSignIn: false });
+          openCrossDeviceSetupPopup({ onlyIfNeeded: true });
+          return;
         }
         setSignIn(null); setForm({ email: form.email, code: "" });
       } catch { setSignIn({ ...phase, problem: "failed", triesLeft: null }); }

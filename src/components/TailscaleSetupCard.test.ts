@@ -16,6 +16,7 @@ function makeStatus(overrides: Partial<TailscaleSetupStatus> = {}): TailscaleSet
     https: false,
     platform: "win32",
     installing: false,
+    installPhase: "idle",
     canAutoInstall: true,
     installer: "winget",
     canOpenApp: false,
@@ -268,5 +269,57 @@ describe("TailscaleSetupCard", () => {
       await Promise.resolve();
     });
     expect(openDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces live downloading/launching phases while direct install is in flight", async () => {
+    vi.useFakeTimers();
+    let current = makeStatus({ state: "not-installed", platform: "darwin", installer: "direct", installPhase: "idle" });
+    let resolveInstall: ((value: { outcome: "installed"; status: TailscaleSetupStatus }) => void) | null = null;
+    const status = vi.fn(async () => current);
+    const install = vi.fn(() => new Promise<{ outcome: "installed"; status: TailscaleSetupStatus }>((resolve) => {
+      resolveInstall = resolve;
+    }));
+    Object.assign(window, {
+      ogb: {
+        tailscaleSetup: {
+          status,
+          install,
+          open: vi.fn(),
+          signIn: vi.fn(),
+          openDownload: vi.fn(),
+          openAdmin: vi.fn(),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(TailscaleSetupCard, { mode: "client" }));
+      await Promise.resolve();
+    });
+
+    const installBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!;
+    expect(installBtn.textContent).toContain("Install Tailscale");
+
+    // Clicking Install immediately transitions direct installs into Downloading phase.
+    await act(async () => {
+      installBtn.click();
+      await Promise.resolve();
+    });
+    expect(host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!.textContent).toContain("Downloading Tailscale");
+
+    // Live poll during in-flight install updates phase to Opening Tailscale…
+    current = makeStatus({ state: "not-installed", platform: "darwin", installer: "direct", installing: true, installPhase: "launching" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_500);
+    });
+    expect(host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!.textContent).toContain("Opening Tailscale");
+
+    // Action resolves cleanly into not-running state.
+    await act(async () => {
+      resolveInstall!({ outcome: "installed", status: makeStatus({ state: "not-running", platform: "darwin", installer: "direct", canOpenApp: true }) });
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[data-tailscale-setup="not-running"]')).not.toBeNull();
   });
 });

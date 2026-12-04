@@ -36,10 +36,12 @@ export function TailscaleSetupCard({
   mode,
   active = true,
   onReady,
+  onStatusChange,
 }: {
   mode: "client" | "host";
   active?: boolean;
   onReady?: (status: TailscaleSetupStatus) => void;
+  onStatusChange?: (status: TailscaleSetupStatus) => void;
 }) {
   const bridge = typeof window !== "undefined" ? window.ogb?.tailscaleSetup : undefined;
   const [status, setStatus] = useState<TailscaleSetupStatus | null>(null);
@@ -50,9 +52,12 @@ export function TailscaleSetupCard({
   activeRef.current = active;
   const epochRef = useRef(0);
   const actionInflightRef = useRef(false);
+  const installActionActiveRef = useRef(false);
   const readyNotifiedRef = useRef(false);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const onStatusChangeRef = useRef(onStatusChange);
+  onStatusChangeRef.current = onStatusChange;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -60,11 +65,13 @@ export function TailscaleSetupCard({
       mountedRef.current = false;
       epochRef.current += 1;
       actionInflightRef.current = false;
+      installActionActiveRef.current = false;
     };
   }, []);
 
   const applyStatus = (next: TailscaleSetupStatus) => {
     setStatus(next);
+    onStatusChangeRef.current?.(next);
     if (next.state === "ready") {
       if (!readyNotifiedRef.current) {
         readyNotifiedRef.current = true;
@@ -80,6 +87,7 @@ export function TailscaleSetupCard({
     if (!active) {
       epochRef.current += 1;
       actionInflightRef.current = false;
+      installActionActiveRef.current = false;
       setBusyAction(null);
       return;
     }
@@ -92,7 +100,8 @@ export function TailscaleSetupCard({
       }
     };
     const poll = async () => {
-      if (actionInflightRef.current) {
+      const duringInstall = installActionActiveRef.current;
+      if (actionInflightRef.current && !duringInstall) {
         schedule();
         return;
       }
@@ -100,6 +109,14 @@ export function TailscaleSetupCard({
       try {
         const next = await bridge.status();
         if (cancelled || !mountedRef.current || !activeRef.current) return;
+        if (duringInstall) {
+          // While an install action is in flight, surface live installPhase updates without clobbering the action epoch.
+          if (startedEpoch === epochRef.current && installActionActiveRef.current && next.installing) {
+            setStatus((prev) => (prev ? { ...prev, installing: true, installPhase: next.installPhase } : next));
+          }
+          schedule();
+          return;
+        }
         if (startedEpoch !== epochRef.current || actionInflightRef.current) {
           schedule();
           return;
@@ -128,9 +145,13 @@ export function TailscaleSetupCard({
   ) => {
     if (busy || actionInflightRef.current) return;
     actionInflightRef.current = true;
+    installActionActiveRef.current = kind === "install";
     const actionEpoch = ++epochRef.current;
     setBusyAction(kind);
     setFailedAction(null);
+    if (kind === "install" && status.installer === "direct") {
+      setStatus((prev) => (prev ? { ...prev, installing: true, installPhase: "downloading" } : prev));
+    }
     try {
       const result = await call();
       if (!mountedRef.current || !activeRef.current || actionEpoch !== epochRef.current) return;
@@ -148,6 +169,7 @@ export function TailscaleSetupCard({
     } finally {
       if (actionEpoch === epochRef.current) {
         actionInflightRef.current = false;
+        installActionActiveRef.current = false;
         if (mountedRef.current) {
           setBusyAction(null);
         }
@@ -186,7 +208,16 @@ export function TailscaleSetupCard({
   const installLabel =
     status.installer === "winget"
       ? t("tailscaleSetup.installWithWinget")
-      : t("tailscaleSetup.downloadButton");
+      : status.installer === "direct"
+        ? t("tailscaleSetup.installDirect")
+        : t("tailscaleSetup.downloadButton");
+
+  const installingLabel =
+    status.installPhase === "downloading"
+      ? t("tailscaleSetup.downloading")
+      : status.installPhase === "launching"
+        ? t("tailscaleSetup.launching")
+        : t("tailscaleSetup.installing");
 
   const showInstallCommand = status.state === "not-installed" && Boolean(status.installCommand);
   const showPermissionCommand = status.state === "needs-permission" && Boolean(status.permissionCommand);
@@ -249,7 +280,7 @@ export function TailscaleSetupCard({
                 ) : (
                   <Download size={13} aria-hidden="true" />
                 )}
-                {installing ? t("tailscaleSetup.installing") : installLabel}
+                {installing ? installingLabel : installLabel}
               </button>
             ) : (
               <button

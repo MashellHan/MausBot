@@ -7,7 +7,9 @@ export type TailscaleSetupState =
   | "needs-permission"
   | "ready";
 
-export type TailscaleInstallerKind = "winget" | null;
+export type TailscaleInstallerKind = "winget" | "direct" | null;
+
+export type TailscaleInstallPhase = "idle" | "downloading" | "installing" | "launching";
 
 export interface TailscaleSetupStatus {
   state: TailscaleSetupState;
@@ -15,6 +17,7 @@ export interface TailscaleSetupStatus {
   https: boolean;
   platform: string;
   installing: boolean;
+  installPhase?: TailscaleInstallPhase;
   canAutoInstall: boolean;
   installer: TailscaleInstallerKind;
   canOpenApp: boolean;
