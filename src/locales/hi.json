@@ -2893,6 +2893,7 @@
   "settings.browser.onShort": "यहाँ चालू। हर बॉट का अपना ब्राउज़र स्विच भी है।",
   "settings.browser.rowTitle": "बिल्ट-इन ब्राउज़र",
   "settings.chatWidth.line": "इस डिवाइस पर संदेश बबल कितने चौड़े हो सकते हैं।",
+  "settings.chatTextSize.line": "इस डिवाइस पर संदेश टेक्स्ट को बड़ा या छोटा करें।",
   "settings.close": "सेटिंग्स बंद करें",
   "settings.connections.ready": "जुड़े हुए ऐप की सेवा तैयार है",
   "settings.connections.selfHost": "जुड़े हुए ऐप खुद होस्ट करें",
@@ -3452,6 +3453,7 @@
   "task.deleteAria": "थ्रेड हटाएँ",
   "task.deleteTitle": "इस थ्रेड और इसकी बातचीत को हटाएँ",
   "task.helperGroup": "बॉट्स द्वारा खोले गए",
+  "task.archivedGroup": "संग्रहीत",
   "task.list": "थ्रेड",
   "task.matching": "{count} मिलते-जुलते थ्रेड",
   "task.new": "नया थ्रेड — एक नई बातचीत",
@@ -4341,5 +4343,11 @@
   "settings.notificationStatus.openSettings": "सेटिंग्स खोलें",
   "settings.notificationStatus.testTitle": "{app} आपको सूचना दे सकता है",
   "settings.notificationStatus.testBody": "जब कोई बॉट काम पूरा करेगा या उसे आपकी ज़रूरत होगी, तो आपको ऐसी सूचना दिखेगी।",
-  "helperIntro.chip.notify": "सूचनाएँ चालू करें"
+  "helperIntro.chip.notify": "सूचनाएँ चालू करें",
+  "table.searchShort": "खोजें…",
+  "settings.chatTextSize.title": "चैट टेक्स्ट आकार",
+  "settings.chatTextSize.aria": "चैट टेक्स्ट आकार",
+  "settings.chatTextSize.small": "छोटा",
+  "settings.chatTextSize.medium": "मध्यम",
+  "settings.chatTextSize.large": "बड़ा"
 }

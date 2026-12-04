@@ -3237,6 +3237,7 @@
   "settings.browser.onShort": "Hier an. Jeder Bot hat außerdem einen eigenen Browser-Schalter.",
   "settings.browser.rowTitle": "Integrierter Browser",
   "settings.chatWidth.line": "Wie breit Nachrichtenblasen auf diesem Gerät werden können.",
+  "settings.chatTextSize.line": "Macht den Nachrichtentext auf diesem Gerät größer oder kleiner.",
   "settings.close": "Einstellungen schließen",
   "settings.connections.ready": "Der Dienst für verbundene Apps ist bereit",
   "settings.connections.selfHost": "Verbundene Apps selbst hosten",
@@ -3797,6 +3798,7 @@
   "task.deleteAria": "Thread löschen",
   "task.deleteTitle": "Diesen Thread und sein Gespräch löschen",
   "task.helperGroup": "Von Bots geöffnet",
+  "task.archivedGroup": "Archiviert",
   "task.list": "Threads",
   "task.matching": "{count} passende Threads",
   "task.new": "Neuer Thread — ein frisches Gespräch",
@@ -4794,5 +4796,11 @@
   "settings.notificationStatus.openSettings": "Einstellungen öffnen",
   "settings.notificationStatus.testTitle": "{app} kann dich benachrichtigen",
   "settings.notificationStatus.testBody": "So sieht es aus, wenn ein Bot fertig ist oder dich braucht.",
-  "helperIntro.chip.notify": "Mitteilungen einschalten"
+  "helperIntro.chip.notify": "Mitteilungen einschalten",
+  "table.searchShort": "Suchen…",
+  "settings.chatTextSize.title": "Textgröße im Chat",
+  "settings.chatTextSize.aria": "Textgröße im Chat",
+  "settings.chatTextSize.small": "Klein",
+  "settings.chatTextSize.medium": "Mittel",
+  "settings.chatTextSize.large": "Groß"
 }

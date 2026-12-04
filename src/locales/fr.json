@@ -2971,6 +2971,7 @@
   "settings.browser.onShort": "Activé ici. Chaque bot a aussi son propre interrupteur de navigateur.",
   "settings.browser.rowTitle": "Navigateur intégré",
   "settings.chatWidth.line": "Largeur maximale des bulles de message sur cet appareil.",
+  "settings.chatTextSize.line": "Agrandit ou réduit le texte des messages sur cet appareil.",
   "settings.close": "Fermer les paramètres",
   "settings.connections.ready": "Le service d'applications connectées est prêt",
   "settings.connections.selfHost": "Héberger soi-même les applications connectées",
@@ -3530,6 +3531,7 @@
   "task.deleteAria": "Supprimer le fil",
   "task.deleteTitle": "Supprimer ce fil et sa conversation",
   "task.helperGroup": "Ouverts par des bots",
+  "task.archivedGroup": "Archivées",
   "task.list": "Fils",
   "task.matching": "{count} fils correspondants",
   "task.new": "Nouveau fil — une nouvelle conversation",
@@ -4488,5 +4490,11 @@
   "settings.notificationStatus.openSettings": "Ouvrir Paramètres",
   "settings.notificationStatus.testTitle": "{app} peut vous notifier",
   "settings.notificationStatus.testBody": "Vous en verrez une comme celle-ci quand un bot termine ou a besoin de vous.",
-  "helperIntro.chip.notify": "Activer les notifications"
+  "helperIntro.chip.notify": "Activer les notifications",
+  "table.searchShort": "Rechercher…",
+  "settings.chatTextSize.title": "Taille du texte du chat",
+  "settings.chatTextSize.aria": "Taille du texte du chat",
+  "settings.chatTextSize.small": "Petit",
+  "settings.chatTextSize.medium": "Moyen",
+  "settings.chatTextSize.large": "Grand"
 }
