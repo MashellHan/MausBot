@@ -9,7 +9,22 @@ import path from "node:path";
 import type { IncomingMessage } from "node:http";
 
 import { bareAddress, inTailscaleRange, isTailnetName, onTailnet } from "../electron/tailnet.mjs";
-import { TAILSCALE_CLI_PATHS, tailscaleEnvironment } from "../electron/tailscale-check.mjs";
+
+const TAILSCALE_CLI_PATHS = [
+  "/opt/homebrew/bin/tailscale",
+  "/usr/local/bin/tailscale",
+  "/usr/bin/tailscale",
+  "/run/current-system/sw/bin/tailscale",
+  "C:\\Program Files\\Tailscale\\tailscale.exe",
+  "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
+  "tailscale",
+] as const;
+
+const tailscaleEnvironment = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...env,
+  PATH: [env.PATH ?? "", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].filter(Boolean).join(path.delimiter),
+  TAILSCALE_BE_CLI: "1",
+});
 
 export interface TailscaleIdentity {
   userId: string | null;
