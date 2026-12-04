@@ -89,6 +89,8 @@ const sessionSchema = z.object({
   vouchedAt: z.number().optional(),
   /** A browser sign-in (PairingCode `browser`): accepted only as its browser's cookie, never as a bearer token. */
   cookieOnly: z.literal(true).optional(),
+  /** A personal same-account Tailscale desktop peer session issued exclusively by `handleTailnetPeerAuthRoute`. */
+  tailnetPeer: z.literal(true).optional(),
   /** A remote mobile PWA session opened via `/api/pwa-bridge/invite`. */
   pwa: z.literal(true).optional(),
   owner: z.string().max(254).optional(),
@@ -586,7 +588,7 @@ export class SessionRegistry {
     if (changed) this.persist();
   }
 
-  issue(input: { label: string; scopes: Scope[]; userId?: string; email?: string }): { token: string; session: PublicSession } {
+  issue(input: { label: string; scopes: Scope[]; userId?: string; email?: string; cookieOnly?: true; tailnetPeer?: true }): { token: string; session: PublicSession } {
     return this.issueAccount(input);
   }
 
@@ -624,7 +626,7 @@ export class SessionRegistry {
     return this.issueAccount({ label: "Hosted workspace", email: input.email, userId: `portal:${input.grant}`, scopes: input.scopes }, "portal");
   }
 
-  private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string }, membershipAuthority?: "portal"): { token: string; session: PublicSession } {
+  private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string; cookieOnly?: true; tailnetPeer?: true }, membershipAuthority?: "portal"): { token: string; session: PublicSession } {
     this.refusePersonal(input.scopes);
     this.prune();
     const now = this.now();
@@ -640,6 +642,8 @@ export class SessionRegistry {
     };
     if (input.userId) record.userId = input.userId;
     if (input.email) record.email = input.email;
+    if (input.cookieOnly) record.cookieOnly = true;
+    if (input.tailnetPeer) record.tailnetPeer = true;
     if (membershipAuthority) record.membershipAuthority = membershipAuthority;
     this.sessions.push(record);
     this.lastSeenWrites.set(record.id, now);
