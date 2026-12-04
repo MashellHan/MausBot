@@ -84,8 +84,7 @@ async function invoke(
   const chunks: Buffer[] = [];
   const url = new URL(input.path, "http://127.0.0.1");
 
-  const reqStream = input.streamBody ? Readable.from([input.streamBody]) : new PassThrough();
-  if (!input.streamBody) reqStream.end();
+  const reqStream = input.streamBody ? Readable.from([input.streamBody]) : Readable.from([]);
   const req = Object.assign(reqStream, {
     headers: input.headers ?? {},
   }) as unknown as IncomingMessage;
@@ -548,8 +547,7 @@ describe("createBotLinkRoutes", () => {
       const handler = createBotLinkRoutes(h.deps);
       let status: number | undefined;
       let replyBody: unknown;
-      const req = Object.assign(new PassThrough(), { headers: {} }) as unknown as IncomingMessage;
-      req.end();
+      const req = Object.assign(Readable.from([]), { headers: {} }) as unknown as IncomingMessage;
       const resEmitter = Object.assign(new EventEmitter(), {
         headersSent: false,
         writableEnded: false,
