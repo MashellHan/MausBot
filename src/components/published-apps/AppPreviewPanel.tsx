@@ -33,7 +33,7 @@ function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; l
   const [dragging, setDragging] = useState(false);
   return (
     <aside aria-label={t("publishedApps.preview.aria", { name: title })} data-app-preview={url} style={{ width: panelWidth }}
-      className="animate-panel-in relative flex h-full shrink-0 flex-col border-l border-hairline/40 bg-panel max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!">
+      className="animate-panel-in motion-reduce:animate-none relative flex h-full shrink-0 flex-col border-s border-hairline/40 bg-panel max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!">
       <div
         ref={separatorRef}
         role="separator"
