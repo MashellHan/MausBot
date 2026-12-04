@@ -635,9 +635,8 @@ describe("the sheet", () => {
     expect(bridge.sheet).toHaveBeenLastCalledWith(false);
   });
 
-  it("opened at Sign in (Settings) with a free account: closes the Cloud-buy dialog and hands off to Cross-Device Setup instead of showing plan upsell", async () => {
+  it("opened at Sign in (Settings) with a free account: closes the Cloud-buy dialog without cancelling sign-in and hands off to Cross-Device Setup", async () => {
     const opened = vi.fn();
-    const origDispatch = globalThis.window?.dispatchEvent;
     const targetWindow = { ogb: { cloudAccount: bridge }, addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: opened };
     vi.stubGlobal("window", targetWindow);
     f.state = { cloudAdd: { source: "app_settings", signIn: true }, config: {} };
@@ -649,9 +648,9 @@ describe("the sheet", () => {
     tree().filter(node => node.type === "input")[0]!.props.onChange({ target: { value: "48201937" }, currentTarget: { parentElement: { querySelectorAll: () => [] } } });
     await flush(); await flush();
     expect(f.dispatch).toHaveBeenCalledWith({ type: "closeCloudAdd" });
-    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ type: "omb:open-cross-device-setup" }));
+    expect(bridge.signInCancel).not.toHaveBeenCalled();
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ type: "omb:open-cross-device-setup", detail: { onlyIfNeeded: true } }));
     expect(bridge.checkout).not.toHaveBeenCalled();
-    void origDispatch;
   });
 
   it("opened at Sign in (the card, Settings): the sign-in first, without a plan; signed in, a ready Cloud is theirs to open", async () => {

@@ -448,4 +448,45 @@ describe("CrossDeviceSetupPopup", () => {
     });
     expect(document.body.querySelector('[data-cross-device-popup="1"]')).not.toBeNull();
   });
+
+  it("respects permanent dismissal and Tailscale readiness when triggered with onlyIfNeeded", async () => {
+    let current = makeStatus({ state: "ready", name: "mac.tail1234.ts.net" });
+    const status = vi.fn(async () => current);
+    Object.assign(window, {
+      ogb: {
+        remoteClient: { active: false },
+        cloudAccount: {
+          state: vi.fn(async () => ({ status: "connected" } as CloudAccountState)),
+          onState: vi.fn(() => () => {}),
+        },
+        tailscaleSetup: { status, install: vi.fn(), open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+
+    // Tailscale already ready -> onlyIfNeeded stays closed.
+    await act(async () => {
+      openCrossDeviceSetupPopup({ onlyIfNeeded: true });
+      await flush();
+    });
+    expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+
+    // Permanently dismissed -> onlyIfNeeded stays closed even when not installed.
+    current = makeStatus({ state: "not-installed" });
+    mockState.config.onboarding.hintsSeen = [CROSS_DEVICE_SETUP_DISMISSED];
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+    await act(async () => {
+      openCrossDeviceSetupPopup({ onlyIfNeeded: true });
+      await flush();
+    });
+    expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+  });
 });

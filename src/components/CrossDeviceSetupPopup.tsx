@@ -8,7 +8,7 @@ import type { CompanionBridge } from "@/lib/companion-types";
 import { emailGateDone } from "@/lib/analytics";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
-import { CROSS_DEVICE_SETUP_OPEN_EVENT, openCrossDeviceSetupPopup } from "@/lib/cross-device-setup";
+import { CROSS_DEVICE_SETUP_OPEN_EVENT, openCrossDeviceSetupPopup, type OpenCrossDeviceSetupOptions } from "@/lib/cross-device-setup";
 import { t } from "@/lib/i18n";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
@@ -149,10 +149,29 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
         cloudAdd ||
         launchBlocked));
 
+  const permanentlyDismissedRef = useRef(permanentlyDismissed);
+  permanentlyDismissedRef.current = permanentlyDismissed;
+
   useEffect(() => {
     if (!eligible) return;
     let alive = true;
-    const onManualOpen = () => {
+    const onManualOpen = (event: Event) => {
+      const onlyIfNeeded = (event as CustomEvent<OpenCrossDeviceSetupOptions | undefined>).detail?.onlyIfNeeded === true;
+      if (onlyIfNeeded) {
+        if (permanentlyDismissedRef.current) return;
+        clearSnoozed();
+        setSnoozed(false);
+        void setupBridge?.status().then((next) => {
+          if (!alive) return;
+          setTailscaleStatus(next);
+          if (next.state !== "ready") {
+            markLaunchDialog("notices");
+            setManualOpen(true);
+            setOpen(true);
+          }
+        }).catch(() => {});
+        return;
+      }
       clearSnoozed();
       setSnoozed(false);
       setManualOpen(true);
@@ -217,7 +236,8 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       setSignedInThisLaunch(true);
       checkedSessionRef.current = false;
     }
-    const blockedNow = justSignedIn
+    const postSignIn = justSignedIn || signedInThisLaunch;
+    const blockedNow = postSignIn
       ? !eligible || !config || welcomeOpen || tourOpen || firstRunDue || mausBotDue || otherDialogBlocked
       : suppressed;
     if (permanentlyDismissed || (snoozed && !justSignedIn) || blockedNow || open || checkedSessionRef.current) {
@@ -231,7 +251,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       if (next.state !== "ready") {
         // Claim the launch-dialog slot so MausBotWelcome / AppNotices cannot stack over an open setup modal.
         markLaunchDialog("notices");
-        if (justSignedIn && appSettingsOpen) setManualOpen(true);
+        if (postSignIn && appSettingsOpen) setManualOpen(true);
         setOpen(true);
       }
     }).catch(() => {
