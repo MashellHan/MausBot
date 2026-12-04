@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { NavRow } from "./rows";
+import { Card, LabelAction, NavRow, PageHeader, buttonCls, panelActionCls } from "./rows";
 
 const classes = (html: string, tag: string) => [...html.matchAll(new RegExp(`<${tag} class="([^"]*)"`, "g"))][0]?.[1].split(" ") ?? [];
 
@@ -10,9 +10,33 @@ it("keeps room for the title on a phone and lets a long value shrink instead", (
   expect(classes(html, "div")).toContain("min-w-[45%]");
   expect(classes(html, "span")).toContain("min-w-0");
   expect(classes(html, "span")).not.toContain("shrink-0");
+  expect(html).toContain("text-start");
+  expect(html).not.toContain("text-left");
 });
 
 it("puts the ellipsis on the value text itself, so it also shows in Firefox", () => {
   const html = renderToStaticMarkup(createElement(NavRow, { title: "Apps it can use", value: "google-calendar, gmail, notion, slack, linear, github", onClick: () => {} }));
   expect(html).toMatch(/<span class="truncate">google-calendar, gmail, notion, slack, linear, github<\/span>/);
+});
+
+it("uses scale radii and logical directional classes across panel row primitives", () => {
+  expect(buttonCls).toContain("rounded-lg");
+  expect(buttonCls).not.toContain("rounded-[8px]");
+  expect(panelActionCls).toContain("rounded-lg");
+  expect(panelActionCls).toContain("motion-reduce:transition-none");
+
+  const cardHtml = renderToStaticMarkup(
+    createElement(Card, { label: "General", action: createElement(LabelAction, { onClick: () => {} }, "All") }, createElement("div", null, "Body")),
+  );
+  expect(cardHtml).toContain("rounded-xl");
+  expect(cardHtml).toContain("max-md:rounded-2xl");
+  expect(cardHtml).toContain("rounded-md");
+  expect(cardHtml).not.toMatch(/rounded-\[(6|8|12|16)px\]/);
+
+  const headerHtml = renderToStaticMarkup(createElement(PageHeader, { back: "Back", title: "Details", onBack: () => {} }));
+  expect(headerHtml).toContain("rounded-lg");
+  expect(headerHtml).toContain("ps-0.5 pe-2");
+  expect(headerHtml).not.toContain("rounded-[8px]");
+  expect(headerHtml).not.toContain("pl-0.5");
+  expect(headerHtml).not.toContain("pr-2");
 });
