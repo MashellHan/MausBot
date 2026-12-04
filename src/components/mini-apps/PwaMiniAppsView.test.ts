@@ -201,9 +201,11 @@ describe("PwaMiniAppsView", () => {
     const main = container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!;
     expect(main.dataset.view).toBe("grid");
     const gridHeader = main.querySelector("header")!;
-    expect(gridHeader.className).toContain("pl-14");
-    expect(gridHeader.className).toContain("md:pl-4");
-    expect(gridHeader.className).toContain("pr-4");
+    expect(gridHeader.className).toContain("ps-14");
+    expect(gridHeader.className).toContain("md:ps-4");
+    expect(gridHeader.className).toContain("pe-4");
+    expect(gridHeader.className).not.toContain("pl-14");
+    expect(gridHeader.className).not.toContain("pr-4");
     expect(gridHeader.className).not.toContain("env(safe-area-inset-top");
 
     const openOne = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!;
@@ -211,9 +213,26 @@ describe("PwaMiniAppsView", () => {
     expect(openOne.textContent).toContain("Data app");
     expect(openOne.textContent).not.toContain("Track A-share positions");
     expect(openOne.className).toContain("min-h-[44px]");
+    expect(openOne.className).toContain("text-start");
+    expect(openOne.className).not.toContain("text-left");
+    expect(openOne.className).toContain("motion-reduce:transition-none");
+    expect(openOne.className).toContain("focus-visible:outline-focus");
+    expect(openOne.className).not.toContain("focus-visible:outline-accent");
+
+    const openTwo = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appTwo.id}"]`)!;
+    expect(openTwo.className).toContain("pe-10");
+    expect(openTwo.className).toContain("touch:pe-12");
+    expect(openTwo.className).not.toContain("pr-10");
+
+    const pinTwo = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-pin="${appTwo.id}"]`)!;
+    expect(pinTwo.className).toContain("end-1.5");
+    expect(pinTwo.className).not.toContain("right-1.5");
+    expect(pinTwo.className).toContain("motion-reduce:transition-none");
+    expect(pinTwo.className).toContain("focus-visible:outline-focus");
 
     const cardOne = container.querySelector<HTMLElement>(`[data-pwa-mini-app-card="${appOne.id}"]`)!;
     expect(cardOne.className).not.toContain("shadow-");
+    expect(cardOne.className).toContain("motion-reduce:transition-none");
     expect(cardOne.innerHTML).not.toContain("font-bold");
 
     await act(async () => openOne.click());
@@ -222,10 +241,14 @@ describe("PwaMiniAppsView", () => {
     expect(container.querySelector<HTMLElement>('[data-testid="pwa-mini-apps-view"]')!.dataset.view).toBe("runner");
     const runnerHeader = container.querySelector("header")!;
     expect(runnerHeader.className).toContain("px-3");
+    expect(runnerHeader.className).not.toContain("ps-14");
     expect(runnerHeader.className).not.toContain("pl-14");
     expect(runnerHeader.className).not.toContain("env(safe-area-inset-top");
     expect(container.innerHTML).not.toContain("env(safe-area-inset-bottom");
     expect(runnerHeader.textContent).toContain("Paper Portfolio");
+    expect(runnerHeader.innerHTML).not.toContain("text-[15px]");
+    expect(runnerHeader.innerHTML).not.toContain("focus-visible:outline-accent");
+    expect(runnerHeader.innerHTML).toContain("focus-visible:outline-focus");
     expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
     expect(runnerHeader.querySelector("select")).toBeNull();
 
@@ -295,6 +318,9 @@ describe("PwaMiniAppsView", () => {
     await act(async () => sortBtn.click());
     expect(sortBtn.getAttribute("aria-pressed")).toBe("true");
     const moveUp = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-move-up="${appOne.id}"]`)!;
+    expect(moveUp.parentElement?.className).toContain("end-1.5");
+    expect(moveUp.parentElement?.className).not.toContain("right-1.5");
+    expect(moveUp.className).toContain("focus-visible:outline-focus");
     await act(async () => moveUp.click());
     expect(cardIds()).toEqual([appOne.id, appTwo.id]);
 
@@ -472,5 +498,36 @@ describe("PwaMiniAppsView", () => {
       container.removeAttribute("hidden");
       vi.stubGlobal("ogb", prevOgb);
     }
+  });
+
+  it("pairs loading spinners with motion-reduce:animate-none", async () => {
+    let releaseInventory: () => void = () => {};
+    const pendingInventory = new Promise<void>((resolve) => { releaseInventory = resolve; });
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") {
+        await pendingInventory;
+        return { apps: [appOne] };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await act(async () => {
+      root.render(createElement(PwaMiniAppsView));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const spinners = [...container.querySelectorAll("svg.animate-spin")];
+    expect(spinners.length).toBeGreaterThanOrEqual(1);
+    for (const spinner of spinners) {
+      expect(spinner.getAttribute("class")).toContain("motion-reduce:animate-none");
+    }
+
+    await act(async () => {
+      releaseInventory();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
   });
 });

@@ -16,12 +16,10 @@ import { contextMenuTemplate, createMediaDownloads, isSubframeReloadInput, regis
 import { attachUpdaterWindow, startUpdater, registerUpdaterIpc, sendUpdaterState, reopenedOutOfSight, quietSignals } from "./updater.mjs";
 import {
   appendDesktopCrashRecord,
-  buildDiagnosticsReport,
-  diagnosticsFileName,
   formatDesktopCrashRecord,
   installDesktopCrashListeners,
-  readSafeLogTail,
 } from "./diagnostics.mjs";
+import { gatherDesktopDiagnostics, installDiagnosticsExportIpc } from "./diagnostics-export.mjs";
 import { migrateWorkspaceConfigFile, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
@@ -124,6 +122,7 @@ import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
 import { installTailscaleFunnelIpc } from "./tailscale-funnel.mjs"; import { createTailscaleSetup, installTailscaleSetupIpc } from "./tailscale-setup.mjs"; import { installDesktopTailnetAutoSync } from "./tailnet-auto-sync.mjs";
 import { configureProductIdentity } from "./product-identity.mjs";
+import { attachDesktopSmokeProbe } from "./smoke-probe.mjs";
 
 configureProductIdentity(app);
 
@@ -780,19 +779,12 @@ function ensureCompanionAccountService() {
   return companionAccountService;
 }
 
-// Everything the bug-report bundle needs: config is booleans only and the log is redacted, since it is pasted into public issues.
-async function gatherDiagnostics() {
-  const serverStatus = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/config`, {
-    signal: AbortSignal.timeout(3_000),
-  })
-    .then((res) => (res.ok ? res.json() : null))
-    .catch(() => null);
-  const performance = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/diagnostics/performance`, { signal: AbortSignal.timeout(3_000) }).then((res) => (res.ok ? res.json() : null)).then((body) => (typeof body?.text === "string" ? body.text : "")).catch(() => "");
-  const log = readSafeLogTail(path.join(LOG_DIR, "server.log"));
-  const desktopLog = readSafeLogTail(DESKTOP_CRASH_LOG);
-  const updaterLog = readSafeLogTail(path.join(LOG_DIR, "updater.log"));
-  return buildDiagnosticsReport({
-    appInfo: {
+function gatherDiagnostics() {
+  return gatherDesktopDiagnostics({
+    serverPort: () => SERVER_PORT,
+    logDir: LOG_DIR,
+    crashLogPath: DESKTOP_CRASH_LOG,
+    appInfo: () => ({
       version: app.getVersion(),
       platform: process.platform,
       arch: process.arch,
@@ -800,11 +792,7 @@ async function gatherDiagnostics() {
       node: process.versions.node,
       packaged: app.isPackaged,
       uptimeSeconds: Math.round(process.uptime()),
-    },
-    configSummary: serverStatus ?? {}, performance,
-    desktopLogTail: desktopLog?.tail ?? "",
-    updaterLogTail: updaterLog?.tail ?? "",
-    logTail: log?.tail ?? "",
+    }),
   });
 }
 
@@ -2076,111 +2064,13 @@ function createWindow({ deferNavigation = false } = {}) {
     if (isSubframeReloadInput(input) && reloadMiniAppOrSubframe(win.webContents)) event.preventDefault();
   });
 
-  if (process.env.OMB_SMOKE_TEST === "1") {
-    win.webContents.once("did-finish-load", async () => {
-      try {
-        const result = await win.webContents.executeJavaScript(`
-          (async () => {
-            if (!window.ogb?.getCapabilities) throw new Error("desktop preload bridge is unavailable");
-            let crashPromise = null;
-            if (${JSON.stringify(process.env.OMB_SMOKE_CUA === "1")}) {
-              crashPromise = new Promise((resolve, reject) => {
-                const timeout = setTimeout(() => {
-                  unsubscribe?.();
-                  reject(new Error("timed out waiting for CUA crash invalidation"));
-                }, 10000);
-                const unsubscribe = window.ogb.onCapabilitiesChanged((next) => {
-                  if (next.localComputer.reasonCode !== "daemon-exited") return;
-                  clearTimeout(timeout);
-                  unsubscribe();
-                  resolve(next.localComputer.reasonCode);
-                });
-              });
-            }
-            const [initialCapabilities, healthResponse, ownerMutationResponse] = await Promise.all([
-              window.ogb.getCapabilities(),
-              fetch("/api/health"),
-              fetch("/api/auth/stream-ticket", { method: "POST" }),
-            ]);
-            if (!healthResponse.ok) {
-              throw new Error(\`health request failed: \${healthResponse.status} \${healthResponse.statusText}\`);
-            }
-            const health = await healthResponse.json();
-            if (!ownerMutationResponse.ok) {
-              throw new Error(
-                \`desktop mutation capability failed: \${ownerMutationResponse.status} \${ownerMutationResponse.statusText}\`,
-              );
-            }
-            let capabilities = initialCapabilities;
-            let cuaCrashReason = null;
-            let cuaRetryStatus = null;
-            if (crashPromise) {
-              if (!initialCapabilities.localComputer.available) {
-                throw new Error("CUA was not ready before the simulated crash");
-              }
-              cuaCrashReason = await crashPromise;
-              cuaRetryStatus = await window.ogb.localControl.retry();
-              capabilities = await window.ogb.getCapabilities();
-            }
-            return {
-              initialCapabilities,
-              capabilities,
-              cuaCrashReason,
-              cuaRetryStatus,
-              health,
-              location: window.location.href,
-              title: document.title,
-            };
-          })()
-        `);
-        const expectedLocation = `http://127.0.0.1:${SERVER_PORT}/`;
-        if (result.location !== expectedLocation) {
-          throw new Error(
-            `unexpected packaged renderer URL: ${result.location} (expected ${expectedLocation})`,
-          );
-        }
-        if (process.env.OMB_SMOKE_BUNDLED_CUA === "1") {
-          const connection = await cuaReady;
-          const expectedDriver = path.join(
-            process.resourcesPath,
-            "cua-linux-x64",
-            "cua-driver",
-          );
-          let exactBundledPath = false;
-          try {
-            exactBundledPath =
-              Boolean(connection?.driver?.path) &&
-              fs.realpathSync(connection.driver.path) === fs.realpathSync(expectedDriver);
-          } catch {}
-          result.cuaRuntime = {
-            driverSource: connection?.driver?.source,
-            exactBundledPath,
-            appImagePrivateStage:
-              Boolean(process.env.APPIMAGE) &&
-              connection?.driver?.path !== expectedDriver &&
-              path.basename(path.dirname(connection?.driver?.path ?? "")).startsWith(
-                APPIMAGE_CUA_STAGE_PREFIX,
-              ),
-            driverPath: connection?.driver?.path,
-            driverVersion: connection?.driver?.version,
-            daemonPid: connection?.daemon?.pid,
-            socketPath: connection?.daemon?.socketPath,
-            pidFile: connection?.daemon?.socketPath
-              ? path.join(path.dirname(connection.daemon.socketPath), "driver.pid")
-              : undefined,
-            mcpEnv: connection?.mcp?.env,
-          };
-        }
-        result.hardwareAccelerationEnabled = app.isHardwareAccelerationEnabled();
-        result.displayMediaRequests = displayMediaRequestCount;
-        console.log(`[smoke] renderer-ready ${JSON.stringify(result)}`);
-      } catch (error) {
-        console.error(`[smoke] renderer-failed ${error?.stack ?? error}`);
-      } finally {
-        if (process.env.OMB_SMOKE_KEEP_OPEN !== "1") win.close();
-      }
-    });
-  }
+  attachDesktopSmokeProbe(win, {
+    appImageStagePrefix: APPIMAGE_CUA_STAGE_PREFIX,
+    serverPort: () => SERVER_PORT,
+    cuaReady: () => cuaReady,
+    isHardwareAccelerationEnabled: () => app.isHardwareAccelerationEnabled(),
+    getDisplayMediaRequestCount: () => displayMediaRequestCount,
+  });
 
   const remote = activeRemote(environmentsState);
   if (!serverReady && (desktopRemoteAccess || (app.isPackaged && !remote))) serverUnavailableWindows.add(win);
@@ -2218,30 +2108,7 @@ ipcMain.handle("clipboard:write-text", localOnly("clipboard:write-text", (_event
 
 installFolderPickers({ ipcMain, dialog, windowFor: (sender) => BrowserWindow.fromWebContents(sender), mainWindow: () => mainWindow, remote: () => Boolean(desktopRemoteAccess), t: nativeT });
 
-// Secrets are never read, and the report is redacted again on the way out.
-ipcMain.handle("desktop:export-diagnostics", localOrHome("desktop:export-diagnostics", async (event) => {
-  const owner = BrowserWindow.fromWebContents(event.sender) ?? undefined;
-  const report = await gatherDiagnostics();
-  const result = await dialog.showSaveDialog(owner, {
-    title: nativeT("native.picker.diagnostics"),
-    defaultPath: diagnosticsFileName(),
-    filters: [{ name: nativeT("native.picker.textFilter"), extensions: ["txt"] }],
-  });
-  if (result.canceled || !result.filePath) return null;
-  if (process.platform === "win32") {
-    fs.writeFileSync(result.filePath, report, { mode: 0o600 });
-  } else {
-    const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
-    const handle = fs.openSync(result.filePath, flags, 0o600);
-    try {
-      fs.fchmodSync(handle, 0o600);
-      fs.writeFileSync(handle, report, "utf8");
-    } finally {
-      fs.closeSync(handle);
-    }
-  }
-  return result.filePath;
-}));
+installDiagnosticsExportIpc({ ipcMain, guard: localOrHome, windowFor: (sender) => BrowserWindow.fromWebContents(sender), dialog, t: nativeT, gather: gatherDiagnostics });
 
 // The path is renderer-controlled: it must resolve inside ~/.openmausbot to a regular file, never a symlink escape.
 ipcMain.handle("desktop:save-file", localOnly("desktop:save-file", async (event, rawPath) => {

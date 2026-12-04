@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   APP_BUNDLE_ID,
+  CLOSED_SNAPSHOT_EXCLUDED_DIRS,
   DEFAULT_LOCAL_CODESIGN_IDENTITY,
   assertDedicatedWorktreeForReset,
   buildCodesignVerifyArgs,
@@ -13,6 +14,8 @@ import {
   buildStableDesignatedRequirement,
   canReuseResidentWorktree,
   classifyDeliveryChanges,
+  copyClosedWorkspaceSnapshot,
+  findActiveLiveWork,
   isPackageJsonDependencySame,
   matchTargetAppPids,
   parseDeliveryArgs,
@@ -26,6 +29,7 @@ import {
   syncResidentWorktree,
   unlockDedicatedCodesignKeychain,
 } from "./desktop-delivery.mjs";
+import { assertClosedSqliteCopy } from "./closed-sqlite-snapshot.mjs";
 import { acquireDesktopBuildLock, inspectLocalConcurrency, releaseDesktopBuildLock } from "./local-concurrency.mjs";
 
 const tempDirs: string[] = [];
@@ -478,5 +482,106 @@ describe("fast desktop delivery orchestration", () => {
       .toMatch(/\/Applications\/MausBot\.app$/);
     expect(resolveDefaultTargetApp({ fileExists: () => false }))
       .toBe("/Applications/MausBot.app");
+  });
+
+  it("treats empty queue arrays as idle while catching queued messages, non-empty group queues, and active group tasks", () => {
+    expect(
+      findActiveLiveWork({
+        botQueuedMessages: { b1: 0, b2: [] },
+        bots: [{ id: "b1", name: "Scout", busy: false, working: false, activity: "idle", queue: [], tasks: [] }],
+        groups: [
+          {
+            id: "g1",
+            name: "Everyone",
+            working: false,
+            busyBotId: null,
+            queue: [],
+            tasks: [{ threadId: "t1", title: "Room thread", working: false, busyBotId: null }],
+          },
+        ],
+      }),
+    ).toBeNull();
+
+    expect(
+      findActiveLiveWork({
+        botQueuedMessages: { b1: 1 },
+        bots: [],
+        groups: [],
+      }),
+    ).toMatch(/Bot messages are queued.*b1/);
+
+    expect(
+      findActiveLiveWork({
+        botQueuedMessages: { b2: ["hello"] },
+        bots: [],
+        groups: [],
+      }),
+    ).toMatch(/Bot messages are queued.*b2/);
+
+    expect(
+      findActiveLiveWork({
+        bots: [],
+        groups: [{ id: "g1", name: "Everyone", working: false, busyBotId: null, queue: [{ botId: "b1" }] }],
+      }),
+    ).toBe("Active work on Everyone");
+
+    expect(
+      findActiveLiveWork({
+        bots: [],
+        groups: [
+          {
+            id: "g1",
+            name: "Everyone",
+            working: false,
+            busyBotId: null,
+            queue: [],
+            tasks: [{ threadId: "t2", title: "Parallel room thread", working: true, busyBotId: "b1" }],
+          },
+        ],
+      }),
+    ).toBe("Active work on Parallel room thread");
+  });
+
+  it("snapshots closed-workspace DB/WAL/routines/state while skipping heavy bulk directories and passes closed-sqlite verification", () => {
+    const parent = realpathSync(mkdtempSync(join(tmpdir(), "omb-closed-snap-")));
+    tempDirs.push(parent);
+    const src = join(parent, "src");
+    const dest = join(parent, "dest");
+    mkdirSync(src, { mode: 0o700 });
+    writeFileSync(join(src, "messages.db"), "sqlite-messages-bytes");
+    writeFileSync(join(src, "messages.db-wal"), "wal-pending-bytes");
+    writeFileSync(join(src, "runtime.db"), "sqlite-runtime-bytes");
+    writeFileSync(join(src, "routines.json"), JSON.stringify({ version: 1, routines: [], runs: [] }));
+    writeFileSync(join(src, "config.json"), JSON.stringify({ ok: true }));
+    mkdirSync(join(src, "bots"), { mode: 0o700 });
+    writeFileSync(join(src, "bots", "scout.json"), "{}");
+    mkdirSync(join(src, "task-workspaces", "huge"), { recursive: true, mode: 0o700 });
+    writeFileSync(join(src, "task-workspaces", "huge", "blob.bin"), "heavy-workspace-data");
+    mkdirSync(join(src, "cache"), { mode: 0o700 });
+    writeFileSync(join(src, "cache", "tmp.bin"), "cache-data");
+    mkdirSync(join(src, "signing"), { mode: 0o700 });
+    writeFileSync(join(src, "signing", "local-codesign.pass"), "secret");
+    symlinkSync(join(src, "config.json"), join(src, "dangling-or-link"));
+
+    expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("task-workspaces")).toBe(true);
+    expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("cache")).toBe(true);
+    expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("signing")).toBe(true);
+
+    const result = copyClosedWorkspaceSnapshot(src, dest);
+    expect(result.copied).toEqual(
+      expect.arrayContaining(["messages.db", "messages.db-wal", "runtime.db", "routines.json", "config.json", "bots"]),
+    );
+    expect(result.skipped).toEqual(expect.arrayContaining(["task-workspaces", "cache", "signing", "dangling-or-link"]));
+    expect(existsSync(join(dest, "task-workspaces"))).toBe(false);
+    expect(existsSync(join(dest, "cache"))).toBe(false);
+    expect(existsSync(join(dest, "signing"))).toBe(false);
+    expect(existsSync(join(dest, "bots", "scout.json"))).toBe(true);
+
+    const verification = assertClosedSqliteCopy(src, dest);
+    expect(verification.complete).toBe(true);
+    expect(verification.files["messages.db"]?.copy?.size).toBe("sqlite-messages-bytes".length);
+    expect(verification.files["messages.db-wal"]?.copy?.size).toBe("wal-pending-bytes".length);
+    expect(verification.files["runtime.db"]?.copy?.size).toBe("sqlite-runtime-bytes".length);
+    expect(verification.files["routines.json"]?.copy?.size).toBeGreaterThan(0);
   });
 });

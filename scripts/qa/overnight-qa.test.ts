@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIT_RULES,
+  DEFAULT_SKINS,
+  DEFAULT_VIEWPORTS,
   createOvernightGitHubApi,
   extractConsoleErrors,
   overnightSignature,
@@ -88,12 +90,20 @@ describe("overnight QA runner", () => {
     expect(AUDIT_RULES).toEqual(["fetch-no-timeout", "unguarded-json-parse", "silent-catch-cluster", "untested-hot-module"]);
   });
 
-  it("resizes viewports via set viewport, restores 1280x900 before Settings, captures step errors, and awaits stop()", async () => {
+  it("resizes viewports to 1440x900 + 390x844, covers Mini Apps, Settings, and Daylight skin, captures step errors, and awaits stop()", async () => {
+    expect(DEFAULT_VIEWPORTS).toEqual([
+      { name: "desktop", width: 1440, height: 900 },
+      { name: "mobile-pwa", width: 390, height: 844 },
+    ]);
+    expect(DEFAULT_SKINS).toEqual(["midnight", "daylight"]);
+
     const outDir = mkdtempSync(join(tmpdir(), "omb-overnight-ui-"));
     tempDirs.push(outDir);
     const viewportCalls: string[][] = [];
     let currentWidth = 800;
     let currentHeight = 600;
+    let currentSkin = "midnight";
+    let consoleCalls = 0;
     let stopResolved = false;
 
     const result = await runUiJourney({
@@ -114,16 +124,45 @@ describe("overnight QA runner", () => {
       },
       runUi: async (verb, ...args) => {
         if (verb === "snapshot") return { snapshot: "Pepper: hello from fake claude" };
-        if (verb === "console") return { ok: true, messages: [{ type: "error", text: "Boom in renderer" }] };
+        if (verb === "console") {
+          consoleCalls += 1;
+          // Emit one error on the initial chat console check and none on the Mini Apps check.
+          return consoleCalls === 1
+            ? { ok: true, messages: [{ type: "error", text: "Boom in renderer" }] }
+            : { ok: true, messages: [] };
+        }
         if (verb === "eval") {
           const js = args[1] || "";
-          if (js.includes("innerWidth: window.innerWidth") && !js.includes("composerVisible")) {
+          if (js.includes("innerWidth: window.innerWidth") && !js.includes("composerVisible") && !js.includes("panelVisible")) {
             return { result: { innerWidth: currentWidth, innerHeight: currentHeight } };
           }
-          if (js.includes("composerVisible")) {
-            return { result: { overflow: 0, innerWidth: currentWidth, innerHeight: currentHeight, composerVisible: true } };
+          if (js.includes("panelVisible")) {
+            return { result: { overflow: 0, innerWidth: currentWidth, innerHeight: currentHeight, panelVisible: true } };
           }
-          if (js.includes('data-menu-key="settings"') || js.includes("data-settings-page-body")) {
+          if (js.includes("composerVisible")) {
+            return {
+              result: {
+                skin: currentSkin,
+                overflow: 0,
+                innerWidth: currentWidth,
+                innerHeight: currentHeight,
+                composerVisible: true,
+              },
+            };
+          }
+          if (js.includes('localStorage.setItem("omb-skin"')) {
+            currentSkin = "daylight";
+            return { result: currentSkin };
+          }
+          if (js === "document.documentElement.dataset.skin") {
+            return { result: currentSkin };
+          }
+          if (
+            js.includes('data-testid="mini-apps-panel"')
+            || js.includes('data-menu-key="settings"')
+            || js.includes("data-settings-page-body")
+            || js.includes('!dialog || !dialog.checkVisibility?.()')
+          ) {
             return { result: true };
           }
         }
@@ -133,17 +172,22 @@ describe("overnight QA runner", () => {
 
     expect(stopResolved).toBe(true);
     expect(viewportCalls).toEqual([
-      ["set", "viewport", "1280", "900"],
-      ["set", "viewport", "1280", "900"],
+      ["set", "viewport", "1440", "900"],
+      ["set", "viewport", "1440", "900"],
       ["set", "viewport", "390", "844"],
-      ["set", "viewport", "1280", "900"],
+      ["set", "viewport", "1440", "900"],
+      ["set", "viewport", "1440", "900"],
+      ["set", "viewport", "1440", "900"],
     ]);
     expect(result.screenshots.map((s) => `${s.name}:${s.viewport}`)).toEqual([
-      "chat-desktop.png:1280x900",
+      "chat-desktop.png:1440x900",
       "chat-mobile-pwa.png:390x844",
-      "settings-desktop.png:1280x900",
+      "mini-apps-desktop.png:1440x900",
+      "settings-desktop.png:1440x900",
+      "settings-desktop-daylight.png:1440x900 (daylight)",
+      "chat-desktop-daylight.png:1440x900 (daylight)",
     ]);
-    expect(result.passed).toBe(4);
+    expect(result.passed).toBe(6);
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]).toMatchObject({
       category: "ui-console",
@@ -151,7 +195,7 @@ describe("overnight QA runner", () => {
     });
   });
 
-  it("captures runtime errors in UI chat/viewport steps into failures instead of crashing", async () => {
+  it("captures runtime errors in UI chat/viewport/mini-apps/settings/daylight steps into failures instead of crashing", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "omb-overnight-ui-err-"));
     tempDirs.push(outDir);
     let stopped = false;
@@ -178,7 +222,9 @@ describe("overnight QA runner", () => {
       "ui-chat",
       "ui-layout",
       "ui-layout",
+      "ui-mini-apps",
       "ui-settings",
+      "ui-layout",
     ]);
   });
 
