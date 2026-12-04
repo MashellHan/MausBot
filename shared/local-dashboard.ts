@@ -82,6 +82,9 @@ export interface LocalAgentActivityHistoryRequest {
   before?: string;
 }
 
+/** Herdr assigns base-36 alphanumeric suffixes to workspace IDs (`w0`–`w9`, `wA`, ...) and pane IDs (`w6:pG`, `wA:p1`, ...). */
+export const LOCAL_AGENT_TEAM_ID = /^w[0-9A-Za-z]+$/;
+export const LOCAL_AGENT_PANE_ID = /^w[0-9A-Za-z]+:p[0-9A-Za-z]+$/;
 export const LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR = /^([a-f0-9]{32})\.(e[a-z0-9]{1,14}(?:-[0-9]{1,7})?)$/;
 
 /** Details are fetched separately from the team metadata only while a member's disclosure is open. */

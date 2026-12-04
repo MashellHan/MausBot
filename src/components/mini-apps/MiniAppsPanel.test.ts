@@ -1088,7 +1088,7 @@ it("mounts GitHubActivityWholePage only when the current local github-activity a
 describe("Mini App independent release updates", () => {
   const CANDIDATE = { appVersion: "1.2.0", sourceCommit: "abcdef1234567890" };
 
-  it("announces a compatible update at most once per (profile, appId, appVersion) without stealing focus and keeps it in the library menu after dismiss", async () => {
+  it("keeps the update banner visible across tab switches and reopen until explicitly dismissed, then suppresses that version per profile", async () => {
     fixture.updateByApp = {
       app_a: { installedVersion: "1.1.0", status: "available", available: CANDIDATE },
     };
@@ -1108,6 +1108,19 @@ describe("Mini App independent release updates", () => {
     expect(toast.textContent).toContain("First report 1.2.0 is ready.");
     expect(document.activeElement).toBe(focusedBefore);
 
+    // Switching tabs or reopening the panel without clicking Dismiss preserves the update banner.
+    await act(async () => { button("Second report").click(); });
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_b"));
+    expect(host.querySelector('[data-testid="mini-app-update-toast"]')).toBeNull();
+    await act(async () => { button("First report").click(); });
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="mini-app-update-toast"]')?.textContent).toContain("1.2.0"));
+
+    await act(async () => { root.render(null); });
+    await render();
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="mini-app-update-toast"]')?.textContent).toContain("1.2.0"));
+
     // Dismissing restores focus to selected tab and suppresses repeat toast for same profile+app+version.
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-mini-app-update-dismiss]')!.click(); });
     expect(host.querySelector('[data-testid="mini-app-update-toast"]')).toBeNull();
@@ -1126,7 +1139,7 @@ describe("Mini App independent release updates", () => {
     expect(libUpdate?.getAttribute("aria-label")).toContain("1.2.0");
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-mini-app-all]')!.click(); });
 
-    // Re-mounting under the same profile keeps suppression; switching profile or bumping version announces once.
+    // Re-mounting under the same profile keeps suppression; switching profile or bumping version announces again.
     await act(async () => { root.render(null); });
     await render();
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));

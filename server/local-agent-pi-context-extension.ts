@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { createConnection } from "node:net";
 
+import { LOCAL_AGENT_PANE_ID } from "../shared/local-dashboard.ts";
 import { PI_CONTEXT_KEY, PI_CONTEXT_TTL_MS, piContextToken, readPiProcessStart } from "./local-agent-pi-context.ts";
 
 type PiContext = {
@@ -20,7 +21,7 @@ export default function installPiContext(pi: PiExtension): void {
   const endpoint = process.env.HERDR_SOCKET_PATH ?? "";
   const pane = process.env.HERDR_PANE_ID ?? "";
   if (process.platform !== "darwin" || process.env.HERDR_ENV !== "1" || !endpoint.startsWith("/") ||
-      !/^w\d+:p[0-9A-Za-z]+$/.test(pane)) return;
+      !LOCAL_AGENT_PANE_ID.test(pane)) return;
 
   let context: PiContext | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;

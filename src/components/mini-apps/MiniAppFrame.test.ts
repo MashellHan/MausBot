@@ -291,8 +291,8 @@ describe("persistent Mini App frame", () => {
     await expect(pending).resolves.toMatchObject({ resource: "configuration" });
     await child.happyDOM.abort();
 
-    const selected = { resource: "configuration", agentId: "w6:p1", occupantId: "o1234567890abcdef" };
-    const answer = { appId: app.id, revision: 3, resource: "configuration", snapshot: { agentId: "w6:p1", occupantId: selected.occupantId } };
+    const selected = { resource: "configuration", agentId: "wA:p3", occupantId: "o1234567890abcdef" };
+    const answer = { appId: app.id, revision: 3, resource: "configuration", snapshot: { agentId: "wA:p3", occupantId: selected.occupantId } };
     fixture.api.mockResolvedValue(answer);
     const mount = mountMiniAppFrame({ container, document: teamDocument, state: { ...state, data: [] }, onRevoked: vi.fn() });
     const view = mount.iframe.contentWindow!;
@@ -306,12 +306,17 @@ describe("persistent Mini App frame", () => {
     expect(fixture.api).toHaveBeenCalledWith(`/api/mini-apps/${app.id}/dashboard`, expect.objectContaining({
       method: "POST", body: JSON.stringify({ ...selected, expectedRevision: 3 }),
     }));
+    const rulesSelection = { resource: "team-rules", teamId: "wA" };
+    send(view, { mausMiniApp: 1, type: "dashboard-read", id: "rules-wa", selection: rulesSelection });
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith(`/api/mini-apps/${app.id}/dashboard`, expect.objectContaining({
+      method: "POST", body: JSON.stringify({ ...rulesSelection, expectedRevision: 3 }),
+    })));
     mount.retire();
     const old = { ...teamDocument, app: { ...teamDocument.app, dashboard: { ...teamDocument.app.dashboard!,
       renderer: "native" as const, htmlRole: "fallback-only" as const, resources: ["teams", "activity"] as const } } } as MiniAppDocument;
     const fallback = mountMiniAppFrame({ container, document: old, state: { ...state, data: [] }, onRevoked: vi.fn() });
     send(fallback.iframe.contentWindow!, { mausMiniApp: 1, type: "dashboard-read", id: "blocked", selection: selected });
-    expect(fixture.api).toHaveBeenCalledTimes(1);
+    expect(fixture.api).toHaveBeenCalledTimes(2);
     fallback.retire();
   });
   it("uses only the current owner Activities frame to read the existing usage resource", async () => {

@@ -3,9 +3,9 @@ import { readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
-import type { LocalAgentConfigurationDocument, LocalAgentConfigurationResponse, LocalAgentConfigurationSkill,
-  LocalAgentRoleDocumentTarget, LocalAgentRoleDocumentWrite, LocalAgentRoleSaveResult,
-  LocalAgentSkillDocumentResponse, LocalAgentTeamRulesResponse } from "../shared/local-dashboard.ts";
+import { LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID, type LocalAgentConfigurationDocument, type LocalAgentConfigurationResponse, type LocalAgentConfigurationSkill,
+  type LocalAgentRoleDocumentTarget, type LocalAgentRoleDocumentWrite, type LocalAgentRoleSaveResult,
+  type LocalAgentSkillDocumentResponse, type LocalAgentTeamRulesResponse } from "../shared/local-dashboard.ts";
 import { herdrRows, runHerdr, type HerdrRunner } from "./local-agent-teams.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
 import { discoverCodexSkills, type CodexSkillDiscovery } from "./local-agent-skill-discovery.ts";
@@ -13,8 +13,8 @@ import { inside, memberRole, readDocument, teamRoleRoster, teamSource, verifiedL
 import { getLocalAgentRoleDocument, roleFrontMatter, saveLocalAgentRoleDocument,
   type LocalAgentRoleSource, type RoleFileExchange } from "./local-agent-role-document.ts";
 
-const PANE_ID = /^w\d+:p[0-9A-Za-z]+$/;
-const TEAM_ID = /^w\d+$/;
+const PANE_ID = LOCAL_AGENT_PANE_ID;
+const TEAM_ID = LOCAL_AGENT_TEAM_ID;
 const SKILL_ID = /^s[0-9a-f]{16}$/;
 const empty = (status: LocalAgentConfigurationDocument["status"]): LocalAgentConfigurationDocument => ({ status, markdown: null });
 const digest = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
