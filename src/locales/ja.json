@@ -8254,7 +8254,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "未認証：このブラウザはサインインしていません。このコンピュータで openmausbot serve または openmausbot pair が表示するサインインリンクを開くか、設定 → デバイス のコードでペアリングしてください",
+  "serverError.auth.browserNotSignedIn": "未認証：このブラウザはサインインしていません。このコンピュータで openmausbot serve または openmausbot pair が表示するサインインリンクを開くか、設定 → スマホとデバイス のコードでペアリングしてください",
   "serverError.auth.sessionExpired": "未認証：このセッションは期限切れか取り消されました。このデバイスをもう一度ペアリングしてください",
   "serverError.auth.sessionRevoked": "未認証：このセッションは期限切れか取り消されました",
   "serverError.auth.crossOrigin": "禁止：クロスオリジンリクエストです",

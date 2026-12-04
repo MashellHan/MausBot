@@ -4405,7 +4405,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "nicht autorisiert: Dieser Browser ist nicht angemeldet. Öffne den Anmeldelink, den openmausbot serve oder openmausbot pair auf diesem Computer ausgibt, oder koppel ihn mit einem Code aus Einstellungen → Geräte",
+  "serverError.auth.browserNotSignedIn": "nicht autorisiert: Dieser Browser ist nicht angemeldet. Öffne den Anmeldelink, den openmausbot serve oder openmausbot pair auf diesem Computer ausgibt, oder koppel ihn mit einem Code aus Einstellungen → Telefon & Geräte",
   "serverError.auth.sessionExpired": "nicht autorisiert: Diese Sitzung ist abgelaufen oder wurde widerrufen; kopple dieses Gerät erneut",
   "serverError.auth.sessionRevoked": "nicht autorisiert: Diese Sitzung ist abgelaufen oder wurde widerrufen",
   "serverError.auth.crossOrigin": "verboten: Cross-Origin-Anfrage",
