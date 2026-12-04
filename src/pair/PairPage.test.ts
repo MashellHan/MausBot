@@ -48,6 +48,18 @@ it("a code that no longer works falls back to the form, with the reason", async 
   expect(replaced).toEqual([]);
 });
 
+it("silently re-authenticates a desktop Tailnet peer page and returns without prompting for a pairing code", async () => {
+  vi.stubGlobal("window", { ogb: { app: { ownPage: false } } });
+  vi.stubGlobal("location", { hostname: "macmini-2.tail2fae13.ts.net", search: "", replace: (url: string) => replaced.push(url) });
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  render(null);
+  f.effects[1]();
+  await flush();
+  expect(fetchMock).toHaveBeenCalledWith("/api/auth/tailnet-peer", expect.objectContaining({ method: "POST" }));
+  expect(replaced).toEqual(["/"]);
+});
+
 it("a browser keeps the code in the form for the person to confirm", () => {
   vi.stubGlobal("window", {});
   const html = render(code);

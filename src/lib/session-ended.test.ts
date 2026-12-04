@@ -75,3 +75,27 @@ it("deduplicates concurrent verifyActiveSession checks and remembers team sign-i
   expect(b?.kind).toBe("session");
   expect(rememberedTeamSignIn()).toBe("https://cloud.openmausbot.com/team/t1");
 });
+
+it("silently re-authenticates same-account desktop Tailnet peers before marking the session ended", async () => {
+  let authed = false;
+  const requests = vi.fn<typeof fetch>(async (path, init) => {
+    if (path === "/api/auth/tailnet-peer" && init?.method === "POST") {
+      authed = true;
+      return new Response(JSON.stringify({ session: { id: "s-new" } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (path === "/api/auth/session") {
+      return authed
+        ? new Response(JSON.stringify({ kind: "session", id: "s-new", scopes: ["admin", "client"] }), { status: 200, headers: { "content-type": "application/json" } })
+        : new Response(JSON.stringify({ error: "unauthorized: session expired or was revoked" }), { status: 401, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+  });
+  vi.stubGlobal("window", { ogb: { app: { ownPage: false } } });
+  vi.stubGlobal("location", { hostname: "macmini-2.tail2fae13.ts.net" });
+  vi.stubGlobal("fetch", requests);
+  const { verifyActiveSession, sessionEnded } = await import("./session-ended");
+  const result = await verifyActiveSession();
+  expect(result?.kind).toBe("session");
+  expect(sessionEnded()).toBe(false);
+  expect(requests.mock.calls.some(([path, init]) => path === "/api/auth/tailnet-peer" && init?.method === "POST")).toBe(true);
+});
