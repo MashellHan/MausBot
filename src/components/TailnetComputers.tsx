@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { openCrossDeviceSetupPopup } from "@/lib/cross-device-setup";
 import { t } from "@/lib/i18n";
 import { productName } from "../lib/brand";
 import type { TailnetShareState } from "../lib/companion-types";
@@ -6,7 +7,7 @@ import { usePhoneSetupController, type CompanionState, type PhoneSetupController
 import { deriveTailscalePairingStatus, type TailscalePairingStatus } from "../lib/phone-setup";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { ServerPairingCard } from "./ServerPairingCard";
-import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
+import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
 import { TailscaleSetupCard } from "./TailscaleSetupCard";
 
 /** What the row says about the share right now; null while it is off. */
@@ -84,9 +85,27 @@ export function TailnetComputers({
     return toggleRow;
   }
 
+  const canOpenSetupPopup = typeof window !== "undefined" && Boolean(window.ogb?.tailscaleSetup) && window.ogb?.remoteClient?.active !== true;
+
   if (mode === "panel") {
     if (address) {
-      return <ServerPairingCard simple={simple} reveal={false} forComputer address={address} hidePairedList onSessionsChange={onSessionsChange} />;
+      return (
+        <div className="flex flex-col gap-4">
+          <ServerPairingCard simple={simple} reveal={false} forComputer address={address} hidePairedList onSessionsChange={onSessionsChange} />
+          {canOpenSetupPopup && !blocked && (
+            <SettingsGroup block="computers-sync">
+              <SettingsRows>
+                <SettingsLinkRow
+                  title={t("crossDevicePopup.entryTitle")}
+                  subtitle={t("crossDevicePopup.entrySubtitle")}
+                  onClick={() => openCrossDeviceSetupPopup()}
+                  data={{ "data-open-cross-device-sync": "" }}
+                />
+              </SettingsRows>
+            </SettingsGroup>
+          )}
+        </div>
+      );
     }
     return (
       <SettingsGroup label={t("devices.computers.title")} block="computers">
@@ -96,7 +115,17 @@ export function TailnetComputers({
             subtitle={trouble ?? (blocked ?? t("devices.computers.pairLine"))}
           >
             <span data-route-row="tailscale-computers" className="contents">
-              {!on && status.kind === "not-installed" ? (
+              {canOpenSetupPopup ? (
+                <button
+                  type="button"
+                  data-pair-computer-setup=""
+                  disabled={c.busy || c.accountBusy || Boolean(blocked)}
+                  onClick={() => openCrossDeviceSetupPopup()}
+                  className="ui-button ui-button-primary disabled:opacity-40"
+                >
+                  {t("devices.computers.pairButton")}
+                </button>
+              ) : !on && status.kind === "not-installed" ? (
                 <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="ui-button">{t("remote.tailscale.getIt")}</a>
               ) : (
                 <button

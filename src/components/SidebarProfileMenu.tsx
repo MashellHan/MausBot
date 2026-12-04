@@ -35,7 +35,6 @@ import { useSettingsPlace } from "./settings/settings-place";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
-import { openCrossDeviceSetupPopup } from "@/lib/cross-device-setup";
 import { CloudTile } from "./cloud-buy/parts";
 import { usageBridge } from "./CloudUsageMeter";
 import { useCloudPlanSnapshot } from "./CloudTrialNotice";
@@ -445,7 +444,6 @@ export interface AccountHeader {
  * then Plan & billing and Help, with any other accounts and Sign out last. A ready update is raised to the top. */
 export function profileMenuItems({
   phone,
-  syncDevices = null,
   update,
   updateTop = null,
   move = [],
@@ -465,7 +463,6 @@ export function profileMenuItems({
   signOutElsewhere = null,
 }: {
   phone: SidebarMenuItem | null;
-  syncDevices?: SidebarMenuItem | null;
   update: SidebarMenuItem | null;
   updateTop?: { label: string; action: string } | null;
   /** the move to My Cloud's own rows, first of all (AccountMove) */
@@ -519,8 +516,8 @@ export function profileMenuItems({
       : accounts.filter((item) => item.key === "accounts-sign-out"))];
   // Plan & billing follows Settings (Simple's own places sit between them); both modes end with Help, then Sign out.
   const groups = simple
-    ? [move, present(raised), [account], present(phone, syncDevices, settings), simple.tools, present(plan, switchPlace), present(news, support), out]
-    : [move, present(raised), [account], present(phone, syncDevices, settings, plan), present(switchPlace, news, support), out];
+    ? [move, present(raised), [account], present(phone, settings), simple.tools, present(plan, switchPlace), present(news, support), out]
+    : [move, present(raised), [account], present(phone, settings, plan), present(switchPlace, news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -603,9 +600,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
 
   const items = profileMenuItems({
     phone: remote ? null : phoneDevicesItem(phoneState, place.name, () => openSettings("phone")),
-    syncDevices: !remote && here && window.ogb?.tailscaleSetup
-      ? { key: "sync-devices", label: t("crossDevicePopup.entryTitle"), icon: <Laptop size={16} />, onSelect: () => openCrossDeviceSetupPopup() }
-      : null,
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
     move: move.items,

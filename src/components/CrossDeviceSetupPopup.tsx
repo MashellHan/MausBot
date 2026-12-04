@@ -207,7 +207,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
     if (!signedIn) {
       checkedSessionRef.current = false;
       setSignedInThisLaunch(false);
-      setOpen(false);
+      if (!manualOpen) setOpen(false);
       return;
     }
     const justSignedIn = previous === false;
@@ -240,7 +240,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
     return () => {
       alive = false;
     };
-  }, [eligible, accountLoaded, config, signedIn, signedInThisLaunch, permanentlyDismissed, snoozed, suppressed, open, setupBridge]);
+  }, [eligible, accountLoaded, config, signedIn, signedInThisLaunch, manualOpen, permanentlyDismissed, snoozed, suppressed, open, setupBridge, welcomeOpen, tourOpen, firstRunDue, mausBotDue, otherDialogBlocked, appSettingsOpen]);
 
   const handleSnooze = useCallback(() => {
     writeSnoozed();

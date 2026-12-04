@@ -421,4 +421,31 @@ describe("CrossDeviceSetupPopup", () => {
     expect(document.body.querySelector('[data-cross-device-popup="3"]')).not.toBeNull();
     expect(tailnetPeers).toHaveBeenCalledWith(true);
   });
+
+  it("stays open when opened manually while signed out", async () => {
+    const status = vi.fn(async () => makeStatus({ state: "not-installed" }));
+    Object.assign(window, {
+      ogb: {
+        remoteClient: { active: false },
+        cloudAccount: {
+          state: vi.fn(async () => ({ status: "signed-out" } as CloudAccountState)),
+          onState: vi.fn(() => () => {}),
+        },
+        tailscaleSetup: { status, install: vi.fn(), open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+    expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+
+    await act(async () => {
+      openCrossDeviceSetupPopup();
+      await flush();
+    });
+    expect(document.body.querySelector('[data-cross-device-popup="1"]')).not.toBeNull();
+  });
 });
