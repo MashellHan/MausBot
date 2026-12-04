@@ -319,32 +319,104 @@ export function scanCodebaseFindings({
     }
   }
 
-  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|pwa-relay\/src\/)/;
+  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|pwa-relay\/src\/|src\/components\/|src\/lib\/)/;
   for (const file of tracked) {
     if (!guardedDirs.test(file) || !isProdSource(file) || !fileExists(file)) continue;
     const lines = readText(file).split("\n");
     const unguarded = [];
     for (let idx = 0; idx < lines.length; idx++) {
       if (!lines[idx].includes("JSON.parse(")) continue;
+      if (/^\s*(?:\*|\/\/|\/\*)/.test(lines[idx])) continue;
       const before = lines.slice(Math.max(0, idx - 14), idx + 1).join("\n");
       if (/\btry\s*\{/.test(before)) continue;
       unguarded.push({ lineNo: idx + 1, text: lines[idx].trim().slice(0, 120) });
     }
     if (!unguarded.length) continue;
     const { scope, owner } = classifyAuditScope(file);
+    const isClient = file.startsWith("src/");
     findings.push({
       key: auditSignature("unguarded-json-parse", file),
       rule: "unguarded-json-parse",
-      priority: "p1",
+      priority: isClient ? "p2" : "p1",
       scope,
       owner,
       file,
       line: unguarded[0].lineNo,
       title: `[QA Audit] Unguarded JSON.parse() in ${file} (${unguarded.length} site${unguarded.length > 1 ? "s" : ""})`,
-      summary: `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted rows or malformed payloads will throw unhandled exceptions and break request handling.`,
+      summary: isClient
+        ? `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted state or unexpected SSE/storage payloads can crash the UI view.`
+        : `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted rows or malformed payloads will throw unhandled exceptions and break request handling.`,
       next: `Wrap JSON parsing in ${file} with a typed safe parser returning a structured fallback/error, and add a corrupted-payload regression test.`,
       snippet: unguarded.slice(0, 3).map((item) => `L${item.lineNo}: ${item.text}`).join("\n"),
     });
+  }
+
+  for (const file of tracked) {
+    if (!/^(?:src\/hooks\/|src\/components\/)/.test(file) || !isProdSource(file) || !fileExists(file)) continue;
+    const text = readText(file);
+    if (!/\baddEventListener\s*\(/.test(text) || /\bremoveEventListener\s*\(/.test(text)) continue;
+    if (/\{\s*once\s*:\s*true\b|\bsignal\b/.test(text)) continue;
+    const lines = text.split("\n");
+    const hitIdx = lines.findIndex((line) => /\baddEventListener\s*\(/.test(line) && !/^\s*(?:\*|\/\/|\/\*)/.test(line));
+    if (hitIdx < 0) continue;
+    const { scope, owner } = classifyAuditScope(file);
+    findings.push({
+      key: auditSignature("ui-listener-leak", file),
+      rule: "ui-listener-leak",
+      priority: "p2",
+      scope,
+      owner,
+      file,
+      line: hitIdx + 1,
+      title: `[QA Audit] Potential DOM listener leak in ${file} (addEventListener without cleanup)`,
+      summary: `\`${file}\` registers an event listener at line ${hitIdx + 1} without calling \`removeEventListener\`, \`{ once: true }\`, or passing an \`AbortSignal\`. Repeated mounts/switches can leak listeners and cause duplicate UI handlers.`,
+      next: `Clean up the event listener in the effect teardown (or pass an AbortSignal / { once: true }) and add a mount/unmount test.`,
+      snippet: `L${hitIdx + 1}: ${lines[hitIdx].trim().slice(0, 120)}`,
+    });
+  }
+
+  for (const file of tracked) {
+    if (!isProdSource(file) || !fileExists(file)) continue;
+    if (file.startsWith("electron/vendor/")) continue;
+    const lines = readText(file).split("\n");
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (/^\s*(?:\*|\/\/|\/\*)/.test(line)) continue;
+      if (/shell\s*:\s*true/.test(line) && (file.startsWith("server/") || file.startsWith("electron/"))) {
+        const { scope, owner } = classifyAuditScope(file);
+        findings.push({
+          key: auditSignature("security-shell-true", `${file}::${line.trim().slice(0, 100)}`),
+          rule: "security-shell-true",
+          priority: "p1",
+          scope,
+          owner,
+          file,
+          line: idx + 1,
+          title: `[QA Audit] Subprocess spawned with shell: true in ${file}:${idx + 1}`,
+          summary: `\`${file}:${idx + 1}\` spawns a subprocess with \`shell: true\`, which risks command injection when arguments include untrusted strings.`,
+          next: `Replace \`shell: true\` with argument-array \`execFile\`/\`spawn\` (no shell) or document and test strict allowlist validation.`,
+          snippet: `L${idx + 1}: ${line.trim().slice(0, 120)}`,
+        });
+      }
+      if (/(?:dangerouslySetInnerHTML|\binnerHTML\s*=)/.test(line) && file.startsWith("src/")) {
+        const ctx = lines.slice(Math.max(0, idx - 5), Math.min(lines.length, idx + 5)).join("\n");
+        if (/sanitize|purify|escape|shiki|katex|mermaid|highlight/i.test(ctx)) continue;
+        const { scope, owner } = classifyAuditScope(file);
+        findings.push({
+          key: auditSignature("security-unsafe-html", `${file}::${line.trim().slice(0, 100)}`),
+          rule: "security-unsafe-html",
+          priority: "p1",
+          scope,
+          owner,
+          file,
+          line: idx + 1,
+          title: `[QA Audit] Unsanitized HTML sink in ${file}:${idx + 1}`,
+          summary: `\`${file}:${idx + 1}\` writes raw HTML via \`dangerouslySetInnerHTML\` or \`innerHTML\` without an obvious sanitizer/highlighter nearby. Untrusted model or tool output reaching this sink can cause XSS.`,
+          next: `Sanitize/escape the HTML payload (or render via React elements) and add an XSS regression test for ${file}.`,
+          snippet: `L${idx + 1}: ${line.trim().slice(0, 120)}`,
+        });
+      }
+    }
   }
 
   for (const file of recent) {
