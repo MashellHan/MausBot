@@ -10,6 +10,7 @@ import { liveCardKind } from "../shared/live-approval.ts";
 import type { AutomationLine } from "../shared/routine-run.ts";
 import { ROUTINE_HANDOFF_WAIT } from "../shared/routines.ts";
 import { signInWaits } from "../shared/sign-in-request.ts";
+import { stripLeakedSystemHarnessMessages } from "../shared/system-message-guard.ts";
 import { intlLocale } from "./language.ts";
 import { needsInputQuestion } from "./runtime-coordinator.ts";
 import type { RoutineManager, RoutineRun } from "./routines.ts";
@@ -25,10 +26,11 @@ export type RunReply = { quiet: true } | { quiet: false; text: string; question?
 
 /** What a run's last reply says to the person. Its last line alone being NOTHING NEW keeps the run quiet. */
 export function readRunReply(text: string, attached = false): RunReply {
-  const lines = text.trim().split(/\r?\n/);
-  if (QUIET.test(lines.at(-1) ?? "") || (!text.trim() && !attached)) return { quiet: true };
-  const question = needsInputQuestion(text);
-  if (question === undefined) return { quiet: false, text: text.trim() };
+  const cleaned = stripLeakedSystemHarnessMessages(text);
+  const lines = cleaned.split(/\r?\n/);
+  if (QUIET.test(lines.at(-1) ?? "") || (!cleaned && !attached)) return { quiet: true };
+  const question = needsInputQuestion(cleaned);
+  if (question === undefined) return { quiet: false, text: cleaned };
   const at = lines.findLastIndex((line) => NEEDS_INPUT.test(line));
   return { quiet: false, text: [...lines.slice(0, at), lines[at]!.replace(NEEDS_INPUT, ""), ...lines.slice(at + 1)].join("\n").trim(), question };
 }

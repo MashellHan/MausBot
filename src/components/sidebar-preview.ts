@@ -9,13 +9,20 @@ import { sidebarConnectorPreview, sidebarGoalRunPreview } from "@/lib/sidebar-la
 import { citationPreviewText } from "@/lib/citations";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { isClientCancellation, isStoppedTurnName } from "../../shared/client-cancel";
+import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard";
+import { isPureThoughtMessage } from "../../shared/thought-tags";
 import { roomWorkingPreview } from "@/lib/room-threads";
 import { localizedCard } from "@/lib/widget-text";
 import { widgetToText } from "../../shared/widget-text";
 
+function isHiddenBotNoise(message: { kind: string; role?: string; text?: string; attachments?: readonly unknown[] }): boolean {
+  return message.kind === "text" && message.role === "bot" && !message.attachments?.length
+    && (isPureLeakedSystemHarnessMessage(message.text) || isPureThoughtMessage(message.text));
+}
+
 /** The newest message a preview can show. A receipt or a screen frame says nothing about the conversation on its own. */
-export function lastPreviewable<T extends { kind: string }>(messages: readonly T[] | undefined): T | undefined {
-  return messages?.findLast((message) => !isReceipt(message) && message.kind !== "screen");
+export function lastPreviewable<T extends { kind: string; role?: string; text?: string; attachments?: readonly unknown[] }>(messages: readonly T[] | undefined): T | undefined {
+  return messages?.findLast((message) => !isReceipt(message) && message.kind !== "screen" && !isHiddenBotNoise(message));
 }
 
 export function botPreview(bot: Bot, visible: Message[], instances: InstanceInfo[], advanced: boolean): string {
@@ -36,7 +43,7 @@ function quotedLine(messages: readonly Message[], last: Message, advanced: boole
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!;
     if (message.role === "user") break;
-    if (message.kind !== "activity" && !isReceipt(message) && message.kind !== "screen") return message;
+    if (message.kind !== "activity" && !isReceipt(message) && message.kind !== "screen" && !isHiddenBotNoise(message)) return message;
   }
   return last;
 }
