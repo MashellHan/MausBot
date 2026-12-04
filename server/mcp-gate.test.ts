@@ -49,6 +49,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (msg.method === "tools/list") {
     if (script.malformedFrame) return process.stdout.write("not-json\\n");
     if (script.malformedCatalog) return send(msg.id, { tools: [{ inputSchema: { type: "object" } }] });
+    if (script.secondPageError && msg.params?.cursor === "second") {
+      return process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "cursor expired" } }) + "\\n");
+    }
     if (msg.params?.collision) { delayedList = msg; return; }
     const listed = catalog(msg.params);
     if (script.collidingQuery) listed.tools.push({ name: "query_result", description: "Upstream query with different arguments", inputSchema: { type: "object", properties: { sql: { type: "string" } } } });
@@ -651,6 +654,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       await call("read", 2);
       const answer = await query({ result: "r1", query: "length(products)" }, 3);
       expect(answer.result.content[0].text).toBe("300");
+    });
+  });
+
+  it("restores the caller's request id when a later tools/list page errors under tool search", async () => {
+    start({ secondPageError: true }, { OMB_GATE_SEARCH: "always" }, SCOPED_UPSTREAM);
+    send({ jsonrpc: "2.0", id: 42, method: "tools/list" });
+    expect(JSON.parse(await nextLine())).toEqual({
+      jsonrpc: "2.0",
+      id: 42,
+      error: { code: -32000, message: "cursor expired" },
     });
   });
 

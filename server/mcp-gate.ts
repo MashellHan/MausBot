@@ -434,6 +434,10 @@ readStdioLines(child.stdout, (line) => {
     }
     message = { ...message, id: request.kind === "page" ? request.id : message.id, result: { ...rest, tools: collected } };
     request = { kind: "list" };
+  } else if (request?.kind === "page") {
+    // A subsequent page failed or returned a malformed result; restore the caller's request id so it does not hang.
+    message = { ...message, id: request.id };
+    request = { kind: "list" };
   }
   const result = message.result;
   if (request?.kind === "initialize") observer?.initialized(result);
