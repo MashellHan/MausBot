@@ -17,7 +17,7 @@ export interface TailscaleSetupStatus {
   https: boolean;
   platform: string;
   installing: boolean;
-  installPhase: TailscaleInstallPhase;
+  installPhase?: TailscaleInstallPhase;
   canAutoInstall: boolean;
   installer: TailscaleInstallerKind;
   canOpenApp: boolean;

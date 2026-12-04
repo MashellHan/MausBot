@@ -2,6 +2,7 @@
 // Never installs, opens, or signs in Tailscale automatically — every mutating action runs only from an explicit click.
 // Never logs raw Tailscale stdout/stderr or auth URLs.
 import { execFile, spawn as spawnChild } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,14 +35,19 @@ const WIN_GUI_PATHS = Object.freeze([
 ]);
 const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
 const FEED_TIMEOUT_MS = 15_000;
+const FEED_MAX_BYTES = 256 * 1024;
+const SHA256_MAX_BYTES = 1024;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 const MAX_DOWNLOAD_BYTES = 180 * 1024 * 1024;
+const CODESIGN_TIMEOUT_MS = 30_000;
+const TAILSCALE_APPLE_TEAM_ID = "W5364U7YZB";
 const LOGIN_URL_TIMEOUT_MS = 15_000;
 const LOGIN_PROCESS_LIFETIME_MS = 10 * 60 * 1000;
 const AUTH_URL_PATTERN = /https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_-]+/;
 const COMPLETE_AUTH_URL_PATTERN = /https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_-]+(?=[\s"'<>])/;
 const MAC_ZIP_NAME_PATTERN = /^Tailscale-[0-9]+(?:\.[0-9]+)+-macos\.zip$/;
 const WIN_EXE_NAME_PATTERN = /^tailscale-setup-[0-9]+(?:\.[0-9]+)+\.exe$/;
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
 function findOnPath(name, env, exists) {
   for (const dir of (env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
@@ -119,8 +125,8 @@ export function extractTailscaleAuthUrl(text, { requireTerminator = false } = {}
 
 function runCommand(file, args, { timeoutMs, env = tailscaleEnvironment() }) {
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, env, windowsHide: true }, (error) => {
-      resolve({ ok: !error, code: error?.code ?? null });
+    execFile(file, args, { timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, env, windowsHide: true }, (error, stdout, stderr) => {
+      resolve({ ok: !error, code: error?.code ?? null, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
     });
   });
 }
@@ -233,7 +239,8 @@ export function resolveDirectDownloadTarget(feed, platform) {
   if (platform === "darwin") {
     const filename = typeof feed.MacZips?.universal === "string" ? feed.MacZips.universal.trim() : "";
     if (!MAC_ZIP_NAME_PATTERN.test(filename)) return null;
-    return { filename, url: `${TAILSCALE_PACKAGES_BASE_URL}${filename}` };
+    const url = `${TAILSCALE_PACKAGES_BASE_URL}${filename}`;
+    return { filename, url, sha256Url: `${url}.sha256` };
   }
   if (platform === "win32") {
     const exes = Array.isArray(feed.Exes) ? feed.Exes : [];
@@ -241,9 +248,46 @@ export function resolveDirectDownloadTarget(feed, platform) {
       .map((entry) => (typeof entry === "string" ? entry.trim() : ""))
       .find((entry) => WIN_EXE_NAME_PATTERN.test(entry));
     if (!filename) return null;
-    return { filename, url: `${TAILSCALE_PACKAGES_BASE_URL}${filename}` };
+    const url = `${TAILSCALE_PACKAGES_BASE_URL}${filename}`;
+    return { filename, url, sha256Url: `${url}.sha256` };
   }
   return null;
+}
+
+export function parseSha256Text(text) {
+  const token = String(text ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  return SHA256_HEX_PATTERN.test(token) ? token : null;
+}
+
+async function readBoundedText(response, maxBytes) {
+  const declared = Number(response.headers?.get?.("content-length") ?? 0);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel?.();
+    throw new Error("response exceeds limit");
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) throw new Error("response exceeds limit");
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel?.();
+        throw new Error("response exceeds limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
 }
 
 function isWritableDir(dir) {
@@ -271,20 +315,64 @@ async function downloadBoundedFile(url, destination, { fetchImpl = fetch, timeou
     throw new Error("download exceeds limit");
   }
   const reader = response.body.getReader();
+  const hash = crypto.createHash("sha256");
   const handle = await fs.promises.open(destination, "w", 0o600);
   let total = 0;
+  let succeeded = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > maxBytes) throw new Error("download exceeds limit");
+      if (total > maxBytes) {
+        await reader.cancel?.();
+        throw new Error("download exceeds limit");
+      }
+      hash.update(value);
       await handle.write(value);
     }
+    succeeded = true;
+    return { bytes: total, sha256: hash.digest("hex") };
+  } catch (error) {
+    try {
+      await reader.cancel?.();
+    } catch {}
+    throw error;
   } finally {
+    reader.releaseLock?.();
     await handle.close();
+    if (!succeeded) {
+      try {
+        fs.rmSync(destination, { force: true });
+      } catch {}
+    }
   }
-  return total;
+}
+
+async function verifyMacCodesign(appPath, { run = runCommand, env = process.env } = {}) {
+  const verified = await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", appPath], {
+    timeoutMs: CODESIGN_TIMEOUT_MS,
+    env: tailscaleEnvironment(env),
+  });
+  if (!verified.ok) return false;
+  const info = await run("/usr/bin/codesign", ["-dv", "--verbose=4", appPath], {
+    timeoutMs: CODESIGN_TIMEOUT_MS,
+    env: tailscaleEnvironment(env),
+  });
+  if (!info.ok) return false;
+  const output = `${info.stdout ?? ""}\n${info.stderr ?? ""}`;
+  return new RegExp(`^TeamIdentifier=${TAILSCALE_APPLE_TEAM_ID}$`, "m").test(output);
+}
+
+async function verifyWindowsAuthenticode(exePath, { run = runCommand, env = process.env } = {}) {
+  const script =
+    "$sig = Get-AuthenticodeSignature -LiteralPath $env:OMB_TS_EXE; " +
+    "if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'CN=\"?Tailscale Inc\\.\"?') { exit 0 } else { exit 1 }";
+  const result = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    timeoutMs: CODESIGN_TIMEOUT_MS,
+    env: { ...env, OMB_TS_EXE: exePath },
+  });
+  return result.ok;
 }
 
 /**
@@ -305,13 +393,18 @@ export function createTailscaleSetup({
   tmpdir = os.tmpdir,
   mkdtemp = (prefix) => fs.mkdtempSync(prefix),
   mkdir = (target) => fs.mkdirSync(target, { recursive: true }),
+  rename = (from, to) => fs.renameSync(from, to),
   rm = (target) => fs.rmSync(target, { recursive: true, force: true }),
   writable = isWritableDir,
   download = downloadBoundedFile,
+  verifyMacApp,
+  verifyWinExe,
   log = () => {},
 } = {}) {
   const loginCapturer = login ? null : createLoginUrlCapturer();
   const runLogin = login ?? loginCapturer.capture;
+  const checkMacApp = verifyMacApp ?? ((appPath) => verifyMacCodesign(appPath, { run, env }));
+  const checkWinExe = verifyWinExe ?? ((exePath) => verifyWindowsAuthenticode(exePath, { run, env }));
   let installing = false;
   let installPhase = "idle";
   let installInflight = null;
@@ -371,8 +464,24 @@ export function createTailscaleSetup({
       headers: { accept: "application/json" },
     });
     if (!response.ok) return null;
-    const feed = await response.json();
-    return resolveDirectDownloadTarget(feed, platform);
+    const raw = await readBoundedText(response, FEED_MAX_BYTES);
+    let feed;
+    try {
+      feed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const target = resolveDirectDownloadTarget(feed, platform);
+    if (!target) return null;
+    const shaResponse = await fetchImpl(target.sha256Url, {
+      redirect: "error",
+      credentials: "omit",
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
+    if (!shaResponse.ok) return null;
+    const expectedSha256 = parseSha256Text(await readBoundedText(shaResponse, SHA256_MAX_BYTES));
+    if (!expectedSha256) return null;
+    return { ...target, expectedSha256 };
   }
 
   async function installDirectMac() {
@@ -380,11 +489,15 @@ export function createTailscaleSetup({
     const target = await fetchDirectTarget();
     if (!target) return { ok: false, launchPath: null };
     const stageDir = mkdtemp(path.join(tmpdir(), "omb-tailscale-"));
+    let targetStaging = null;
+    let backupApp = null;
     try {
       const zipPath = path.join(stageDir, target.filename);
       const extractDir = path.join(stageDir, "extracted");
       log(`tailscale setup: downloading official macOS package ${target.filename}`);
-      await download(target.url, zipPath, { fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_DOWNLOAD_BYTES });
+      const downloaded = await download(target.url, zipPath, { fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_DOWNLOAD_BYTES });
+      if (!downloaded || downloaded.sha256 !== target.expectedSha256) return { ok: false, launchPath: null };
+
       installPhase = "installing";
       const extracted = await run("/usr/bin/ditto", ["-xk", zipPath, extractDir], {
         timeoutMs: INSTALL_TIMEOUT_MS,
@@ -393,17 +506,53 @@ export function createTailscaleSetup({
       if (!extracted.ok) return { ok: false, launchPath: null };
       const stagedApp = path.join(extractDir, "Tailscale.app");
       if (!exists(stagedApp)) return { ok: false, launchPath: null };
+      if (!(await checkMacApp(stagedApp))) return { ok: false, launchPath: null };
+
       const targetDir = writable("/Applications") ? "/Applications" : path.join(home, "Applications");
       if (!exists(targetDir)) mkdir(targetDir);
       const installedApp = path.join(targetDir, "Tailscale.app");
-      if (exists(installedApp)) rm(installedApp);
-      const copied = await run("/usr/bin/ditto", [stagedApp, installedApp], {
+      const token = `${process.pid}-${Date.now()}`;
+      targetStaging = path.join(targetDir, `.Tailscale.app.staging-${token}`);
+      const copied = await run("/usr/bin/ditto", [stagedApp, targetStaging], {
         timeoutMs: INSTALL_TIMEOUT_MS,
         env: tailscaleEnvironment(env),
       });
       if (!copied.ok) return { ok: false, launchPath: null };
+
+      if (exists(installedApp)) {
+        backupApp = path.join(targetDir, `.Tailscale.app.backup-${token}`);
+        rename(installedApp, backupApp);
+      }
+      try {
+        rename(targetStaging, installedApp);
+        targetStaging = null;
+      } catch {
+        if (backupApp && exists(backupApp) && !exists(installedApp)) {
+          try {
+            rename(backupApp, installedApp);
+            backupApp = null;
+          } catch {}
+        }
+        return { ok: false, launchPath: null };
+      }
+      if (backupApp && exists(backupApp)) {
+        try {
+          rm(backupApp);
+        } catch {}
+        backupApp = null;
+      }
       return { ok: true, launchPath: installedApp };
     } finally {
+      if (targetStaging && exists(targetStaging)) {
+        try {
+          rm(targetStaging);
+        } catch {}
+      }
+      if (backupApp && exists(backupApp)) {
+        try {
+          rm(backupApp);
+        } catch {}
+      }
       try {
         rm(stageDir);
       } catch {}
@@ -416,9 +565,25 @@ export function createTailscaleSetup({
     if (!target) return { ok: false, launchPath: null };
     const stageDir = mkdtemp(path.join(tmpdir(), "omb-tailscale-"));
     const installerPath = path.join(stageDir, target.filename);
-    log(`tailscale setup: downloading official Windows installer ${target.filename}`);
-    await download(target.url, installerPath, { fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_DOWNLOAD_BYTES });
-    return { ok: true, launchPath: installerPath };
+    try {
+      log(`tailscale setup: downloading official Windows installer ${target.filename}`);
+      const downloaded = await download(target.url, installerPath, { fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_DOWNLOAD_BYTES });
+      if (!downloaded || downloaded.sha256 !== target.expectedSha256) {
+        rm(stageDir);
+        return { ok: false, launchPath: null };
+      }
+      installPhase = "installing";
+      if (!(await checkWinExe(installerPath))) {
+        rm(stageDir);
+        return { ok: false, launchPath: null };
+      }
+      return { ok: true, launchPath: installerPath, cleanupDir: stageDir };
+    } catch {
+      try {
+        rm(stageDir);
+      } catch {}
+      return { ok: false, launchPath: null };
+    }
   }
 
   async function install() {
@@ -436,6 +601,7 @@ export function createTailscaleSetup({
     installing = true;
     installPhase = caps.installer === "direct" ? "downloading" : "installing";
     installInflight = (async () => {
+      let pendingCleanupDir = null;
       try {
         let launchPath = null;
         if (caps.installer === "direct") {
@@ -449,6 +615,7 @@ export function createTailscaleSetup({
             return { outcome: "failed", status: await status() };
           }
           launchPath = directResult.launchPath;
+          pendingCleanupDir = directResult.cleanupDir ?? null;
         } else {
           const [bin, args] = [caps.winget, ["install", "--id", "Tailscale.Tailscale", "-e", "--accept-package-agreements", "--accept-source-agreements"]];
           log(`tailscale setup: starting ${caps.installer} install`);
@@ -464,14 +631,33 @@ export function createTailscaleSetup({
 
         installPhase = "launching";
         if (launchPath && typeof openPath === "function") {
+          let openError = "";
           try {
-            await openPath(launchPath);
-          } catch {}
+            openError = String((await openPath(launchPath)) ?? "");
+          } catch {
+            openError = "launch-failed";
+          }
+          if (openError) {
+            if (pendingCleanupDir) {
+              try {
+                rm(pendingCleanupDir);
+              } catch {}
+            }
+            lastError = "install-failed";
+            installing = false;
+            installPhase = "idle";
+            return { outcome: "failed", status: await status() };
+          }
         }
         installing = false;
         installPhase = "idle";
         return { outcome: "installed", status: await status() };
       } catch {
+        if (pendingCleanupDir) {
+          try {
+            rm(pendingCleanupDir);
+          } catch {}
+        }
         lastError = "install-failed";
         installing = false;
         installPhase = "idle";

@@ -9,10 +9,12 @@ import { emailGateDone } from "@/lib/analytics";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { welcomeDue, type WelcomeViewer } from "@/lib/onboarding";
+import { launchDialogShown } from "@/lib/launch-dialogs";
+import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { Switch } from "./SettingsPrimitives";
 import { TailscaleSetupCard } from "./TailscaleSetupCard";
@@ -73,10 +75,11 @@ function stepForStatus(status: TailscaleSetupStatus | null): SetupStep {
  * guiding one-click installation, sign-in, peer discovery, and sharing this computer.
  */
 export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null }) {
-  const { config, welcomeOpen, appSettingsOpen, pluginsOpen, cloudAdd } = useStoreSelector(
+  const { config, welcomeOpen, tourOpen, appSettingsOpen, pluginsOpen, cloudAdd } = useStoreSelector(
     (s) => ({
       config: s.config,
       welcomeOpen: s.welcomeOpen,
+      tourOpen: s.tourOpen,
       appSettingsOpen: s.appSettingsOpen,
       pluginsOpen: s.pluginsOpen,
       cloudAdd: Boolean(s.cloudAdd),
@@ -118,14 +121,19 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       canSave: viewer?.canSave,
       cloudHome: viewer?.cloudHome,
     });
+  const watchOtherDialog = eligible && signedIn && !permanentlyDismissed && !snoozed && !open;
+  const otherDialogBlocked = useOtherDialogOpen(watchOtherDialog, true);
+  const launchBlocked = !open && (welcomeFinishedThisLaunch() || launchDialogShown() !== null || otherDialogBlocked);
   const suppressed =
     !eligible ||
     !config ||
     welcomeOpen ||
+    tourOpen ||
     firstRunDue ||
     appSettingsOpen ||
     pluginsOpen ||
-    cloudAdd;
+    cloudAdd ||
+    launchBlocked;
 
   useEffect(() => {
     if (!eligible) return;
@@ -177,15 +185,17 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
     if (permanentlyDismissed || (snoozed && !justSignedIn) || suppressed || open || checkedSessionRef.current) {
       return;
     }
-    checkedSessionRef.current = true;
     let alive = true;
     void setupBridge?.status().then((next) => {
       if (!alive) return;
+      checkedSessionRef.current = true;
       setTailscaleStatus(next);
       if (next.state !== "ready") {
         setOpen(true);
       }
-    }).catch(() => {});
+    }).catch(() => {
+      // Transient IPC/status error: leave checkedSessionRef false so a later state transition can retry.
+    });
     return () => {
       alive = false;
     };

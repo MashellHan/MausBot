@@ -13,6 +13,7 @@ let mockState = {
     onboarding: { completedAt: "2026-12-01T00:00:00.000Z", version: WELCOME_VERSION, reelSeen: true, hintsSeen: [] as string[] },
   },
   welcomeOpen: false,
+  tourOpen: false,
   appSettingsOpen: false,
   pluginsOpen: false,
   cloudAdd: null as unknown,
@@ -82,6 +83,7 @@ beforeEach(() => {
       onboarding: { completedAt: "2026-12-01T00:00:00.000Z", version: WELCOME_VERSION, reelSeen: true, hintsSeen: [] },
     },
     welcomeOpen: false,
+    tourOpen: false,
     appSettingsOpen: false,
     pluginsOpen: false,
     cloudAdd: null,
@@ -304,5 +306,37 @@ describe("CrossDeviceSetupPopup", () => {
     });
     expect(status).not.toHaveBeenCalled();
     expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+  });
+
+  it("defers when tourOpen is active or another launch dialog owns this launch, and retries after transient suppression", async () => {
+    mockState.tourOpen = true;
+    const status = vi.fn(async () => makeStatus({ state: "not-installed" }));
+    Object.assign(window, {
+      ogb: {
+        remoteClient: { active: false },
+        cloudAccount: {
+          state: vi.fn(async () => ({ status: "connected" } as CloudAccountState)),
+          onState: vi.fn(() => () => {}),
+        },
+        tailscaleSetup: { status, install: vi.fn(), open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+    expect(status).not.toHaveBeenCalled();
+    expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+
+    // Closing the tour allows the popup to check status and appear.
+    mockState.tourOpen = false;
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+    expect(status).toHaveBeenCalled();
+    expect(document.body.querySelector('[data-cross-device-popup="1"]')).not.toBeNull();
   });
 });
