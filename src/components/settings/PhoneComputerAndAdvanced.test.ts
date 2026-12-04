@@ -260,7 +260,7 @@ describe("PhoneComputerAndAdvanced", () => {
     mocks.controller = makeController(
       makeState({
         tailscale: "mac.tail123.ts.net",
-        endpoints: [{ kind: "hosted", url: "https://remote.example.test:8443/app" }],
+        endpoints: [{ kind: "hosted", url: "https://remote.example.test:8443/app", priority: 1 }],
         routes: {
           wifi: { on: true, since: null },
           relay: { on: false, since: null },
