@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { SectionPicker } from "../../src/components/SidebarSectionPicker";
 import { Sidebar } from "../../src/components/Sidebar";
 import { setAnalyticsEnabled } from "../../src/lib/analytics";
-import { setAdvancedMode } from "../../src/lib/interface-mode";
+import { setInterfaceMode } from "../../src/lib/interface-mode";
+import { resolvePreviewMode } from "./preview-mode";
 import { setLocale } from "../../src/lib/i18n";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY } from "../../src/lib/sidebar-preferences";
 import { userSectionId } from "../../src/lib/sidebar-layout";
@@ -16,7 +17,7 @@ const picker = params.get("view") === "picker";
 setAnalyticsEnabled(false);
 setLocale("en");
 applySkin(params.get("skin") === "atelier" ? "atelier" : "midnight");
-setAdvancedMode(params.get("mode") === "advanced");
+setInterfaceMode(resolvePreviewMode(params.get("mode"), "simple"));
 localStorage.setItem(SIDEBAR_COLLAPSED_SECTIONS_KEY, JSON.stringify([userSectionId("Work")]));
 
 const bot = (id: string, name: string, section = "", hidden = false): Bot => ({

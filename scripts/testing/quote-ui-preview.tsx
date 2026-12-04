@@ -2,7 +2,8 @@ import { createRoot } from "react-dom/client";
 import { ChatView } from "../../src/components/ChatView";
 import { setAnalyticsEnabled } from "../../src/lib/analytics";
 import { rememberReplyDraft, restoreComposerDraft } from "../../src/lib/drafts";
-import { setAdvancedMode } from "../../src/lib/interface-mode";
+import { setInterfaceMode } from "../../src/lib/interface-mode";
+import { resolvePreviewMode } from "./preview-mode";
 import { setLocale } from "../../src/lib/i18n";
 import { applySkin } from "../../src/lib/skins";
 import { BotEditorStore, initialState, type Bot, type InstanceInfo, type Message } from "../../src/state/store";
@@ -13,7 +14,7 @@ const scenario = params.get("scenario") ?? "ready";
 setAnalyticsEnabled(false);
 setLocale("en");
 applySkin(params.get("skin") === "atelier" ? "atelier" : "midnight");
-setAdvancedMode(params.get("mode") === "advanced");
+setInterfaceMode(resolvePreviewMode(params.get("mode"), "simple"));
 
 const source = { id: "source", role: "bot", kind: "text", at: 1, text: "Please check the sample plan before sending it.",
   from: { botId: "sample", name: "Willow", color: "green" } } as Message;
