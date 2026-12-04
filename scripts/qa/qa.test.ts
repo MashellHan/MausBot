@@ -298,9 +298,11 @@ describe("complete CI and trusted QA health", () => {
     issues = [{ number: 9, labels: ["qa:p1", "qa:scope:global"], body: "" }];
     await expect(check()).rejects.toThrow("QA hold: #9");
     issues = [];
-    reviews = [{ id: 42, state: "COMMENTED", submitted_at: "2026-12-04T02:41:39Z", body: "## Read-only Source Review: `CHANGES_REQUESTED`\n\nBlocking defect." }];
+    reviews = [{ id: 42, user: { id: 1, login: "MashellHan" }, state: "COMMENTED", commit_id: "a".repeat(40), submitted_at: "2026-12-04T02:41:39Z", body: "## Read-only Source Review: `CHANGES_REQUESTED`\n\nBlocking defect." }];
     await expect(check()).rejects.toThrow("Unresolved CHANGES_REQUESTED review (42)");
-    reviews = [...reviews, { id: 43, state: "COMMENTED", submitted_at: "2026-12-04T02:55:00Z", body: "`SOURCE_ACCEPT` — fixed" }];
+    reviews = [...reviews, { id: 43, user: { id: 1, login: "MashellHan" }, state: "COMMENTED", commit_id: "a".repeat(40), submitted_at: "2026-12-04T02:50:00Z", body: "`SOURCE_ACCEPT` — stale head" }];
+    await expect(check()).rejects.toThrow("Unresolved CHANGES_REQUESTED review (42)");
+    reviews = [...reviews, { id: 44, user: { id: 1, login: "MashellHan" }, state: "COMMENTED", commit_id: prHead, submitted_at: "2026-12-04T02:55:00Z", body: "`SOURCE_ACCEPT` — fixed" }];
     await expect(check()).resolves.toBeUndefined();
   });
 

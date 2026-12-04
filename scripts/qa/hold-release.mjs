@@ -50,7 +50,7 @@ export async function recheckHeldPr(pr, { repository, api = github, loadPlan = r
     await verifyGate(plan.outputs, { api, runId: run.id, attempt: run.run_attempt,
       createdAt: Date.parse(run.run_attempt === 1 ? run.created_at : run.run_started_at), deadlineMs: 0 });
   } catch (error) {
-    if (/^(QA hold:|PR head changed;|Current PR controls require|Required validation failed:|Incomplete required validation:)/.test(error.message)) return false;
+    if (/^(QA hold:|PR head changed;|Current PR controls require|Required validation failed:|Incomplete required validation:|Unresolved CHANGES_REQUESTED review)/.test(error.message)) return false;
     throw error;
   }
   const [fresh, live] = await Promise.all([sourceStillCurrent(source, pr, repository, api), api(`/pulls/${pr.number}`)]);

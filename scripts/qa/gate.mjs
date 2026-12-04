@@ -42,7 +42,7 @@ export async function verifyGate(outputs, { api = github, runId = process.env.GI
       if (labels.some((label) => ["ci:full", "qa:repair", "windows"].includes(label)) && !outputs.full_required) throw new Error("Current PR controls require a fresh full CI run");
       if (outputs.full_required && labels.includes("qa:repair")) repairs = [...String(pr.body ?? "").matchAll(/^QA-Repair:\s*#(\d+)\s*$/gm)].map((hit) => Number(hit[1]));
       const reviews = await pages(`/pulls/${outputs.pr_number}/reviews`, null, api);
-      const blocker = blockingReviewVerdict(reviews);
+      const blocker = blockingReviewVerdict(reviews, { headSha: pr.head.sha });
       if (blocker) throw new Error(`Unresolved CHANGES_REQUESTED review${blocker.id ? ` (${blocker.id})` : ""}; address findings and obtain a newer SOURCE_ACCEPT or APPROVED review`);
     }
     const issues = (await pages("/issues?state=open&labels=qa", null, api)).filter((issue) => !issue.pull_request);

@@ -1,5 +1,5 @@
-const HEADING_VERDICT_RE = /^(?:#{1,6}\s+)?(?:(?:read-only\s+)?source\s+review|review\s+verdict|verdict)\s*:\s*[*`_\s]*(CHANGES_REQUESTED|SOURCE_ACCEPT|APPROVED)\b/i;
-const LEADING_VERDICT_RE = /^[*`_\s]*(CHANGES_REQUESTED|SOURCE_ACCEPT)\b[*`_\s]*(?:[-–—:]|\(|$)/i;
+const HEADING_VERDICT_RE = /^(?:[-*+]\s+|#{1,6}\s+)?[*`_]*(?:(?:read-only\s+)?source\s+review|review(?:[-\s#]*\d+)?(?:\s*\([^)\n]{1,60}\))?(?:\s*[-–—]\s*|\s+)verdict|(?:source\s+)?verdict)[*`_]*\s*:\s*[*`_\s]*(CHANGES_REQUESTED|SOURCE_ACCEPT|APPROVED)\b/i;
+const LEADING_VERDICT_RE = /^(?:[-*+]\s+|#{1,6}\s+)?[*`_]*(CHANGES_REQUESTED|SOURCE_ACCEPT)\b[*`_]*(?:\s*(?:[-–—:(]|$)|\s+\S)/i;
 
 function parseBodyVerdict(body) {
   const lines = String(body ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 6);
@@ -18,14 +18,37 @@ function reviewTimestamp(review) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function reviewerKey(review) {
+  const login = typeof review?.user?.login === "string" ? review.user.login.trim().toLowerCase() : "";
+  if (login) return `login:${login}`;
+  const userId = review?.user?.id;
+  if (typeof userId === "number" && Number.isFinite(userId)) return `id:${userId}`;
+  if (typeof userId === "string" && userId.trim()) return `id:${userId.trim()}`;
+  return "anonymous";
+}
+
+function compareEntries(a, b) {
+  return a.at - b.at || a.id - b.id || a.index - b.index;
+}
+
 /**
- * Resolves the latest review verdict across formal GitHub review states and single-account COMMENTED
- * source reviews. Returns the blocking review when the latest verdict is `CHANGES_REQUESTED` without
- * a newer `APPROVED` or `SOURCE_ACCEPT` verdict; returns `null` otherwise.
+ * Resolves unresolved blocking reviews across formal GitHub review states and single-account
+ * COMMENTED source reviews, grouped per reviewer (`user.login` / `user.id`).
+ *
+ * Commit-binding semantics (when `headSha` is provided):
+ * - A `CHANGES_REQUESTED` verdict stays blocking across newer pushes (pushing a new commit without
+ *   a re-review must not auto-clear it).
+ * - A newer `APPROVED` or `SOURCE_ACCEPT` verdict from the same reviewer clears an earlier
+ *   `CHANGES_REQUESTED` only when it is not bound to a stale commit (i.e. `review.commit_id` is
+ *   absent or matches `headSha`).
+ *
+ * Returns the latest blocking review across all reviewers whose latest effective verdict is
+ * `CHANGES_REQUESTED`, or `null` when none are blocking.
  */
-export function blockingReviewVerdict(reviews) {
+export function blockingReviewVerdict(reviews, { headSha } = {}) {
   if (!Array.isArray(reviews) || reviews.length === 0) return null;
-  const verdicts = [];
+  const expectedHead = typeof headSha === "string" && headSha.trim() ? headSha.trim().toLowerCase() : null;
+  const byReviewer = new Map();
   for (let index = 0; index < reviews.length; index++) {
     const review = reviews[index];
     if (!review || typeof review !== "object") continue;
@@ -36,16 +59,33 @@ export function blockingReviewVerdict(reviews) {
     else if (state === "APPROVED") verdict = "APPROVED";
     else verdict = parseBodyVerdict(review.body);
     if (!verdict) continue;
-    verdicts.push({
+    const key = reviewerKey(review);
+    const list = byReviewer.get(key) ?? [];
+    list.push({
       verdict,
       review,
       at: reviewTimestamp(review),
       id: Number.isFinite(Number(review.id)) ? Number(review.id) : index,
       index,
+      commitId: typeof review.commit_id === "string" && review.commit_id.trim() ? review.commit_id.trim().toLowerCase() : null,
     });
+    byReviewer.set(key, list);
   }
-  if (verdicts.length === 0) return null;
-  verdicts.sort((a, b) => a.at - b.at || a.id - b.id || a.index - b.index);
-  const latest = verdicts[verdicts.length - 1];
-  return latest.verdict === "CHANGES_REQUESTED" ? latest.review : null;
+
+  const blockers = [];
+  for (const verdicts of byReviewer.values()) {
+    verdicts.sort(compareEntries);
+    let activeBlocker = null;
+    for (const entry of verdicts) {
+      if (entry.verdict === "CHANGES_REQUESTED") {
+        activeBlocker = entry;
+      } else if (!expectedHead || !entry.commitId || entry.commitId === expectedHead) {
+        activeBlocker = null;
+      }
+    }
+    if (activeBlocker) blockers.push(activeBlocker);
+  }
+  if (blockers.length === 0) return null;
+  blockers.sort(compareEntries);
+  return blockers[blockers.length - 1].review;
 }
