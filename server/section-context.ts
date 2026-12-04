@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import {
   DEFAULT_DEPARTMENT_COORDINATION,
+  DEPARTMENT_REACHES,
   canCoordinateAcrossDepartments,
   departmentsLinked,
   filterDepartmentMeta,
@@ -17,9 +18,11 @@ import {
   type DepartmentCoordination,
   type DepartmentMetaSnapshot,
   type DepartmentPerson,
+  type DepartmentReach,
 } from "../shared/departments.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
+import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
 import { renamePublishedTeam } from "./published-teams.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
@@ -53,6 +56,7 @@ const departmentPersonSchema = z.object({
   lead: z.boolean().optional(),
 });
 const departmentCoordinationSchema = z.object({
+  reach: z.enum(DEPARTMENT_REACHES as [DepartmentReach, ...DepartmentReach[]]).optional(),
   enabled: z.boolean(),
   mode: z.enum(["all", "chiefs"]).optional(),
   links: z.array(z.tuple([z.string().min(1), z.string().min(1)])).optional(),
@@ -65,7 +69,7 @@ const departmentBotDefaultsSchema = z.object({
     effort: z.enum(["low", "medium", "high", "max", "xhigh"]).optional(),
   }).optional(),
   approvalMode: z.enum(["ask", "auto"]).optional(),
-  mcpServers: z.array(z.string().min(1)).max(50).optional(),
+  mcpServers: z.array(z.string().min(1)).max(MAX_MCP_SERVERS_TOTAL).optional(),
   soul: z.string().max(12_000).optional(),
 });
 const sectionContextFileSchema = z.object({
@@ -372,6 +376,7 @@ export function departmentDirectoryPrompt(
   bot: { id: string; section?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
   reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
   allSections: readonly string[],
+  departmentRule = "",
 ): string {
   const meta = readDepartmentMeta();
   const ownSection = sectionContextKey(bot.section);
@@ -425,6 +430,7 @@ export function departmentDirectoryPrompt(
     }
   }
 
+  if (departmentRule) lines.push(departmentRule);
   if (lines.length === 0) return "";
   return `\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}`;
 }
