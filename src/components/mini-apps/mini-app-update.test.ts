@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearPendingUpdateRecovery,
-  hasAnnouncedUpdateVersion,
-  rememberAnnouncedUpdateVersion,
+  clearSessionDismissedUpdateVersions,
+  hasDismissedUpdateVersion,
+  rememberDismissedUpdateVersion,
 } from "./mini-app-update";
 
 describe("mini-app-update storage fallbacks", () => {
@@ -10,6 +11,7 @@ describe("mini-app-update storage fallbacks", () => {
 
   beforeEach(() => {
     storage.clear();
+    clearSessionDismissedUpdateVersions();
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => void storage.set(key, value),
@@ -18,11 +20,12 @@ describe("mini-app-update storage fallbacks", () => {
   });
 
   afterEach(() => {
+    clearSessionDismissedUpdateVersions();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it("warns without throwing when remembering announced versions or clearing recovery fails", () => {
+  it("warns without throwing and keeps session dismissal when storage writes fail", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("storage blocked");
@@ -31,9 +34,9 @@ describe("mini-app-update storage fallbacks", () => {
       throw new Error("remove blocked");
     });
 
-    expect(() => rememberAnnouncedUpdateVersion("profile-1", "app-1", "1.2.0")).not.toThrow();
-    expect(hasAnnouncedUpdateVersion("profile-1", "app-1", "1.2.0")).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith("[mini-app-update] Failed to persist announced update version.", expect.any(Error));
+    expect(() => rememberDismissedUpdateVersion("profile-1", "app-1", "1.2.0")).not.toThrow();
+    expect(hasDismissedUpdateVersion("profile-1", "app-1", "1.2.0")).toBe(true);
+    expect(warnSpy).toHaveBeenCalledWith("[mini-app-update] Failed to persist dismissed update version.", expect.any(Error));
 
     expect(() => clearPendingUpdateRecovery("profile-1", "app-1")).not.toThrow();
     expect(warnSpy).toHaveBeenCalledWith("[mini-app-update] Failed to clear pending update recovery.", expect.any(Error));
