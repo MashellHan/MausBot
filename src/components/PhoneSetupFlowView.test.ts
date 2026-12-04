@@ -20,7 +20,7 @@ const baseState: CompanionState = {
 function makeController(overrides: Partial<PhoneSetupController> = {}): PhoneSetupController {
   return {
     state: baseState,
-    account: { available: true, status: "signed-out", email: null, message: null },
+    account: { available: true, status: "signed-out" },
     phase: "intro",
     email: "",
     code: "",
@@ -110,7 +110,7 @@ describe("PhoneSetupFlowView", () => {
     const controller = makeController({
       phase: "sign-in",
       setupTimedOut: true,
-      account: { available: false, status: "error", email: null, message: "Offline" },
+      account: { available: false, status: "error", message: "Offline" },
     });
     render(controller);
     expect(host.textContent).toContain(t("phone.signIn.attention"));
