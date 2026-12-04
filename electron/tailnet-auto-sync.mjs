@@ -1,0 +1,495 @@
+// Automatic same-account Tailscale peer sync for desktop apps.
+// Discovers online MausBot computers on the same Tailnet, authenticates automatically via
+// POST /api/auth/tailnet-peer (no manual pairing codes), registers them as saved places, and
+// aggregates their bots so every synced computer's sidebar shows the unified bot list across devices.
+
+const SYNC_EVERY_MS = 20_000;
+const FRESH_MS = 4_000;
+const TIMEOUT_MS = 5_000;
+const OPEN_WAIT_MS = 30_000;
+const MAX_BOTS_PER_PEER = 500;
+const ID = /^[\w-]{1,128}$/;
+const COLOR = /^[\w#(),.% -]{1,64}$/;
+
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const text = (value, limit) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
+const look = (value) => (typeof value === "string" && COLOR.test(value) ? value : null);
+
+function rowState(bot) {
+  const tasks = Array.isArray(bot.tasks)
+    ? bot.tasks.filter((task) => record(task) && !task.routineRunId && task.archivedAt === undefined)
+    : [];
+  const waiting = bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you");
+  const working = !waiting && (Boolean(bot.busy) || tasks.some((task) => task.busy || task.activity === "working"));
+  const unread = tasks.length ? tasks.some((task) => task.unread === true) : bot.unread === true;
+  return { ...(waiting ? { waiting: true } : {}), ...(working ? { working: true } : {}), ...(unread ? { unread: true } : {}) };
+}
+
+function peerBotRow(bot, peer) {
+  if (!record(bot) || !ID.test(String(bot.id)) || !ID.test(String(bot.threadId)) || bot.hidden || bot.sidebarHidden || bot.movedTo) return null;
+  const name = text(bot.name, 80);
+  if (!name) return null;
+  const title = text(bot.title, 80);
+  const color = look(bot.color);
+  const body = look(bot.mascotBody);
+  const face = look(bot.mascotFaceColor);
+  return {
+    peerId: peer.id,
+    peerName: peer.name,
+    id: bot.id,
+    threadId: bot.threadId,
+    name,
+    ...(title ? { title } : {}),
+    ...(color ? { color } : {}),
+    ...(body ? { mascotBody: body } : {}),
+    ...(face ? { mascotFaceColor: face } : {}),
+    ...(bot.chiefOfStaff === true ? { chief: true } : {}),
+    ...rowState(bot),
+  };
+}
+
+function parsePeerBots(body, peer) {
+  const list = record(body) && Array.isArray(body.bots) ? body.bots : [];
+  const rows = [];
+  for (const bot of list) {
+    const parsed = peerBotRow(bot, peer);
+    if (parsed) rows.push(parsed);
+    if (rows.length >= MAX_BOTS_PER_PEER) break;
+  }
+  return rows;
+}
+
+function cleanOrigin(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Coordinates automatic Tailscale peer discovery, zero-code session authentication, and cross-computer bot listing.
+ *
+ * Security:
+ * - Only runs when this computer is on Tailscale and allowed by policy.
+ * - Uses Electron's `browserSession().fetch` (`credentials: "include"`) so HttpOnly session cookies issued by
+ *   `POST /api/auth/tailnet-peer` live strictly in the Chromium cookie jar and are never exposed to renderer JS.
+ * - Exposes only sanitized bot summaries (id, threadId, name, title, avatar, status) and host labels — never URLs,
+ *   cookies, or tokens — to renderer pages, and opens only bots main listed itself.
+ */
+export function createTailnetAutoSync({
+  discoverPeers,
+  ensureLocalShare = async () => {},
+  fetch: fetchImpl,
+  localRequest,
+  localHostName = () => "This computer",
+  accountEmail = () => null,
+  registerPeer,
+  localOrigin,
+  savedPeers = () => [],
+  shownOrigin = () => null,
+  focused = () => true,
+  openOrigin,
+  sendToShown,
+  changed = () => {},
+  enabled = () => true,
+  now = Date.now,
+  setTimer = setInterval,
+  clearTimer = clearInterval,
+  later = setTimeout,
+  cancelLater = clearTimeout,
+  log = () => {},
+}) {
+  /** Peer records keyed by stable id (`"local"` or environment/peer id). */
+  const peerState = new Map();
+  let timer = null;
+  let syncing = null;
+  let lastSnapshotKey = "";
+  let lastSyncAt = -Infinity;
+  let pendingOpen = null;
+  let localShareEnsured = false;
+
+  const publish = () => {
+    const key = JSON.stringify(buildSnapshot());
+    if (key === lastSnapshotKey) return;
+    lastSnapshotKey = key;
+    try { changed(); } catch {}
+  };
+
+  function clearPending() {
+    if (!pendingOpen) return;
+    cancelLater(pendingOpen.timer);
+    pendingOpen = null;
+  }
+
+  async function authenticatePeer(origin) {
+    try {
+      const response = await fetchImpl(`${origin}/api/auth/tailnet-peer`, {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          cookie: true,
+          label: localHostName(),
+          ...(accountEmail() ? { email: accountEmail() } : {}),
+        }),
+      });
+      await response.body?.cancel?.().catch(() => {});
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function readPeerBots(peer) {
+    const fetchBots = () => fetchImpl(`${peer.origin}/api/bots?messages=0`, {
+      credentials: "include",
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { accept: "application/json" },
+    });
+
+    try {
+      let response = await fetchBots();
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel?.().catch(() => {});
+        const authed = await authenticatePeer(peer.origin);
+        if (!authed) return { state: "signin", bots: [] };
+        response = await fetchBots();
+      }
+      if (!response.ok) {
+        await response.body?.cancel?.().catch(() => {});
+        return { state: response.status === 401 || response.status === 403 ? "signin" : "offline", bots: [] };
+      }
+      const body = await response.json();
+      return { state: "ready", bots: parsePeerBots(body, peer) };
+    } catch {
+      return { state: "offline", bots: [] };
+    }
+  }
+
+  async function readLocalBots(localPeer) {
+    try {
+      const response = await localRequest("/api/bots?messages=0", {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { accept: "application/json" },
+      });
+      if (!response?.ok) {
+        await response?.body?.cancel?.().catch(() => {});
+        return { state: "offline", bots: [] };
+      }
+      const body = await response.json();
+      return { state: "ready", bots: parsePeerBots(body, localPeer) };
+    } catch {
+      return { state: "offline", bots: [] };
+    }
+  }
+
+  function buildSnapshot(askingOrigin = null) {
+    const current = cleanOrigin(askingOrigin) ?? cleanOrigin(shownOrigin()) ?? cleanOrigin(localOrigin());
+    const localOrig = cleanOrigin(localOrigin());
+    const peers = [];
+    let hereName = localHostName();
+    let hereId = "local";
+    let hereIsLocal = true;
+
+    for (const entry of peerState.values()) {
+      if (current && entry.origin === current) {
+        hereName = entry.name;
+        hereId = entry.id;
+        hereIsLocal = entry.local === true;
+        continue;
+      }
+      if (entry.local && current === localOrig) {
+        hereName = entry.name;
+        hereId = entry.id;
+        hereIsLocal = true;
+        continue;
+      }
+      peers.push({
+        id: entry.id,
+        name: entry.name,
+        local: entry.local === true,
+        state: entry.state,
+        bots: entry.bots,
+      });
+    }
+
+    peers.sort((a, b) => Number(b.local) - Number(a.local) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    return {
+      v: 1,
+      enabled: Boolean(enabled()),
+      here: { id: hereId, name: hereName, local: hereIsLocal },
+      peers,
+    };
+  }
+
+  async function sync({ force = false } = {}) {
+    if (!enabled()) {
+      if (peerState.size > 0) {
+        peerState.clear();
+        publish();
+      }
+      return buildSnapshot();
+    }
+    if (!force && now() - lastSyncAt < FRESH_MS && peerState.size > 0) {
+      return buildSnapshot();
+    }
+    if (syncing) return syncing;
+
+    syncing = (async () => {
+      try {
+        if (!localShareEnsured || force) {
+          localShareEnsured = true;
+          await Promise.resolve().then(() => ensureLocalShare()).catch((error) => {
+            log(`tailnet-auto-sync: local share check skipped (${error?.message ?? error})`);
+          });
+        }
+
+        const localOrig = cleanOrigin(localOrigin());
+        const localEntry = {
+          id: "local",
+          name: localHostName(),
+          origin: localOrig,
+          local: true,
+        };
+
+        const snapshot = await discoverPeers({ force }).catch(() => ({ tailnetReady: false, peers: [] }));
+        const targets = new Map();
+        for (const saved of savedPeers() ?? []) {
+          const orig = cleanOrigin(saved?.origin);
+          if (!orig || orig === localOrig) continue;
+          targets.set(orig, {
+            id: saved.id,
+            name: saved.name || new URL(orig).hostname,
+            origin: orig,
+            local: false,
+            discovered: false,
+          });
+        }
+        if (snapshot?.tailnetReady && Array.isArray(snapshot.peers)) {
+          for (const discovered of snapshot.peers) {
+            if (discovered?.status !== "ready") continue;
+            const orig = cleanOrigin(discovered.origin);
+            if (!orig || orig === localOrig) continue;
+            if (!targets.has(orig)) {
+              const registered = await Promise.resolve()
+                .then(() => registerPeer({ origin: orig, name: discovered.label || discovered.hostName || discovered.dnsName, environmentId: discovered.environmentId }))
+                .catch(() => null);
+              if (registered?.id) {
+                targets.set(orig, {
+                  id: registered.id,
+                  name: registered.name || discovered.label || discovered.hostName,
+                  origin: orig,
+                  local: false,
+                  discovered: true,
+                });
+              }
+            }
+          }
+        }
+
+        const nextIds = new Set(["local"]);
+        const localBots = await readLocalBots(localEntry);
+        peerState.set("local", {
+          ...localEntry,
+          state: localBots.state,
+          bots: localBots.bots,
+        });
+
+        await Promise.all([...targets.values()].map(async (target) => {
+          nextIds.add(target.id);
+          const previous = peerState.get(target.id);
+          const result = await readPeerBots(target);
+          peerState.set(target.id, {
+            ...target,
+            state: result.state,
+            bots: result.state === "ready" ? result.bots : (previous?.bots ?? []),
+          });
+        }));
+
+        for (const id of peerState.keys()) {
+          if (!nextIds.has(id)) peerState.delete(id);
+        }
+
+        lastSyncAt = now();
+        publish();
+        return buildSnapshot();
+      } finally {
+        syncing = null;
+      }
+    })();
+
+    return syncing;
+  }
+
+  function start() {
+    if (timer !== null) return;
+    void sync({ force: false });
+    timer = setTimer(() => {
+      if (enabled() && focused()) void sync({ force: false });
+    }, SYNC_EVERY_MS);
+    timer?.unref?.();
+  }
+
+  function stop() {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    clearPending();
+  }
+
+  async function openBot(peerId, botId) {
+    const peer = peerState.get(peerId);
+    if (!peer) return false;
+    const row = peer.bots.find((bot) => bot.id === botId);
+    if (!row) return false;
+
+    const current = cleanOrigin(shownOrigin());
+    if (current && current === peer.origin) {
+      sendToShown("desktop-notifications:open", { botId: row.id, threadId: row.threadId });
+      return true;
+    }
+
+    if (!peer.local) {
+      // Ensure the browser session has a valid cookie before navigating the window to the peer's origin.
+      const probe = await fetchImpl(`${peer.origin}/api/auth/session`, {
+        credentials: "include",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }).catch(() => null);
+      const signedIn = probe?.ok ? await probe.json().then((body) => body?.kind === "session").catch(() => false) : false;
+      if (!signedIn) {
+        const authed = await authenticatePeer(peer.origin);
+        if (!authed) return false;
+      }
+    }
+
+    clearPending();
+    const mine = {
+      origin: peer.origin,
+      target: { botId: row.id, threadId: row.threadId },
+      timer: null,
+    };
+    mine.timer = later(() => {
+      if (pendingOpen === mine) pendingOpen = null;
+    }, OPEN_WAIT_MS);
+    mine.timer?.unref?.();
+    pendingOpen = mine;
+
+    try {
+      await openOrigin(peer);
+      return true;
+    } catch {
+      if (pendingOpen === mine) clearPending();
+      return false;
+    }
+  }
+
+  function arrived(url) {
+    if (!pendingOpen) return;
+    const arrivedOrigin = cleanOrigin(url) ?? cleanOrigin(shownOrigin());
+    if (!arrivedOrigin || arrivedOrigin !== pendingOpen.origin) return;
+    const { target } = pendingOpen;
+    clearPending();
+    sendToShown("desktop-notifications:open", target);
+  }
+
+  return {
+    start,
+    stop,
+    sync,
+    state(askingOrigin = null) {
+      if (enabled() && now() - lastSyncAt >= SYNC_EVERY_MS) {
+        void sync({ force: false });
+      }
+      return buildSnapshot(askingOrigin);
+    },
+    openBot,
+    arrived,
+  };
+}
+
+export function installTailnetAutoSync({ ipcMain, guard, autoSync }) {
+  const originOf = (event) => cleanOrigin(event?.senderFrame?.url ?? event?.sender?.getURL?.());
+  ipcMain.handle("tailnet-sync:state", guard((event) => autoSync.state(originOf(event))));
+  ipcMain.handle("tailnet-sync:refresh", guard(async (event) => {
+    await autoSync.sync({ force: true });
+    return autoSync.state(originOf(event));
+  }));
+  ipcMain.handle("tailnet-sync:open-bot", guard((_event, peerId, botId) => autoSync.openBot(String(peerId), String(botId))));
+  return autoSync;
+}
+
+export function installDesktopTailnetAutoSync(deps) {
+  const autoSync = createTailnetAutoSync({
+    discoverPeers: ({ force = false } = {}) => deps.tailnetPeers.scan({ force }),
+    ensureLocalShare: async () => {
+      if (deps.remoteClient() || !deps.policyAllowed()) return;
+      if (!deps.onTailnet()) return;
+      if (deps.companionSettings().routes?.tailscale?.computers === true) return;
+      await deps.phoneLinkRoutes.setTailscaleComputers(true);
+    },
+    fetch: deps.fetch,
+    localRequest: deps.localRequest,
+    localHostName: deps.localHostName,
+    accountEmail: deps.accountEmail,
+    registerPeer: ({ origin, name }) => {
+      const state = deps.environments();
+      const existing = state.environments.find((entry) => entry.origin === origin);
+      if (existing) return existing;
+      const next = deps.withEnvironment(state, { origin, name }, deps.randomUUID);
+      deps.persistEnvironments(next);
+      return next.environments.find((entry) => entry.origin === origin) ?? null;
+    },
+    localOrigin: deps.localOrigin,
+    savedPeers: () => deps.environments().environments.filter((entry) => {
+      if (entry.kind === "local" || !entry.origin || entry.cloud || entry.team || entry.home) return false;
+      try {
+        return /\.ts\.net$/i.test(new URL(entry.origin).hostname);
+      } catch {
+        return false;
+      }
+    }),
+    shownOrigin: () => {
+      const win = deps.window();
+      const page = win && !win.isDestroyed() ? win.webContents : null;
+      if (!page || page.isLoadingMainFrame()) return null;
+      return cleanOrigin(page.getURL());
+    },
+    focused: () => deps.focused(),
+    openOrigin: async (peer) => {
+      if (peer.local) {
+        await deps.switchToLocal();
+        return;
+      }
+      const state = deps.environments();
+      const existing = state.environments.find((entry) => entry.origin === peer.origin);
+      if (existing) {
+        deps.persistEnvironments(deps.withActive(state, existing.id));
+        await deps.navigateMainWindow(peer.origin);
+      } else {
+        await deps.switchToId(peer.id);
+      }
+    },
+    sendToShown: (channel, value) => {
+      const win = deps.window();
+      if (win && !win.isDestroyed()) win.webContents.send(channel, value);
+    },
+    changed: () => {
+      const win = deps.window();
+      if (win && !win.isDestroyed()) win.webContents.send("tailnet-sync:changed");
+    },
+    enabled: () => !deps.remoteClient() && deps.serverReady() && deps.onTailnet() && deps.policyAllowed(),
+    log: deps.log,
+  });
+  return installTailnetAutoSync({ ipcMain: deps.ipcMain, guard: deps.guard, autoSync });
+}

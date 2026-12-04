@@ -1,7 +1,8 @@
-import { Calendar, CalendarPlus, ChevronRight, Sparkles } from "lucide-react";
+import { Calendar, CalendarPlus, ChevronRight, Laptop, Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useTailnetAutoSync } from "@/lib/tailnet-auto-sync";
 import { currentTaskBot, type Bot } from "@/state/store";
 import { useChatMoreItems } from "../ChatMoreMenu";
 import { EffortRow, ModelPicker } from "../ModelPicker";
@@ -52,14 +53,31 @@ export function DetailsTab({ bot, derived, onOpen }: {
   // While a blank chat is open the chat shows it, not the conversation it covers: the Model and Reasoning rows show and
   // set the blank chat's choices, which the first send applies to the conversation it makes.
   const newChat = useStoreSelector((state) => state.newChat);
+  const hostLabel = useStoreSelector((state) => state.config?.hostLabel || state.config?.computerName || "");
+  const tailnetSync = useTailnetAutoSync();
   const thread = currentTaskBot(newChatBot(bot, newChat));
   const routinesOn = derived.botRoutines.filter((routine) => routine.enabled).length;
   const conversationItems = CONVERSATION_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
+  const runningMachine = hostLabel.trim() || tailnetSync?.here?.name?.trim() || "";
+  const isCurrentComputer = tailnetSync ? tailnetSync.here.local : true;
 
   return (
     <div data-panel-tabpanel="details">
       {/* One row style down the whole tab: flat rows under quiet labels, no cards. */}
       <section data-panel-card="model" className="pt-2">
+        {runningMachine && (
+          <div data-panel-row="running-machine" className={cn(rowCls, "rounded-[8px]")}>
+            <RowIcon icon={Laptop} />
+            <RowText title={t("botPanel.runningOn")} />
+            <span
+              data-panel-running-machine=""
+              className="min-w-0 truncate text-right text-[13px] text-ink-secondary"
+              title={runningMachine}
+            >
+              {isCurrentComputer ? t("botPanel.runningOnThisComputer", { name: runningMachine }) : runningMachine}
+            </span>
+          </div>
+        )}
         <div data-panel-row="model" className={cn(rowCls, "rounded-[8px]")}>
           <ModelPicker
             key={thread.threadId}
