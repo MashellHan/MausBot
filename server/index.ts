@@ -228,7 +228,7 @@ import {
   isRemoteMcpServer, mcpServerProblemFor,
   parseStoredMcpServer,
 } from "./mcp-registry.ts";
-import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts";
+import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { noteToolStep } from "./tool-usage.ts";
 import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts";
 import {
   GROUP_GOAL_WAIT_MAX_MS,
@@ -6474,7 +6474,7 @@ bus.subscribe((event: RuntimeEvent) => {
           toolName = existing?.name ?? "tool";
           store.patchMessage(publicThreadId, messageId, {
             tool: { ...existing, name: toolName, ok: event.ok, output: event.output === undefined ? undefined : scrubHeldSecrets(event.output), ...mcpToolProblem(toolName, event.ok, event.output, Object.keys(cfg.mcpServers ?? {}), threadLanguage(publicThreadId)) },
-          }); void connectionHealth.toolStep({ threadId: publicThreadId, generation: activeInternalGenerationByThread.get(publicThreadId), tool: toolName, ok: event.ok, output: event.output }).catch(() => {});
+          }); void connectionHealth.toolStep({ threadId: publicThreadId, generation: activeInternalGenerationByThread.get(publicThreadId), tool: toolName, ok: event.ok, output: event.output }).catch(() => {}); noteToolStep(bot?.id ?? speaker?.botId, toolName, Object.keys(cfg.mcpServers ?? {}));
         }
         if (bot && event.itemId) restartRecoveryHost.onRuntimeEvent(event, toolName);
         if (bot) { // Only computer tools change the screen, and each capture competes with the agent for the Boat's command endpoint.
