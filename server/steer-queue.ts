@@ -132,6 +132,7 @@ export function onSteeredQueueChange(listener: () => void): () => void {
 
 export interface QueuedSteer {
   id: string;
+  queuedAt: number;
 }
 
 export function queueSteeredMessage(
@@ -174,7 +175,7 @@ export function queueSteeredMessage(
   insertQueuedItem(entry, item, options.first, options.aheadOfOthers);
   queues.set(threadId, entry);
   changed();
-  return { id };
+  return { id, queuedAt: item.queuedAt };
 }
 
 export function queuedThreadPosition(botId: string, threadId: string): number | null {
@@ -334,11 +335,11 @@ export function queuedSteeredMessage(
   botId: string,
   threadId: string,
   sendId: string,
-): { id: string; text: string; replyToId?: string; reason?: SteerQueueReason } | null {
+): { id: string; text: string; queuedAt: number; replyToId?: string; reason?: SteerQueueReason } | null {
   const entry = queues.get(threadId);
   if (!entry || entry.botId !== botId) return null;
   const item = entry.items.find((candidate) => candidate.sendId === sendId);
-  return item ? { id: item.messageId, text: item.text, replyToId: item.replyToId, ...(item.reason ? { reason: item.reason } : {}) } : null;
+  return item ? { id: item.messageId, text: item.text, queuedAt: item.queuedAt, replyToId: item.replyToId, ...(item.reason ? { reason: item.reason } : {}) } : null;
 }
 
 /** Whose waiting line this is, or null when nothing waits under that id. */
