@@ -14,13 +14,13 @@ function makeStatus(overrides: Partial<TailscaleSetupStatus> = {}): TailscaleSet
     state: "not-installed",
     name: null,
     https: false,
-    platform: "darwin",
+    platform: "win32",
     installing: false,
     canAutoInstall: true,
-    installer: "brew",
+    installer: "winget",
     canOpenApp: false,
     canCliLogin: false,
-    downloadUrl: "https://tailscale.com/download/mac",
+    downloadUrl: "https://tailscale.com/download/windows",
     adminUrl: "https://login.tailscale.com/admin/dns",
     installCommand: null,
     permissionCommand: null,
@@ -48,12 +48,12 @@ afterEach(async () => {
 });
 
 describe("TailscaleSetupCard", () => {
-  it("guides Homebrew install, transitions to sign-in, and fires onReady once polling sees Tailscale ready", async () => {
+  it("guides Winget install, transitions to sign-in, and fires onReady once polling sees Tailscale ready", async () => {
     vi.useFakeTimers();
-    let current = makeStatus({ state: "not-installed", canAutoInstall: true, installer: "brew" });
+    let current = makeStatus({ state: "not-installed", canAutoInstall: true, installer: "winget" });
     const status = vi.fn(async () => current);
     const install = vi.fn(async () => {
-      current = makeStatus({ state: "signed-out", canAutoInstall: true, installer: "brew", canOpenApp: true, canCliLogin: true });
+      current = makeStatus({ state: "signed-out", canAutoInstall: true, installer: "winget", canOpenApp: true, canCliLogin: true });
       return { outcome: "installed" as const, status: current };
     });
     const signIn = vi.fn(async () => ({ outcome: "opened-login" as const, status: current }));
@@ -74,7 +74,7 @@ describe("TailscaleSetupCard", () => {
 
     expect(host.querySelector('[data-tailscale-setup="not-installed"]')).not.toBeNull();
     const installBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!;
-    expect(installBtn.textContent).toContain("Install with Homebrew");
+    expect(installBtn.textContent).toContain("Install with Winget");
 
     await act(async () => {
       installBtn.click();
@@ -97,6 +97,138 @@ describe("TailscaleSetupCard", () => {
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ state: "ready", name: "macbook.tail1234.ts.net" }));
     expect(host.querySelector("[data-tailscale-setup]")).toBeNull();
+  });
+
+  it("ignores stale poll responses during/after an action and guards unmounted runAction completions", async () => {
+    vi.useFakeTimers();
+    let resolvePoll2: ((value: TailscaleSetupStatus) => void) | null = null;
+    let pollCalls = 0;
+    const status = vi.fn(() => {
+      pollCalls += 1;
+      if (pollCalls === 1) return Promise.resolve(makeStatus({ state: "not-installed" }));
+      return new Promise<TailscaleSetupStatus>((resolve) => { resolvePoll2 = resolve; });
+    });
+    let resolveInstall: ((value: { outcome: "installed"; status: TailscaleSetupStatus }) => void) | null = null;
+    const install = vi.fn(() => new Promise<{ outcome: "installed"; status: TailscaleSetupStatus }>((resolve) => {
+      resolveInstall = resolve;
+    }));
+    const onReady = vi.fn();
+
+    Object.assign(window, {
+      ogb: {
+        tailscaleSetup: { status, install, open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(TailscaleSetupCard, { mode: "client", onReady }));
+      await Promise.resolve();
+    });
+
+    // Trigger second poll (in-flight), then start install action before poll 2 resolves.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_500);
+    });
+    expect(resolvePoll2).not.toBeNull();
+
+    const installBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!;
+    await act(async () => {
+      installBtn.click();
+      await Promise.resolve();
+    });
+
+    // Install finishes with ready status.
+    await act(async () => {
+      resolveInstall!({ outcome: "installed", status: makeStatus({ state: "ready", name: "win.tail1234.ts.net", https: true }) });
+      await Promise.resolve();
+    });
+    expect(onReady).toHaveBeenCalledTimes(1);
+
+    // Stale poll 2 finally resolves with not-installed: must be ignored and must not clear readyNotifiedRef or overwrite status.
+    await act(async () => {
+      resolvePoll2!(makeStatus({ state: "not-installed" }));
+      await Promise.resolve();
+    });
+    expect(host.querySelector("[data-tailscale-setup]")).toBeNull();
+    expect(onReady).toHaveBeenCalledTimes(1);
+
+    // Unmount while sign-in action is in flight -> onReady must NOT fire after unmount.
+    let resolveSignIn: ((value: { outcome: "opened-login"; status: TailscaleSetupStatus }) => void) | null = null;
+    const onReadyUnmounted = vi.fn();
+    Object.assign(window, {
+      ogb: {
+        tailscaleSetup: {
+          status: vi.fn(async () => makeStatus({ state: "signed-out", canAutoInstall: false, installer: null })),
+          install: vi.fn(),
+          open: vi.fn(),
+          signIn: vi.fn(() => new Promise((resolve) => { resolveSignIn = resolve; })),
+          openDownload: vi.fn(),
+          openAdmin: vi.fn(),
+        },
+      },
+    });
+    await act(async () => { root!.unmount(); });
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(TailscaleSetupCard, { mode: "client", onReady: onReadyUnmounted }));
+      await Promise.resolve();
+    });
+    const signInBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-signin]")!;
+    await act(async () => {
+      signInBtn.click();
+      await Promise.resolve();
+    });
+    await act(async () => { root!.unmount(); });
+    root = null;
+    await act(async () => {
+      resolveSignIn!({ outcome: "opened-login", status: makeStatus({ state: "ready", name: "late.tail1234.ts.net", https: true }) });
+      await Promise.resolve();
+    });
+    expect(onReadyUnmounted).not.toHaveBeenCalled();
+  });
+
+  it("shows a generic action error (not installFailed) when a non-install action fails and hides stale install-failed once installed", async () => {
+    const signedOut = makeStatus({
+      state: "signed-out",
+      platform: "darwin",
+      canAutoInstall: false,
+      installer: null,
+      error: "install-failed",
+    });
+    const signIn = vi.fn(async () => ({ outcome: "unavailable" as const, status: signedOut }));
+    Object.assign(window, {
+      ogb: {
+        tailscaleSetup: {
+          status: vi.fn(async () => signedOut),
+          install: vi.fn(),
+          open: vi.fn(),
+          signIn,
+          openDownload: vi.fn(),
+          openAdmin: vi.fn(),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(TailscaleSetupCard, { mode: "client" }));
+      await Promise.resolve();
+    });
+
+    // Stale install-failed error is not shown once state is no longer not-installed.
+    expect(host.querySelector("[data-tailscale-setup-error]")).toBeNull();
+
+    // Non-install failure shows actionFailed copy, never installFailed.
+    const signInBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-signin]")!;
+    await act(async () => {
+      signInBtn.click();
+      await Promise.resolve();
+    });
+    const alert = host.querySelector("[data-tailscale-setup-error]");
+    expect(alert).not.toBeNull();
+    expect(alert!.textContent).toContain("Could not complete that Tailscale action");
+    expect(alert!.textContent).not.toContain("Could not finish installing Tailscale");
   });
 
   it("shows copyable install command on Linux and surfaces install failure with download fallback", async () => {
