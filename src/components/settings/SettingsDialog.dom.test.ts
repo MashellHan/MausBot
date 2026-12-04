@@ -34,15 +34,12 @@ describe("SettingsDialog", () => {
     const onClose = vi.fn();
     act(() => {
       root.render(
-        createElement(
-          SettingsDialog,
-          {
-            title: "Connect",
-            onClose,
-            footer: createElement("button", { type: "button" }, "Save"),
-          },
-          createElement("input", { type: "text", "aria-label": "Token" }),
-        ),
+        createElement(SettingsDialog, {
+          title: "Connect",
+          onClose,
+          footer: createElement("button", { type: "button" }, "Save"),
+          children: createElement("input", { type: "text", "aria-label": "Token" }),
+        }),
       );
     });
 
@@ -67,6 +64,11 @@ describe("SettingsDialog", () => {
     closeBtn.dispatchEvent(wrapBackward);
     expect(wrapBackward.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(saveBtn);
+
+    const composingEscape = new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(composingEscape);
+    expect(composingEscape.defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
 
     const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     saveBtn.dispatchEvent(escape);
