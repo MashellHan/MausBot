@@ -41,7 +41,7 @@ export function RoutineList({ routines, runs, bots, pausedBots, heldBots, loadin
       return <article key={routine.id} className={compact ? "px-3 py-2.5" : "rounded-xl border border-hairline/40 bg-card p-3.5"} aria-label={routine.name}>
         <div className={cn("flex gap-2", compact ? "items-center" : "items-start")}>
           {compact && <Clock3 size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />}
-          <button type="button" onClick={() => onOpen(routine)} title={compact ? routine.name : undefined} className={cn("min-w-0 flex-1 text-left hover:text-accent", compact && "rounded-sm focus-visible:outline-2 focus-visible:outline-accent")}>
+          <button type="button" onClick={() => onOpen(routine)} title={compact ? routine.name : undefined} className={cn("min-w-0 flex-1 text-start hover:text-accent", compact && "rounded-sm focus-visible:outline-2 focus-visible:outline-accent")}>
             <span data-compact-routine-title={compact ? "" : undefined} className={cn("block truncate text-ink", compact ? "text-[13px] font-medium leading-[18px]" : "text-[13px] font-semibold")}>{routine.name}</span>
             <span className={compact ? "mt-0.5 block truncate text-[12px] text-ink-secondary" : "mt-1 block text-[12px] leading-relaxed text-ink-secondary"}>{!compact && bot && `${bot.name} · `}{scheduleLabel(routine.schedule)}</span>
             {upcoming ? <span className="mt-0.5 block truncate text-[11px] text-ink-secondary">{routineNextLabel(routine)}</span> : compact && <span className="mt-0.5 block truncate text-[11px] text-ink-secondary">
@@ -51,7 +51,7 @@ export function RoutineList({ routines, runs, bots, pausedBots, heldBots, loadin
           </button>
           {switched
             ? <Switch checked={routine.enabled} aria-label={t("routines.toggle", { name: routine.name })} onClick={() => onToggle(routine)} />
-            : <span className={cn("shrink-0 rounded-full bg-inset px-2 py-0.5 text-[10px]", routine.enabled && routine.nextRunAt != null ? "text-accent" : "text-ink-secondary")}>{routineScheduleState(routine)}</span>}
+            : <span className={cn("shrink-0 rounded-full bg-inset px-2 py-0.5 text-[11px]", routine.enabled && routine.nextRunAt != null ? "text-accent" : "text-ink-secondary")}>{routineScheduleState(routine)}</span>}
         </div>
         {!compact && <>
         {(switched || routineNextLabel(routine) !== routineScheduleState(routine)) && <div className="mt-2 text-[12px] text-ink-secondary">{routineNextLabel(routine)}</div>}

@@ -191,7 +191,7 @@ export function CloudIntent() {
               title={`${t("cloudIntent.send")} (${sendKeyLabel(sendKey)})`}
               className={cn(
                 "absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out active:scale-95",
-                filled ? "bg-accent text-white" : "bg-raised text-ink-secondary",
+                filled ? "bg-accent text-accent-ink" : "bg-raised text-ink-secondary",
               )}
             >
               <ArrowUp size={16} strokeWidth={2.25} aria-hidden="true" />
