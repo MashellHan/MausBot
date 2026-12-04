@@ -15,7 +15,7 @@ export function dailyXPageAllowed(raw) {
 /** Electron 43.7.9 keeps frameTreeNodeId stable for a frame's lifetime, including redirects and name changes. */
 export function createDailyXFrameNavigation() {
   const authorized = new Set();
-  return (details, mainFrame, localOrigin, initial = false) => {
+  return (details, mainFrame, hostOriginAllowed, initial = false) => {
     if (!details || details.isMainFrame) return null;
     try {
       const frame = details.frame;
@@ -28,7 +28,8 @@ export function createDailyXFrameNavigation() {
       for (const saved of authorized) if (!children.some((child) => child.frameTreeNodeId === saved)) authorized.delete(saved);
       if (!present) return known || frame.name === DAILY_X_FRAME_NAME ? false : null;
       if (!known && frame.name !== DAILY_X_FRAME_NAME) return null;
-      if (mainFrame.origin !== localOrigin || frame.parent !== mainFrame || !dailyXPageAllowed(details.url)) return false;
+      const hostOk = typeof hostOriginAllowed === "function" ? hostOriginAllowed(mainFrame.origin) === true : mainFrame.origin === hostOriginAllowed;
+      if (!hostOk || frame.parent !== mainFrame || !dailyXPageAllowed(details.url)) return false;
       if (known) return frame.origin === "https://mxhan.com" ? dailyXPageAllowed(frame.url)
         : frame.origin === "null" && frame.url === "";
       if (!initial || frame.origin !== "null" || frame.url !== "" || details.initiator !== mainFrame) return false;
@@ -40,10 +41,11 @@ export function createDailyXFrameNavigation() {
   };
 }
 
-export function installDailyXFrameGuards(webContents, { localOrigin, redirectFallback, frameFallback }) {
+export function installDailyXFrameGuards(webContents, { localOrigin, hostOriginAllowed, redirectFallback, frameFallback }) {
   const decide = createDailyXFrameNavigation();
+  const allowHost = typeof hostOriginAllowed === "function" ? hostOriginAllowed : (origin) => origin === localOrigin();
   webContents.on("will-redirect", (details, url) => {
-    const allowed = decide(details, webContents.mainFrame, localOrigin());
+    const allowed = decide(details, webContents.mainFrame, allowHost);
     if (allowed === null) {
       redirectFallback(details, url);
       if (!details.isMainFrame) frameFallback(details, url);
@@ -51,7 +53,7 @@ export function installDailyXFrameGuards(webContents, { localOrigin, redirectFal
   });
   webContents.on("will-frame-navigate", (details) => {
     if (details.isMainFrame) return;
-    const allowed = decide(details, webContents.mainFrame, localOrigin(), true);
+    const allowed = decide(details, webContents.mainFrame, allowHost, true);
     if (allowed === null) frameFallback(details);
     else if (!allowed) details.preventDefault();
   });
