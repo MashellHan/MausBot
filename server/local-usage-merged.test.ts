@@ -109,7 +109,8 @@ describe("createLocalUsageMergedReader", () => {
     });
 
     // 1-day window on 2026-06-15: 2 PRs (pr-1 unclassified, pr-2 personal), 2 unique commits globally.
-    const day1 = result!.windows["1"];
+    expect(result!.windows).not.toBeNull();
+    const day1 = result!.windows!["1"];
     expect(day1.startDay).toBe("2026-06-15");
     expect(day1.endDay).toBe("2026-06-15");
     expect(day1.coverage).toBe("ready");
@@ -174,11 +175,11 @@ describe("createLocalUsageMergedReader", () => {
     const first = await read();
     expect(first?.status).toBe("partial");
     // Partial coverage keeps exact prs/commits null while preserving knownPrs/knownCommits.
-    expect(first?.windows["1"].coverage).toBe("partial");
-    expect(first?.windows["1"].prs).toBeNull();
-    expect(first?.windows["1"].knownPrs).toBe(1);
-    expect(first?.windows["1"].commits).toBeNull();
-    expect(first?.windows["1"].knownCommits).toBe(1);
+    expect(first?.windows?.["1"].coverage).toBe("partial");
+    expect(first?.windows?.["1"].prs).toBeNull();
+    expect(first?.windows?.["1"].knownPrs).toBe(1);
+    expect(first?.windows?.["1"].commits).toBeNull();
+    expect(first?.windows?.["1"].knownCommits).toBe(1);
 
     // Advance clock past 15 minutes -> same file reads as stale.
     nowMs = Date.parse("2026-06-15T08:20:00+08:00");
@@ -189,7 +190,7 @@ describe("createLocalUsageMergedReader", () => {
     writeFileSync(file, "{not-valid-json");
     const fallback = await read();
     expect(fallback?.status).toBe("stale");
-    expect(fallback?.windows["1"].knownPrs).toBe(1);
+    expect(fallback?.windows?.["1"].knownPrs).toBe(1);
   });
 
   it("returns unavailable without poisoning lastGood when all sources are unavailable", async () => {
@@ -219,7 +220,7 @@ describe("createLocalUsageMergedReader", () => {
     const read = createLocalUsageMergedReader(file, () => nowMs);
     const unavailable = await read();
     expect(unavailable?.status).toBe("unavailable");
-    expect(unavailable?.windows["1"].coverage).toBe("unavailable");
+    expect(unavailable?.windows?.["1"].coverage).toBe("unavailable");
 
     // Because unavailable is not cached as lastGood, removing the file returns undefined.
     rmSync(file);
