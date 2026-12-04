@@ -46,9 +46,9 @@ describe("bot-persistence helpers", () => {
         approvalMode: "ask",
         autoApprove: false,
         tasks: [
-          { threadId: "t1", title: "One", messages: [], unread: false },
-          { threadId: "t2", title: "Two", messages: [], unread: false, approvalMode: "custom" },
-          { threadId: "t3", title: "Three", messages: [], unread: false, autoApprove: true },
+          { threadId: "t1", title: "One", createdAt: 1, unread: false },
+          { threadId: "t2", title: "Two", createdAt: 1, unread: false, approvalMode: "custom" },
+          { threadId: "t3", title: "Three", createdAt: 1, unread: false, autoApprove: true },
         ],
       }),
     ).toEqual(["ask", "custom", "auto"]);
