@@ -109,7 +109,7 @@ describe("ensureDepartmentDefaultGroup", () => {
   it("validates blank section names and empty departments", () => {
     const { store } = makeFakeStore([
       fakeBot({ id: "hidden", name: "Hidden", section: "Design", hidden: true }),
-      fakeBot({ id: "def", name: "Personal", section: "Design", defaultBot: true }),
+      fakeBot({ id: "def", name: "Personal", section: "Design", defaultBot: {} }),
     ]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: audienceConflictFor(store) };
 
@@ -219,7 +219,7 @@ describe("ensureDepartmentDefaultGroup", () => {
 describe("ensureTeamDefaultGroup", () => {
   it("returns 400 when there are no eligible team bots and no existing team group", () => {
     const { store } = makeFakeStore([
-      fakeBot({ id: "p", name: "Default", defaultBot: true }),
+      fakeBot({ id: "p", name: "Default", defaultBot: {} }),
     ]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: audienceConflictFor(store) };
 
@@ -413,7 +413,7 @@ describe("syncDepartmentBotAccess", () => {
       }),
       fakeBot({ id: "other-sec", name: "SalesBot", section: "Sales" }),
       fakeBot({ id: "hidden", name: "Hidden", section: "Eng", hidden: true }),
-      fakeBot({ id: "default", name: "Default", section: "Eng", defaultBot: true }),
+      fakeBot({ id: "default", name: "Default", section: "Eng", defaultBot: {} }),
       fakeBot({ id: "no-access-field", name: "Unset", section: "Eng" }),
     ];
 
