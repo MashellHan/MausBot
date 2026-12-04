@@ -65,6 +65,14 @@ describe("GET /api/local-dashboard/agents", () => {
     expect((await request({ path: "/api/local-dashboard/agents/../activity" })).out).toBe(PASS);
     expect(await route()({ path: "/api/local-dashboard/agents/w6%3ApF/configuration" }))
       .toMatchObject({ replies: [{ status: 200, body: { agentId: "w6:pF" } }], reads: 1 });
+    expect(await route()({ path: "/api/local-dashboard/agents/wA%3Ap3/activity" }))
+      .toMatchObject({ replies: [{ status: 200, body: { agentId: "wA:p3" } }], reads: 1 });
+    expect(await route()({ path: "/api/local-dashboard/agents/wA%3Ap3/configuration" }))
+      .toMatchObject({ replies: [{ status: 200, body: { agentId: "wA:p3" } }], reads: 1 });
+    expect(await route()({ path: "/api/local-dashboard/agents/wA%3Ap3/skills/s1234567890abcdef" }))
+      .toMatchObject({ replies: [{ status: 200, body: { agentId: "wA:p3" } }], reads: 1 });
+    expect(await route()({ path: "/api/local-dashboard/teams/wA/rules" }))
+      .toMatchObject({ replies: [{ status: 200, body: { teamId: "wA" } }], reads: 1 });
     expect((await request({ path: "/api/local-dashboard/agents/w6%2Fp1/configuration" })).out).toBe(PASS);
     expect((await request({ path: "/api/local-dashboard/agents/w6:p1/skills/../../private" })).out).toBe(PASS);
     expect((await request({ path: "/api/local-dashboard/teams/%2E%2E/rules" })).out).toBe(PASS);

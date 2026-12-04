@@ -5,11 +5,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { promisify } from "node:util";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import type { LocalAgentConfigurationDocument } from "../shared/local-dashboard.ts";
+import { LOCAL_AGENT_PANE_ID, type LocalAgentConfigurationDocument } from "../shared/local-dashboard.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
 import { codexSessionId } from "./local-agent-session.ts";
 
-const PANE_ID = /^w\d+:p[0-9A-Za-z]+$/;
+const PANE_ID = LOCAL_AGENT_PANE_ID;
 const MAX_DOCUMENT_BYTES = 128 * 1024;
 const empty = (status: LocalAgentConfigurationDocument["status"]): LocalAgentConfigurationDocument => ({ status, markdown: null });
 export const inside = (root: string, file: string) => {

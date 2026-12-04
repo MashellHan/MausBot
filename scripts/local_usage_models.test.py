@@ -1122,16 +1122,20 @@ class AgentAttributionTests(unittest.TestCase):
     def test_sample_herdr_matches_verified_member_rules_and_rejects_ambiguity(self):
         # Rejects unknown:manual, non-id kind, non-UUID, invalid workspace/pane ID, and duplicate names across panes.
         good = _agent_row("w6:p1", "w6", "mausbot-back", session_id=self.SID_A)
-        bad_source = _agent_row("w6:p2", "w6", "fake-source", session_id=self.SID_B, source="unknown:manual")
+        good_alnum = _agent_row("wA:p3", "wA", "fin-analyst", agent="agy", session_id=self.SID_B, source="herdr:antigravity_cli", session_agent="agy")
+        bad_source = _agent_row("w6:p2", "w6", "fake-source", session_id="55555555-5555-4555-8555-555555555555", source="unknown:manual")
         bad_kind = _agent_row("w6:p3", "w6", "bad-kind", session_id="33333333-3333-4333-8333-333333333333", kind="path")
         bad_pane = _agent_row("w6:badpane", "w6", "bad-pane", session_id="44444444-4444-4444-8444-444444444444")
         bad_uuid = _agent_row("w6:p4", "w6", "bad-uuid", session_id="not-a-uuid")
+        workspaces = [*self.WORKSPACES, {"workspace_id": "wA", "label": "Finance Research"}]
         sample = models.sample_herdr(
             at="2026-11-19T01:00:00Z",
-            herdr_runner=_herdr_payload(self.WORKSPACES, [good, bad_source, bad_kind, bad_pane, bad_uuid]),
+            herdr_runner=_herdr_payload(workspaces, [good, good_alnum, bad_source, bad_kind, bad_pane, bad_uuid]),
         )
-        self.assertEqual(list(sample["panes"].keys()), ["w6:p1"])
+        self.assertEqual(sorted(sample["panes"].keys()), ["w6:p1", "wA:p3"])
         self.assertEqual(sample["panes"]["w6:p1"]["name"], "mausbot-back")
+        self.assertEqual(sample["panes"]["wA:p3"]["teamId"], "wA")
+        self.assertEqual(sample["panes"]["wA:p3"]["name"], "fin-analyst")
 
         # Same member name on two different panes (even across different workspaces or agents) drops ambiguity.
         dup_a = _agent_row("w6:p1", "w6", "shared-name", session_id=self.SID_A)

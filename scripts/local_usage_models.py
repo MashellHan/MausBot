@@ -51,8 +51,8 @@ TOKEN_LIKE_MODEL = re.compile(
     r"gl(?:pat|dt|rtr?)-|xox[abposr]-|xapp-|akia|asia|aiza|npm_|ntn_|pplx-|whsec_|bak_)[A-Za-z0-9_-]{16,}"
     r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
 )
-WORKSPACE_ID_RE = re.compile(r"^w\d+$")
-PANE_ID_RE = re.compile(r"^w\d+:p[0-9A-Za-z]+$")
+WORKSPACE_ID_RE = re.compile(r"^w[0-9A-Za-z]+$")
+PANE_ID_RE = re.compile(r"^w[0-9A-Za-z]+:p[0-9A-Za-z]+$")
 UUID_RE = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
 UUID_FILE_RE = re.compile(r"-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$", re.I)
 MAX_COUNT = 2**53 - 1

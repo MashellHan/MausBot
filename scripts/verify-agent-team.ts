@@ -97,12 +97,12 @@ try {
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify(data));
       } },
-      { path: /^\/api\/local-dashboard\/teams\/(w\d+)\/rules$/, handler: (_req, res, match) => {
+      { path: /^\/api\/local-dashboard\/teams\/(w[0-9A-Za-z]+)\/rules$/, handler: (_req, res, match) => {
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify(match![1] === "w6" ? { teamId: "w6", status: "ready", markdown: "# Synthetic playbook.md\nTeam guidance for this isolated fixture." }
           : { teamId: match![1], status: "missing", markdown: null }));
       } },
-      { path: /^\/api\/local-dashboard\/agents\/(w\d+(?::|%3A)p[0-9a-z]+)\/configuration$/i, handler: (_req, res, match) => {
+      { path: /^\/api\/local-dashboard\/agents\/(w[0-9A-Za-z]+(?::|%3A)p[0-9A-Za-z]+)\/configuration$/i, handler: (_req, res, match) => {
         const agentId = decodeURIComponent(match![1]!);
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ agentId, teamId: agentId.split(":")[0], occupantId: "o1111111111111111",
@@ -113,7 +113,7 @@ try {
             { id: "s3333333333333333", name: "agent-desktop", association: "codex", codexAvailable: true, loadedState: "unknown" },
           ] }));
       } },
-      { path: /^\/api\/local-dashboard\/agents\/(w\d+(?::|%3A)p[0-9a-z]+)\/skills\/(s[0-9a-f]{16})$/i, handler: (_req, res, match) => {
+      { path: /^\/api\/local-dashboard\/agents\/(w[0-9A-Za-z]+(?::|%3A)p[0-9A-Za-z]+)\/skills\/(s[0-9a-f]{16})$/i, handler: (_req, res, match) => {
         const agentId = decodeURIComponent(match![1]!);
         const skillId = match![2]!;
         res.setHeader("content-type", "application/json");

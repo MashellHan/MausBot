@@ -4,7 +4,7 @@ import { activeLocale } from "@/lib/i18n";
 import { isRemotePwaMode, remoteFetch } from "@/lib/pwa-transport";
 import { api, ApiError } from "@/state/store";
 import { utf8Bytes } from "../../../shared/app";
-import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR } from "../../../shared/local-dashboard";
+import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR, LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID } from "../../../shared/local-dashboard";
 import type { MiniAppDataBinding, MiniAppNamedQuery } from "../../../shared/mini-app-data";
 import type { MiniAppDashboardReadResult, MiniAppDashboardRequest, MiniAppDashboardResource, MiniAppDocument, MiniAppQuery, MiniAppQueryBatchRequest, MiniAppQueryBatchResult, MiniAppQueryOptions,
   MiniAppQueryResult, MiniAppState } from "../../../shared/mini-apps";
@@ -90,12 +90,12 @@ function parseFrameDashboard(value: unknown): FrameDashboard | null {
   if (typeof selection.resource !== "string" || !Object.hasOwn(fields, selection.resource)
     || Object.keys(selection).length !== fields[selection.resource]!.length
     || Object.keys(selection).some((key) => !fields[String(selection.resource)]!.includes(key))) return null;
-  if ((selection.resource === "activity" && (typeof selection.agentId !== "string" || !/^w\d+:p[0-9A-Za-z]+$/.test(selection.agentId))
+  if ((selection.resource === "activity" && (typeof selection.agentId !== "string" || !LOCAL_AGENT_PANE_ID.test(selection.agentId))
       || (selection.resource === "configuration" || selection.resource === "skill")
-        && (typeof selection.agentId !== "string" || !/^w\d+:p[0-9A-Za-z]+$/.test(selection.agentId)))
+        && (typeof selection.agentId !== "string" || !LOCAL_AGENT_PANE_ID.test(selection.agentId)))
     || (selection.resource === "activity" || selection.resource === "configuration" || selection.resource === "skill")
       && (typeof selection.occupantId !== "string" || !/^o[0-9a-f]{16}$/.test(selection.occupantId))
-    || selection.resource === "team-rules" && (typeof selection.teamId !== "string" || !/^w\d+$/.test(selection.teamId))
+    || selection.resource === "team-rules" && (typeof selection.teamId !== "string" || !LOCAL_AGENT_TEAM_ID.test(selection.teamId))
     || selection.resource === "skill" && (typeof selection.skillId !== "string" || !/^s[0-9a-f]{16}$/.test(selection.skillId))) return null;
   try { if (utf8Bytes(JSON.stringify(selection)) > 512) return null; } catch { return null; }
   return value as FrameDashboard;
@@ -431,7 +431,7 @@ export function mountMiniAppFrame(options: {
       if (typeof id !== "string" || !id || id.length > 100) return;
       if (!roleEditor || !scopeCurrent() || !frameInitialized || !usageFrameVisible() || event.origin !== "null"
           || Object.keys(event.data).length !== 4 || !record(selection) || Object.keys(selection).length !== 2
-          || typeof selection.agentId !== "string" || selection.agentId.length > 64 || !/^w\d+:p[0-9A-Za-z]+$/.test(selection.agentId)
+          || typeof selection.agentId !== "string" || selection.agentId.length > 64 || !LOCAL_AGENT_PANE_ID.test(selection.agentId)
           || typeof selection.occupantId !== "string" || !/^o[0-9a-f]{16}$/.test(selection.occupantId)) {
         return replyDashboard(id, undefined, "Agent MD editing is unavailable.");
       }

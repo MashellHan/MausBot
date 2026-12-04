@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { LOCAL_AGENT_ROLE_DOCUMENT_MAX_BYTES, type LocalAgentRoleDocumentTarget,
+import { LOCAL_AGENT_PANE_ID, LOCAL_AGENT_ROLE_DOCUMENT_MAX_BYTES, type LocalAgentRoleDocumentTarget,
   type LocalAgentRoleDocumentWrite } from "../../shared/local-dashboard.ts";
 import type { LocalDashboardProviders } from "../routes/local-dashboard.ts";
 import type { RouteContext } from "../routes/table.ts";
@@ -8,7 +8,7 @@ import type { MiniAppActor, MiniApps } from "./registry.ts";
 import { appFailure } from "./validation.ts";
 
 const target = z.strictObject({
-  agentId: z.string().regex(/^w\d+:p[0-9A-Za-z]+$/).max(64),
+  agentId: z.string().regex(LOCAL_AGENT_PANE_ID).max(64),
   occupantId: z.string().regex(/^o[0-9a-f]{16}$/),
   expectedRevision: z.number().int().positive(),
 });
