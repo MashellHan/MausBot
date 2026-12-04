@@ -52,9 +52,14 @@ describe("McpServerEditor", () => {
     vi.restoreAllMocks();
   });
 
-  async function render(props: Partial<Parameters<typeof McpServerEditor>[0]> = {}) {
-    const onCancel = props.onCancel ?? vi.fn();
-    const onSubmit = props.onSubmit ?? vi.fn();
+  async function render(
+    props: Omit<Partial<Parameters<typeof McpServerEditor>[0]>, "onCancel" | "onSubmit"> & {
+      onCancel?: ReturnType<typeof vi.fn<() => void>>;
+      onSubmit?: ReturnType<typeof vi.fn<(items: McpServerSubmission[]) => void>>;
+    } = {},
+  ) {
+    const onCancel = props.onCancel ?? vi.fn<() => void>();
+    const onSubmit = props.onSubmit ?? vi.fn<(items: McpServerSubmission[]) => void>();
     await act(async () => {
       root.render(createElement(McpServerEditor, {
         taken: [],
@@ -90,7 +95,7 @@ describe("McpServerEditor", () => {
 
     await act(async () => { addBtn.click(); });
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    const [firstBatch] = onSubmit.mock.calls[0] as [McpServerSubmission[]];
+    const [firstBatch] = onSubmit.mock.calls[0]!;
     expect(firstBatch).toHaveLength(1);
     expect(firstBatch[0]!.body).toMatchObject({ type: "http", url: "https://mcp.linear.app/mcp", headers: {} });
 
@@ -121,7 +126,7 @@ describe("McpServerEditor", () => {
     await act(async () => { setValue(authInput, "sk-live-123"); });
     await act(async () => { addBtn.click(); });
     expect(onSubmit).toHaveBeenCalledTimes(2);
-    const [secondBatch] = onSubmit.mock.calls[1] as [McpServerSubmission[]];
+    const [secondBatch] = onSubmit.mock.calls[1]!;
     expect(secondBatch.map((item) => item.name)).toEqual(["alpha", "beta"]);
     expect(secondBatch[0]!.body).toMatchObject({
       url: "https://alpha.example/mcp",
