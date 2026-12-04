@@ -78,7 +78,7 @@ import { pendingApprovals } from "./PendingApproval";
 import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { LazyTemplateChatCard } from "./lazy-overlays"; import { RoomRichRow } from "./RichMessageRow";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
-import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
+import { roomThreadRunningIds, roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { RoomQueueList } from "./RoomQueueList";
 import { JumpToLatestButton } from "./JumpToLatestButton";
 import { useTeammates } from "@/state/team-people";
@@ -701,7 +701,11 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   const speaker = members.find((b) => b.id === group.busyBotId);
   const threadWorking = roomThreadWorking(group, group.threadId);
   const threadSpeakerId = roomThreadSpeakerId(group, group.threadId);
-  const threadSpeaker = threadSpeakerId ? members.find((b) => b.id === threadSpeakerId) : undefined;
+  const runningSpeakers = useMemo(() => {
+    const ids = roomThreadRunningIds(group, group.threadId);
+    const ordered = threadSpeakerId ? [threadSpeakerId, ...ids.filter((id) => id !== threadSpeakerId)] : ids;
+    return ordered.map((id) => members.find((member) => member.id === id)).filter((member): member is Bot => Boolean(member));
+  }, [group, members, threadSpeakerId]);
   const setupPending = !remoteClient && roomNeedsSetup(group);
   const advancedMode = useAdvancedMode();
   const simpleHeader = simpleRoomHeader({ advanced: advancedMode, remoteClient, group, setupPending });
@@ -916,14 +920,30 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
           {(speaker || presenceVisible) && (
             <TurnPresence
               avatar={
-                <BotAvatar
-                  bot={presenceSpeaker ?? { color: "green" }}
-                  state={toolInFlight && !awaited ? "working" : "thinking"}
-                  size={36}
-                  forward={false}
-                  lookAround={1}
-                  trackPointer={false}
-                />
+                runningSpeakers.length > 1 ? (
+                  <div className="flex -space-x-2">
+                    {runningSpeakers.slice(0, 4).map((member) => (
+                      <BotAvatar
+                        key={member.id}
+                        bot={member}
+                        state={toolInFlight && !awaited ? "working" : "thinking"}
+                        size={32}
+                        forward={false}
+                        lookAround={1}
+                        trackPointer={false}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <BotAvatar
+                    bot={presenceSpeaker ?? { color: "green" }}
+                    state={toolInFlight && !awaited ? "working" : "thinking"}
+                    size={36}
+                    forward={false}
+                    lookAround={1}
+                    trackPointer={false}
+                  />
+                )
               }
               visible={presenceVisible} threadId={group.threadId}
               phrases={planSummary ? [planSummary.text] : activity?.phrases}
@@ -935,18 +955,23 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
             />
           )}
           <RoomQueueList group={group} members={members} />
-          {threadSpeaker && !group.dm && members.length > 1 && !group.holds?.[threadSpeaker.id] && (
-            <div className="flex justify-start pl-12">
-              <button
-                type="button"
-                data-testid="room-stop-member"
-                onClick={() => dispatch({ type: "setGroupHold", groupId: group.id, botId: threadSpeaker.id, held: true })}
-                title={t("room.holds.stopTitle", { name: threadSpeaker.name })}
-                className="ui-pill"
-              >
-                <Square size={11} aria-hidden="true" />
-                <span>{t("room.holds.stop", { name: threadSpeaker.name })}</span>
-              </button>
+          {!group.dm && members.length > 1 && runningSpeakers.some((member) => !group.holds?.[member.id]) && (
+            <div className="flex flex-wrap justify-start gap-1.5 pl-12">
+              {runningSpeakers
+                .filter((member) => !group.holds?.[member.id])
+                .map((member) => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    data-testid="room-stop-member"
+                    onClick={() => dispatch({ type: "setGroupHold", groupId: group.id, botId: member.id, held: true })}
+                    title={t("room.holds.stopTitle", { name: member.name })}
+                    className="ui-pill"
+                  >
+                    <Square size={11} aria-hidden="true" />
+                    <span>{t("room.holds.stop", { name: member.name })}</span>
+                  </button>
+                ))}
             </div>
           )}
         </div>

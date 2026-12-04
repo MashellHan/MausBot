@@ -82,7 +82,7 @@ import { checkedDirectRoute } from "./turn-route.ts"; import { QuickModelFallbac
 import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
-import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage, stopWordPlacement } from "./room-holds.ts";
+import { heldMemberLine, stopWordPlacement } from "./room-holds.ts";
 import { refusalBody, refusalText, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
 import { chatNotice, failedNoticeTool, noticeTool, runtimeNoticeTool } from "./chat-notices.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
@@ -306,10 +306,11 @@ import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE } from "./host/room-access.ts
 import { outsideRoomNote, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { createHandoffFiles, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts"; import { createReworkCap } from "./host/rework-cap.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
+import { createRoomHoldsHost, GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots, runParallelRoomRound, type DeferredRoomFollowup } from "./host/room-parallel.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode, createRecipientApprovalLevel } from "./host/live-approval.ts";
-import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
+import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageSize } from "./host/message-pages.ts"; import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "./host/suggested-selection.ts"; import { otherProviderSelection } from "./checker-model.ts"; import { checkWorkFile, createCheckWork } from "./host/check-work.ts";
 import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createMausBotOwnChat } from "./host/mausbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
@@ -1064,7 +1065,7 @@ function cloudGuestOpened(threadId: string): boolean {
   return Boolean(CLOUD_HOME) && cloudThreadStarters(threadId).some((person) => person !== undefined && !cloudOwnerPerson(person));
 }
 
-const guestDrivenTurns = new Map<string, string>();
+const guestDrivenTurns = new GuestDrivenTurns();
 
 
 /** Never the owner when a guest drives the source, so the new conversation is confined like it. On a Team Cloud it is the
@@ -1671,6 +1672,7 @@ const MAX_CREATED_BOT_INSTRUCTIONS = 4_000;
 const INTERNAL_CAPABILITY_ORPHAN_MS = 30 * 24 * 60 * 60_000;
 const internalCapabilities = new Map<string, InternalCapability>(); const lateToolResults = createLateToolResults();
 const activeInternalGenerationByThread = new Map<string, string>();
+const activeParallelGenerations = new Set<string>();
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
 const internalGenerationByProviderTurn = new ProviderTurnGenerationRegistry();
 const computerSelectionTurns = new Map<string, ComputerSelection<Parameters<typeof startTurn>[2], DirectTurnOutcome, Message, DataContext>>();
@@ -1702,12 +1704,18 @@ function externalRuntimeCapability(header: string | string[] | undefined): Inter
 }
 
 const standInRoots = new Set<string>();
-function beginInternalCapabilityGeneration(threadId: string, generation = randomUUID()): string {
+function beginInternalCapabilityGeneration(threadId: string, generation = randomUUID(), parallel = false): string {
+  if (parallel) {
+    activeParallelGenerations.add(`${threadId}:${generation}`);
+    return generation;
+  }
   const previous = activeInternalGenerationByThread.get(threadId);
   if (previous) revokeInternalCapabilityGeneration(threadId, previous);
   activeInternalGenerationByThread.set(threadId, generation);
   return generation;
 }
+
+function isInternalGenerationActive(threadId: string, generation: string): boolean { const canonical = publicRoomThreadId(threadId); return activeInternalGenerationByThread.get(canonical) === generation || activeParallelGenerations.has(`${canonical}:${generation}`); }
 
 // The bearer is part of the engine's launch contract, so it stays stable per bot, thread and grants; the record behind it is per turn and honoured only during one.
 // Security invariant: a turn's depth, the hand-off it runs for and whether it may author skills are read from that record on every call, never
@@ -1728,7 +1736,7 @@ function sessionBearer(capability: Omit<InternalCapability, "orphanExpiresAt">):
 }
 
 function mintInternalCapability(capability: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt">, { perTurn = false } = {}): string {
-  if (activeInternalGenerationByThread.get(capability.threadId) !== capability.generation) {
+  if (!isInternalGenerationActive(capability.threadId, capability.generation)) {
     throw new Error("cannot mint an integration capability for an inactive turn");
   }
   // perTurn: an engine whose own process bridges into a machine that can stop between turns needs a fresh start, which a new bearer forces.
@@ -1756,13 +1764,15 @@ function endForeignTurns(threadId: string, generation?: string): void {
 }
 
 function revokeInternalCapabilityGeneration(threadId: string, generation: string): void {
+  const canonical = publicRoomThreadId(threadId);
   gmailDrafts.endTurn(generation);
   if (standInRoots.delete(generation)) coordinator.endTurn(generation, { ok: true, text: "" });
-  endForeignTurns(threadId, generation);
-  if (guestDrivenTurns.get(threadId) === generation) guestDrivenTurns.delete(threadId);
-  for (const [token, capability] of internalCapabilities) if (capability.threadId === threadId && capability.generation === generation) { if (capability.kind === "hooks") lateToolResults.generationRevoked(generation, { threadId, botId: capability.botId, token }); internalCapabilities.delete(token); }
-  if (activeInternalGenerationByThread.get(threadId) === generation) activeInternalGenerationByThread.delete(threadId);
-  internalGenerationByProviderTurn.deleteGeneration(threadId, generation);
+  endForeignTurns(canonical, generation);
+  guestDrivenTurns.unmark(canonical, generation);
+  for (const [token, capability] of internalCapabilities) if (publicRoomThreadId(capability.threadId) === canonical && capability.generation === generation) { if (capability.kind === "hooks") lateToolResults.generationRevoked(generation, { threadId: canonical, botId: capability.botId, token }); internalCapabilities.delete(token); }
+  if (activeInternalGenerationByThread.get(canonical) === generation) activeInternalGenerationByThread.delete(canonical);
+  activeParallelGenerations.delete(`${canonical}:${generation}`);
+  internalGenerationByProviderTurn.deleteGeneration(canonical, generation);
   turnCallSignals.sweep();
 }
 
@@ -1771,6 +1781,9 @@ function revokeEarlierTurnCapabilities(threadId: string): void {
   computerSelectionTurns.delete(threadId);
   const generation = activeInternalGenerationByThread.get(threadId);
   if (generation) revokeInternalCapabilityGeneration(threadId, generation);
+  for (const key of activeParallelGenerations) {
+    if (key.startsWith(`${threadId}:`)) activeParallelGenerations.delete(key);
+  }
   for (const [token, capability] of internalCapabilities) {
     if (capability.threadId === threadId) internalCapabilities.delete(token);
   }
@@ -1788,6 +1801,7 @@ function revokeAllInternalCapabilities(): void {
   sessionCredentials.clear();
   // foreignTurns stays: a foreign turn can still write while its engine is torn down, and only its own end judges it.
   activeInternalGenerationByThread.clear();
+  activeParallelGenerations.clear();
   internalGenerationByProviderTurn.clear();
   turnCallSignals.sweep();
 }
@@ -1800,7 +1814,8 @@ function bindInternalCapabilityToProviderTurn(threadId: string, generation: stri
 
 function revokeInternalCapabilityForProviderEvent(event: RuntimeEvent): void {
   if (!event.turnId) return;
-  const owner = internalGenerationByProviderTurn.complete(event.threadId, event.turnId);
+  const owner = internalGenerationByProviderTurn.complete(publicRoomThreadId(event.threadId), event.turnId)
+    ?? internalGenerationByProviderTurn.complete(event.threadId, event.turnId);
   if (!owner) return;
   rememberLateToolResults(owner.threadId, owner.generation, event.turnId); revokeInternalCapabilityGeneration(owner.threadId, owner.generation);
 }
@@ -1842,7 +1857,7 @@ function internalCapabilityIsActive(capability: InternalCapability): boolean {
   }
   return (
     capability.orphanExpiresAt > Date.now() &&
-    activeInternalGenerationByThread.get(capability.threadId) === capability.generation
+    isInternalGenerationActive(capability.threadId, capability.generation)
   );
 }
 const MAX_COMMS_DEPTH = 1;
@@ -2154,7 +2169,8 @@ function waitEventBase(threadId: string) {
 }
 
 function holderOfTurn({ threadId }: TurnOwner): { holder?: ComputerHolder; threadRef?: { botId: string; threadId: string; title: string } } {
-  const bot = store.botByThread(threadId), task = bot && store.taskByThread(bot.id, threadId), room = !bot ? store.groupByThread(threadId) : null;
+  const canonical = publicRoomThreadId(threadId);
+  const bot = store.botByThread(canonical), task = bot && store.taskByThread(bot.id, canonical), room = !bot ? store.groupByThread(canonical) : null;
   return { holder: bot ? { name: bot.name, ...(task?.title ? { task: task.title } : {}) } : room ? { name: room.name } : undefined, threadRef: bot && task?.title ? { botId: bot.id, threadId: task.threadId, title: task.title } : undefined };
 }
 
@@ -2162,7 +2178,7 @@ async function bindTurnComputer(owner: TurnOwner, resource: string, exclusive = 
   // Every computer claim passes here, so a disallowed kind is refused whichever path selected it.
   const kind = computerKindForResource(resource), refusal = kind && computerPlaceRefusal(kind);
   if (refusal) throw Object.assign(new Error(refusal.message), { code: refusal.code });
-  const active = () => activeInternalGenerationByThread.get(owner.threadId) === owner.generation &&
+  const active = () => isInternalGenerationActive(owner.threadId, owner.generation) &&
     turnResourceOwners.get(owner.threadId)?.generation === owner.generation;
   let waitingMessage: Message | undefined;
   let holder: ComputerHolder | undefined;
@@ -2180,13 +2196,13 @@ async function bindTurnComputer(owner: TurnOwner, resource: string, exclusive = 
       : outcome === "parked"
         ? computerParkedText(holder, COMPUTER_WAIT_MAX_MS)
         : computerStoppedWaitingText(holder, waitedMs);
-    store.appendMessage(owner.threadId, {
+    store.appendMessage(publicRoomThreadId(owner.threadId), {
       role: "bot", kind: "activity",
       tool: { name: text, ok: true },
       ...(holderThreadRef ? { threadRef: holderThreadRef } : {}),
     });
     bus.publish({
-      ...waitEventBase(owner.threadId),
+      ...waitEventBase(publicRoomThreadId(owner.threadId)),
       type: "turn.wait_ended",
       resource,
       ...(holder ? { holder } : {}),
@@ -2203,14 +2219,14 @@ async function bindTurnComputer(owner: TurnOwner, resource: string, exclusive = 
         const estimateMs = turnResources.waitEstimateMs(resource);
         const blocker = turnResources.blocker(resource, owner);
         ({ holder, threadRef: holderThreadRef } = blocker ? holderOfTurn(blocker) : { holder: sharedVm.personHolds(resource) ? { name: "A person" } : undefined, threadRef: undefined });
-        waitingMessage = store.appendMessage(owner.threadId, {
+        waitingMessage = store.appendMessage(publicRoomThreadId(owner.threadId), {
           role: "bot", kind: "activity",
           tool: { name: computerWaitingText(holder, { position, estimateMs }) },
           ...(holderThreadRef ? { threadRef: holderThreadRef } : {}),
         });
         waitedSince = Date.now();
         bus.publish({
-          ...waitEventBase(owner.threadId),
+          ...waitEventBase(publicRoomThreadId(owner.threadId)),
           type: "turn.wait_started",
           resource,
           position,
@@ -2830,6 +2846,7 @@ const { stopThreadForPerson, stopOnTypedCommand, restartForPerson } = createPers
   stopGoal: (threadId) => { oneOnOneGoals.stop(threadId); checkWork.stop(threadId); }, markStopped: (threadId, by) => { restartRecoveryHost.onUserStoppedThread(threadId); return personStops.stop(threadId, liveTurns.running(threadId), directTurnDispatchClaims.has(threadId), by); }, working: (botId, threadId) => threadBusy(botId, threadId) || coordinator.activeDirect(threadId) || checkWork.holds(threadId), asking: (threadId) => coordinator.awaitingAnswer(threadId) || Boolean(openPersonCard(threadId)), language: threadLanguage, stopRefusal: (threadId, by) => runOwners.stopRefusal(threadId, by),
 }); const teamMessages = createTeamMessages({ place: CLOUD_TEAM ? null : createPlaceInbox({ dataDir: DATA_DIR, store, openCards: openCardRows, live: (threadId, requestId) => askMessageByRequest.has(`${threadId}:${requestId}`), waiting: () => personWaits.waiting(), send: (notification) => { broadcast({ kind: "notify", notification: logNotification(notification) }); }, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), mayAnswer: (auth, threadId, requestId) => cardAnswerRefusal(auth, threadId, requestId, "allow") === null, viewer: (auth) => placeInboxViewer(auth, { personal: CLOUD_PERSONAL, owner: cloudOwnerSession, personOf: personKey }), guestOf: (threadId) => { if (!CLOUD_PERSONAL || !cloudGuestDriven(threadId)) return null; const person = [...cloudThreadStarters(threadId), threadPersonKey(threadId)].find((one) => one && one !== CLOUD_OUTSIDE_KEY && !cloudOwnerPerson(one)); return person ?? null; }, guestName: (threadId) => guestNameIn(store.messagesFor(threadId)), handedBy: (threadId) => { const from = delegatorOf(threadId); return from && from.threadId !== threadId ? from.botId ?? store.botByThread(from.threadId)?.id ?? null : null; } }), named: { personNames: (threadId) => [cfg.profile?.name, CLOUD_PERSONAL && cloudGuestDriven(threadId) ? guestNameIn(store.messagesFor(threadId)) : undefined], elsewhere: (to) => botsElsewhere(botLink.link, (name) => botLink.explain(name, placesElsewhere), to) }, team: CLOUD_TEAM, dataDir: DATA_DIR, store, confined: (threadId) => cloudGuestDriven(threadId), people: teamOwners.people, personName: teamHost.personName, audienceOf: teamHost.audienceOf, starters: threadStarters, departmentMembers: () => readDepartmentMeta().members ?? {}, notify, sees: (person) => visibleTo(person.role === "member" ? { kind: "member", email: person.email } : { kind: "all", email: person.email }), inbox: { askedPerson: teamOwners.routing.askedPerson, delivered: (item, delivery) => teamAway.delivered(item, delivery), changed: (threadId) => { const bot = store.botByThread(threadId); if (bot) broadcast({ kind: "bot", bot: wireBot(bot) }); }, ensureOwnBot: (email) => { ensureDefaultBot(store, { dataDir: DATA_DIR, person: email, team: CLOUD_TEAM?.name ?? null, opened: (made) => void mausbotOwnChat.claim(made) }); }, handedFrom: (threadId) => { const from = delegatorOf(threadId); return from && from.threadId !== threadId ? from.threadId : null; }, continueTurn: relayedTurn({ store, startTurn, state: (botId, threadId) => ({ atCapacity: botAtThreadCapacity(botId, threadId), threadBusy: threadBusy(botId, threadId), groupTurn: roomTurnHolds(activeGroupTurnForBot(botId), threadId, false), parksBehindCoordination: parksBehindCoordination(botId, threadId) }) }), representative: { generate: async (botId, prompt) => (await sideJobs.text("representative", botId)?.generateText(prompt, { timeoutMs: 60_000 })) ?? null, busy: createPersonCalendar({ access: (person) => teamConnections.personApps().includes("googlecalendar") ? teamConnections.people.appsAccess(person) : null, connected: async (access) => (await composio.connectedServices(...teamConnections.via(access))).googlecalendar?.connected === true, relay: (payload, session, signal, access) => composio.relayMcp(teamConnections.via(access)[0], payload as never, session, undefined, signal, teamConnections.via(access)[1]) }).busy } } });
 const imageTools = createImageToolRoutes({ config: () => cfg, dataDir: DATA_DIR, liveTurn: (threadId) => liveTurnByThread.get(threadId), key: turnAttachmentKey, images: (key) => (turnAttachmentsByTurn.get(key) ?? []).filter((item) => item.kind === "image").length, park: (key, image) => { const saved = saveImage(image.bytes, image.mime); turnAttachmentsByTurn.set(key, [...turnAttachmentsByTurn.get(key) ?? [], { kind: "image", path: saved.path, mime: saved.mime }]); } });
+const capabilityExecThreadId = (capability: Pick<InternalCapability, "threadId" | "botId">): string => { const parallelExec = parallelRoomThreadId(capability.threadId, capability.botId); return parallelRoomSlots.get(parallelExec) ? parallelExec : capability.threadId; };
 const noAiNotice = createNoAiNotice({ team: CLOUD_TEAM, dataDir: DATA_DIR, people: () => teamOwners.people?.list() ?? [], personName: teamHost.personName, inbox: () => teamMessages.inbox, language: personLanguages.forLine, threadLanguage: conversationLanguage });
 const botNameClash = createBotNameClash({ store, people: () => teamMessages.people(), profileName: () => cfg.profile?.name });
 const refusedHandoffs = createRefusedHandoffs({ bots: () => store.bots, hides: (from, target) => personalReach.hides(from, target), runOf: (threadId) => (routines?.isActiveThread(threadId) ? routines.runForThread(threadId) ?? undefined : undefined), writerOf: (routineId) => cloudRoutineAuthors?.writer(routineId), askedPerson: teamOwners.routing.askedPerson, theirOwn: (threadId, person) => audienceMember(teamHost.audienceOf(threadId)) === person, inbox: () => teamMessages.inbox, language: conversationLanguage }); const refusedLending = createRefusedLending({ runOf: (threadId) => (routines?.isActiveThread(threadId) ? routines.runForThread(threadId) ?? undefined : undefined), statusOf: (runId) => routines?.listRuns().find((run) => run.id === runId)?.status, lentDevice: () => { const lent = lentNow(); return lent ? deviceWord(lent.platform) : null; }, language: conversationLanguage }); const takeRefusedRun = (threadId: string) => refusedLending.ending(threadId, refusedHandoffs.take(threadId)); /** The computer the person lends My Cloud now, newest first: one source for the word every refusal names it by. */ function lentNow() { return sharedComputers.known(CLOUD_HOME_LENDER).find((one) => one.lent); } const perf = createPerfHost({ dataDir: DATA_DIR, bus, store, watchStalls: !DESKTOP_MANAGED, limits: () => limitClock.report(), engines: () => engineMemory.enginePids(), wholeMachine: Boolean(CLOUD_HOME), ...(DESKTOP_MANAGED ? { launches: { launchId: process.env.OMB_DESKTOP_LAUNCH_ID ?? null, server: launchServerPart, counts: () => ({ bots: store.bots.length, threads: store.bots.reduce((sum, bot) => sum + (bot.tasks?.length ?? 0), 0) }) } } : {}) }); const settingNudges = createSettingNudges({ dataDir: DATA_DIR, store }); const devsReports = createDevsReports({ dataDir: DATA_DIR, store, installId: ENVIRONMENT_ID, performance: perf.lines, appVersion: serverVersion(), runsOn: CLOUD_TEAM ? "Team Cloud" : CLOUD_HOME ? "My Cloud" : DESKTOP_MANAGED ? "desktop app" : HOSTED_WORKSPACE ? "hosted server" : "self-hosted server", recentLog: captureRecentLog(), send: devsReportSender(bugReportEndpoint(process.env, CLOUD_HOME?.adminOrigin)), askStatus: devsStatusAsker(bugReportEndpoint(process.env, CLOUD_HOME?.adminOrigin), CLOUD_HOME), statusEveryMs: Number(process.env.OMB_DEVS_STATUS_MS) || undefined, tell: (threadId, text, person) => { const group = store.groupByThread(threadId), bot = group ? store.bot(group.memberIds[0] ?? "") : store.botByThread(threadId); if (bot) notify({ ...buildNoticeNotification(bot, threadId, text), ...(group ? { groupId: group.id } : {}), ...(CLOUD_TEAM && person ? { forPerson: person } : {}) }); }, working: (threadId) => { const group = store.groupByThread(threadId), bot = group ? null : store.botByThread(threadId); return group ? Boolean(group.busyBotId) || groupThreadIsWorking(group.id, threadId) : Boolean(bot && threadBusy(bot.id, threadId)); }, automated: (threadId) => Boolean(routines?.isActiveThread(threadId)), engine: (instanceId) => (registry.get(instanceId) ? { name: engineName(instanceId), snapshot: registry.lastSnapshot(instanceId) } : null), appsReady: () => composio.configured(cfg), sessions: () => sessions.list(), ownerKey: CLOUD_OWNER_KEY, team: Boolean(CLOUD_TEAM), profileEmail: () => cfg.profile?.email, language: appLanguage, lineLanguage: personLanguages.forLine });
@@ -2841,7 +2858,7 @@ const routineHolds = CLOUD_HOME ? createRoutineHoldsHost({ dataDir: DATA_DIR, st
 const skillsHost = createSkillsLibraryHost({ store, cfg, appendSkillRequestCard, engineConfig: (instanceId) => providerConfigs()[instanceId], instanceOf: (instanceId) => { const instance = registry.get(instanceId); return instance ? { instanceId, driverKind: instance.driverKind } : undefined; },
   projectVmWorkspace: (bot, threadId) => !CLOUD_HOME && !cloudGuestOpened(threadId) && (chosenPin(store.taskByThread(bot.id, threadId)) ?? bot.computer) === "vm" && (localVmMode(cfg) !== "pool" || localVmSeatPool.affinitySeat(threadId) !== null)
     ? localVmTargetForStatus(bot.id, threadId).workspaceDir : undefined });
-const { listBotSkills, readBotSkillFile } = skillsHost; const cloudConnections = createCloudConnectionsHost({ cloudHome: CLOUD_HOME, ownHome: ownHome.owner, config: () => cfg, environmentId: ENVIRONMENT_ID, mcpOAuth, heldKeys, mcpKeys: (name) => mcpKeys.given(name), dataDir: DATA_DIR, email: { accounts: () => emailService.store.list(), adopt: (accounts) => emailService.adopt(accounts) }, stayedNotices: { bots: () => store.bots, language: (threadId) => threadLanguage(threadId), say: (threadId, text, kind) => { store.appendMessage(threadId, kind === "line" ? { role: "bot", kind: "text", text } : { role: "bot", kind: "activity", tool: { name: `notice: ${text}`, ok: true } }); }, notify: (text, bot, threadId) => notify(buildNoticeNotification(bot, threadId, text)), lent: (runsOn) => { const at = sharedComputers.runsOn(CLOUD_HOME_LENDER, runsOn); return Boolean(at.online ?? at.known?.lent); } }, engines: async () => selectableInstances(await registry.describe()).filter((instance) => readyToRun(instance, selectionContext)).map((instance) => instance.instanceId) }); const lentMcp = createLentMcp({ cfg: () => cfg, keys: mcpKeys, computers: sharedComputers, policy: (servers) => managedPolicy.filterMcp(servers), bot: (id) => store.bot(id), principal: (turn) => (CLOUD_TEAM || !botLending() ? null : sharedComputerPrincipal(turn)), notice: (turn) => (CLOUD_HOME ? cloudLendingRefusalNotice(turn) : null), refusal: (turn) => (CLOUD_HOME ? cloudLendingRefusalForBot(turn) : null), mint: (turn) => mintInternalCapability({ ...turn, kind: "lent", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }), active: (turn) => activeInternalGenerationByThread.get(turn.threadId) === turn.generation, origin: `http://127.0.0.1:${PORT}`, personal: CLOUD_PERSONAL, place: CLOUD_HOME ? "My Cloud" : "this server" }); // Security: a team Cloud lends nothing, so nobody's own computer serves its bots.
+const { listBotSkills, readBotSkillFile } = skillsHost; const cloudConnections = createCloudConnectionsHost({ cloudHome: CLOUD_HOME, ownHome: ownHome.owner, config: () => cfg, environmentId: ENVIRONMENT_ID, mcpOAuth, heldKeys, mcpKeys: (name) => mcpKeys.given(name), dataDir: DATA_DIR, email: { accounts: () => emailService.store.list(), adopt: (accounts) => emailService.adopt(accounts) }, stayedNotices: { bots: () => store.bots, language: (threadId) => threadLanguage(threadId), say: (threadId, text, kind) => { store.appendMessage(threadId, kind === "line" ? { role: "bot", kind: "text", text } : { role: "bot", kind: "activity", tool: { name: `notice: ${text}`, ok: true } }); }, notify: (text, bot, threadId) => notify(buildNoticeNotification(bot, threadId, text)), lent: (runsOn) => { const at = sharedComputers.runsOn(CLOUD_HOME_LENDER, runsOn); return Boolean(at.online ?? at.known?.lent); } }, engines: async () => selectableInstances(await registry.describe()).filter((instance) => readyToRun(instance, selectionContext)).map((instance) => instance.instanceId) }); const lentMcp = createLentMcp({ cfg: () => cfg, keys: mcpKeys, computers: sharedComputers, policy: (servers) => managedPolicy.filterMcp(servers), bot: (id) => store.bot(id), principal: (turn) => (CLOUD_TEAM || !botLending() ? null : sharedComputerPrincipal(turn)), notice: (turn) => (CLOUD_HOME ? cloudLendingRefusalNotice(turn) : null), refusal: (turn) => (CLOUD_HOME ? cloudLendingRefusalForBot(turn) : null), mint: (turn) => mintInternalCapability({ ...turn, kind: "lent", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }), active: (turn) => isInternalGenerationActive(turn.threadId, turn.generation), origin: `http://127.0.0.1:${PORT}`, personal: CLOUD_PERSONAL, place: CLOUD_HOME ? "My Cloud" : "this server" }); // Security: a team Cloud lends nothing, so nobody's own computer serves its bots.
 const emailHost = createEmailHost({ service: emailService, dataDir: DATA_DIR, bot: (id) => store.bot(id), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); }, appAllowed: () => managedPolicy.appAllowed("email"), onChange: (listener) => store.onChange(listener as never), markOutside: (threadId) => outsideLineage.mark(threadId) });
 const phones = createPhones({
   dataDir: DATA_DIR, shared: Boolean(HOSTED_WORKSPACE || CLOUD_TEAM), cloudHome: Boolean(CLOUD_HOME), cloudOwnerKey: CLOUD_OWNER_KEY,
@@ -3538,6 +3555,7 @@ type GroupTurnOperation = {
   cancelled: boolean;
   cancellation: AbortController;
   providerHandshakePending: boolean;
+  pendingHandshakes: Set<string>;
   queuedQueueIds?: string[];
   line?: RoomRoundLine;
   /** The person's room line this run answers (its member turns, mentions included, act for whoever wrote it), or the handed-on work it does. */
@@ -3548,8 +3566,11 @@ type GroupTurnOperation = {
 // Wider than busyBotId (setup and queued responders too), so polling clients never mistake a handoff for completion.
 const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, RoomSpeaker>();
+const parallelRoomSlots = new ParallelRoomSlots();
+const publicRoomThreadId = (threadId: string) => parallelRoomSlots.roomThreadId(threadId);
 const roomSpeakers = createRoomSpeakers({
-  speakers: groupSpeakers, operations: groupTurnOperations, group: (id) => store.group(id), groupTasks: (id) => store.groupTasks(id), groupByThread: (threadId) => store.groupByThread(threadId),
+  speakers: groupSpeakers, operations: groupTurnOperations, group: (id) => store.group(id), groupTasks: (id) => store.groupTasks(id), groupByThread: (threadId) => store.groupByThread(publicRoomThreadId(threadId)),
+  roomThreadId: publicRoomThreadId, execThreadIds: (roomThreadId) => parallelRoomSlots.execThreadIds(roomThreadId),
   engine: (threadId) => runningTurnEngines.has(threadId), liveTurn: (threadId) => liveTurns.running(threadId) !== undefined, settling: (threadId) => settlingTurns.has(threadId),
   botBusy: (botId) => Boolean(store.bot(botId)?.busy), now: Date.now,
   forget: (threadId, groupId, speaker, remaining) => {
@@ -3762,7 +3783,7 @@ const channelTaskBlocked = (group: GroupRecord) =>
 const groupQueues = threadMaps.track(new Map<string, Promise<void>>());
 const personalReach = createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (email) => personKey({ id: "", email }), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), level: (bot, email) => { const role = (teamOwners.people?.list() ?? []).find((one) => one.email === email)?.role; return visibleTo(role === "owner" || role === "admin" ? { kind: "all", email } : { kind: "member", email }).level(bot.id); }, crossDepartment: (from, target) => canAutoDelegateAcrossDepartments(from, target, readDepartmentCoordination()) }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), personalReach: () => personalReach, lookedAfterBy: (bot) => (CLOUD_TEAM ? lookedAfterBy(bot, teamHost.personName) : null) });
 const roomJobs = createRoomJobs({ store, coordinator: { active: () => coordinator.active() }, cfg, laneRoomThread,
-  operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => groupSpeakers.get(threadId)?.botId });
+  operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => parallelRoomSlots.speakersOn(threadId, groupSpeakers)[0]?.speaker.botId });
 
 // Claude reuses a session's first system prompt across --resume, so assignment bodies and results must travel in the user turn.
 function coordinationSystemInstructions(): string {
@@ -4144,14 +4165,15 @@ function publicGroupState(record: GroupRecord): WireGroup {
   const openHandoffs = coordinator.active().filter(n => n.groupId === group.id && !ENDED.has(n.status) && !(n.status === "waiting" && n.cards?.length));
   const tasks = store.groupTasks(record.id).map((task) => {
     const working = groupThreadIsWorking(record.id, task.threadId) || openHandoffs.some(n => n.threadId === task.threadId);
-    const speaker = groupSpeakers.get(task.threadId);
+    const speakers = parallelRoomSlots.speakersOn(task.threadId, groupSpeakers);
+    const speaker = speakers[0]?.speaker;
     return {
       ...task,
       working,
       busyBotId: speaker?.botId ?? null,
     };
   });
-  const currentSpeaker = groupSpeakers.get(group.threadId);
+  const currentSpeaker = parallelRoomSlots.speakersOn(group.threadId, groupSpeakers)[0]?.speaker;
   const activeWorking = groupThreadIsWorking(record.id, group.threadId);
   return {
     ...group,
@@ -4181,6 +4203,7 @@ function beginGroupTurnOperation(
     cancelled: false,
     cancellation: new AbortController(),
     providerHandshakePending: false,
+    pendingHandshakes: new Set<string>(),
   };
   const operations = groupTurnOperations.get(groupId) ?? new Set<GroupTurnOperation>();
   operations.add(operation);
@@ -4191,13 +4214,13 @@ function beginGroupTurnOperation(
 }
 
 function finishGroupTurnOperation(groupId: string, operation: GroupTurnOperation) {
-  roomMemberLock.releaseThread(operation.threadId);
+  const execIds = releaseIdleParallelSlots(parallelRoomSlots, operation.threadId, (execId) => groupSpeakers.has(execId), (execId) => roomMemberLock.releaseThread(execId));
   roomTurnEnded(operation);
   automaticTitles.turnEnded(operation.threadId);
   if (operation.goalRun && !operation.goalRun.finished) {
     finishGroupGoalRun(groupId, operation, "failed", "The team run ended before the lead reported an outcome.");
   }
-  clearCancelledProviderHandshake(operation.threadId, `group:${operation.id}`);
+  for (const execId of execIds) clearCancelledProviderHandshake(execId, `group:${operation.id}`);
   const operations = groupTurnOperations.get(groupId);
   operations?.delete(operation);
   if (operations?.size === 0) groupTurnOperations.delete(groupId);
@@ -4227,11 +4250,11 @@ function updateGroupGoalRunProgress(operation: GroupTurnOperation, detail: strin
 type GroupMemberBotAvailability = "ready" | "busy" | "unavailable" | "cancelled" | "timed_out";
 type GroupMemberBotWaitResult = Exclude<GroupMemberBotAvailability, "busy">;
 
-function groupMemberBotAvailability(botId: string, operation: GroupTurnOperation): GroupMemberBotAvailability {
+function groupMemberBotAvailability(botId: string, operation: GroupTurnOperation, lockThreadId = operation.threadId): GroupMemberBotAvailability {
   if (operation.cancelled || operation.cancellation.signal.aborted) return "cancelled";
   const bot = store.bot(botId);
   if (!bot || bot.hidden) return "unavailable";
-  if (roomTurnBlocked(botId, operation.threadId)) return "busy";
+  if (roomTurnBlocked(botId, lockThreadId)) return "busy";
   return "ready";
 }
 
@@ -4243,9 +4266,9 @@ function roomTurnBlocked(botId: string, threadId: string): boolean {
 }
 
 /** One synchronous step, so threads woken by the same release cannot all read the member as free. */
-function claimGroupMemberBot(botId: string, operation: GroupTurnOperation): GroupMemberBotAvailability {
-  const availability = groupMemberBotAvailability(botId, operation);
-  if (availability === "ready") roomMemberLock.claim(botId, operation.threadId);
+function claimGroupMemberBot(botId: string, operation: GroupTurnOperation, lockThreadId = operation.threadId): GroupMemberBotAvailability {
+  const availability = groupMemberBotAvailability(botId, operation, lockThreadId);
+  if (availability === "ready") roomMemberLock.claim(botId, lockThreadId);
   return availability;
 }
 
@@ -4253,9 +4276,10 @@ async function waitForGroupMemberBot(
   bot: BotRecord,
   operation: GroupTurnOperation,
   onWaiting: (detail: string) => void,
+  lockThreadId = operation.threadId,
 ): Promise<GroupMemberBotWaitResult> {
   operation.botIds.delete(bot.id);
-  const initial = claimGroupMemberBot(bot.id, operation);
+  const initial = claimGroupMemberBot(bot.id, operation, lockThreadId);
   if (initial !== "busy") return initial;
   onWaiting(`${bot.name} is finishing another conversation.`);
 
@@ -4276,7 +4300,7 @@ async function waitForGroupMemberBot(
     waitCap.unref?.();
     const check = () => {
       if (settled) return;
-      const availability = claimGroupMemberBot(bot.id, operation);
+      const availability = claimGroupMemberBot(bot.id, operation, lockThreadId);
       if (availability !== "busy") finish(availability);
     };
     const onAbort = () => finish("cancelled");
@@ -4300,113 +4324,17 @@ async function waitForGroupMemberBot(
 
 const heldInterrupts = new Set<string>();
 const summaryReasks = new Set<string>();
-
-function roomHeld(group: GroupRecord | null | undefined, botId: string): boolean {
-  return Boolean(group && !group.dm && group.holds?.[botId]);
-}
-
-function roomThreadIds(group: GroupRecord): string[] {
-  return [...new Set([group.threadId, ...(group.dm ? [] : store.groupTasks(group.id).map((task) => task.threadId))])];
-}
-
-function latestRoomTextId(threadId: string): string | undefined {
-  return store.activePath(threadId).findLast((message) => message.kind === "text" && Boolean(message.text))?.id;
-}
-
-function noteHeldSkip(groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined): void {
-  const group = store.group(groupId);
-  const hold = group?.holds?.[bot.id];
-  if (!group || !hold) return;
-  const heldMessages = messageId
-    ? rememberHeldMessage(group.heldMessages, bot.id, { threadId, messageId })
-    : group.heldMessages;
-  store.patchGroup(groupId, {
-    ...(heldMessages !== group.heldMessages ? { heldMessages } : {}),
-    ...(hold.noted ? {} : { holds: { ...group.holds, [bot.id]: { ...hold, noted: true } } }),
-  });
-  if (hold.noted) return;
-  store.appendMessage(threadId, {
-    role: "bot",
-    kind: "activity",
-    from: { botId: bot.id, name: bot.name, color: bot.color },
-    tool: { name: heldMemberLine(bot.name, threadLanguage(threadId)), ok: false },
-  });
-}
-
-async function interruptHeldMember(groupId: string, botId: string): Promise<void> {
-  const group = store.group(groupId);
-  const bot = store.bot(botId);
-  if (!group || !bot) return;
-  for (const threadId of roomThreadIds(group)) {
-    if (groupSpeakers.get(threadId)?.botId !== botId) continue;
-    heldInterrupts.add(`${threadId}:${botId}`);
-    await runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId).catch(() => {});
-    closeOpenApprovals(threadId);
-  }
-}
-
-/** Applied at accept, before the message queues behind a busy room, so a stop reaches a member working now. */
-function applyRoomHoldsFromMessage(groupId: string, text: string, mentions?: readonly string[]): void {
-  const group = store.group(groupId);
-  if (!group || group.dm) return;
-  const members = group.memberIds
-    .map((id) => store.bot(id))
-    .filter((bot): bot is BotRecord => Boolean(bot) && !bot!.hidden);
-  const mentioned = mentionedBots(text, members, mentions).map((bot) => bot.id);
-  const change = applyHoldDirective(group.holds, classifyHoldDirective(text, mentioned), members.map((bot) => bot.id), Date.now());
-  if (!change.held.length && !change.released.length) return;
-  store.patchGroup(groupId, { holds: change.holds });
-  for (const botId of change.held) void interruptHeldMember(groupId, botId);
-}
-
-function setRoomHold(groupId: string, botId: string, held: boolean): GroupRecord | null {
-  const group = store.group(groupId);
-  if (!group || group.dm || !group.memberIds.includes(botId)) return null;
-  const directive = held
-    ? { hold: [botId], holdAll: false, release: [], releaseAll: false }
-    : { hold: [], holdAll: false, release: [botId], releaseAll: false };
-  const change = applyHoldDirective(group.holds, directive, group.memberIds, Date.now());
-  if (change.held.length || change.released.length) store.patchGroup(groupId, { holds: change.holds });
-  if (held) void interruptHeldMember(groupId, botId);
-  return store.group(groupId) ?? null;
-}
-
-function heldReplayFor(groupId: string, threadId: string, botId: string, userName: PersonName, roomContext: string): { block: string; messageIds: string[] } {
-  const entries = (store.group(groupId)?.heldMessages?.[botId] ?? []).filter((entry) => entry.threadId === threadId);
-  if (!entries.length) return { block: "", messageIds: [] };
-  const messages = store.messagesFor(threadId);
-  const byId = new Map(messages.map((message) => [message.id, message]));
-  const lines = entries.flatMap((entry) => {
-    const message = byId.get(entry.messageId);
-    if (!message?.text) return [];
-    const speaker = message.role === "user" ? speakerOf(userName, message) : message.from ? peerName(message.from.name) : "Bot";
-    const heldNote = lineNote(message, { shared: false, name: () => speaker }), line = `${heldNote ? `${heldNote}\n` : ""}${speaker}: ${escapeNotes(transcriptText(message, byId, userName)).slice(0, 1_000)}`;
-    return roomContext.includes(line) ? [`${speaker}: (in the conversation above) ${escapeNotes(message.text).slice(0, 120)}`] : [line];
-  });
-  return {
-    block: lines.length
-      ? `\n\nYou were stopped (held) in this room and have just been brought back. While you were held, these messages were addressed to you:\n${lines.join("\n")}`
-      : "",
-    messageIds: entries.map((entry) => entry.messageId),
-  };
-}
-
-function clearHeldReplay(groupId: string, botId: string, messageIds: readonly string[]): void {
-  if (!messageIds.length) return;
-  const group = store.group(groupId);
-  const current = group?.heldMessages?.[botId];
-  if (!group || !current) return;
-  const remaining = current.filter((entry) => !messageIds.includes(entry.messageId));
-  const heldMessages = { ...group.heldMessages };
-  if (remaining.length) heldMessages[botId] = remaining;
-  else delete heldMessages[botId];
-  store.patchGroup(groupId, { heldMessages });
-}
+const { roomHeld, roomThreadIds, latestRoomTextId, noteHeldSkip, interruptHeldMember, applyRoomHoldsFromMessage, setRoomHold, heldReplayFor, clearHeldReplay } = createRoomHoldsHost({
+  store, slots: parallelRoomSlots, groupSpeakers, heldInterrupts, threadLanguage,
+  interruptExecThread: async (bot, execThreadId) => { await runningTurnInstance(bot, execThreadId)?.adapter.interruptTurn(execThreadId).catch(() => {}); },
+  closeOpenApprovals,
+});
 
 async function waitForChatRoomMember(
   operation: GroupTurnOperation,
   threadId: string,
   bot: BotRecord,
+  lockThreadId = operation.threadId,
 ): Promise<"run" | "skip" | "stop"> {
   const language = threadLanguage(threadId), waitTool = {
     name: serverLine(language, "server.rooms.finishingElsewhere", { bot: bot.name }),
@@ -4420,7 +4348,7 @@ async function waitForChatRoomMember(
       from: { botId: bot.id, name: bot.name, color: bot.color },
       tool: waitTool,
     });
-  });
+  }, lockThreadId);
   switch (availability) {
     case "ready":
       if (waitChip) store.patchMessage(threadId, waitChip.id, { tool: { ...waitTool, ok: true } });
@@ -4487,25 +4415,27 @@ function cancelGroupTurnOperations(
     coordinator.stopAwaitingDirect(threadId);
     coordinator.cancelRoom(groupId, threadId);
   }
-  roomMemberLock.releaseThread(threadId);
+  for (const execId of parallelRoomSlots.execThreadIds(threadId)) roomMemberLock.releaseThread(execId);
   for (const operation of groupTurnOperations.get(groupId) ?? []) {
     if (operation.threadId !== threadId) continue;
     operation.cancelled = true;
     operation.cancellation.abort();
     finishGroupGoalRun(groupId, operation, outcome.status, outcome.detail);
-    if (operation.providerHandshakePending) {
-      markCancelledProviderHandshake(operation.threadId, `group:${operation.id}`);
+    for (const execId of operation.pendingHandshakes) {
+      markCancelledProviderHandshake(execId, `group:${operation.id}`);
     }
   }
 }
 
-function groupProviderHandshakeStarted(operation: GroupTurnOperation): void {
-  operation.providerHandshakePending = true;
+function groupProviderHandshakeStarted(operation: GroupTurnOperation, execThreadId = operation.threadId): void {
+  operation.pendingHandshakes.add(execThreadId);
+  operation.providerHandshakePending = operation.pendingHandshakes.size > 0;
 }
 
-function groupProviderHandshakeSettled(operation: GroupTurnOperation): void {
-  operation.providerHandshakePending = false;
-  clearCancelledProviderHandshake(operation.threadId, `group:${operation.id}`);
+function groupProviderHandshakeSettled(operation: GroupTurnOperation, execThreadId = operation.threadId): void {
+  operation.pendingHandshakes.delete(execThreadId);
+  operation.providerHandshakePending = operation.pendingHandshakes.size > 0;
+  clearCancelledProviderHandshake(execThreadId, `group:${operation.id}`);
 }
 
 /** Every room thread this bot has a turn in. */
@@ -4518,10 +4448,11 @@ function groupTurnsForBot(botId: string): { group: GroupRecord; threadId: string
       }
     }
     // A speaker counts only in a thread of this room.
-    for (const [threadId, speaker] of groupSpeakers) {
-      if (speaker.botId !== botId || turns.has(threadId)) continue;
-      if (group.dm ? group.threadId === threadId : Boolean(store.groupTaskByThread(group.id, threadId))) {
-        turns.set(threadId, { group, threadId });
+    for (const [execThreadId, speaker] of groupSpeakers) {
+      const roomThreadId = publicRoomThreadId(execThreadId);
+      if (speaker.botId !== botId || turns.has(roomThreadId)) continue;
+      if (group.dm ? group.threadId === roomThreadId : Boolean(store.groupTaskByThread(group.id, roomThreadId))) {
+        turns.set(roomThreadId, { group, threadId: roomThreadId });
       }
     }
     if (group.busyBotId === botId && ![...turns.values()].some((turn) => turn.group.id === group.id)) {
@@ -4871,12 +4802,14 @@ async function answerRequest(
   const card = cardMessage?.card;
   const remembered = rememberCommand ? pendingCommandRules.get(`${threadId}:${requestId}`) : undefined;
   // The live turn owns this question, as it owns Stop and steer.
-  const instance = runningTurnEngines.get(threadId) ?? registry.get(instanceId);
+  const execThreadId = parallelRoomSlots.execThreadIds(threadId).find((id) => runningTurnEngines.has(id) && askMessageByRequest.has(`${id}:${requestId}`))
+    ?? threadId;
+  const instance = runningTurnEngines.get(execThreadId) ?? registry.get(instanceId);
   let outcome: RequestOutcome = "unavailable";
   if (instance) {
     try {
       // Only a card that offered "Allow for this session" can keep one: never a guest's turn, a sandbox widening or the person's own computer.
-      outcome = await instance.adapter.respondToRequest(threadId, requestId, { behavior, message, always: always && behavior === "allow" && card?.allowSession === true });
+      outcome = await instance.adapter.respondToRequest(execThreadId, requestId, { behavior, message, always: always && behavior === "allow" && card?.allowSession === true });
     } catch {
       outcome = "unavailable";
     }
@@ -4984,18 +4917,22 @@ async function respondToCard(input: {
 }
 
 function closeOpenApprovals(threadId: string): void {
-  for (const key of pendingCommandRules.keys()) if (key.startsWith(`${threadId}:`)) pendingCommandRules.delete(key);
+  const roomThreadId = publicRoomThreadId(threadId);
+  prunePendingCommandRules(pendingCommandRules, askMessageByRequest, threadId, roomThreadId);
   cancelPeerApprovalsForThread(threadId); cancelYourComputerAsks(threadId); computerAsks?.asks.cancel(threadId);
-  for (const message of store.messagesFor(threadId)) {
+  for (const message of store.messagesFor(roomThreadId)) {
     const card = message.card;
     if (!card?.requestId || card.answered || card.dismissed) continue;
     if (card.routineRequest || card.skillRequest || message.inbox) continue;
+    if (threadId !== roomThreadId && !askMessageByRequest.has(`${threadId}:${card.requestId}`)) continue;
     if (isPersistentQuestionCard(card)) {
       askMessageByRequest.delete(`${threadId}:${card.requestId}`);
+      askMessageByRequest.delete(`${roomThreadId}:${card.requestId}`);
       continue;
     }
-    store.patchMessage(threadId, message.id, { card: { ...card, answered: "unavailable", dismissed: true } });
+    store.patchMessage(roomThreadId, message.id, { card: { ...card, answered: "unavailable", dismissed: true } });
     askMessageByRequest.delete(`${threadId}:${card.requestId}`);
+    askMessageByRequest.delete(`${roomThreadId}:${card.requestId}`);
   }
 }
 
@@ -5057,28 +4994,30 @@ const watchdog = new TurnWatchdog({
   stallMs: TURN_STALL_MS, toolStallMs: TOOL_STALL_MS, parkedStallMs: COMPUTER_WAIT_MAX_MS + TURN_STALL_MS, engineExitStallMs: ENGINE_EXIT_STALL_MS, commandCpuMs: (turn, since) => engineCommandCpuMs(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId, since),
   checkMs: 60_000, unheld: { threads: () => idleThreads.unheld(), free: (threadId, botId) => idleThreads.free(botId, threadId) }, engineGone: (turn) => engineProcessGone(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId), engineExited: (turn) => engineProcessExited(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId),
   onStall: (turn, silentMs, reason) => {
+    const publicThreadId = publicRoomThreadId(turn.threadId);
     const stalledResourceOwner = turnResourceOwners.get(turn.threadId);
     const stalledGeneration = directTurnGenerationByThread.get(turn.threadId);
     const stalledProviderTurn = directRequestOwners.get(turn.threadId);
     cancelDirectTurnDispatch(turn.botId, turn.threadId);
     const stalledVmTarget = localVmThreadTargets.get(turn.threadId);
-    revokeInternalCapabilitiesForThread(turn.threadId);
+    if (turn.threadId !== publicThreadId && stalledResourceOwner) revokeInternalCapabilityGeneration(publicThreadId, stalledResourceOwner.generation);
+    else revokeInternalCapabilitiesForThread(publicThreadId);
     repeats.settle(turn.threadId);
     const bot = botForThread(turn.botId, turn.threadId);
     const routineRun = activeRoutineRunForThread(turn.threadId);
     void runningTurnInstance(bot, turn.threadId)?.adapter.interruptTurn(turn.threadId).catch(() => {});
     const minutes = Math.round(silentMs / 60_000), notice = stallNotice(turn, silentMs, Date.now(), reason), stallCause = chatNotice(notice.key, notice.params), cause = reason === "server-error" ? SERVER_ERROR_CAUSE : engineMemory.stallCause(turn.threadId, stallCause);
-    const stalled = stoppedTurnText(turn.threadId, liveTurnByThread.get(turn.threadId), cause);
+    const stalled = stoppedTurnText(publicThreadId, liveTurnByThread.get(turn.threadId), cause);
     if (routineRun?.target === "bot") {
       routines?.failThread(turn.threadId, reason === "server-error" ? cause : engineMemory.stallCause(turn.threadId, reason === "engine-exited" ? stallCause : `No activity for ${minutes} minutes — the routine was stopped`), { cause: "stalled" });
     }
-    store.appendMessage(turn.threadId, {
+    store.appendMessage(publicThreadId, {
       role: "bot",
       kind: "activity",
       tool: cause === stallCause ? failedNoticeTool(notice.key, notice.params) : failedTurnTool(cause),
     });
     if (bot && routineRun?.target !== "bot") {
-      reportIncident({ kind: "stalled", bot, threadId: turn.threadId, detail: cause });
+      reportIncident({ kind: "stalled", bot, threadId: publicThreadId, detail: cause });
     }
     settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
     turnUsage.delete(turn.threadId);
@@ -5100,13 +5039,14 @@ const watchdog = new TurnWatchdog({
       if (stalledVmTarget && localVmThreadTargets.get(turn.threadId) === stalledVmTarget) {
         releaseLocalVmThread(turn.threadId);
       }
-      const group = store.groupByThread(turn.threadId);
+      const group = store.groupByThread(publicRoomThreadId(turn.threadId));
       const speaker = groupSpeakers.get(turn.threadId);
       const stalledRoomSpeaker = group && speaker?.botId === turn.botId;
       if (stalledRoomSpeaker) {
         groupSpeakers.delete(turn.threadId);
+        parallelRoomSlots.release(turn.threadId);
         const remaining = group ? activeGroupSpeaker(group.id) : undefined;
-        markGroupThreadUnreadAfterTurn(store, group.id, turn.threadId, remaining?.botId ?? null);
+        markGroupThreadUnreadAfterTurn(store, group.id, publicRoomThreadId(turn.threadId), remaining?.botId ?? null);
       }
       // A cleared UI busy flag must not strand this finished generation's computer claim.
       releaseTurnResources(stalledResourceOwner);
@@ -5164,7 +5104,7 @@ bus.subscribe((event: RuntimeEvent) => {
   if (event.type === "turn.completed" || event.type === "session.exited") {
     runningTurnEngines.delete(event.threadId);
     const rows = endMemoryTurn(event.threadId);
-    if (rows.length && (store.botByThread(event.threadId) || store.groupByThread(event.threadId))) {
+    if (rows.length && (store.botByThread(event.threadId) || store.groupByThread(publicRoomThreadId(event.threadId)))) {
       memoryRowsByThread.set(event.threadId, rows);
     } else memoryRowsByThread.delete(event.threadId);
   }
@@ -5679,7 +5619,7 @@ const autoVmClaims: AutoVmClaimTable = new Map();
 const COMPUTER_CALL_WAIT_MS = Math.min(CONTROL_WAIT_MS, Math.max(500, Number(process.env.OMB_COMPUTER_CALL_WAIT_MS) || CONTROL_WAIT_MS));
 const COMPUTER_CALL_ACT_WITHIN_MS = Math.min(CONTROL_ACT_WITHIN_MS, Math.max(100, Number(process.env.OMB_COMPUTER_CALL_ACT_WITHIN_MS) || CONTROL_ACT_WITHIN_MS));
 const COMPUTER_CALL_POLL_MS = 250;
-const browserSeats = createBrowserSeats({ resources: turnResources, claim: claimTurnResource, active: (owner) => activeInternalGenerationByThread.get(owner.threadId) === owner.generation, working: (session) => browserRuntime.working(session), holderOf: holderOfTurn, language: threadLanguage, callWaitMs: COMPUTER_CALL_WAIT_MS, actWithinMs: COMPUTER_CALL_ACT_WITHIN_MS, ...(Number(process.env.OMB_BROWSER_IDLE_HANDOVER_MS) > 0 ? { idleHandoverMs: Number(process.env.OMB_BROWSER_IDLE_HANDOVER_MS) } : {}),
+const browserSeats = createBrowserSeats({ resources: turnResources, claim: claimTurnResource, active: (owner) => isInternalGenerationActive(owner.threadId, owner.generation), working: (session) => browserRuntime.working(session), holderOf: holderOfTurn, language: threadLanguage, callWaitMs: COMPUTER_CALL_WAIT_MS, actWithinMs: COMPUTER_CALL_ACT_WITHIN_MS, ...(Number(process.env.OMB_BROWSER_IDLE_HANDOVER_MS) > 0 ? { idleHandoverMs: Number(process.env.OMB_BROWSER_IDLE_HANDOVER_MS) } : {}),
   row: (threadId, name, threadRef) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true }, ...(threadRef ? { threadRef } : {}) }); },
   waitStarted: (threadId, resource, position, holder) => bus.publish({ ...waitEventBase(threadId), type: "turn.wait_started", resource, position, ...(holder ? { holder } : {}) }),
   waitEnded: (threadId, resource, outcome, waitedMs, holder) => bus.publish({ ...waitEventBase(threadId), type: "turn.wait_ended", resource, outcome, waitedMs, ...(holder ? { holder } : {}) }) });
@@ -6424,16 +6364,19 @@ bus.subscribe((event: RuntimeEvent) => {
     broadcast({ kind: "runtime", event: publicAssistantEvent });
   }
   const privateImageEvent = event.type === "item.completed" && event.itemType === "assistant_image";
+  const parallelSlot = parallelRoomSlots.get(event.threadId);
+  const publicThreadId = parallelSlot?.roomThreadId ?? event.threadId;
   if (!privateImageEvent) {
     // Exact executable input is internal; the bus's persistence redactor does not scrub the live event.
-    const publicEvent = event.type === "request.opened" ? { ...event, command: undefined, commandLine: undefined, reads: undefined } : publicReplyEvent(event, groupSpeakers.get(event.threadId)?.botId);
-    broadcast({ kind: "runtime", event: publicChatStatus(publicEvent, directRequestOwners.get(event.threadId), activeInternalGenerationByThread.get(event.threadId)) });
+    const rawEvent = parallelSlot ? { ...event, threadId: publicThreadId } : event;
+    const publicEvent = rawEvent.type === "request.opened" ? { ...rawEvent, command: undefined, commandLine: undefined, reads: undefined } : publicReplyEvent(rawEvent, groupSpeakers.get(event.threadId)?.botId);
+    broadcast({ kind: "runtime", event: publicChatStatus(publicEvent, directRequestOwners.get(publicThreadId), activeInternalGenerationByThread.get(publicThreadId)) });
   }
-  if (event.type === "turn.completed") { const note = runComputers.turnEnded(event.threadId, event.ok); if (note) store.appendMessage(event.threadId, { role: "bot", kind: "activity", tool: { name: `recovery: ${note}`, ok: true } }); } const routineRun = privateImageEvent ? null : (routines?.handleRuntimeEvent(withHeldReason(event)) ?? null);
+  if (event.type === "turn.completed") { const note = runComputers.turnEnded(event.threadId, event.ok); if (note) store.appendMessage(publicThreadId, { role: "bot", kind: "activity", tool: { name: `recovery: ${note}`, ok: true } }); } const routineRun = privateImageEvent ? null : (routines?.handleRuntimeEvent(withHeldReason(event)) ?? null);
   const replayed = savedSteps.dispatch.answering(event); limitClock.noteRuntimeEvent(replayed ? undefined : runningTurnEngines.get(event.threadId)?.instanceId, event);
   const ownerBot = store.botByThread(event.threadId); // A quick route's model is the one this turn ran on, so its holds and its working turns are that model's.
   const bot = ownerBot ? botForThread(ownerBot.id, event.threadId) ?? undefined : undefined; if (bot && !replayed) limitTakeover.noteRuntimeEvent(bot.id, { ...bot.modelSelection, model: quickFallback.routedModel(event.threadId) ?? bot.modelSelection.model }, event);
-  const group = bot ? undefined : store.groupByThread(event.threadId);
+  const group = bot ? undefined : store.groupByThread(publicThreadId);
   if (!bot && !group) return;
   const speaker = group ? groupSpeakers.get(event.threadId) : undefined;
   if (speaker && !replayed) roomLimits.noteEvent(speaker.botId, event);
@@ -6442,19 +6385,19 @@ bus.subscribe((event: RuntimeEvent) => {
     const owner = bot ? directRequestOwners.get(event.threadId) : undefined;
     const proven = owner?.messageId && !owner.stopped && owner.generation === directTurnGenerationByThread.get(event.threadId) &&
       owner.turnId && (!event.turnId || event.turnId === owner.turnId);
-    const routed = group && m.role === "bot" && m.kind === "text" ? routedRoomReplies.get(event.threadId) : undefined;
+    const routed = group && m.role === "bot" && m.kind === "text" ? routedRoomReplies.get(event.threadId) ?? routedRoomReplies.get(publicThreadId) : undefined;
     const routedBy = routed && speaker && routed.botId === speaker.botId ? routed.routedBy : undefined;
-    if (routedBy) routedRoomReplies.delete(event.threadId);
-    const message = store.appendMessage(event.threadId, group && m.role === "bot" ? { ...m, from: speaker, ...(routedBy ? { routedBy } : {}) }
+    if (routedBy) { routedRoomReplies.delete(event.threadId); routedRoomReplies.delete(publicThreadId); }
+    const message = store.appendMessage(publicThreadId, group && m.role === "bot" ? { ...m, from: speaker, ...(routedBy ? { routedBy } : {}) }
       : proven ? { ...m, requestMessageId: owner.messageId } : m);
     return message;
   };
   // A client abort sometimes arrives as assistant text or runtime.error: one stopped row, no half reply (a person's Stop keeps what was said). One turn can emit both.
   const pushStoppedTurn = (turnId: string | undefined) => {
-    const byPerson = personStops.stopped(event.threadId, turnId);
+    const byPerson = personStops.stopped(publicThreadId, turnId);
     if (!byPerson) lastReply.delete(event.threadId);
     stoppedTurns.set(event.threadId, turnId ?? liveTurnByThread.get(event.threadId));
-    const row = stoppedTurnRow(store.messagesFor(event.threadId), turnId, byPerson, personStops.stopper(event.threadId));
+    const row = stoppedTurnRow(store.messagesFor(publicThreadId), turnId, byPerson, personStops.stopper(publicThreadId));
     if (row) pushMessage(row);
   };
   const pushAssistantText = (text: string, turnId: string | undefined) => {
@@ -6466,19 +6409,20 @@ bus.subscribe((event: RuntimeEvent) => {
       return;
     }
     const message = pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(event.type === "item.completed" && event.itemId ? { itemId: event.itemId } : {}) });
-    if (!replayed && message.text) automaticTitles.assistantReply(event.threadId, turnId, message.text);
+    if (!replayed && message.text) automaticTitles.assistantReply(publicThreadId, turnId, message.text);
     lastReply.set(event.threadId, spoken.text);
   };
   const landParkedFiles = () => {
-    const { files, strays } = takeParkedFiles(turnAttachmentsByTurn, event.threadId, event.turnId);
-    if (strays.length) console.warn(`[turn-files] thread=${event.threadId} turn=${event.turnId ?? "none"} took files parked under ${strays.join(", ")}`);
+    const { files, strays } = takeParkedFiles(turnAttachmentsByTurn, event.threadId, event.turnId, !parallelSlot);
+    if (parallelSlot) files.push(...takeParkedFiles(turnAttachmentsByTurn, publicThreadId, event.turnId, false).files);
+    if (strays.length) console.warn(`[turn-files] thread=${publicThreadId} turn=${event.turnId ?? "none"} took files parked under ${strays.join(", ")}`);
     const { land, discard } = settleParkedFiles(files, redactSecretsInText, Boolean(goalCoordinatorTurn || ambiguousCoordinatorText));
     for (const file of discard) deleteAttachment(file.path);
-    landTurnFiles(store, { threadId: event.threadId, turnId: completedTurnId, ...(speaker ? { from: speaker } : {}) }, land, pushMessage);
+    landTurnFiles(store, { threadId: publicThreadId, turnId: completedTurnId, ...(speaker ? { from: speaker } : {}) }, land, pushMessage);
   };
 
   if (coordinatorVisibleText) pushAssistantText(coordinatorVisibleText, completedTurnId);
-  if (bot) handoffs.onEvent(event); else roomSessions.onEvent(event);
+  if (bot) handoffs.onEvent(event); else if (!parallelSlot) roomSessions.onEvent(event);
 
   if (event.turnId) liveTurnByThread.set(event.threadId, event.turnId);
   const requestOwner = bot ? directRequestOwners.get(event.threadId) : undefined;
@@ -6526,11 +6470,11 @@ bus.subscribe((event: RuntimeEvent) => {
         let toolName = "tool";
         if (messageId) {
           // The whole tool object is replaced, so carry `spoken` across.
-          const existing = store.messagesFor(event.threadId).find((m) => m.id === messageId)?.tool;
+          const existing = store.messagesFor(publicThreadId).find((m) => m.id === messageId)?.tool;
           toolName = existing?.name ?? "tool";
-          store.patchMessage(event.threadId, messageId, {
-            tool: { ...existing, name: toolName, ok: event.ok, output: event.output === undefined ? undefined : scrubHeldSecrets(event.output), ...mcpToolProblem(toolName, event.ok, event.output, Object.keys(cfg.mcpServers ?? {}), threadLanguage(event.threadId)) },
-          }); void connectionHealth.toolStep({ threadId: event.threadId, generation: activeInternalGenerationByThread.get(event.threadId), tool: toolName, ok: event.ok, output: event.output }).catch(() => {});
+          store.patchMessage(publicThreadId, messageId, {
+            tool: { ...existing, name: toolName, ok: event.ok, output: event.output === undefined ? undefined : scrubHeldSecrets(event.output), ...mcpToolProblem(toolName, event.ok, event.output, Object.keys(cfg.mcpServers ?? {}), threadLanguage(publicThreadId)) },
+          }); void connectionHealth.toolStep({ threadId: publicThreadId, generation: activeInternalGenerationByThread.get(publicThreadId), tool: toolName, ok: event.ok, output: event.output }).catch(() => {});
           toolMessageByItem.delete(itemKey);
         }
         if (bot && event.itemId) restartRecoveryHost.onRuntimeEvent(event, toolName);
@@ -6676,10 +6620,10 @@ bus.subscribe((event: RuntimeEvent) => {
           }),
         },
       });
-      if (event.requestId) { askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id); if (!permission && asker) askCards.askedAgain(event.threadId, event.requestId, asker.id); }
-      if (command && asker && event.requestId) pendingCommandRules.set(`${event.threadId}:${event.requestId}`, { botId: asker.id, candidate: command });
+      if (event.requestId) { askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id); if (parallelSlot) askMessageByRequest.set(`${publicThreadId}:${event.requestId}`, message.id); if (!permission && asker) askCards.askedAgain(publicThreadId, event.requestId, asker.id); }
+      if (command && asker && event.requestId) pendingCommandRules.set(`${publicThreadId}:${event.requestId}`, { botId: asker.id, candidate: command });
       appendDecision(DATA_DIR, {
-        threadId: event.threadId,
+        threadId: publicThreadId,
         requestId: event.requestId,
         botId: asker?.id,
         botName: asker?.name,
@@ -6691,16 +6635,16 @@ bus.subscribe((event: RuntimeEvent) => {
         unattended: unattended || undefined,
       });
       if (asker) {
-        const card = store.messagesFor(event.threadId).find((candidate) => candidate.id === message.id)?.card;
+        const card = store.messagesFor(publicThreadId).find((candidate) => candidate.id === message.id)?.card;
         if (card && !card.answered) {
           if (bot) store.setTaskActivity(bot.id, event.threadId, "waiting-on-you");
           else if (store.roomActivities.of(asker.id, event.threadId).busy) store.setActivity(asker.id, "waiting-on-you", event.threadId);
-          if (event.requestId) askCards.showWaitingOnPersonChip(event.threadId, event.requestId, asker, permission ? "approval" : "answer");
+          if (event.requestId) askCards.showWaitingOnPersonChip(publicThreadId, event.requestId, asker, permission ? "approval" : "answer");
           const notificationBot = (routineRun && routineSourceOwner(routineRun)?.bot) || asker;
           notify(buildNotification(
             permission ? "approval" : "question",
             notificationBot,
-            (routineRun && routineSourceThread(routineRun)) || event.threadId,
+            (routineRun && routineSourceThread(routineRun)) || publicThreadId,
             routineRun?.attention ? `${routineRun.routineName}: ${routineRun.attention}` : event.summary,
           ), routineRun ? { routine: true } : undefined);
         }
@@ -6708,22 +6652,22 @@ bus.subscribe((event: RuntimeEvent) => {
       break;
     }
     case "request.resolved": {
-      if (event.requestId) pendingCommandRules.delete(`${event.threadId}:${event.requestId}`);
-      if (event.requestId) askCards.settleWaitingOnPersonChips(event.threadId, event);
+      if (event.requestId) { pendingCommandRules.delete(`${event.threadId}:${event.requestId}`); pendingCommandRules.delete(`${publicThreadId}:${event.requestId}`); }
+      if (event.requestId) askCards.settleWaitingOnPersonChips(publicThreadId, event);
       const waiting = bot ?? (speaker ? store.bot(speaker.botId) : undefined);
       if (bot && turnWaitedOnPerson(store.taskByThread(bot.id, event.threadId))) {
         store.setTaskActivity(bot.id, event.threadId, "working");
       } else if (!bot && waiting && turnWaitedOnPerson(store.roomActivities.of(waiting.id, event.threadId))) store.setActivity(waiting.id, "working", event.threadId);
-      const messageId = event.requestId ? askMessageByRequest.get(`${event.threadId}:${event.requestId}`) : null;
+      const messageId = event.requestId ? askMessageByRequest.get(`${event.threadId}:${event.requestId}`) ?? askMessageByRequest.get(`${publicThreadId}:${event.requestId}`) : null;
       if (messageId) {
-        const existing = store.messagesFor(event.threadId).find((m) => m.id === messageId);
+        const existing = store.messagesFor(publicThreadId).find((m) => m.id === messageId);
         if (existing?.card && !existing.card.answered) {
           if (existing.card.requestType === "permission") {
-            if (event.source === "timeout") unansweredApprovals.record(event.threadId, event.turnId, existing.card.tool, existing.card.subtitle);
-            else if (event.source !== "system" && event.source !== "unavailable") unansweredApprovals.answered(event.threadId, event.turnId, existing.card.tool, existing.card.subtitle);
+            if (event.source === "timeout") unansweredApprovals.record(publicThreadId, event.turnId, existing.card.tool, existing.card.subtitle);
+            else if (event.source !== "system" && event.source !== "unavailable") unansweredApprovals.answered(publicThreadId, event.turnId, existing.card.tool, existing.card.subtitle);
           }
           if (shouldSettleRequestCard(existing.card, event.source)) {
-            store.patchMessage(event.threadId, messageId, {
+            store.patchMessage(publicThreadId, messageId, {
               card: {
                 ...existing.card,
                 answered: event.behavior,
@@ -6733,7 +6677,7 @@ bus.subscribe((event: RuntimeEvent) => {
             });
           }
         }
-        if (event.requestId) askMessageByRequest.delete(`${event.threadId}:${event.requestId}`);
+        if (event.requestId) { askMessageByRequest.delete(`${event.threadId}:${event.requestId}`); askMessageByRequest.delete(`${publicThreadId}:${event.requestId}`); }
       }
       break;
     }
@@ -6775,8 +6719,8 @@ bus.subscribe((event: RuntimeEvent) => {
       landParkedFiles();
       if (bot) progressiveIntake.settleCompletedTurn(event.threadId, completedTurnId, stopped, queuedSteerRowIds(event.threadId));
       if (completedTurnId) {
-        const terminal = store.markTerminalAssistantMessage(event.threadId, completedTurnId);
-        if (terminal) store.patchMessage(event.threadId, terminal.id, { turnSucceeded: event.ok });
+        const terminal = store.markTerminalAssistantMessage(publicThreadId, completedTurnId);
+        if (terminal) store.patchMessage(publicThreadId, terminal.id, { turnSucceeded: event.ok });
         if (bot && event.ok) store.suggestTaskLink(bot.id, event.threadId, store.activePath(event.threadId)
           .filter((message) => message.role === "bot" && message.kind === "text" && message.turnId === completedTurnId)
           .map((message) => message.text ?? "").join("\n"));
@@ -6915,12 +6859,12 @@ bus.subscribe((event: RuntimeEvent) => {
         const tokens = event.usage ?? lastReported;
         const speakingBot = store.bot(speaker.botId);
         const selection = roomLimits.selectionOf(event.threadId) ?? speakingBot?.modelSelection;
-        roomMemberContexts.record(event.threadId, speaker.botId, compactionReading(registry.get(event.providerInstanceId ?? selection?.instanceId ?? "")?.adapter.capabilities, lastContext), selection?.model, selection && registry.get(selection.instanceId)?.models);
+        roomMemberContexts.record(publicThreadId, speaker.botId, compactionReading(registry.get(event.providerInstanceId ?? selection?.instanceId ?? "")?.adapter.capabilities, lastContext), selection?.model, selection && registry.get(selection.instanceId)?.models);
         const promptBytes = turnPromptBytes.get(event.threadId);
         turnPromptBytes.delete(event.threadId);
         bookTurnUsage({
           botId: speaker.botId, botName: speaker.name,
-          threadId: event.threadId,
+          threadId: publicThreadId,
           instanceId: selection?.instanceId ?? "unknown",
           driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
           model: selection?.model ?? "unknown",
@@ -6931,7 +6875,7 @@ bus.subscribe((event: RuntimeEvent) => {
           costUsd: event.cost ?? null,
           trigger: routineRun
             ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-            : turnTriggers.get(event.threadId) ?? { kind: "owner" },
+            : turnTriggers.get(publicThreadId) ?? { kind: "owner" },
         });
         void flushUsageLedger(DATA_DIR).then(() => {
           groupUsageReader.refresh();
@@ -6941,21 +6885,22 @@ bus.subscribe((event: RuntimeEvent) => {
         if (completedTurnId) {
           void scheduleTurnDigest({
             botId: speaker.botId, botName: speaker.name,
-            threadId: event.threadId, turnId: completedTurnId,
+            threadId: publicThreadId, turnId: completedTurnId,
             driverKind: selection && registry.get(selection.instanceId)?.driverKind,
             reply, from: speaker,
-            isCurrent: () => store.groupByThread(event.threadId)?.id === group.id,
+            isCurrent: () => store.groupByThread(publicThreadId)?.id === group.id,
             usage: { input: tokens?.input ?? 0, output: tokens?.output ?? 0, costUsd: event.cost ?? null },
           });
         }
         liveTurnByThread.delete(event.threadId);
-        if (event.ok && !stopped && speakingBot) notify(buildMentionNotification(store, speakingBot, group, { threadId: event.threadId, turnId: completedTurnId, reply, profileName: CLOUD_TEAM ? undefined : cfg.profile?.name }));
+        if (event.ok && !stopped && speakingBot) notify(buildMentionNotification(store, speakingBot, group, { threadId: publicThreadId, turnId: completedTurnId, reply, profileName: CLOUD_TEAM ? undefined : cfg.profile?.name }));
       }
       if (speaker) {
         releaseTurnResources(turnResourceOwners.get(event.threadId));
         groupSpeakers.delete(event.threadId);
+        parallelRoomSlots.release(event.threadId);
         const remaining = group ? activeGroupSpeaker(group.id) : undefined;
-        if (group) markGroupThreadUnreadAfterTurn(store, group.id, event.threadId, remaining?.botId ?? null);
+        if (group) markGroupThreadUnreadAfterTurn(store, group.id, publicThreadId, remaining?.botId ?? null);
         const speakingBot = store.bot(speaker.botId);
         if (speakingBot && store.roomActivities.of(speakingBot.id, event.threadId).busy) store.setActivity(speakingBot.id, "idle", event.threadId);
       }
@@ -7631,7 +7576,7 @@ async function beginTurn(
   const policyRefusal = policyModelRefusal(instance);
   if (policyRefusal) throw Object.assign(new Error(policyRefusal), { status: 409, code: "managed_policy" });
   const toolScope = toolScopeForTurn(bot.id);
-  guestDrivenTurns.delete(threadId); linkLimits.begin(threadId, linkLimited, instance.driverKind);
+  guestDrivenTurns.clear(threadId); linkLimits.begin(threadId, linkLimited, instance.driverKind);
   const guestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id) || botApiThread(threadId);
   if (guestConfined && instance.adapter.capabilities.guestTurns !== "confined") {
     throw Object.assign(new Error(botApiThread(threadId) ? serverLine(threadLanguage(threadId), "server.botApi.engineRefusal") : guestEngineRefusal(threadId)), { status: 409, code: "guest_engine" });
@@ -7722,7 +7667,7 @@ async function beginTurn(
   const agentsMounted = instance.adapter.capabilities.agentsMcp === true;
 
   const dispatchClaimId = randomUUID();
-  if (guestConfined) guestDrivenTurns.set(threadId, dispatchClaimId);
+  if (guestConfined) guestDrivenTurns.mark(threadId, dispatchClaimId);
   if (guestConfined && personLine) outsideLineage.personLineConfined(threadId);
   const resourceOwner: TurnOwner = { threadId, generation: dispatchClaimId };
   turnResourceOwners.set(threadId, resourceOwner);
@@ -9632,9 +9577,11 @@ function goalRunLive(groupId: string, threadId: string, runId: string): boolean 
 }
 
 async function runGroupMemberTurn(...args: Parameters<typeof runClaimedGroupMemberTurn>): Promise<boolean> {
+  const execThreadId = args[14] ?? args[1];
   try {
     return await runClaimedGroupMemberTurn(...args);
   } finally {
+    roomMemberLock.release(args[2], execThreadId);
     roomMemberLock.release(args[2], args[1]);
   }
 }
@@ -9655,7 +9602,13 @@ async function runClaimedGroupMemberTurn(
   operation?: GroupTurnOperation,
   // Rebuild the turn once from the fresh bot rather than mix a stale adapter with fresh permissions.
   setupRetry = 0,
+  /** When set, isolates this member's provider turn and per-thread runtime maps while keeping transcript and UI on `threadId`. */
+  execThreadIdOverride?: string,
+  /** Collected follow-up replies when running a parallel wave, dispatched after the wave finishes. */
+  deferredFollowups?: DeferredRoomFollowup[],
 ): Promise<boolean> {
+  const execThreadId = execThreadIdOverride ?? threadId;
+  const parallel = execThreadId !== threadId;
   if (workspaceMaintenance.active || moveFreeze.frozen()) {
     onDispatchError?.(moveFreeze.refusal() ?? "A workspace backup or restore is in progress.");
     return false;
@@ -9675,12 +9628,12 @@ async function runClaimedGroupMemberTurn(
     }
     return true;
   }
-  heldInterrupts.delete(`${threadId}:${bot.id}`); if (botLink.rooms.forwards(bot)) { noteGroupTurn(spoken, botId); if (!orchestration) return botLink.rooms.memberTurn(group, threadId, bot, hop); orchestration.result.outcome = "unavailable"; orchestration.result.stopReason = botMoveRefusal(bot)!; return true; }
+  heldInterrupts.delete(`${execThreadId}:${bot.id}`); if (botLink.rooms.forwards(bot)) { noteGroupTurn(spoken, botId); if (!orchestration) return botLink.rooms.memberTurn(group, threadId, bot, hop); orchestration.result.outcome = "unavailable"; orchestration.result.stopReason = botMoveRefusal(bot)!; return true; }
   if (bot.approvalGrant) {
     onDispatchError?.(`${bot.name}'s approval level is still being confirmed — skipped this round`);
     return true;
   }
-  revokeEarlierTurnCapabilities(threadId);
+  if (!parallel) revokeEarlierTurnCapabilities(threadId);
   noteGroupTurn(spoken, botId);
   // The same resolver as the readiness re-check below, or a Chief's delegated level makes every such turn retry and settle busy.
   const preparedApprovalMode = roomTurnApprovalMode(bot, threadId, orchestration);
@@ -9696,7 +9649,7 @@ async function runClaimedGroupMemberTurn(
     return true;
   }
   const roomPolicyRefusal = instance ? policyModelRefusal(instance) : undefined;
-  if (!groupSpeakers.has(threadId)) { guestDrivenTurns.delete(threadId); linkLimits.begin(threadId, false, undefined); }
+  if (!parallel && !groupSpeakers.has(threadId)) { guestDrivenTurns.clear(threadId); linkLimits.begin(threadId, false, undefined); }
   const roomGuestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(orchestration?.roomHandoffId), roomLinkLimited = linkLimits.limited(orchestration?.roomHandoffId) || (operation?.farSide === true && linkLimits.commandsOff());
   const roomGuestRefusal = roomGuestConfined && instance?.adapter.capabilities.guestTurns !== "confined" ? guestEngineRefusal(threadId) : roomLinkLimited && instance?.adapter.capabilities.guestTurns !== "confined" ? LINK_ENGINE_REFUSAL : undefined;
   if (!instance || roomPolicyRefusal || roomGuestRefusal) {
@@ -9711,7 +9664,7 @@ async function runClaimedGroupMemberTurn(
     return true;
   }
   // The last-line guard for a 1:1 that re-claimed the bot, or a room thread that filled its thread limit, after the member wait settled.
-  if (roomTurnBlocked(bot.id, threadId)) {
+  if (roomTurnBlocked(bot.id, execThreadId)) {
     if (orchestration) {
       orchestration.result.outcome = "busy";
       return true;
@@ -9726,16 +9679,16 @@ async function runClaimedGroupMemberTurn(
     onDispatchError?.(message);
     return true;
   }
-  const internalGeneration = beginInternalCapabilityGeneration(threadId, operation?.farSide && !orchestration?.coordination ? linkLimits.farRoot() : undefined);
+  const internalGeneration = beginInternalCapabilityGeneration(threadId, operation?.farSide && !orchestration?.coordination ? linkLimits.farRoot() : undefined, parallel);
   if (orchestration?.roomHandoffId) gmailDrafts.forRoomTurn(internalGeneration, orchestration.roomHandoffId);
   if (operation) roomTurnStarted(internalGeneration, operation);
-  if (roomGuestConfined) guestDrivenTurns.set(threadId, internalGeneration); if (roomLinkLimited) linkLimits.begin(threadId, true, instance.driverKind);
+  if (roomGuestConfined) guestDrivenTurns.mark(threadId, internalGeneration); if (roomLinkLimited) linkLimits.begin(threadId, true, instance.driverKind);
   // Only a personal Cloud's owner answering their own line in a room they alone wrote in is theirs.
   if (CLOUD_HOME && (!CLOUD_PERSONAL || cloudHomeLendingRefusal(cloudLendingTurn({ botId: bot.id, threadId, generation: internalGeneration })) !== null)) {
     noteForeignTurn(bot.id, threadId, internalGeneration);
   }
-  const resourceOwner: TurnOwner = { threadId, generation: internalGeneration };
-  turnResourceOwners.set(threadId, resourceOwner);
+  const resourceOwner: TurnOwner = { threadId: execThreadId, generation: internalGeneration };
+  turnResourceOwners.set(execThreadId, resourceOwner);
   let roomClaimFailure: RoomClaimEnd | undefined;
   let roomVmTarget: ReturnType<typeof localVmTargetForBot> | null = null;
   let retainRoomVmLease = false;
@@ -9748,13 +9701,13 @@ async function runClaimedGroupMemberTurn(
   let roomVpsBotId: string | null = null;
   let roomScreenBotId: string | null = null;
   const releaseRoomVmLease = () => {
-    if (roomVmTarget && localVmThreadTargets.get(threadId) === roomVmTarget) releaseLocalVmThread(threadId);
+    if (roomVmTarget && localVmThreadTargets.get(execThreadId) === roomVmTarget) releaseLocalVmThread(execThreadId);
     roomVmTarget = null;
     // Only while this turn still owns the thread: a replacement speaker's poller and VPS record are its own to end.
-    const currentOwner = turnResourceOwners.get(threadId);
+    const currentOwner = turnResourceOwners.get(execThreadId);
     if (!currentOwner || currentOwner.generation === resourceOwner.generation) {
-      if (roomScreenBotId) stopScreenPoller(roomScreenBotId, threadId);
-      if (roomVpsBotId) vpsThreadEnded(roomVpsBotId, threadId);
+      if (roomScreenBotId) stopScreenPoller(roomScreenBotId, execThreadId);
+      if (roomVpsBotId) vpsThreadEnded(roomVpsBotId, execThreadId);
     }
     roomScreenBotId = null;
     roomVpsBotId = null;
@@ -9879,6 +9832,8 @@ async function runClaimedGroupMemberTurn(
         orchestration,
         operation,
         1,
+        execThreadIdOverride,
+        deferredFollowups,
       );
     }
     if (orchestration) {
@@ -9926,7 +9881,7 @@ async function runClaimedGroupMemberTurn(
     reportDispatchError(message);
     return true;
   }
-  if (roomTurnBlocked(bot.id, threadId)) {
+  if (roomTurnBlocked(bot.id, execThreadId)) {
     if (orchestration) {
       orchestration.result.outcome = "busy";
       return true;
@@ -9941,12 +9896,13 @@ async function runClaimedGroupMemberTurn(
     reportDispatchError(message);
     return true;
   }
-  store.setActivity(bot.id, "working", threadId);
+  store.setActivity(bot.id, "working", execThreadId);
+  roomMemberLock.release(bot.id, execThreadId);
   roomMemberLock.release(bot.id, threadId);
   // Claim cleanup ownership before browser preparation can yield; the finally releases exactly this setup, never a newer turn.
   roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color, since: Date.now() };
-  groupSpeakers.set(threadId, roomSpeaker);
-  store.patchGroup(readyGroup.id, { busyBotId: bot.id });
+  groupSpeakers.set(execThreadId, roomSpeaker);
+  store.patchGroup(readyGroup.id, { busyBotId: activeGroupSpeaker(readyGroup.id)?.botId ?? bot.id });
   orchestration?.onClaimed?.();
   if (orchestration?.coordination) {
     directCoordinationSettlers.set(internalGeneration, { nodeId: orchestration.coordination.id, settle: orchestration.coordination.settle });
@@ -9961,9 +9917,9 @@ async function runClaimedGroupMemberTurn(
   }
   // Latch a stall during setup so dispatch completes the turn instead of launching one the person was told was stopped.
   setupStallReason = undefined;
-  unregisterSetupStall = roomStallCompletions.register(threadId, (cause) => { setupStallReason = stoppedTurnText(threadId, undefined, cause); });
+  unregisterSetupStall = roomStallCompletions.register(execThreadId, (cause) => { setupStallReason = stoppedTurnText(execThreadId, undefined, cause); });
   // Watch from claim: room setup can wedge before any provider event exists.
-  watchdog.watch(threadId, bot.id);
+  watchdog.watch(execThreadId, bot.id);
 
   // Mint only after claiming the fresh bot, so a deleted profile is never resurrected; "Works on" applies exactly as in a 1:1, so a room is no loophole.
   const roomTeamComputer = inheritedTeamComputer(readyBot);
@@ -9997,23 +9953,23 @@ async function runClaimedGroupMemberTurn(
   }
   const browserReadyBot = store.bot(readyBot.id);
   if (isCancelled?.() || !browserReadyBot?.busy ||
-      groupSpeakers.get(threadId) !== roomSpeaker ||
-      activeInternalGenerationByThread.get(threadId) !== internalGeneration) {
+      groupSpeakers.get(execThreadId) !== roomSpeaker ||
+      !isInternalGenerationActive(threadId, internalGeneration)) {
     return false;
   }
 
   // A channel has no pin and no Auto fallback: only a destination the person chose reaches a desktop.
   const roomSetupIsCurrent = () => !isCancelled?.() &&
-    groupSpeakers.get(threadId) === roomSpeaker &&
-    activeInternalGenerationByThread.get(threadId) === internalGeneration;
+    groupSpeakers.get(execThreadId) === roomSpeaker &&
+    isInternalGenerationActive(threadId, internalGeneration);
   const showClaimedScreen = (capture: () => Promise<{ png: string; format: string }>) => {
     if (roomSetupIsCurrent()) {
       roomScreenBotId = readyBot.id;
-      startScreenPoller(readyBot.id, threadId, { computer: capture });
+      startScreenPoller(readyBot.id, execThreadId, { computer: capture });
     }
   };
   const failRoomClaim = (failure: string, error?: unknown) => {
-    if (activeInternalGenerationByThread.get(threadId) !== internalGeneration || groupSpeakers.get(threadId) !== roomSpeaker) return;
+    if (!isInternalGenerationActive(threadId, internalGeneration) || groupSpeakers.get(execThreadId) !== roomSpeaker) return;
     if (resourceOwner.computerParkedOn) {
       roomClaimFailure = { parked: true };
       if (orchestration) orchestration.result.stopReason = `${bot.name} parked waiting for the computer`;
@@ -10030,7 +9986,7 @@ async function runClaimedGroupMemberTurn(
       // Claude settles the interrupt as exit_before_result: not a second incident.
       resourceOwner.lazyClaimFailureReported = true;
     }
-    void instance.adapter.interruptTurn(threadId).catch(() => {});
+    void instance.adapter.interruptTurn(execThreadId).catch(() => {});
   };
   try {
     if (roomTeamComputer) integrations.localComputer = mountTeamBoat(roomTeamComputer, readyBot.id, resourceOwner, canWorkOnCloud(cloudEngine(instance)), { onClaimed: showClaimedScreen, onRejected: failRoomClaim });
@@ -10045,7 +10001,7 @@ async function runClaimedGroupMemberTurn(
     }
     if (!roomTeamComputer && roomPlan.computer === "cloud") {
       if (turnProvider(readyBot) === "vps") {
-        vpsThreadStarted(readyBot.id, threadId);
+        vpsThreadStarted(readyBot.id, execThreadId);
         roomVpsBotId = readyBot.id;
         const mounted = await mountBotVps(readyBot, resourceOwner, { start: true, onClaimed: showClaimedScreen });
         if (!roomSetupIsCurrent()) return false;
@@ -10064,23 +10020,23 @@ async function runClaimedGroupMemberTurn(
       if (instance.adapter.capabilities.computerMcp !== true) {
         throw placeUnavailable("vm", { state: "vm-cannot", params: { bot: readyBot.name, model: cloudEngine(instance, turnSelection.model).name }, source: "room" }, Boolean(CLOUD_HOME));
       }
-      const target = { ...localVmTargetForThread(readyBot.id, threadId) };
+      const target = { ...localVmTargetForThread(readyBot.id, execThreadId) };
       await waitForLocalVmUpdate(target, threadId, roomSetupIsCurrent, { botId: readyBot.id, name: readyBot.name, color: readyBot.color });
       await bindTurnComputer(resourceOwner, `computer:vm:${target.key}`, true);
       if (localVmImageBusy || localVmModeChangeBusy || localVmLifecycleBusy.has(target.key)) {
         throw new Error("this Local VM is being started, stopped, or replaced");
       }
-      if (!localVmLeaseFor(target).claim(threadId, readyBot.id, localVmOwnerBusy)) {
+      if (!localVmLeaseFor(target).claim(execThreadId, readyBot.id, localVmOwnerBusy)) {
         throw new Error("this Local VM is already being used by another turn");
       }
-      if (localVmMode(cfg) === "pool") localVmSeatPool.touch(threadId);
+      if (localVmMode(cfg) === "pool") localVmSeatPool.touch(execThreadId);
       roomVmTarget = target;
-      localVmThreadTargets.set(threadId, target);
-      localVmActiveThreads.set(target.key, threadId);
+      localVmThreadTargets.set(execThreadId, target);
+      localVmActiveThreads.set(target.key, execThreadId);
       localVmIdleFor(target).touch();
       const setupIsCurrent = () => !isCancelled?.() &&
-        groupSpeakers.get(threadId) === roomSpeaker &&
-        activeInternalGenerationByThread.get(threadId) === internalGeneration &&
+        groupSpeakers.get(execThreadId) === roomSpeaker &&
+        isInternalGenerationActive(threadId, internalGeneration) &&
         store.group(readyGroup.id)?.memberIds.includes(readyBot.id) === true &&
         store.bot(readyBot.id)?.busy === true;
       const vm = await readyLocalVmForTurn(readyBot.id, target, setupIsCurrent);
@@ -10089,12 +10045,12 @@ async function runClaimedGroupMemberTurn(
       }
       if (!vm.ready || !vm.runtime) throw new Error(vm.problem ?? "the Local VM is not ready");
       const owner = localVmLeaseFor(target).current(localVmOwnerBusy);
-      if (owner?.threadId !== threadId || owner.botId !== readyBot.id) {
+      if (owner?.threadId !== execThreadId || owner.botId !== readyBot.id) {
         throw new Error("the Local VM lease expired while preparing the turn");
       }
       integrations.localComputer = containerComputerMcp(
         vm.runtime,
-        controlIntegration(readyBot.id, threadId, internalGeneration, { localVmTarget: target }),
+        controlIntegration(readyBot.id, execThreadId, internalGeneration, { localVmTarget: target }),
         target,
       );
     }
@@ -10221,23 +10177,23 @@ async function runClaimedGroupMemberTurn(
   ], integrations.agents, { rules: cfg.everyBotRules, agentInstructions: store.bot(bot.id)?.agentInstructions });
 
   // Never launch a replacement into a stopped handshake's pre-id window.
-  await pendingCancelledProviderHandshakes.waitForClear(threadId);
+  await pendingCancelledProviderHandshakes.waitForClear(execThreadId);
   const heldBeforeDispatch = roomHeld(store.group(group.id), bot.id);
   if (
     heldBeforeDispatch ||
     isCancelled?.() ||
     // This thread's own speaker: another thread's member claiming meanwhile moves the room-wide busyBotId, never this turn.
-    groupSpeakers.get(threadId) !== roomSpeaker ||
-    !store.roomActivities.of(bot.id, threadId).busy
+    groupSpeakers.get(execThreadId) !== roomSpeaker ||
+    !store.roomActivities.of(bot.id, execThreadId).busy
   ) {
-    groupSpeakers.delete(threadId);
+    groupSpeakers.delete(execThreadId);
     const remaining = activeGroupSpeaker(group.id);
     markGroupThreadUnreadAfterTurn(store, group.id, threadId, remaining?.botId ?? null);
-    if (store.roomActivities.of(bot.id, threadId).busy) {
-      store.setActivity(bot.id, "idle", threadId);
+    if (store.roomActivities.of(bot.id, execThreadId).busy) {
+      store.setActivity(bot.id, "idle", execThreadId);
     }
-    watchdog.settle(threadId);
-    heldInterrupts.delete(`${threadId}:${bot.id}`);
+    watchdog.settle(execThreadId);
+    heldInterrupts.delete(`${execThreadId}:${bot.id}`);
     if (heldBeforeDispatch && !isCancelled?.()) {
       if (orchestration) {
         orchestration.result.outcome = "unavailable";
@@ -10259,9 +10215,9 @@ async function runClaimedGroupMemberTurn(
   const abandonProviderTurn = () => {
     if (abandoned) return;
     abandoned = true;
-    watchdog.settle(threadId);
+    watchdog.settle(execThreadId);
     if (providerTurnId) retireProviderTurn(providerTurnId);
-    else markCancelledProviderHandshake(threadId, retirementOwner);
+    else markCancelledProviderHandshake(execThreadId, retirementOwner);
   };
   const liveGroup = store.group(groupId) ?? group;
   const timeoutMinutes = effectiveRoomTurnTimeoutMinutes(
@@ -10275,9 +10231,9 @@ async function runClaimedGroupMemberTurn(
     let unsub = () => {};
     let unregisterStall = () => {};
     const deadline = new RoomTurnDeadline(timeoutMinutes, () => {
-      if (orchestration) orchestration.result.stopReason = stoppedTurnText(threadId, providerTurnId, roomTurnTimeoutMessage(bot.name, timeoutMinutes));
+      if (orchestration) orchestration.result.stopReason = stoppedTurnText(execThreadId, providerTurnId, roomTurnTimeoutMessage(bot.name, timeoutMinutes));
       abandonProviderTurn();
-      void instance.adapter.interruptTurn(threadId).catch(() => {});
+      void instance.adapter.interruptTurn(execThreadId).catch(() => {});
       store.appendMessage(threadId, {
         role: "bot",
         kind: "activity",
@@ -10298,7 +10254,7 @@ async function runClaimedGroupMemberTurn(
     };
     unsub = bus.subscribe((e: RuntimeEvent) => {
       if (shouldIgnoreProviderEvent(e)) return;
-      if (e.threadId !== threadId) return;
+      if (e.threadId !== execThreadId) return;
       if (providerTurnId && e.turnId && e.turnId !== providerTurnId) return;
       deadline.observe(e);
       if (e.type === "item.completed" && e.itemType === "assistant_text") turnTexts.push(e.text);
@@ -10307,7 +10263,7 @@ async function runClaimedGroupMemberTurn(
         turnCompleted = e;
         const end = roomTurnEnd(e, Boolean(orchestration), roomClaimFailure);
         if (orchestration && end.stopReason !== undefined) {
-          orchestration.result.stopReason = roomClaimFailure ? end.stopReason : stoppedTurnText(threadId, e.turnId, undefined, end.stopReason);
+          orchestration.result.stopReason = roomClaimFailure ? end.stopReason : stoppedTurnText(execThreadId, e.turnId, undefined, end.stopReason);
         }
         finish(end.outcome);
       }
@@ -10320,21 +10276,21 @@ async function runClaimedGroupMemberTurn(
       finish("stalled");
       return;
     }
-    unregisterStall = roomStallCompletions.register(threadId, (cause) => {
-      if (orchestration) orchestration.result.stopReason = stoppedTurnText(threadId, providerTurnId, cause);
+    unregisterStall = roomStallCompletions.register(execThreadId, (cause) => {
+      if (orchestration) orchestration.result.stopReason = stoppedTurnText(execThreadId, providerTurnId, cause);
       abandonProviderTurn();
       finish("stalled");
     });
     onProviderHandshakeStarted?.();
     providerDispatched = true;
     clearHeldReplay(group.id, bot.id, heldReplay.messageIds);
-    turnPromptBytes.set(threadId, { stable: Buffer.byteLength(roomSystem.stable), volatile: Buffer.byteLength(roomSystem.volatile) });
-    runningTurnEngines.set(threadId, instance);
-    const roomSelection = roomTakeover ? turnSelection : readyBot.modelSelection; roomLimits.dispatched(threadId, roomSelection);
+    turnPromptBytes.set(execThreadId, { stable: Buffer.byteLength(roomSystem.stable), volatile: Buffer.byteLength(roomSystem.volatile) });
+    runningTurnEngines.set(execThreadId, instance);
+    const roomSelection = roomTakeover ? turnSelection : readyBot.modelSelection; roomLimits.dispatched(execThreadId, roomSelection);
     // A private chat reaches a room only through the explicit, disclosed session_search, never automatically.
     const roomRecalled = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName });
     const turnApprovalMode = roomTurnApprovalMode(readyBot, threadId, orchestration);
-    if (!done) releaseTurnLevel = roomTurnLevels.dispatched(threadId, readyBot.id, turnApprovalMode);
+    if (!done) releaseTurnLevel = roomTurnLevels.dispatched(execThreadId, readyBot.id, turnApprovalMode);
     const { reset: roomReset, displaced } = roomMemberContexts.dispatch(threadId, readyBot.id, instance.instanceId, cfg.context);
     for (const tool of roomTakeover ? limitTakeover.carryOnRows(readyBot, preparedSelection, roomTakeover.to, roomTakeover) : []) {
       store.appendMessage(threadId, { role: "bot", kind: "activity", from: { botId: readyBot.id, name: readyBot.name, color: readyBot.color }, tool });
@@ -10349,15 +10305,19 @@ async function runClaimedGroupMemberTurn(
     const roomShareNote = skillsHost.shareNote(bot, threadId, Boolean(workspace));
     const clock = turnClockLine(Date.now(), hostTimeZone()), roomPick = cardContinuation ? "" : takeRoomPick(operation, readyBot.id) + roomReactionNotes.take(group.id, readyBot.id, userName); oneTimeInputTaken = Boolean(roomPick) || heldReplay.messageIds.length > 0;
     const roomToolScope = toolScopeForTurn(readyBot.id), roomUserMcp = claudeUserMcpEnabled(cfg) && !managedPolicy.restrictsMcp();
-    const roomSession = roomSessions.dispatch({
-      threadId, botId: readyBot.id, claimId: internalGeneration, instance, guestConfined: roomGuestConfined || roomLinkLimited, reset: Boolean(roomReset), hooks: Boolean(integrations.hooks),
-      context: () => ({ ...roomMemberContexts.forThread(threadId)?.[readyBot.id], compactAt: nativeCompactTokens(instance, roomSelection.model) }),
-      config: [roomSystem.stable, cwd, roomSelection, turnApprovalMode, roomToolScope, roomUserMcp, integrations],
-      window: roomWindow, tail: roomTail, wrap: (body) => withTurnClock(clock, withRecalled(roomRecalled, roomPick + attachmentsForBox(withAttachmentContents(body, !worksInWorkspace || roomGuestConfined), cwd, { botId: readyBot.id, threadId }) + roomShareNote.text + devsReports.note(threadId, Boolean(integrations.agents)))),
-    });
+    const wrapBody = (body: string) => withTurnClock(clock, withRecalled(roomRecalled, roomPick + attachmentsForBox(withAttachmentContents(body, !worksInWorkspace || roomGuestConfined), cwd, { botId: readyBot.id, threadId }) + roomShareNote.text + devsReports.note(threadId, Boolean(integrations.agents))));
+    if (parallel) roomSessions.distrust(threadId, readyBot.id);
+    const roomSession = parallel
+      ? { mode: "legacy" as const, text: wrapBody(roomWindow.text + roomTail), send: { ...(roomReset ? { sessionReset: true as const } : {}), ephemeral: true as const } }
+      : roomSessions.dispatch({
+          threadId, botId: readyBot.id, claimId: internalGeneration, instance, guestConfined: roomGuestConfined || roomLinkLimited, reset: Boolean(roomReset), hooks: Boolean(integrations.hooks),
+          context: () => ({ ...roomMemberContexts.forThread(threadId)?.[readyBot.id], compactAt: nativeCompactTokens(instance, roomSelection.model) }),
+          config: [roomSystem.stable, cwd, roomSelection, turnApprovalMode, roomToolScope, roomUserMcp, integrations],
+          window: roomWindow, tail: roomTail, wrap: wrapBody,
+        });
     guardTurnDispatch(roomShareNote.after(instance.adapter.sendTurn(linkLimits.input(roomLinkLimited, instance, {
         ...roomSession.send,
-        threadId,
+        threadId: execThreadId,
         botId: readyBot.id,
         text: roomSession.text,
         ...(roomRecalled ? { recalled: roomRecalled } : {}),
@@ -10378,16 +10338,16 @@ async function runClaimedGroupMemberTurn(
           : { model: instance.models.default }),
       }))), () => abandoned || Boolean(isCancelled?.()), async () => {
         // Stop may have landed before the adapter had a process to interrupt: interrupt again now.
-        await instance.adapter.interruptTurn(threadId).catch(() => {});
+        await instance.adapter.interruptTurn(execThreadId).catch(() => {});
       })
       .then((dispatch) => {
         providerTurnId = dispatch.value.turnId;
-        roomSessions.bindTurn(threadId, internalGeneration, dispatch.value.turnId);
+        if (!parallel) roomSessions.bindTurn(threadId, internalGeneration, dispatch.value.turnId);
         bindInternalCapabilityToProviderTurn(threadId, internalGeneration, dispatch.value.turnId);
         orchestration?.onTurnStarted?.(dispatch.value.turnId);
         if (abandoned) {
           retireProviderTurn(dispatch.value.turnId);
-          clearCancelledProviderHandshake(threadId, retirementOwner);
+          clearCancelledProviderHandshake(execThreadId, retirementOwner);
         }
         if (dispatch.cancelled) {
           retireProviderTurn(dispatch.value.turnId);
@@ -10399,7 +10359,7 @@ async function runClaimedGroupMemberTurn(
       })
       .catch((err) => {
         onProviderHandshakeSettled?.();
-        clearCancelledProviderHandshake(threadId, retirementOwner);
+        clearCancelledProviderHandshake(execThreadId, retirementOwner);
         if (abandoned) return;
         const message = err instanceof Error ? err.message : "turn failed";
         store.appendMessage(threadId, {
@@ -10409,14 +10369,14 @@ async function runClaimedGroupMemberTurn(
           tool: failedTurnTool(message),
         });
         reportDispatchError(message);
-        watchdog.settle(threadId);
+        watchdog.settle(execThreadId);
         finish("dispatch_failed");
       });
   });
   // Revoke before any chained teammate work, so a retained proxy cannot act during the next member's generation.
   revokeInternalCapabilityGeneration(threadId, internalGeneration);
   const replyText = roomTurnReply(turnTexts);
-  const heldMidTurn = heldInterrupts.delete(`${threadId}:${bot.id}`);
+  const heldMidTurn = heldInterrupts.delete(`${execThreadId}:${bot.id}`);
   retainRoomVmLease = outcome === "timed_out" || outcome === "stalled";
   if (!retainRoomVmLease) releaseRoomVmLease();
   roomOutcome = outcome;
@@ -10430,36 +10390,38 @@ async function runClaimedGroupMemberTurn(
   if (outcome === "cancelled") {
     // Settle this exact room owner explicitly, so the retired later events cannot touch a replacement turn.
     const currentGroup = store.group(group.id);
-    groupSpeakers.delete(threadId);
+    groupSpeakers.delete(execThreadId);
+    parallelRoomSlots.release(execThreadId);
     const remaining = activeGroupSpeaker(group.id);
     markGroupThreadUnreadAfterTurn(store, currentGroup?.id ?? group.id, threadId, remaining?.botId ?? null);
     const currentBot = store.bot(bot.id);
-    if (currentBot && store.roomActivities.of(currentBot.id, threadId).busy) {
-      store.setActivity(currentBot.id, "idle", threadId);
+    if (currentBot && store.roomActivities.of(currentBot.id, execThreadId).busy) {
+      store.setActivity(currentBot.id, "idle", execThreadId);
     }
-    watchdog.settle(threadId);
+    watchdog.settle(execThreadId);
     drainQueuedSends();
     return false;
   }
   if (outcome === "timed_out") {
     // turn.completed is retired above and cannot release ownership: give the interrupt a short grace, then clean up like the watchdog.
     const releaseOwnership = () => {
-      if (turnResourceOwners.get(threadId)?.generation !== resourceOwner.generation) return;
-      if (goalTurns.hasUnboundDiscarded(threadId)) {
+      if (turnResourceOwners.get(execThreadId)?.generation !== resourceOwner.generation) return;
+      if (goalTurns.hasUnboundDiscarded(execThreadId)) {
         const retry = setTimeout(releaseOwnership, 1_000);
         retry.unref?.();
         return;
       }
       releaseRoomVmLease();
-      const speaker = groupSpeakers.get(threadId);
+      const speaker = groupSpeakers.get(execThreadId);
       if (speaker?.botId === bot.id) {
-        groupSpeakers.delete(threadId);
+        groupSpeakers.delete(execThreadId);
+        parallelRoomSlots.release(execThreadId);
         const remaining = activeGroupSpeaker(group.id);
         markGroupThreadUnreadAfterTurn(store, group.id, threadId, remaining?.botId ?? null);
       }
       const currentBot = store.bot(bot.id);
-      if (currentBot && store.roomActivities.of(bot.id, threadId).busy) {
-        store.setActivity(bot.id, "idle", threadId);
+      if (currentBot && store.roomActivities.of(bot.id, execThreadId).busy) {
+        store.setActivity(bot.id, "idle", execThreadId);
         drainQueuedSends();
       }
     };
@@ -10469,10 +10431,11 @@ async function runClaimedGroupMemberTurn(
   }
   if (outcome === "stalled") return false;
   // Fallback only while this invocation still owns the room, or it would clear a newer speaker's state.
-  groupSpeakers.delete(threadId);
+  groupSpeakers.delete(execThreadId);
+  parallelRoomSlots.release(execThreadId);
   markGroupThreadUnreadAfterTurn(store, group.id, threadId, activeGroupSpeaker(group.id)?.botId ?? null);
-  if (store.roomActivities.of(bot.id, threadId).busy) {
-    store.setActivity(bot.id, "idle", threadId);
+  if (store.roomActivities.of(bot.id, execThreadId).busy) {
+    store.setActivity(bot.id, "idle", execThreadId);
   }
   if (outcome === "dispatch_failed") {
     if (roomSkills.claims) takeRoomSkills(skillAuthoringClaim, hop, bot.id, false);
@@ -10490,8 +10453,8 @@ async function runClaimedGroupMemberTurn(
     if (roomSkills.claims) takeRoomSkills(skillAuthoringClaim, hop, bot.id, false);
     return false;
   }
-  const resent = orchestration || cardContinuation || oneTimeInputTaken || outcome !== "settled" || isCancelled?.() ? undefined : await roomLimits.resendOnce(threadId, bot, preparedApprovalMode, turnCompleted, roomSpeaker?.since ?? 0,
-    () => runGroupMemberTurn(groupId, threadId, bot.id, hop, spoken, undefined, onDispatchError, isCancelled, onProviderHandshakeStarted, onProviderHandshakeSettled, skillAuthoringClaim, undefined, operation));
+  const resent = orchestration || cardContinuation || oneTimeInputTaken || outcome !== "settled" || isCancelled?.() ? undefined : await roomLimits.resendOnce(execThreadId, bot, preparedApprovalMode, turnCompleted, roomSpeaker?.since ?? 0,
+    () => runGroupMemberTurn(groupId, threadId, bot.id, hop, spoken, undefined, onDispatchError, isCancelled, onProviderHandshakeStarted, onProviderHandshakeSettled, skillAuthoringClaim, undefined, operation, 0, execThreadIdOverride, deferredFollowups));
   if (resent !== undefined) return resent;
 
   if (
@@ -10527,6 +10490,9 @@ async function runClaimedGroupMemberTurn(
         skillAuthoringClaim,
         undefined,
         operation,
+        0,
+        execThreadIdOverride,
+        deferredFollowups,
       );
     } finally {
       summaryReasks.delete(reaskKey);
@@ -10544,6 +10510,10 @@ async function runClaimedGroupMemberTurn(
     hop < MAX_GROUP_HOPS &&
     replyText.trim()
   ) {
+    if (deferredFollowups) {
+      deferredFollowups.push({ botId: bot.id, replyText, providerTurnId, handsSkills: roomSkills.hands });
+      return true;
+    }
     const members = group.memberIds
       .map((id) => store.bot(id))
       .filter((b): b is NonNullable<typeof b> => Boolean(b) && b!.id !== bot.id);
@@ -10626,13 +10596,14 @@ async function runClaimedGroupMemberTurn(
     settleDirectCoordination(internalGeneration, { ok: roomOutcome === "settled", ...(roomOutcome === "stalled" || setupStallReason !== undefined ? { stalled: true } : {}), ...(orchestration?.result.approvalAsk ? { approvalAsk: orchestration.result.approvalAsk } : {}),
       text: roomOutcome === "settled" ? roomReply : orchestration?.result.stopReason || setupStallReason || roomFailure || roomReply || roomOutcome || "The turn did not run" });
     if (!retainRoomVmLease) releaseRoomVmLease();
-    if (!providerDispatched && roomSpeaker && groupSpeakers.get(threadId) === roomSpeaker) {
-      groupSpeakers.delete(threadId);
-      watchdog.settle(threadId);
+    if (!providerDispatched && roomSpeaker && groupSpeakers.get(execThreadId) === roomSpeaker) {
+      groupSpeakers.delete(execThreadId);
+      parallelRoomSlots.release(execThreadId);
+      watchdog.settle(execThreadId);
       const remaining = activeGroupSpeaker(group.id);
       store.patchGroup(group.id, { busyBotId: remaining?.botId ?? null });
-      if (store.roomActivities.of(bot.id, threadId).busy) {
-        store.setActivity(bot.id, "idle", threadId);
+      if (store.roomActivities.of(bot.id, execThreadId).busy) {
+        store.setActivity(bot.id, "idle", execThreadId);
       }
       drainQueuedSends();
     }
@@ -10940,7 +10911,7 @@ function startGroupTurn(
   const prev = groupQueues.get(threadId) ?? Promise.resolve();
   const next = prev.then(async () => {
     if (operation.cancelled) return;
-    const speaker = groupSpeakers.get(threadId);
+    const speaker = parallelRoomSlots.speakersOn(threadId, groupSpeakers)[0]?.speaker;
     if (speaker) {
       const owner = store.bot(speaker.botId);
       store.appendMessage(threadId, {
@@ -10968,44 +10939,60 @@ function startGroupTurn(
         for (const responder of round) operation.botIds.add(responder.id);
         titleBot = round[0];
       }
-      let spoken = new Set<string>(); const passes = roomRoundPasses(round, roomTurnsPerMember(store.group(groupId)), (next) => { spoken = next; if (round.length > 1) operation.line = { pending: round.map(responder => responder.id) }; advanceLine(undefined); });
+      const turns = roomTurnsPerMember(store.group(groupId));
+      const runParallelRound = !group.dm && round.length > 1 && turns === 1 && parallelRoomJobsEnabled(cfg);
       const skillAuthoringClaim = { claimed: false };
-      if (round.length > 1) operation.line = { pending: round.map(responder => responder.id) };
-      const advanceLine = (current: string | undefined) => {
-        const room = roomJobs.advanceRound(operation, current, spoken) ? store.group(groupId) : undefined;
-        if (room) broadcast({ kind: "group", group: publicGroupState(room) });
-      };
-      advanceLine(undefined);
-      for (const responder of passes) {
-        if (operation.cancelled) break;
-        if (spoken.has(responder.id)) continue;
-        const verdict = await waitForChatRoomMember(operation, threadId, responder);
-        if (verdict === "stop") break;
-        if (verdict === "skip") { spoken.add(responder.id); advanceLine(undefined); continue; }
-        const stamp = routedBy ? { botId: responder.id, routedBy } : undefined;
-        if (stamp) routedRoomReplies.set(threadId, stamp);
-        advanceLine(responder.id);
-        let proceed: boolean;
-        try {
-          proceed = await runGroupMemberTurn(
-            groupId,
-            threadId,
-            responder.id,
-            0,
-            spoken,
-            undefined,
-            undefined,
-            () => operation.cancelled,
-            () => groupProviderHandshakeStarted(operation),
-            () => groupProviderHandshakeSettled(operation),
-            skillAuthoringClaim,
-            undefined,
-            operation,
-          );
-        } finally {
-          if (stamp && routedRoomReplies.get(threadId) === stamp) routedRoomReplies.delete(threadId);
+      if (runParallelRound) {
+        await runParallelRoomRound({
+          store, slots: parallelRoomSlots, hasSpeaker: (execId) => groupSpeakers.has(execId), routedRoomReplies, threadLanguage,
+          placesElsewhereMissed: (replyText, bots) => placesElsewhere.missed(replyText, bots),
+          broadcastGroup: (id) => { const room = store.group(id); if (room) broadcast({ kind: "group", group: publicGroupState(room) }); },
+          waitForMember: (_op, tId, bot, lockId) => waitForChatRoomMember(operation, tId, bot, lockId),
+          expectUsageParent: (tId, turnId) => usageTrace.expect(tId, { parent: { threadId: tId, turnId } }),
+          runMember: ({ groupId: gId, threadId: tId, botId, hop, spoken, skillAuthoringClaim: claim, execThreadId, deferredFollowups }) =>
+            runGroupMemberTurn(gId, tId, botId, hop, spoken, undefined, undefined, () => operation.cancelled,
+              () => groupProviderHandshakeStarted(operation, execThreadId ?? tId), () => groupProviderHandshakeSettled(operation, execThreadId ?? tId),
+              claim, undefined, operation, 0, execThreadId, deferredFollowups),
+        }, { groupId, threadId, round, routedBy, operation, skillAuthoringClaim });
+      } else {
+        let spoken = new Set<string>(); const passes = roomRoundPasses(round, turns, (next) => { spoken = next; if (round.length > 1) operation.line = { pending: round.map(responder => responder.id) }; advanceLine(undefined); });
+        if (round.length > 1) operation.line = { pending: round.map(responder => responder.id) };
+        const advanceLine = (current: string | undefined) => {
+          const room = roomJobs.advanceRound(operation, current, spoken) ? store.group(groupId) : undefined;
+          if (room) broadcast({ kind: "group", group: publicGroupState(room) });
+        };
+        advanceLine(undefined);
+        for (const responder of passes) {
+          if (operation.cancelled) break;
+          if (spoken.has(responder.id)) continue;
+          const verdict = await waitForChatRoomMember(operation, threadId, responder);
+          if (verdict === "stop") break;
+          if (verdict === "skip") { spoken.add(responder.id); advanceLine(undefined); continue; }
+          const stamp = routedBy ? { botId: responder.id, routedBy } : undefined;
+          if (stamp) routedRoomReplies.set(threadId, stamp);
+          advanceLine(responder.id);
+          let proceed: boolean;
+          try {
+            proceed = await runGroupMemberTurn(
+              groupId,
+              threadId,
+              responder.id,
+              0,
+              spoken,
+              undefined,
+              undefined,
+              () => operation.cancelled,
+              () => groupProviderHandshakeStarted(operation),
+              () => groupProviderHandshakeSettled(operation),
+              skillAuthoringClaim,
+              undefined,
+              operation,
+            );
+          } finally {
+            if (stamp && routedRoomReplies.get(threadId) === stamp) routedRoomReplies.delete(threadId);
+          }
+          if (!proceed) break;
         }
-        if (!proceed) break;
       }
     }
   });
@@ -11957,24 +11944,27 @@ async function stopCompanyInstances(ids: string[]) {
   }
   // Freeze this cancellation batch across interruptTurn's asynchronous yield.
   // oxlint-disable-next-line unicorn/no-useless-spread
-  for (const [threadId, speaker] of [...groupSpeakers]) {
-    if (groupSpeakers.get(threadId) !== speaker) continue;
+  for (const [execThreadId, speaker] of [...groupSpeakers]) {
+    if (groupSpeakers.get(execThreadId) !== speaker) continue;
     const bot = store.bot(speaker.botId);
     if (!bot || !selected.has(bot.modelSelection.instanceId)) continue;
-    const group = store.groupByThread(threadId);
-    const owner = turnResourceOwners.get(threadId);
-    if (group) cancelGroupTurnOperations(group.id, threadId, { status: "stopped", detail: stoppedTurnOutcome({ reason: cause, activities: [] }), byHarness: true });
-    revokeInternalCapabilitiesForThread(threadId);
-    await runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId);
-    const stillOwned = groupSpeakers.get(threadId) === speaker &&
-      turnResourceOwners.get(threadId)?.generation === owner?.generation;
+    const roomThreadId = publicRoomThreadId(execThreadId);
+    const group = store.groupByThread(roomThreadId);
+    const owner = turnResourceOwners.get(execThreadId);
+    if (group) cancelGroupTurnOperations(group.id, roomThreadId, { status: "stopped", detail: stoppedTurnOutcome({ reason: cause, activities: [] }), byHarness: true });
+    if (execThreadId !== roomThreadId && owner) revokeInternalCapabilityGeneration(roomThreadId, owner.generation);
+    else revokeInternalCapabilitiesForThread(roomThreadId);
+    await runningTurnInstance(bot, execThreadId)?.adapter.interruptTurn(execThreadId);
+    const stillOwned = groupSpeakers.get(execThreadId) === speaker &&
+      turnResourceOwners.get(execThreadId)?.generation === owner?.generation;
     releaseTurnResources(owner);
     if (!stillOwned) continue;
-    releaseLocalVmThread(threadId);
-    watchdog.settle(threadId); closeOpenApprovals(threadId);
-    groupSpeakers.delete(threadId);
+    releaseLocalVmThread(execThreadId);
+    watchdog.settle(execThreadId); closeOpenApprovals(execThreadId);
+    groupSpeakers.delete(execThreadId);
+    parallelRoomSlots.release(execThreadId);
     if (group) store.patchGroup(group.id, { busyBotId: activeGroupSpeaker(group.id)?.botId ?? null });
-    store.setActivity(bot.id, "idle", threadId);
+    store.setActivity(bot.id, "idle", execThreadId);
   }
   for (const id of ids) { providerAuthSessions.clearInstance(id); bus.detach(id); }
 }
@@ -12029,9 +12019,10 @@ async function reloadProviders(before: Record<string, unknown>) {
   revokeEngineCapabilities(changed);
   for (const id of changed) { providerAuthSessions.clearInstance(id); bus.detach(id); }
   for (const task of direct) cancelDirectTurnDispatch(task.botId, task.threadId);
-  for (const [threadId] of rooms) {
-    const group = store.groupByThread(threadId);
-    if (group) cancelGroupTurnOperations(group.id, threadId, { status: "stopped", detail: stoppedTurnOutcome({ reason: cause, activities: [] }), byHarness: true });
+  for (const [execThreadId] of rooms) {
+    const roomThreadId = publicRoomThreadId(execThreadId);
+    const group = store.groupByThread(roomThreadId);
+    if (group) cancelGroupTurnOperations(group.id, roomThreadId, { status: "stopped", detail: stoppedTurnOutcome({ reason: cause, activities: [] }), byHarness: true });
   }
   try {
     const kept = [...changed].filter((id) => Object.hasOwn(configs, id));
@@ -12061,18 +12052,20 @@ async function reloadProviders(before: Record<string, unknown>) {
       }
       settleDirectFollowup(owner?.generation, { ok: false, text: interrupted });
     }
-    for (const [threadId, speaker] of rooms) {
-      releaseLocalVmThread(threadId);
-      releaseTurnResources(turnResourceOwners.get(threadId));
-      endForeignTurns(threadId);
-      watchdog.settle(threadId);
-      closeOpenApprovals(threadId);
-      if (groupSpeakers.get(threadId) !== speaker) continue;
-      runningTurnEngines.delete(threadId);
-      groupSpeakers.delete(threadId);
-      const group = store.groupByThread(threadId);
+    for (const [execThreadId, speaker] of rooms) {
+      releaseLocalVmThread(execThreadId);
+      releaseTurnResources(turnResourceOwners.get(execThreadId));
+      endForeignTurns(execThreadId);
+      watchdog.settle(execThreadId);
+      closeOpenApprovals(execThreadId);
+      if (groupSpeakers.get(execThreadId) !== speaker) continue;
+      runningTurnEngines.delete(execThreadId);
+      groupSpeakers.delete(execThreadId);
+      const roomThreadId = publicRoomThreadId(execThreadId);
+      parallelRoomSlots.release(execThreadId);
+      const group = store.groupByThread(roomThreadId);
       if (group) store.patchGroup(group.id, { busyBotId: activeGroupSpeaker(group.id)?.botId ?? null });
-      store.setActivity(speaker.botId, "idle", threadId);
+      store.setActivity(speaker.botId, "idle", execThreadId);
     }
     for (const id of changed) providerInstancesChanging.delete(id);
     providerFleetReloading = false;
@@ -12130,7 +12123,7 @@ const cloudMoveRoutes = createCloudMoveRoutes();
 // `workspaceAccess` is assigned at boot, after this line: read it per request.
 ROUTES.push(createHostedSlackRoutes({ bot: (id) => store.bot(id), hostedReady: () => Boolean(workspaceAccess) && entitled("admin") })); ROUTES.push(createStopLineRoutes()); const draftGuard = createDraftGuard(); ROUTES.push(createEmailDraftRoutes({ store, guard: draftGuard, language: conversationLanguage, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), mayChat: (auth, botId) => ["chat", "edit"].includes(levelOf(auth, botId)), connection: createDraftConnection({ bot: (id) => store.bot(id), cfg: () => cfg, teamConnections, rules: managedPolicy, person: (auth) => actorKey(auth) }) })); ROUTES.push(createDraftBlockRoutes({ store, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), mayChat: (auth, botId) => ["chat", "edit"].includes(levelOf(auth, botId)) })); ROUTES.push(createSideQuestionRoutes({ ownerName: (botId, threadId) => { const bot = store.bot(botId); return bot && (bot.threadId === threadId || store.taskByThread(botId, threadId)) ? bot.name : null; }, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), mayChat: (auth, botId) => ["chat", "edit"].includes(levelOf(auth, botId)), actor: (auth) => sideActor(auth, actorKey), messages: (threadId) => store.activePath(threadId), writer: (botId, threadId) => { const own = registry.get(botForThread(botId, threadId)?.modelSelection.instanceId ?? ""); return own ? sideJobs.text("side-question", botId, { threadId, instance: own, ownOnly: true }) : null; }, refusal: (botId, threadId) => { const language = threadLanguage(threadId), selection = botForThread(botId, threadId)?.modelSelection; return botHolds.text(botId, language) ?? starterCaps.pausedText(botId, language, threadId) ?? usageCapGate.refusal(botId, true, language) ?? (hostedModels && selection && !hostedModels.allows(selection) ? hostedModels.error() : null); }, conversations: sideConversations })); store.onChange((change) => { if (change.type === "bot.deleted") sideConversations.dropBot(change.botId); });
 const orgInstallStatuses = () => orgLibrary?.installStatuses() ?? new Map();
-ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstallStatuses })); ROUTES.push(createBotHoldRoutes({ holds: botHolds, named: (kind, id) => (kind === "bot" ? store.bot(id)?.name ?? null : store.sections.includes(id.trim()) ? id.trim() : null), stop: async (botIds) => { let stopped = 0; for (const botId of botIds) { for (const { threadId } of store.tasks(botId)) if (threadBusy(botId, threadId) || coordinator.activeDirect(threadId)) { await stopThreadForPerson(botId, threadId); stopped++; } for (const group of store.groups) if (roomThreadIds(group).some((threadId) => groupSpeakers.get(threadId)?.botId === botId)) { await interruptHeldMember(group.id, botId); stopped++; } } return stopped; }, audit: (entry, auth, req) => { if (!DESKTOP_MANAGED && adminActivityRecording()) appendAdminAction(DATA_DIR, { category: "bot", action: `${entry.kind}.${entry.paused ? "pause" : "resume"}`, target: { kind: entry.kind, id: entry.id, name: entry.name }, actor: adminActorFor(auth, req) }); } })); ROUTES.push(createWorkspaceBannerRoutes({ changed: () => broadcast({ kind: "config", ...configStatus() }) })); ROUTES.unshift(createUsageCapRoutes({ view: () => usageCapGate.view(), botExists: (botId) => Boolean(store.bot(botId)), save: (usageCaps) => { saveConfig({ usageCaps }); Object.assign(cfg, loadConfig()); } })); const starterAwakeRoutes = createStarterAwakeRoutes({ awake: starterAwake }); ROUTES.push(starterAwakeRoutes);
+ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstallStatuses })); ROUTES.push(createBotHoldRoutes({ holds: botHolds, named: (kind, id) => (kind === "bot" ? store.bot(id)?.name ?? null : store.sections.includes(id.trim()) ? id.trim() : null), stop: async (botIds) => { let stopped = 0; for (const botId of botIds) { for (const { threadId } of store.tasks(botId)) if (threadBusy(botId, threadId) || coordinator.activeDirect(threadId)) { await stopThreadForPerson(botId, threadId); stopped++; } for (const group of store.groups) if (roomThreadIds(group).some((threadId) => parallelRoomSlots.speakersOn(threadId, groupSpeakers).some((entry) => entry.speaker.botId === botId))) { await interruptHeldMember(group.id, botId); stopped++; } } return stopped; }, audit: (entry, auth, req) => { if (!DESKTOP_MANAGED && adminActivityRecording()) appendAdminAction(DATA_DIR, { category: "bot", action: `${entry.kind}.${entry.paused ? "pause" : "resume"}`, target: { kind: entry.kind, id: entry.id, name: entry.name }, actor: adminActorFor(auth, req) }); } })); ROUTES.push(createWorkspaceBannerRoutes({ changed: () => broadcast({ kind: "config", ...configStatus() }) })); ROUTES.unshift(createUsageCapRoutes({ view: () => usageCapGate.view(), botExists: (botId) => Boolean(store.bot(botId)), save: (usageCaps) => { saveConfig({ usageCaps }); Object.assign(cfg, loadConfig()); } })); const starterAwakeRoutes = createStarterAwakeRoutes({ awake: starterAwake }); ROUTES.push(starterAwakeRoutes);
 ROUTES.push(createSharedComputerRoutes({ enabled: (auth) => lendingEnabled() || (ownerLends() && ownHome.owner(auth)), computers: sharedComputers, sessionLive: (id) => sessions.isLive(id), environmentId: ENVIRONMENT_ID,
   cloudHomeLender: CLOUD_HOME ? CLOUD_HOME_LENDER : null, principal: sessionLendingPrincipal, personKey: (session) => lendingPersonKey(session, ownHome.ownServer()), power: () => cloudPower, links: CLOUD_HOME ? deviceLinks : null, upgrades, asks: computerAsks?.asks ?? null, answerer: cardAnswererFor }));
 // `routines` is assigned at boot, so it is read per request.
@@ -12296,6 +12289,7 @@ ROUTES.push(createChannelRoutes({
   roomMemberContexts,
   skillReview,
   groupSpeakers,
+  roomExecThreadIds: (roomThreadId) => parallelRoomSlots.execThreadIds(roomThreadId),
   groupTurnOperations, speakerOnHandedWork: (threadId, botId) => coordinator.runningIn(threadId).some((node) => node.botId === botId && node.parentId !== undefined),
   lastReply,
   cloudThreadRefusal, ...(CLOUD_TEAM ? { resolveThreadOwner: (input: { id: string; name?: string; email?: string }) => resolveTeamThreadOwner(input, teamOwners.people?.list() ?? [], teamHost.personName) } : {}),
@@ -13021,7 +13015,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           (computerAsks && await computerAsks.internal({ method, path, res, json, turn: internalCapability, readBody: readInternalBody }) !== PASS) ||
           await cloudComputerResets.internal({ method, path, res, json, sender: internalSender, threadId: internalCapability.threadId, readBody: readInternalBody, requireActive: requireActiveInternalCapability, signal: callSignal }) !== PASS ||
           await meetingsHost.internal({ method, path, res, json, readBody: readInternalBody, bot: internalSender, threadId: internalCapability.threadId, active: () => internalCapabilityIsActive(internalCapability) }) !== PASS ||
-          await imageTools.internal({ method, path, res, json, readBody: readInternalBody, folders: botFolders, threadId: internalCapability.threadId, requireActive: requireActiveInternalCapability, personTurn: turnOrigin(internalCapability).kind === "user" || (Boolean(roomRun(internalCapability.generation)?.requestMessageId) && guestDrivenTurns.get(internalCapability.threadId) !== internalCapability.generation) }) !== PASS ||
+          await imageTools.internal({ method, path, res, json, readBody: readInternalBody, folders: botFolders, threadId: capabilityExecThreadId(internalCapability), requireActive: requireActiveInternalCapability, personTurn: turnOrigin(internalCapability).kind === "user" || (Boolean(roomRun(internalCapability.generation)?.requestMessageId) && !guestDrivenTurns.hasGeneration(internalCapability.threadId, internalCapability.generation)) }) !== PASS ||
           await share.tool({ method, path, res, json, readBody: readInternalBody, bot: internalSender, threadId: internalCapability.threadId, roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR), actsForAdmin: teamConnections.actsForAdmin(internalCapability.threadId, internalCapability.generation), githubPerson: teamConnections.turnPerson(internalCapability.threadId, internalCapability.generation), actingName: CLOUD_TEAM ? teamHost.personName(actingPeople.requester(internalCapability.threadId, internalCapability.generation)) : undefined, personMessage: turnOrigin(internalCapability).kind === "user" ? store.messagesFor(internalCapability.threadId).find((line) => line.role === "user" && line.id === (directRequestOwners.get(internalCapability.threadId)?.messageId ?? roomRun(internalCapability.generation)?.requestMessageId))?.text ?? null : null, post: (text, template) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return source ? store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, template, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id : null; } }) !== PASS) return;
       if (await publishedPages.internal({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, requireActive: requireActiveInternalCapability, signal: callSignal, folders: botFolders, post: (text, publishedPage, bundle) => {
         const source = connectorThread(internalSender.id, internalCapability.threadId);
@@ -14105,7 +14099,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         let stagedAttachments: NonNullable<Message["attachments"]> = [];
         let detachParkedAudio: (() => void) | undefined;
         if (attachVoiceNote) {
-          const parkedKey = turnAttachmentKey(fromThreadId, liveTurnByThread.get(fromThreadId));
+          const execId = capabilityExecThreadId(internalCapability);
+          const parkedKey = turnAttachmentKey(execId, liveTurnByThread.get(execId));
           const parked = turnAttachmentsByTurn.get(parkedKey) ?? [];
           const audio = parked.filter((attachment) => attachment.kind === "audio");
           if (!audio.length) {
@@ -14431,16 +14426,17 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           const audio = await tts.speak(cfg, text, voiceBot.voice, undefined, callSignal);
           // Synthesis can outlive its turn: re-check before saving, so the clip never parks onto a later turn.
           requireActiveInternalCapability();
-          const turnId = liveTurnByThread.get(internalCapability.threadId);
+          const execId = capabilityExecThreadId(internalCapability);
+          const turnId = liveTurnByThread.get(execId);
           if (!turnId) {
             return json(res, 409, { error: "this turn has not started yet or already ended" });
           }
           const saved = saveAudio(Buffer.from(audio.bytes), audio.mime);
           if (!existsSync(saved.path)) throw new Error("the voice note's audio file was not saved");
-          const key = turnAttachmentKey(internalCapability.threadId, turnId);
+          const key = turnAttachmentKey(execId, turnId);
           const current = turnAttachmentsByTurn.get(key) ?? [];
           current.push({ kind: "audio", path: saved.path, mime: saved.mime, text });
-          turnAttachmentsByTurn.set(key, current); console.info(`[voice-note] parked thread=${internalCapability.threadId} turn=${turnId} file=${basename(saved.path)}`);
+          turnAttachmentsByTurn.set(key, current); console.info(`[voice-note] parked thread=${execId} turn=${turnId} file=${basename(saved.path)}`);
           return json(res, 201, { attached: true, file: basename(saved.path) });
         } catch (error) {
           const failure = voiceNoteFailure(error);
