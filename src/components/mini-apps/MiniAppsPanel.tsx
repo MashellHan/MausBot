@@ -7,7 +7,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api, ApiError } from "@/state/store";
 import { LEGACY_MINI_APP_IDS } from "../../../shared/mini-app-release-packages";
 import type { DefaultMiniAppKind, MiniAppArchive, MiniAppDefaultsResult, MiniAppDocument,
-  MiniAppMutationResult, MiniAppRollback, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
+  MiniAppMutationResult, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import bookkeepingHtml from "../../../examples/mini-apps/bookkeeping/index.html?raw";
 import agentTeamHtml from "../../../examples/mini-apps/agent-team/index.html?raw";
 import { revealSelectedTab } from "../computer-panel-tabs";
@@ -18,22 +18,15 @@ import { MiniAppContent, MiniAppsHeader } from "./MiniAppsPanelViews";
 import { MiniAppUpdateToast } from "./MiniAppUpdateToast";
 import { forgetHongguoHome } from "./HongguoView";
 import { miniAppDisplayName } from "./mini-app-display";
-import {
-  MINI_APP_RUNTIME_READY_TIMEOUT_MS, clearPendingUpdateRecovery, hasDismissedUpdateVersion,
-  isPendingUpdateApplied, matchesAppliedUpdateIntent, parseMiniAppUpdateInfo, readAppPackageId,
-  readPendingUpdate, reconcilePendingUpdateWithSummary, rememberDismissedUpdateVersion, writePendingUpdate,
-  type MiniAppUpdateCandidate, type MiniAppUpdateInfo, type MiniAppUpdateRequest,
-  type PendingMiniAppUpdate, type PendingMiniAppUpdateIntent, type PendingMiniAppUpdateRecovery,
-} from "./mini-app-update";
+import { parseMiniAppUpdateInfo, rememberDismissedUpdateVersion } from "./mini-app-update";
 import { isLocalDesktopMiniAppOwner, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { applyMiniAppOrder } from "./mini-app-reorder";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, shouldCheckMiniAppUpdate, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { clearMiniAppClientCache, miniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
 import { readPinnedMiniApp, togglePinnedMiniApp, useBotPinnedMiniAppSelection, usePinnedMiniApp, type MiniAppsBotContext } from "./mini-app-bot-pin";
+import { RELEASE_REQUEST_TIMEOUT_MS, useMiniAppUpdateRecovery } from "./useMiniAppUpdateRecovery";
 
 const REFRESH_MS = MINI_APP_FALLBACK_POLL_MS;
-const RELEASE_REQUEST_TIMEOUT_MS = 30_000;
-const ROLLBACK_RETRY_MS = 5_000;
 const DEFAULT_BAR_COLLAPSED_KEY = "omb-mini-apps-bar-collapsed";
 type Inventory = { apps: MiniAppSummary[] };
 
@@ -76,13 +69,6 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
-  const [updateByApp, setUpdateByApp] = useState<Record<string, MiniAppUpdateInfo>>({});
-  const [toast, setToast] = useState<{ appId: string; appVersion: string; sourceCommit: string } | null>(null);
-  const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
-  const [updateSource, setUpdateSource] = useState<"toast" | "library" | null>(null);
-  const [updateError, setUpdateError] = useState("");
-  const [updateCheckError, setUpdateCheckError] = useState("");
-  const [rollbackNotice, setRollbackNotice] = useState<{ appId: string; message: string } | null>(null);
   const [frameEpochByApp, setFrameEpochByApp] = useState<Record<string, number>>({});
   const documentRef = useRef(document);
   const stateRef = useRef(appState);
@@ -91,8 +77,6 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const storageKeyRef = useRef(storageKey);
   const environmentResolvedRef = useRef(environmentResolved);
   const ownerRef = useRef(owner);
-  const updatingAppIdRef = useRef(updatingAppId);
-  const toastRef = useRef(toast);
   const panelRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<string | null>(null);
@@ -104,11 +88,6 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const updateCheckSeqRef = useRef(0);
   const updateCheckedAtRef = useRef<Record<string, { at: number; revision: number }>>({});
   const mutationEpochRef = useRef(0);
-  const pendingUpdatesRef = useRef<Record<string, PendingMiniAppUpdate>>({});
-  const recoveryAuthBlockedRef = useRef(false);
-  const recoveryTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const rollingBackAppsRef = useRef(new Set<string>());
-  const runtimeReadySeenRef = useRef<Record<string, { revision: number; templateVersion: number }>>({});
   const panelDocCacheRef = useRef<MiniAppClientCache | null>(null);
   if (!panelDocCacheRef.current) panelDocCacheRef.current = new MiniAppClientCache();
   documentRef.current = document;
@@ -118,10 +97,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   storageKeyRef.current = storageKey;
   environmentResolvedRef.current = environmentResolved;
   ownerRef.current = owner;
-  updatingAppIdRef.current = updatingAppId;
-  toastRef.current = toast;
   const selected = apps?.find((app) => app.id === selectedId) ?? null;
-  const selectedUpdate = selected ? (updateByApp[selected.id] ?? null) : null;
   const currentHead = !!document && !!appState && !!selected && document.app.status === "active" && appState.status === "active"
     && appState.appId === document.app.id && appState.revision === document.app.revision
     && selected.id === document.app.id && selected.revision === document.app.revision
@@ -135,6 +111,29 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     return app.status === "archived" && kind !== null && !(legacyMojoActive && kind === "mojo");
   }) : undefined;
   const archivedKind = archived ? iconKindForApp(archived) : null;
+
+  const updateInventoryEntry = (nextApp: MiniAppSummary) => {
+    inventoryRef.current = inventoryRef.current?.map((entry) => entry.id === nextApp.id ? nextApp : entry) ?? null;
+    setInventory((current) => current?.map((entry) => entry.id === nextApp.id ? nextApp : entry) ?? null);
+    setApps((current) => {
+      if (!current) return null;
+      const mapped = current.map((entry) => entry.id === nextApp.id ? nextApp : entry);
+      return mapped.filter((entry) => entry.status === "active");
+    });
+  };
+
+  const {
+    updateByApp, setUpdateByApp, toast, setToast, updatingAppId, updateSource, updateError, setUpdateError,
+    updateCheckError, setUpdateCheckError, rollbackNotice, setRollbackNotice, finishPendingRecovery, pauseRecovery,
+    resumeRecovery, applyPromotedUiState, reconcileInventory, isStaleStateRead, reconcileFetchedDocument,
+    handleRuntimeReady, restorePreviousRelease, performUpdate,
+  } = useMiniAppUpdateRecovery({
+    owner, nativeGuard, environmentResolved, storageKey, selected, document, inventory, busyKind, previousReleaseTemplate,
+    mountedRef, ownerRef, storageKeyRef, environmentResolvedRef, selectedRef, documentRef, stateRef,
+    focusAfterRef: focusAfter, mutationEpochRef, updateCheckSeqRef, updateInventoryEntry,
+    setDocument, setAppState, setStale, setError, setLibraryOpen, setFrameEpochByApp, setRefreshKey,
+  });
+  const selectedUpdate = selected ? (updateByApp[selected.id] ?? null) : null;
 
   useEffect(() => {
     const target = focusAfter.current;
@@ -164,259 +163,10 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     return () => observer.disconnect();
   }, [selectedId, apps?.length, barCollapsed]);
 
-  const clearRecoveryTimer = (appId: string) => {
-    const timer = recoveryTimersRef.current[appId];
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      delete recoveryTimersRef.current[appId];
-    }
-  };
-
-  const finishPendingRecovery = (appId: string) => {
-    clearRecoveryTimer(appId);
-    delete pendingUpdatesRef.current[appId];
-    clearPendingUpdateRecovery(storageKeyRef.current, appId);
-  };
-
-  const pauseRecovery = () => {
-    if (!recoveryAuthBlockedRef.current) mutationEpochRef.current += 1;
-    recoveryAuthBlockedRef.current = true;
-    for (const appId of Object.keys(recoveryTimersRef.current)) clearRecoveryTimer(appId);
-  };
-
-  const scheduleRecoveryTimer = (recovery: PendingMiniAppUpdateRecovery, delayMs: number) => {
-    if (recoveryAuthBlockedRef.current) return;
-    clearRecoveryTimer(recovery.appId);
-    recoveryTimersRef.current[recovery.appId] = setTimeout(() => {
-      delete recoveryTimersRef.current[recovery.appId];
-      void rollbackRecovery(recovery);
-    }, Math.max(0, delayMs));
-  };
-
-  const updateInventoryEntry = (nextApp: MiniAppSummary) => {
-    inventoryRef.current = inventoryRef.current?.map((entry) => entry.id === nextApp.id ? nextApp : entry) ?? null;
-    setInventory((current) => current?.map((entry) => entry.id === nextApp.id ? nextApp : entry) ?? null);
-    setApps((current) => {
-      if (!current) return null;
-      const mapped = current.map((entry) => entry.id === nextApp.id ? nextApp : entry);
-      return mapped.filter((entry) => entry.status === "active");
-    });
-  };
-
-  const rollbackRecovery = async (recovery: PendingMiniAppUpdateRecovery, manual = false) => {
-    if (!mountedRef.current || ownerRef.current !== true || !nativeGuard || (!manual && recoveryAuthBlockedRef.current)) return;
-    if (rollingBackAppsRef.current.has(recovery.appId)) return;
-    rollingBackAppsRef.current.add(recovery.appId);
-    clearRecoveryTimer(recovery.appId);
-    try {
-      const body: MiniAppRollback = {
-        requestKey: recovery.rollbackRequestKey,
-        expectedRevision: recovery.candidateRevision,
-        templateVersion: recovery.previousTemplateVersion,
-      };
-      const result = await api<MiniAppMutationResult>(`/api/mini-apps/${encodeURIComponent(recovery.appId)}/rollback`, {
-        method: "POST",
-        body: JSON.stringify(body),
-        timeoutMs: 20_000,
-      });
-      if (!mountedRef.current) return;
-      if (result.app.id !== recovery.appId) throw new Error(t("computer.miniApps.changedDuringRead"));
-      mutationEpochRef.current += 1;
-      finishPendingRecovery(recovery.appId);
-      updateCheckSeqRef.current += 1;
-      updateInventoryEntry(result.app);
-      setRollbackNotice({ appId: recovery.appId, message: t(manual ? "computer.miniApps.update.restored" : "computer.miniApps.update.rolledBack") });
-      if (selectedRef.current === recovery.appId) {
-        if (manual) focusAfter.current = "selected";
-        try {
-          const nextState = await api<MiniAppState>(`/api/mini-apps/${encodeURIComponent(recovery.appId)}/state`, { timeoutMs: 10_000 });
-          if (!mountedRef.current) return;
-          const nextDocument = await api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(recovery.appId)}`, { timeoutMs: 10_000 });
-          if (!mountedRef.current) return;
-          if (selectedRef.current === recovery.appId
-            && nextDocument.app.id === recovery.appId
-            && nextDocument.app.revision === nextState.revision
-            && nextDocument.app.templateVersion === nextState.templateVersion) {
-            updateInventoryEntry(nextDocument.app);
-            setFrameEpochByApp((prev) => ({ ...prev, [recovery.appId]: (prev[recovery.appId] ?? 0) + 1 }));
-            documentRef.current = nextDocument;
-            setDocument(nextDocument);
-            stateRef.current = nextState;
-            setAppState(nextState);
-            setStale(false);
-            setError("");
-          }
-        } catch {
-          // Next refresh cycle will synchronize the rolled-back state and document.
-        }
-      }
-      if (mountedRef.current) setRefreshKey((current) => current + 1);
-    } catch (cause) {
-      if (!mountedRef.current) return;
-      if (manual) setError(cause instanceof Error ? cause.message : t("computer.miniApps.loadFailed"));
-      if (cause instanceof ApiError && cause.status === 401) pauseRecovery();
-      else if (cause instanceof ApiError && (cause.status === 409 || cause.status === 400 || cause.status === 403 || cause.status === 404)) {
-        if (!manual || pendingUpdatesRef.current[recovery.appId]?.rollbackRequestKey === recovery.rollbackRequestKey) finishPendingRecovery(recovery.appId);
-        setRefreshKey((current) => current + 1);
-      } else {
-        const currentPending = pendingUpdatesRef.current[recovery.appId];
-        if (isPendingUpdateApplied(currentPending) && currentPending.rollbackRequestKey === recovery.rollbackRequestKey) {
-          scheduleRecoveryTimer(recovery, ROLLBACK_RETRY_MS);
-        }
-      }
-    } finally {
-      rollingBackAppsRef.current.delete(recovery.appId);
-    }
-  };
-
-  const restorePreviousRelease = async () => {
-    if (!selected || !previousReleaseTemplate || updatingAppId !== null || busyKind !== null) return;
-    const pending = pendingUpdatesRef.current[selected.id];
-    const requestKey = isPendingUpdateApplied(pending) && pending.candidateRevision === selected.revision
-      && pending.previousTemplateVersion === previousReleaseTemplate ? pending.rollbackRequestKey : randomUuid();
-    setUpdatingAppId(selected.id);
-    setUpdateSource(null);
-    setError("");
-    setRollbackNotice(null);
-    try {
-      await rollbackRecovery({ appId: selected.id, candidateRevision: selected.revision, candidateTemplateVersion: selected.templateVersion,
-        previousTemplateVersion: previousReleaseTemplate, rollbackRequestKey: requestKey, deadlineAt: Date.now() }, true);
-    } finally { if (mountedRef.current) setUpdatingAppId(null); }
-  };
-
-  const applyPromotedUiState = (promotedApps: Map<string, string>) => {
-    if (promotedApps.size === 0) return;
-    setUpdateByApp((prev) => {
-      const next = { ...prev };
-      for (const [appId, appVersion] of promotedApps) {
-        next[appId] = { installedVersion: appVersion, status: "current", available: null };
-      }
-      return next;
-    });
-    for (const [appId, appVersion] of promotedApps) {
-      rememberDismissedUpdateVersion(storageKeyRef.current, appId, appVersion);
-    }
-    setToast((prev) => prev && promotedApps.has(prev.appId) ? null : prev);
-    if (selectedRef.current && promotedApps.has(selectedRef.current)) {
-      setUpdateError("");
-    }
-  };
-
-  const reconcileInventory = (inventoryApps: MiniAppSummary[]): {
-    staleAppIds: Set<string>;
-    promotedApps: Map<string, string>;
-  } => {
-    const staleAppIds = new Set<string>();
-    const promotedApps = new Map<string, string>();
-    if (!environmentResolvedRef.current || ownerRef.current !== true || !nativeGuard) {
-      return { staleAppIds, promotedApps };
-    }
-    const activeStorageKey = storageKeyRef.current;
-    const now = Date.now();
-    const seenIds = new Set<string>();
-
-    for (const entry of inventoryApps) {
-      seenIds.add(entry.id);
-      const currentInMemory = pendingUpdatesRef.current[entry.id];
-      const pending = currentInMemory ?? readPendingUpdate(activeStorageKey, entry.id);
-      if (!pending) continue;
-
-      const outcome = reconcilePendingUpdateWithSummary(
-        pending,
-        entry,
-        now,
-        updatingAppIdRef.current === entry.id,
-      );
-
-      if (outcome.action === "clear") {
-        finishPendingRecovery(entry.id);
-        continue;
-      }
-
-      if (outcome.action === "promote") {
-        const applied = outcome.record;
-        const seen = runtimeReadySeenRef.current[entry.id];
-        if (seen && seen.revision === applied.candidateRevision && seen.templateVersion === applied.candidateTemplateVersion) {
-          finishPendingRecovery(entry.id);
-        } else {
-          pendingUpdatesRef.current[entry.id] = applied;
-          writePendingUpdate(activeStorageKey, applied);
-          scheduleRecoveryTimer(applied, applied.deadlineAt - now);
-        }
-        if (pending.phase === "intent") {
-          promotedApps.set(entry.id, pending.appVersion);
-        }
-        continue;
-      }
-
-      if (outcome.olderRead) {
-        staleAppIds.add(entry.id);
-        if (!currentInMemory && isPendingUpdateApplied(outcome.record)) {
-          pendingUpdatesRef.current[entry.id] = outcome.record;
-          const remaining = outcome.record.deadlineAt - now;
-          if (remaining <= 0) {
-            if (!rollingBackAppsRef.current.has(entry.id)) void rollbackRecovery(outcome.record);
-          } else if (recoveryTimersRef.current[entry.id] === undefined && !rollingBackAppsRef.current.has(entry.id)) {
-            scheduleRecoveryTimer(outcome.record, remaining);
-          }
-        }
-        continue;
-      }
-
-      if (!isPendingUpdateApplied(outcome.record)) {
-        pendingUpdatesRef.current[entry.id] = outcome.record;
-        continue;
-      }
-
-      const applied = outcome.record;
-      const seen = runtimeReadySeenRef.current[entry.id];
-      if (seen && seen.revision === applied.candidateRevision && seen.templateVersion === applied.candidateTemplateVersion) {
-        finishPendingRecovery(entry.id);
-        continue;
-      }
-      if (!currentInMemory || currentInMemory.phase === "intent") {
-        pendingUpdatesRef.current[entry.id] = applied;
-      }
-      const remaining = applied.deadlineAt - now;
-      if (remaining <= 0) {
-        if (!rollingBackAppsRef.current.has(entry.id)) {
-          void rollbackRecovery(applied);
-        }
-      } else if (recoveryTimersRef.current[entry.id] === undefined && !rollingBackAppsRef.current.has(entry.id)) {
-        scheduleRecoveryTimer(applied, remaining);
-      }
-    }
-
-    for (const id of Object.keys(pendingUpdatesRef.current)) {
-      if (seenIds.has(id)) continue;
-      const pending = pendingUpdatesRef.current[id]!;
-      const outcome = reconcilePendingUpdateWithSummary(pending, undefined, now, updatingAppIdRef.current === id);
-      if (outcome.action === "clear") {
-        finishPendingRecovery(id);
-      }
-    }
-
-    return { staleAppIds, promotedApps };
-  };
-
-  const handleRuntimeReady = (info: { appId: string; revision: number; templateVersion: number }) => {
-    runtimeReadySeenRef.current[info.appId] = {
-      revision: info.revision,
-      templateVersion: info.templateVersion,
-    };
-    const pending = pendingUpdatesRef.current[info.appId];
-    if (!isPendingUpdateApplied(pending)) return;
-    if (info.revision === pending.candidateRevision && info.templateVersion === pending.candidateTemplateVersion) {
-      finishPendingRecovery(info.appId);
-    }
-  };
-
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      Object.values(recoveryTimersRef.current).forEach((timer) => clearTimeout(timer));
-      recoveryTimersRef.current = {};
     };
   }, []);
 
@@ -433,12 +183,6 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     });
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (!environmentResolved || owner !== true || !nativeGuard || !inventory) return;
-    const { promotedApps } = reconcileInventory(inventory);
-    applyPromotedUiState(promotedApps);
-  }, [environmentResolved, storageKey, owner, nativeGuard, inventory]);
 
   useEffect(() => {
     if (!storageKey || !apps || restored.current) return;
@@ -502,7 +246,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         if (!active || !Array.isArray(inventory.apps)) return;
         readingInventory = false;
         if (startMutationEpoch !== mutationEpochRef.current) return;
-        if (ownerRef.current === true) recoveryAuthBlockedRef.current = false;
+        if (ownerRef.current === true) resumeRecovery();
         const { staleAppIds, promotedApps } = reconcileInventory(inventory.apps);
         applyPromotedUiState(promotedApps);
         const mergedInventory = staleAppIds.size === 0 || !inventoryRef.current
@@ -557,9 +301,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           : null;
         const [nextState, fetchedDoc] = await Promise.all([statePromise, docPromise ?? Promise.resolve<MiniAppDocument | null>(null)]);
         if (!active || target !== selectedRef.current || startMutationEpoch !== mutationEpochRef.current) return;
-        const pendingForTarget = pendingUpdatesRef.current[target];
-        if (isPendingUpdateApplied(pendingForTarget) && nextState.status === "active"
-          && nextState.revision < pendingForTarget.candidateRevision) {
+        if (isStaleStateRead(target, nextState)) {
           return;
         }
         if (changedState(stateRef.current, nextState) || grantChanged) {
@@ -576,29 +318,9 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
             if (!active || target !== selectedRef.current || startMutationEpoch !== mutationEpochRef.current) return;
             if (nextDocument.app.revision !== nextState.revision || nextDocument.app.templateVersion !== nextState.templateVersion) throw new Error(t("computer.miniApps.changedDuringRead"));
             clientCache.setDocument(nextDocument);
-            const latestPending = pendingUpdatesRef.current[target];
-            let promotedDuringDocRead = false;
-            if (latestPending) {
-              const docOutcome = reconcilePendingUpdateWithSummary(latestPending, nextDocument.app, Date.now(), updatingAppIdRef.current === target);
-              if (docOutcome.action === "keep" && docOutcome.olderRead) return;
-              if (docOutcome.action === "clear") {
-                finishPendingRecovery(target);
-              } else if (docOutcome.action === "promote") {
-                const applied = docOutcome.record;
-                const seen = runtimeReadySeenRef.current[target];
-                if (seen && seen.revision === applied.candidateRevision && seen.templateVersion === applied.candidateTemplateVersion) {
-                  finishPendingRecovery(target);
-                } else {
-                  pendingUpdatesRef.current[target] = applied;
-                  writePendingUpdate(storageKeyRef.current, applied);
-                  scheduleRecoveryTimer(applied, applied.deadlineAt - Date.now());
-                }
-                if (latestPending.phase === "intent") {
-                  promotedDuringDocRead = true;
-                  applyPromotedUiState(new Map([[target, latestPending.appVersion]]));
-                }
-              }
-            }
+            const docReconcile = reconcileFetchedDocument(target, nextDocument.app);
+            if (docReconcile === "stale") return;
+            const promotedDuringDocRead = docReconcile === "promoted";
             if (lostHongguoGrant || currentDocument?.app.nativeIdentity === "hongguo"
               && (nextDocument.app.nativeIdentity !== "hongguo" || nextDocument.app.nativeKind !== "hongguo")) forgetHongguoHome(storageKey, target);
             if (promotedApps.has(target) || promotedDuringDocRead) {
@@ -685,29 +407,6 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     onMissed: () => { setRefreshKey((current) => current + 1); },
   });
 
-  useEffect(() => {
-    if (!environmentResolved || owner !== true || !nativeGuard || !selected || selected.status !== "active"
-      || document?.app.id !== selected.id) {
-      setToast(null);
-      return;
-    }
-    const info = updateByApp[selected.id];
-    if (!info || info.status !== "available" || !info.available) {
-      setToast((prev) => prev?.appId === selected.id ? null : prev);
-      return;
-    }
-    const candidate = info.available;
-    if (!hasDismissedUpdateVersion(storageKey, selected.id, candidate.appVersion)) {
-      const prev = toastRef.current;
-      if (!prev || prev.appId !== selected.id || prev.appVersion !== candidate.appVersion || prev.sourceCommit !== candidate.sourceCommit) {
-        setUpdateError("");
-        setToast({ appId: selected.id, appVersion: candidate.appVersion, sourceCommit: candidate.sourceCommit });
-      }
-      return;
-    }
-    setToast((prev) => prev && (prev.appId !== selected.id || prev.appVersion !== candidate.appVersion) ? null : prev);
-  }, [environmentResolved, storageKey, owner, nativeGuard, selected?.id, selected?.status, document?.app.id, updateByApp]);
-
   const choose = (id: string) => {
     rememberApp(storageKey, id);
     if (id === selectedRef.current) return;
@@ -771,156 +470,6 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("computer.miniApps.loadFailed"));
     } finally { setBusyKind(null); }
-  };
-
-  const performUpdate = async (targetApp: MiniAppSummary, candidate: MiniAppUpdateCandidate, source: "toast" | "library") => {
-    if (owner !== true || !nativeGuard || updatingAppId !== null || busyKind !== null || targetApp.status !== "active") return;
-    if (isPendingUpdateApplied(pendingUpdatesRef.current[targetApp.id])) return;
-    const previousTemplateVersion = targetApp.templateVersion;
-    const capturedStorageKey = storageKeyRef.current;
-    const targetPackageId = readAppPackageId(targetApp);
-    setUpdateSource(source);
-    setUpdateError("");
-    setUpdateCheckError("");
-    setRollbackNotice((prev) => prev?.appId === targetApp.id ? null : prev);
-
-    const existingPending = pendingUpdatesRef.current[targetApp.id]
-      ?? (environmentResolvedRef.current ? readPendingUpdate(capturedStorageKey, targetApp.id) : null);
-    const matchingIntent = existingPending?.phase === "intent"
-      && existingPending.expectedRevision === targetApp.revision
-      && existingPending.previousTemplateVersion === previousTemplateVersion
-      && existingPending.appVersion === candidate.appVersion
-      && existingPending.sourceCommit === candidate.sourceCommit
-      && existingPending.packageId === targetPackageId
-      ? existingPending
-      : null;
-
-    const intent: PendingMiniAppUpdateIntent = matchingIntent ?? {
-      phase: "intent",
-      appId: targetApp.id,
-      expectedRevision: targetApp.revision,
-      previousTemplateVersion,
-      packageId: targetPackageId,
-      appVersion: candidate.appVersion,
-      sourceCommit: candidate.sourceCommit,
-      requestKey: randomUuid(),
-      rollbackRequestKey: randomUuid(),
-      createdAt: Date.now(),
-    };
-    if (!capturedStorageKey || (existingPending && !matchingIntent) || !writePendingUpdate(capturedStorageKey, intent)) {
-      setUpdateError(t("computer.miniApps.update.recoveryUnavailable"));
-      return;
-    }
-    setUpdatingAppId(targetApp.id);
-    updatingAppIdRef.current = targetApp.id;
-    delete runtimeReadySeenRef.current[targetApp.id];
-    pendingUpdatesRef.current[targetApp.id] = intent;
-
-    const body: MiniAppUpdateRequest = {
-      appVersion: candidate.appVersion,
-      sourceCommit: candidate.sourceCommit,
-      expectedRevision: targetApp.revision,
-      requestKey: intent.requestKey,
-    };
-    try {
-      const result = await api<MiniAppMutationResult>(`/api/mini-apps/${encodeURIComponent(targetApp.id)}/update`, {
-        method: "POST",
-        body: JSON.stringify(body),
-        timeoutMs: RELEASE_REQUEST_TIMEOUT_MS,
-      });
-      if (!result?.app || !matchesAppliedUpdateIntent(result.app, intent)
-        || !Number.isSafeInteger(result.app.templateVersion)) {
-        throw new Error(t("computer.miniApps.changedDuringRead"));
-      }
-      const existingApplied = pendingUpdatesRef.current[targetApp.id];
-      const alreadyReady = runtimeReadySeenRef.current[targetApp.id];
-      const recovery: PendingMiniAppUpdateRecovery | null = result.app.status === "active"
-        && result.app.templateVersion !== previousTemplateVersion
-        && Boolean((result.app as { release?: unknown }).release)
-        && !(alreadyReady && alreadyReady.revision === result.app.revision && alreadyReady.templateVersion === result.app.templateVersion)
-        ? (isPendingUpdateApplied(existingApplied)
-          && existingApplied.candidateRevision === result.app.revision
-          && existingApplied.candidateTemplateVersion === result.app.templateVersion
-          ? existingApplied
-          : {
-              phase: "applied",
-              appId: targetApp.id,
-              previousTemplateVersion,
-              candidateRevision: result.app.revision,
-              candidateTemplateVersion: result.app.templateVersion,
-              rollbackRequestKey: intent.rollbackRequestKey,
-              deadlineAt: Date.now() + MINI_APP_RUNTIME_READY_TIMEOUT_MS,
-            })
-        : null;
-      if (recovery) writePendingUpdate(capturedStorageKey, recovery);
-      else clearPendingUpdateRecovery(capturedStorageKey, targetApp.id);
-      if (!mountedRef.current) return;
-      mutationEpochRef.current += 1;
-      updateCheckSeqRef.current += 1;
-      if (recovery) {
-        pendingUpdatesRef.current[recovery.appId] = recovery;
-        scheduleRecoveryTimer(recovery, recovery.deadlineAt - Date.now());
-      } else {
-        finishPendingRecovery(targetApp.id);
-      }
-      setUpdateByApp((prev) => ({
-        ...prev,
-        [targetApp.id]: { installedVersion: candidate.appVersion, status: "current", available: null },
-      }));
-      rememberDismissedUpdateVersion(capturedStorageKey, targetApp.id, candidate.appVersion);
-      setToast((prev) => prev?.appId === targetApp.id ? null : prev);
-      setUpdateError("");
-      updateInventoryEntry(result.app);
-      if (source === "library") {
-        setLibraryOpen(false);
-        focusAfter.current = "selected";
-      }
-      if (selectedRef.current === targetApp.id) {
-        try {
-          const nextState = await api<MiniAppState>(`/api/mini-apps/${encodeURIComponent(targetApp.id)}/state`, { timeoutMs: 10_000 });
-          if (!mountedRef.current || selectedRef.current !== targetApp.id) return;
-          const nextDocument = await api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(targetApp.id)}`, { timeoutMs: 10_000 });
-          if (!mountedRef.current || selectedRef.current !== targetApp.id) return;
-          if (nextDocument.app.id !== targetApp.id || nextDocument.app.revision !== nextState.revision
-            || nextDocument.app.templateVersion !== nextState.templateVersion) {
-            throw new Error(t("computer.miniApps.changedDuringRead"));
-          }
-          if (recovery && (nextDocument.app.revision !== recovery.candidateRevision
-            || nextDocument.app.templateVersion !== recovery.candidateTemplateVersion)) {
-            finishPendingRecovery(targetApp.id);
-          }
-          updateInventoryEntry(nextDocument.app);
-          setFrameEpochByApp((prev) => ({ ...prev, [targetApp.id]: (prev[targetApp.id] ?? 0) + 1 }));
-          documentRef.current = nextDocument;
-          setDocument(nextDocument);
-          stateRef.current = nextState;
-          setAppState(nextState);
-          setStale(false);
-          setError("");
-        } catch (reloadCause) {
-          if (!mountedRef.current || selectedRef.current !== targetApp.id) return;
-          setStale(Boolean(documentRef.current));
-          setError(reloadCause instanceof Error ? reloadCause.message : t("computer.miniApps.loadFailed"));
-          setRefreshKey((current) => current + 1);
-        }
-      }
-    } catch (cause) {
-      if (!mountedRef.current) return;
-      setUpdateError(cause instanceof Error && cause.message ? cause.message : t("computer.miniApps.update.failed"));
-      if (cause instanceof ApiError && cause.status === 401) pauseRecovery();
-      if (cause instanceof ApiError && (cause.status === 400 || cause.status === 403 || cause.status === 404
-        || cause.status === 409 || cause.status === 413 || cause.status === 422)) {
-        finishPendingRecovery(targetApp.id);
-        if (cause.status === 409) {
-          setRefreshKey((current) => current + 1);
-        }
-      }
-    } finally {
-      if (mountedRef.current) {
-        updatingAppIdRef.current = null;
-        setUpdatingAppId(null);
-      }
-    }
   };
 
   const dismissToast = () => {
