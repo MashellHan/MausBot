@@ -15,8 +15,8 @@ Instead, combine three complementary layers:
 | Layer | Window (CST) | Tooling | What It Catches |
 | --- | --- | --- | --- |
 | **1. Cloud Full macOS QA + Proactive Audit** | `01:00` & `05:00` | GitHub Actions `ci.yml` (5 macOS shards @ 45m cap, renderer smoke, packaged Electron smoke) + `scripts/qa/audit.mjs` | Cross-module unit/E2E regressions, security sinks (`shell: true`, unsanitized HTML), client JSON/listener leaks, untested hot modules |
-| **2. Local Isolated Real-UI + Security Runner** | `02:30` | `pnpm qa:overnight --publish-issues` (`scripts/qa/overnight-qa.mjs`) driving `control-omb ui` (headless Chrome + Accessibility tree + DOM geometry) | Real `<App/>` send/reply in Raw mode, console/page errors, desktop (`1280x900`) & mobile PWA (`390x844`) horizontal overflow, Settings reachability, auth/push/bridge security contracts |
-| **3. Multimodal Visual Inspection & Native App Smoke (Optional CUA)** | `03:00` | Vision inspection of `.omb-scratch/overnight-qa/<date>/screenshots/*.png` + `pnpm smoke:cua` / `scripts/verify-mini-apps.ts` on an isolated packaged candidate | Visual glitches invisible to DOM assertions (clipping, z-index overlap, contrast, broken icons, native Electron window/tray/permission dialogs) |
+| **2. Local Isolated Real-UI + Security Runner** | `02:30` | `pnpm qa:overnight --publish-issues` (`scripts/qa/overnight-qa.mjs`) driving `control-omb ui --simple` (headless Chrome + Accessibility tree + DOM geometry) | Real `<App/>` send/reply in Simple mode, console/page errors, desktop (`1280x900`) & mobile PWA (`390x844`) horizontal overflow via `agent-browser set viewport`, Settings dialog reachability, auth/push/bridge security contracts (slot-locked via `local-concurrency`) |
+| **3. Multimodal Visual Inspection & Native App Smoke (Optional CUA)** | `03:00` | Vision inspection of `.omb-scratch/overnight-qa/<date>/screenshots/*.png` + `pnpm test:cua` / `pnpm smoke:cua-win` / `pnpm smoke:cua-x11-input` / `scripts/verify-mini-apps.ts` on an isolated packaged candidate | Visual glitches invisible to DOM assertions (clipping, z-index overlap, contrast, broken icons, native Electron window/tray/permission dialogs) |
 
 ## Running Manually or From an Overnight Automation
 
@@ -30,7 +30,7 @@ Instead, combine three complementary layers:
 
    Flags:
    - `--out <dir>`: override artifact output directory (default `.omb-scratch/overnight-qa/YYYY-MM-DD/`)
-   - `--publish-issues`: open deduplicated `qa:overnight` GitHub issues for runtime failures
+   - `--publish-issues`: open deduplicated non-blocking GitHub issues (`qa:overnight` + `qa:process`, never holding unrelated PR merges until Lead triages them). Uses `GITHUB_REPOSITORY` + `GH_TOKEN` / `MAUSBOT_GH_COMMAND`, or falls back locally to `git remote origin` + authenticated `gh` CLI.
    - `--dry-run`: preview issue payloads without calling GitHub
    - `--skip-ui` / `--skip-security` / `--skip-audit`: run a single layer when debugging
 

@@ -1,21 +1,61 @@
-import { describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AUDIT_RULES,
+  createOvernightGitHubApi,
+  extractConsoleErrors,
   overnightSignature,
   parseOvernightArgs,
   publishOvernightIssues,
+  resolveGitHubRepository,
+  runSecurityContracts,
+  runUiJourney,
+  stopProcessGroup,
   summarizeOvernightReport,
 } from "./overnight-qa.mjs";
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 describe("overnight QA runner", () => {
-  it("parses CLI flags cleanly and rejects unknown options", () => {
-    expect(parseOvernightArgs(["--publish-issues", "--skip-ui", "--dry-run"])).toMatchObject({
+  it("parses CLI flags cleanly and rejects missing/flag-like --out values and unknown options", () => {
+    expect(parseOvernightArgs(["--publish-issues", "--skip-ui", "--dry-run", "--out", "/tmp/qa-out"])).toMatchObject({
+      outDir: "/tmp/qa-out",
       publishIssues: true,
       skipUi: true,
       skipSecurity: false,
       skipAudit: false,
       dryRun: true,
     });
+    expect(() => parseOvernightArgs(["--out"])).toThrow(/--out requires a directory path/);
+    expect(() => parseOvernightArgs(["--out", "--skip-ui"])).toThrow(/--out requires a directory path/);
     expect(() => parseOvernightArgs(["--bogus"])).toThrow(/Unknown option/);
+  });
+
+  it("extracts console errors from messages (and fails closed when messages array is absent)", () => {
+    expect(extractConsoleErrors({ ok: true, messages: [{ type: "log", text: "ok" }] })).toEqual({ valid: true, errors: [] });
+    expect(
+      extractConsoleErrors({
+        ok: true,
+        messages: [
+          { type: "warning", text: "warn" },
+          { type: "error", text: "Uncaught TypeError" },
+          { type: "pageerror", text: "Chunk failed" },
+        ],
+      }),
+    ).toEqual({
+      valid: true,
+      errors: [
+        { type: "error", text: "Uncaught TypeError" },
+        { type: "pageerror", text: "Chunk failed" },
+      ],
+    });
+    expect(extractConsoleErrors({ ok: true })).toEqual({ valid: false, errors: [] });
   });
 
   it("renders a readable markdown morning report with layers, failures, screenshots, and audit counts", () => {
@@ -45,9 +85,165 @@ describe("overnight QA runner", () => {
     expect(md).toContain("chat-mobile-pwa.png");
     expect(md).toContain("`security-unsafe-html`: 1");
     expect(md).toContain("#1900");
+    expect(AUDIT_RULES).toEqual(["fetch-no-timeout", "unguarded-json-parse", "silent-catch-cluster", "untested-hot-module"]);
   });
 
-  it("deduplicates published overnight issues against already-open qa:overnight markers", async () => {
+  it("resizes viewports via set viewport, restores 1280x900 before Settings, captures step errors, and awaits stop()", async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "omb-overnight-ui-"));
+    tempDirs.push(outDir);
+    const viewportCalls: string[][] = [];
+    let currentWidth = 800;
+    let currentHeight = 600;
+    let stopResolved = false;
+
+    const result = await runUiJourney({
+      cwd: outDir,
+      outDir,
+      launch: async () => ({
+        child: new EventEmitter(),
+        info: { ui: join(outDir, "ui.json") },
+        stop: async () => {
+          await new Promise((r) => setTimeout(r, 10));
+          stopResolved = true;
+        },
+      }),
+      setViewport: async (_handle, args) => {
+        viewportCalls.push(args);
+        currentWidth = Number(args[2]);
+        currentHeight = Number(args[3]);
+      },
+      runUi: async (verb, ...args) => {
+        if (verb === "snapshot") return { snapshot: "Pepper: hello from fake claude" };
+        if (verb === "console") return { ok: true, messages: [{ type: "error", text: "Boom in renderer" }] };
+        if (verb === "eval") {
+          const js = args[1] || "";
+          if (js.includes("innerWidth: window.innerWidth") && !js.includes("composerVisible")) {
+            return { result: { innerWidth: currentWidth, innerHeight: currentHeight } };
+          }
+          if (js.includes("composerVisible")) {
+            return { result: { overflow: 0, innerWidth: currentWidth, innerHeight: currentHeight, composerVisible: true } };
+          }
+          if (js.includes('data-menu-key="settings"') || js.includes("data-settings-page-body")) {
+            return { result: true };
+          }
+        }
+        return { ok: true };
+      },
+    });
+
+    expect(stopResolved).toBe(true);
+    expect(viewportCalls).toEqual([
+      ["set", "viewport", "1280", "900"],
+      ["set", "viewport", "1280", "900"],
+      ["set", "viewport", "390", "844"],
+      ["set", "viewport", "1280", "900"],
+    ]);
+    expect(result.screenshots.map((s) => `${s.name}:${s.viewport}`)).toEqual([
+      "chat-desktop.png:1280x900",
+      "chat-mobile-pwa.png:390x844",
+      "settings-desktop.png:1280x900",
+    ]);
+    expect(result.passed).toBe(4);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({
+      category: "ui-console",
+      title: "Renderer emitted 1 console/page error(s) during chat journey",
+    });
+  });
+
+  it("captures runtime errors in UI chat/viewport steps into failures instead of crashing", async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "omb-overnight-ui-err-"));
+    tempDirs.push(outDir);
+    let stopped = false;
+
+    const result = await runUiJourney({
+      cwd: outDir,
+      outDir,
+      launch: async () => ({
+        child: new EventEmitter(),
+        info: { ui: join(outDir, "ui.json") },
+        stop: async () => { stopped = true; },
+      }),
+      setViewport: async () => {
+        throw new Error("set viewport failed");
+      },
+      runUi: async (verb) => {
+        if (verb === "console") return { ok: true, messages: [] };
+        throw new Error(`unexpected ${verb}`);
+      },
+    });
+
+    expect(stopped).toBe(true);
+    expect(result.failures.map((f) => f.category)).toEqual([
+      "ui-chat",
+      "ui-layout",
+      "ui-layout",
+      "ui-settings",
+    ]);
+  });
+
+  it("waits for child exit on SIGINT and escalates to SIGKILL on process group after grace timeout", async () => {
+    const signals: Array<{ pid: number; sig: string }> = [];
+    const child = Object.assign(new EventEmitter(), {
+      pid: 43210,
+      exitCode: null as number | null,
+      signalCode: null as string | null,
+      kill(sig: string) {
+        signals.push({ pid: 43210, sig });
+      },
+    });
+    const stopPromise = stopProcessGroup(child, {
+      signal: "SIGINT",
+      graceMs: 30,
+      platform: "darwin",
+      kill: (pid, sig) => {
+        signals.push({ pid, sig });
+        if (sig === "SIGKILL") {
+          child.signalCode = "SIGKILL";
+          queueMicrotask(() => child.emit("close", null, "SIGKILL"));
+        }
+      },
+    });
+    await stopPromise;
+    expect(signals).toEqual([
+      { pid: -43210, sig: "SIGINT" },
+      { pid: -43210, sig: "SIGKILL" },
+    ]);
+  });
+
+  it("runs security contracts through local-concurrency slot locking, returns SKIP when vitest is missing, and surfaces timeout errors", () => {
+    const missing = runSecurityContracts({
+      cwd: "/tmp/no-deps",
+      fileExists: (p) => p.endsWith(".test.ts"),
+    });
+    expect(missing).toMatchObject({ status: "SKIP", passed: 0, failures: [] });
+
+    let receivedLabel = "";
+    const passed = runSecurityContracts({
+      cwd: "/tmp/ok",
+      fileExists: () => true,
+      runWithSlot: ({ label }) => {
+        receivedLabel = label;
+        return { status: 0 };
+      },
+    });
+    expect(receivedLabel).toBe("overnight-security");
+    expect(passed).toMatchObject({ status: "PASS", passed: 5, failures: [] });
+
+    const timedOut = runSecurityContracts({
+      cwd: "/tmp/timeout",
+      fileExists: () => true,
+      runWithSlot: () => {
+        const err = new Error("spawnSync vitest ETIMEDOUT");
+        throw err;
+      },
+    });
+    expect(timedOut.status).toBe("FAIL");
+    expect(timedOut.notes).toContain("ETIMEDOUT");
+    expect(timedOut.failures[0]!.detail).toContain("ETIMEDOUT");
+  });
+
+  it("deduplicates published overnight issues with non-blocking qa:overnight + qa:process labels and supports local gh fallback", async () => {
     const dupKey = overnightSignature("ui-layout", "mobile-pwa");
     const freshKey = overnightSignature("ui-console", "TypeError");
     const posted: Array<Record<string, unknown>> = [];
@@ -71,6 +267,30 @@ describe("overnight QA runner", () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ number: 89, key: freshKey });
     expect(posted).toHaveLength(1);
-    expect(posted[0]!.labels).toEqual(["qa:overnight", "qa:p1", "qa:scope:global", "owner:front", "qa:untriaged"]);
+    expect(posted[0]!.labels).toEqual([
+      "qa:overnight",
+      "qa:process",
+      "qa:p1",
+      "qa:scope:global",
+      "owner:front",
+      "qa:untriaged",
+    ]);
+
+    expect(resolveGitHubRepository(process.cwd(), { GITHUB_REPOSITORY: "MashellHan/mymausbot" })).toBe("MashellHan/mymausbot");
+    const execCalls: Array<{ cmd: string; args: string[] }> = [];
+    const fallbackApi = createOvernightGitHubApi({
+      env: { GITHUB_REPOSITORY: "MashellHan/mymausbot" },
+      exec: ((cmd: string, args: string[]) => {
+        execCalls.push({ cmd, args });
+        if (args[0] === "--version") return "gh version 2.0.0";
+        return Buffer.from(JSON.stringify([{ number: 1 }]));
+      }) as never,
+    });
+    const issues = await fallbackApi("/issues?state=open&labels=qa:overnight");
+    expect(issues).toEqual([{ number: 1 }]);
+    expect(execCalls[1]).toEqual({
+      cmd: "gh",
+      args: ["api", "--method", "GET", "/repos/MashellHan/mymausbot/issues?state=open&labels=qa:overnight"],
+    });
   });
 });

@@ -7,14 +7,15 @@
  * runs security/auth contracts and codebase audits, and writes a structured morning report
  * (JSON + Markdown) under `.omb-scratch/overnight-qa/`.
  *
- * Optional `--publish-issues` files deduplicated GitHub issues (`qa:overnight`) when real
- * runtime UI/security/layout failures are found.
+ * Optional `--publish-issues` files deduplicated non-blocking GitHub issues
+ * (`qa:overnight` + `qa:process`) when real runtime UI/security/layout failures are found.
  */
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runWithLocalTestSlot } from "../local-concurrency.mjs";
 import { github, pages } from "./github.mjs";
 import { scanCodebaseFindings } from "./audit.mjs";
 
@@ -22,7 +23,16 @@ const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const DEFAULT_OUT_BASE = join(ROOT, ".omb-scratch", "overnight-qa");
 const LAUNCH_TIMEOUT_MS = 180_000;
 const STEP_TIMEOUT_MS = 60_000;
+const STOP_GRACE_MS = 15_000;
 const OVERNIGHT_MARKER_PREFIX = "mausbot-overnight-qa:";
+const PLATFORM_ENV = ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ"];
+
+export const AUDIT_RULES = [
+  "fetch-no-timeout",
+  "unguarded-json-parse",
+  "silent-catch-cluster",
+  "untested-hot-module",
+];
 
 export const DEFAULT_VIEWPORTS = [
   { name: "desktop", width: 1280, height: 900 },
@@ -46,8 +56,14 @@ export function parseOvernightArgs(argv) {
   let dryRun = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--out" && argv[i + 1]) outDir = resolve(argv[++i]);
-    else if (arg === "--publish-issues") publishIssues = true;
+    if (arg === "--out") {
+      const value = argv[i + 1];
+      if (!value || value.startsWith("-")) {
+        throw new Error("--out requires a directory path");
+      }
+      outDir = resolve(value);
+      i++;
+    } else if (arg === "--publish-issues") publishIssues = true;
     else if (arg === "--skip-ui") skipUi = true;
     else if (arg === "--skip-security") skipSecurity = true;
     else if (arg === "--skip-audit") skipAudit = true;
@@ -59,6 +75,19 @@ export function parseOvernightArgs(argv) {
 
 export function overnightSignature(category, key) {
   return createHash("sha256").update(`overnight:${category}\0${key}`).digest("hex").slice(0, 24);
+}
+
+export function extractConsoleErrors(consoleRes) {
+  const raw = Array.isArray(consoleRes?.messages)
+    ? consoleRes.messages
+    : Array.isArray(consoleRes?.entries)
+      ? consoleRes.entries
+      : null;
+  if (!raw) {
+    return { valid: false, errors: [] };
+  }
+  const errors = raw.filter((entry) => entry?.type === "error" || entry?.type === "pageerror");
+  return { valid: true, errors };
 }
 
 export function summarizeOvernightReport(report) {
@@ -123,20 +152,185 @@ function gitHeadInfo(cwd) {
   }
 }
 
+export function resolveGitHubRepository(cwd = ROOT, env = process.env) {
+  const fromEnv = env.GITHUB_REPOSITORY?.trim();
+  if (fromEnv && /^[\w.-]+\/[\w.-]+$/.test(fromEnv)) return fromEnv;
+  try {
+    const remote = execFileSync("git", ["remote", "get-url", "origin"], { cwd, encoding: "utf8" }).trim();
+    const match = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/i.exec(remote);
+    if (match) return match[1];
+  } catch {
+    // Fall through to null.
+  }
+  return null;
+}
+
+export function createOvernightGitHubApi({ cwd = ROOT, env = process.env, exec = execFileSync } = {}) {
+  if (env.GITHUB_REPOSITORY && (env.GH_TOKEN || env.MAUSBOT_GH_COMMAND)) {
+    return github;
+  }
+  const repository = resolveGitHubRepository(cwd, env);
+  if (!repository) {
+    throw new Error(
+      "Cannot publish overnight QA issues: set GITHUB_REPOSITORY=owner/repo (and GH_TOKEN or MAUSBOT_GH_COMMAND, or run from a GitHub git checkout with `gh` authenticated).",
+    );
+  }
+  let ghCmd = null;
+  if (env.MAUSBOT_GH_COMMAND) {
+    ghCmd = JSON.parse(env.MAUSBOT_GH_COMMAND);
+  } else if (!env.GH_TOKEN) {
+    try {
+      exec("gh", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5_000 });
+      ghCmd = ["gh"];
+    } catch {
+      throw new Error(
+        `Cannot publish overnight QA issues to ${repository}: set GH_TOKEN or MAUSBOT_GH_COMMAND, or install and authenticate GitHub CLI (\`gh auth login\`).`,
+      );
+    }
+  }
+  if (!ghCmd && env.GH_TOKEN) {
+    const prevRepo = process.env.GITHUB_REPOSITORY;
+    return async (path, options) => {
+      process.env.GITHUB_REPOSITORY = repository;
+      try {
+        return await github(path, options);
+      } finally {
+        if (prevRepo === undefined) delete process.env.GITHUB_REPOSITORY;
+        else process.env.GITHUB_REPOSITORY = prevRepo;
+      }
+    };
+  }
+  const [command, ...prefix] = ghCmd;
+  return async (path, { method = "GET", body, raw = false } = {}) => {
+    if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid GitHub path");
+    const endpoint = `/repos/${repository}${path}`;
+    const result = exec(
+      command,
+      [...prefix, "api", "--method", method, endpoint, ...(body === undefined ? [] : ["--input", "-"])],
+      {
+        input: body === undefined ? undefined : JSON.stringify(body),
+        timeout: 60_000,
+        maxBuffer: 32 * 1024 * 1024,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    return raw ? result : result.length ? JSON.parse(result.toString("utf8")) : null;
+  };
+}
+
 function runControlOmbCommand(args, { cwd = ROOT, timeoutMs = STEP_TIMEOUT_MS } = {}) {
-  const result = spawnSync(
-    process.execPath,
-    ["--experimental-strip-types", join(cwd, "scripts", "control-omb.ts"), ...args],
-    { cwd, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
-  );
-  if (result.error) throw result.error;
-  const stdout = (result.stdout || "").trim();
-  const stderr = (result.stderr || "").trim();
-  if (result.status !== 0) {
-    throw new Error(`control-omb ${args.slice(0, 2).join(" ")} exited ${result.status}: ${stderr || stdout}`);
+  let stdout = "";
+  try {
+    stdout = execFileSync(
+      process.execPath,
+      ["--experimental-strip-types", join(cwd, "scripts", "control-omb.ts"), ...args],
+      { cwd, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
+    ).trim();
+  } catch (error) {
+    const detail = `${error?.stderr || ""}\n${error?.stdout || ""}`.trim() || (error instanceof Error ? error.message : String(error));
+    throw new Error(`control-omb ${args.slice(0, 2).join(" ")} failed (exit ${error?.status ?? "error"}): ${detail}`);
   }
   const start = stdout.startsWith("{") ? 0 : stdout.indexOf("\n{") + 1;
   return start >= 0 && stdout.slice(start).startsWith("{") ? JSON.parse(stdout.slice(start)) : { raw: stdout };
+}
+
+function browserSessionEnv(handle, parentEnv = process.env) {
+  const temp = join(handle.home, "tmp");
+  const env = {
+    HOME: handle.home,
+    USERPROFILE: handle.home,
+    TMPDIR: temp,
+    TEMP: temp,
+    TMP: temp,
+    PATH: parentEnv.PATH ?? "",
+    AGENT_BROWSER_SESSION: handle.session,
+    AGENT_BROWSER_NO_WEBMCP: "1",
+  };
+  for (const [key, value] of Object.entries(parentEnv)) {
+    if (value && PLATFORM_ENV.includes(key.toUpperCase())) env[key.toUpperCase()] = value;
+  }
+  if (!handle.ownedChrome) {
+    env.AGENT_BROWSER_HEADLESS = "1";
+    if (handle.chrome) env.AGENT_BROWSER_EXECUTABLE_PATH = handle.chrome;
+  }
+  return env;
+}
+
+function runAgentBrowserCommand(handlePath, args, { timeoutMs = STEP_TIMEOUT_MS } = {}) {
+  const handle = JSON.parse(readFileSync(handlePath, "utf8"));
+  const env = browserSessionEnv(handle);
+  const attach = handle.ownedChrome?.endpoint ? ["--cdp", handle.ownedChrome.endpoint] : [];
+  const output = execFileSync(handle.binary, [...attach, ...args, "--json"], {
+    env,
+    encoding: "utf8",
+    timeout: timeoutMs,
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "ignore"],
+    windowsHide: true,
+  });
+  const parsed = JSON.parse(output);
+  if (!parsed?.success) {
+    throw new Error(`agent-browser ${args[0]} failed: ${typeof parsed?.error === "string" ? parsed.error : JSON.stringify(parsed?.error)}`);
+  }
+  return parsed.data;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+export async function waitForCondition(check, { timeoutMs = 10_000, intervalMs = 150 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastValue;
+  while (Date.now() <= deadline) {
+    lastValue = await check();
+    if (lastValue) return lastValue;
+    await sleep(intervalMs);
+  }
+  return lastValue;
+}
+
+export function stopProcessGroup(child, { signal = "SIGINT", graceMs = STOP_GRACE_MS, platform = process.platform, kill = process.kill } = {}) {
+  const send = (sig) => {
+    if (child?.pid && platform !== "win32") {
+      try {
+        kill(-child.pid, sig);
+        return;
+      } catch {
+        // Group may already be gone; fall back to direct child kill.
+      }
+    }
+    try {
+      child?.kill?.(sig);
+    } catch {
+      // Already exited.
+    }
+  };
+  return new Promise((resolveStop) => {
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+      resolveStop();
+      return;
+    }
+    let settled = false;
+    let graceTimer;
+    let killTimer;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (graceTimer) clearTimeout(graceTimer);
+      if (killTimer) clearTimeout(killTimer);
+      child.off?.("close", finish);
+      child.off?.("exit", finish);
+      resolveStop();
+    };
+    child.once?.("close", finish);
+    child.once?.("exit", finish);
+    send(signal);
+    graceTimer = setTimeout(() => {
+      send("SIGKILL");
+      killTimer = setTimeout(finish, 2_000);
+      killTimer.unref?.();
+    }, graceMs);
+    graceTimer.unref?.();
+  });
 }
 
 function launchIsolatedUi({ cwd = ROOT, launchArgs = ["--simple"] } = {}) {
@@ -146,11 +340,10 @@ function launchIsolatedUi({ cwd = ROOT, launchArgs = ["--simple"] } = {}) {
       ["--experimental-strip-types", join(cwd, "scripts", "control-omb.ts"), "ui", "launch", ...launchArgs],
       { cwd, env: { ...process.env, OMB_UI_E2E: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" },
     );
-    const killGroup = (signal) => {
-      if (child.pid && process.platform !== "win32") {
-        try { process.kill(-child.pid, signal); return; } catch { /* already gone */ }
-      }
-      child.kill(signal);
+    let stopPromise = null;
+    const stop = () => {
+      if (!stopPromise) stopPromise = stopProcessGroup(child, { signal: "SIGINT", graceMs: STOP_GRACE_MS });
+      return stopPromise;
     };
     let stdout = "";
     let stderr = "";
@@ -158,9 +351,9 @@ function launchIsolatedUi({ cwd = ROOT, launchArgs = ["--simple"] } = {}) {
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      killGroup("SIGINT");
-      setTimeout(() => killGroup("SIGKILL"), 10_000).unref();
-      rejectLaunch(new Error(`ui launch timed out after ${LAUNCH_TIMEOUT_MS}ms: ${stderr.slice(-1000)}`));
+      void stop().finally(() => {
+        rejectLaunch(new Error(`ui launch timed out after ${LAUNCH_TIMEOUT_MS}ms: ${stderr.slice(-1000)}`));
+      });
     }, LAUNCH_TIMEOUT_MS);
     child.stderr.on("data", (chunk) => { stderr += String(chunk); });
     child.stdout.on("data", (chunk) => {
@@ -172,7 +365,7 @@ function launchIsolatedUi({ cwd = ROOT, launchArgs = ["--simple"] } = {}) {
         const info = JSON.parse(stdout.slice(start));
         settled = true;
         clearTimeout(timer);
-        resolveLaunch({ child, info, stop: () => killGroup("SIGINT") });
+        resolveLaunch({ child, info, stop });
       } catch {
         // Wait for complete JSON line.
       }
@@ -186,7 +379,28 @@ function launchIsolatedUi({ cwd = ROOT, launchArgs = ["--simple"] } = {}) {
   });
 }
 
-async function runUiJourney({ cwd, outDir }) {
+async function setAndVerifyViewport({ handle, vp, ui, setViewport = runAgentBrowserCommand }) {
+  await setViewport(handle, ["set", "viewport", String(vp.width), String(vp.height)]);
+  const observed = await waitForCondition(async () => {
+    const probe = await ui("eval", "--js", "({ innerWidth: window.innerWidth, innerHeight: window.innerHeight })");
+    const width = probe?.result?.innerWidth;
+    return width === vp.width ? probe.result : null;
+  }, { timeoutMs: 10_000, intervalMs: 150 });
+  if (!observed || observed.innerWidth !== vp.width) {
+    const actual = await ui("eval", "--js", "({ innerWidth: window.innerWidth, innerHeight: window.innerHeight })");
+    throw new Error(`Viewport resize to ${vp.width}x${vp.height} did not apply (observed ${JSON.stringify(actual?.result ?? null)})`);
+  }
+  return observed;
+}
+
+export async function runUiJourney({
+  cwd,
+  outDir,
+  launch = launchIsolatedUi,
+  runUi,
+  setViewport = runAgentBrowserCommand,
+  signalTarget = process,
+} = {}) {
   const shotsDir = join(outDir, "screenshots");
   mkdirSync(shotsDir, { recursive: true });
   const failures = [];
@@ -195,7 +409,7 @@ async function runUiJourney({ cwd, outDir }) {
 
   let launched;
   try {
-    launched = await launchIsolatedUi({ cwd, launchArgs: ["--simple"] });
+    launched = await launch({ cwd, launchArgs: ["--simple"] });
   } catch (error) {
     failures.push({
       category: "ui-launch",
@@ -210,71 +424,131 @@ async function runUiJourney({ cwd, outDir }) {
   }
 
   const handle = launched.info.ui;
-  const ui = (verb, ...args) => runControlOmbCommand(["ui", verb, "--ui", handle, ...args], { cwd });
+  const ui = runUi ?? ((verb, ...args) => runControlOmbCommand(["ui", verb, "--ui", handle, ...args], { cwd }));
+
+  let handlingSignal = false;
+  const onSignal = (signal) => {
+    if (handlingSignal) return;
+    handlingSignal = true;
+    const exitCode = signal === "SIGINT" ? 130 : 143;
+    void launched.stop().finally(() => {
+      process.exit(exitCode);
+    });
+  };
+  const onSigint = () => onSignal("SIGINT");
+  const onSigterm = () => onSignal("SIGTERM");
+  signalTarget?.once?.("SIGINT", onSigint);
+  signalTarget?.once?.("SIGTERM", onSigterm);
 
   try {
-    ui("type", "--name", "Message Pepper", "--text", "Overnight QA check: reply cleanly");
-    ui("press", "--keys", "Enter");
-    ui("wait-settle", "--timeout", "45");
-    const snap = ui("snapshot");
-    if (String(snap.snapshot || "").includes("hello from fake claude")) {
-      passed++;
-    } else {
+    try {
+      await setAndVerifyViewport({ handle, vp: DEFAULT_VIEWPORTS[0], ui, setViewport });
+      await ui("type", "--name", "Message Pepper", "--text", "Overnight QA check: reply cleanly");
+      await ui("press", "--keys", "Enter");
+      await ui("wait-settle", "--timeout", "45");
+      const snap = await ui("snapshot");
+      if (String(snap?.snapshot || "").includes("hello from fake claude")) {
+        passed++;
+      } else {
+        failures.push({
+          category: "ui-chat",
+          severity: "p0",
+          key: overnightSignature("ui-chat", "send-and-reply"),
+          title: "Chat turn did not render expected reply in isolated UI",
+          detail: "Snapshot missing expected reply text after wait-settle.",
+          scope: "global",
+          owner: "front",
+        });
+      }
+    } catch (error) {
       failures.push({
         category: "ui-chat",
         severity: "p0",
-        key: overnightSignature("ui-chat", "send-and-reply"),
-        title: "Chat turn did not render expected reply in isolated UI",
-        detail: "Snapshot missing expected reply text after wait-settle.",
+        key: overnightSignature("ui-chat", "send-and-reply-error"),
+        title: "Chat journey threw a runtime error in isolated UI",
+        detail: error instanceof Error ? error.message : String(error),
         scope: "global",
         owner: "front",
       });
     }
 
-    const consoleRes = ui("console");
-    const errorEntries = (Array.isArray(consoleRes.entries) ? consoleRes.entries : [])
-      .filter((entry) => entry?.type === "error" || entry?.type === "pageerror");
-    if (errorEntries.length === 0) {
-      passed++;
-    } else {
+    try {
+      const consoleRes = await ui("console");
+      const { valid, errors } = extractConsoleErrors(consoleRes);
+      if (!valid) {
+        failures.push({
+          category: "ui-console",
+          severity: "p1",
+          key: overnightSignature("ui-console", "missing-messages"),
+          title: "UI console probe returned no messages array",
+          detail: JSON.stringify(consoleRes ?? null).slice(0, 400),
+          scope: "global",
+          owner: "front",
+        });
+      } else if (errors.length === 0) {
+        passed++;
+      } else {
+        failures.push({
+          category: "ui-console",
+          severity: "p1",
+          key: overnightSignature("ui-console", String(errors[0]?.text || "error").slice(0, 80)),
+          title: `Renderer emitted ${errors.length} console/page error(s) during chat journey`,
+          detail: errors.slice(0, 3).map((e) => e.text || JSON.stringify(e)).join(" | "),
+          scope: "global",
+          owner: "front",
+        });
+      }
+    } catch (error) {
       failures.push({
         category: "ui-console",
         severity: "p1",
-        key: overnightSignature("ui-console", String(errorEntries[0]?.text || "error").slice(0, 80)),
-        title: `Renderer emitted ${errorEntries.length} console/page error(s) during chat journey`,
-        detail: errorEntries.slice(0, 3).map((e) => e.text || JSON.stringify(e)).join(" | "),
+        key: overnightSignature("ui-console", "probe-error"),
+        title: "UI console error probe failed",
+        detail: error instanceof Error ? error.message : String(error),
         scope: "global",
         owner: "front",
       });
     }
 
     for (const vp of DEFAULT_VIEWPORTS) {
-      ui("eval", "--js", `(() => { window.resizeTo?.(${vp.width}, ${vp.height}); return true; })()`);
-      const layout = ui("eval", "--js", `(() => {
-        const doc = document.documentElement;
-        const overflow = doc.scrollWidth - doc.clientWidth;
-        const composer = document.querySelector('textarea, [contenteditable="true"]');
-        const rect = composer ? composer.getBoundingClientRect() : null;
-        return {
-          overflow,
-          innerWidth: window.innerWidth,
-          innerHeight: window.innerHeight,
-          composerVisible: Boolean(rect && rect.width > 0 && rect.height > 0),
-        };
-      })()`);
-      const res = layout.result || {};
-      const shotPath = join(shotsDir, `chat-${vp.name}.png`);
-      ui("screenshot", "--out", shotPath);
-      screenshots.push({ name: `chat-${vp.name}.png`, path: shotPath, viewport: `${vp.width}x${vp.height}` });
-      if (typeof res.overflow === "number" && res.overflow <= 2 && res.composerVisible) {
-        passed++;
-      } else {
+      try {
+        await setAndVerifyViewport({ handle, vp, ui, setViewport });
+        const layout = await ui("eval", "--js", `(() => {
+          const doc = document.documentElement;
+          const overflow = doc.scrollWidth - doc.clientWidth;
+          const composer = document.querySelector('textarea, [contenteditable="true"]');
+          const rect = composer ? composer.getBoundingClientRect() : null;
+          return {
+            overflow,
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+            composerVisible: Boolean(rect && rect.width > 0 && rect.height > 0),
+          };
+        })()`);
+        const res = layout?.result || {};
+        const shotPath = join(shotsDir, `chat-${vp.name}.png`);
+        await ui("screenshot", "--out", shotPath);
+        screenshots.push({ name: `chat-${vp.name}.png`, path: shotPath, viewport: `${vp.width}x${vp.height}` });
+        if (res.innerWidth === vp.width && typeof res.overflow === "number" && res.overflow <= 2 && res.composerVisible) {
+          passed++;
+        } else {
+          failures.push({
+            category: "ui-layout",
+            severity: "p1",
+            key: overnightSignature("ui-layout", vp.name),
+            title: `UI layout/overflow check failed on ${vp.name} viewport`,
+            detail: JSON.stringify(res),
+            scope: vp.name === "mobile-pwa" ? "pwa" : "global",
+            owner: "front",
+          });
+        }
+      } catch (error) {
         failures.push({
           category: "ui-layout",
           severity: "p1",
-          key: overnightSignature("ui-layout", vp.name),
-          title: `UI layout/overflow check failed on ${vp.name} viewport`,
-          detail: JSON.stringify(res),
+          key: overnightSignature("ui-layout", `${vp.name}-error`),
+          title: `UI viewport/layout check failed on ${vp.name}`,
+          detail: error instanceof Error ? error.message : String(error),
           scope: vp.name === "mobile-pwa" ? "pwa" : "global",
           owner: "front",
         });
@@ -282,28 +556,55 @@ async function runUiJourney({ cwd, outDir }) {
     }
 
     try {
-      ui("click", "--name", "You");
-      const openSettings = ui("eval", "--js", `(() => {
-        const btn = document.querySelector('[role="menu"] [data-menu-key="settings"]');
-        if (!btn) return false;
-        btn.click();
-        return true;
-      })()`);
-      if (openSettings.result) {
-        const shotPath = join(shotsDir, "settings-desktop.png");
-        ui("screenshot", "--out", shotPath);
-        screenshots.push({ name: "settings-desktop.png", path: shotPath, viewport: "1280x900" });
-        passed++;
-      } else {
+      await setAndVerifyViewport({ handle, vp: DEFAULT_VIEWPORTS[0], ui, setViewport });
+      await ui("click", "--name", "You");
+      const menuReady = await waitForCondition(async () => {
+        const probe = await ui("eval", "--js", `(() => {
+          const btn = document.querySelector('[role="menu"] [data-menu-key="settings"]');
+          return Boolean(btn && btn.checkVisibility?.());
+        })()`);
+        return Boolean(probe?.result);
+      }, { timeoutMs: 10_000, intervalMs: 150 });
+      if (!menuReady) {
         failures.push({
           category: "ui-settings",
           severity: "p1",
           key: overnightSignature("ui-settings", "open-settings"),
           title: "Settings menu item not reachable from profile menu",
-          detail: "Could not locate [role=menu] [data-menu-key=settings].",
+          detail: "Timed out waiting for visible [role=menu] [data-menu-key=settings].",
           scope: "global",
           owner: "front",
         });
+      } else {
+        await ui("eval", "--js", `(() => {
+          const btn = document.querySelector('[role="menu"] [data-menu-key="settings"]');
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`);
+        const dialogReady = await waitForCondition(async () => {
+          const probe = await ui("eval", "--js", `(() => {
+            const dialog = document.querySelector('[role="dialog"][data-look="settings"], [data-settings-sheet] [role="dialog"]');
+            return Boolean(dialog && dialog.checkVisibility?.() && dialog.querySelector('[data-settings-page-body]'));
+          })()`);
+          return Boolean(probe?.result);
+        }, { timeoutMs: 10_000, intervalMs: 150 });
+        if (dialogReady) {
+          const shotPath = join(shotsDir, "settings-desktop.png");
+          await ui("screenshot", "--out", shotPath);
+          screenshots.push({ name: "settings-desktop.png", path: shotPath, viewport: "1280x900" });
+          passed++;
+        } else {
+          failures.push({
+            category: "ui-settings",
+            severity: "p1",
+            key: overnightSignature("ui-settings", "settings-dialog-mount"),
+            title: "Settings dialog did not mount after clicking Settings menu item",
+            detail: "Timed out waiting for visible [role=dialog][data-look=settings] with [data-settings-page-body].",
+            scope: "global",
+            owner: "front",
+          });
+        }
       }
     } catch (error) {
       failures.push({
@@ -317,7 +618,9 @@ async function runUiJourney({ cwd, outDir }) {
       });
     }
   } finally {
-    launched.stop();
+    signalTarget?.off?.("SIGINT", onSigint);
+    signalTarget?.off?.("SIGTERM", onSigterm);
+    await launched.stop();
   }
 
   return {
@@ -328,44 +631,86 @@ async function runUiJourney({ cwd, outDir }) {
   };
 }
 
-function runSecurityContracts({ cwd }) {
-  const existing = DEFAULT_SECURITY_TESTS.filter((file) => existsSync(join(cwd, file)));
+export function runSecurityContracts({
+  cwd = ROOT,
+  runWithSlot = runWithLocalTestSlot,
+  fileExists = existsSync,
+  env = process.env,
+} = {}) {
+  const existing = DEFAULT_SECURITY_TESTS.filter((file) => fileExists(join(cwd, file)));
   if (existing.length === 0) {
-    return { passed: 0, failures: [], notes: "no security test files found" };
+    return { status: "SKIP", passed: 0, failures: [], notes: "no security test files found" };
   }
   const vitestBin = join(cwd, "node_modules", ".bin", "vitest");
-  if (!existsSync(vitestBin)) {
-    return { passed: 0, failures: [], notes: "skipped (node_modules not installed in checkout)" };
+  if (!fileExists(vitestBin)) {
+    return { status: "SKIP", passed: 0, failures: [], notes: "skipped (node_modules not installed in checkout)" };
   }
-  const run = spawnSync(vitestBin, ["run", ...existing, "--reporter=default"], {
-    cwd,
-    encoding: "utf8",
-    timeout: 180_000,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  if (run.status === 0) {
-    return { passed: existing.length, failures: [], notes: `${existing.length} security/auth test suites passed` };
+  let capturedStdout = "";
+  let capturedStderr = "";
+  let runError = null;
+  let exitStatus = 1;
+  try {
+    const outcome = runWithSlot({
+      commandArgs: [vitestBin, "run", ...existing, "--reporter=default"],
+      label: "overnight-security",
+      cwd,
+      env,
+      spawn: (cmd, args, opts) => {
+        const res = execCaptured(cmd, args, { ...opts, timeout: 180_000, maxBuffer: 16 * 1024 * 1024 });
+        capturedStdout = res.stdout || "";
+        capturedStderr = res.stderr || "";
+        if (res.error) runError = res.error;
+        return res;
+      },
+    });
+    exitStatus = outcome.status;
+  } catch (error) {
+    runError = error;
+    exitStatus = null;
   }
+  if (exitStatus === 0 && !runError) {
+    return { status: "PASS", passed: existing.length, failures: [], notes: `${existing.length} security/auth test suites passed` };
+  }
+  const detailParts = [
+    runError ? (runError instanceof Error ? runError.message : String(runError)) : "",
+    `${capturedStdout}\n${capturedStderr}`.trim(),
+  ].filter(Boolean);
   return {
+    status: "FAIL",
     passed: 0,
     failures: [{
       category: "security-tests",
       severity: "p0",
       key: overnightSignature("security-tests", existing.join(",")),
       title: "Overnight security/auth contract suite failed",
-      detail: `${run.stdout || ""}\n${run.stderr || ""}`.trim().slice(-600),
+      detail: detailParts.join("\n").slice(-600),
       scope: "global",
       owner: "back",
     }],
-    notes: `exit ${run.status}`,
+    notes: runError ? `error: ${runError instanceof Error ? runError.message : String(runError)}` : `exit ${exitStatus}`,
   };
 }
 
-export async function publishOvernightIssues(failures, { api = github, sha = "HEAD", at = new Date().toISOString(), dryRun = false } = {}) {
+function execCaptured(cmd, args, opts) {
+  try {
+    const stdout = execFileSync(cmd, args, { ...opts, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { status: 0, stdout, stderr: "" };
+  } catch (error) {
+    return {
+      status: typeof error?.status === "number" ? error.status : null,
+      stdout: typeof error?.stdout === "string" ? error.stdout : "",
+      stderr: typeof error?.stderr === "string" ? error.stderr : "",
+      error: typeof error?.status === "number" ? undefined : error,
+    };
+  }
+}
+
+export async function publishOvernightIssues(failures, { api, cwd = ROOT, env = process.env, sha = "HEAD", at = new Date().toISOString(), dryRun = false } = {}) {
   if (!failures.length) return [];
+  const client = dryRun ? null : (api ?? createOvernightGitHubApi({ cwd, env }));
   const existing = dryRun
     ? []
-    : (await pages("/issues?state=open&labels=qa:overnight", null, api)).filter((issue) => !issue.pull_request);
+    : (await pages("/issues?state=open&labels=qa:overnight", null, client)).filter((issue) => !issue.pull_request);
   const openKeys = new Set();
   for (const issue of existing) {
     const match = issue.body?.match(/<!-- mausbot-overnight-qa:([a-f\d]{24}) -->/);
@@ -376,6 +721,7 @@ export async function publishOvernightIssues(failures, { api = github, sha = "HE
     if (openKeys.has(item.key)) continue;
     const labels = [
       "qa:overnight",
+      "qa:process",
       `qa:${item.severity}`,
       `qa:scope:${item.scope || "global"}`,
       `owner:${item.owner || "front"}`,
@@ -386,13 +732,13 @@ export async function publishOvernightIssues(failures, { api = github, sha = "HE
       `Category: \`${item.category}\` | Severity: \`qa:${item.severity}\` | Commit: \`${sha.slice(0, 12)}\` (${at})`,
       item.detail ? `\`\`\`text\n${item.detail}\n\`\`\`` : "",
       `QA-Owner: mausbot-${item.owner || "front"}`,
-      "Filed automatically by `scripts/qa/overnight-qa.mjs` against an isolated fixture.",
+      "Filed automatically by `scripts/qa/overnight-qa.mjs` against an isolated fixture (`qa:overnight` + `qa:process` non-blocking triage lane; does not hold unrelated PR merges until triaged by Lead).",
     ].filter(Boolean).join("\n\n");
     if (dryRun) {
       published.push({ title: `[Overnight QA] ${item.title}`, labels, key: item.key });
       continue;
     }
-    const created = await api("/issues", { method: "POST", body: { title: `[Overnight QA] ${item.title}`, body, labels } });
+    const created = await client("/issues", { method: "POST", body: { title: `[Overnight QA] ${item.title}`, body, labels } });
     published.push({ number: created.number, url: created.html_url, title: created.title, key: item.key });
     openKeys.add(item.key);
   }
@@ -431,7 +777,7 @@ async function main() {
     failures.push(...secRes.failures);
     layers.push({
       name: "Security & Auth Contracts",
-      status: secRes.failures.length === 0 ? "PASS" : "FAIL",
+      status: secRes.status,
       passed: secRes.passed,
       failed: secRes.failures.length,
       notes: secRes.notes,
@@ -447,10 +793,11 @@ async function main() {
       if (f.priority === "p0" || f.priority === "p1") p1Count++;
     }
     auditSummary = { total: findings.length, p1Count, byRule };
+    const totalRules = new Set([...AUDIT_RULES, ...Object.keys(byRule)]).size;
     layers.push({
       name: "Codebase Security / UI / Coverage Audit",
       status: p1Count === 0 ? "PASS" : "WARN",
-      passed: Math.max(0, 6 - Object.keys(byRule).length),
+      passed: Math.max(0, totalRules - Object.keys(byRule).length),
       failed: p1Count,
       notes: `${findings.length} total findings (${p1Count} P1)`,
     });
@@ -459,7 +806,7 @@ async function main() {
   const finishedMs = Date.now();
   const finishedAt = new Date(finishedMs).toISOString();
   const publishedIssues = opts.publishIssues
-    ? await publishOvernightIssues(failures, { sha, at: finishedAt, dryRun: opts.dryRun })
+    ? await publishOvernightIssues(failures, { cwd: ROOT, sha, at: finishedAt, dryRun: opts.dryRun })
     : [];
 
   const report = {
