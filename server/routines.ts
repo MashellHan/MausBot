@@ -21,7 +21,7 @@ import {
 import type { PartPair, RoutinePart } from "./package-parts.ts";
 import {
   composeExecutionPrompt, continuityCarry, ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_SUPERSEDED,
-  routineFailure, routineHostWarning, supersededBy,
+  routineFailure, routineHostWarning, staleRunsForDueRoutine, staleWaitingRunsForQueued,
 } from "./routine-execution.ts";
 import {
   dispatchRefusal, engineFacts, nextScheduledRun, recoverRun, requeueOnce, startPrompt, weekRuns, type RefusedRunLine, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerMark, type RoutineOwnerNotice,
@@ -1037,9 +1037,7 @@ export class RoutineManager {
         : now >= this.bootedAt + CHECK_BOOT_HOLD_MS && [routine.nextRunAt, routine.wakeAt].some((at) => at != null && at <= now));
       // An unanswered wait gives way to its routine's next occurrence, which would otherwise be skipped behind it.
       for (const routine of this.routines.filter(isDue)) {
-        if (routine.checks || runsOnce(routine.schedule) || now - routine.nextRunAt! > CATCH_UP_MS) continue;
-        const stale = this.runs.filter((run) => run.routineId === routine.id && supersededBy(routine.nextRunAt!, run, this.options.handedOffWorkLive));
-        for (const run of stale) await this.cancelRun(run.id, ROUTINE_SUPERSEDED);
+        for (const run of staleRunsForDueRoutine(routine, this.runs, now, this.options.home?.cloud === true, this.passedAt >= routine.nextRunAt!, this.options.handedOffWorkLive)) await this.cancelRun(run.id, ROUTINE_SUPERSEDED);
       }
       const dueRoutines = this.routines.filter(isDue);
       const scheduledRuns: RoutineRun[] = [], countedSkips: RoutineRun[] = []; let lateStarts = 0;
@@ -1120,6 +1118,7 @@ export class RoutineManager {
           this.runChecks(checked.id, checkHold(this.runs, checked.id, now, run.id), run.id).catch((error) => console.error(`routines: the checks of ${checked.id} failed`, error));
           continue;
         }
+        if (triggerSource === "schedule") { for (const stale of staleWaitingRunsForQueued(run, definition, this.runs, now, this.options.handedOffWorkLive)) await this.cancelRun(stale.id, ROUTINE_SUPERSEDED); if (this.closing) return; if (indexed !== this.runs) [indexed, byId] = [this.runs, new Map(this.runs.map((candidate) => [candidate.id, candidate]))]; if (byId.get(id)?.status !== "queued") continue; }
         const held = (triggerSource === "schedule" || run.sameConversation) && this.runs.some(other =>
           other.id !== run.id && other.routineId === run.routineId && (["running", "waiting"].includes(other.status) || this.options.turnLive?.(other) === true)) ||
           this.runs.some((other) => other.routineId === run.routineId && this.slowStops.holds(other.threadId));
