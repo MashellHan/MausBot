@@ -225,7 +225,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
             </div>
             {state !== "signedIn" && state !== "unavailable" && !blocked && !signingIn && (
               <button type="button" onClick={onSignIn} className={cn("shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold",
-                state === "signedOut" ? "bg-accent text-white hover:brightness-110" : "bg-control text-ink hover:bg-raised-hover")}>
+                state === "signedOut" ? "bg-accent text-accent-ink hover:brightness-110" : "bg-control text-ink hover:bg-raised-hover")}>
                 {t("accounts.signIn")}
               </button>
             )}
@@ -319,7 +319,7 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => { setOpen(false); setError(null); }} disabled={saving} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-control disabled:opacity-50">{t("common.cancel")}</button>
-        <button type="submit" disabled={saving || !name.trim()} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+        <button type="submit" disabled={saving || !name.trim()} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50">
           {saving && <Loader2 size={13} className="animate-spin" />}{t("accounts.addSubmit")}
         </button>
       </div>
