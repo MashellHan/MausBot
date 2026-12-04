@@ -1,49 +1,49 @@
 import { DESKTOP_VIEWER_TARGET } from "../../shared/desktop-viewer.ts";
-import type { TeamComputerRecord } from "../../shared/wire.ts";
 import * as boat from "../boat.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
-import type { ControlSnapshot, ComputerControlManager } from "../computer-control.ts";
-import type { createComputerPreviewCache } from "../computer-preview-cache.ts";
-import type { Config } from "../config.ts";
+import type { ControlSnapshot, ComputerControl } from "../computer-control.ts";
+import type { createComputerPreviews } from "../computer-previews.ts";
+import type { AppConfig } from "../config.ts";
 import type { createCloudComputerPower } from "../host/cloud-computer-power.ts";
-import { resetBotCloudComputer, type ManagedBoatOwner } from "../host/cloud-computer-reset.ts";
-import type { createDesktopViewerHost } from "../host/desktop-viewer.ts";
-import type { createSharedVmHost } from "../host/shared-vm.ts";
+import { resetBotCloudComputer } from "../host/cloud-computer-reset.ts";
+import type { createSharedVmControl } from "../host/shared-vm-control.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
+import type { TeamComputerRecord } from "../team-computers.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsConfigForBot } from "../vps-hosts.ts";
+import type { createDesktopViewer } from "./desktop-viewer.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type RemoteComputerProvider = "box" | "vps";
 
 export interface BotComputerRouteDeps {
-  cfg(): Config;
-  bot(id: string): BotRecord | undefined;
-  projectBotForTask(botId: string, threadId: string): BotRecord | undefined;
-  computerPreviewBot(botId: string, url: URL): BotRecord | undefined;
+  cfg(): AppConfig;
+  bot(id: string): BotRecord | null | undefined;
+  projectBotForTask(botId: string, threadId: string): BotRecord | null | undefined;
+  computerPreviewBot(botId: string, url: URL): BotRecord | null | undefined;
   computerPreviewSurface(bot: BotRecord, threadId: string): Promise<string>;
   inheritedTeamComputer(bot: BotRecord): TeamComputerRecord | undefined;
   teamComputerOwner(id: string): string;
   botComputerControlKey(bot: BotRecord): string;
   visibleFor(auth: RequestAuth): VisibleSet;
-  sharedVm: Pick<ReturnType<typeof createSharedVmHost>, "shown" | "botSnapshot" | "release" | "check" | "holdKey" | "takeRefusal" | "armed">;
-  computerControl: Pick<ComputerControlManager, "snapshot" | "release" | "take" | "acquireLease">;
+  sharedVm: Pick<ReturnType<typeof createSharedVmControl>, "shown" | "botSnapshot" | "release" | "check" | "holdKey" | "takeRefusal" | "armed">;
+  computerControl: Pick<ComputerControl, "snapshot" | "release" | "take" | "acquireLease">;
   cloudComputerPower: Pick<ReturnType<typeof createCloudComputerPower>, "renew" | "used">;
-  desktopViewer: Pick<ReturnType<typeof createDesktopViewerHost>, "closeForOwner">;
+  desktopViewer: Pick<ReturnType<typeof createDesktopViewer>, "closeForOwner">;
   desktopViewerUrl(target: string, threadId?: string): string;
-  computerPreviews: Pick<ReturnType<typeof createComputerPreviewCache>, "capture">;
+  computerPreviews: Pick<ReturnType<typeof createComputerPreviews>, "capture">;
   boatLifecycleBusyBots: ReadonlySet<string>;
   vpsJoinRequests: Map<string, Promise<void>>;
   computerProviderConfigTransitions: ReadonlySet<RemoteComputerProvider>;
   providerTransitionMessage(provider: RemoteComputerProvider): string;
   claimTeamComputerLifecycle(computer: TeamComputerRecord): () => void;
   claimBotComputerLifecycle(botId: string, allowWhileBusy?: boolean): () => void;
-  activeVpsThreads: ReadonlySet<string>;
+  activeVpsThreads: ReadonlyMap<string, ReadonlySet<string>>;
   botHasActiveTurn(botId: string): boolean;
   cloudComputerBusyError: string;
-  managedBoatOwners(): ManagedBoatOwner[];
-  claimManagedBoatMutation: Parameters<typeof resetBotCloudComputer>[3];
+  managedBoatOwners(): boat.ManagedBoatOwner[];
+  claimManagedBoatMutation: boat.ManagedBoatMutationClaim;
   controlLeaseIdSchema: { safeParse(value: unknown): { success: true; data: string } | { success: false } };
 }
 

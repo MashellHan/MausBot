@@ -3,13 +3,13 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import type { TeamComputerRecord } from "../../shared/wire.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { ControlSnapshot } from "../computer-control.ts";
-import type { Config } from "../config.ts";
+import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
+import type { TeamComputerRecord } from "../team-computers.ts";
 import { createBotComputerRoutes, type BotComputerRouteDeps, type RemoteComputerProvider } from "./bot-computer.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -64,10 +64,10 @@ async function createFixture(options: {
   const release = vi.fn(() => makeSnapshot({ held: false }));
   const acquireLease = vi.fn(() => ({ snapshot: makeSnapshot({ held: true }), owned: true, acquired: true }));
   const sharedRelease = vi.fn(() => ({ snapshot: makeSnapshot({ held: false }), released: true }));
-  const sharedCheck = vi.fn(() => makeSnapshot({ held: true }));
+  const sharedCheck = vi.fn(() => ({ ...makeSnapshot({ held: true }), owned: true }));
 
   const deps: BotComputerRouteDeps = {
-    cfg: () => ({} as Config),
+    cfg: () => ({} as AppConfig),
     bot: (id) => (bot && bot.id === id ? bot : undefined),
     projectBotForTask: (id) => (bot && bot.id === id && options.projectTask !== false ? bot : undefined),
     computerPreviewBot: (id) => (bot && bot.id === id ? bot : undefined),
@@ -77,7 +77,7 @@ async function createFixture(options: {
     botComputerControlKey: (b) => b.id,
     visibleFor: () => ({ hides: () => false } as unknown as VisibleSet),
     sharedVm: {
-      shown: (snap) => snap,
+      shown: <T extends ControlSnapshot>(snap: T) => snap,
       botSnapshot: () => makeSnapshot({ held: options.held ?? false }),
       release: sharedRelease,
       check: sharedCheck,
@@ -94,14 +94,14 @@ async function createFixture(options: {
     cloudComputerPower: { renew, used },
     desktopViewer: { closeForOwner: closedForOwner },
     desktopViewerUrl: (target) => `/viewer/${target}`,
-    computerPreviews: { capture: (_key, work) => work() },
+    computerPreviews: { capture: <T>(_key: string, work: () => Promise<T>) => work() },
     boatLifecycleBusyBots: new Set(options.busyBots ?? []),
     vpsJoinRequests: new Map(),
     computerProviderConfigTransitions: new Set(options.transitions ?? []),
     providerTransitionMessage: (p) => `${p} provider changing`,
     claimTeamComputerLifecycle: () => () => {},
     claimBotComputerLifecycle: () => () => {},
-    activeVpsThreads: new Set(),
+    activeVpsThreads: new Map(),
     botHasActiveTurn: () => options.botHasActiveTurn ?? false,
     cloudComputerBusyError: "cloud computer busy",
     managedBoatOwners: () => [],
@@ -257,7 +257,7 @@ describe("createBotComputerRoutes", () => {
       body: { error: "cloud computer busy" },
     });
 
-    const autoBot = await createFixture({ bot: makeBot({ computer: "auto" }) });
+    const autoBot = await createFixture({ bot: makeBot({ computer: undefined }) });
     expect(await autoBot.call("POST", "/api/bots/bot-1/computer/provision", {})).toEqual({
       status: 409,
       body: { error: "Choose Cloud computer before changing or opening this cloud computer. Auto only checks existing computer state." },
