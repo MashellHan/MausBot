@@ -31,11 +31,13 @@ const STORAGE_KEY = "omb-mini-app:test-env";
 function makeSummary(overrides: Partial<MiniAppSummary> = {}): MiniAppSummary {
   return {
     id: "app-1",
+    slug: "test-app",
     title: "App One",
     description: "",
     status: "active",
     revision: 1,
     templateVersion: 1,
+    publisherBotIds: [],
     capabilities: [],
     createdAt: 1,
     updatedAt: 1,
@@ -55,7 +57,7 @@ function makeSummary(overrides: Partial<MiniAppSummary> = {}): MiniAppSummary {
 }
 
 function makeDoc(app: MiniAppSummary, html = "<html>ok</html>"): MiniAppDocument {
-  return { app, html, queries: [] };
+  return { app, html, bindings: [], versions: [] };
 }
 
 function makeState(app: MiniAppSummary): MiniAppState {
