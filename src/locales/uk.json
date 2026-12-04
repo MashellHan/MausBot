@@ -4340,6 +4340,8 @@
   "team.defaultGroup.teamHub": "Усі",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Нова тема в {name}",
+  "team.defaultGroup.departmentBulletin": "Типова група для відділу {name}. Починайте нову гілку для кожного проєкту, запиту чи обговорення.",
+  "team.defaultGroup.teamBulletin": "Типова група для всіх відділів. Використовуйте гілки тут для координації між відділами та узгодження роботи.",
   "team.coordination.button": "Координація",
   "team.coordination.buttonChoice": "Координація · {choice}",
   "team.coordination.title": "Координація між відділами",
@@ -4678,5 +4680,7 @@
   "settings.vault.connect.secrets.paste": "Вставте токен доступу",
   "settings.vault.connect.onePassword.keptHere": "Ключ зберігається в зашифрованому вигляді на цьому комп'ютері. Видалити його можна будь-коли, тут або в 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "Ключ API і головний пароль зберігаються в зашифрованому вигляді на цьому комп'ютері. Від'єднати можна будь-коли.",
-  "settings.vault.connect.secrets.keptHere": "Токен доступу зберігається в зашифрованому вигляді на цьому комп'ютері. Видалити його можна будь-коли, тут або в Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Токен доступу зберігається в зашифрованому вигляді на цьому комп'ютері. Видалити його можна будь-коли, тут або в Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Цей профіль використовує ваш власний Chrome. Входьте на сайти та виходьте з них там.",
+  "serverError.browser.signedInSitesNewBrowser": "Новий браузер ще не показує список сайтів, на яких виконано вхід. Вийдіть безпосередньо в браузері або вимкніть «Новий браузер» у Налаштуваннях."
 }

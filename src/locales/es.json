@@ -6671,6 +6671,8 @@
   "team.defaultGroup.teamHub": "Todos",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Nuevo hilo en {name}",
+  "team.defaultGroup.departmentBulletin": "Grupo predeterminado para el departamento {name}. Inicia un nuevo hilo para cada proyecto, solicitud o conversación.",
+  "team.defaultGroup.teamBulletin": "Grupo predeterminado para todos los departamentos. Usa hilos aquí para coordinar entre departamentos y mantener a todos alineados.",
   "team.coordination.button": "Coordinación",
   "team.coordination.buttonChoice": "Coordinación · {choice}",
   "team.coordination.title": "Coordinación entre departamentos",
@@ -7005,5 +7007,7 @@
   "settings.vault.connect.secrets.paste": "Pega el token de acceso",
   "settings.vault.connect.onePassword.keptHere": "La clave se guarda cifrada en este equipo. Quítala cuando quieras, aquí o en 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "La clave API y la contraseña maestra se guardan cifradas en este equipo. Desconecta cuando quieras.",
-  "settings.vault.connect.secrets.keptHere": "El token de acceso se guarda cifrado en este equipo. Quítalo cuando quieras, aquí o en Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "El token de acceso se guarda cifrado en este equipo. Quítalo cuando quieras, aquí o en Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Este perfil usa tu propio Chrome. Inicia y cierra sesión en los sitios desde allí.",
+  "serverError.browser.signedInSitesNewBrowser": "El nuevo navegador aún no muestra la lista de sitios con sesión iniciada. Cierra sesión en el propio navegador o desactiva Nuevo navegador en Configuración."
 }

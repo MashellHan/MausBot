@@ -4067,6 +4067,8 @@
   "team.defaultGroup.teamHub": "Tout le monde",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Nouveau fil dans {name}",
+  "team.defaultGroup.departmentBulletin": "Groupe par défaut du département {name}. Démarrez un nouveau fil pour chaque projet, demande ou discussion.",
+  "team.defaultGroup.teamBulletin": "Groupe par défaut pour tous les départements. Utilisez des fils ici pour coordonner les départements et garder tout le monde aligné.",
   "team.coordination.button": "Coordination",
   "team.coordination.buttonChoice": "Coordination · {choice}",
   "team.coordination.title": "Coordination entre départements",
@@ -4405,5 +4407,7 @@
   "settings.vault.connect.secrets.paste": "Colle le jeton d'accès",
   "settings.vault.connect.onePassword.keptHere": "La clé est conservée chiffrée sur cet ordinateur. Retire-la quand tu veux, ici ou dans 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "La clé API et le mot de passe principal sont conservés chiffrés sur cet ordinateur. Déconnecte quand tu veux.",
-  "settings.vault.connect.secrets.keptHere": "Le jeton d'accès est conservé chiffré sur cet ordinateur. Retire-le quand tu veux, ici ou dans Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Le jeton d'accès est conservé chiffré sur cet ordinateur. Retire-le quand tu veux, ici ou dans Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Ce profil utilise votre propre Chrome. Connectez-vous et déconnectez-vous des sites depuis là-bas.",
+  "serverError.browser.signedInSitesNewBrowser": "Le nouveau navigateur ne répertorie pas encore les sites connectés. Déconnectez-vous directement dans le navigateur ou désactivez Nouveau navigateur dans les Paramètres."
 }

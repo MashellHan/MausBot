@@ -4714,7 +4714,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11723,7 +11727,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16132,7 +16140,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20394,7 +20406,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -32342,7 +32358,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -44385,7 +44405,11 @@
       "apps.whom.me": "3a4b4df869c76a24361c80762c22cff078f382dbf16f54975415de1bb4ed1d82",
       "apps.whom.team": "e666ef0fc737d955c58c6297a061f7a654057624b5338cf80bfd745201394f11",
       "apps.whom.meHint": "6efa5e1c7dfbd6a1f41ccd6a97a79ead55cdd4bd69a57f4cb9a2ff65f5cab822",
-      "apps.whom.teamHint": "7bee547688ef1e2312d26fd5de430070f01b45099322b97f24f74c40274e6b0d"
+      "apps.whom.teamHint": "7bee547688ef1e2312d26fd5de430070f01b45099322b97f24f74c40274e6b0d",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -52625,7 +52649,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -60333,7 +60361,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -72402,7 +72434,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -80164,7 +80200,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -86667,7 +86707,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -91349,7 +91393,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -98015,7 +98063,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -110657,7 +110709,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -122619,7 +122675,11 @@
       "engines.antigravity.runtime": "88a550e0f44eff785ac7511e720ec4841b7561c3773cc16d604c499c3f4df36b",
       "engines.antigravity.runtimeCli": "3e468530626d318270d30483b8e1b7ecdd9624297e10a6415207db8274d5b669",
       "engines.antigravity.runtimePinned": "340e98cda066b75e83fd70ea79960695b678d145fe1f604d95ebe5a77a2a9594",
-      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6"
+      "engines.antigravity.runtimeCustom": "260f308a01fb58a69bc468f0206fee15d68b41581aeb4f73013195badd4030c6",
+      "serverError.browser.signedInSitesMyChrome": "ea0c73745a61db2bc810d3ee057e801707a6b4ad2d7f45f5127a03a42dbb86d4",
+      "serverError.browser.signedInSitesNewBrowser": "a3cf6caf54207df840a5b3acd8845a6830d0abe37ad84e29c1967c5a260cf265",
+      "team.defaultGroup.departmentBulletin": "68541653548301fa062015ed6fa045c5b949df8abb07e8faf153c6fc07bcb5ce",
+      "team.defaultGroup.teamBulletin": "45c697c678495a4633adab6182d1b7e26def87fe9c510d13ba478337873362d8"
     }
   }
 }
