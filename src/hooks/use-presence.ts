@@ -9,6 +9,7 @@ import { openThread } from "@/state/thread-navigation";
 import { api, type Action, type AppState } from "@/state/store";
 
 const ACTIVITY = ["focus", "pointerdown", "keydown"] as const;
+const FOCUS_HEARTBEAT_MS = 2 * 60_000;
 
 function selection(state: AppState): string {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
@@ -107,11 +108,18 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
     pingNow.current = () => ping(true);
     syncFocusNow.current = syncFocus;
     onVisible();
+    const heartbeat = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const attended = isPageAttended() || document.activeElement?.tagName === "IFRAME";
+      if (focusedThreadsOf(latest.current.state, attended).length === 0) return;
+      syncFocus(true, false, true);
+    }, FOCUS_HEARTBEAT_MS);
     for (const name of ACTIVITY) window.addEventListener(name, onActivity, { passive: true });
     window.addEventListener("blur", onBlur, { passive: true });
     window.addEventListener("pagehide", onPageHide, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      clearInterval(heartbeat);
       pingNow.current = () => {};
       syncFocusNow.current = () => {};
       for (const name of ACTIVITY) window.removeEventListener(name, onActivity);

@@ -504,4 +504,36 @@ describe("usePresence", () => {
       keepalive: true,
     });
   });
+
+  it("heartbeats focused threads while passively viewing a bot page and stops when hidden or unmounted", async () => {
+    vi.useFakeTimers();
+    try {
+      const dom = stubDom({ visibilityState: "visible", hasFocus: true });
+      fixture.api.mockResolvedValue({ ok: true, returned: false });
+      const cleanups = render({ ...team, connected: true }, vi.fn());
+      expect(fixture.api).toHaveBeenCalledTimes(1);
+
+      // 2 minutes of passively watching refreshes server focus before the 5-minute TTL expires.
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+      expect(JSON.parse((fixture.api.mock.calls[1]![1] as { body: string }).body)).toEqual({
+        focusOnly: true,
+        focusedThreadIds: ["chief-main"],
+        threadId: "chief-main",
+      });
+
+      // While hidden, heartbeat does not send a focused refresh.
+      dom.doc.visibilityState = "hidden";
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      // Unmounting clears the interval.
+      dom.doc.visibilityState = "visible";
+      for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup();
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

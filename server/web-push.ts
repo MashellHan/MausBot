@@ -114,6 +114,7 @@ export const WEB_PUSH_DEVICE_WINDOW_MAX = 30;
 export const WEB_PUSH_MAX_AGE_MS = 10 * 60_000;
 export const WEB_PUSH_RETRY_MS = [5_000, 30_000, 120_000] as const;
 export const WEB_PUSH_FOCUS_TTL_MS = 5 * 60_000;
+const FOCUS_CLIENT_KEY = /^(?:companion|session|desktop):[\w-]{1,128}$/;
 const WEB_PUSH_TIMEOUT_MS = 10_000;
 const PUSH_TTL_SECONDS = 3600;
 const MAX_SEEN_NOTIFY_IDS = 500;
@@ -172,8 +173,10 @@ export interface WebPushOptions {
   dataDir: string;
   subject?: string;
   enabled?: () => boolean;
-  /** Live SSE connections per device key (`phoneKey`). */
+  /** Live SSE connections per push or desktop focus key. */
   liveSseKeys?: () => ReadonlySet<string>;
+  /** Maps a focus key to a person/owner group so active viewing on desktop or another paired device suppresses duplicate pushes for the same person. */
+  focusGroup?: (key: string) => string | null;
   /** Unread visible notifications count for badge updates per device key. */
   unreadCount?: (key: string) => number | undefined;
   room?: (notification: WebPushNotificationInput) => WebPushRoomInfo | undefined;
@@ -431,7 +434,7 @@ export class WebPushService {
   }
 
   setFocusedThreads(key: string, threadIds: readonly string[]): void {
-    if (!PUSH_DEVICE_KEY.test(key)) return;
+    if (!FOCUS_CLIENT_KEY.test(key)) return;
     const valid = new Set<string>();
     for (const threadId of threadIds) {
       if (SAFE_ID.test(threadId)) valid.add(threadId);
@@ -447,19 +450,33 @@ export class WebPushService {
     this.setFocusedThreads(key, threadId ? [threadId] : []);
   }
 
-  /**
-   * Suppresses background pushes when the device holds an active SSE stream currently focused on the target thread,
-   * avoiding duplicate alerts on the foreground screen.
-   */
-  isDeviceFocusedOnThread(key: string, threadId: string): boolean {
-    if (!(this.options.liveSseKeys?.().has(key) ?? false)) return false;
+  private hasFreshFocus(key: string, threadId: string, liveKeys: ReadonlySet<string>, now: number): boolean {
+    if (!liveKeys.has(key)) return false;
     const focus = this.focusedByKey.get(key);
     if (!focus) return false;
-    if (this.now() - focus.updatedAt > WEB_PUSH_FOCUS_TTL_MS) {
+    if (now - focus.updatedAt > WEB_PUSH_FOCUS_TTL_MS) {
       this.focusedByKey.delete(key);
       return false;
     }
     return focus.threadIds.has(threadId);
+  }
+
+  /**
+   * Suppresses background pushes when the device—or another live device in the same focus group—holds
+   * an active SSE stream currently focused on the target thread, avoiding duplicate alerts on screen.
+   */
+  isDeviceFocusedOnThread(key: string, threadId: string): boolean {
+    const liveKeys = this.options.liveSseKeys?.();
+    if (!liveKeys || liveKeys.size === 0) return false;
+    const now = this.now();
+    if (this.hasFreshFocus(key, threadId, liveKeys, now)) return true;
+    const group = this.options.focusGroup?.(key);
+    if (!group) return false;
+    for (const focusKey of this.focusedByKey.keys()) {
+      if (focusKey === key || this.options.focusGroup?.(focusKey) !== group) continue;
+      if (this.hasFreshFocus(focusKey, threadId, liveKeys, now)) return true;
+    }
+    return false;
   }
 
   offerBroadcast(payload: Record<string, unknown>, reaches: (key: string) => boolean): void {
