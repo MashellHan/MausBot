@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import {
   DEFAULT_DEPARTMENT_COORDINATION,
+  DEPARTMENT_REACHES,
   canCoordinateAcrossDepartments,
   departmentsLinked,
   filterDepartmentMeta,
@@ -17,6 +18,7 @@ import {
   type DepartmentCoordination,
   type DepartmentMetaSnapshot,
   type DepartmentPerson,
+  type DepartmentReach,
 } from "../shared/departments.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
@@ -53,6 +55,7 @@ const departmentPersonSchema = z.object({
   lead: z.boolean().optional(),
 });
 const departmentCoordinationSchema = z.object({
+  reach: z.enum(DEPARTMENT_REACHES as [DepartmentReach, ...DepartmentReach[]]).optional(),
   enabled: z.boolean(),
   mode: z.enum(["all", "chiefs"]).optional(),
   links: z.array(z.tuple([z.string().min(1), z.string().min(1)])).optional(),
@@ -372,6 +375,7 @@ export function departmentDirectoryPrompt(
   bot: { id: string; section?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
   reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
   allSections: readonly string[],
+  departmentRule = "",
 ): string {
   const meta = readDepartmentMeta();
   const ownSection = sectionContextKey(bot.section);
@@ -425,6 +429,7 @@ export function departmentDirectoryPrompt(
     }
   }
 
+  if (departmentRule) lines.push(departmentRule);
   if (lines.length === 0) return "";
   return `\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}`;
 }
