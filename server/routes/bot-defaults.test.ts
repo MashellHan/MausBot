@@ -45,7 +45,7 @@ function makeEngine(id: string, driverKind: "codex" | "claude", model: string): 
     label: id,
     driverKind,
     transport: "acp",
-    status: { installed: true, authenticated: true, ready: true },
+    snapshot: { state: "available", authenticated: true, ready: true },
     models: {
       default: model,
       options: [{ id: model, label: model }],
@@ -183,24 +183,25 @@ describe("createBotDefaultsRoutes", () => {
     });
 
     it("parses valid skills and reports warnings for skipped supporting files", async () => {
-      const { deps, fetchSkill } = makeDeps({
-        fetchSkill: vi.fn(async () => ({
-          skills: [
-            {
-              source: "https://example.com/multi",
-              files: [
-                {
-                  path: "SKILL.md",
-                  content: Buffer.from("---\nname: helper\ndescription: Helps out\n---\n# Helper\nBe concise.\n", "utf8"),
-                },
-                {
-                  path: "notes.txt",
-                  content: Buffer.from("extra", "utf8"),
-                },
-              ],
-            },
-          ],
-        })) as unknown as BotDefaultsRouteDeps["fetchSkill"],
+      const customFetchSkill = vi.fn(async () => ({
+        skills: [
+          {
+            source: "https://example.com/multi",
+            files: [
+              {
+                path: "SKILL.md",
+                content: Buffer.from("---\nname: helper\ndescription: Helps out\n---\n# Helper\nBe concise.\n", "utf8"),
+              },
+              {
+                path: "notes.txt",
+                content: Buffer.from("extra", "utf8"),
+              },
+            ],
+          },
+        ],
+      }));
+      const { deps } = makeDeps({
+        fetchSkill: customFetchSkill as unknown as BotDefaultsRouteDeps["fetchSkill"],
       });
 
       const result = await invoke(deps, {
@@ -210,7 +211,7 @@ describe("createBotDefaultsRoutes", () => {
       });
 
       expect(result.status).toBe(200);
-      expect(fetchSkill).toHaveBeenCalledTimes(1);
+      expect(customFetchSkill).toHaveBeenCalledTimes(1);
       const skills = (result.body as { skills: Array<{ name: string; enabled: boolean; warnings: string[] }> }).skills;
       expect(skills).toHaveLength(1);
       expect(skills[0]!.name).toBe("helper");
