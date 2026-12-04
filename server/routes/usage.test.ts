@@ -52,9 +52,12 @@ async function invoke(
   let rawText: string | undefined;
   const url = new URL(input.path, "http://127.0.0.1");
 
+  let ended = false;
   const res = {
     headersSent: false,
-    writableEnded: false,
+    get writableEnded() {
+      return ended;
+    },
     setHeader(name: string, value: string) {
       headers.set(name.toLowerCase(), value);
     },
@@ -67,7 +70,7 @@ async function invoke(
     },
     end(payload?: string | Buffer) {
       if (payload !== undefined) rawText = typeof payload === "string" ? payload : payload.toString("utf8");
-      this.writableEnded = true;
+      ended = true;
       return this;
     },
   } as unknown as ServerResponse;
@@ -82,7 +85,7 @@ async function invoke(
     json: (_res, code, body) => {
       status = code;
       replyBody = body;
-      res.writableEnded = true;
+      ended = true;
     },
     readBody: async () => {
       if (input.readBodyThrows) throw new Error("too big");
