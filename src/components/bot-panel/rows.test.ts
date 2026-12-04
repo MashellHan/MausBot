@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Plus } from "lucide-react";
 import { expect, it } from "vitest";
-import { Card, LabelAction, NavRow, PageHeader, buttonCls, panelActionCls } from "./rows";
+import { Card, LabelAction, LinkRow, NavRow, PageHeader, buttonCls, panelActionCls } from "./rows";
 
 const classes = (html: string, tag: string) => [...html.matchAll(new RegExp(`<${tag} class="([^"]*)"`, "g"))][0]?.[1].split(" ") ?? [];
 
@@ -26,12 +27,24 @@ it("uses scale radii and logical directional classes across panel row primitives
   expect(panelActionCls).toContain("motion-reduce:transition-none");
 
   const cardHtml = renderToStaticMarkup(
-    createElement(Card, { label: "General", action: createElement(LabelAction, { onClick: () => {} }, "All") }, createElement("div", null, "Body")),
+    createElement(Card, {
+      label: "General",
+      action: createElement(LabelAction, { onClick: () => {}, children: "All" }),
+      children: createElement("div", null, "Body"),
+    }),
   );
   expect(cardHtml).toContain("rounded-xl");
   expect(cardHtml).toContain("max-md:rounded-2xl");
   expect(cardHtml).toContain("rounded-md");
   expect(cardHtml).not.toMatch(/rounded-\[(6|8|12|16)px\]/);
+
+  const defaultLinkHtml = renderToStaticMarkup(createElement(LinkRow, { onClick: () => {}, children: "Open" }));
+  expect(defaultLinkHtml).toContain("text-start");
+  expect(defaultLinkHtml).toContain("rtl:-scale-x-100");
+
+  const customIconLinkHtml = renderToStaticMarkup(createElement(LinkRow, { onClick: () => {}, icon: Plus, children: "Add" }));
+  expect(customIconLinkHtml).toContain("text-start");
+  expect(customIconLinkHtml).not.toContain("rtl:-scale-x-100");
 
   const headerHtml = renderToStaticMarkup(createElement(PageHeader, { back: "Back", title: "Details", onBack: () => {} }));
   expect(headerHtml).toContain("rounded-lg");

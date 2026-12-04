@@ -190,7 +190,7 @@ export function LinkRow({ children, onClick, icon: Icon = ChevronRight, ...rest 
   return (
     <button type="button" {...rest} onClick={onClick} className="flex w-full items-center gap-2 px-3.5 py-[11px] text-start text-[13px] text-ink-secondary enabled:hover:text-ink disabled:opacity-50">
       <span className="min-w-0 flex-1">{children}</span>
-      <Icon size={14} className="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+      <Icon size={14} className={cn("shrink-0", Icon === ChevronRight && "rtl:-scale-x-100")} aria-hidden="true" />
     </button>
   );
 }
