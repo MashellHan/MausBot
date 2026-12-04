@@ -8258,7 +8258,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "未認証：このブラウザはサインインしていません。このコンピュータで openmausbot serve または openmausbot pair が表示するサインインリンクを開くか、設定 → スマホとデバイス のコードでペアリングしてください",
+  "serverError.auth.browserNotSignedIn": "未認証：このブラウザーはサインインしていません。openmausbot serve または openmausbot pair がこのコンピューターに表示するサインインリンクを開くか、設定 → デバイスのコードでペアリングしてください",
   "serverError.auth.sessionExpired": "認証されていません：このセッションは期限切れか取り消されています。このデバイスをもう一度ペアリングしてください",
   "serverError.auth.sessionRevoked": "認証されていません：このセッションは期限切れか取り消されています",
   "serverError.auth.crossOrigin": "禁止されています：クロスオリジンのリクエストです",
@@ -12111,5 +12111,7 @@
   "settings.notificationStatus.openSettings": "設定を開く",
   "settings.notificationStatus.testTitle": "{app} から通知できます",
   "settings.notificationStatus.testBody": "ボットが作業を終えたときや、あなたの対応が必要なときに、このような通知が表示されます。",
-  "helperIntro.chip.notify": "通知をオンにする"
+  "helperIntro.chip.notify": "通知をオンにする",
+  "grokMove.warning.mergedFields": "{name} の各部分でタイトル、説明、指示が一致していませんでした。長いほうのテキストを残したので、インポート後に確認してください。",
+  "shortcuts.focus-composer": "チャット入力欄にフォーカス"
 }
