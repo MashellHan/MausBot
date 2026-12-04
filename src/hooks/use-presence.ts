@@ -109,9 +109,8 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
     syncFocusNow.current = syncFocus;
     onVisible();
     const heartbeat = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      const attended = isPageAttended() || document.activeElement?.tagName === "IFRAME";
-      if (focusedThreadsOf(latest.current.state, attended).length === 0) return;
+      if (!latest.current.state.connected || !isPageAttended()) return;
+      if (focusedThreadsOf(latest.current.state, true).length === 0) return;
       syncFocus(true, false, true);
     }, FOCUS_HEARTBEAT_MS);
     for (const name of ACTIVITY) window.addEventListener(name, onActivity, { passive: true });

@@ -169,7 +169,7 @@ describe("desktop notifications", () => {
 
 describe("on the desktop app, where main shows the banner so its click outlives the page", () => {
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-  function installBridge(answer: () => Promise<boolean>) {
+  function installBridge(answer: (note?: unknown) => Promise<boolean>) {
     const installed = installNotification("granted");
     const show = vi.fn(answer);
     vi.stubGlobal("window", { focus: vi.fn(), ogb: { desktopNotifications: { show } } });
