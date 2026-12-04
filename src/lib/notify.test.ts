@@ -169,7 +169,7 @@ describe("desktop notifications", () => {
 
 describe("on the desktop app, where main shows the banner so its click outlives the page", () => {
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-  function installBridge(answer: () => Promise<boolean>) {
+  function installBridge(answer: (note?: unknown) => Promise<boolean>) {
     const installed = installNotification("granted");
     const show = vi.fn(answer);
     vi.stubGlobal("window", { focus: vi.fn(), ogb: { desktopNotifications: { show } } });
@@ -214,6 +214,23 @@ describe("on the desktop app, where main shows the banner so its click outlives 
     expect(notices).toHaveLength(1);
     notices[0]!.onclick!();
     expect(onOpen).toHaveBeenCalledWith({ botId: "bot-1", threadId: "thread-1" });
+  });
+
+  it("asks main to suppress the banner if the desktop window is focused on the visible thread, even when renderer document.hasFocus() is false", async () => {
+    const { show, notices } = installBridge(async () => true);
+    showNotification(frame, vi.fn(), undefined, frame.threadId);
+    await flush();
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({
+      botId: "bot-1",
+      threadId: "thread-1",
+      suppressIfFocused: true,
+    }));
+    expect(notices).toHaveLength(0);
+
+    // Spend notifications are never suppressed on the active thread.
+    showNotification({ ...frame, kind: "spend", title: "Spend cap" }, vi.fn(), undefined, frame.threadId);
+    await flush();
+    expect(show.mock.calls.at(-1)?.[0]).not.toHaveProperty("suppressIfFocused");
   });
 
   it("keeps the page's own banner on an older app, which has no bridge for it", () => {

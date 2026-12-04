@@ -504,4 +504,80 @@ describe("usePresence", () => {
       keepalive: true,
     });
   });
+
+  it("heartbeats focused threads while passively viewing a bot page and stops when hidden or unmounted", async () => {
+    vi.useFakeTimers();
+    try {
+      const dom = stubDom({ visibilityState: "visible", hasFocus: true });
+      fixture.api.mockResolvedValue({ ok: true, returned: false });
+      const cleanups = render({ ...team, connected: true }, vi.fn());
+      expect(fixture.api).toHaveBeenCalledTimes(1);
+
+      // 2 minutes of passively watching refreshes server focus before the 5-minute TTL expires.
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+      expect(JSON.parse((fixture.api.mock.calls[1]![1] as { body: string }).body)).toEqual({
+        focusOnly: true,
+        focusedThreadIds: ["chief-main"],
+        threadId: "chief-main",
+      });
+
+      // While hidden, heartbeat does not send a focused refresh.
+      dom.doc.visibilityState = "hidden";
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      // Visible but unfocused desktop window with stale IFRAME activeElement must NOT heartbeat-renew server focus indefinitely.
+      dom.doc.visibilityState = "visible";
+      dom.setFocused(false);
+      dom.doc.activeElement = { tagName: "IFRAME" };
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      // Disconnected state skips heartbeat even when attended.
+      dom.setFocused(true);
+      dom.doc.activeElement = null;
+      rerender({ ...team, connected: false }, vi.fn());
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      // Reconnected and attended resumes heartbeat.
+      rerender({ ...team, connected: true }, vi.fn());
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(3);
+
+      // Unmounting clears the interval.
+      for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup();
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("heartbeats focused threads in a foreground standalone PWA when connected", async () => {
+    vi.useFakeTimers();
+    try {
+      const dom = stubDom({ standalone: true, visibilityState: "visible", hasFocus: false });
+      fixture.api.mockResolvedValue({ ok: true, returned: false });
+      const cleanups = render({ ...team, connected: true }, vi.fn());
+      expect(fixture.api).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+      expect(JSON.parse((fixture.api.mock.calls[1]![1] as { body: string }).body)).toEqual({
+        focusOnly: true,
+        focusedThreadIds: ["chief-main"],
+        threadId: "chief-main",
+      });
+
+      dom.doc.visibilityState = "hidden";
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -3,12 +3,26 @@ import { describe, expect, it, vi } from "vitest";
 import type { RequestAuth } from "../request-auth.ts";
 import { createPresenceRoutes } from "./presence.ts";
 
-function call(auth: RequestAuth, body: unknown, active = vi.fn(async () => ({ returned: true })), team = false) {
+function call(
+  auth: RequestAuth,
+  body: unknown,
+  active = vi.fn(async () => ({ returned: true })),
+  team = false,
+  canFocus?: (who: RequestAuth) => boolean,
+) {
   const answers: Array<[number, unknown]> = [];
   const heard = vi.fn((_auth: RequestAuth, _language: string) => {});
   const sawChat = vi.fn((_auth: RequestAuth, _threadId: string, _typing: boolean) => {});
   const setFocus = vi.fn((_auth: RequestAuth, _threadIds: string[]) => {});
-  const route = createPresenceRoutes({ isOwner: (who) => who.scopes.includes("admin"), active, heard, sawChat, setFocus, ...(team ? { member: () => ({ returned: false }) } : {}) });
+  const route = createPresenceRoutes({
+    isOwner: (who) => who.scopes.includes("admin"),
+    ...(canFocus ? { canFocus } : {}),
+    active,
+    heard,
+    sawChat,
+    setFocus,
+    ...(team ? { member: () => ({ returned: false }) } : {}),
+  });
   const done = route({
     req: {} as never, res: {} as never, url: new URL("http://x/api/presence/active"), path: "/api/presence/active", method: "POST", auth,
     json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never, readBody: (async () => body) as never,
@@ -103,5 +117,36 @@ describe("POST /api/presence/active", () => {
     expect(guest.setFocus).not.toHaveBeenCalled();
     expect(guest.active).not.toHaveBeenCalled();
     expect(guest.answers).toEqual([[200, { ok: true }]]);
+  });
+
+  it("records focused threads for a paired owner PWA session via canFocus without counting non-PWA guests", async () => {
+    const canFocus = (who: RequestAuth) => who.scopes.includes("admin") || (who.kind === "session" && who.session.pwa === true && !who.session.teamRole);
+    const pwaAuth = {
+      kind: "session",
+      via: "bearer",
+      scopes: ["client"],
+      session: { id: "pwa-1", scopes: ["client"], pwa: true },
+    } as unknown as RequestAuth;
+    const pwa = call(pwaAuth, { focusOnly: true, focusedThreadIds: ["t-bot"], threadId: "t-bot" }, undefined, false, canFocus);
+    await pwa.done;
+    expect(pwa.setFocus).toHaveBeenCalledWith(pwaAuth, ["t-bot"]);
+    expect(pwa.active).not.toHaveBeenCalled();
+    expect(pwa.sawChat).not.toHaveBeenCalled();
+
+    const pwaPing = call(pwaAuth, { source: "phone", threadId: "t-bot" }, undefined, false, canFocus);
+    await pwaPing.done;
+    expect(pwaPing.setFocus).toHaveBeenCalledWith(pwaAuth, ["t-bot"]);
+    expect(pwaPing.active).not.toHaveBeenCalled();
+    expect(pwaPing.answers).toEqual([[200, { ok: true, returned: false }]]);
+
+    const guestAuth = {
+      kind: "session",
+      via: "bearer",
+      scopes: ["client"],
+      session: { id: "guest-1", scopes: ["client"] },
+    } as unknown as RequestAuth;
+    const guest = call(guestAuth, { focusOnly: true, focusedThreadIds: ["t-bot"] }, undefined, false, canFocus);
+    await guest.done;
+    expect(guest.setFocus).not.toHaveBeenCalled();
   });
 });

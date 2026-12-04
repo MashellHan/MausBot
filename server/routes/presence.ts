@@ -5,6 +5,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface PresenceRouteDeps {
   isOwner(auth: RequestAuth): boolean;
+  /** Devices allowed to report focused threads for push suppression (defaults to owner or team member). */
+  canFocus?(auth: RequestAuth): boolean;
   active(source: "desktop" | "phone", timeZone?: string, language?: string): Promise<PresenceAnswer>;
   /** A Team Cloud: every member's arrival counts, for their own brief, in the language their app shows. */
   member?(auth: RequestAuth, language?: string): PresenceAnswer;
@@ -43,10 +45,11 @@ export function createPresenceRoutes(deps: PresenceRouteDeps): RouteHandler {
     const body: unknown = await readBody(req, 4096);
     const given = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
     const counts = Boolean(deps.member) || deps.isOwner(auth);
+    const focusAllowed = deps.canFocus ? deps.canFocus(auth) : counts;
     const hasFocusedArray = Array.isArray(given.focusedThreadIds);
     const focusedThreads = hasFocusedArray ? validFocusedThreads(given.focusedThreadIds) : null;
     const validThreadId = typeof given.threadId === "string" && THREAD_ID.test(given.threadId) ? given.threadId : null;
-    if (counts) {
+    if (focusAllowed) {
       if (focusedThreads !== null) deps.setFocus?.(auth, focusedThreads);
       else if (given.threadId === null) deps.setFocus?.(auth, []);
       else if (validThreadId) deps.setFocus?.(auth, [validThreadId]);

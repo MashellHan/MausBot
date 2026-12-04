@@ -9,7 +9,7 @@ import { installDesktopNotifications } from "./desktop-notifications.mjs";
 const CLOUD = "https://studio.example.com", COMPUTER = "http://127.0.0.1:8799";
 const NOTE = { title: "Scout resumed", body: "Results in", tag: "openmausbot:scout", botId: "scout", threadId: "work-thread" };
 
-function world({ shown = CLOUD, supported = true, mayNotify = true, picture = async () => null } = {}) {
+function world({ shown = CLOUD, supported = true, mayNotify = true, visible = true, focused = false, picture = async () => null } = {}) {
   const banners = [], log = [];
   class Banner extends EventEmitter {
     closed = false;
@@ -18,7 +18,7 @@ function world({ shown = CLOUD, supported = true, mayNotify = true, picture = as
     close() { this.closed = true; this.emit("close"); }
     static isSupported() { return supported; }
   }
-  const at = { shown, now: 1_000 };
+  const at = { shown, now: 1_000, visible, focused };
   const mainFrame = { url: `${shown}/` };
   const webContents = {
     mainFrame, isLoadingMainFrame: () => at.shown === null, getURL: () => `${at.shown}/somewhere`,
@@ -31,7 +31,7 @@ function world({ shown = CLOUD, supported = true, mayNotify = true, picture = as
     Notification: Banner,
     nativeImage: { createFromBuffer: (buffer) => ({ isEmpty: () => buffer.length === 0, bytes: buffer.length }) },
     fetch: async (url) => { asked.push(url); const body = await picture(url); return { ok: body !== null, arrayBuffer: async () => new TextEncoder().encode(body ?? "").buffer }; },
-    window: () => ({ isDestroyed: () => false, webContents }), mayNotify: () => mayNotify,
+    window: () => ({ isDestroyed: () => false, isVisible: () => at.visible, isFocused: () => at.focused, webContents }), mayNotify: () => mayNotify,
     reveal: () => log.push("reveal"), openPlace: (origin) => log.push(`place ${origin}`), now: () => at.now,
   });
   const fromPage = { sender: webContents, senderFrame: mainFrame };
@@ -176,6 +176,22 @@ test("main opens a thread only from the window's own load, and a page gets the b
   const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
   assert.match(source("./main.mjs"), /did-stop-loading", \(\) => \{[^}]*desktopNotifications\.arrived\(\)/);
   assert.match(source("./preload.cjs"), /const REMOTE_SAFE = new Set\(\[[^\]]*"desktopNotifications"/);
+});
+
+test("suppresses the banner without falling back when suppressIfFocused is set on a visible focused window", async () => {
+  const w = world({ visible: true, focused: true });
+  assert.equal(await w.show({ ...NOTE, suppressIfFocused: true }), true);
+  assert.equal(w.banners.length, 0);
+
+  // When the user switches to another OS app (window unfocused), the banner still shows.
+  w.at.focused = false;
+  assert.equal(await w.show({ ...NOTE, suppressIfFocused: true }), true);
+  assert.equal(w.banners.length, 1);
+
+  // Without suppressIfFocused (e.g. another thread or spend alert), the banner still shows even when focused.
+  w.at.focused = true;
+  assert.equal(await w.show({ ...NOTE, tag: "openmausbot:spend" }), true);
+  assert.equal(w.banners.length, 2);
 });
 
 test("the bridge asks main, and holds a click that comes back before the page has listened", async () => {

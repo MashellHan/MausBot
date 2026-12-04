@@ -492,6 +492,72 @@ describe("WebPushService", () => {
     expect(service.pending()).toBe(0);
   });
 
+  it("suppresses paired PWA pushes when the same owner is viewing the thread on desktop or another paired session, while isolating other focus groups", async () => {
+    const keysPhone = makeDeviceKeys();
+    const keysOtherUser = makeDeviceKeys();
+    const liveKeys = new Set<string>(["desktop:local"]);
+    const { service, requests } = createHarness({
+      liveKeys,
+      focusGroup: (key) => (key === "desktop:local" || key === "session:owner-pwa-1" || key === "session:owner-pwa-2" ? "owner" : key === "session:member-b" ? "member-b" : null),
+    });
+
+    await service.upsertSubscription("session:owner-pwa-1", {
+      endpoint: "https://web.push.apple.com/QMx/owner-pwa-1",
+      keys: { p256dh: keysPhone.p256dh, auth: keysPhone.auth },
+      preferences: { enabled: true, finished: true, urgent: true, spend: true },
+    });
+    await service.upsertSubscription("session:member-b", {
+      endpoint: "https://web.push.apple.com/QMx/member-b",
+      keys: { p256dh: keysOtherUser.p256dh, auth: keysOtherUser.auth },
+      preferences: { enabled: true, finished: true, urgent: true, spend: false },
+    });
+
+    // Owner viewing t1 on Mac desktop suppresses their paired PWA push for t1, while another user still gets it.
+    service.setFocusedThreads("desktop:local", ["t1"]);
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t1" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests.map((req) => req.url.pathname)).toEqual(["/QMx/member-b"]);
+
+    // Another bot/thread still pushes to the owner's PWA.
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "done", botId: "b2", botName: "Atlas", threadId: "t2" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests.map((req) => req.url.pathname)).toEqual(["/QMx/member-b", "/QMx/owner-pwa-1", "/QMx/member-b"]);
+
+    // Switching away / blurring desktop (or disconnecting its SSE) resumes pushes to the owner's PWA immediately.
+    service.setFocusedThreads("desktop:local", []);
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t1", body: "Second reply" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests.map((req) => req.url.pathname).slice(-2)).toEqual(["/QMx/owner-pwa-1", "/QMx/member-b"]);
+
+    // Another live paired PWA session of the same owner viewing t1 also suppresses owner-pwa-1.
+    liveKeys.add("session:owner-pwa-2");
+    service.setFocusedThreads("session:owner-pwa-2", ["t1"]);
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "approval", botId: "b1", botName: "Scout", threadId: "t1", body: "Need approval 1" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests.map((req) => req.url.pathname).at(-1)).toBe("/QMx/member-b");
+
+    // Once that session's SSE disconnects, pushes resume even before TTL expires.
+    liveKeys.delete("session:owner-pwa-2");
+    service.offerBroadcast(
+      { kind: "notify", notification: { kind: "approval", botId: "b1", botName: "Scout", threadId: "t1", body: "Need approval 2" } },
+      () => true,
+    );
+    await service.flush();
+    expect(requests.map((req) => req.url.pathname).slice(-2)).toEqual(["/QMx/owner-pwa-1", "/QMx/member-b"]);
+  });
+
   it("suppresses noisy bot/runtime stage pushes (Started working / Waiting) and only pushes real notify events once", async () => {
     const keys = makeDeviceKeys();
     let botState = { id: "b1", name: "二娃 - 千里眼", threadId: "t1", busy: true, hasOpenAsk: false };
