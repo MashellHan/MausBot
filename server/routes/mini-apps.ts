@@ -39,6 +39,7 @@ import { parseReportTool, reportKindSchema } from "../mini-apps/report-schema.ts
 import { localDashboardProviders, type LocalDashboardProviders } from "./local-dashboard.ts";
 import type { RoutineManager } from "../routines.ts";
 import { isPwaBridgeRequest } from "../pwa-bridge.ts";
+import { tailnetRequestPeerInfo } from "../tailnet-auto-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
@@ -62,6 +63,8 @@ interface MiniAppRouteDeps {
   reports: ReportStore;
   routines(): Pick<RoutineManager, "listRoutines" | "runForThread" | "isActiveThread"> | null;
   localEnabled(): boolean;
+  tailnetSharingEnabled?: () => boolean;
+  tailnetServedOrigin?: () => string | null;
   bots(): Array<{ id: string; name: string; toolScope?: unknown }>;
   suggestions?: MiniAppSuggestions;
   hongguoProvider?: HongguoProvider;
@@ -142,12 +145,21 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
     const isAuthorizedPwaClient = () =>
       deps.localEnabled() && isPwaBridgeRequest(req) && auth.kind === "session" &&
       auth.session.pwa === true && !auth.session.teamRole && auth.scopes.includes("client");
+    const isAuthorizedTailnetPeer = () =>
+      deps.localEnabled() && deps.tailnetSharingEnabled?.() === true &&
+      tailnetRequestPeerInfo(req, { servedOrigin: deps.tailnetServedOrigin?.() }) !== null &&
+      auth.kind === "session" && auth.via === "cookie" && auth.session.cookieOnly === true &&
+      auth.session.tailnetPeer === true && auth.scopes.includes("admin") &&
+      !auth.session.teamRole && !auth.session.membershipAuthority && !auth.session.email && auth.session.pwa !== true;
     const ownerError = () => appFailure(403, "Mini Apps are available only to this local workspace's owner.");
     const assertOwner = () => {
       if (!isLocalOwner()) throw ownerError();
     };
     const assertViewerOrOwner = () => {
-      if (!isLocalOwner() && !isAuthorizedPwaClient()) throw ownerError();
+      if (!isLocalOwner() && !isAuthorizedPwaClient() && !isAuthorizedTailnetPeer()) throw ownerError();
+    };
+    const assertSuggestionsReader = () => {
+      if (!isLocalOwner() && !isAuthorizedTailnetPeer()) throw ownerError();
     };
     const owner: MiniAppActor = { writeAllowed: true, assertActive: assertOwner, canBind: () => true };
     const actor: MiniAppActor = isLocalOwner() ? owner : { writeAllowed: true, assertActive: assertViewerOrOwner, canBind: () => false };
@@ -296,10 +308,10 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         return json(res, 200, response);
       }
       if (path === `${ROOT}/suggestions`) {
-        assertOwner();
+        assertSuggestionsReader();
         if (method === "POST") {
           if (!deps.suggestions) throw appFailure(503, "Mini App suggestions are unavailable.");
-          return json(res, 200, deps.suggestions.read(owner, await readBody(req, 4096)));
+          return json(res, 200, deps.suggestions.read(actor, await readBody(req, 4096)));
         }
       }
       if (path === `${ROOT}/defaults`) {

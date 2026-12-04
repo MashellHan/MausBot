@@ -62,7 +62,7 @@ export function githubMediaUrlAllowed(raw) {
 /** Electron 43.7.9 keeps frameTreeNodeId stable for a frame's lifetime, including redirects and name changes. */
 export function createGithubActivityFrameNavigation() {
   const authorized = new Set();
-  return (details, mainFrame, localOrigin, initial = false) => {
+  return (details, mainFrame, hostOriginAllowed, initial = false) => {
     if (!details || details.isMainFrame) return null;
     try {
       const frame = details.frame;
@@ -75,7 +75,8 @@ export function createGithubActivityFrameNavigation() {
       for (const saved of authorized) if (!children.some((child) => child.frameTreeNodeId === saved)) authorized.delete(saved);
       if (!present) return known || frame.name === GITHUB_ACTIVITY_FRAME_NAME ? false : null;
       if (!known && frame.name !== GITHUB_ACTIVITY_FRAME_NAME) return null;
-      if (mainFrame.origin !== localOrigin || frame.parent !== mainFrame || !githubActivityPageAllowed(details.url)) return false;
+      const hostOk = typeof hostOriginAllowed === "function" ? hostOriginAllowed(mainFrame.origin) === true : mainFrame.origin === hostOriginAllowed;
+      if (!hostOk || frame.parent !== mainFrame || !githubActivityPageAllowed(details.url)) return false;
       if (known) return frame.origin === GITHUB_ACTIVITY_ORIGIN ? githubActivityPageAllowed(frame.url)
         : frame.origin === "null" && frame.url === "";
       if (!initial || frame.origin !== "null" || frame.url !== "" || details.initiator !== mainFrame) return false;
@@ -87,16 +88,17 @@ export function createGithubActivityFrameNavigation() {
   };
 }
 
-export function createGithubActivityFrameGuards({ webContents, localOrigin, redirectFallback, frameFallback }) {
+export function createGithubActivityFrameGuards({ webContents, localOrigin, hostOriginAllowed, redirectFallback, frameFallback }) {
   const decide = createGithubActivityFrameNavigation();
+  const allowHost = typeof hostOriginAllowed === "function" ? hostOriginAllowed : (origin) => origin === localOrigin();
   return {
     redirectFallback(details, url) {
-      const allowed = decide(details, webContents.mainFrame, localOrigin());
+      const allowed = decide(details, webContents.mainFrame, allowHost);
       if (allowed === null) redirectFallback(details, url);
       else if (!allowed) details.preventDefault();
     },
     frameFallback(details, url) {
-      const allowed = decide(details, webContents.mainFrame, localOrigin(), url === undefined);
+      const allowed = decide(details, webContents.mainFrame, allowHost, url === undefined);
       if (allowed === null) frameFallback(details, url);
       else if (!allowed) details.preventDefault();
     },
