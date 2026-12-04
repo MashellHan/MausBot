@@ -96,7 +96,7 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
         title={label}
         onClick={() => setOpen(true)}
         className={cn(
-          "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-sm ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-ink text-app shadow-sm ring-1 ring-hairline/40 transition-transform motion-reduce:transition-none hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         )}
       >
         <ArrowDown size={16} strokeWidth={2.25} aria-hidden className={cn(!ready && "animate-pulse")} />
@@ -107,7 +107,7 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
 }
 
 const button = "inline-flex h-7 min-w-0 items-center justify-center gap-2 rounded-full px-3.5 text-[13px] font-medium leading-4 transition-colors";
-const primary = `${button} bg-accent text-white hover:brightness-110 disabled:cursor-default disabled:bg-control disabled:text-ink-secondary disabled:hover:brightness-100`;
+const primary = `${button} bg-accent text-accent-ink hover:brightness-110 disabled:cursor-default disabled:bg-control disabled:text-ink-secondary disabled:hover:brightness-100`;
 const secondary = `${button} text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50`;
 
 export function UpdateCard({
@@ -225,7 +225,7 @@ export function UpdateCard({
           <X size={16} aria-hidden />
         </button>
         <div className="flex items-center gap-3 pe-8">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 ring-1 ring-black/10">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-app ring-1 ring-hairline/40">
             <ArrowDown size={20} strokeWidth={2.25} aria-hidden />
           </span>
           <div className="min-w-0">
