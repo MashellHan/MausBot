@@ -650,7 +650,8 @@ export class MiniApps {
       const currentDoc = this.docs.read(currentVersion.doc);
       if (!currentDoc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
       const currentBindings = parseBindings(currentVersion.bindings);
-      if (!mapping || isCustomAppTemplate(current, mapping, currentDoc.html, currentBindings)) {
+      const adoptedCustomRelease = Boolean(mapping && mapping.kind === null && mapping.adoptByPublishedRelease === true && !current.release && currentDoc.html === existingDoc.html && isDeepStrictEqual(currentBindings, existingBindings));
+      if (!mapping || (!adoptedCustomRelease && isCustomAppTemplate(current, mapping, currentDoc.html, currentBindings))) {
         throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
       }
       if (hasRevokedBuiltInGrant(current, mapping)) {

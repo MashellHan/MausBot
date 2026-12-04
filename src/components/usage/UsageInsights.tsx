@@ -168,7 +168,7 @@ function bucketValue(bucket: InsightBucket, metric: InsightMetric, models: reado
 
 function Tooltip({ left, top, children }: { left: number; top: number; children: ReactNode }) {
   return (
-    <div role="presentation" className="pointer-events-none absolute z-20 min-w-[10rem] max-w-[16rem] -translate-y-full rounded-[10px] bg-menu/95 px-3 py-2 text-[12px] leading-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.18),inset_0_0_0_0.5px_var(--settings-edge,var(--color-hairline))] backdrop-blur-md"
+    <div role="presentation" className="pointer-events-none absolute z-20 min-w-[10rem] max-w-[16rem] -translate-y-full rounded-xl bg-menu/95 px-3 py-2 text-[12px] leading-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.18),inset_0_0_0_0.5px_var(--settings-edge,var(--color-hairline))] backdrop-blur-md"
       style={{ left, top }}>
       {children}
     </div>
@@ -411,7 +411,7 @@ function InsightTiles({ data }: { data: UsageInsights }) {
   };
   const costPerTurn = perTurn(totals);
   return (
-    <dl data-testid="usage-totals" className="grid grid-cols-2 @min-[720px]/insights:grid-cols-4 [&>*]:border-(--settings-edge) [&>*:nth-child(even)]:border-l-[0.5px] [&>*:nth-child(n+3)]:border-t-[0.5px] @min-[720px]/insights:[&>*:nth-child(n+2)]:border-l-[0.5px] @min-[720px]/insights:[&>*:nth-child(n+3)]:border-t-0">
+    <dl data-testid="usage-totals" className="grid grid-cols-2 @min-[720px]/insights:grid-cols-4 [&>*]:border-(--settings-edge) [&>*:nth-child(even)]:border-s-[0.5px] [&>*:nth-child(n+3)]:border-t-[0.5px] @min-[720px]/insights:[&>*:nth-child(n+2)]:border-s-[0.5px] @min-[720px]/insights:[&>*:nth-child(n+3)]:border-t-0">
       <Tile label={t("insights.turns")} value={totals.turns.toLocaleString(locale())}
         sub={<Delta now={totals.turns} before={previous.turns} />} spark={buckets.map((bucket) => bucket.turns)} />
       <Tile label={t("insights.costPerTurn")} value={formatCost(costPerTurn)}
@@ -484,7 +484,7 @@ function ActivityHeatmap({ data }: { data: UsageInsights }) {
             <div key={weekday} className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
               {data.hours[weekday]!.map((turns, hour) => (
                 <span key={hour} aria-label={t("insights.heatCell", { day: weekdayName(weekday, "long"), hour: hourName(hour), count: String(turns) })}
-                  className={cn("aspect-square rounded-[3px]", hover?.weekday === weekday && hover.hour === hour && "outline-[1.5px] outline-offset-1 outline-ink/50 outline")}
+                  className={cn("aspect-square rounded-xs", hover?.weekday === weekday && hover.hour === hour && "outline-[1.5px] outline-offset-1 outline-ink/50 outline")}
                   style={{ backgroundColor: fills[level(turns)] }}
                   onPointerEnter={(event) => {
                     const box = event.currentTarget.getBoundingClientRect();
@@ -502,7 +502,7 @@ function ActivityHeatmap({ data }: { data: UsageInsights }) {
       </div>
       <div className="flex items-center justify-end gap-1 text-[11px] text-ink-tertiary" aria-hidden="true">
         <span className="mr-1">{t("insights.less")}</span>
-        {fills.map((fill) => <span key={fill} className="size-2.5 rounded-[3px]" style={{ backgroundColor: fill }} />)}
+        {fills.map((fill) => <span key={fill} className="size-2.5 rounded-xs" style={{ backgroundColor: fill }} />)}
         <span className="ml-1">{t("insights.more")}</span>
       </div>
       {hover && (
@@ -552,13 +552,13 @@ function ShareBar({ title, parts, format, testId, note, empty = t("insights.empt
           <div className="flex h-2 gap-0.5" role="img" aria-label={visible.map((part) => `${part.label} ${percent(part.value / whole)}`).join(", ")}>
             {visible.map((part) => (
               <span key={part.key} title={`${part.label} · ${format(part.value)} · ${percent(part.value / whole)}`}
-                className="h-full min-w-1 rounded-[2px] first:rounded-l-full last:rounded-r-full" style={{ flex: `${part.value} 1 0`, backgroundColor: part.color }} />
+                className="h-full min-w-1 rounded-xs first:rounded-s-full last:rounded-e-full" style={{ flex: `${part.value} 1 0`, backgroundColor: part.color }} />
             ))}
           </div>
           <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
             {visible.map((part) => (
               <li key={part.key} className="flex min-w-0 items-center gap-1.5 text-[12px]">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: part.color }} />
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-xs" style={{ backgroundColor: part.color }} />
                 <span className="max-w-[10rem] truncate text-ink-secondary">{part.label}</span>
                 <span className="tabular-nums text-ink">{format(part.value)}</span>
                 <span className="tabular-nums text-ink-tertiary">{percent(part.value / whole)}</span>
@@ -714,7 +714,7 @@ export function UsageInsightsPanel({ range, version, metric, groupLabel, card }:
   if (!data) {
     return (
       <div className={cn(card, "flex items-center gap-2 p-5 text-[13px] text-ink-secondary")}>
-        {error ? <span role="alert" className="text-danger">{error}</span> : <><Loader2 size={14} className="animate-spin" />{t("common.checking")}</>}
+        {error ? <span role="alert" className="text-danger">{error}</span> : <><Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />{t("common.checking")}</>}
       </div>
     );
   }
