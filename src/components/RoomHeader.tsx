@@ -12,7 +12,7 @@ import { effectivePlace, isComputerPlace, placeLabelKey } from "@/lib/place";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
 import { chosenResponder, responderChoice, responderTitle } from "@/lib/room-responder";
-import { busyPlaceOf, roomSpeakerIds } from "@/lib/room-threads";
+import { busyPlaceOf, roomSpeakerIds, roomThreadRunningIds } from "@/lib/room-threads";
 import { formatTokens } from "@/lib/usage";
 import { useStore, type Bot, type Group } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -72,9 +72,10 @@ export function DefaultResponderSelect({ group, members }: { group: Group; membe
 
 function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEntry) => string | undefined) {
   const contextWarnings = roomContextWarnings(group, members);
-  const speakersElsewhere = new Set(roomSpeakerIds(group).filter((id) => id !== group.busyBotId));
+  const runningHere = new Set([group.busyBotId, ...roomThreadRunningIds(group, group.threadId)].filter((id): id is string => Boolean(id)));
+  const speakersElsewhere = new Set(roomSpeakerIds(group).filter((id) => !runningHere.has(id)));
   return members.map((b) => {
-    const busy = group.busyBotId === b.id;
+    const busy = runningHere.has(b.id);
     const queueTitle = busy ? undefined : roomMemberQueueTitle(group, members, b, placeOf);
     const contextWarning = contextWarnings.find((warning) => warning.bot.id === b.id);
     const busyElsewhere = !busy && speakersElsewhere.has(b.id);
