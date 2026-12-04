@@ -18,6 +18,27 @@ export function isConfirmedSessionRevocation(state: SessionState): boolean {
   return /expired or was revoked|invalid bearer|session.*ended/i.test(state.error);
 }
 
+/** Attempt silent same-account Tailscale peer re-authentication when running inside the desktop app on a peer's `*.ts.net` origin. */
+export async function tryTailnetPeerReauth(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (typeof window === "undefined" || typeof location === "undefined") return false;
+  if (isRemotePwaMode()) return false;
+  const ogb = window.ogb;
+  if (!ogb || ogb.app?.ownPage === true || ogb.remoteClient?.active === true) return false;
+  if (!/\.ts\.net$/i.test(location.hostname)) return false;
+  try {
+    const res = await fetchImpl("/api/auth/tailnet-peer", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ cookie: true }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function markSessionEnded(options?: { clearStoredPwaAuth?: boolean }): void {
   if (options?.clearStoredPwaAuth && isRemotePwaMode()) {
     void clearPwaAuth().catch(() => undefined);
@@ -47,6 +68,13 @@ export function verifyActiveSession(): Promise<SessionState | null> {
       return confirmed;
     }
     if (confirmed.kind === "unauthenticated") {
+      if (await tryTailnetPeerReauth()) {
+        const refreshed = await readSessionState();
+        if (refreshed.kind === "session") {
+          rememberTeamSignIn(refreshed.teamSignIn);
+          return refreshed;
+        }
+      }
       markSessionEnded({ clearStoredPwaAuth: isConfirmedSessionRevocation(confirmed) });
     }
     return confirmed;
