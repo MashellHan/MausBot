@@ -9,11 +9,12 @@ import { emailGateDone } from "@/lib/analytics";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { launchDialogShown } from "@/lib/launch-dialogs";
+import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useMausBotWelcomeDue } from "./MausBotWelcome";
 import { useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { Switch } from "./SettingsPrimitives";
@@ -103,6 +104,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
   const [tailscaleStatus, setTailscaleStatus] = useState<TailscaleSetupStatus | null>(null);
   const [snoozed, setSnoozed] = useState(() => readSnoozed());
   const [dismissedLocal, setDismissedLocal] = useState(() => readDismissed());
+  const [signedInThisLaunch, setSignedInThisLaunch] = useState(false);
 
   const wasSignedInRef = useRef<boolean | null>(null);
   const checkedSessionRef = useRef(false);
@@ -121,9 +123,16 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       canSave: viewer?.canSave,
       cloudHome: viewer?.cloudHome,
     });
+  const mausBotDue = useMausBotWelcomeDue(viewer).due;
   const watchOtherDialog = eligible && signedIn && !permanentlyDismissed && !snoozed && !open;
   const otherDialogBlocked = useOtherDialogOpen(watchOtherDialog, true);
-  const launchBlocked = !open && (welcomeFinishedThisLaunch() || launchDialogShown() !== null || otherDialogBlocked);
+  // Auto-on-reload yields to MausBot's first-launch card, launch notices, and a launch whose welcome just finished.
+  // An explicit sign-in transition during this session still surfaces setup as soon as blocking dialogs close.
+  const launchBlocked =
+    !open &&
+    (otherDialogBlocked ||
+      mausBotDue ||
+      (!signedInThisLaunch && (welcomeFinishedThisLaunch() || launchDialogShown() !== null)));
   const suppressed =
     !eligible ||
     !config ||
@@ -173,6 +182,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
     wasSignedInRef.current = signedIn;
     if (!signedIn) {
       checkedSessionRef.current = false;
+      setSignedInThisLaunch(false);
       setOpen(false);
       return;
     }
@@ -180,6 +190,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
     if (justSignedIn) {
       clearSnoozed();
       setSnoozed(false);
+      setSignedInThisLaunch(true);
       checkedSessionRef.current = false;
     }
     if (permanentlyDismissed || (snoozed && !justSignedIn) || suppressed || open || checkedSessionRef.current) {
@@ -191,6 +202,8 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
       checkedSessionRef.current = true;
       setTailscaleStatus(next);
       if (next.state !== "ready") {
+        // Claim the launch-dialog slot so MausBotWelcome / AppNotices cannot stack over an open setup modal.
+        markLaunchDialog("notices");
         setOpen(true);
       }
     }).catch(() => {
@@ -199,7 +212,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
     return () => {
       alive = false;
     };
-  }, [eligible, accountLoaded, config, signedIn, permanentlyDismissed, snoozed, suppressed, open, setupBridge]);
+  }, [eligible, accountLoaded, config, signedIn, signedInThisLaunch, permanentlyDismissed, snoozed, suppressed, open, setupBridge]);
 
   const handleSnooze = useCallback(() => {
     writeSnoozed();

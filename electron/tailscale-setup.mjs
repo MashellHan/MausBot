@@ -364,10 +364,12 @@ async function verifyMacCodesign(appPath, { run = runCommand, env = process.env 
   return new RegExp(`^TeamIdentifier=${TAILSCALE_APPLE_TEAM_ID}$`, "m").test(output);
 }
 
-async function verifyWindowsAuthenticode(exePath, { run = runCommand, env = process.env } = {}) {
+export const WINDOWS_TAILSCALE_SUBJECT_PATTERN = String.raw`(?:^|,\s*)CN="?(?:Tailscale Inc\.?)"?(?:,|$)`;
+
+export async function verifyWindowsAuthenticode(exePath, { run = runCommand, env = process.env } = {}) {
   const script =
     "$sig = Get-AuthenticodeSignature -LiteralPath $env:OMB_TS_EXE; " +
-    "if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'CN=\"?Tailscale Inc\\.\"?') { exit 0 } else { exit 1 }";
+    `if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match '${WINDOWS_TAILSCALE_SUBJECT_PATTERN}') { exit 0 } else { exit 1 }`;
   const result = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     timeoutMs: CODESIGN_TIMEOUT_MS,
     env: { ...env, OMB_TS_EXE: exePath },
@@ -577,6 +579,7 @@ export function createTailscaleSetup({
         rm(stageDir);
         return { ok: false, launchPath: null };
       }
+      // Intentionally retain stageDir after launch so Windows can execute the installer; clean up only if launch fails.
       return { ok: true, launchPath: installerPath, cleanupDir: stageDir };
     } catch {
       try {

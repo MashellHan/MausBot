@@ -22,6 +22,8 @@ import {
   TAILSCALE_MAC_BREW_INSTALL_COMMAND,
   TAILSCALE_PACKAGES_BASE_URL,
   TAILSCALE_PACKAGES_FEED_URL,
+  verifyWindowsAuthenticode,
+  WINDOWS_TAILSCALE_SUBJECT_PATTERN,
 } from "./tailscale-setup.mjs";
 
 function makeFakeChild() {
@@ -441,6 +443,30 @@ test("Windows setup without Winget verifies SHA-256 + Authenticode, opens instal
   assert.equal(failedLaunch.outcome, "failed");
   assert.equal(failedLaunch.status.error, "install-failed");
   assert.equal(removed.includes("C:\\Temp\\omb-tailscale-win"), true);
+});
+
+test("verifyWindowsAuthenticode builds an uncorrupted regex matching real Tailscale X.509 subjects", async () => {
+  const regex = new RegExp(WINDOWS_TAILSCALE_SUBJECT_PATTERN, "i");
+  assert.equal(regex.test("CN=Tailscale Inc., O=Tailscale Inc., L=Toronto, S=Ontario, C=CA"), true);
+  assert.equal(regex.test('CN="Tailscale Inc.", O="Tailscale Inc.", C=CA'), true);
+  assert.equal(regex.test("OU=Code Signing, CN=Tailscale Inc, C=CA"), true);
+  assert.equal(regex.test("CN=Evil Tailscale Inc., O=Evil"), false);
+  assert.equal(regex.test("CN=Tailscale Inc. Evil, O=Evil"), false);
+
+  let captured = null;
+  const ok = await verifyWindowsAuthenticode("C:\\Temp\\tailscale-setup-1.106.4.exe", {
+    run: async (bin, args, opts) => {
+      captured = { bin, args, opts };
+      return { ok: true, code: null, stdout: "", stderr: "" };
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(captured.bin, "powershell.exe");
+  assert.equal(captured.opts.env.OMB_TS_EXE, "C:\\Temp\\tailscale-setup-1.106.4.exe");
+  const script = captured.args[captured.args.length - 1];
+  assert.equal(script.includes(`-match '${WINDOWS_TAILSCALE_SUBJECT_PATTERN}'`), true);
+  assert.equal(script.includes('\\"'), false, "must not double-escape quotes inside PowerShell single-quoted regex");
+  assert.equal(script.includes("\\\\."), false, "must not double-escape dot inside PowerShell single-quoted regex");
 });
 
 test("setup without a package manager opens the official download URL and Linux exposes shell commands", async () => {

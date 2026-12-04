@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudAccountState } from "../../electron/cloud-account.mjs";
 import type { TailscaleSetupStatus } from "../../electron/tailscale-setup.mjs";
 import { setLocale } from "@/lib/i18n";
-import { LOCAL_VIEWER, WELCOME_VERSION } from "@/lib/onboarding";
+import { launchDialogShown } from "@/lib/launch-dialogs";
+import { LOCAL_VIEWER, markWelcomeFinished, WELCOME_VERSION } from "@/lib/onboarding";
 
 let mockState = {
   config: {
@@ -30,6 +31,12 @@ vi.mock("@/state/store-select", () => ({
   sameFields: () => false,
   useStoreSelector: (selector: (s: typeof mockState) => unknown) => selector(mockState),
   useStoreDispatch: () => dispatchMock,
+}));
+
+let mockMausBotDue = false;
+
+vi.mock("./MausBotWelcome", () => ({
+  useMausBotWelcomeDue: () => ({ bot: undefined, due: mockMausBotDue }),
 }));
 
 const { CROSS_DEVICE_SETUP_DISMISSED, CrossDeviceSetupPopup } = await import("./CrossDeviceSetupPopup");
@@ -75,6 +82,7 @@ let root: Root | null = null;
 beforeEach(() => {
   setLocale("en");
   vi.clearAllMocks();
+  mockMausBotDue = false;
   Object.defineProperty(window, "localStorage", { value: createMemoryStorage(), configurable: true });
   Object.defineProperty(window, "sessionStorage", { value: createMemoryStorage(), configurable: true });
   mockState = {
@@ -330,13 +338,55 @@ describe("CrossDeviceSetupPopup", () => {
     expect(status).not.toHaveBeenCalled();
     expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
 
-    // Closing the tour allows the popup to check status and appear.
+    // Closing the tour allows the popup to check status, appear, and claim the launch-dialog slot.
     mockState.tourOpen = false;
     await act(async () => {
       root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
       await flush();
     });
     expect(status).toHaveBeenCalled();
+    expect(document.body.querySelector('[data-cross-device-popup="1"]')).not.toBeNull();
+    expect(launchDialogShown()).toBe("notices");
+  });
+
+  it("yields to MausBotWelcome while due, and still opens on explicit sign-in even after welcomeFinishedThisLaunch", async () => {
+    let onAccountState: ((next: CloudAccountState) => void) | null = null;
+    const status = vi.fn(async () => makeStatus({ state: "not-installed" }));
+    mockMausBotDue = true;
+    markWelcomeFinished();
+    Object.assign(window, {
+      ogb: {
+        remoteClient: { active: false },
+        cloudAccount: {
+          state: vi.fn(async () => ({ status: "signed-out" } as CloudAccountState)),
+          onState: vi.fn((cb: (next: CloudAccountState) => void) => {
+            onAccountState = cb;
+            return () => { onAccountState = null; };
+          }),
+        },
+        tailscaleSetup: { status, install: vi.fn(), open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+
+    // User signs in while MausBotWelcome is due -> waits for MausBotWelcome to finish.
+    await act(async () => {
+      onAccountState?.({ status: "connected" } as CloudAccountState);
+      await flush();
+    });
+    expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+
+    // Once MausBotWelcome clears, explicit sign-in in this launch opens the setup popup despite welcomeFinishedThisLaunch().
+    mockMausBotDue = false;
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
     expect(document.body.querySelector('[data-cross-device-popup="1"]')).not.toBeNull();
   });
 });
