@@ -549,10 +549,11 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
   { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
   { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
-  // Paired PWA Mini App viewer, query, state, KV, action, and media routes; routes/mini-apps.ts keeps other clients out.
+  // Paired PWA Mini App viewer, query, state, KV, action, media, and owner-update routes; routes/mini-apps.ts keeps other clients out.
   { methods: ["GET"], path: /^\/api\/mini-apps$/ },
   { methods: ["PUT"], path: /^\/api\/mini-apps\/order$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}(?:\/state)?$/ },
+  { methods: ["GET", "POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/update$/ },
   { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/(?:query|query-batch|dashboard|action)$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/kv$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/github-activity\/media$/ },
