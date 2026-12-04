@@ -164,12 +164,14 @@ describe("McpServerEditor", () => {
     const keyedVal = host.querySelector<HTMLInputElement>('input[aria-label="X-Api-Key"]') ?? headerVal;
     await act(async () => { setValue(keyedVal, "secret-token"); });
 
-    // Team scope shows "Only for me" checkbox when a single key is present.
+    // Team scope defaults to "Only for me" when a single key is present and can toggle to everyone.
     const teamScope = host.querySelector("[data-mcp-team-scope]")!;
-    expect(teamScope.textContent).toContain(t("mcp.team.everyone"));
-    const onlyMeBox = teamScope.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    await act(async () => { onlyMeBox.click(); });
     expect(teamScope.textContent).toContain(t("mcp.team.onlyMeOn"));
+    const onlyMeBox = teamScope.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(onlyMeBox.checked).toBe(true);
+    await act(async () => { onlyMeBox.click(); });
+    expect(onlyMeBox.checked).toBe(false);
+    expect(teamScope.textContent).toContain(t("mcp.team.everyone"));
 
     // Invalid result budget blocks submission with alert.
     await act(async () => { setValue(budgetInput, "99999999"); });
@@ -177,10 +179,28 @@ describe("McpServerEditor", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("mcp.err.resultBudget"));
     expect(onSubmit).not.toHaveBeenCalled();
 
-    // Valid budget submits normalized lowercase name, SSE type, ownKey, and resultBudget.
+    // Valid budget with "Only for me" unchecked submits normalized lowercase name, SSE type, forTeam, and resultBudget.
     await act(async () => { setValue(budgetInput, "12000"); });
     await act(async () => { buttonByText(t("mcp.add")).click(); });
-    expect(onSubmit).toHaveBeenCalledWith([
+    expect(onSubmit).toHaveBeenLastCalledWith([
+      {
+        name: "myapi",
+        forTeam: true,
+        body: {
+          type: "sse",
+          url: "https://api.example.com/sse",
+          headers: { "X-Api-Key": "secret-token" },
+          resultBudget: 12000,
+        },
+      },
+    ]);
+
+    // Re-checking "Only for me" submits ownKey instead of forTeam.
+    await act(async () => { onlyMeBox.click(); });
+    expect(onlyMeBox.checked).toBe(true);
+    expect(teamScope.textContent).toContain(t("mcp.team.onlyMeOn"));
+    await act(async () => { buttonByText(t("mcp.add")).click(); });
+    expect(onSubmit).toHaveBeenLastCalledWith([
       {
         name: "myapi",
         ownKey: "secret-token",
