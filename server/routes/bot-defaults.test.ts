@@ -43,7 +43,7 @@ function makeEngine(id: string, driverKind: "codex" | "claude", model: string): 
   return {
     instanceId: id,
     driverKind,
-    snapshot: { state: "available", authenticated: true, checkedAt: 1 },
+    snapshot: { state: "available", authenticated: true },
     models: {
       default: model,
       options: [{ id: model, label: model }],
