@@ -23,6 +23,13 @@ import { TailscaleSetupCard } from "./TailscaleSetupCard";
 export const CROSS_DEVICE_SETUP_DISMISSED = "cross-device-setup-dismissed-v1";
 const DISMISS_STORAGE_KEY = "omb.crossDeviceSetup.dismissed.v1";
 const SNOOZE_STORAGE_KEY = "omb.crossDeviceSetup.snoozed.v1";
+const OPEN_EVENT = "omb:open-cross-device-setup";
+
+/** Opens the guided Cross-Device Setup popup on demand from any entry point (e.g., Settings → Account or Profile menu). */
+export function openCrossDeviceSetupPopup(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT));
+}
 
 function readDismissed(): boolean {
   try {
@@ -105,6 +112,7 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
   const [snoozed, setSnoozed] = useState(() => readSnoozed());
   const [dismissedLocal, setDismissedLocal] = useState(() => readDismissed());
   const [signedInThisLaunch, setSignedInThisLaunch] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
 
   const wasSignedInRef = useRef<boolean | null>(null);
   const checkedSessionRef = useRef(false);
@@ -136,13 +144,33 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
   const suppressed =
     !eligible ||
     !config ||
-    welcomeOpen ||
-    tourOpen ||
-    firstRunDue ||
-    appSettingsOpen ||
-    pluginsOpen ||
-    cloudAdd ||
-    launchBlocked;
+    (!manualOpen &&
+      (welcomeOpen ||
+        tourOpen ||
+        firstRunDue ||
+        appSettingsOpen ||
+        pluginsOpen ||
+        cloudAdd ||
+        launchBlocked));
+
+  useEffect(() => {
+    if (!eligible) return;
+    let alive = true;
+    const onManualOpen = () => {
+      clearSnoozed();
+      setSnoozed(false);
+      setManualOpen(true);
+      setOpen(true);
+      void setupBridge?.status().then((next) => {
+        if (alive) setTailscaleStatus(next);
+      }).catch(() => {});
+    };
+    window.addEventListener(OPEN_EVENT, onManualOpen);
+    return () => {
+      alive = false;
+      window.removeEventListener(OPEN_EVENT, onManualOpen);
+    };
+  }, [eligible, setupBridge]);
 
   useEffect(() => {
     if (!eligible) return;
@@ -217,12 +245,14 @@ export function CrossDeviceSetupPopup({ viewer }: { viewer: WelcomeViewer | null
   const handleSnooze = useCallback(() => {
     writeSnoozed();
     setSnoozed(true);
+    setManualOpen(false);
     setOpen(false);
   }, []);
 
   const handleDismissForever = useCallback(() => {
     writeDismissed();
     setDismissedLocal(true);
+    setManualOpen(false);
     setOpen(false);
     const existing = config?.onboarding?.hintsSeen ?? [];
     if (!existing.includes(CROSS_DEVICE_SETUP_DISMISSED)) {
@@ -259,6 +289,9 @@ function CrossDeviceSetupDialog({
     : undefined;
 
   const [status, setStatus] = useState<TailscaleSetupStatus | null>(initialStatus);
+  useEffect(() => {
+    if (initialStatus) setStatus(initialStatus);
+  }, [initialStatus]);
   const [peers, setPeers] = useState<DiscoveredTailnetPeer[]>([]);
   const [scanning, setScanning] = useState(false);
   const [selectedPeer, setSelectedPeer] = useState<DiscoveredTailnetPeer | null>(null);

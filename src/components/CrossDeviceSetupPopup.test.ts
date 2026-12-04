@@ -39,7 +39,7 @@ vi.mock("./MausBotWelcome", () => ({
   useMausBotWelcomeDue: () => ({ bot: undefined, due: mockMausBotDue }),
 }));
 
-const { CROSS_DEVICE_SETUP_DISMISSED, CrossDeviceSetupPopup } = await import("./CrossDeviceSetupPopup");
+const { CROSS_DEVICE_SETUP_DISMISSED, CrossDeviceSetupPopup, openCrossDeviceSetupPopup } = await import("./CrossDeviceSetupPopup");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -388,5 +388,37 @@ describe("CrossDeviceSetupPopup", () => {
       await flush();
     });
     expect(document.body.querySelector('[data-cross-device-popup="1"]')).not.toBeNull();
+  });
+
+  it("opens on demand via openCrossDeviceSetupPopup even when previously dismissed or inside Settings", async () => {
+    mockState.appSettingsOpen = true;
+    mockState.config.onboarding.hintsSeen = [CROSS_DEVICE_SETUP_DISMISSED];
+    const status = vi.fn(async () => makeStatus({ state: "ready", name: "mac.tail1234.ts.net" }));
+    const tailnetPeers = vi.fn(async () => ({ tailnetReady: true, scannedAt: Date.now(), peers: [] }));
+    Object.assign(window, {
+      ogb: {
+        remoteClient: { active: false },
+        cloudAccount: {
+          state: vi.fn(async () => ({ status: "connected" } as CloudAccountState)),
+          onState: vi.fn(() => () => {}),
+        },
+        tailscaleSetup: { status, install: vi.fn(), open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+        workspaces: { tailnetPeers },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(CrossDeviceSetupPopup, { viewer: LOCAL_VIEWER }));
+      await flush();
+    });
+    expect(document.body.querySelector("[data-cross-device-popup]")).toBeNull();
+
+    await act(async () => {
+      openCrossDeviceSetupPopup();
+      await flush();
+    });
+    expect(document.body.querySelector('[data-cross-device-popup="3"]')).not.toBeNull();
+    expect(tailnetPeers).toHaveBeenCalledWith(true);
   });
 });

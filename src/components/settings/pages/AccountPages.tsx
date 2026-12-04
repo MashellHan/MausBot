@@ -9,6 +9,7 @@ import { InertRow, useSwitchToComputer } from "../inert";
 import { PlaceBadge, YouAvatar } from "../SettingsNav";
 import { SignOutConfirm } from "../SignOutConfirm";
 import { CloudAccountSettings } from "../../CloudAccountSettings";
+import { openCrossDeviceSetupPopup } from "../../CrossDeviceSetupPopup";
 import { useCloudUsageSettings } from "../../CloudUsageMeter";
 import { OrganizationSettings } from "../../OrganizationSettings";
 import { PlacesTogetherSwitch } from "../../PlacesTogetherSwitch";
@@ -45,6 +46,18 @@ export function AccountPage() {
     )}
     {bridge && <CloudAccountSettings part="account" advanced={ctx.advanced} linkRequest={state.appSettingsCloudLink} avatar={<YouAvatar size={32} />}
       onSignIn={() => dispatch({ type: "openCloudAdd", source: "app_settings", signIn: true })} />}
+    {ctx.desktop && !ctx.client && window.ogb?.tailscaleSetup && (
+      <SettingsGroup label={t("crossDevicePopup.entryGroup")} block="cross-device-sync">
+        <SettingsRows>
+          <SettingsLinkRow
+            title={t("crossDevicePopup.entryTitle")}
+            subtitle={t("crossDevicePopup.entrySubtitle")}
+            onClick={() => openCrossDeviceSetupPopup()}
+            data={{ "data-open-cross-device-sync": "" }}
+          />
+        </SettingsRows>
+      </SettingsGroup>
+    )}
     {elsewhere && (
       <SettingsGroup label={t("settings.account.mausbot", { app: productName() })} block="mausbot-account">
         <SettingsRows icons>
