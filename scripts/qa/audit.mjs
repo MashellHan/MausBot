@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { github, pages } from "./github.mjs";
@@ -110,57 +111,41 @@ function isNearbyTestDir(modFile, testFile) {
   return false;
 }
 
+function hasRemainingRuntimeTokens(code) {
+  let i = 0;
+  const len = code.length;
+  while (i < len) {
+    const ch = code[i];
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n" || ch === "\f" || ch === "\v" || ch === ";") {
+      i++;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "/") {
+      i += 2;
+      while (i < len && code[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      const end = code.indexOf("*/", i + 2);
+      if (end < 0) return true;
+      i = end + 2;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 export function isPureTypeModule(file, text) {
-  if (!file.endsWith(".ts")) return false;
-  const lines = text.split("\n");
-  let nonEmpty = 0;
-  let typeDeclLines = 0;
-  let inBlockComment = false;
-  let inTypeBlock = false;
-  let braceDepth = 0;
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (inBlockComment) {
-      if (line.includes("*/")) inBlockComment = false;
-      continue;
-    }
-    if (!line || line.startsWith("//")) continue;
-    if (line.startsWith("/*")) {
-      if (!line.includes("*/")) inBlockComment = true;
-      continue;
-    }
-    nonEmpty++;
-    if (inTypeBlock) {
-      typeDeclLines++;
-      for (const ch of line) {
-        if (ch === "{") braceDepth++;
-        else if (ch === "}") braceDepth--;
-      }
-      if (braceDepth <= 0 && (line.endsWith(";") || line.endsWith("}"))) {
-        inTypeBlock = false;
-        braceDepth = 0;
-      }
-      continue;
-    }
-    if (/^(?:export\s+)?(?:type|interface)\s+/.test(line)
-      || /^import\s+type\b/.test(line)
-      || /^export\s+type\s+(?:\{|\*)/.test(line)
-      || /^declare\s+(?:global|module|namespace|type|interface)\b/.test(line)) {
-      typeDeclLines++;
-      for (const ch of line) {
-        if (ch === "{") braceDepth++;
-        else if (ch === "}") braceDepth--;
-      }
-      const endsSingle = (braceDepth <= 0 && line.endsWith(";"))
-        || (braceDepth === 0 && line.endsWith("}") && line.includes("{"))
-        || (/^(?:import|export)\s+type\b/.test(line) && braceDepth <= 0 && /\bfrom\s*["'][^"']+["']\s*;?$/.test(line));
-      if (!endsSingle) inTypeBlock = true;
-      else braceDepth = 0;
-      continue;
-    }
+  if (!file.endsWith(".ts") || file.endsWith(".d.ts")) return false;
+  if (!hasRemainingRuntimeTokens(text)) return false;
+  let stripped;
+  try {
+    stripped = stripTypeScriptTypes(text, { mode: "strip" });
+  } catch {
     return false;
   }
-  return nonEmpty > 0 && typeDeclLines === nonEmpty;
+  return !hasRemainingRuntimeTokens(stripped);
 }
 
 function isTypeDominatedContract(file, text) {

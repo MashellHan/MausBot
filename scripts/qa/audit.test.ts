@@ -238,6 +238,54 @@ describe("proactive QA audit", () => {
     expect(isPureTypeModule("src/state/pwa-outbox-types.ts", outboxWithConstantsBody)).toBe(false);
     expect(isPureTypeModule("shared/theme-tokens.ts", themeTokensBody)).toBe(false);
     expect(isPureTypeModule("src/components/View.tsx", pureTypesBody)).toBe(false);
+    expect(isPureTypeModule("src/types/empty.ts", "// comments only\n/* block */\n;;;")).toBe(false);
+
+    // Positive boundary: multi-line object union types (each member ends with `}`)
+    expect(isPureTypeModule("shared/inspector.ts", [
+      "import type { Base } from './base';",
+      "export type InspectorEvent =",
+      "  | { kind: 'open'; base: Base }",
+      "  | { kind: 'close'; reason?: string };",
+    ].join("\n"))).toBe(true);
+
+    // Negative boundaries: runtime statements after or alongside type declarations must fail closed
+    expect(isPureTypeModule("src/string-brace.ts", [
+      "export type OpenBrace = \"{\";",
+      "export const X = 1;",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/trailing-comment.ts", [
+      "export interface Foo {",
+      "  a: string;",
+      "} // end",
+      "export const Y = 2;",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/trailing-semi-comment.ts", [
+      "export type Kind =",
+      "  | 'a'",
+      "  | 'b'; // end",
+      "export function run() { return 1; }",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/no-semicolon.ts", [
+      "export type Foo = string",
+      "export function run() { return 1; }",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/block-comment-inline.ts", [
+      "export type A = string;",
+      "/* note */ export const X = 1;",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/block-comment-close.ts", [
+      "export type A = string;",
+      "/* multi",
+      "line */ export function run() { return 1; }",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/same-line.ts", "export type A = string; export const X = 1;\n")).toBe(false);
+    expect(isPureTypeModule("src/runtime-enum.ts", [
+      "export type A = string;",
+      "export enum Mode { Fast = 'fast', Slow = 'slow' }",
+    ].join("\n"))).toBe(false);
+    expect(isPureTypeModule("src/runtime-namespace.ts", [
+      "export namespace Ns { export const x = 1; }",
+    ].join("\n"))).toBe(false);
 
     const files: Record<string, string> = {
       "src/state/config-status.ts": pureTypesBody,
