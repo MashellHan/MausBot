@@ -7372,6 +7372,8 @@
   "team.defaultGroup.teamHub": "Wszyscy",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Nowy wątek w {name}",
+  "team.defaultGroup.departmentBulletin": "Domyślna grupa dla działu {name}. Rozpocznij nowy wątek dla każdego projektu, prośby lub dyskusji.",
+  "team.defaultGroup.teamBulletin": "Domyślna grupa dla wszystkich działów. Korzystaj z wątków tutaj, aby koordynować pracę między działami i utrzymywać spójność.",
   "team.coordination.button": "Koordynacja",
   "team.coordination.buttonChoice": "Koordynacja · {choice}",
   "team.coordination.title": "Koordynacja między działami",
@@ -7704,5 +7706,7 @@
   "settings.vault.connect.secrets.paste": "Wklej token dostępu",
   "settings.vault.connect.onePassword.keptHere": "Klucz jest przechowywany w postaci zaszyfrowanej na tym komputerze. Usuń go w dowolnej chwili, tutaj lub w 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "Klucz API i hasło główne są przechowywane w postaci zaszyfrowanej na tym komputerze. Rozłącz w dowolnej chwili.",
-  "settings.vault.connect.secrets.keptHere": "Token dostępu jest przechowywany w postaci zaszyfrowanej na tym komputerze. Usuń go w dowolnej chwili, tutaj lub w Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Token dostępu jest przechowywany w postaci zaszyfrowanej na tym komputerze. Usuń go w dowolnej chwili, tutaj lub w Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Ten profil korzysta z Twojego własnego Chrome. Loguj się i wylogowuj ze stron bezpośrednio tam.",
+  "serverError.browser.signedInSitesNewBrowser": "Nowa przeglądarka nie wyświetla jeszcze listy zalogowanych stron. Wyloguj się bezpośrednio w przeglądarce lub wyłącz opcję Nowa przeglądarka w Ustawieniach."
 }

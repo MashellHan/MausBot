@@ -4373,6 +4373,8 @@
   "team.defaultGroup.teamHub": "Alle",
   "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.newThread": "Neuer Thread in {name}",
+  "team.defaultGroup.departmentBulletin": "Standardgruppe für die Abteilung {name}. Starte für jedes Projekt, jede Anfrage oder Diskussion einen neuen Thread.",
+  "team.defaultGroup.teamBulletin": "Standardgruppe für alle Abteilungen. Nutze Threads hier, um abteilungsübergreifend zu koordinieren und alle auf dem gleichen Stand zu halten.",
   "team.coordination.button": "Koordination",
   "team.coordination.buttonChoice": "Koordination · {choice}",
   "team.coordination.title": "Koordination zwischen Abteilungen",
@@ -4711,5 +4713,7 @@
   "settings.vault.connect.secrets.paste": "Zugriffstoken einfügen",
   "settings.vault.connect.onePassword.keptHere": "Der Schlüssel wird verschlüsselt auf diesem Computer aufbewahrt. Du kannst ihn jederzeit entfernen, hier oder in 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "API-Schlüssel und Master-Passwort werden verschlüsselt auf diesem Computer aufbewahrt. Du kannst die Verbindung jederzeit trennen.",
-  "settings.vault.connect.secrets.keptHere": "Das Zugriffstoken wird verschlüsselt auf diesem Computer aufbewahrt. Du kannst es jederzeit entfernen, hier oder in Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "Das Zugriffstoken wird verschlüsselt auf diesem Computer aufbewahrt. Du kannst es jederzeit entfernen, hier oder in Bitwarden.",
+  "serverError.browser.signedInSitesMyChrome": "Dieses Profil verwendet dein eigenes Chrome. Melde dich dort bei Websites an und ab.",
+  "serverError.browser.signedInSitesNewBrowser": "Der neue Browser listet angemeldete Websites noch nicht auf. Melde dich direkt im Browser ab oder schalte „Neuer Browser“ in den Einstellungen aus."
 }
