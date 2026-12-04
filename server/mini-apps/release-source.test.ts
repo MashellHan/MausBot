@@ -962,4 +962,289 @@ process.exit(1);
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("supports release checks, upgrades, rollback, and local-edit protection for custom-published packages (boji-health-history and ashare-paper-portfolio)", async () => {
+    const healthHtmlV013 = "<!doctype html><html><meta charset=\"utf-8\"><body><h1>Boji Health v0.1.3</h1></body></html>";
+    const healthHtmlV014 = "<!doctype html><html><meta charset=\"utf-8\"><body><h1>Boji Health v0.1.4</h1></body></html>";
+    const portfolioHtmlV061 = "<!doctype html><html><meta charset=\"utf-8\"><body><h1>A-Share Portfolio v0.6.1</h1></body></html>";
+    const portfolioHtmlV070 = "<!doctype html><html><meta charset=\"utf-8\"><body><h1>A-Share Portfolio v0.7.0</h1></body></html>";
+
+    const healthSlot = {
+      id: "health",
+      source: { schema: "main", table: "health_events" },
+      fields: {
+        day: { column: "day", sourceType: "DATE", as: "date" as const },
+        event_type: { column: "event_type", sourceType: "VARCHAR", as: "text" as const },
+      },
+      queries: {
+        health_rows: {
+          kind: "rows" as const,
+          parameters: {},
+          filters: [],
+          orderBy: [{ field: "day", direction: "desc" as const }],
+          pageSize: 50,
+          columns: ["day", "event_type"],
+        },
+      },
+    };
+    const portfolioSlot = {
+      id: "positions",
+      source: { schema: "main", table: "portfolio_positions" },
+      fields: {
+        symbol: { column: "symbol", sourceType: "VARCHAR", as: "text" as const },
+        shares: { column: "shares", sourceType: "DECIMAL(12,0)", as: "decimal" as const, scale: 0 },
+      },
+      queries: {
+        all_positions: {
+          kind: "rows" as const,
+          parameters: {},
+          filters: [],
+          orderBy: [{ field: "symbol", direction: "asc" as const }],
+          pageSize: 50,
+          columns: ["symbol", "shares"],
+        },
+      },
+    };
+
+    const releases = [
+      buildValidRelease({
+        slug: "boji-health-history",
+        packageId: "mashellhan.boji-health-history",
+        appVersion: "0.1.3",
+        sourceCommit: COMMIT_A,
+        requires: [],
+        html: healthHtmlV013,
+        queries: makeQueriesJson([healthSlot]),
+      }),
+      buildValidRelease({
+        slug: "boji-health-history",
+        packageId: "mashellhan.boji-health-history",
+        appVersion: "0.1.4",
+        sourceCommit: COMMIT_B,
+        requires: [],
+        html: healthHtmlV014,
+        queries: makeQueriesJson([healthSlot]),
+      }),
+      buildValidRelease({
+        slug: "ashare-paper-portfolio",
+        packageId: "mashellhan.ashare-paper-portfolio",
+        appVersion: "0.6.1",
+        sourceCommit: COMMIT_A,
+        requires: [],
+        html: portfolioHtmlV061,
+        queries: makeQueriesJson([portfolioSlot]),
+      }),
+      buildValidRelease({
+        slug: "ashare-paper-portfolio",
+        packageId: "mashellhan.ashare-paper-portfolio",
+        appVersion: "0.7.0",
+        sourceCommit: COMMIT_B,
+        requires: [],
+        html: portfolioHtmlV070,
+        queries: makeQueriesJson([portfolioSlot]),
+      }),
+    ];
+
+    const { apps, data, database } = createRegistryFixture(syntheticReader(releases));
+    const db = await data.forBot("publisher");
+    await db.run("CREATE TABLE main.health_events (day DATE, event_type VARCHAR)", { connection: "bot" });
+    await db.run("CREATE TABLE main.portfolio_positions (symbol VARCHAR, shares DECIMAL(12,0))", { connection: "bot" });
+    const datasetId = (await data.promoteForBot("publisher", "workspace-owner")).datasetId;
+
+    // 1. boji-health-history installed with matching v0.1.3 HTML (before provenance existed) adopts and upgrades to v0.1.4.
+    const healthBinding = { ...healthSlot, datasetId };
+    const { app: healthApp } = await apps.publish(owner, {
+      requestKey: "install-boji-v013",
+      expectedRevision: 0,
+      slug: "boji-health-history",
+      title: "健康",
+      description: "Boji Health History",
+      html: healthHtmlV013,
+      bindings: [healthBinding],
+      publisherBotIds: ["publisher"],
+    });
+    expect(await apps.checkUpdate(owner, healthApp.id)).toEqual({
+      installedVersion: "0.1.3",
+      status: "available",
+      available: { appVersion: "0.1.4", sourceCommit: COMMIT_B },
+    });
+    const updatedHealth = await apps.applyUpdate(owner, healthApp.id, {
+      appVersion: "0.1.4",
+      sourceCommit: COMMIT_B,
+      expectedRevision: healthApp.revision,
+      requestKey: "upgrade-boji-v014",
+    });
+    expect(updatedHealth.app.release).toMatchObject({
+      packageId: "mashellhan.boji-health-history",
+      appVersion: "0.1.4",
+      sourceCommit: COMMIT_B,
+      tag: "mini-app/boji-health-history/v0.1.4",
+      htmlSha256: sha256(healthHtmlV014),
+    });
+    expect(apps.document(owner, healthApp.id).html).toBe(healthHtmlV014);
+    expect(apps.document(owner, healthApp.id).bindings).toEqual([healthBinding]);
+    expect(await apps.checkUpdate(owner, healthApp.id)).toEqual({
+      installedVersion: "0.1.4",
+      status: "current",
+      available: null,
+    });
+
+    // Rollback to v1 restores previous HTML safely.
+    const rolledBackHealth = await apps.rollback(owner, healthApp.id, {
+      requestKey: "rollback-boji",
+      expectedRevision: updatedHealth.app.revision,
+      templateVersion: 1,
+    });
+    expect(apps.document(owner, healthApp.id).html).toBe(healthHtmlV013);
+    expect(rolledBackHealth.app.release).toBeNull();
+
+    // 2. Local custom modification after upgrade MUST classify as `custom` and block release overwrites.
+    const reUpgradedHealth = await apps.applyUpdate(owner, healthApp.id, {
+      appVersion: "0.1.4",
+      sourceCommit: COMMIT_B,
+      expectedRevision: rolledBackHealth.app.revision,
+      requestKey: "reupgrade-boji-v014",
+    });
+    const editedHtml = "<!doctype html><html><body><h1>My Local Custom Health Tweaks</h1></body></html>";
+    const localEdit = await apps.publish(owner, {
+      requestKey: "local-edit-boji",
+      expectedRevision: reUpgradedHealth.app.revision,
+      slug: "boji-health-history",
+      title: "健康",
+      description: "Boji Health History",
+      html: editedHtml,
+      bindings: [healthBinding],
+      publisherBotIds: ["publisher"],
+    }, healthApp.id);
+    expect(localEdit.app.release).toBeNull();
+    expect(await apps.checkUpdate(owner, healthApp.id)).toEqual({
+      installedVersion: null,
+      status: "custom",
+      available: null,
+    });
+    await expect(apps.applyUpdate(owner, healthApp.id, {
+      appVersion: "0.1.4",
+      sourceCommit: COMMIT_B,
+      expectedRevision: localEdit.app.revision,
+      requestKey: "overwrite-edited-boji",
+    })).rejects.toMatchObject({ status: 409 });
+
+    // 3. ashare-paper-portfolio with recorded release.packageId (even under a custom local slug) checks & upgrades cleanly.
+    const portfolioBinding = { ...portfolioSlot, datasetId };
+    const { app: portfolioApp } = await apps.publish(owner, {
+      requestKey: "install-ashare-v061",
+      expectedRevision: 0,
+      slug: "my-finance-dashboard",
+      title: "理财",
+      description: "A-Share Paper Portfolio",
+      html: portfolioHtmlV061,
+      bindings: [portfolioBinding],
+      publisherBotIds: ["publisher"],
+    });
+    const initialProvenance = JSON.stringify({
+      packageId: "mashellhan.ashare-paper-portfolio",
+      appVersion: "0.6.1",
+      sourceCommit: COMMIT_A,
+      tag: "mini-app/ashare-paper-portfolio/v0.6.1",
+      requires: [],
+      htmlSha256: sha256(portfolioHtmlV061),
+      htmlBytes: Buffer.byteLength(portfolioHtmlV061, "utf8"),
+      queriesSha256: sha256(makeQueriesJson([portfolioSlot])),
+      queriesBytes: Buffer.byteLength(makeQueriesJson([portfolioSlot]), "utf8"),
+    });
+    database.prepare("UPDATE mini_apps SET release_provenance = ? WHERE id = ?").run(initialProvenance, portfolioApp.id);
+    database.prepare("UPDATE mini_app_versions SET release_provenance = ? WHERE app_id = ? AND version = 1").run(initialProvenance, portfolioApp.id);
+
+    expect(await apps.checkUpdate(owner, portfolioApp.id)).toEqual({
+      installedVersion: "0.6.1",
+      status: "available",
+      available: { appVersion: "0.7.0", sourceCommit: COMMIT_B },
+    });
+    const updatedPortfolio = await apps.applyUpdate(owner, portfolioApp.id, {
+      appVersion: "0.7.0",
+      sourceCommit: COMMIT_B,
+      expectedRevision: portfolioApp.revision,
+      requestKey: "upgrade-ashare-v070",
+    });
+    expect(updatedPortfolio.app.release).toMatchObject({
+      packageId: "mashellhan.ashare-paper-portfolio",
+      appVersion: "0.7.0",
+      sourceCommit: COMMIT_B,
+    });
+    expect(apps.document(owner, portfolioApp.id).html).toBe(portfolioHtmlV070);
+
+    // 4. Tampered HTML diverging from recorded htmlSha256 is classified as `custom` and blocked.
+    const driftedProvenance = JSON.stringify({
+      ...JSON.parse(initialProvenance) as Record<string, unknown>,
+      htmlSha256: "0".repeat(64),
+    });
+    database.prepare("UPDATE mini_apps SET release_provenance = ? WHERE id = ?").run(driftedProvenance, portfolioApp.id);
+    expect(await apps.checkUpdate(owner, portfolioApp.id)).toEqual({
+      installedVersion: "0.6.1",
+      status: "custom",
+      available: null,
+    });
+
+    // 5. Completely custom app with no release provenance stays `custom`.
+    const { app: customOnly } = await apps.publish(owner, {
+      requestKey: "install-custom-only",
+      expectedRevision: 0,
+      slug: "my-homebrew-app",
+      title: "Homebrew",
+      description: "Custom",
+      html: "<!doctype html><html><body><h1>Homebrew</h1></body></html>",
+      bindings: [],
+      publisherBotIds: ["publisher"],
+    });
+    expect(await apps.checkUpdate(owner, customOnly.id)).toEqual({
+      installedVersion: null,
+      status: "custom",
+      available: null,
+    });
+    await expect(apps.applyUpdate(owner, customOnly.id, {
+      appVersion: "0.1.0",
+      sourceCommit: COMMIT_A,
+      expectedRevision: 1,
+      requestKey: "apply-custom-only",
+    })).rejects.toMatchObject({ status: 409 });
+
+    // 6. Query-contract mismatch marks an update `incompatible` and refuses applyUpdate.
+    const incompatibleRelease = buildValidRelease({
+      slug: "boji-health-history",
+      packageId: "mashellhan.boji-health-history",
+      appVersion: "0.2.0",
+      sourceCommit: COMMIT_B,
+      requires: [],
+      html: "<!doctype html><html><body><h1>Boji Health v0.2.0</h1></body></html>",
+      queries: makeQueriesJson([{
+        ...healthSlot,
+        source: { schema: "main", table: "missing_table" },
+      }]),
+    });
+    const { apps: incompatApps, data: incompatData } = createRegistryFixture(syntheticReader([releases[0]!, incompatibleRelease]));
+    const incompatDb = await incompatData.forBot("publisher");
+    await incompatDb.run("CREATE TABLE main.health_events (day DATE, event_type VARCHAR)", { connection: "bot" });
+    const incompatDatasetId = (await incompatData.promoteForBot("publisher", "workspace-owner")).datasetId;
+    const { app: incompatApp } = await incompatApps.publish(owner, {
+      requestKey: "install-incompat-boji",
+      expectedRevision: 0,
+      slug: "boji-health-history",
+      title: "健康",
+      description: "Boji Health History",
+      html: healthHtmlV013,
+      bindings: [{ ...healthSlot, datasetId: incompatDatasetId }],
+      publisherBotIds: ["publisher"],
+    });
+    expect(await incompatApps.checkUpdate(owner, incompatApp.id)).toEqual({
+      installedVersion: "0.1.3",
+      status: "incompatible",
+      available: { appVersion: "0.2.0", sourceCommit: COMMIT_B },
+    });
+    await expect(incompatApps.applyUpdate(owner, incompatApp.id, {
+      appVersion: "0.2.0",
+      sourceCommit: COMMIT_B,
+      expectedRevision: 1,
+      requestKey: "apply-incompat-boji",
+    })).rejects.toMatchObject({ status: 409 });
+  });
 });

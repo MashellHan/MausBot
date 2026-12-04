@@ -3,7 +3,11 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
-import { LEGACY_MINI_APP_IDS, matchesMiniAppReleasePackage, miniAppReleasePackage } from "../../shared/mini-app-release-packages.ts";
+import {
+  isValidMiniAppReleaseSlug, LEGACY_MINI_APP_IDS, matchesCustomMiniAppReleasePackage,
+  matchesMiniAppReleasePackage, miniAppReleasePackage, parseTrustedCustomReleasePackageId,
+  publishedCustomMiniAppReleasePackage,
+} from "../../shared/mini-app-release-packages.ts";
 import {
   MINI_APP_RELEASE_ASSETS, MINI_APP_RELEASE_BOUNDS, MINI_APP_RELEASE_REPO,
   type DefaultMiniAppKind, type MiniAppReleaseManifestV1, type MiniAppReleaseProvenance,
@@ -17,7 +21,9 @@ import {
 } from "./default-template-history.ts";
 import { bundledBookkeepingBinding } from "./default-updates.ts";
 import { hasReportBindingForProducer } from "./report-apps.ts";
-import { acceptsOptionalDailyXEditorial, bookkeepingReleaseQueriesMatch, reportReleaseQueriesMatch } from "./report-release-bindings.ts";
+import {
+  acceptsOptionalDailyXEditorial, bookkeepingReleaseQueriesMatch, customReleaseQueriesMatch, reportReleaseQueriesMatch,
+} from "./report-release-bindings.ts";
 import {
   appFailure, bindingFieldSchema, bindingNameSchema, COMMIT_SHA_RE, namedQuerySchema,
   SEMVER_3_RE, sourceNameSchema,
@@ -66,7 +72,9 @@ export interface MiniAppReleaseReader {
 export interface MiniAppReleaseMapping {
   packageId: string;
   releaseSlug: string;
-  kind: DefaultMiniAppKind;
+  kind: DefaultMiniAppKind | null;
+  /** True when mapped by known published custom slug without recorded `app.release` provenance yet. */
+  adoptByPublishedRelease?: boolean;
 }
 
 export interface VerifiedMiniAppRelease {
@@ -128,9 +136,21 @@ function decodeUtf8Strict(bytes: Uint8Array, label: string): string {
 export function miniAppReleaseMapping(app: MiniAppSummary): MiniAppReleaseMapping | null {
   const kind = app.dashboardIdentity ?? app.nativeIdentity ?? app.shippedTemplateKind
     ?? (app.id === LEGACY_MINI_APP_IDS.mojo ? "mojo" : null);
-  if (!kind) return null;
-  const { packageId, releaseSlug } = miniAppReleasePackage(kind);
-  return { kind, packageId, releaseSlug };
+  if (kind) {
+    const { packageId, releaseSlug } = miniAppReleasePackage(kind);
+    return { kind, packageId, releaseSlug };
+  }
+  const customPkg = app.release?.packageId ? parseTrustedCustomReleasePackageId(app.release.packageId) : null;
+  if (customPkg) {
+    return { kind: null, packageId: customPkg.packageId, releaseSlug: customPkg.releaseSlug };
+  }
+  if (!app.release) {
+    const publishedPkg = publishedCustomMiniAppReleasePackage(app.slug);
+    if (publishedPkg) {
+      return { kind: null, packageId: publishedPkg.packageId, releaseSlug: publishedPkg.releaseSlug, adoptByPublishedRelease: true };
+    }
+  }
+  return null;
 }
 
 export function compareSemver3(a: string, b: string): number {
@@ -145,10 +165,12 @@ export function compareSemver3(a: string, b: string): number {
 }
 
 export function releaseTagFor(slug: string, appVersion: string): string {
+  if (!isValidMiniAppReleaseSlug(slug)) throw appFailure(400, "Invalid Mini App release slug.");
   return `mini-app/${slug}/v${appVersion}`;
 }
 
 export function parseReleaseTag(tagName: string, slug: string): string | null {
+  if (!isValidMiniAppReleaseSlug(slug)) return null;
   const prefix = `mini-app/${slug}/v`;
   if (!tagName.startsWith(prefix)) return null;
   const version = tagName.slice(prefix.length);
@@ -171,6 +193,14 @@ export function isCustomAppTemplate(
 ): boolean {
   if (!mapping) return true;
   const hash = sha256Hex(html);
+  if (mapping.kind === null) {
+    if (!app.release) return true;
+    const expectedTag = SEMVER_3_RE.test(app.release.appVersion)
+      ? releaseTagFor(mapping.releaseSlug, app.release.appVersion)
+      : null;
+    if (!expectedTag || app.release.tag !== expectedTag) return true;
+    return !matchesCustomMiniAppReleasePackage(mapping.packageId, app.release) || hash !== app.release.htmlSha256;
+  }
   const nativeOrDashboard = mapping.kind === "agent-team" || mapping.kind === "usage" || mapping.kind === "hongguo" || mapping.kind === "mojo";
   if (app.release) {
     return !matchesMiniAppReleasePackage(mapping.kind, app.release) || hash !== app.release.htmlSha256 || (nativeOrDashboard && bindings.length > 0);
@@ -202,11 +232,18 @@ export function isCustomAppTemplate(
 }
 
 export function isReleaseCompatible(app: MiniAppSummary, mapping: MiniAppReleaseMapping, requires: readonly string[]): boolean {
-  return app.status === "active" && miniAppReleaseMapping(app)?.kind === mapping.kind && !hasRevokedBuiltInGrant(app, mapping)
-    && matchesMiniAppReleasePackage(mapping.kind, { packageId: mapping.packageId, requires });
+  const current = miniAppReleaseMapping(app);
+  if (app.status !== "active" || !current || current.kind !== mapping.kind || current.packageId !== mapping.packageId) {
+    return false;
+  }
+  if (hasRevokedBuiltInGrant(app, mapping)) return false;
+  if (mapping.kind === null) {
+    return matchesCustomMiniAppReleasePackage(mapping.packageId, { packageId: mapping.packageId, requires });
+  }
+  return matchesMiniAppReleasePackage(mapping.kind, { packageId: mapping.packageId, requires });
 }
 
-const requiresData = (kind: DefaultMiniAppKind) => kind === "bookkeeping" || kind === "x_ai_digest" || kind === "github_activity";
+const requiresData = (kind: DefaultMiniAppKind | null) => kind === "bookkeeping" || kind === "x_ai_digest" || kind === "github_activity";
 
 function findGhExecutable(): string | null {
   if (process.platform === "win32") return whichWin("gh");
@@ -336,6 +373,8 @@ export class GhMiniAppReleaseReader implements MiniAppReleaseReader {
   }
 
   async listReleases(repo: string, slug: string, signal?: AbortSignal): Promise<MiniAppReleaseSummary[]> {
+    if (repo !== MINI_APP_RELEASE_REPO) throw appFailure(400, "Untrusted Mini App release repository.");
+    if (!isValidMiniAppReleaseSlug(slug)) throw appFailure(400, "Invalid Mini App release slug.");
     const executable = this.requireGh();
     await this.verifyAuth(executable, signal);
     const out = await execGh(
@@ -356,6 +395,7 @@ export class GhMiniAppReleaseReader implements MiniAppReleaseReader {
   }
 
   async viewRelease(repo: string, tagName: string, signal?: AbortSignal): Promise<MiniAppReleaseDescriptor | null> {
+    if (repo !== MINI_APP_RELEASE_REPO) throw appFailure(400, "Untrusted Mini App release repository.");
     if (!RELEASE_TAG_RE.test(tagName)) throw appFailure(400, "Invalid Mini App release tag.");
     const executable = this.requireGh();
     await this.verifyAuth(executable, signal);
@@ -401,6 +441,8 @@ export class GhMiniAppReleaseReader implements MiniAppReleaseReader {
   }
 
   async readAsset(repo: string, tagName: string, assetName: string, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array> {
+    if (repo !== MINI_APP_RELEASE_REPO) throw appFailure(400, "Untrusted Mini App release repository.");
+    if (!RELEASE_TAG_RE.test(tagName)) throw appFailure(400, "Invalid Mini App release tag.");
     const executable = this.requireGh();
     await this.verifyAuth(executable, signal);
     return await execGh(
@@ -496,7 +538,9 @@ export class MiniAppReleaseSource {
 
   constructor(options: { reader?: MiniAppReleaseReader; repo?: string } = {}) {
     this.reader = options.reader ?? defaultMiniAppReleaseReader();
-    this.repo = options.repo ?? MINI_APP_RELEASE_REPO;
+    const repo = options.repo ?? MINI_APP_RELEASE_REPO;
+    if (repo !== MINI_APP_RELEASE_REPO) throw appFailure(400, "Untrusted Mini App release repository.");
+    this.repo = repo;
   }
 
   async checkUpdate(
@@ -507,7 +551,9 @@ export class MiniAppReleaseSource {
   ): Promise<MiniAppUpdateCheckResult> {
     const installedVersion = app.release?.appVersion ?? null;
     const mapping = miniAppReleaseMapping(app);
-    if (!mapping || isCustomAppTemplate(app, mapping, html, bindings)) {
+    if (!mapping) return { installedVersion, status: "custom", available: null };
+    const adoptingPublishedCustom = mapping.kind === null && mapping.adoptByPublishedRelease === true && !app.release;
+    if (!adoptingPublishedCustom && isCustomAppTemplate(app, mapping, html, bindings)) {
       return { installedVersion, status: "custom", available: null };
     }
     if (app.status !== "active" || hasRevokedBuiltInGrant(app, mapping) || (requiresData(mapping.kind) && !bindings.length)) {
@@ -517,7 +563,7 @@ export class MiniAppReleaseSource {
     try {
       summaries = await this.reader.listReleases(this.repo, mapping.releaseSlug, signal);
     } catch {
-      return { installedVersion, status: "unavailable", available: null };
+      return { installedVersion, status: adoptingPublishedCustom ? "custom" : "unavailable", available: null };
     }
     const candidates = summaries
       .filter((item) => !item.isDraft && !item.isPrerelease)
@@ -525,25 +571,31 @@ export class MiniAppReleaseSource {
       .filter((entry): entry is { item: MiniAppReleaseSummary; version: string } => entry.version !== null)
       .sort((a, b) => compareSemver3(b.version, a.version));
     const latest = candidates[0];
-    if (!latest) return { installedVersion, status: "unavailable", available: null };
-    if (installedVersion !== null && compareSemver3(latest.version, installedVersion) <= 0) {
-      return { installedVersion, status: "current", available: null };
+    if (!latest) return { installedVersion, status: adoptingPublishedCustom ? "custom" : "unavailable", available: null };
+    let effectiveInstalledVersion = installedVersion;
+    if (adoptingPublishedCustom) {
+      const matched = await this.findMatchingPublishedCustomVersion(app, mapping, html, candidates, signal);
+      if (!matched) return { installedVersion: null, status: "custom", available: null };
+      effectiveInstalledVersion = matched;
+    }
+    if (effectiveInstalledVersion !== null && compareSemver3(latest.version, effectiveInstalledVersion) <= 0) {
+      return { installedVersion: effectiveInstalledVersion, status: "current", available: null };
     }
     let verified: VerifiedMiniAppRelease;
     try {
       verified = await this.verifyRelease(app, mapping, bindings, latest.item.tagName, latest.version, signal);
     } catch {
-      return { installedVersion, status: "unavailable", available: null };
+      return { installedVersion: effectiveInstalledVersion, status: "unavailable", available: null };
     }
     if (!verified.compatible) {
       return {
-        installedVersion,
+        installedVersion: effectiveInstalledVersion,
         status: "incompatible",
         available: { appVersion: verified.manifest.appVersion, sourceCommit: verified.manifest.sourceCommit },
       };
     }
     return {
-      installedVersion,
+      installedVersion: effectiveInstalledVersion,
       status: "available",
       available: { appVersion: verified.manifest.appVersion, sourceCommit: verified.manifest.sourceCommit },
     };
@@ -558,14 +610,32 @@ export class MiniAppReleaseSource {
   ): Promise<VerifiedMiniAppRelease> {
     if (app.status !== "active") throw appFailure(409, "This Mini App is archived.");
     const mapping = miniAppReleaseMapping(app);
-    if (!mapping || isCustomAppTemplate(app, mapping, html, bindings)) {
+    if (!mapping) {
+      throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
+    }
+    const adoptingPublishedCustom = mapping.kind === null && mapping.adoptByPublishedRelease === true && !app.release;
+    if (!adoptingPublishedCustom && isCustomAppTemplate(app, mapping, html, bindings)) {
       throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
     }
     if (hasRevokedBuiltInGrant(app, mapping)) {
       throw appFailure(403, "This Mini App's built-in grant has been revoked.");
     }
     if (requiresData(mapping.kind) && !bindings.length) throw appFailure(409, "This Mini App is still waiting for its Data source.");
-    if (app.release && compareSemver3(expected.appVersion, app.release.appVersion) <= 0) {
+    let installedVersion = app.release?.appVersion ?? null;
+    if (adoptingPublishedCustom) {
+      const summaries = await this.reader.listReleases(this.repo, mapping.releaseSlug, signal);
+      const candidates = summaries
+        .filter((item) => !item.isDraft && !item.isPrerelease)
+        .map((item) => ({ item, version: parseReleaseTag(item.tagName, mapping.releaseSlug) }))
+        .filter((entry): entry is { item: MiniAppReleaseSummary; version: string } => entry.version !== null)
+        .sort((a, b) => compareSemver3(b.version, a.version));
+      const matched = await this.findMatchingPublishedCustomVersion(app, mapping, html, candidates, signal);
+      if (!matched) {
+        throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
+      }
+      installedVersion = matched;
+    }
+    if (installedVersion && compareSemver3(expected.appVersion, installedVersion) <= 0) {
       throw appFailure(409, "This version is already installed or older than the current release. Use rollback to restore an earlier version.");
     }
     const tagName = releaseTagFor(mapping.releaseSlug, expected.appVersion);
@@ -577,6 +647,54 @@ export class MiniAppReleaseSource {
       throw appFailure(409, "This Mini App release requires capabilities not supported by this Host.");
     }
     return verified;
+  }
+
+  /**
+   * Matches an existing install of a known published custom package (without `app.release`
+   * provenance yet) strictly by comparing its SHA-256 against verified published release
+   * manifests. Any locally edited HTML will not match any published manifest and stays `custom`.
+   */
+  private async findMatchingPublishedCustomVersion(
+    app: MiniAppSummary,
+    mapping: MiniAppReleaseMapping,
+    html: string,
+    candidates: ReadonlyArray<{ item: MiniAppReleaseSummary; version: string }>,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    const installedHash = sha256Hex(html);
+    for (const candidate of candidates.slice(0, 20)) {
+      if (signal?.aborted) return null;
+      try {
+        const descriptor = await this.reader.viewRelease(this.repo, candidate.item.tagName, signal);
+        if (!descriptor || descriptor.isDraft || descriptor.isPrerelease || descriptor.tagName !== candidate.item.tagName) continue;
+        const manifestRaw = await this.reader.readAsset(
+          this.repo,
+          candidate.item.tagName,
+          "manifest.json",
+          MINI_APP_RELEASE_BOUNDS.manifestBytes,
+          signal,
+        );
+        const manifestJson: unknown = JSON.parse(decodeUtf8Strict(manifestRaw, "manifest.json"));
+        const parsed = manifestV1Schema.safeParse(manifestJson);
+        if (!parsed.success) continue;
+        const manifest = parsed.data;
+        if (manifest.packageId !== mapping.packageId || manifest.appVersion !== candidate.version) continue;
+        if (!COMMIT_SHA_RE.test(descriptor.tagCommitSha.toLowerCase()) || descriptor.tagCommitSha.toLowerCase() !== manifest.sourceCommit) {
+          continue;
+        }
+        if (descriptor.targetCommitish && COMMIT_SHA_RE.test(descriptor.targetCommitish.toLowerCase())
+          && descriptor.targetCommitish.toLowerCase() !== manifest.sourceCommit) {
+          continue;
+        }
+        if (!isReleaseCompatible(app, mapping, manifest.requires)) continue;
+        if (manifest.artifacts["index.html"].sha256 === installedHash) {
+          return manifest.appVersion;
+        }
+      } catch {
+        continue;
+      }
+    }
+    return null;
   }
 
   private async verifyRelease(
@@ -683,7 +801,8 @@ export class MiniAppReleaseSource {
 
     const compatible = isReleaseCompatible(app, mapping, manifest.requires)
       && (mapping.kind === "bookkeeping" ? !!bindings[0] && bookkeepingReleaseQueriesMatch(bindings[0], queries.dataSlots)
-        : mapping.kind === "x_ai_digest" || mapping.kind === "github_activity" ? reportReleaseQueriesMatch(mapping.kind, queries.dataSlots) : true);
+        : mapping.kind === "x_ai_digest" || mapping.kind === "github_activity" ? reportReleaseQueriesMatch(mapping.kind, queries.dataSlots)
+          : mapping.kind === null ? customReleaseQueriesMatch(bindings, queries.dataSlots) : true);
     const provenance: MiniAppReleaseProvenance = {
       packageId: manifest.packageId,
       appVersion: manifest.appVersion,

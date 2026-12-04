@@ -3,8 +3,11 @@ import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
 import { githubDeepDiveBinding, reportMiniAppBinding } from "../../shared/report-mini-app.ts";
 import { MINI_APP_DASHBOARD_RESOURCES, type MiniAppSummary } from "../../shared/mini-apps.ts";
 import { pendingDefaultHtml } from "./default-documents.ts";
-import { acceptsOptionalDailyXEditorial, bookkeepingReleaseQueriesMatch, reportReleaseQueriesMatch } from "./report-release-bindings.ts";
+import {
+  acceptsOptionalDailyXEditorial, bookkeepingReleaseQueriesMatch, customReleaseQueriesMatch, reportReleaseQueriesMatch,
+} from "./report-release-bindings.ts";
 import { compareSemver3, isReleaseCompatible, miniAppReleaseMapping, MiniAppReleaseSource } from "./release-source.ts";
+import { parseTrustedCustomReleasePackageId, publishedCustomMiniAppReleasePackage } from "../../shared/mini-app-release-packages.ts";
 
 const app = (fields: Partial<MiniAppSummary> = {}): MiniAppSummary => ({
   id: "synthetic-app-id", slug: "fixture", title: "Test", description: "", status: "active",
@@ -119,5 +122,91 @@ describe("independent Mini App compatibility", () => {
     expect(bookkeepingReleaseQueriesMatch(local, [ledger])).toBe(true);
     expect(bookkeepingReleaseQueriesMatch(local, [{ ...ledger, queries: {} }])).toBe(false);
     expect(bookkeepingReleaseQueriesMatch(local, [{ ...ledger, source: local.source }])).toBe(false);
+  });
+
+  it("validates trusted custom release packageIds, slugs, capabilities, and query contracts", () => {
+    expect(parseTrustedCustomReleasePackageId("mashellhan.boji-health-history")).toEqual({
+      packageId: "mashellhan.boji-health-history",
+      releaseSlug: "boji-health-history",
+    });
+    expect(parseTrustedCustomReleasePackageId("mashellhan.ashare-paper-portfolio")).toEqual({
+      packageId: "mashellhan.ashare-paper-portfolio",
+      releaseSlug: "ashare-paper-portfolio",
+    });
+    // Rejects untrusted prefixes, path traversal, uppercase, invalid slugs, and built-in package ids.
+    for (const bad of [
+      "evil.boji-health-history",
+      "mashellhan.../../etc",
+      "mashellhan.BadSlug",
+      "mashellhan.a/b",
+      "mashellhan.-bad",
+      "mashellhan.agent-team",
+      "mashellhan.work-tracker",
+      "mashellhan.bookkeeping",
+      "",
+    ]) {
+      expect(parseTrustedCustomReleasePackageId(bad), bad).toBeNull();
+    }
+    expect(publishedCustomMiniAppReleasePackage("boji-health-history")).toEqual({
+      packageId: "mashellhan.boji-health-history",
+      releaseSlug: "boji-health-history",
+    });
+    expect(publishedCustomMiniAppReleasePackage("ashare-paper-portfolio")).toEqual({
+      packageId: "mashellhan.ashare-paper-portfolio",
+      releaseSlug: "ashare-paper-portfolio",
+    });
+    expect(publishedCustomMiniAppReleasePackage("my-private-app")).toBeNull();
+    expect(publishedCustomMiniAppReleasePackage("../boji-health-history")).toBeNull();
+
+    // Custom release compatibility requires empty capabilities (`requires: []`).
+    const healthApp = app({ slug: "boji-health-history" });
+    const mapping = miniAppReleaseMapping(healthApp)!;
+    expect(mapping).toMatchObject({
+      kind: null,
+      packageId: "mashellhan.boji-health-history",
+      releaseSlug: "boji-health-history",
+      adoptByPublishedRelease: true,
+    });
+    expect(isReleaseCompatible(healthApp, mapping, [])).toBe(true);
+    expect(isReleaseCompatible(healthApp, mapping, ["agent-team-v1"])).toBe(false);
+    expect(isReleaseCompatible({ ...healthApp, status: "archived" }, mapping, [])).toBe(false);
+
+    // Custom query contract validation checks required slots, tables, fields, and queries without mutating local bindings.
+    const installed: MiniAppDataBinding = {
+      id: "health",
+      datasetId: "health-dataset-id",
+      source: { schema: "main", table: "health_events" },
+      fields: {
+        day: { column: "day", sourceType: "DATE", as: "date" },
+        value_num: { column: "value_num", sourceType: "DECIMAL(10,2)", as: "decimal", scale: 2 },
+      },
+      queries: {
+        recent: {
+          kind: "rows",
+          parameters: {},
+          filters: [],
+          orderBy: [{ field: "day", direction: "desc" }],
+          pageSize: 50,
+          columns: ["day", "value_num"],
+        },
+      },
+    };
+    const slot = {
+      id: installed.id,
+      source: installed.source,
+      fields: installed.fields,
+      queries: installed.queries,
+    };
+    expect(customReleaseQueriesMatch([installed], [slot])).toBe(true);
+    expect(customReleaseQueriesMatch([installed], [])).toBe(true);
+    expect(customReleaseQueriesMatch([], [slot])).toBe(false);
+    expect(customReleaseQueriesMatch([installed], [{ ...slot, source: { schema: "main", table: "other_table" } }])).toBe(false);
+    expect(customReleaseQueriesMatch([installed], [{
+      ...slot,
+      queries: { ...slot.queries, extra_missing_query: slot.queries.recent! },
+    }])).toBe(false);
+
+    // Untrusted release repo is rejected at construction time.
+    expect(() => new MiniAppReleaseSource({ repo: "evil/untrusted-repo" })).toThrow(/Untrusted Mini App release repository/);
   });
 });
