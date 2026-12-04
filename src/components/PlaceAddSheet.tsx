@@ -65,6 +65,10 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   const [tailnetPeers, setTailnetPeers] = useState<DiscoveredTailnetPeer[]>([]);
   const [tailnetReady, setTailnetReady] = useState<boolean | null>(null);
   const [tailnetScanning, setTailnetScanning] = useState(false);
+  const mountedRef = useRef(true);
+  const tailnetEpochRef = useRef(0);
+  const tailnetInflightRef = useRef(false);
+  const pendingTailnetForceRef = useRef(false);
   const codeField = useRef<HTMLInputElement>(null);
   const workspaces = window.ogb?.workspaces;
   const canProbe = typeof workspaces?.probe === "function";
@@ -73,33 +77,63 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   const linkHasCode = parsed.ok && !code.trim() && (parsed.code !== null || parsed.credential !== null);
   const showCode = movedCode || (address.trim() !== "" && !linkHasCode && !(parsed.ok === false && parsed.problem === "codeOnly"));
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      tailnetEpochRef.current += 1;
+      pendingTailnetForceRef.current = false;
+    };
+  }, []);
+  const runTailnetScan = (force: boolean, resetOnError = false) => {
     if (!canDiscoverTailnet) return;
-    let current = true;
+    if (tailnetInflightRef.current) {
+      if (force) pendingTailnetForceRef.current = true;
+      return;
+    }
+    const epoch = ++tailnetEpochRef.current;
+    tailnetInflightRef.current = true;
     setTailnetScanning(true);
-    void workspaces!.tailnetPeers!(false)
+    void workspaces!.tailnetPeers!(force)
       .then((snapshot) => {
-        if (!current) return;
+        if (!mountedRef.current || epoch !== tailnetEpochRef.current) return;
         setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []);
         setTailnetReady(snapshot?.tailnetReady === true);
       })
       .catch(() => {
-        if (!current) return;
-        setTailnetPeers([]);
-        setTailnetReady(false);
+        if (!mountedRef.current || epoch !== tailnetEpochRef.current) return;
+        if (resetOnError) {
+          setTailnetPeers([]);
+          setTailnetReady(false);
+        }
       })
-      .finally(() => { if (current) setTailnetScanning(false); });
-    return () => { current = false; };
+      .finally(() => {
+        if (epoch !== tailnetEpochRef.current) return;
+        tailnetInflightRef.current = false;
+        if (!mountedRef.current) return;
+        if (pendingTailnetForceRef.current) {
+          pendingTailnetForceRef.current = false;
+          runTailnetScan(true, false);
+          return;
+        }
+        setTailnetScanning(false);
+      });
+  };
+  useEffect(() => {
+    if (!canDiscoverTailnet) return;
+    runTailnetScan(false, true);
+    return () => {
+      tailnetEpochRef.current += 1;
+      tailnetInflightRef.current = false;
+      pendingTailnetForceRef.current = false;
+    };
   }, [canDiscoverTailnet, workspaces]);
-  const refreshTailnet = () => {
-    if (!canDiscoverTailnet || tailnetScanning) return;
-    setTailnetScanning(true);
-    void workspaces!.tailnetPeers!(true)
-      .then((snapshot) => {
-        setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []);
-        setTailnetReady(snapshot?.tailnetReady === true);
-      })
-      .catch(() => {})
-      .finally(() => setTailnetScanning(false));
+  const refreshTailnet = (forceQueue = false) => {
+    if (!canDiscoverTailnet) return;
+    if (tailnetInflightRef.current) {
+      if (forceQueue) pendingTailnetForceRef.current = true;
+      return;
+    }
+    runTailnetScan(true, false);
   };
   const selectTailnetPeer = (peer: DiscoveredTailnetPeer) => {
     if (busy || peer.status !== "ready") return;
@@ -157,12 +191,12 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={connect ? t("rail.connectTitle", { name: connect.name }) : start?.title ?? t("connect.title")} sub={t(connect ? "connect.signedInLede" : "connect.lede")} />
     {canDiscoverTailnet && tailnetReady === false && (
-      <TailscaleSetupCard mode="client" onReady={() => refreshTailnet()} />
+      <TailscaleSetupCard mode="client" onReady={() => refreshTailnet(true)} />
     )}
     {canDiscoverTailnet && tailnetPeers.length > 0 && <div data-tailnet-peers className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-medium text-ink-tertiary">{t("connect.tailnet.found")}</span>
-        <button type="button" data-tailnet-peers-refresh disabled={tailnetScanning || busy} onClick={refreshTailnet}
+        <button type="button" data-tailnet-peers-refresh disabled={tailnetScanning || busy} onClick={() => refreshTailnet(false)}
           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-ink/[0.06] hover:text-ink disabled:opacity-50">
           <RefreshCw size={12} className={cn(tailnetScanning && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
           {t("connect.tailnet.refresh")}
