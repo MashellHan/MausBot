@@ -432,7 +432,7 @@ export async function handleTailnetPeerAuthRoute(
       attemptAllowed(source: string): { ok: true } | { ok: false; retryAfterMs: number };
       noteFailure(source: string): void;
       clearFailures(source: string): void;
-      issue(input: { label: string; scopes: Array<"admin" | "client">; userId?: string; email?: string }): { token: string; session: { id: string; expiresAt: number } };
+      issue(input: { label: string; scopes: Array<"admin" | "client">; userId?: string; email?: string; cookieOnly?: true; tailnetPeer?: true }): { token: string; session: { id: string; expiresAt: number } };
       authenticate(token: string | undefined): { id: string } | null;
       revoke(id: string): void;
     };
@@ -484,6 +484,8 @@ export async function handleTailnetPeerAuthRoute(
   const issued = deps.sessions.issue({
     label,
     scopes: ["admin", "client"],
+    cookieOnly: true,
+    tailnetPeer: true,
     // Omit `email` on personal tailnet-peer sessions: SessionRegistry.revalidateEmailSessions()
     // treats any non-team/non-portal session with `email` as an email-allowlist session and revokes it
     // when signIn.admins/members is empty.
