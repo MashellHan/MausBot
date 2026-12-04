@@ -1,7 +1,8 @@
 import { mentionedBots, roomResponders, type BotRecord, type GroupRecord, type Message, type Store } from "../store.ts";
-import type { RoutedBy } from "../../shared/wire.ts";
 import type { RoomRoundLine } from "./room-jobs.ts";
 import type { RoomSpeaker } from "./room-speaker.ts";
+
+export type RoutedBy = NonNullable<Message["routedBy"]>;
 import { handRoomSkills, type RoomSkillsClaim } from "../agents-turn.ts";
 import { noteGroupTurn, turnsSince } from "../room-round-turns.ts";
 import { unreachedMentionLines } from "../same-name-mentions.ts";
@@ -101,6 +102,7 @@ export interface DeferredRoomFollowup {
 export interface ParallelRoundRunnerDeps {
   store: Store;
   slots: ParallelRoomSlots;
+  hasSpeaker: (execThreadId: string) => boolean;
   routedRoomReplies: Map<string, { botId: string; routedBy: RoutedBy }>;
   threadLanguage: (threadId: string) => string | undefined;
   placesElsewhereMissed: (text: string, bots: readonly BotRecord[]) => string[];
@@ -170,7 +172,8 @@ export async function runParallelRoomRound(
       });
     } finally {
       if (stamp && routedRoomReplies.get(slot.execThreadId) === stamp) routedRoomReplies.delete(slot.execThreadId);
-      slots.release(slot.execThreadId);
+      // Leave the slot alive while timed_out/stalled delayed cleanup still owns the speaker.
+      if (!deps.hasSpeaker(slot.execThreadId)) slots.release(slot.execThreadId);
       active.delete(responder.id);
       publishParallelLine();
     }
@@ -322,4 +325,67 @@ export function createRoomHoldsHost(deps: RoomHoldsHostDeps) {
   };
 
   return { roomHeld, roomThreadIds, latestRoomTextId, noteHeldSkip, interruptHeldMember, applyRoomHoldsFromMessage, setRoomHold, heldReplayFor, clearHeldReplay };
+}
+
+/** Tracks active guest-confined turn generations per thread so parallel room turns do not overwrite or clear each other. */
+export class GuestDrivenTurns {
+  private readonly generations = new Map<string, Set<string>>();
+
+  has(threadId: string): boolean {
+    return (this.generations.get(threadId)?.size ?? 0) > 0;
+  }
+
+  hasGeneration(threadId: string, generation: string): boolean {
+    return this.generations.get(threadId)?.has(generation) === true;
+  }
+
+  mark(threadId: string, generation: string): void {
+    const set = this.generations.get(threadId) ?? new Set<string>();
+    set.add(generation);
+    this.generations.set(threadId, set);
+  }
+
+  unmark(threadId: string, generation: string): void {
+    const set = this.generations.get(threadId);
+    if (!set) return;
+    set.delete(generation);
+    if (set.size === 0) this.generations.delete(threadId);
+  }
+
+  clear(threadId: string): void {
+    this.generations.delete(threadId);
+  }
+}
+
+/** Removes pending command rules for `threadId` while leaving sibling parallel members' rules on the same room thread intact. */
+export function prunePendingCommandRules(
+  pendingCommandRules: Map<string, unknown>,
+  askMessageByRequest: ReadonlyMap<string, unknown>,
+  threadId: string,
+  roomThreadId: string,
+): void {
+  for (const key of pendingCommandRules.keys()) {
+    if (threadId !== roomThreadId) {
+      if (key.startsWith(`${threadId}:`) || (key.startsWith(`${roomThreadId}:`) && askMessageByRequest.has(`${threadId}:${key.slice(roomThreadId.length + 1)}`))) {
+        pendingCommandRules.delete(key);
+      }
+    } else if (key.startsWith(`${roomThreadId}:`)) {
+      pendingCommandRules.delete(key);
+    }
+  }
+}
+
+/** Snapshots active parallel execution thread ids for `roomThreadId` before releasing idle slots, ensuring later handshake cleanup covers every slot. */
+export function releaseIdleParallelSlots(
+  slots: ParallelRoomSlots,
+  roomThreadId: string,
+  hasSpeaker: (execThreadId: string) => boolean,
+  onSlot?: (execThreadId: string) => void,
+): string[] {
+  const execIds = slots.execThreadIds(roomThreadId);
+  for (const execId of execIds) {
+    onSlot?.(execId);
+    if (!hasSpeaker(execId)) slots.release(execId);
+  }
+  return execIds;
 }

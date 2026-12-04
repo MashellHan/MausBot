@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ParallelRoomSlots, parallelRoomThreadId } from "./room-parallel.ts";
+import { GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots } from "./room-parallel.ts";
 import type { RoomSpeaker } from "./room-speaker.ts";
 
 describe("ParallelRoomSlots", () => {
@@ -25,5 +25,56 @@ describe("ParallelRoomSlots", () => {
 
     slots.release(b.execThreadId);
     expect(slots.execThreadIds("room-t1")).toEqual(["room-t1"]);
+  });
+
+  it("snapshots every parallel exec thread id before releasing idle slots and preserves active timed-out speakers", () => {
+    const slots = new ParallelRoomSlots();
+    const speakers = new Map<string, RoomSpeaker>();
+    const a = slots.register("group-1", "room-t1", "bot-a");
+    const b = slots.register("group-1", "room-t1", "bot-b");
+    speakers.set(b.execThreadId, { botId: "bot-b", name: "Beta", color: "green" });
+
+    const seen: string[] = [];
+    const execIds = releaseIdleParallelSlots(slots, "room-t1", (id) => speakers.has(id), (id) => seen.push(id));
+    expect(execIds).toEqual(["room-t1", a.execThreadId, b.execThreadId]);
+    expect(seen).toEqual(["room-t1", a.execThreadId, b.execThreadId]);
+    expect(slots.get(a.execThreadId)).toBeUndefined();
+    expect(slots.get(b.execThreadId)).toEqual(b);
+  });
+
+  it("prunes only the stopped parallel member's pending command rules without wiping a sibling's", () => {
+    const aExec = parallelRoomThreadId("room-t1", "bot-a");
+    const bExec = parallelRoomThreadId("room-t1", "bot-b");
+    const pendingCommandRules = new Map<string, string>([
+      ["room-t1:req-a", "rule-a"],
+      ["room-t1:req-b", "rule-b"],
+      [`${aExec}:req-a2`, "rule-a2"],
+    ]);
+    const askMessageByRequest = new Map<string, string>([
+      [`${aExec}:req-a`, "msg-a"],
+      ["room-t1:req-a", "msg-a"],
+      [`${bExec}:req-b`, "msg-b"],
+      ["room-t1:req-b", "msg-b"],
+    ]);
+
+    prunePendingCommandRules(pendingCommandRules, askMessageByRequest, aExec, "room-t1");
+    expect([...pendingCommandRules.keys()]).toEqual(["room-t1:req-b"]);
+  });
+
+  it("tracks guest-confined generations per member so one parallel turn ending does not unconfine a sibling", () => {
+    const guest = new GuestDrivenTurns();
+    guest.mark("room-t1", "gen-a");
+    guest.mark("room-t1", "gen-b");
+    expect(guest.has("room-t1")).toBe(true);
+    expect(guest.hasGeneration("room-t1", "gen-a")).toBe(true);
+    expect(guest.hasGeneration("room-t1", "gen-b")).toBe(true);
+
+    guest.unmark("room-t1", "gen-a");
+    expect(guest.has("room-t1")).toBe(true);
+    expect(guest.hasGeneration("room-t1", "gen-a")).toBe(false);
+    expect(guest.hasGeneration("room-t1", "gen-b")).toBe(true);
+
+    guest.unmark("room-t1", "gen-b");
+    expect(guest.has("room-t1")).toBe(false);
   });
 });
