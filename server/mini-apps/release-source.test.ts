@@ -743,6 +743,57 @@ process.exit(1);
 
       writeFileSync(stateFile, JSON.stringify({ login: "MashellHan" }));
       expect(Buffer.from(await reader.readAsset("MashellHan/mymausbotminiapps", "mini-app/agent-team/v0.1.1", "manifest.json", 100)).toString("utf8")).toBe("hello");
+      await expect(reader.readAsset("MashellHan/mymausbotminiapps", "mini-app/agent-team/v0.1.1", "unexpected.txt", 100))
+        .rejects.toMatchObject({ status: 400 });
+
+      // Scoped reader verifies auth only once across multiple operations in a single check/apply flow.
+      const authCountFile = join(binDir, "auth-count.txt");
+      writeFileSync(fakeGh, `#!/usr/bin/env node
+const fs = require("fs");
+const args = process.argv.slice(2);
+const state = JSON.parse(fs.readFileSync(${JSON.stringify(stateFile)}, "utf8"));
+if (args[0] === "api" && args.includes("user")) {
+  fs.appendFileSync(${JSON.stringify(authCountFile)}, "1\\n");
+  process.stdout.write(state.login + "\\n");
+  process.exit(0);
+}
+if (args[0] === "api" && args[1] === "repos/MashellHan/mymausbotminiapps/git/ref/tags/mini-app/agent-team/v0.1.1") {
+  process.stdout.write(JSON.stringify({
+    ref: "refs/tags/mini-app/agent-team/v0.1.1",
+    object: { type: "commit", sha: "${COMMIT_A}" },
+  }));
+  process.exit(0);
+}
+if (args[0] === "release" && args[1] === "list") {
+  process.stdout.write(JSON.stringify([{ tagName: "mini-app/agent-team/v0.1.1", isDraft: false, isPrerelease: false }]));
+  process.exit(0);
+}
+if (args[0] === "release" && args[1] === "view") {
+  process.stdout.write(JSON.stringify({
+    tagName: "mini-app/agent-team/v0.1.1",
+    targetCommitish: "main",
+    isDraft: false,
+    isPrerelease: false,
+    assets: [{ name: "manifest.json", size: 10 }, { name: "index.html", size: 10 }, { name: "queries.json", size: 10 }],
+  }));
+  process.exit(0);
+}
+if (args[0] === "release" && args[1] === "download") {
+  if (state.oversize) {
+    process.stdout.write("x".repeat(200));
+    process.exit(0);
+  }
+  process.stdout.write("hello");
+  process.exit(0);
+}
+process.exit(1);
+`);
+      chmodSync(fakeGh, 0o755);
+      const scoped = reader.scoped();
+      await scoped.listReleases("MashellHan/mymausbotminiapps", "agent-team");
+      await scoped.viewRelease("MashellHan/mymausbotminiapps", "mini-app/agent-team/v0.1.1");
+      await scoped.readAsset("MashellHan/mymausbotminiapps", "mini-app/agent-team/v0.1.1", "manifest.json", 100);
+      expect(readFileSync(authCountFile, "utf8").trim().split("\n")).toHaveLength(1);
 
       // Mismatched tagCommitSha vs manifest.sourceCommit fails closed even when targetCommitish is "main"
       const badTagCommit = buildValidRelease({
@@ -1246,5 +1297,97 @@ process.exit(1);
       expectedRevision: 1,
       requestKey: "apply-incompat-boji",
     })).rejects.toMatchObject({ status: 409 });
+
+    // 7. Modifying only local bindings (keeping released HTML identical) stays `custom` and blocks release overwrites.
+    const editedBindingsPublish = await apps.publish(owner, {
+      requestKey: "local-binding-only-edit-boji",
+      expectedRevision: localEdit.app.revision,
+      slug: "boji-health-history",
+      title: "健康",
+      description: "Boji Health History",
+      html: healthHtmlV013,
+      bindings: [{
+        ...healthBinding,
+        queries: {
+          ...healthBinding.queries,
+          health_rows: { ...healthBinding.queries.health_rows, pageSize: 100 },
+        },
+      }],
+      publisherBotIds: ["publisher"],
+    }, healthApp.id);
+    expect(editedBindingsPublish.app.release).toBeNull();
+    expect(await apps.checkUpdate(owner, healthApp.id)).toEqual({
+      installedVersion: null,
+      status: "custom",
+      available: null,
+    });
+    await expect(apps.applyUpdate(owner, healthApp.id, {
+      appVersion: "0.1.4",
+      sourceCommit: COMMIT_B,
+      expectedRevision: editedBindingsPublish.app.revision,
+      requestKey: "overwrite-binding-edited-boji",
+    })).rejects.toMatchObject({ status: 409 });
+
+    // 8. Adoption scan validates descriptor assets, bounds the scan window, and caches candidate metadata across repeated checks.
+    const manyReleases: SyntheticRelease[] = [];
+    for (let minor = 1; minor <= 10; minor += 1) {
+      manyReleases.push(buildValidRelease({
+        slug: "boji-health-history",
+        packageId: "mashellhan.boji-health-history",
+        appVersion: `0.${minor}.0`,
+        sourceCommit: minor % 2 === 0 ? COMMIT_B : COMMIT_A,
+        requires: [],
+        html: `<!doctype html><html><body><h1>Boji Health v0.${minor}.0</h1></body></html>`,
+        queries: makeQueriesJson([healthSlot]),
+      }));
+    }
+    const malformedLatest = manyReleases[manyReleases.length - 1]!;
+    malformedLatest.assets["extra.txt"] = "unexpected";
+
+    const baseReader = syntheticReader(manyReleases);
+    let viewCalls = 0;
+    let readAssetCalls = 0;
+    const countingReader: MiniAppReleaseReader = {
+      listReleases: (repo, slug, signal) => baseReader.listReleases(repo, slug, signal),
+      viewRelease: async (repo, tagName, signal) => {
+        viewCalls += 1;
+        return await baseReader.viewRelease(repo, tagName, signal);
+      },
+      readAsset: async (repo, tagName, assetName, maxBytes, signal) => {
+        readAssetCalls += 1;
+        return await baseReader.readAsset(repo, tagName, assetName, maxBytes, signal);
+      },
+    };
+    const boundedSource = new MiniAppReleaseSource({ reader: countingReader });
+    const editedBojiSummary: MiniAppSummary = {
+      ...healthApp,
+      release: null,
+    };
+    // Locally edited HTML shares the slug: first check scans at most 6 releases (skipping malformed extra asset without reading manifest).
+    expect(await boundedSource.checkUpdate(editedBojiSummary, editedHtml, [healthBinding])).toEqual({
+      installedVersion: null,
+      status: "custom",
+      available: null,
+    });
+    expect(viewCalls).toBe(6);
+    expect(readAssetCalls).toBe(5);
+    // Second check hits the in-memory adoption metadata cache for the 5 valid releases (only re-checking the uncached malformed release).
+    viewCalls = 0;
+    readAssetCalls = 0;
+    expect(await boundedSource.checkUpdate(editedBojiSummary, editedHtml, [healthBinding])).toEqual({
+      installedVersion: null,
+      status: "custom",
+      available: null,
+    });
+    expect(viewCalls).toBe(1);
+    expect(readAssetCalls).toBe(0);
+
+    // Release with malformed asset list cannot be adopted even if its HTML & queries match.
+    const malformedHtml = "<!doctype html><html><body><h1>Boji Health v0.10.0</h1></body></html>";
+    expect(await boundedSource.checkUpdate(editedBojiSummary, malformedHtml, [healthBinding])).toEqual({
+      installedVersion: null,
+      status: "custom",
+      available: null,
+    });
   });
 });

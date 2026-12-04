@@ -4,7 +4,8 @@ import { githubDeepDiveBinding, reportMiniAppBinding } from "../../shared/report
 import { MINI_APP_DASHBOARD_RESOURCES, type MiniAppSummary } from "../../shared/mini-apps.ts";
 import { pendingDefaultHtml } from "./default-documents.ts";
 import {
-  acceptsOptionalDailyXEditorial, bookkeepingReleaseQueriesMatch, customReleaseQueriesMatch, reportReleaseQueriesMatch,
+  acceptsOptionalDailyXEditorial, bookkeepingReleaseQueriesMatch, customReleaseBindingsExactMatch,
+  customReleaseQueriesMatch, reportReleaseQueriesMatch,
 } from "./report-release-bindings.ts";
 import { compareSemver3, isReleaseCompatible, miniAppReleaseMapping, MiniAppReleaseSource } from "./release-source.ts";
 import { parseTrustedCustomReleasePackageId, publishedCustomMiniAppReleasePackage } from "../../shared/mini-app-release-packages.ts";
@@ -205,6 +206,24 @@ describe("independent Mini App compatibility", () => {
       ...slot,
       queries: { ...slot.queries, extra_missing_query: slot.queries.recent! },
     }])).toBe(false);
+
+    expect(customReleaseBindingsExactMatch([installed], [slot])).toBe(true);
+    expect(customReleaseBindingsExactMatch([{ ...installed, datasetId: "other-local-dataset" }], [slot])).toBe(true);
+    expect(customReleaseBindingsExactMatch([], [])).toBe(true);
+    expect(customReleaseBindingsExactMatch([installed], [])).toBe(false);
+    expect(customReleaseBindingsExactMatch([installed, { ...installed, id: "extra" }], [slot])).toBe(false);
+    expect(customReleaseBindingsExactMatch([{
+      ...installed,
+      fields: { ...installed.fields, custom_note: { column: "note", sourceType: "VARCHAR", as: "text" } },
+    }], [slot])).toBe(false);
+    expect(customReleaseBindingsExactMatch([{
+      ...installed,
+      queries: { ...installed.queries, custom_local_query: installed.queries.recent! },
+    }], [slot])).toBe(false);
+    expect(customReleaseBindingsExactMatch([{
+      ...installed,
+      queries: { recent: { ...installed.queries.recent!, pageSize: 100 } },
+    }], [slot])).toBe(false);
 
     // Untrusted release repo is rejected at construction time.
     expect(() => new MiniAppReleaseSource({ repo: "evil/untrusted-repo" })).toThrow(/Untrusted Mini App release repository/);

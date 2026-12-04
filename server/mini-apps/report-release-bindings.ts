@@ -81,3 +81,34 @@ export function customReleaseQueriesMatch(
   }
   return true;
 }
+
+export function customReleaseBindingsExactMatch(
+  bindings: readonly MiniAppDataBinding[],
+  slots: readonly MiniAppReleaseQuerySlot[],
+): boolean {
+  if (bindings.length !== slots.length) return false;
+  const byId = new Map<string, MiniAppDataBinding>();
+  for (const binding of bindings) {
+    if (byId.has(binding.id)) return false;
+    byId.set(binding.id, binding);
+  }
+  for (const slot of slots) {
+    const binding = byId.get(slot.id);
+    if (!binding) return false;
+    if (slot.source.schema !== null && binding.source.schema !== slot.source.schema) return false;
+    if (slot.source.table !== null && binding.source.table !== slot.source.table) return false;
+    const slotFieldNames = Object.keys(slot.fields);
+    if (Object.keys(binding.fields).length !== slotFieldNames.length) return false;
+    for (const fieldName of slotFieldNames) {
+      const requiredField = slot.fields[fieldName]!;
+      const installedField = binding.fields[fieldName];
+      if (!installedField || installedField.as !== requiredField.as) return false;
+      if (requiredField.as === "decimal" && installedField.as === "decimal" && installedField.scale !== requiredField.scale) {
+        return false;
+      }
+      if (slot.source.table !== null && installedField.column !== requiredField.column) return false;
+    }
+    if (!isDeepStrictEqual(binding.queries, slot.queries)) return false;
+  }
+  return true;
+}
