@@ -270,6 +270,102 @@ function collectFetchCallContext(lines, idx, maxSpan = MAX_FETCH_CALL_SPAN) {
   return lines.slice(startLine, Math.min(lines.length, Math.max(endLine + 1, idx + 8))).join("\n");
 }
 
+function isUntrustedClientJsonParse(lines, idx) {
+  const line = lines[idx];
+  const argMatch = /JSON\.parse\(\s*([A-Za-z_$][\w$]*)\s*\)/.exec(line);
+  if (argMatch) {
+    const arg = argMatch[1];
+    const selfSerialized = new RegExp(`\\b(?:const|let|var)\\s+${arg}\\b[^\\n]*\\bJSON\\.stringify\\s*\\(`);
+    const localWindow = lines.slice(Math.max(0, idx - 30), idx).join("\n");
+    if (selfSerialized.test(localWindow)) return false;
+  }
+  const near = lines.slice(Math.max(0, idx - 6), Math.min(lines.length, idx + 2)).join("\n");
+  return /\b(?:localStorage|sessionStorage)\b|\bgetItem\s*\(|\bevent\.data\b|\bdataTransfer\.getData\b|\b(?:response|res|file)\.text\s*\(|\b(?:searchParams|URLSearchParams)\b|\blocation\.hash\b/.test(near);
+}
+
+function isInsideTryBlock(lines, targetIdx) {
+  let depth = 0;
+  const tryDepths = [];
+  let inBlockComment = false;
+  for (let row = 0; row <= targetIdx; row++) {
+    const line = lines[row];
+    const limit = row === targetIdx ? line.indexOf("JSON.parse(") : line.length;
+    const end = limit >= 0 ? limit : line.length;
+    let quote = null;
+    let escaped = false;
+    let token = "";
+    for (let col = 0; col < end; col++) {
+      const ch = line[col];
+      const next = line[col + 1];
+      if (inBlockComment) {
+        if (ch === "*" && next === "/") {
+          inBlockComment = false;
+          col++;
+        }
+        continue;
+      }
+      if (quote) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (ch === "\\") {
+          escaped = true;
+          continue;
+        }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === "/" && next === "/") break;
+      if (ch === "/" && next === "*") {
+        inBlockComment = true;
+        col++;
+        continue;
+      }
+      if (ch === "\"" || ch === "'" || ch === "`") {
+        quote = ch;
+        token = "";
+        continue;
+      }
+      if (/[A-Za-z0-9_$]/.test(ch)) {
+        token += ch;
+        continue;
+      }
+      if (ch === "{") {
+        depth++;
+        if (token === "try") tryDepths.push(depth);
+        token = "";
+      } else if (ch === "}") {
+        if (tryDepths.length && tryDepths[tryDepths.length - 1] === depth) tryDepths.pop();
+        depth = Math.max(0, depth - 1);
+        token = "";
+      } else if (!/\s/.test(ch)) {
+        token = "";
+      }
+    }
+    if (row === targetIdx) return tryDepths.length > 0;
+  }
+  return false;
+}
+
+function isSafeHtmlSink(fileText, lines, idx) {
+  const line = lines[idx];
+  const near = lines.slice(Math.max(0, idx - 8), Math.min(lines.length, idx + 4)).join("\n");
+  if (/sanitize|purify|escape|shiki|katex|mermaid|highlight/i.test(near)) return true;
+  if (/\/\/\s*Security:/i.test(near)) return true;
+  if (/(?:from\s+["'][^"']*(?:shiki|katex|mermaid|dompurify|highlight)[^"']*["']|\bimport\s*\(\s*["'][^"']*(?:shiki|katex|mermaid|dompurify|highlight)[^"']*["']\s*\))/i.test(fileText)) {
+    return true;
+  }
+  const boundMatch = /dangerouslySetInnerHTML=\{\s*([A-Za-z_$][\w$]*)\s*\}|\binnerHTML\s*=\s*([A-Za-z_$][\w$]*)/.exec(line);
+  if (boundMatch) {
+    const varName = boundMatch[1] ?? boundMatch[2];
+    const defWindow = lines.slice(Math.max(0, idx - 60), idx).join("\n");
+    const defRe = new RegExp(`\\b${varName}\\b\\s*=[^\\n]*(?:sanitize|purify|escape|shiki|katex|mermaid|highlight|silhouette\\.|spec\\.glyph\\.markup)`, "i");
+    if (defRe.test(defWindow)) return true;
+  }
+  return false;
+}
+
 function gitLines(args, cwd) {
   const out = execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 });
   return out.split("\n").map((line) => line.trim()).filter(Boolean);
@@ -319,13 +415,17 @@ export function scanCodebaseFindings({
     }
   }
 
-  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|pwa-relay\/src\/)/;
+  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|pwa-relay\/src\/|src\/components\/|src\/lib\/)/;
   for (const file of tracked) {
     if (!guardedDirs.test(file) || !isProdSource(file) || !fileExists(file)) continue;
+    const isClient = file.startsWith("src/");
     const lines = readText(file).split("\n");
     const unguarded = [];
     for (let idx = 0; idx < lines.length; idx++) {
       if (!lines[idx].includes("JSON.parse(")) continue;
+      if (/^\s*(?:\*|\/\/|\/\*)/.test(lines[idx])) continue;
+      if (isClient && !isUntrustedClientJsonParse(lines, idx)) continue;
+      if (isInsideTryBlock(lines, idx)) continue;
       const before = lines.slice(Math.max(0, idx - 14), idx + 1).join("\n");
       if (/\btry\s*\{/.test(before)) continue;
       unguarded.push({ lineNo: idx + 1, text: lines[idx].trim().slice(0, 120) });
@@ -335,16 +435,87 @@ export function scanCodebaseFindings({
     findings.push({
       key: auditSignature("unguarded-json-parse", file),
       rule: "unguarded-json-parse",
-      priority: "p1",
+      priority: isClient ? "p2" : "p1",
       scope,
       owner,
       file,
       line: unguarded[0].lineNo,
       title: `[QA Audit] Unguarded JSON.parse() in ${file} (${unguarded.length} site${unguarded.length > 1 ? "s" : ""})`,
-      summary: `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted rows or malformed payloads will throw unhandled exceptions and break request handling.`,
+      summary: isClient
+        ? `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted state or unexpected SSE/storage payloads can crash the UI view.`
+        : `Found ${unguarded.length} \`JSON.parse()\` call(s) in \`${file}\` without an enclosing \`try/catch\` guard (first at line ${unguarded[0].lineNo}). Corrupted persisted rows or malformed payloads will throw unhandled exceptions and break request handling.`,
       next: `Wrap JSON parsing in ${file} with a typed safe parser returning a structured fallback/error, and add a corrupted-payload regression test.`,
       snippet: unguarded.slice(0, 3).map((item) => `L${item.lineNo}: ${item.text}`).join("\n"),
     });
+  }
+
+  for (const file of tracked) {
+    if (!/^(?:src\/hooks\/|src\/components\/)/.test(file) || !isProdSource(file) || !fileExists(file)) continue;
+    if (!file.endsWith(".tsx") && !/(?:^|\/)use[^/]*\.ts$/.test(file)) continue;
+    const text = readText(file);
+    if (!/\baddEventListener\s*\(/.test(text) || /\bremoveEventListener\s*\(/.test(text)) continue;
+    if (/\{\s*once\s*:\s*true\b|\bsignal\b/.test(text)) continue;
+    const lines = text.split("\n");
+    const hitIdx = lines.findIndex((line) => /\baddEventListener\s*\(/.test(line) && !/^\s*(?:\*|\/\/|\/\*)/.test(line));
+    if (hitIdx < 0) continue;
+    const { scope, owner } = classifyAuditScope(file);
+    findings.push({
+      key: auditSignature("ui-listener-leak", file),
+      rule: "ui-listener-leak",
+      priority: "p2",
+      scope,
+      owner,
+      file,
+      line: hitIdx + 1,
+      title: `[QA Audit] Potential DOM listener leak in ${file} (addEventListener without cleanup)`,
+      summary: `\`${file}\` registers an event listener at line ${hitIdx + 1} without calling \`removeEventListener\`, \`{ once: true }\`, or passing an \`AbortSignal\`. Repeated mounts/switches can leak listeners and cause duplicate UI handlers.`,
+      next: `Clean up the event listener in the effect teardown (or pass an AbortSignal / { once: true }) and add a mount/unmount test.`,
+      snippet: `L${hitIdx + 1}: ${lines[hitIdx].trim().slice(0, 120)}`,
+    });
+  }
+
+  for (const file of tracked) {
+    if (!isProdSource(file) || !fileExists(file)) continue;
+    if (file.startsWith("electron/vendor/")) continue;
+    const fileText = readText(file);
+    const lines = fileText.split("\n");
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (/^\s*(?:\*|\/\/|\/\*)/.test(line)) continue;
+      if (/shell\s*:\s*true/.test(line) && (file.startsWith("server/") || file.startsWith("electron/"))) {
+        const { scope, owner } = classifyAuditScope(file);
+        findings.push({
+          key: auditSignature("security-shell-true", `${file}::${line.trim().slice(0, 100)}`),
+          rule: "security-shell-true",
+          priority: "p1",
+          scope,
+          owner,
+          file,
+          line: idx + 1,
+          title: `[QA Audit] Subprocess spawned with shell: true in ${file}:${idx + 1}`,
+          summary: `\`${file}:${idx + 1}\` spawns a subprocess with \`shell: true\`, which risks command injection when arguments include untrusted strings.`,
+          next: `Replace \`shell: true\` with argument-array \`execFile\`/\`spawn\` (no shell) or document and test strict allowlist validation.`,
+          snippet: `L${idx + 1}: ${line.trim().slice(0, 120)}`,
+        });
+      }
+      if (/(?:dangerouslySetInnerHTML|\binnerHTML\s*=)/.test(line) && file.startsWith("src/")) {
+        if (isSafeHtmlSink(fileText, lines, idx)) continue;
+        const { scope, owner } = classifyAuditScope(file);
+        findings.push({
+          key: auditSignature("security-unsafe-html", `${file}::${line.trim().slice(0, 100)}`),
+          rule: "security-unsafe-html",
+          priority: "p1",
+          scope,
+          owner,
+          file,
+          line: idx + 1,
+          title: `[QA Audit] Unsanitized HTML sink in ${file}:${idx + 1}`,
+          summary: `\`${file}:${idx + 1}\` writes raw HTML via \`dangerouslySetInnerHTML\` or \`innerHTML\` without an obvious sanitizer/highlighter nearby. Untrusted model or tool output reaching this sink can cause XSS.`,
+          next: `Sanitize/escape the HTML payload (or render via React elements) and add an XSS regression test for ${file}.`,
+          snippet: `L${idx + 1}: ${line.trim().slice(0, 120)}`,
+        });
+      }
+    }
   }
 
   for (const file of recent) {
