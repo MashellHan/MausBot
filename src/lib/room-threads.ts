@@ -39,6 +39,11 @@ export function roomThreadQueue(group: Pick<Group, "queue">, threadId: string): 
   return (group.queue ?? []).filter((entry) => entry.threadId === threadId && entry.state === "queued");
 }
 
+/** Members actively running in `threadId` from the room's queue entries (multiple during parallel rounds). */
+export function roomThreadRunningIds(group: Pick<Group, "queue">, threadId: string): string[] {
+  return [...new Set((group.queue ?? []).filter((entry) => entry.threadId === threadId && entry.state === "running").map((entry) => entry.botId))];
+}
+
 /** The room or thread a queued member is busy in, by the name this viewer knows it by; undefined when it can't see it. */
 export function busyPlaceOf(groups: Pick<Group, "id" | "name">[], bots: Pick<Bot, "id" | "tasks">[]) {
   return ({ botId, busyIn }: RoomQueueEntry): string | undefined => {

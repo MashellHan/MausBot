@@ -45,7 +45,7 @@ export function NewBotNameHost() {
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={() => done(null)} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
-          <button type="submit" disabled={!name.trim()} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t("newBot.create")}</button>
+          <button type="submit" disabled={!name.trim()} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink disabled:opacity-40">{t("newBot.create")}</button>
         </div>
       </form>
     </div>, document.body,

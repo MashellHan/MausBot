@@ -185,7 +185,7 @@ export function DepartmentDefaultsDialog({ section, onClose }: { section: string
           <button
             type="button"
             data-department-defaults-save=""
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             onClick={() => void handleSave()}
             disabled={saving}
           >

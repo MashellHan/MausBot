@@ -61,7 +61,7 @@ export function WidgetGlyph({ name, size = 16, className }: { name: unknown; siz
 
 
 const BUTTON =
-  "inline-flex h-9 max-w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14px] font-medium leading-5 transition-[background-color,color,filter,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 aria-busy:opacity-100";
+  "inline-flex h-9 max-w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14px] font-medium leading-5 transition-[background-color,color,filter,opacity] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 aria-busy:opacity-100";
 
 /** inset-ring, never ring-inset: this theme has a colour named `inset`, so ring-inset also paints the ring in it. */
 const BUTTON_LOOK: Record<string, string> = {
@@ -111,7 +111,7 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
       }}
       className={cn(BUTTON, BUTTON_LOOK[look] ?? BUTTON_LOOK.secondary, block && "flex w-full", !label && "w-9 px-0")}
     >
-      {pending ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin" />
+      {pending ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin motion-reduce:animate-none" />
         : sent ? <Check aria-hidden="true" size={14} className="shrink-0" />
           : iconStart ? <WidgetGlyph name={iconStart} size={14} /> : null}
       {label && <span dir="auto" className="min-w-0 truncate">{label}</span>}
@@ -283,7 +283,7 @@ export function WidgetCheckbox({ node }: { node: WidgetNode }) {
       <input {...field.control} type="checkbox" checked={checked} onChange={(event) => field.set(event.target.checked)} className="peer sr-only" />
       <span
         aria-hidden="true"
-        className={cn("flex size-[18px] items-center justify-center rounded-[6px]", MARK, checked ? "bg-accent text-accent-ink" : field.invalid ? "shadow-[inset_0_0_0_1.5px_var(--color-danger)]" : MARK_IDLE)}
+        className={cn("flex size-[18px] items-center justify-center rounded-md", MARK, checked ? "bg-accent text-accent-ink" : field.invalid ? "shadow-[inset_0_0_0_1.5px_var(--color-danger)]" : MARK_IDLE)}
       >
         {checked && <Check size={12} strokeWidth={2.6} />}
       </span>
