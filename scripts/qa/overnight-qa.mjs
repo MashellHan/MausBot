@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { runWithLocalTestSlot } from "../local-concurrency.mjs";
 import { github, pages } from "./github.mjs";
 import { scanCodebaseFindings } from "./audit.mjs";
+import { runDaylightSkinPass, runMiniAppsDesktopCheck } from "./overnight-qa-passes.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const DEFAULT_OUT_BASE = join(ROOT, ".omb-scratch", "overnight-qa");
@@ -35,9 +36,11 @@ export const AUDIT_RULES = [
 ];
 
 export const DEFAULT_VIEWPORTS = [
-  { name: "desktop", width: 1280, height: 900 },
+  { name: "desktop", width: 1440, height: 900 },
   { name: "mobile-pwa", width: 390, height: 844 },
 ];
+
+export const DEFAULT_SKINS = ["midnight", "daylight"];
 
 export const DEFAULT_SECURITY_TESTS = [
   "server/browser-upload-security.test.ts",
@@ -393,6 +396,10 @@ async function setAndVerifyViewport({ handle, vp, ui, setViewport = runAgentBrow
   return observed;
 }
 
+function viewportLabel(vp) {
+  return `${vp.width}x${vp.height}`;
+}
+
 export async function runUiJourney({
   cwd,
   outDir,
@@ -555,8 +562,27 @@ export async function runUiJourney({
       }
     }
 
+    const desktopVp = DEFAULT_VIEWPORTS[0];
+    const desktopViewportText = viewportLabel(desktopVp);
+
+    passed += await runMiniAppsDesktopCheck({
+      handle,
+      desktopVp,
+      desktopViewportText,
+      shotsDir,
+      ui,
+      setViewport,
+      setAndVerifyViewport,
+      waitForCondition,
+      extractConsoleErrors,
+      overnightSignature,
+      screenshots,
+      failures,
+    });
+
+    let settingsDialogMounted = false;
     try {
-      await setAndVerifyViewport({ handle, vp: DEFAULT_VIEWPORTS[0], ui, setViewport });
+      await setAndVerifyViewport({ handle, vp: desktopVp, ui, setViewport });
       await ui("click", "--name", "You");
       const menuReady = await waitForCondition(async () => {
         const probe = await ui("eval", "--js", `(() => {
@@ -590,9 +616,10 @@ export async function runUiJourney({
           return Boolean(probe?.result);
         }, { timeoutMs: 10_000, intervalMs: 150 });
         if (dialogReady) {
+          settingsDialogMounted = true;
           const shotPath = join(shotsDir, "settings-desktop.png");
           await ui("screenshot", "--out", shotPath);
-          screenshots.push({ name: "settings-desktop.png", path: shotPath, viewport: "1280x900" });
+          screenshots.push({ name: "settings-desktop.png", path: shotPath, viewport: desktopViewportText });
           passed++;
         } else {
           failures.push({
@@ -617,6 +644,21 @@ export async function runUiJourney({
         owner: "front",
       });
     }
+
+    passed += await runDaylightSkinPass({
+      handle,
+      desktopVp,
+      desktopViewportText,
+      shotsDir,
+      settingsDialogMounted,
+      ui,
+      setViewport,
+      setAndVerifyViewport,
+      waitForCondition,
+      overnightSignature,
+      screenshots,
+      failures,
+    });
   } finally {
     signalTarget?.off?.("SIGINT", onSigint);
     signalTarget?.off?.("SIGTERM", onSigterm);

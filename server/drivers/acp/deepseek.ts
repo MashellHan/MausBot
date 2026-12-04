@@ -33,6 +33,7 @@ import { harnessHome } from "../../env-path.ts";
 import { killCliTree, resolveCli, spawnCli } from "../../procs.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { acpVariantOption } from "./config-options.ts";
+import { watchDeepSeekPromptTokens } from "./deepseek-usage.ts";
 
 export const DEEPSEEK_MODELS: ModelCatalog = {
   default: "deepseek-official/deepseek-v4-flash",
@@ -355,6 +356,8 @@ export const deepseekSupport: AcpSupport = {
 
   // House convention for ACP harnesses: the persona rides in the prompt text.
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
+  // The prompt result has no usage. dsh records the tokens each model call used in its session log.
+  promptTokens: (env, sessionId) => watchDeepSeekPromptTokens(dshHome(env), sessionId),
 };
 
 export const DeepSeekAgentDriver = createAcpDriver(deepseekSupport);

@@ -220,7 +220,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
           <p className="text-[11px] leading-relaxed text-ink-secondary">{t("canvasComputers.createHint")}</p>
           <div className="flex justify-end gap-1">
             <button type="button" className={control} disabled={busy !== null} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
-            <button type="submit" className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-[12px] font-medium text-white disabled:opacity-40" disabled={!inventory?.configured || !name.trim() || busy !== null}>
+            <button type="submit" className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-[12px] font-medium text-accent-ink disabled:opacity-40" disabled={!inventory?.configured || !name.trim() || busy !== null}>
               {busy === "create" && <Loader2 size={13} className="animate-spin" />}{t("canvasComputers.create")}
             </button>
           </div>
@@ -250,7 +250,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
             <option value="unassigned">{t("canvasComputers.unassigned")}</option>
             {sections.filter((section) => computer.section === null || section.key === computer.section).map((section) => <option key={section.key} value={`team:${section.key}`}>{section.name}</option>)}
           </Select>
-          {computer.section !== null && <p className="mt-1.5 text-[10px] text-ink-secondary">{t("canvasComputers.unassignHint")}</p>}
+          {computer.section !== null && <p className="mt-1.5 text-[11px] text-ink-secondary">{t("canvasComputers.unassignHint")}</p>}
           <div className="mt-2 flex flex-wrap gap-1">
             {!ready && !starting && <button className={control} title={t("canvasComputers.startTitle")} disabled={busy !== null || held} onClick={() => void mutate(computer.id, () => post(computer.id, "provision", { acknowledgeCost: true }))}>{t("canvasComputers.startRetry")}</button>}
             {ready && !held && <button className={control} disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "sleep"))}>{t("canvasComputers.sleep")}</button>}
@@ -273,7 +273,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
     </aside>}
     {dragging && createPortal(<div role="status" className="pointer-events-none fixed z-[70] rounded-xl border border-accent/40 bg-card px-4 py-3 text-[12px] text-ink shadow-xl" style={{ left: dragging.x + 14, top: dragging.y + 14 }}>
       <span className="flex items-center gap-2"><Box size={15} />{dragging.name}</span>
-      <p className="mt-1 text-[10px] text-ink-secondary">{dragging.hint}</p>
+      <p className="mt-1 text-[11px] text-ink-secondary">{dragging.hint}</p>
     </div>, document.body)}
     <ConfirmDialog open={assignment !== null} tone="neutral" title={assignment?.section === null ? t("canvasComputers.unassignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer") }) : t("canvasComputers.assignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer"), team: assignment?.section || t("settings.section.general") })}
       body={assignment?.section === null

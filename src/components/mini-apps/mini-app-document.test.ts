@@ -1,0 +1,434 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { APP_PROTOCOL_VERSION } from "../../../shared/app";
+import { MAUS_MINI_APP_UI_CSS } from "../../../shared/mini-app-ui-kit";
+import type { MiniAppDataBinding } from "../../../shared/mini-app-data";
+import type { MiniAppDocument, MiniAppSummary } from "../../../shared/mini-apps";
+import { GITHUB_ACTIVITY_APP_ID } from "./github-activity-host";
+import { isCustomLocalMiniApp, MINI_APP_CSP, miniAppFrameDocument } from "./mini-app-document";
+
+interface MausAppRuntimeApi {
+  version: number;
+  sdkVersion: number;
+  rpc(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  query(queryId: string, parameters?: Record<string, unknown>, options?: Record<string, unknown>): Promise<unknown>;
+  queryBatch(items: unknown): Promise<unknown>;
+  dashboard: {
+    read(selection?: unknown): Promise<unknown>;
+    openAgentEditor?(selection?: unknown): Promise<unknown>;
+  };
+  storage: {
+    get(keys?: unknown, namespace?: string): Promise<unknown>;
+    set(entries?: Record<string, unknown>, namespace?: string): Promise<unknown>;
+    delete(keys?: unknown, namespace?: string): Promise<unknown>;
+  };
+  meta: {
+    capabilities: readonly string[];
+    responsibleBotId: string | null;
+    bindings: ReadonlyArray<{ id: string; datasetId: string; schema: string; table: string }>;
+  };
+  actions: {
+    capabilities: readonly string[];
+    responsibleBotId: string | null;
+    bindings: ReadonlyArray<{ id: string; datasetId: string; schema: string; table: string }>;
+    can(kindOrCap: string, target?: unknown): boolean;
+    invoke(action: Record<string, unknown>, requestKey?: string): Promise<unknown>;
+  };
+  onDataChanged(listener: (info?: unknown) => void): () => void;
+  onVisibilityChanged(listener: (info: { visible: boolean }) => void): () => void;
+  openSource?: (url: string) => Promise<void>;
+  setSelection?: (selection: { editionKey?: string | null; repo?: string | null } | null) => Promise<void>;
+  onSelectionChanged?: (listener: (selection: { editionKey: string | null; repo: string | null }) => void) => () => void;
+  onGithubViewChanged?: (listener: (view: string) => void) => () => void;
+  readMedia?: (input: unknown) => Promise<{ blobUrl: string; mimeType: string; sha256: string }>;
+  markReady?: () => Promise<void>;
+  site?: {
+    show(target: string, viewport: unknown, options?: { opening?: number; retry?: boolean }): Promise<unknown>;
+    onStatusChanged(listener: (status: { site: string; opening: unknown; phase: unknown }) => void): () => void;
+  };
+  hongguo?: unknown;
+}
+
+const sampleBinding: MiniAppDataBinding = {
+  id: "b-ledger",
+  datasetId: "ds-1",
+  source: { schema: "main", table: "entries" },
+  fields: { title: { column: "title", sourceType: "text", as: "text" } },
+  queries: {},
+};
+
+function makeDocument(
+  appOverrides: Partial<MiniAppSummary> = {},
+  docOverrides: Partial<Omit<MiniAppDocument, "app">> = {},
+): MiniAppDocument {
+  return {
+    app: {
+      id: "app-custom-1",
+      slug: "budget-tracker",
+      title: "Budget Tracker",
+      description: "Tracks expenses",
+      status: "active",
+      revision: 3,
+      templateVersion: 2,
+      publisherBotIds: ["bot-pub-1"],
+      responsibleBotId: null,
+      capabilities: [],
+      dashboard: null,
+      dashboardIdentity: null,
+      nativeKind: null,
+      nativeIdentity: null,
+      shippedTemplateKind: null,
+      release: null,
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_100_000,
+      ...appOverrides,
+    },
+    html: "<!doctype html><html><body><main>Hello Mini App</main></body></html>",
+    bindings: [sampleBinding],
+    versions: [],
+    ...docOverrides,
+  };
+}
+
+function extractSdkScript(srcdoc: string): string {
+  const match = srcdoc.match(/<script>(\(function \(\) \{[\s\S]*?\}\)\(\);)<\/script>/);
+  if (!match) throw new Error("SDK script block not found in srcdoc");
+  return match[1]!;
+}
+
+function bootSdkFromDocument(
+  doc: MiniAppDocument,
+  desktopOpenerAvailable = true,
+  scope: Parameters<typeof miniAppFrameDocument>[2] = {},
+) {
+  const frameDoc = miniAppFrameDocument(doc, desktopOpenerAvailable, scope);
+  const sdkSource = extractSdkScript(frameDoc.srcdoc);
+
+  const messageHandlers: Array<(event: { source: unknown; data: unknown }) => void> = [];
+  const pagehideHandlers: Array<() => void> = [];
+  const posted: Array<{ message: Record<string, unknown>; targetOrigin: string }> = [];
+  const parent = {
+    postMessage(message: Record<string, unknown>, targetOrigin: string) {
+      posted.push({ message, targetOrigin });
+    },
+  };
+  const cssProps = new Map<string, string>();
+  const attrs = new Map<string, string>();
+  const rootEl = {
+    lang: "",
+    style: {
+      colorScheme: "",
+      setProperty: (name: string, value: string) => { cssProps.set(name, value); },
+    },
+    setAttribute: (name: string, value: string) => { attrs.set(name, value); },
+  };
+  const fakeWindow: Record<string, unknown> = {
+    parent,
+    addEventListener(type: string, handler: (...args: unknown[]) => void) {
+      if (type === "message") messageHandlers.push(handler as (event: { source: unknown; data: unknown }) => void);
+      if (type === "pagehide") pagehideHandlers.push(handler as () => void);
+    },
+  };
+  const fakeDocument = { documentElement: rootEl };
+  const createdUrls: string[] = [];
+  const revokedUrls: string[] = [];
+  const fakeUrl = {
+    createObjectURL: vi.fn(() => {
+      const next = `blob:test/${createdUrls.length + 1}`;
+      createdUrls.push(next);
+      return next;
+    }),
+    revokeObjectURL: vi.fn((url: string) => {
+      revokedUrls.push(url);
+    }),
+  };
+
+  const runner = new Function("window", "document", "URL", sdkSource);
+  runner(fakeWindow, fakeDocument, fakeUrl);
+
+  const mausApp = fakeWindow.mausApp as MausAppRuntimeApi;
+  const sendFromHost = (data: unknown, source: unknown = parent) => {
+    for (const handler of messageHandlers) handler({ source, data });
+  };
+  const triggerPagehide = () => {
+    for (const handler of pagehideHandlers) handler();
+  };
+  const completeInit = async (
+    hostCapabilities: Record<string, unknown> = { openLinks: true },
+    hostContext: Record<string, unknown> = {
+      theme: "dark",
+      locale: "zh-CN",
+      styles: { variables: { "--color-accent": "#22cc88", ignored: "nope" } },
+    },
+  ) => {
+    const initCall = posted.find((entry) => entry.message.method === "ui/initialize");
+    if (!initCall) throw new Error("ui/initialize was not sent");
+    sendFromHost({ jsonrpc: "2.0", id: initCall.message.id, result: { hostCapabilities, hostContext } });
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  return {
+    frameDoc,
+    mausApp,
+    posted,
+    parent,
+    rootEl,
+    cssProps,
+    attrs,
+    fakeUrl,
+    revokedUrls,
+    sendFromHost,
+    triggerPagehide,
+    completeInit,
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("isCustomLocalMiniApp and miniAppFrameDocument metadata", () => {
+  it("classifies custom local apps vs built-in dashboard, native, and shipped templates", () => {
+    expect(isCustomLocalMiniApp({ dashboardIdentity: null, nativeIdentity: null, shippedTemplateKind: null })).toBe(true);
+    expect(isCustomLocalMiniApp({ dashboardIdentity: "usage", nativeIdentity: null, shippedTemplateKind: null })).toBe(false);
+    expect(isCustomLocalMiniApp({ dashboardIdentity: null, nativeIdentity: "hongguo", shippedTemplateKind: null })).toBe(false);
+    expect(isCustomLocalMiniApp({ dashboardIdentity: null, nativeIdentity: null, shippedTemplateKind: "bookkeeping" })).toBe(false);
+  });
+
+  it("enforces strict CSP, network lockdown, conditional UI kit CSS, and openLinks gating", () => {
+    expect(MINI_APP_CSP).toContain("default-src 'none'");
+    expect(MINI_APP_CSP).toContain("connect-src 'none'");
+    expect(MINI_APP_CSP).toContain("frame-src 'none'");
+
+    const customActive = miniAppFrameDocument(
+      makeDocument({}, { html: '<meta name="maus-ui" content="1"><div>Styled</div>' }),
+      true,
+    );
+    expect(customActive.v).toBe(1);
+    expect(customActive.messageId).toBe("app-custom-1");
+    expect(customActive.rev).toBe(2);
+    expect(customActive.csp).toBe(MINI_APP_CSP);
+    expect(customActive.network).toEqual({ connect: [], resources: [] });
+    expect(customActive.can).toEqual({
+      serverTools: false,
+      serverResources: false,
+      message: false,
+      openLinks: true,
+      modelContext: false,
+    });
+    expect(customActive.srcdoc).toContain(MAUS_MINI_APP_UI_CSS);
+
+    const noOptInArchived = miniAppFrameDocument(makeDocument({ status: "archived" }), true);
+    expect(noOptInArchived.srcdoc).not.toContain(MAUS_MINI_APP_UI_CSS);
+    expect(noOptInArchived.can.openLinks).toBe(false);
+
+    const customWithoutOpener = miniAppFrameDocument(makeDocument(), false);
+    expect(customWithoutOpener.can.openLinks).toBe(false);
+
+    const xDigest = miniAppFrameDocument(makeDocument({ shippedTemplateKind: "x_ai_digest" }), true);
+    expect(xDigest.can.openLinks).toBe(true);
+
+    const bookkeeping = miniAppFrameDocument(makeDocument({ shippedTemplateKind: "bookkeeping" }), true);
+    expect(bookkeeping.can.openLinks).toBe(false);
+
+    const agentTeamHtml = miniAppFrameDocument(
+      makeDocument({
+        dashboardIdentity: "agent-team",
+        dashboard: {
+          kind: "agent-team",
+          renderer: "html",
+          htmlRole: "primary",
+          editableFields: ["title", "description"],
+          resources: ["teams", "activity"],
+        },
+      }),
+      true,
+    );
+    expect(agentTeamHtml.can.openLinks).toBe(true);
+
+    const agentTeamNative = miniAppFrameDocument(
+      makeDocument({
+        dashboardIdentity: "agent-team",
+        dashboard: {
+          kind: "agent-team",
+          renderer: "native",
+          htmlRole: "fallback-only",
+          editableFields: ["title", "description"],
+          resources: ["teams", "activity"],
+        },
+      }),
+      true,
+    );
+    expect(agentTeamNative.can.openLinks).toBe(false);
+  });
+});
+
+describe("injected mausApp runtime SDK", () => {
+  it("completes ui/initialize handshake, applies host theme/locale/CSS vars, and resolves query/storage/actions", async () => {
+    const { mausApp, posted, rootEl, cssProps, attrs, sendFromHost, completeInit } = bootSdkFromDocument(
+      makeDocument({ capabilities: ["action:dataset-write", "custom:extra"] }),
+    );
+
+    expect(mausApp.version).toBe(2);
+    expect(mausApp.sdkVersion).toBe(2);
+    expect(mausApp.meta.responsibleBotId).toBe("bot-pub-1");
+    expect(mausApp.meta.capabilities).toEqual([
+      "action:dataset-write",
+      "action:dataset-append",
+      "action:bot-task",
+      "action:routine-run",
+      "custom:extra",
+    ]);
+    expect(mausApp.actions.can("run-routine")).toBe(true);
+    expect(mausApp.actions.can("send-bot-message")).toBe(true);
+    expect(mausApp.actions.can("append-record", "ds-1")).toBe(true);
+    expect(mausApp.actions.can("update-record", { bindingDatasetId: "ds-1", table: "entries" })).toBe(true);
+    expect(mausApp.actions.can("delete-record", { table: "other" })).toBe(false);
+    expect(mausApp.actions.can("unknown-action")).toBe(false);
+    expect(mausApp.openSource).toBeUndefined();
+
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.message).toMatchObject({
+      jsonrpc: "2.0",
+      method: "ui/initialize",
+      params: { protocolVersion: APP_PROTOCOL_VERSION },
+    });
+
+    await completeInit();
+    expect(rootEl.style.colorScheme).toBe("dark");
+    expect(attrs.get("data-theme")).toBe("dark");
+    expect(rootEl.lang).toBe("zh-CN");
+    expect(cssProps.get("--color-accent")).toBe("#22cc88");
+    expect(cssProps.has("ignored")).toBe(false);
+    expect(typeof mausApp.openSource).toBe("function");
+    expect(posted.some((entry) => entry.message.method === "ui/notifications/initialized")).toBe(true);
+
+    // Non-parent events are ignored.
+    const onData = vi.fn();
+    const unsubData = mausApp.onDataChanged(onData);
+    sendFromHost({ mausMiniApp: 1, type: "data-changed" }, {});
+    expect(onData).not.toHaveBeenCalled();
+    sendFromHost({ jsonrpc: "2.0", method: "maus/notifications/data-changed", params: { revision: 4 } });
+    expect(onData).toHaveBeenCalledWith({ revision: 4 });
+    unsubData();
+
+    // Visibility notifications catch failing listeners without breaking subsequent listeners.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const secondVis = vi.fn();
+    mausApp.onVisibilityChanged(() => { throw new Error("boom"); });
+    mausApp.onVisibilityChanged(secondVis);
+    sendFromHost({ jsonrpc: "2.0", method: "ui/notifications/visibility-changed", params: { visible: false } });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(secondVis).toHaveBeenCalledWith({ visible: false });
+
+    // Query + batch validation + storage + action error mapping.
+    await expect(mausApp.queryBatch("not-an-array")).rejects.toThrow(TypeError);
+
+    const queryPromise = mausApp.query("list-entries", { limit: 10 });
+    await Promise.resolve();
+    const queryMsg = posted.at(-1)!.message;
+    expect(queryMsg).toMatchObject({ mausMiniApp: 1, type: "query", queryId: "list-entries", parameters: { limit: 10 } });
+    sendFromHost({ mausMiniApp: 1, type: "query-result", id: queryMsg.id, result: { rows: [1, 2] } });
+    expect(await queryPromise).toEqual({ rows: [1, 2] });
+
+    const kvPromise = mausApp.storage.set({ theme: "compact" });
+    await Promise.resolve();
+    const kvMsg = posted.at(-1)!.message;
+    expect(kvMsg).toMatchObject({ mausMiniApp: 1, type: "kv-set", entries: { theme: "compact" }, namespace: "prefs" });
+    sendFromHost({ mausMiniApp: 1, type: "kv-result", id: kvMsg.id, result: { ok: true } });
+    expect(await kvPromise).toEqual({ ok: true });
+
+    const actionPromise = mausApp.actions.invoke({ kind: "run-routine" }, "req-1");
+    await Promise.resolve();
+    const actionMsg = posted.at(-1)!.message;
+    expect(actionMsg).toMatchObject({ mausMiniApp: 1, type: "action-invoke", requestKey: "req-1" });
+    sendFromHost({ mausMiniApp: 1, type: "action-result", id: actionMsg.id, error: "Denied", code: "POLICY_DENIED", status: 403 });
+    await expect(actionPromise).rejects.toMatchObject({
+      name: "MausAppError",
+      message: "Denied",
+      code: "POLICY_DENIED",
+      status: 403,
+    });
+  });
+
+  it("exposes scoped GitHub activity, managed-release markReady, site overlay, roleEditor, and revokes blob URLs on teardown", async () => {
+    const githubDoc = makeDocument({
+      id: GITHUB_ACTIVITY_APP_ID,
+      slug: "github-activity",
+      shippedTemplateKind: "github_activity",
+      publisherBotIds: [],
+      release: {
+        packageId: "github_activity",
+        appVersion: "1.0.0",
+        sourceCommit: "abc1234",
+        tag: "mini-app/github-activity/v1.0.0",
+        requires: ["site:github-activity"],
+        htmlSha256: "a".repeat(64),
+        htmlBytes: 128,
+        queriesSha256: "b".repeat(64),
+        queriesBytes: 64,
+      },
+    });
+    const { mausApp, posted, revokedUrls, sendFromHost, completeInit } = bootSdkFromDocument(
+      githubDoc,
+      true,
+      { site: "github-activity", roleEditor: true },
+    );
+    await completeInit();
+
+    expect(typeof mausApp.markReady).toBe("function");
+    expect(typeof mausApp.dashboard.openAgentEditor).toBe("function");
+    expect(typeof mausApp.readMedia).toBe("function");
+    expect(typeof mausApp.site?.show).toBe("function");
+
+    // Non-custom app does not auto-grant custom action capabilities and has no responsible bot.
+    expect(mausApp.meta.capabilities).toEqual([]);
+    expect(mausApp.actions.can("run-routine")).toBe(false);
+
+    // markReady posts runtime-ready only once.
+    await mausApp.markReady!();
+    await mausApp.markReady!();
+    expect(posted.filter((entry) => entry.message.type === "runtime-ready")).toHaveLength(1);
+
+    // Site show rejects mismatched targets and forwards retry/opening for report sites.
+    await expect(mausApp.site!.show("mojo-poetry", null)).rejects.toThrow("This site is unavailable.");
+    const showPromise = mausApp.site!.show("github-activity", { x: 0, y: 0, width: 100, height: 100 }, { opening: 2, retry: true });
+    await Promise.resolve();
+    const showMsg = posted.at(-1)!.message;
+    expect(showMsg).toMatchObject({ mausMiniApp: 1, type: "site-show", site: "github-activity", opening: 2, retry: true });
+    sendFromHost({ mausMiniApp: 1, type: "site-result", id: showMsg.id, result: { ok: true } });
+    expect(await showPromise).toEqual({ ok: true });
+
+    // Host selection replays latest cached value to late subscribers.
+    sendFromHost({ mausMiniApp: 1, type: "host-selection", editionKey: "2026-11-22", repo: "tobymao/sqlglot" });
+    const selListener = vi.fn();
+    mausApp.onSelectionChanged!(selListener);
+    await Promise.resolve();
+    expect(selListener).toHaveBeenCalledWith({ editionKey: "2026-11-22", repo: "tobymao/sqlglot" });
+
+    // readMedia validates input, creates blob URL, and revokes it on ui/resource-teardown.
+    await expect(mausApp.readMedia!({ url: 123 })).rejects.toThrow(TypeError);
+    const mediaPromise = mausApp.readMedia!({ url: "https://mxhan.com/img.png", sha256: "f".repeat(64) });
+    await Promise.resolve();
+    const mediaMsg = posted.at(-1)!.message;
+    sendFromHost({
+      mausMiniApp: 1,
+      type: "media-result",
+      id: mediaMsg.id,
+      bytes: new Uint8Array([1, 2, 3]),
+      mimeType: "image/png",
+      sha256: "f".repeat(64),
+    });
+    const media = await mediaPromise;
+    expect(media.blobUrl).toBe("blob:test/1");
+
+    const pendingAfterClose = mausApp.query("q-pending");
+    await Promise.resolve();
+    sendFromHost({ jsonrpc: "2.0", id: "teardown-1", method: "ui/resource-teardown", params: {} });
+    await expect(pendingAfterClose).rejects.toThrow("This app was closed.");
+    expect(revokedUrls).toEqual(["blob:test/1"]);
+    expect(posted.some((entry) => entry.message.id === "teardown-1" && "result" in entry.message)).toBe(true);
+    await expect(mausApp.query("q-after")).rejects.toMatchObject({ name: "MausAppError", code: "CLOSED" });
+  });
+});
