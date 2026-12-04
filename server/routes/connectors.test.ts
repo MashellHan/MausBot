@@ -49,7 +49,7 @@ function setup(overrides: {
     authorizeService: vi.fn(async () => ({ url: "https://auth.example/start" }) as never),
     removeAccount: vi.fn(async () => ({ ok: true }) as never),
     removeService: vi.fn(async () => ({ ok: true }) as never),
-    normalizeAccountAlias: vi.fn((alias?: string) => alias?.trim() || undefined),
+    normalizeAccountAlias: vi.fn((alias?: string | null) => alias?.trim() || undefined),
     ...overrides.composio,
   };
 
@@ -80,6 +80,7 @@ function setup(overrides: {
     const json = vi.fn();
     const auth: RequestAuth = options.auth ?? {
       kind: "session",
+      via: "cookie",
       scopes: ["admin"],
       session: { id: "s1", email: "owner@example.com" } as never,
     };
@@ -215,7 +216,7 @@ describe("createConnectorRoutes", () => {
     // Non-admin member cannot authorize an app card.
     const forbidden = await call("POST", "/api/bots/bot-1/connector-cards/msg-1/authorize", {
       body: { threadId: "t1" },
-      auth: { kind: "session", scopes: ["chat"], session: { id: "m1" } as never },
+      auth: { kind: "session", via: "cookie", scopes: ["client"], session: { id: "m1" } as never },
     });
     expect(forbidden.answer?.[1]).toBe(403);
 

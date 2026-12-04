@@ -32,7 +32,7 @@ export interface ConnectorRouteDeps {
     | "normalizeAccountAlias"
   >;
   nativeToolListing(): Record<string, unknown>;
-  managedPolicy: { appRefusal(slug: string): string | null };
+  managedPolicy: { appRefusal(slug: string): string | null | undefined };
   routineHolds(): { connections(change: "added" | "removed"): unknown } | null | undefined;
   connectionHealth: {
     added(kind: "app", slug: string, email: string | null): void;
