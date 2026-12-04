@@ -62,25 +62,38 @@ export interface RoomSpeakersDeps {
   now(): number;
   /** After an entry is removed: the room it held, and whoever still holds it once it is gone. */
   forget(threadId: string, groupId: string, speaker: RoomSpeaker, remaining: RoomSpeaker | undefined): void;
+  /** Maps an execution thread id to the room's public thread id when a room runs parallel member slots. */
+  roomThreadId?(threadId: string): string;
+  /** Every active execution thread id for a room thread, including the room thread itself. */
+  execThreadIds?(roomThreadId: string): string[];
 }
 
 /** A room's speaker entries: who is speaking, what holds a room thread, and the sweep that drops leftovers. */
 export function createRoomSpeakers(deps: RoomSpeakersDeps) {
+  const execIds = (roomThreadId: string) => deps.execThreadIds?.(roomThreadId) ?? [roomThreadId];
+  const publicThreadId = (threadId: string) => deps.roomThreadId?.(threadId) ?? threadId;
+  const firstSpeaker = (roomThreadId: string): RoomSpeaker | undefined => {
+    for (const id of execIds(roomThreadId)) {
+      const speaker = deps.speakers.get(id);
+      if (speaker) return speaker;
+    }
+    return undefined;
+  };
   /** The speaker of a room's current thread, else one of its task threads. */
   const active = (groupId: string): RoomSpeaker | undefined => {
     const group = deps.group(groupId);
     if (!group) return undefined;
-    const activeSpeaker = deps.speakers.get(group.threadId);
+    const activeSpeaker = firstSpeaker(group.threadId);
     if (activeSpeaker) return activeSpeaker;
     for (const task of deps.groupTasks(groupId)) {
-      const speaker = deps.speakers.get(task.threadId);
+      const speaker = firstSpeaker(task.threadId);
       if (speaker) return speaker;
     }
     return undefined;
   };
   /** Whether a room thread is held by a speaker or by queued work still running on it. */
   const working = (groupId: string, threadId: string): boolean => {
-    if (deps.speakers.has(threadId)) return true;
+    if (execIds(threadId).some((id) => deps.speakers.has(id))) return true;
     const activeOps = deps.operations.get(groupId);
     if (activeOps) for (const op of activeOps) if (!op.cancelled && op.threadId === threadId) return true;
     return false;
@@ -91,14 +104,16 @@ export function createRoomSpeakers(deps: RoomSpeakersDeps) {
     liveTurn: deps.liveTurn,
     settling: deps.settling,
     operation: (threadId) => {
-      const group = deps.groupByThread(threadId);
-      return Boolean(group && [...(deps.operations.get(group.id) ?? [])].some((op) => !op.cancelled && op.threadId === threadId));
+      const roomThread = publicThreadId(threadId);
+      const group = deps.groupByThread(roomThread);
+      return Boolean(group && [...(deps.operations.get(group.id) ?? [])].some((op) => !op.cancelled && op.threadId === roomThread));
     },
     botBusy: deps.botBusy,
     now: deps.now,
     forget: (threadId, speaker) => {
-      const group = deps.groupByThread(threadId);
-      if (group) deps.forget(threadId, group.id, speaker, active(group.id));
+      const roomThread = publicThreadId(threadId);
+      const group = deps.groupByThread(roomThread);
+      if (group) deps.forget(roomThread, group.id, speaker, active(group.id));
     },
   }).length;
   return { active, working, forgetStale };

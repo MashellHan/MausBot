@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
+import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadQueue, roomThreadRunningIds, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
 import type { Group } from "@/state/store";
 
 type Room = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
@@ -91,5 +91,14 @@ describe("room queue labels", () => {
     // A waited-for member this viewer can't name still keeps the wait in this room.
     expect(roomQueueLabel(entry, () => undefined, placeOf)).toBe("Busy in Group 1 · queued after a teammate (2 of 2), starts when both finish");
     expect(roomQueueLabel(entry, () => undefined)).toBe("Busy in another conversation · queued after a teammate (2 of 2), starts when both finish");
+  });
+
+  it("lists all running members for a thread during parallel rounds", () => {
+    expect(roomThreadRunningIds({ queue: [
+      { botId: "scout", threadId: "open", state: "running", position: 1, of: 3 },
+      { botId: "pixel", threadId: "open", state: "running", position: 2, of: 3 },
+      { botId: "ada", threadId: "open", state: "queued", position: 3, of: 3 },
+      { botId: "other", threadId: "elsewhere", state: "running", position: 1, of: 1 },
+    ] }, "open")).toEqual(["scout", "pixel"]);
   });
 });
