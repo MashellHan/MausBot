@@ -78,7 +78,8 @@ function makeHarness(windowOpts) {
     icon: "/app/icon.png",
     backgroundColor: () => "#111213",
     shell: { openExternal },
-    nativeText: { intlTag: () => "en", t: nativeT },
+    errorPage: (message, retryUrl) =>
+      `data:text/html;charset=utf-8,${encodeURIComponent(`${message}|${retryUrl}`)}`,
     nativeT,
   });
   return { controller, windows, openExternal };

@@ -1,6 +1,5 @@
 import { createRequire } from "node:module";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
-import { desktopViewerErrorPage } from "./error-pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
@@ -10,7 +9,7 @@ export function createDesktopViewerController({
   icon,
   backgroundColor,
   shell,
-  nativeText,
+  errorPage,
   nativeT,
 }) {
   let desktopViewerWindow = null;
@@ -115,13 +114,13 @@ export function createDesktopViewerController({
     });
     viewer.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => {
       if (!isMainFrame || code === -3 || viewer.isDestroyed() || failedUrl.startsWith("data:")) return;
-      void viewer.loadURL(desktopViewerErrorPage(description || nativeT("native.viewer.noResponse"), url.toString(), nativeText));
+      void viewer.loadURL(errorPage(description || nativeT("native.viewer.noResponse"), url.toString()));
     });
 
     notifyDesktopViewer(true);
     void viewer.loadURL(url.toString()).catch((error) => {
       if (viewer.isDestroyed()) return;
-      void viewer.loadURL(desktopViewerErrorPage(error?.message ?? nativeT("native.viewer.noResponse"), url.toString(), nativeText));
+      void viewer.loadURL(errorPage(error?.message ?? nativeT("native.viewer.noResponse"), url.toString()));
     });
     return true;
   }

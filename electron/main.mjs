@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildErrorPage } from "./error-pages.mjs";
+import { buildErrorPage, desktopViewerErrorPage } from "./error-pages.mjs";
 import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, setMacPrivacySettingsOpener, grantLocalComputer } from "./cua.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
@@ -1279,7 +1279,7 @@ const desktopViewer = createDesktopViewerController({
   icon: APP_ICON,
   backgroundColor: () => windowBackground(nativeTheme.shouldUseDarkColors),
   shell,
-  nativeText,
+  errorPage: (message, retryUrl) => desktopViewerErrorPage(message, retryUrl, nativeText),
   nativeT,
 });
 
