@@ -27,7 +27,7 @@ function makeBurstInput(overrides: Partial<Parameters<BurstStore["create"]>[0]> 
     threadId: "thread-a",
     task: "Summarize files",
     instructions: "Be concise",
-    model: { instanceId: "inst-1", modelId: "model-1" },
+    model: { instanceId: "inst-1", model: "model-1" },
     modelName: "Model One",
     requested: 3,
     createdAt: 1_000,
