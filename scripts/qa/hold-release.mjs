@@ -22,7 +22,7 @@ function reportedHolds(log) {
   return match ? [...new Set(match[1].split(", ").map((id) => Number(id.slice(1))))] : [];
 }
 
-export async function recheckHeldPr(pr, { repository, api = github, loadPlan = runPlan } = {}) {
+export async function recheckHeldPr(pr, { repository, api = github, loadPlan = runPlan, now = Date.now } = {}) {
   const source = await latestPrSource(pr, repository, api);
   if (!source || source.run.status !== "completed" || source.run.conclusion !== "failure") return false;
   const { run } = source;
@@ -47,7 +47,7 @@ export async function recheckHeldPr(pr, { repository, api = github, loadPlan = r
   const merge = await currentMerge(request, api);
   if (merge.base !== request.base || !executionMatches(plan, await api(`/commits/${plan.execution.merge}`), request, merge)) return false;
   try {
-    await verifyGate(plan.outputs, { api, runId: run.id, attempt: run.run_attempt,
+    await verifyGate(plan.outputs, { api, runId: run.id, attempt: run.run_attempt, now,
       createdAt: Date.parse(run.run_attempt === 1 ? run.created_at : run.run_started_at), deadlineMs: 0 });
   } catch (error) {
     if (/^(QA hold:|PR head changed;|Current PR controls require|Required validation failed:|Incomplete required validation:|Unresolved CHANGES_REQUESTED review)/.test(error.message)) return false;
@@ -60,15 +60,15 @@ export async function recheckHeldPr(pr, { repository, api = github, loadPlan = r
   return true;
 }
 
-export async function recheckReleasedHolds({ repository = process.env.GITHUB_REPOSITORY, api = github, check = recheckHeldPr } = {}) {
+export async function recheckReleasedHolds({ repository = process.env.GITHUB_REPOSITORY, api = github, check = recheckHeldPr, now = Date.now } = {}) {
   const issues = await pages("/issues?state=open&labels=qa", null, api);
-  const globalHold = holdsFor(issues.filter((issue) => !issue.pull_request), []).length > 0;
+  const globalHold = holdsFor(issues.filter((issue) => !issue.pull_request), [], [], { now: now(), enforceWindow: true }).length > 0;
   const prs = (await pages("/pulls?state=open&base=main", null, api)).filter((pr) =>
     pr.head?.repo?.full_name === repository && (!globalHold || issueLabels(pr).includes("qa:repair")));
   const errors = [];
   for (let i = 0; i < prs.length; i += 4) {
     const batch = prs.slice(i, i + 4);
-    const results = await Promise.allSettled(batch.map((pr) => check(pr, { repository, api })));
+    const results = await Promise.allSettled(batch.map((pr) => check(pr, { repository, api, now })));
     for (const [j, result] of results.entries()) {
       if (result.status === "rejected") errors.push(`PR #${batch[j].number}: ${result.reason.message}`);
       else if (result.value) console.log(`Requested the held CI gate for PR #${batch[j].number}`);

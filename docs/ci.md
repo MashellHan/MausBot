@@ -62,7 +62,7 @@ installs read that manifest from main.
 | Explicit wider PR request | full | selected full macOS validation with current-head review and QA holds |
 | `push` to main | focused integration | cached Ubuntu static, fixed core and bounded affected files for the cumulative source diff; control plane when affected |
 | `merge_group` | main or full | combined-source macOS validation selected for the integration |
-| Daily schedule or `workflow_dispatch` | full | complete macOS selection; the daily schedule is `0 21 * * *` UTC, 05:00 Asia/Shanghai |
+| Overnight schedule or `workflow_dispatch` | full | complete macOS selection; scheduled runs fire at `0 17 * * *` and `0 21 * * *` UTC (01:00 and 05:00 Asia/Shanghai; no scheduled QA during 08:00–24:00) |
 
 A main push compares the checked-out event head with the nearest first-parent
 revision at or before the push's `before` that has successful same-repository
@@ -299,7 +299,8 @@ own concurrency group.
 
 ## MausBot fork validation rhythm
 
-The fork adds shared local planning, shadow admission, daily full QA at 05:00
-Asia/Shanghai, trusted issue reporting and a Lead queue. See
+The fork adds shared local planning, shadow admission, overnight full QA at
+01:00 and 05:00 Asia/Shanghai (with QA holds enforced only during 00:00–08:00
+Asia/Shanghai), trusted issue reporting and a Lead queue. See
 [MausBot validation](MAUSBOT-VALIDATION.md)
 for commands, exact boundaries, holds, recovery and rollout evidence.

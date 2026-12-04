@@ -76,6 +76,7 @@ function fixture({ statuses = [404, 200], metadataStatus = 200, metadataPatch = 
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime(Date.parse("2026-11-18T19:00:00Z")); // 03:00 Asia/Shanghai
   vi.stubEnv("GITHUB_REPOSITORY", repository);
   vi.stubEnv("GITHUB_API_URL", "https://api.github.test");
   vi.stubEnv("GH_TOKEN", "synthetic-token");
