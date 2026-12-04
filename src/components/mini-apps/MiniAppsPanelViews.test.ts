@@ -73,9 +73,13 @@ vi.mock("./GitHubActivityWholePage", () => ({
   },
 }));
 
-vi.mock("./native-frame-guard", () => ({
-  canRunMiniAppFrame: () => mocked.canRunFrame,
-}));
+vi.mock("./native-frame-guard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./native-frame-guard")>();
+  return {
+    ...actual,
+    canRunMiniAppFrame: () => mocked.canRunFrame,
+  };
+});
 
 vi.mock("./hongguo-frame-host", () => ({
   isManagedHongguoDocument: () => mocked.isManagedHongguo,
@@ -525,7 +529,7 @@ describe("MiniAppsPanelViews", () => {
       expect(host.querySelector('[data-testid="mock-mini-app-frame"]')?.getAttribute("data-hongguo")).toBe("true");
     });
 
-    it("routes Hongguo native view, recovery reauthorize CTA, and changed/access-ended fallback statuses", async () => {
+    it("routes Hongguo native view, recovery reauthorize CTA (only on local desktop owner page), and changed/access-ended fallback statuses", async () => {
       const hongguoApp = makeSummary({ id: "hongguo_1", nativeIdentity: "hongguo", nativeKind: "hongguo" });
       await render(createElement(MiniAppContent, baseContentProps({
         selected: hongguoApp,
@@ -536,6 +540,18 @@ describe("MiniAppsPanelViews", () => {
 
       const addDefault = vi.fn(async () => {});
       const hongguoRecoveryApp = makeSummary({ id: "hongguo_1", nativeIdentity: "hongguo" });
+      // Without local desktop ownPage, recovery CTA is withheld and falls back to status text.
+      await render(createElement(MiniAppContent, baseContentProps({
+        selected: hongguoRecoveryApp,
+        document: makeDoc(hongguoRecoveryApp),
+        appState: makeState({ appId: hongguoRecoveryApp.id }),
+        addDefault,
+      })));
+      expect(host.querySelector('[data-testid="hongguo-recovery"]')).toBeNull();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(t("computer.miniApps.changedDuringRead"));
+
+      // On local desktop ownPage, recovery reauthorize CTA is rendered and calls addDefault("hongguo").
+      (window as { ogb?: unknown }).ogb = { app: { ownPage: true }, remoteClient: { active: false } };
       await render(createElement(MiniAppContent, baseContentProps({
         selected: hongguoRecoveryApp,
         document: makeDoc(hongguoRecoveryApp),
@@ -564,7 +580,7 @@ describe("MiniAppsPanelViews", () => {
       expect(host.querySelector('[role="status"]')?.textContent).toBe(t("computer.miniApps.changedDuringRead"));
     });
 
-    it("routes native dashboard, HTML dashboard frame, dashboard recovery CTA, and owner status fallbacks", async () => {
+    it("routes native dashboard, HTML dashboard frame, dashboard recovery CTA (local desktop owner only), and owner status fallbacks", async () => {
       const nativeDash = makeSummary({
         id: "dash_1",
         dashboardIdentity: "agent-team",
@@ -603,6 +619,19 @@ describe("MiniAppsPanelViews", () => {
 
       const addDefault = vi.fn(async () => {});
       const recoveryDash = makeSummary({ id: "dash_rec", dashboardIdentity: "usage" });
+      // Tailnet-synced peer (trusted desktop page, not local ownPage) does not get local recovery reauthorize CTA.
+      (window as { ogb?: unknown }).ogb = { app: { ownPage: false }, tailnetSync: {}, remoteClient: { active: false } };
+      await render(createElement(MiniAppContent, baseContentProps({
+        selected: recoveryDash,
+        document: makeDoc(recoveryDash),
+        appState: makeState({ appId: recoveryDash.id }),
+        addDefault,
+      })));
+      expect(host.querySelector('[data-testid="dashboard-recovery"]')).toBeNull();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(t("computer.miniApps.changedDuringRead"));
+
+      // Local desktop ownPage gets dashboard recovery CTA.
+      (window as { ogb?: unknown }).ogb = { app: { ownPage: true }, remoteClient: { active: false } };
       await render(createElement(MiniAppContent, baseContentProps({
         selected: recoveryDash,
         document: makeDoc(recoveryDash),
@@ -639,8 +668,9 @@ describe("MiniAppsPanelViews", () => {
       expect(host.querySelector('[role="status"]')?.textContent).toBe(t("computer.miniApps.changedDuringRead"));
     });
 
-    it("routes eligible Mojo, Daily X, and GitHub Activity whole-page views and falls back to MiniAppFrame when stale", async () => {
-      (window as { ogb?: unknown }).ogb = { app: { ownPage: true }, remoteClient: { active: false } };
+    it("routes eligible Mojo, Daily X, and GitHub Activity whole-page views on trusted desktop pages and falls back when untrusted or stale", async () => {
+      // Trusted desktop page via Tailnet sync enables whole-page hosts.
+      (window as { ogb?: unknown }).ogb = { app: { ownPage: false }, tailnetSync: {}, remoteClient: { active: false } };
 
       const mojoApp = makeSummary({ id: MOJO_APP_ID, slug: "mojo", title: "Mojo" });
       const mojoDoc = makeDoc(mojoApp, {
@@ -653,6 +683,16 @@ describe("MiniAppsPanelViews", () => {
       })));
       expect(host.querySelector('[data-testid="mock-mojo-whole-page"]')).not.toBeNull();
 
+      // Remote client active is not a trusted desktop page -> falls back to MiniAppFrame.
+      (window as { ogb?: unknown }).ogb = { app: { ownPage: true }, remoteClient: { active: true } };
+      await render(createElement(MiniAppContent, baseContentProps({
+        selected: mojoApp,
+        document: mojoDoc,
+        appState: makeState({ appId: MOJO_APP_ID }),
+      })));
+      expect(host.querySelector('[data-testid="mock-mini-app-frame"]')).not.toBeNull();
+
+      (window as { ogb?: unknown }).ogb = { app: { ownPage: true }, remoteClient: { active: false } };
       await render(createElement(MiniAppContent, baseContentProps({
         selected: mojoApp,
         document: mojoDoc,
