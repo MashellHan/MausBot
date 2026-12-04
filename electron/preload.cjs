@@ -331,6 +331,14 @@ const bridge = {
     routes: (deviceId, routes) => ipcRenderer.invoke("companion:routes", deviceId, routes),
   },
   tailscaleFunnel: { status: () => ipcRenderer.invoke("tailscale-funnel:status") },
+  tailscaleSetup: {
+    status: () => ipcRenderer.invoke("tailscale-setup:status"),
+    install: () => ipcRenderer.invoke("tailscale-setup:install"),
+    open: () => ipcRenderer.invoke("tailscale-setup:open"),
+    signIn: () => ipcRenderer.invoke("tailscale-setup:sign-in"),
+    openDownload: () => ipcRenderer.invoke("tailscale-setup:download"),
+    openAdmin: (section) => ipcRenderer.invoke("tailscale-setup:admin", section === "machines" ? "machines" : "dns"),
+  },
   routines: {
     wakeState: () => ipcRenderer.invoke("routines:wake-state"),
     keepAwake: (enabled) => ipcRenderer.invoke("routines:keep-awake", enabled),
