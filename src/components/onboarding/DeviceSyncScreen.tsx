@@ -3,6 +3,7 @@ import { Check, Laptop, Loader2, RefreshCw } from "lucide-react";
 import type { CloudAccountState } from "../../../electron/cloud-account.mjs";
 import type { DiscoveredTailnetPeer } from "../../../electron/tailnet-peers.mjs";
 import type { TailscaleSetupStatus } from "../../../electron/tailscale-setup.mjs";
+import type { CompanionBridge } from "@/lib/companion-types";
 import { cn } from "@/lib/cn";
 import { blockedProblem, type CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
@@ -35,7 +36,9 @@ export function DeviceSyncScreen({
 }) {
   const cloudAccount = typeof window !== "undefined" ? window.ogb?.cloudAccount : undefined;
   const workspaces = typeof window !== "undefined" ? window.ogb?.workspaces : undefined;
-  const companion = typeof window !== "undefined" ? window.ogb?.companion : undefined;
+  const companion = typeof window !== "undefined"
+    ? (window.ogb as { companion?: CompanionBridge } | undefined)?.companion
+    : undefined;
 
   const [account, setAccount] = useState<CloudAccountState | null>(null);
   const [accountReady, setAccountReady] = useState(() => !cloudAccount);
@@ -166,7 +169,7 @@ export function DeviceSyncScreen({
     setSignInBusy(true);
     void cloudAccount.signInVerify(digits)
       .then((result) => {
-        if (result.outcome === "connected") {
+        if (result.outcome === "signed-in") {
           setPhase({ step: "done", intent: false });
           void cloudAccount.state().then(setAccount).catch(() => {});
         } else {
