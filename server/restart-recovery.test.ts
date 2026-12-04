@@ -93,6 +93,62 @@ describe("classifyBackgroundTool & prompt safety", () => {
       role: "explorer",
       taskSummary: "Scan routes",
     });
+    expect(classifyBackgroundTool("Agent", { role: "reviewer", prompt: "Review diff" })).toEqual({
+      kind: "subagent",
+      role: "reviewer",
+      taskSummary: "Review diff",
+    });
+    expect(classifyBackgroundTool("Run task", { description: "Run ACP task" })).toEqual({
+      kind: "subagent",
+      role: "Run task",
+      taskSummary: "Run ACP task",
+    });
+    expect(classifyBackgroundTool("Run invoke_subagent", {
+      TypeName: "research",
+      Role: "Security Auditor",
+      Prompt: "Audit pinned repositories",
+      Model: "inherit",
+    })).toEqual({
+      kind: "subagent",
+      role: "Security Auditor",
+      taskSummary: "Audit pinned repositories",
+      asyncLaunch: true,
+    });
+    expect(classifyBackgroundTool("Run default_api:invoke_subagent", {
+      Role: "Code Auditor",
+      Prompt: "Audit routes",
+    })).toEqual({
+      kind: "subagent",
+      role: "Code Auditor",
+      taskSummary: "Audit routes",
+      asyncLaunch: true,
+    });
+    expect(classifyBackgroundTool("mcp__tools__spawn_subagent", {
+      role: "worker",
+      prompt: "Run worker",
+    })).toEqual({
+      kind: "subagent",
+      role: "worker",
+      taskSummary: "Run worker",
+      asyncLaunch: true,
+    });
+    expect(classifyBackgroundTool("tools:subagent", {
+      role: "helper",
+      prompt: "Assist",
+    })).toEqual({
+      kind: "subagent",
+      role: "helper",
+      taskSummary: "Assist",
+    });
+    expect(classifyBackgroundTool("Run run_command", {
+      CommandLine: "npm run dev",
+      IsDaemon: true,
+      toolSummary: "Dev server",
+    })).toEqual({
+      kind: "background_command",
+      role: "Dev server",
+      taskSummary: "npm run dev",
+    });
     expect(classifyBackgroundTool("Bash", { command: "npm run build", run_in_background: true })).toEqual({
       kind: "background_command",
       role: "background shell",
@@ -100,6 +156,308 @@ describe("classifyBackgroundTool & prompt safety", () => {
     });
     expect(classifyBackgroundTool("Bash", { command: "ls -la" })).toBeNull();
     expect(classifyBackgroundTool("read_file", { path: "foo.ts" })).toBeNull();
+
+    // Multi-word tool titles ending in generic nouns must not match subagent or shell heuristics.
+    expect(classifyBackgroundTool("Plan: Create task", { description: "Add checklist item" })).toBeNull();
+    expect(classifyBackgroundTool("Read agent", { path: "AGENTS.md" })).toBeNull();
+    expect(classifyBackgroundTool("echo hello agent", {})).toBeNull();
+    expect(classifyBackgroundTool("Delete task", { id: "t-1" })).toBeNull();
+    expect(classifyBackgroundTool("ls my task", {})).toBeNull();
+    expect(classifyBackgroundTool("cat docs/task", {})).toBeNull();
+    expect(classifyBackgroundTool("Run Create task", { description: "Not a subagent" })).toBeNull();
+    expect(classifyBackgroundTool("Run echo hello agent", {})).toBeNull();
+    expect(classifyBackgroundTool("Read bash", { run_in_background: true })).toBeNull();
+    expect(classifyBackgroundTool("Run my shell", { run_in_background: true })).toBeNull();
+  });
+
+  it("keeps async-launched subagents running across the launch turn, recovers them on reboot, and settles them on follow-up", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "omb-rr-async-subagent-"));
+    closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+    const makeHost = (startRecoveryTurn: (botId: string, threadId: string, prompt: string) => Promise<void> = async () => {}) =>
+      createRestartRecoveryHost({
+        dataDir: tempDir,
+        store: {
+          bot: (id) => ({ id, name: "Bot", cwd: join(tempDir, "ws") } as never),
+          botByThread: () => ({ id: "bot-1", name: "Bot" } as never),
+          taskByThread: (_botId, threadId) => ({ threadId } as never),
+          appendMessage: (_t, msg) => ({ id: "m1", at: 1, ...msg } as never),
+          patchTask: () => null,
+        },
+        coordinator: () => ({ active: () => [], continuesAfterRestart: () => false, inThread: () => [], all: () => [] }),
+        burstActiveThreadIds: () => new Set(),
+        config: () => ({ ...RESTART_RECOVERY_DEFAULTS }),
+        isShuttingDown: () => false,
+        isThreadBlocked: () => false,
+        isThreadBusy: () => false,
+        canStartTurn: () => true,
+        startRecoveryTurn,
+        queueRecoveryTurn: () => {},
+      });
+
+    try {
+      const host = makeHost();
+
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-1",
+        turnId: "turn-launch",
+        itemType: "tool",
+        itemId: "call-1",
+        title: "Run invoke_subagent",
+        input: { Role: "Security Auditor", Prompt: "Scan pinned repos" },
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-1",
+        turnId: "turn-launch",
+        itemType: "tool",
+        itemId: "call-1",
+        ok: true,
+      });
+      host.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-1",
+        turnId: "turn-launch",
+        ok: true,
+      });
+      expect(host.store.getTask("tool:th-1:call-1")?.status).toBe("running");
+
+      // Simulate a process restart after the launch turn settled: reconcileOnBoot must wake the parent thread.
+      closeMessageDb();
+      const wakeups: Array<{ botId: string; threadId: string; prompt: string }> = [];
+      const rebootedHost = makeHost(async (botId, threadId, prompt) => {
+        wakeups.push({ botId, threadId, prompt });
+      });
+      await rebootedHost.reconcileOnBoot();
+      expect(wakeups).toHaveLength(1);
+      expect(wakeups[0]).toMatchObject({ botId: "bot-1", threadId: "th-1" });
+      expect(wakeups[0]!.prompt).toContain("[From OpenMausBot (restart recovery)]");
+      expect(wakeups[0]!.prompt).toContain("Security Auditor");
+      expect(wakeups[0]!.prompt).toContain("Scan pinned repos");
+      expect(rebootedHost.store.getTask("tool:th-1:call-1")).toMatchObject({
+        status: "recovered",
+        recoveryAttempts: 1,
+      });
+
+      // A failed launch still settles immediately.
+      rebootedHost.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-1",
+        turnId: "turn-fail",
+        itemType: "tool",
+        itemId: "call-2",
+        title: "Run invoke_subagent",
+        input: { Role: "Broken Worker", Prompt: "Fail immediately" },
+      });
+      rebootedHost.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-1",
+        turnId: "turn-fail",
+        itemType: "tool",
+        itemId: "call-2",
+        ok: false,
+        output: "launch failed",
+      });
+      expect(rebootedHost.store.getTask("tool:th-1:call-2")?.status).toBe("failed");
+
+      // Launch another async subagent on a separate thread and verify a subsequent follow-up turn settles it.
+      rebootedHost.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-2",
+        turnId: "turn-launch-2",
+        itemType: "tool",
+        itemId: "call-3",
+        title: "Run invoke_subagent",
+        input: { Role: "Followup Worker", Prompt: "Finish later" },
+      });
+      rebootedHost.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-2",
+        turnId: "turn-launch-2",
+        itemType: "tool",
+        itemId: "call-3",
+        ok: true,
+      });
+      rebootedHost.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-2",
+        turnId: "turn-launch-2",
+        ok: true,
+      });
+      expect(rebootedHost.store.getTask("tool:th-2:call-3")?.status).toBe("running");
+
+      rebootedHost.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-2",
+        turnId: "turn-followup-2",
+        ok: true,
+      });
+      expect(rebootedHost.store.getTask("tool:th-2:call-3")?.status).toBe("completed");
+    } finally {
+      closeMessageDb();
+      rmSync(DATA_DIR, { recursive: true, force: true });
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("dismisses async-launched subagents on stop/interrupt and clears tracked launches on bot.deleted", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "omb-rr-async-stop-"));
+    closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+    const wakeups: Array<{ botId: string; threadId: string }> = [];
+    const makeHost = () =>
+      createRestartRecoveryHost({
+        dataDir: tempDir,
+        store: {
+          bot: (id) => ({ id, name: "Bot", cwd: join(tempDir, "ws") } as never),
+          botByThread: (threadId) => ({ id: threadId === "th-del" ? "bot-del" : "bot-1", name: "Bot" } as never),
+          taskByThread: (_botId, threadId) => ({ threadId } as never),
+          appendMessage: (_t, msg) => ({ id: "m1", at: 1, ...msg } as never),
+          patchTask: () => null,
+        },
+        coordinator: () => ({ active: () => [], continuesAfterRestart: () => false, inThread: () => [], all: () => [] }),
+        burstActiveThreadIds: () => new Set(),
+        config: () => ({ ...RESTART_RECOVERY_DEFAULTS }),
+        isShuttingDown: () => false,
+        isThreadBlocked: () => false,
+        isThreadBusy: () => false,
+        canStartTurn: () => true,
+        startRecoveryTurn: async (botId, threadId) => {
+          wakeups.push({ botId, threadId });
+        },
+        queueRecoveryTurn: () => {},
+      });
+
+    try {
+      const host = makeHost();
+
+      // 1. turn.completed with stopReason: "interrupted" dismisses the launched async subagent.
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-int",
+        turnId: "t-int",
+        itemType: "tool",
+        itemId: "c-int",
+        title: "Run invoke_subagent",
+        input: { Role: "Worker", Prompt: "Interrupted launch" },
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-int",
+        turnId: "t-int",
+        itemType: "tool",
+        itemId: "c-int",
+        ok: true,
+      });
+      host.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-int",
+        turnId: "t-int",
+        ok: true,
+        stopReason: "interrupted",
+      });
+      expect(host.store.getTask("tool:th-int:c-int")?.status).toBe("dismissed");
+
+      // 2. turn.completed with opts.clientStopped dismisses the launched async subagent.
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-cli",
+        turnId: "t-cli",
+        itemType: "tool",
+        itemId: "c-cli",
+        title: "Run invoke_subagent",
+        input: { Role: "Worker", Prompt: "Client stopped launch" },
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-cli",
+        turnId: "t-cli",
+        itemType: "tool",
+        itemId: "c-cli",
+        ok: true,
+      });
+      host.onRuntimeEvent(
+        {
+          type: "turn.completed",
+          threadId: "th-cli",
+          turnId: "t-cli",
+          ok: true,
+        },
+        undefined,
+        { clientStopped: true },
+      );
+      expect(host.store.getTask("tool:th-cli:c-cli")?.status).toBe("dismissed");
+
+      // 3. onUserStoppedThread after the launch turn settled dismisses the kept async subagent.
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-stop",
+        turnId: "t-stop",
+        itemType: "tool",
+        itemId: "c-stop",
+        title: "Run invoke_subagent",
+        input: { Role: "Worker", Prompt: "Stopped after launch" },
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-stop",
+        turnId: "t-stop",
+        itemType: "tool",
+        itemId: "c-stop",
+        ok: true,
+      });
+      host.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-stop",
+        turnId: "t-stop",
+        ok: true,
+      });
+      expect(host.store.getTask("tool:th-stop:c-stop")?.status).toBe("running");
+      host.onUserStoppedThread("th-stop");
+      expect(host.store.getTask("tool:th-stop:c-stop")?.status).toBe("dismissed");
+
+      // 4. bot.deleted sweeps in-memory asyncLaunchTasksByThread in addition to deleting persisted tasks.
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-del",
+        turnId: "t-del",
+        itemType: "tool",
+        itemId: "c-del",
+        title: "Run invoke_subagent",
+        input: { Role: "Worker", Prompt: "Deleted bot worker" },
+      });
+      host.onStoreChange({ type: "bot.deleted", botId: "bot-del" });
+      expect(host.store.getTask("tool:th-del:c-del")).toBeNull();
+
+      // Re-tracking the same id without asyncLaunch must settle immediately on item.completed,
+      // proving the deleted bot's in-memory async-launch entry was cleared.
+      host.store.trackStart({
+        id: "tool:th-del:c-del",
+        parentBotId: "bot-1",
+        parentThreadId: "th-del",
+        kind: "subagent",
+        role: "Worker",
+        taskSummary: "Reused id",
+        workingDir: tempDir,
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-del",
+        turnId: "t-del-2",
+        itemType: "tool",
+        itemId: "c-del",
+        ok: true,
+      });
+      expect(host.store.getTask("tool:th-del:c-del")?.status).toBe("completed");
+
+      await host.reconcileOnBoot();
+      expect(wakeups).toHaveLength(0);
+    } finally {
+      closeMessageDb();
+      rmSync(DATA_DIR, { recursive: true, force: true });
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it("neutralizes fake harness provenance frames inside task summaries and workingDirs", () => {

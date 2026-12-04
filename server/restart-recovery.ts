@@ -70,6 +70,8 @@ export interface ClassifiedBackgroundTool {
   kind: BackgroundTaskKind;
   role: string;
   taskSummary: string;
+  /** True for async launcher tools (e.g. `invoke_subagent`) whose tool call finishes as soon as the worker starts. */
+  asyncLaunch?: boolean;
 }
 
 const PRUNE_MAX_AGE_MS = 14 * 24 * 60 * 60_000;
@@ -176,15 +178,31 @@ function parseInputObject(input: unknown): Record<string, unknown> | null {
 
 function pickString(obj: Record<string, unknown> | null, keys: readonly string[]): string | undefined {
   if (!obj) return undefined;
+  const lowerIndex = new Map<string, string>();
+  for (const existing of Object.keys(obj)) lowerIndex.set(existing.toLowerCase(), existing);
   for (const key of keys) {
-    const val = obj[key];
+    const actualKey = key in obj ? key : lowerIndex.get(key.toLowerCase());
+    if (!actualKey) continue;
+    const val = obj[actualKey];
     if (typeof val === "string" && val.trim()) return val.trim();
   }
   return undefined;
 }
 
-const SUBAGENT_TOOL_RE = /(?:^|__|:|\.)(?:task|agent|spawn_subagent|invoke_subagent|subagent)$/i;
-const SHELL_TOOL_RE = /^(?:bash|shell|exec_command|run_command|commandexecution|terminal)$/i;
+function pickBoolean(obj: Record<string, unknown> | null, keys: readonly string[]): boolean {
+  if (!obj) return false;
+  const lowerIndex = new Map<string, string>();
+  for (const existing of Object.keys(obj)) lowerIndex.set(existing.toLowerCase(), existing);
+  for (const key of keys) {
+    const actualKey = key in obj ? key : lowerIndex.get(key.toLowerCase());
+    if (actualKey && obj[actualKey] === true) return true;
+  }
+  return false;
+}
+
+const SUBAGENT_TOOL_RE = /^(?:run\s+)?(?:[^\s]+(?:__|:|\.))?(?:task|agent|spawn_subagent|invoke_subagent|subagent)$/i;
+const ASYNC_SUBAGENT_TOOL_RE = /^(?:run\s+)?(?:[^\s]+(?:__|:|\.))?(?:spawn_subagent|invoke_subagent)$/i;
+const SHELL_TOOL_RE = /^(?:run\s+)?(?:[^\s]+(?:__|:|\.))?(?:bash|shell|exec_command|run_command|commandexecution|terminal)$/i;
 
 export function classifyBackgroundTool(toolTitle: string, input: unknown): ClassifiedBackgroundTool | null {
   const title = toolTitle.trim();
@@ -192,16 +210,23 @@ export function classifyBackgroundTool(toolTitle: string, input: unknown): Class
   const obj = parseInputObject(input);
   const normalized = title.toLowerCase();
 
-  if (SUBAGENT_TOOL_RE.test(normalized) || normalized === "task" || normalized === "agent") {
-    const role = pickString(obj, ["subagent_type", "role", "type_name", "name"]) ?? title;
+  if (SUBAGENT_TOOL_RE.test(normalized)) {
+    const role = pickString(obj, ["subagent_type", "role", "type_name", "typename", "name"]) ?? title;
     const summary = pickString(obj, ["description", "prompt", "task"]) ?? role;
-    return { kind: "subagent", role: sanitizeRecoveryText(role, 80), taskSummary: sanitizeRecoveryText(summary, 280) };
+    const asyncLaunch = ASYNC_SUBAGENT_TOOL_RE.test(normalized)
+      || pickBoolean(obj, ["run_in_background", "background", "async", "detached"]);
+    return {
+      kind: "subagent",
+      role: sanitizeRecoveryText(role, 80),
+      taskSummary: sanitizeRecoveryText(summary, 280),
+      ...(asyncLaunch ? { asyncLaunch: true } : {}),
+    };
   }
 
-  const commandText = pickString(obj, ["command", "cmd", "script"]);
-  const hasBgFlag = obj?.run_in_background === true || obj?.background === true || obj?.detached === true || obj?.is_background === true;
+  const commandText = pickString(obj, ["command", "commandline", "cmd", "script"]);
+  const hasBgFlag = pickBoolean(obj, ["run_in_background", "background", "detached", "is_background", "isdaemon"]);
   if (hasBgFlag && (SHELL_TOOL_RE.test(normalized) || commandText !== undefined)) {
-    const role = pickString(obj, ["description", "role"]) ?? "background shell";
+    const role = pickString(obj, ["description", "role", "toolsummary"]) ?? "background shell";
     return {
       kind: "background_command",
       role: sanitizeRecoveryText(role, 80),
@@ -354,9 +379,10 @@ export class RestartRecoveryStore {
     });
   }
 
-  markTurnSettled(threadId: string, ok: boolean, errorText?: string, at?: number): number {
+  markTurnSettled(threadId: string, ok: boolean, errorText?: string, at?: number, options?: { keepTaskIds?: ReadonlySet<string> }): number {
     const ts = at ?? this.now();
     const cleanErr = errorText ? sanitizeRecoveryText(errorText, 240) : null;
+    const keepIds = options?.keepTaskIds && options.keepTaskIds.size > 0 ? [...options.keepTaskIds] : [];
     return this.write((db) => {
       // Child self-threads settle when their own turn completes.
       const childRes = db.prepare(`
@@ -365,12 +391,14 @@ export class RestartRecoveryStore {
         WHERE child_thread_id = ? AND status IN ('running', 'interrupted', 'recovered')
       `).run(ok ? "completed" : "failed", ok ? null : cleanErr, ts, ts, threadId);
 
-      // In-turn tool/subagent rows do not survive past a normal turn completion.
+      // In-turn tool/subagent rows do not survive past a normal turn completion, except async-launched workers
+      // that continue running in the background after their launch turn ends.
+      const keepClause = keepIds.length > 0 ? ` AND id NOT IN (${keepIds.map(() => "?").join(", ")})` : "";
       const toolRes = db.prepare(`
         UPDATE background_tasks
         SET status = ?, error_text = COALESCE(?, error_text), completed_at = ?, updated_at = ?
-        WHERE parent_thread_id = ? AND kind IN ('subagent', 'background_command') AND status = 'running'
-      `).run(ok ? "completed" : "failed", ok ? null : cleanErr, ts, ts, threadId);
+        WHERE parent_thread_id = ? AND kind IN ('subagent', 'background_command') AND status = 'running'${keepClause}
+      `).run(ok ? "completed" : "failed", ok ? null : cleanErr, ts, ts, threadId, ...keepIds);
 
       // Recovery wakeups transition recovered rows to completed/failed once the parent recovery turn settles.
       const recoveredRes = db.prepare(`
