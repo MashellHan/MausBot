@@ -1,7 +1,5 @@
 // Synced bots from other same-account computers on Tailscale, shown directly in the sidebar.
 // Clicking any bot opens it seamlessly on the machine where it runs without manual pairing codes.
-import { useState } from "react";
-import { Laptop } from "lucide-react";
 import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
 import { MASCOT_FACE_COLORS, type MascotFaceColor } from "../../shared/bot-avatar";
 import { cn } from "@/lib/cn";
@@ -18,7 +16,6 @@ import {
   type TailnetSyncedPeer,
 } from "@/lib/tailnet-auto-sync";
 import { BotAvatar } from "./Avatar";
-import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 
 function avatarOf(row: TailnetSyncedBotRow) {
@@ -65,11 +62,6 @@ function SyncedPeerBotRow({
     >
       <span className="relative flex shrink-0">
         <BotAvatar bot={avatarOf(row)} state="idle" size={iconOnly || !simple ? 44 : 36} motion="none" animated={false} />
-        {iconOnly && (
-          <span className="absolute -bottom-0.5 -left-0.5 flex size-[18px] items-center justify-center rounded-full border-2 border-panel bg-panel text-ink-secondary">
-            <Laptop size={10} aria-hidden="true" />
-          </span>
-        )}
         {(row.waiting || row.working) && (
           <span
             aria-hidden="true"
@@ -86,7 +78,6 @@ function SyncedPeerBotRow({
             <span dir="auto" className={cn("truncate text-ink", simple ? "text-[14px] font-medium leading-5" : "text-[15px] font-semibold leading-5")}>
               {row.name}
             </span>
-            <Laptop size={12} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
           </span>
           {line && (
             <span dir="auto" className={cn("truncate text-[13px] leading-[18px]", row.waiting ? "text-warning" : "text-ink-secondary")}>
@@ -100,7 +91,7 @@ function SyncedPeerBotRow({
   );
 }
 
-function SyncedPeerSection({
+function SyncedPeerGroup({
   peer,
   query,
   iconOnly,
@@ -111,38 +102,25 @@ function SyncedPeerSection({
   iconOnly: boolean;
   simple: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
   const rows = matchingSyncedRows(peer.bots, query);
   const statusLine = peerStateLine(peer);
   if (!rows.length && (query.trim() || !statusLine)) return null;
-  const heading = t("tailnetSync.sectionHeading", { name: peer.name });
   return (
-    <div data-tailnet-sync-peer={peer.id} data-tailnet-sync-state={peer.state} className={cn("flex flex-col gap-0.5", !iconOnly && "pt-3")}>
-      {!iconOnly && (
-        <SidebarSectionHeader
-          name={heading}
-          line={simple}
-          collapsed={collapsed}
-          onToggle={() => setCollapsed((was) => !was)}
-          reorderable={false}
-          dragging={false}
-        />
-      )}
+    <div data-tailnet-sync-peer={peer.id} data-tailnet-sync-state={peer.state} className="flex flex-col gap-0.5">
       {statusLine && !iconOnly && (
-        <p role="status" data-tailnet-sync-status="" className="px-2 pb-1 text-[12px] leading-4 text-ink-secondary">
+        <p role="status" data-tailnet-sync-status="" className="px-2 py-1 text-[12px] leading-4 text-ink-secondary">
           {statusLine}
         </p>
       )}
-      {!collapsed &&
-        rows.map((row) => (
-          <SyncedPeerBotRow
-            key={syncedBotKey(row.peerId, row.id)}
-            row={row}
-            dim={peer.state !== "ready"}
-            iconOnly={iconOnly}
-            simple={simple}
-          />
-        ))}
+      {rows.map((row) => (
+        <SyncedPeerBotRow
+          key={syncedBotKey(row.peerId, row.id)}
+          row={row}
+          dim={peer.state !== "ready"}
+          iconOnly={iconOnly}
+          simple={simple}
+        />
+      ))}
     </div>
   );
 }
@@ -156,7 +134,7 @@ export function TailnetSyncedBots({ query = "" }: { query?: string }) {
   return (
     <>
       {sync.peers.map((peer) => (
-        <SyncedPeerSection key={peer.id} peer={peer} query={query} iconOnly={iconOnly} simple={simple} />
+        <SyncedPeerGroup key={peer.id} peer={peer} query={query} iconOnly={iconOnly} simple={simple} />
       ))}
     </>
   );
