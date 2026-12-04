@@ -16,6 +16,7 @@ function makeStatus(overrides: Partial<TailscaleSetupStatus> = {}): TailscaleSet
     https: false,
     platform: "win32",
     installing: false,
+    installPhase: "idle",
     canAutoInstall: true,
     installer: "winget",
     canOpenApp: false,
@@ -268,5 +269,39 @@ describe("TailscaleSetupCard", () => {
       await Promise.resolve();
     });
     expect(openDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows direct install button and live downloading phase when Homebrew is absent", async () => {
+    let current = makeStatus({ state: "not-installed", installer: "direct", installPhase: "idle" });
+    const status = vi.fn(async () => current);
+    Object.assign(window, {
+      ogb: {
+        tailscaleSetup: {
+          status,
+          install: vi.fn(),
+          open: vi.fn(),
+          signIn: vi.fn(),
+          openDownload: vi.fn(),
+          openAdmin: vi.fn(),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(TailscaleSetupCard, { mode: "client" }));
+      await Promise.resolve();
+    });
+
+    const installBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!;
+    expect(installBtn.textContent).toContain("Install Tailscale");
+
+    current = makeStatus({ state: "not-installed", installer: "direct", installing: true, installPhase: "downloading" });
+    const refreshBtn = host.querySelector<HTMLButtonElement>("[data-tailscale-setup-refresh]")!;
+    await act(async () => {
+      refreshBtn.click();
+      await Promise.resolve();
+    });
+    expect(host.querySelector<HTMLButtonElement>("[data-tailscale-setup-install]")!.textContent).toContain("Downloading Tailscale");
   });
 });

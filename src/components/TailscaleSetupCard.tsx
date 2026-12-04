@@ -36,10 +36,12 @@ export function TailscaleSetupCard({
   mode,
   active = true,
   onReady,
+  onStatusChange,
 }: {
   mode: "client" | "host";
   active?: boolean;
   onReady?: (status: TailscaleSetupStatus) => void;
+  onStatusChange?: (status: TailscaleSetupStatus) => void;
 }) {
   const bridge = typeof window !== "undefined" ? window.ogb?.tailscaleSetup : undefined;
   const [status, setStatus] = useState<TailscaleSetupStatus | null>(null);
@@ -53,6 +55,8 @@ export function TailscaleSetupCard({
   const readyNotifiedRef = useRef(false);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const onStatusChangeRef = useRef(onStatusChange);
+  onStatusChangeRef.current = onStatusChange;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -65,6 +69,7 @@ export function TailscaleSetupCard({
 
   const applyStatus = (next: TailscaleSetupStatus) => {
     setStatus(next);
+    onStatusChangeRef.current?.(next);
     if (next.state === "ready") {
       if (!readyNotifiedRef.current) {
         readyNotifiedRef.current = true;
@@ -186,7 +191,16 @@ export function TailscaleSetupCard({
   const installLabel =
     status.installer === "winget"
       ? t("tailscaleSetup.installWithWinget")
-      : t("tailscaleSetup.downloadButton");
+      : status.installer === "direct"
+        ? t("tailscaleSetup.installDirect")
+        : t("tailscaleSetup.downloadButton");
+
+  const installingLabel =
+    status.installPhase === "downloading"
+      ? t("tailscaleSetup.downloading")
+      : status.installPhase === "launching"
+        ? t("tailscaleSetup.launching")
+        : t("tailscaleSetup.installing");
 
   const showInstallCommand = status.state === "not-installed" && Boolean(status.installCommand);
   const showPermissionCommand = status.state === "needs-permission" && Boolean(status.permissionCommand);
@@ -249,7 +263,7 @@ export function TailscaleSetupCard({
                 ) : (
                   <Download size={13} aria-hidden="true" />
                 )}
-                {installing ? t("tailscaleSetup.installing") : installLabel}
+                {installing ? installingLabel : installLabel}
               </button>
             ) : (
               <button

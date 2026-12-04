@@ -52,6 +52,7 @@ const LazyMausBotWelcome = lazyScreen("MausBotWelcome", async () => (await impor
 const LazyCloudTimeZoneSync = lazyScreen("CloudTimeZoneSync", async () => (await import("./CloudTimeZone")).CloudTimeZoneSync);
 const LazyGuidedTour = lazyScreen("GuidedTour", async () => (await import("./onboarding/GuidedTour")).GuidedTour);
 const LazyFirstConversationTour = lazyScreen("FirstConversationTour", async () => (await import("./onboarding/FirstConversationTour")).FirstConversationTour);
+const LazyCrossDeviceSetupPopup = lazyScreen("CrossDeviceSetupPopup", async () => (await import("./CrossDeviceSetupPopup")).CrossDeviceSetupPopup);
 
 /** Desktop & Cloud onboarding/tour/bootstrap hosts omitted on Remote PWA to shrink the mobile initial bundle. */
 export function DesktopAndCloudHosts({ viewer }: { viewer: WelcomeViewer | null }) {
@@ -59,6 +60,7 @@ export function DesktopAndCloudHosts({ viewer }: { viewer: WelcomeViewer | null 
     <>
       <LazyMiniAppDefaultsBootstrap />
       <LazyWelcomeGate viewer={viewer} />
+      <LazyCrossDeviceSetupPopup viewer={viewer} />
       <LazyMausBotWelcome viewer={viewer} />
       <LazyCloudTimeZoneSync viewer={viewer} />
       <LazyGuidedTour />

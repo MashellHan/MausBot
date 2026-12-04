@@ -23,6 +23,8 @@ export const TAILSCALE_ADMIN_URLS = Object.freeze({
 export const TAILSCALE_MAC_BREW_INSTALL_COMMAND = "brew install --cask tailscale-app";
 export const TAILSCALE_LINUX_INSTALL_COMMAND = "curl -fsSL https://tailscale.com/install.sh | sh";
 export const TAILSCALE_LINUX_OPERATOR_COMMAND = "sudo tailscale set --operator=$USER";
+export const TAILSCALE_PACKAGES_BASE_URL = "https://pkgs.tailscale.com/stable/";
+export const TAILSCALE_PACKAGES_FEED_URL = "https://pkgs.tailscale.com/stable/?mode=json";
 
 const BREW_PATHS = Object.freeze(["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]);
 const MAC_APPS = (home) => ["/Applications/Tailscale.app", path.join(home, "Applications", "Tailscale.app")];
@@ -31,10 +33,15 @@ const WIN_GUI_PATHS = Object.freeze([
   "C:\\Program Files (x86)\\Tailscale\\tailscale-ipn.exe",
 ]);
 const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
+const FEED_TIMEOUT_MS = 15_000;
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+const MAX_DOWNLOAD_BYTES = 180 * 1024 * 1024;
 const LOGIN_URL_TIMEOUT_MS = 15_000;
 const LOGIN_PROCESS_LIFETIME_MS = 10 * 60 * 1000;
 const AUTH_URL_PATTERN = /https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_-]+/;
 const COMPLETE_AUTH_URL_PATTERN = /https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_-]+(?=[\s"'<>])/;
+const MAC_ZIP_NAME_PATTERN = /^Tailscale-[0-9]+(?:\.[0-9]+)+-macos\.zip$/;
+const WIN_EXE_NAME_PATTERN = /^tailscale-setup-[0-9]+(?:\.[0-9]+)+\.exe$/;
 
 function findOnPath(name, env, exists) {
   for (const dir of (env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
@@ -221,9 +228,68 @@ export function createLoginUrlCapturer({
   return { capture, cleanup };
 }
 
+export function resolveDirectDownloadTarget(feed, platform) {
+  if (!feed || typeof feed !== "object" || Array.isArray(feed)) return null;
+  if (platform === "darwin") {
+    const filename = typeof feed.MacZips?.universal === "string" ? feed.MacZips.universal.trim() : "";
+    if (!MAC_ZIP_NAME_PATTERN.test(filename)) return null;
+    return { filename, url: `${TAILSCALE_PACKAGES_BASE_URL}${filename}` };
+  }
+  if (platform === "win32") {
+    const exes = Array.isArray(feed.Exes) ? feed.Exes : [];
+    const filename = exes
+      .map((entry) => (typeof entry === "string" ? entry.trim() : ""))
+      .find((entry) => WIN_EXE_NAME_PATTERN.test(entry));
+    if (!filename) return null;
+    return { filename, url: `${TAILSCALE_PACKAGES_BASE_URL}${filename}` };
+  }
+  return null;
+}
+
+function isWritableDir(dir) {
+  try {
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function downloadBoundedFile(url, destination, { fetchImpl = fetch, timeoutMs = DOWNLOAD_TIMEOUT_MS, maxBytes = MAX_DOWNLOAD_BYTES } = {}) {
+  const response = await fetchImpl(url, {
+    redirect: "error",
+    credentials: "omit",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel?.();
+    throw new Error(`download status ${response.status}`);
+  }
+  const declared = Number(response.headers?.get?.("content-length") ?? 0);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body.cancel?.();
+    throw new Error("download exceeds limit");
+  }
+  const reader = response.body.getReader();
+  const handle = await fs.promises.open(destination, "w", 0o600);
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) throw new Error("download exceeds limit");
+      await handle.write(value);
+    }
+  } finally {
+    await handle.close();
+  }
+  return total;
+}
+
 /**
  * Controller for guided Tailscale detection and user-initiated setup actions.
- * `installing` is single-flight so duplicate clicks coalesce instead of launching concurrent package manager installs.
+ * `installing` is single-flight so duplicate clicks coalesce instead of launching concurrent installs.
  */
 export function createTailscaleSetup({
   check = checkTailscale,
@@ -235,11 +301,19 @@ export function createTailscaleSetup({
   openPath,
   run = runCommand,
   login,
+  fetchImpl = fetch,
+  tmpdir = os.tmpdir,
+  mkdtemp = (prefix) => fs.mkdtempSync(prefix),
+  mkdir = (target) => fs.mkdirSync(target, { recursive: true }),
+  rm = (target) => fs.rmSync(target, { recursive: true, force: true }),
+  writable = isWritableDir,
+  download = downloadBoundedFile,
   log = () => {},
 } = {}) {
   const loginCapturer = login ? null : createLoginUrlCapturer();
   const runLogin = login ?? loginCapturer.capture;
   let installing = false;
+  let installPhase = "idle";
   let installInflight = null;
   let lastError = null;
 
@@ -249,8 +323,13 @@ export function createTailscaleSetup({
     const appPath = findTailscaleApp({ exists, home, platform });
     const cliPath = findTailscaleCli({ exists, env, platform });
     // Homebrew's tailscale-app cask runs a .pkg via `sudo installer`, which fails without a TTY in Electron main;
-    // guide macOS users via the official download page and copyable Homebrew command instead of non-interactive brew.
-    const installer = winget ? "winget" : null;
+    // macOS installs directly from Tailscale's official universal app zip (no sudo, no Homebrew required), while still
+    // exposing the copyable Homebrew command when brew is present.
+    const installer = winget
+      ? "winget"
+      : platform === "darwin" || platform === "win32"
+        ? "direct"
+        : null;
     const installCommand = platform === "linux"
       ? TAILSCALE_LINUX_INSTALL_COMMAND
       : platform === "darwin" && brew
@@ -271,6 +350,7 @@ export function createTailscaleSetup({
       https: checked.state === "ready" ? Boolean(checked.https) : false,
       platform,
       installing,
+      installPhase,
       canAutoInstall: caps.installer !== null,
       installer: caps.installer,
       canOpenApp: caps.appPath !== null,
@@ -281,6 +361,64 @@ export function createTailscaleSetup({
       permissionCommand: platform === "linux" ? TAILSCALE_LINUX_OPERATOR_COMMAND : null,
       error: lastError,
     };
+  }
+
+  async function fetchDirectTarget() {
+    const response = await fetchImpl(TAILSCALE_PACKAGES_FEED_URL, {
+      redirect: "error",
+      credentials: "omit",
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const feed = await response.json();
+    return resolveDirectDownloadTarget(feed, platform);
+  }
+
+  async function installDirectMac() {
+    installPhase = "downloading";
+    const target = await fetchDirectTarget();
+    if (!target) return { ok: false, launchPath: null };
+    const stageDir = mkdtemp(path.join(tmpdir(), "omb-tailscale-"));
+    try {
+      const zipPath = path.join(stageDir, target.filename);
+      const extractDir = path.join(stageDir, "extracted");
+      log(`tailscale setup: downloading official macOS package ${target.filename}`);
+      await download(target.url, zipPath, { fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_DOWNLOAD_BYTES });
+      installPhase = "installing";
+      const extracted = await run("/usr/bin/ditto", ["-xk", zipPath, extractDir], {
+        timeoutMs: INSTALL_TIMEOUT_MS,
+        env: tailscaleEnvironment(env),
+      });
+      if (!extracted.ok) return { ok: false, launchPath: null };
+      const stagedApp = path.join(extractDir, "Tailscale.app");
+      if (!exists(stagedApp)) return { ok: false, launchPath: null };
+      const targetDir = writable("/Applications") ? "/Applications" : path.join(home, "Applications");
+      if (!exists(targetDir)) mkdir(targetDir);
+      const installedApp = path.join(targetDir, "Tailscale.app");
+      if (exists(installedApp)) rm(installedApp);
+      const copied = await run("/usr/bin/ditto", [stagedApp, installedApp], {
+        timeoutMs: INSTALL_TIMEOUT_MS,
+        env: tailscaleEnvironment(env),
+      });
+      if (!copied.ok) return { ok: false, launchPath: null };
+      return { ok: true, launchPath: installedApp };
+    } finally {
+      try {
+        rm(stageDir);
+      } catch {}
+    }
+  }
+
+  async function installDirectWindows() {
+    installPhase = "downloading";
+    const target = await fetchDirectTarget();
+    if (!target) return { ok: false, launchPath: null };
+    const stageDir = mkdtemp(path.join(tmpdir(), "omb-tailscale-"));
+    const installerPath = path.join(stageDir, target.filename);
+    log(`tailscale setup: downloading official Windows installer ${target.filename}`);
+    await download(target.url, installerPath, { fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_DOWNLOAD_BYTES });
+    return { ok: true, launchPath: installerPath };
   }
 
   async function install() {
@@ -296,25 +434,51 @@ export function createTailscaleSetup({
     }
 
     installing = true;
+    installPhase = caps.installer === "direct" ? "downloading" : "installing";
     installInflight = (async () => {
       try {
-        const [bin, args] = [caps.winget, ["install", "--id", "Tailscale.Tailscale", "-e", "--accept-package-agreements", "--accept-source-agreements"]];
-        log(`tailscale setup: starting ${caps.installer} install`);
-        const result = await run(bin, args, { timeoutMs: INSTALL_TIMEOUT_MS, env: tailscaleEnvironment(env) });
-        installing = false;
-        if (!result.ok) {
-          lastError = "install-failed";
-          return { outcome: "failed", status: await status() };
+        let launchPath = null;
+        if (caps.installer === "direct") {
+          const directResult = platform === "darwin"
+            ? await installDirectMac()
+            : await installDirectWindows();
+          if (!directResult.ok) {
+            lastError = "install-failed";
+            installing = false;
+            installPhase = "idle";
+            return { outcome: "failed", status: await status() };
+          }
+          launchPath = directResult.launchPath;
+        } else {
+          const [bin, args] = [caps.winget, ["install", "--id", "Tailscale.Tailscale", "-e", "--accept-package-agreements", "--accept-source-agreements"]];
+          log(`tailscale setup: starting ${caps.installer} install`);
+          const result = await run(bin, args, { timeoutMs: INSTALL_TIMEOUT_MS, env: tailscaleEnvironment(env) });
+          if (!result.ok) {
+            lastError = "install-failed";
+            installing = false;
+            installPhase = "idle";
+            return { outcome: "failed", status: await status() };
+          }
+          launchPath = capabilities().appPath;
         }
-        const postCaps = capabilities();
-        if (postCaps.appPath && typeof openPath === "function") {
+
+        installPhase = "launching";
+        if (launchPath && typeof openPath === "function") {
           try {
-            await openPath(postCaps.appPath);
+            await openPath(launchPath);
           } catch {}
         }
+        installing = false;
+        installPhase = "idle";
         return { outcome: "installed", status: await status() };
+      } catch {
+        lastError = "install-failed";
+        installing = false;
+        installPhase = "idle";
+        return { outcome: "failed", status: await status() };
       } finally {
         installing = false;
+        installPhase = "idle";
         installInflight = null;
       }
     })();

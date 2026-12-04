@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { isTailnetName, readTailscalePeersJson, readTailscaleStatusJson, tailnetInterfaceAddresses } from "./tailnet.mjs";
+import { isTailnetName, onTailnet, readTailscalePeersJson, readTailscaleStatusJson, tailnetInterfaceAddresses } from "./tailnet.mjs";
 
 /** Tailscale's command-line tool where its installers put it, then PATH. */
 export const TAILSCALE_CLI_PATHS = Object.freeze([
@@ -93,10 +93,25 @@ export async function checkTailscale({ run = runStatus, install = () => tailscal
   return last;
 }
 
-/** Lists peers from `tailscale status --json`, failing closed to `[]` when Tailscale CLI is absent or not running. */
-export async function listTailscalePeers({ run = runStatus, install = () => tailscaleInstall(), candidates = TAILSCALE_CLI_PATHS } = {}) {
-  if (install() !== "cli") return [];
-  for (const cli of candidates) {
+/** Lists peers from `tailscale status --json`, failing closed to `[]` when Tailscale is absent or not running.
+ * For standalone macOS Tailscale.app (`app-only`), only queries the bundled binary when the tailnet interface is already
+ * active so a stopped app is never cold-launched. */
+export async function listTailscalePeers({
+  run = runStatus,
+  install = () => tailscaleInstall(),
+  candidates = TAILSCALE_CLI_PATHS,
+  interfaces = () => os.networkInterfaces(),
+  home = os.homedir(),
+  macAppCandidates = macApps(home).map((app) => path.join(app, "Contents", "MacOS", "Tailscale")),
+} = {}) {
+  const found = install();
+  if (found === "none") return [];
+  const targets = found === "cli"
+    ? candidates
+    : found === "app-only" && onTailnet(interfaces())
+      ? macAppCandidates
+      : [];
+  for (const cli of targets) {
     const result = await run(cli);
     if (result.missing) continue;
     const read = readTailscalePeersJson(result.stdout);
