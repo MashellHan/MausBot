@@ -32,7 +32,7 @@ export function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarP
   return (
     <aside
       aria-label={t("routines.sidebar.label")}
-      className="flex h-full w-[320px] shrink-0 flex-col overflow-hidden border-r border-hairline/40 bg-panel"
+      className="flex h-full w-[320px] shrink-0 flex-col overflow-hidden border-e border-hairline/40 bg-panel"
     >
       <MiniMonth anchor={anchor} onSelect={onSelectDate} />
 
@@ -44,7 +44,7 @@ export function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarP
             <UsersRound size={13} aria-hidden="true" />
             {t("routines.sidebar.myBots")}
           </div>
-          <span className="rounded-full bg-raised px-1.5 py-0.5 text-[9px] tabular-nums text-ink-secondary">
+          <span className="rounded-full bg-raised px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">
             {bots.length}
           </span>
         </div>
@@ -53,7 +53,7 @@ export function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarP
           <span className="sr-only">{t("routines.sidebar.searchBots")}</span>
           <Search
             size={13}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-tertiary"
+            className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-tertiary"
             aria-hidden="true"
           />
           <input
@@ -61,34 +61,34 @@ export function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarP
             onChange={(event) => setQuery(event.target.value)}
             type="search"
             placeholder={t("routines.sidebar.searchBots")}
-            className="h-8 w-full rounded-lg border border-hairline/45 bg-control/55 pl-8 pr-2.5 text-[12px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/60 focus:bg-control"
+            className="h-8 w-full rounded-lg border border-hairline/45 bg-control/55 ps-8 pe-2.5 text-[12px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/60 focus:bg-control"
           />
         </label>
 
-        <div role="list" aria-label={t("routines.sidebar.availableBots")} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-0.5">
+        <div role="list" aria-label={t("routines.sidebar.availableBots")} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pe-0.5">
           {filteredBots.map((bot) => (
             <div
               key={bot.id}
               draggable
               onDragStart={(event) => beginBotDrag(event, bot)}
               role="listitem"
-              className="group flex cursor-grab items-center gap-2 rounded-xl px-2 py-2 transition-colors hover:bg-raised/80 active:cursor-grabbing"
+              className="group flex cursor-grab items-center gap-2 rounded-xl px-2 py-2 transition-colors motion-reduce:transition-none hover:bg-raised/80 active:cursor-grabbing"
               aria-label={t("routines.sidebar.dragBot", { name: bot.name })}
               title={t("routines.sidebar.dragBot", { name: bot.name })}
             >
               <GripVertical
                 size={13}
-                className="shrink-0 text-ink-secondary/35 transition-colors group-hover:text-ink-secondary"
+                className="shrink-0 text-ink-secondary/35 transition-colors motion-reduce:transition-none group-hover:text-ink-secondary"
                 aria-hidden="true"
               />
               <BotAvatar bot={bot} size={27} animated={false} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] font-medium text-ink">{bot.name}</div>
-                <div className="truncate text-[10px] text-ink-tertiary">
+                <div className="truncate text-[11px] text-ink-tertiary">
                   {bot.title || t("routines.sidebar.botFallback")}
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-hairline/50 px-1.5 py-0.5 text-[9px] text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="shrink-0 rounded-full border border-hairline/50 px-1.5 py-0.5 text-[11px] text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100">
                 {t("routines.sidebar.drag")}
               </span>
             </div>
@@ -101,7 +101,7 @@ export function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarP
           )}
         </div>
 
-        <p className="mt-2 px-2 text-[10px] leading-relaxed text-ink-tertiary">
+        <p className="mt-2 px-2 text-[11px] leading-relaxed text-ink-tertiary">
           {t("routines.sidebar.dragHint")}
         </p>
       </section>

@@ -6,7 +6,7 @@ import { queuedJobDetail, roomQueue, sequentialRoomNotice, type RoomLineItem } f
 import type { GroupRecord, Store } from "../store.ts";
 import type { RoomQueueEntry } from "../../shared/wire.ts";
 
-export interface RoomRoundLine { current?: string; pending: string[] }
+export interface RoomRoundLine { current?: string; active?: string[]; pending: string[]; parallel?: boolean }
 
 export interface RoomJobsDeps {
   store: Store;
@@ -32,7 +32,7 @@ export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf,
     for (const other of store.groups) {
       if (other.id === roomId) continue;
       const turn = [...operations(other.id)].find(operation => !operation.cancelled && operation.botIds.has(botId)
-        && (operation.line?.current === botId || speakerOf(operation.threadId) === botId));
+        && (operation.line?.current === botId || operation.line?.active?.includes(botId) || speakerOf(operation.threadId) === botId));
       if (turn) return { groupId: other.id, threadId: turn.threadId };
       if (other.busyBotId === botId || speakerOf(other.threadId) === botId) return { groupId: other.id, threadId: other.threadId };
     }
@@ -44,9 +44,13 @@ export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf,
     const items: RoomLineItem[] = [];
     for (const operation of operations(record.id)) {
       if (operation.cancelled || !operation.line) continue;
-      const { current, pending } = operation.line;
-      if (current) items.push({ botId: current, threadId: operation.threadId, state: "running" });
-      for (const botId of pending) items.push({ botId, threadId: operation.threadId, state: "queued" });
+      const { current, active, pending, parallel } = operation.line;
+      if (active?.length) {
+        for (const botId of active) items.push({ botId, threadId: operation.threadId, state: "running", ...(parallel ? { parallel: true } : {}) });
+      } else if (current) {
+        items.push({ botId: current, threadId: operation.threadId, state: "running", ...(parallel ? { parallel: true } : {}) });
+      }
+      for (const botId of pending) items.push({ botId, threadId: operation.threadId, state: "queued", ...(parallel ? { parallel: true } : {}) });
     }
     const jobs = coordinator.active().filter(n => n.groupId === record.id && live(n)).sort((a, b) => a.createdAt - b.createdAt);
     for (const n of jobs) items.push({ botId: n.botId, threadId: n.threadId, state: n.status === "running" ? "running" : "queued", assignmentId: n.id });

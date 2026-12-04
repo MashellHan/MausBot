@@ -226,7 +226,7 @@ and use it everywhere, rather than styling a one-off.
 | A button | `.ui-button` with `-sm` / `-md` / `-lg`, `-pill`, `-primary`, or `.ui-icon-button` |
 | A chip or pill | `.ui-chip` (static), `.ui-pill` (clickable) |
 | A menu | `MENU_SHEET`, `MENU_ROW`, `MENU_LABEL`, `MENU_SEPARATOR`, `MENU_META` and the rest of `src/components/menu-recipe.ts`; `SidebarPopoverMenu` for anchored menus; `useMenuMotion` |
-| A dropdown | `Select` from `src/components/Select.tsx`; never a native `<select>` |
+| A dropdown | `Select` from `src/components/Select.tsx`; never a native `<select>`. With a mouse or trackpad it opens the app's rounded menu (`MENU_SHEET`), on a touch screen the platform's picker. Write `<option>` and `<optgroup>` children and read `event.target.value` as on a native select; tests pick with `pickOption` from `src/testing/select.ts` |
 | A dialog | `.ui-modal`; `useModalDialog` for the focus trap, Escape and returning focus |
 | A confirmation | `ConfirmDialog` when the action requires one; use `tone="danger"` for destructive actions |
 | Closing on Escape or outside click | `usePopoverDismiss` |

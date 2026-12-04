@@ -66,13 +66,15 @@ it("with parallel room jobs off, tells the requester and the room that three sam
   }
 }, 90_000);
 
-it("shows a round of @mentioned members waiting on the one replying", async () => {
+it("with parallel room jobs off, shows a round of @mentioned members waiting on the one replying", async () => {
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });
   const env = { OPENMAUSBOT_URL: session.info.url };
   const cli = (...args: string[]) => runControlOmb(args, { env }) as Promise<any>;
+  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, headers: { Origin: session.info.url }, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
   const events = await openSse(`${session.info.url}/api/events`, { Origin: session.info.url });
   try {
+    expect((await api("/api/config", { features: { parallelRoomJobs: false } }, "PATCH")).features.parallelRoomJobs).toBe(false);
     const first = (await cli("new-bot", "--name", "First", "--section", "A")).bot;
     const second = (await cli("new-bot", "--name", "Second", "--section", "A")).bot;
     const room = (await tool("create_channel", { name: "Studio", member_ids: [first.id, second.id] })).channel;
@@ -205,6 +207,43 @@ it("names the other room a queued member is busy in", async () => {
       Array.isArray(f.group.queue) && f.group.queue.length === 0, 15_000);
   } finally {
     events?.close();
+    await session.close();
+  }
+}, 120_000);
+
+it("tells a one-way sender its room notice is queued, not sent", async () => {
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });
+  const env = { OPENMAUSBOT_URL: session.info.url };
+  const cli = (...args: string[]) => runControlOmb(args, { env }) as Promise<any>;
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+  try {
+    const lead = (await cli("new-bot", "--name", "Lead", "--section", "A")).bot;
+    const worker = (await cli("new-bot", "--name", "Worker", "--section", "A")).bot;
+    const lab = (await tool("create_channel", { name: "Lab", member_ids: [worker.id] })).channel;
+    const studio = (await tool("create_channel", { name: "Studio", member_ids: [lead.id, worker.id] })).channel;
+    const planPath = join(session.info.dataDir, "room-plan.json");
+    const gate = join(session.info.dataDir, "worker.gate");
+    const ready = join(session.info.dataDir, "worker.ready");
+    writeFileSync(planPath, JSON.stringify({
+      [lead.id]: { steps: [{ arguments: { bot_ids: [worker.id], message: "FYI: the trailer changed", reply: "none" } }], reply: "Noted" },
+      [worker.id]: { reply: "Done here", gateFile: gate, readyFile: ready },
+    }));
+    // Worker is mid-turn in Lab; the Lead in Studio sends it a one-way notice.
+    await cli("send-channel", "--channel", lab.id, "--text", "@Worker check the footage");
+    await expect.poll(() => existsSync(ready), { timeout: 30_000 }).toBe(true);
+    await cli("send-channel", "--channel", studio.id, "--text", "@Lead Get the trailer cut");
+
+    const turns = () => readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    await expect.poll(() => existsSync(`${planPath}.evidence.jsonl`) && turns().some((t: any) => t.botId === lead.id), { timeout: 15_000 }).toBe(true);
+    const step = turns().find((t: any) => t.botId === lead.id).evidence.find((e: any) => e.step);
+    const answer = JSON.parse(step.response.result.content[0].text);
+    expect(answer.receipts[0]).toMatchObject({ botId: worker.id, outcome: "queued" });
+    expect(answer.message).toContain("Queued one way");
+    expect(answer.message).not.toContain("Sent one way");
+
+    writeFileSync(gate, "release");
+    await expect.poll(() => readHandoffs(session.info.dataDir).filter((n: any) => n.parentId).every((n: any) => n.status === "completed"), { timeout: 30_000 }).toBe(true);
+  } finally {
     await session.close();
   }
 }, 120_000);

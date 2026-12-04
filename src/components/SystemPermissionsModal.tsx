@@ -1,20 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Accessibility,
   AlertTriangle,
-  Bot,
-  Check,
   CheckCircle2,
-  ExternalLink,
-  Globe,
-  Loader2,
-  Mic,
-  Monitor,
   RefreshCw,
   RotateCcw,
   Shield,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
@@ -29,78 +20,22 @@ import {
 } from "@/lib/system-permissions-modal";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api, useStore, type ConfigStatus } from "@/state/store";
-import type { LocaleKey } from "@/locales";
 import {
   resolveSystemPermissions,
   type ResolvedSystemPermission,
   type SystemPermissionId,
-  type SystemPermissionStatus,
 } from "../../shared/permissions";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { Layer, useIsTopLayer } from "./Layer";
 import { SettingRow } from "./SettingsPrimitives";
+import {
+  SystemPermissionCard,
+  primaryPermissionActionId,
+  sortResolvedPermissions,
+} from "./SystemPermissionCard";
 
 const POLL_INTERVAL_MS = 3_000;
 const AUTO_CLOSE_DELAY_MS = 950;
-
-const PERMISSION_ICON: Record<SystemPermissionId, LucideIcon> = {
-  accessibility: Accessibility,
-  screen: Monitor,
-  automation: Bot,
-  localComputer: Shield,
-  browserUse: Globe,
-  microphone: Mic,
-};
-
-function statusLabel(status: SystemPermissionStatus): string {
-  switch (status) {
-    case "granted":
-      return t("systemPermissions.status.granted");
-    case "missing":
-      return t("systemPermissions.status.missing");
-    case "unavailable":
-      return t("systemPermissions.status.unavailable");
-    case "not-applicable":
-      return t("systemPermissions.status.notApplicable");
-  }
-}
-
-function statusPillClasses(status: SystemPermissionStatus): string {
-  switch (status) {
-    case "granted":
-      return "bg-success/15 text-success";
-    case "missing":
-      return "bg-warning/15 text-warning";
-    case "unavailable":
-      return "bg-danger/15 text-danger";
-    case "not-applicable":
-      return "bg-raised text-ink-tertiary";
-  }
-}
-
-function iconStatusClass(status: SystemPermissionStatus): string {
-  switch (status) {
-    case "granted":
-      return "text-success";
-    case "missing":
-      return "text-warning";
-    case "unavailable":
-      return "text-danger";
-    case "not-applicable":
-      return "text-ink-tertiary";
-  }
-}
-
-function sortResolvedPermissions(items: readonly ResolvedSystemPermission[]): ResolvedSystemPermission[] {
-  const rank = (entry: ResolvedSystemPermission): number => {
-    if (entry.highlighted && entry.status !== "granted") return 0;
-    if (entry.status === "missing") return 1;
-    if (entry.status === "unavailable") return 2;
-    if (entry.highlighted) return 3;
-    return 4;
-  };
-  return [...items].sort((a, b) => rank(a) - rank(b));
-}
 
 function SystemPermissionsDialog() {
   const modal = useSystemPermissionsModal();
@@ -180,18 +115,11 @@ function SystemPermissionsDialog() {
     ? targetEntries.some((entry) => entry.status !== "granted")
     : targetEntries.length > 0;
 
-  const primaryActionId = useMemo(() => {
-    const actionable = resolved.find((entry) => {
-      if (entry.status === "granted") return false;
-      const canPrimary =
-        entry.definition.id === "microphone"
-        || entry.definition.id === "localComputer"
-        || (entry.definition.id === "browserUse" && ownerOrAdmin !== false)
-        || Boolean(entry.definition.settingsPane && window.ogb?.permOpenSettings);
-      return canPrimary;
-    });
-    return actionable?.definition.id ?? null;
-  }, [ownerOrAdmin, resolved]);
+  const canOpenSettingsBridge = Boolean(window.ogb?.permOpenSettings);
+  const primaryActionId = useMemo(
+    () => primaryPermissionActionId(resolved, ownerOrAdmin, canOpenSettingsBridge),
+    [canOpenSettingsBridge, ownerOrAdmin, resolved],
+  );
 
   const needsRelaunch = resolved.some(
     (entry) => entry.definition.requiresRelaunch && entry.status !== "granted",
@@ -341,88 +269,18 @@ function SystemPermissionsDialog() {
           )}
 
           <div className="flex-1 space-y-2 overflow-y-auto px-5 py-4">
-            {resolved.map((entry) => {
-              const { definition, status, highlighted } = entry;
-              const Icon = PERMISSION_ICON[definition.id];
-              const isBusy = busyId === definition.id;
-              const isActionable = status !== "granted";
-              const isPrimaryCard = primaryActionId === definition.id;
-              const canOpenSystemSettings = Boolean(definition.settingsPane && window.ogb?.permOpenSettings);
-              const showRequestButton =
-                isActionable
-                && (definition.id === "microphone"
-                  || definition.id === "localComputer"
-                  || (definition.id === "browserUse" && ownerOrAdmin !== false));
-
-              return (
-                <div
-                  key={definition.id}
-                  data-permission-id={definition.id}
-                  data-permission-status={status}
-                  className={cn(
-                    "flex flex-col gap-2 rounded-xl border p-3 transition-colors motion-reduce:transition-none",
-                    highlighted && isActionable
-                      ? "border-warning/40 bg-warning/[0.06]"
-                      : "border-hairline bg-card",
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <Icon size={16} aria-hidden="true" className={cn("mt-0.5 shrink-0", iconStatusClass(status))} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13px] font-medium leading-[18px] text-ink">
-                          {t(definition.titleKey as LocaleKey)}
-                        </span>
-                        <span className={cn("ui-chip", statusPillClasses(status))}>
-                          {status === "granted" && <Check size={14} aria-hidden="true" />}
-                          {statusLabel(status)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[12px] leading-4 text-ink-secondary">
-                        {t(definition.descriptionKey as LocaleKey)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {isActionable && (showRequestButton || canOpenSystemSettings) && (
-                    <div className="flex flex-wrap items-center gap-2 ps-7">
-                      {showRequestButton && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleRequest(entry)}
-                          className={cn(
-                            "ui-button ui-button-md",
-                            isPrimaryCard && "ui-button-primary",
-                          )}
-                        >
-                          {isBusy && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                          {definition.id === "browserUse"
-                            ? t("systemPermissions.action.enableBrowser")
-                            : definition.id === "localComputer"
-                              ? t("systemPermissions.action.checkControl")
-                              : t("systemPermissions.action.grant")}
-                        </button>
-                      )}
-                      {canOpenSystemSettings && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleOpenSettings(entry)}
-                          className={cn(
-                            "ui-button ui-button-md",
-                            !showRequestButton && isPrimaryCard && "ui-button-primary",
-                          )}
-                        >
-                          <ExternalLink size={14} aria-hidden="true" />
-                          {t("systemPermissions.action.openSettings")}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {resolved.map((entry) => (
+              <SystemPermissionCard
+                key={entry.definition.id}
+                entry={entry}
+                isBusy={busyId === entry.definition.id}
+                isPrimaryCard={primaryActionId === entry.definition.id}
+                ownerOrAdmin={ownerOrAdmin}
+                canOpenSettingsBridge={canOpenSettingsBridge}
+                onRequest={handleRequest}
+                onOpenSettings={handleOpenSettings}
+              />
+            ))}
           </div>
 
           <div className="ui-modal-divider" />
