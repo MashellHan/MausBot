@@ -7,8 +7,11 @@ import { networkInterfaces } from "node:os";
 import { IDLE_HTTP_SERVER } from "./due-timer.ts";
 import { bareAddress, inTailscaleRange, isTailnetName, tailnetHosts, tailnetInterfaceAddresses, tailnetOrigin } from "../electron/tailnet.mjs";
 
-/** `addresses: "interface"` follows whatever Tailscale's own interface carries. */
-export type TailnetShareConfig = { name: string; served: string } | { name: string; addresses: string[] | "interface" };
+/** `addresses: "interface"` follows whatever Tailscale's own interface carries. `served` may coexist with `addresses` when
+ * an existing `tailscale serve` proxy fronts this loopback server while direct tailnet listeners remain bound. */
+export type TailnetShareConfig =
+  | { name: string; served: string; addresses?: string[] | "interface" }
+  | { name: string; addresses: string[] | "interface" };
 
 export interface TailnetShareState {
   origin: string | null;
@@ -40,7 +43,14 @@ export function readTailnetShare(input: unknown, standIn = process.env.OMB_TEST_
   if (!isTailnetName(name)) return null;
   if (raw.served !== undefined) {
     const served = servedOrigin(name, raw.served);
-    return served ? { name, served } : null;
+    if (!served) return null;
+    if (raw.addresses === undefined) return { name, served };
+    if (raw.addresses === "interface") return { name, served, addresses: "interface" };
+    if (!Array.isArray(raw.addresses) || raw.addresses.length === 0 || raw.addresses.length > 8) return null;
+    const addresses = raw.addresses.map((address) => bareAddress(String(address)));
+    return addresses.every((address) => isIP(address) !== 0 && (inTailscaleRange(address) || address === standIn))
+      ? { name, served, addresses: [...new Set(addresses)] }
+      : null;
   }
   if (raw.addresses === undefined || raw.addresses === "interface") return { name, addresses: "interface" };
   if (!Array.isArray(raw.addresses) || raw.addresses.length === 0 || raw.addresses.length > 8) return null;
@@ -149,8 +159,9 @@ export function createTailnetShare(options: TailnetShareOptions) {
   async function bind(config: TailnetShareConfig | null): Promise<void> {
     const primary = options.primaryAddress?.();
     const wildcard = primary && typeof primary === "object" && primary.port === options.port && primary.address === "0.0.0.0";
-    const currentInterfaces: ReturnType<typeof networkInterfaces> = config && "addresses" in config && (config.addresses === "interface" || wildcard) ? interfaces() : {};
-    const wanted = config && "addresses" in config ? (config.addresses === "interface" ? tailnetInterfaceAddresses(currentInterfaces) : config.addresses) : [];
+    const hasAddresses = Boolean(config && "addresses" in config && config.addresses !== undefined);
+    const currentInterfaces: ReturnType<typeof networkInterfaces> = hasAddresses && (config!.addresses === "interface" || wildcard) ? interfaces() : {};
+    const wanted = hasAddresses ? (config!.addresses === "interface" ? tailnetInterfaceAddresses(currentInterfaces) : config!.addresses!) : [];
     const local = Object.values(currentInterfaces).flatMap((entries) => (entries ?? []).map((entry) => bareAddress(entry.address)));
     covered = primary && typeof primary === "object" && primary.port === options.port
       ? wanted.filter((address) => primary.address === address || (wildcard && isIP(address) === 4 && local.includes(address))) : [];
@@ -171,7 +182,7 @@ export function createTailnetShare(options: TailnetShareOptions) {
       }
     }
     allowed = config ? tailnetHosts({ name: config.name, addresses: listening(), port: options.port }) : new Set();
-    error = config && "addresses" in config && listening().length === 0
+    error = hasAddresses && listening().length === 0
       ? failures.length ? `could not listen on the tailnet (${failures.join("; ")})` : "Tailscale's interface has no address on this computer"
       : failures.length ? `could not listen on ${failures.join("; ")}` : null;
     if (error) log(`tailnet: ${error}`);

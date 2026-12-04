@@ -6,7 +6,7 @@ import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createTailnetShare, remotePolicyAllows, servePortTaken } from "./tailnet-share.mjs";
+import { createTailnetShare, existingServeOrigin, remotePolicyAllows, servePortTaken } from "./tailnet-share.mjs";
 
 const NAME = "macmini.tail1234.ts.net";
 const route = (over = {}) => ({ on: true, since: 1, name: NAME, computers: true, ...over });
@@ -82,6 +82,19 @@ test("a port the person already serves, or a serve that fails, falls back to lis
   for (const unreadable of ["", "not json", "[]"]) assert.equal(servePortTaken(unreadable), true);
   assert.equal(servePortTaken('{"Foreground":{"abc":{"TCP":{"443":{}}}}}'), true);
   assert.equal(servePortTaken('{"TCP":{"8443":{}}}'), false);
+
+  const matchingServe = JSON.stringify({
+    TCP: { "443": { HTTPS: true } },
+    Web: { [`${NAME}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:8799" } } } },
+  });
+  assert.equal(existingServeOrigin(matchingServe, NAME, 8799), `https://${NAME}`);
+  assert.equal(existingServeOrigin(matchingServe, NAME, 9999), null);
+  const reused = world({ status: https, serveStatus: [matchingServe] });
+  const reusedShown = await reused.share.attach(reused.proc, 8799, route());
+  assert.equal(reusedShown.https, true);
+  assert.equal(reusedShown.origin, `https://${NAME}`);
+  assert.deepEqual(reused.spawned, []);
+  assert.deepEqual(reused.posted, [{ name: NAME, served: `https://${NAME}`, addresses: "interface" }]);
 });
 
 test("a serve that ends later hands over to the listener", async () => {
