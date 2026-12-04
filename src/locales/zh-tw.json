@@ -11698,7 +11698,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "未授權：此瀏覽器尚未登入。請開啟 openmausbot serve 或 openmausbot pair 在此電腦上顯示的登入連結，或使用「設定 → 裝置」中的配對碼進行配對",
+  "serverError.auth.browserNotSignedIn": "未授權：此瀏覽器尚未登入。請開啟 openmausbot serve 或 openmausbot pair 在此電腦上顯示的登入連結，或使用「設定 → 手機和裝置」中的配對碼進行配對",
   "serverError.auth.sessionExpired": "未授權：此工作階段已過期或已被撤銷；請重新配對此裝置",
   "serverError.auth.sessionRevoked": "未授權：此工作階段已過期或已被撤銷",
   "serverError.auth.crossOrigin": "禁止：跨來源請求",

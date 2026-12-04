@@ -11684,7 +11684,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "non autorizzato: questo browser non ha effettuato l'accesso. Apri il link di accesso che openmausbot serve o openmausbot pair stampa su questo computer, oppure abbinalo con un codice da Impostazioni → Dispositivi",
+  "serverError.auth.browserNotSignedIn": "non autorizzato: questo browser non ha effettuato l'accesso. Apri il link di accesso che openmausbot serve o openmausbot pair stampa su questo computer, oppure abbinalo con un codice da Impostazioni → Telefono e dispositivi",
   "serverError.auth.sessionExpired": "non autorizzato: questa sessione è scaduta o è stata revocata; abbina di nuovo questo dispositivo",
   "serverError.auth.sessionRevoked": "non autorizzato: questa sessione è scaduta o è stata revocata",
   "serverError.auth.crossOrigin": "vietato: richiesta cross-origin",

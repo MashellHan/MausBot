@@ -4372,7 +4372,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "не авторизовано: цей браузер не ввійшов у систему. Відкрийте посилання для входу, яке виводить openmausbot serve або openmausbot pair на цьому комп'ютері, або зв'яжіть його кодом із Налаштування → Пристрої",
+  "serverError.auth.browserNotSignedIn": "не авторизовано: цей браузер не ввійшов у систему. Відкрийте посилання для входу, яке виводить openmausbot serve або openmausbot pair на цьому комп'ютері, або зв'яжіть його кодом із Налаштування → Телефон і пристрої",
   "serverError.auth.sessionExpired": "не авторизовано: термін дії цієї сесії минув або її було відкликано; зв'яжіть цей пристрій знову",
   "serverError.auth.sessionRevoked": "не авторизовано: термін дії цієї сесії минув або її було відкликано",
   "serverError.auth.crossOrigin": "заборонено: запит з іншого джерела (cross-origin)",

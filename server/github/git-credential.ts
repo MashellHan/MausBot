@@ -8,7 +8,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 
 import { GIT_CREDENTIAL_HEADER, GIT_CREDENTIAL_PATH, unboxedGitEnv } from "./git-env.ts";
 import { githubSignedIn, githubToken } from "./token.ts";
-import { PASS, type RouteHandler } from "../routes/table.ts";
+import { PASS, type RouteHandler } from "../routes/pass.ts";
 
 /** A secret lives this long at most; its process's exit ends it sooner. */
 export const GIT_CREDENTIAL_TTL_MS = 24 * 60 * 60_000;

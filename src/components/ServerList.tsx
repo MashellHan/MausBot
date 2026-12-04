@@ -51,7 +51,7 @@ function CopyPing({ host }: { host: string }) {
   const { state, copy } = useCopyFeedback(command);
   return <div data-server-tailscale-ping className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-secondary">
     <span className="shrink-0">{t("servers.state.tailscaleCheck")}</span>
-    <code className="min-w-0 truncate rounded-md bg-inset px-1.5 py-0.5 font-mono text-[11px] text-ink select-text">{command}</code>
+    <code className="min-w-0 truncate rounded-md bg-control px-1.5 py-0.5 font-mono text-[11px] text-ink select-text">{command}</code>
     <button type="button" onClick={copy} aria-label={t("servers.copyCommand")} title={t(state === "copied" ? "servers.copied" : "servers.copyCommand")}
       className="shrink-0 rounded-md p-1 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
       {state === "copied" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}

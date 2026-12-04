@@ -12378,7 +12378,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "未授权：此浏览器尚未登录。请打开 openmausbot serve 或 openmausbot pair 在此电脑上输出的登录链接，或使用“设置 → 设备”中的配对码完成配对",
+  "serverError.auth.browserNotSignedIn": "未授权：此浏览器尚未登录。请打开 openmausbot serve 或 openmausbot pair 在此电脑上输出的登录链接，或使用“设置 → 手机和设备”中的配对码完成配对",
   "serverError.auth.sessionExpired": "未授权：此会话已过期或已被撤销；请重新配对此设备",
   "serverError.auth.sessionRevoked": "未授权：此会话已过期或已被撤销",
   "serverError.auth.crossOrigin": "禁止：跨域请求",
