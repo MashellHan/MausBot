@@ -30,9 +30,9 @@ export interface DesktopControlTestingRouteDeps {
   orgLibrary(): Pick<OrgLibrary, "applyRelay" | "settled" | "lastReport"> | null;
   maxCommsDepth: number;
   store: {
-    bot(id: string): BotRecord | undefined;
+    bot(id: string): BotRecord | null | undefined;
     activePath(threadId: string): readonly Message[];
-    projectBotForTask(botId: string, threadId: string): BotRecord | undefined;
+    projectBotForTask(botId: string, threadId: string): BotRecord | null | undefined;
   };
   activeInternalGenerationByThread: Map<string, string>;
   standInRoots: Set<string>;
