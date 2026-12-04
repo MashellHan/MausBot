@@ -200,9 +200,9 @@ function pickBoolean(obj: Record<string, unknown> | null, keys: readonly string[
   return false;
 }
 
-const SUBAGENT_TOOL_RE = /(?:^|__|:|\.|\s)(?:task|agent|spawn_subagent|invoke_subagent|subagent)$/i;
-const ASYNC_SUBAGENT_TOOL_RE = /(?:^|__|:|\.|\s)(?:spawn_subagent|invoke_subagent)$/i;
-const SHELL_TOOL_RE = /(?:^|__|:|\.|\s)(?:bash|shell|exec_command|run_command|commandexecution|terminal)$/i;
+const SUBAGENT_TOOL_RE = /^(?:run\s+)?(?:[^\s]+(?:__|:|\.))?(?:task|agent|spawn_subagent|invoke_subagent|subagent)$/i;
+const ASYNC_SUBAGENT_TOOL_RE = /^(?:run\s+)?(?:[^\s]+(?:__|:|\.))?(?:spawn_subagent|invoke_subagent)$/i;
+const SHELL_TOOL_RE = /^(?:run\s+)?(?:[^\s]+(?:__|:|\.))?(?:bash|shell|exec_command|run_command|commandexecution|terminal)$/i;
 
 export function classifyBackgroundTool(toolTitle: string, input: unknown): ClassifiedBackgroundTool | null {
   const title = toolTitle.trim();
@@ -210,7 +210,7 @@ export function classifyBackgroundTool(toolTitle: string, input: unknown): Class
   const obj = parseInputObject(input);
   const normalized = title.toLowerCase();
 
-  if (SUBAGENT_TOOL_RE.test(normalized) || normalized === "task" || normalized === "agent") {
+  if (SUBAGENT_TOOL_RE.test(normalized)) {
     const role = pickString(obj, ["subagent_type", "role", "type_name", "typename", "name"]) ?? title;
     const summary = pickString(obj, ["description", "prompt", "task"]) ?? role;
     const asyncLaunch = ASYNC_SUBAGENT_TOOL_RE.test(normalized)
