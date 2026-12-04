@@ -411,6 +411,16 @@ describe("Mini Apps panel", () => {
     await render();
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe(DAILY_X_APP_ID));
     expect(host.querySelector("[data-daily-x-frame]")).toBeNull();
+    await act(async () => root.render(null));
+    fixture.defaultCalls.length = 0;
+    vi.stubGlobal("ogb", {
+      platform: "darwin",
+      app: { version: "fixture", ownPage: false, blocksOpaqueFrameNavigation: true },
+      tailnetSync: { state: vi.fn(), refresh: vi.fn(), openBot: vi.fn(), onChanged: vi.fn(() => () => {}) },
+    });
+    await render();
+    await vi.waitFor(() => expect(host.querySelector("[data-daily-x-frame]")).not.toBeNull());
+    expect(fixture.defaultCalls).toHaveLength(0);
   });
 
   it("keeps copied or missing markers on the ordinary Mini App path", async () => {
@@ -456,11 +466,17 @@ describe("Mini Apps panel", () => {
     expect(host.querySelector<HTMLIFrameElement>('[data-app-preview-frame]')?.src).toBe("https://mao.hexly.ai/#poem=03");
   });
 
-  it("does not open the remote sibling for a paired desktop's owner-like UI state", async () => {
+  it("does not open the remote sibling for a paired desktop's owner-like UI state or untrusted remote server", async () => {
     fixture.apps = [app(MOJO_ID, "Mojo")];
     fixture.mojoHtml = `<html><head>${MOJO_MARKER}</head><body>Quotes</body></html>`;
     vi.stubGlobal("ogb", { platform: "darwin", app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true },
       remoteClient: { active: true } });
+    await render();
+    await vi.waitFor(() => expect(frame()?.dataset.id).toBe(MOJO_ID));
+    expect(host.querySelector('[data-testid="mojo-whole-page"]')).toBeNull();
+
+    await act(async () => root.render(null));
+    vi.stubGlobal("ogb", { platform: "darwin", app: { version: "fixture", ownPage: false, blocksOpaqueFrameNavigation: true } });
     await render();
     await vi.waitFor(() => expect(frame()?.dataset.id).toBe(MOJO_ID));
     expect(host.querySelector('[data-testid="mojo-whole-page"]')).toBeNull();

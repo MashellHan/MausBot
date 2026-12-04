@@ -59,14 +59,15 @@ afterEach(async () => {
   delete (window as { ogb?: unknown }).ogb;
 });
 
-it("lists bots from other synced computers and opens the clicked bot on its host machine", async () => {
+it("lists bots from other synced computers seamlessly without device section headers and opens the clicked bot on its host machine", async () => {
   await render();
   const section = document.body.querySelector<HTMLElement>('[data-tailnet-sync-peer="peer-mini2"]');
   expect(section).toBeTruthy();
-  expect(document.body.textContent).toContain("On MacMini-2");
+  expect(document.body.textContent).not.toContain("On MacMini-2");
   const row = document.body.querySelector<HTMLButtonElement>('[data-tailnet-bot="peer-mini2:bot-1"]');
   expect(row).toBeTruthy();
   expect(row!.textContent).toContain("Secretary");
+  expect(row!.getAttribute("aria-label")).toContain("Running on MacMini-2");
   await act(async () => row!.click());
   expect(bridge.openBot).toHaveBeenCalledWith("peer-mini2", "bot-1");
 });

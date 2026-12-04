@@ -557,4 +557,16 @@ describe("trusted CI follow-up", () => {
       expect(job.steps[0].with).toEqual({ ref: "${{ github.sha }}", "persist-credentials": false });
     }
   });
+
+  it("schedules overnight isolated UI + security QA at 02:30 CST with minimal permissions", () => {
+    const overnight = parse(readFileSync(new URL("../.github/workflows/overnight-qa.yml", import.meta.url), "utf8"));
+    expect(overnight.on.schedule).toEqual([{ cron: "30 18 * * *" }]);
+    expect(overnight.on).toHaveProperty("workflow_dispatch");
+    expect(overnight.permissions).toEqual({});
+    const job = overnight.jobs["overnight-qa"];
+    expect(job.if).toBe("github.ref == 'refs/heads/main'");
+    expect(job["runs-on"]).toBe("macos-latest");
+    expect(job.permissions).toEqual({ contents: "read", issues: "write" });
+    expect(job.steps[0].with).toEqual({ ref: "${{ github.sha }}", "persist-credentials": false });
+  });
 });

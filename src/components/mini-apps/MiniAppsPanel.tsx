@@ -25,7 +25,7 @@ import {
   type MiniAppUpdateCandidate, type MiniAppUpdateInfo, type MiniAppUpdateRequest,
   type PendingMiniAppUpdate, type PendingMiniAppUpdateIntent, type PendingMiniAppUpdateRecovery,
 } from "./mini-app-update";
-import { miniAppNativeFrameGuard } from "./native-frame-guard";
+import { isLocalDesktopMiniAppOwner, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { applyMiniAppOrder } from "./mini-app-reorder";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, shouldCheckMiniAppUpdate, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { clearMiniAppClientCache, miniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
@@ -56,6 +56,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const owner = useOwnerOrAdmin();
   const nativeGuard = miniAppNativeFrameGuard();
   const visible = usePageVisible();
+  const localOwnerPage = isLocalDesktopMiniAppOwner();
   const [apps, setApps] = useState<MiniAppSummary[] | null>(null);
   const [inventory, setInventory] = useState<MiniAppSummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryFocus, setLibraryFocus] = useState<DefaultMiniAppKind | null>(null);
   const [defaultIssues, setDefaultIssues] = useState<MiniAppDefaultsResult["issues"]>([]);
-  const [defaultsReady, setDefaultsReady] = useState(false);
+  const [defaultsReady, setDefaultsReady] = useState(() => !localOwnerPage);
   const [defaultsError, setDefaultsError] = useState("");
   const [busyKind, setBusyKind] = useState<DefaultMiniAppKind | null>(null);
   const [loading, setLoading] = useState(false);
@@ -129,7 +130,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     && window.ogb?.app?.ownPage === true && window.ogb?.remoteClient?.active !== true
     ? document.app.release?.previousTemplateVersion : undefined;
   const legacyMojoActive = apps?.some((app) => app.id === LEGACY_MINI_APP_IDS.mojo && iconKindForApp(app) === "mojo");
-  const archived = owner === true && nativeGuard ? inventory?.find((app) => {
+  const archived = owner === true && nativeGuard && localOwnerPage ? inventory?.find((app) => {
     const kind = iconKindForApp(app);
     return app.status === "archived" && kind !== null && !(legacyMojoActive && kind === "mojo");
   }) : undefined;
@@ -467,7 +468,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   }, [requestedApp, apps, storageKey]);
 
   useEffect(() => {
-    if (!visible || !nativeGuard || owner !== true || defaultsStarted.current) return;
+    if (!visible || !nativeGuard || owner !== true || !localOwnerPage || defaultsStarted.current) return;
     defaultsStarted.current = true;
     let settled = false;
     let active = true;
@@ -483,10 +484,10 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
       setDefaultsReady(true);
     }).finally(() => { settled = true; if (active) setLoading(false); });
     return () => { active = false; if (!settled) defaultsStarted.current = false; };
-  }, [visible, nativeGuard, owner]);
+  }, [visible, nativeGuard, owner, localOwnerPage]);
 
   useEffect(() => {
-    if (!visible || owner === null || (owner === true && nativeGuard && !defaultsReady)) return;
+    if (!visible || owner === null || (owner === true && nativeGuard && localOwnerPage && !defaultsReady)) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
@@ -613,7 +614,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         setError("");
         const prevCheck = updateCheckedAtRef.current[target];
         const checkDue = shouldCheckMiniAppUpdate(prevCheck?.revision === listed.revision ? prevCheck.at : undefined, Date.now(), isManualCheck);
-        if (owner === true && nativeGuard && listed.status === "active" && checkDue) {
+        if (owner === true && nativeGuard && localOwnerPage && listed.status === "active" && checkDue) {
           const checkSeq = ++updateCheckSeqRef.current;
           try {
             const rawUpdate = await api<unknown>(`/api/mini-apps/${encodeURIComponent(target)}/update`, {
@@ -670,10 +671,10 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     };
     void sync();
     return () => { active = false; controller.abort(); clearTimeout(timer); };
-  }, [selectedId, refreshKey, visible, owner, nativeGuard, defaultsReady, storageKey]);
+  }, [selectedId, refreshKey, visible, owner, nativeGuard, localOwnerPage, defaultsReady, storageKey]);
 
   useMiniAppLiveSync({
-    enabled: Boolean(visible && owner === true && nativeGuard && defaultsReady),
+    enabled: Boolean(visible && owner === true && nativeGuard && (!localOwnerPage || defaultsReady)),
     onAppChanged: (event) => { delete updateCheckedAtRef.current[event.appId]; setRefreshKey((current) => current + 1); },
     onDataChanged: (event) => {
       const next = applyMiniAppDataChanged(stateRef.current, event.datasetId, event.revision);
@@ -952,7 +953,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
 
   const libraryPopover = (
     <MiniAppLibraryPopover open={libraryOpen} inventory={inventory ?? []} issues={defaultIssues} busyKind={busyKind}
-      focusKind={libraryFocus} owner={owner} nativeGuard={nativeGuard}
+      focusKind={libraryFocus} owner={owner} nativeGuard={nativeGuard && localOwnerPage}
       selectedId={selectedId} selectedUpdate={selectedUpdate} updatingAppId={updatingAppId} updateError={updateError}
       restoreFocusOnError={updateSource === "library"}
       onToggle={() => { setLibraryFocus(null); setLibraryOpen((current) => !current); }} onClose={() => setLibraryOpen(false)}

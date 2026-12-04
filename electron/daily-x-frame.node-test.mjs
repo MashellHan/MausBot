@@ -52,6 +52,11 @@ test("only the local host authorizes its named direct Daily X frame", () => {
   }
   main.frames = [frame];
   assert.equal(createDailyXFrameNavigation()(navigation, main, "https://cloud.example", true), false);
+  const tailnetMain = { origin: "https://macmini-2.tail2fae13.ts.net", url: "https://macmini-2.tail2fae13.ts.net/", frames: [] };
+  const tailnetFrame = { ...frame, parent: tailnetMain };
+  tailnetMain.frames.push(tailnetFrame);
+  assert.equal(createDailyXFrameNavigation()({ ...navigation, frame: tailnetFrame, initiator: tailnetMain }, tailnetMain, (origin) => origin === "https://macmini-2.tail2fae13.ts.net", true), true);
+  assert.equal(createDailyXFrameNavigation()({ ...navigation, frame: tailnetFrame, initiator: tailnetMain }, tailnetMain, (origin) => origin === LOCAL, true), false);
 });
 
 test("the actual combined handlers allow the latest redirect and retain the frame after a name change", () => {
