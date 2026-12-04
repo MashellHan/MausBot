@@ -103,6 +103,7 @@
     "check:plan": "node scripts/check.mjs plan",
     "check:edit": "node scripts/check.mjs edit",
     "check:ready": "node scripts/check.mjs ready",
+    "qa:overnight": "node scripts/qa/overnight-qa.mjs",
     "team:health": "node scripts/team-health.mjs",
     "upstream:audit": "node scripts/upstream-sync-audit.mjs"
   },
