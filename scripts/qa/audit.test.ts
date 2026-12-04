@@ -232,4 +232,36 @@ describe("proactive QA audit", () => {
     expect(posted[0].labels).toEqual(["qa:audit", "qa:p1", "qa:scope:mini-apps", "owner:front", "qa:untriaged"]);
     expect(posted[1].labels).toEqual(["qa:audit", "qa:p2", "qa:scope:memory", "owner:back", "qa:untriaged"]);
   });
+
+  it("detects UI listener leaks, client unguarded JSON.parse, shell:true, and unsanitized HTML sinks", () => {
+    const files: Record<string, string> = {
+      "src/components/LeakyPanel.tsx": [
+        "export function LeakyPanel(raw: string) {",
+        "  window.addEventListener('resize', () => {});",
+        "  const parsed = JSON.parse(raw);",
+        "  return <div dangerouslySetInnerHTML={{ __html: parsed.html }} />;",
+        "}",
+      ].join("\n"),
+      "src/components/SafePanel.tsx": [
+        "export function SafePanel(html: string) {",
+        "  const sanitized = sanitizeHtml(html);",
+        "  window.addEventListener('resize', () => {}, { once: true });",
+        "  return <div dangerouslySetInnerHTML={{ __html: sanitized }} />;",
+        "}",
+      ].join("\n"),
+      "server/unsafe-exec.ts": "import { spawn } from 'node:child_process';\nexport const run = (cmd: string) => spawn(cmd, { shell: true });\n",
+    };
+    const findings = scanCodebaseFindings({
+      allFiles: Object.keys(files),
+      recentFiles: [],
+      readText: (file) => files[file],
+      fileExists: (file) => file in files,
+    });
+    expect(findings.map((f) => [f.rule, f.file, f.priority])).toEqual([
+      ["security-shell-true", "server/unsafe-exec.ts", "p1"],
+      ["security-unsafe-html", "src/components/LeakyPanel.tsx", "p1"],
+      ["ui-listener-leak", "src/components/LeakyPanel.tsx", "p2"],
+      ["unguarded-json-parse", "src/components/LeakyPanel.tsx", "p2"],
+    ]);
+  });
 });
