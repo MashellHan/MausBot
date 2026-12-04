@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { INSTRUCTION_FILE, restorePaths, validRelative } from "./workspace-backup-paths.ts";
 
@@ -82,9 +83,9 @@ describe("workspace-backup-paths", () => {
       rp.fields(payload);
 
       expect(payload.cwd).toBe("/new/data");
-      expect(payload.pinnedCwd).toBe("/new/data/workspaces/scout");
+      expect(payload.pinnedCwd).toBe(join("/new/data", "workspaces/scout"));
       expect(payload.nested[0]).toEqual({
-        filePath: "/new/data/attachments/img.png",
+        filePath: join("/new/data", "attachments/img.png"),
         untouched: "/old/data/keep-prose",
       });
       expect(payload.siblingPrefix.cwd).toBe("/old/data-evil/workspaces/scout");
@@ -130,7 +131,7 @@ describe("workspace-backup-paths", () => {
 
       expect(botDef.cwd).toBeUndefined();
       expect(botDef.pinnedCwd).toBeUndefined();
-      expect(botDef.workspace).toBe("/Users/alice/OpenMausBot/workspaces/bot-a");
+      expect(botDef.workspace).toBe(join("/Users/alice/OpenMausBot", "workspaces/bot-a"));
       expect(botDef.resumeCursors).toEqual({});
       expect(botDef.attachments).toEqual([
         { path: "E:\\External\\doc1.pdf" },
@@ -258,16 +259,16 @@ describe("workspace-backup-paths", () => {
 
       rp.message(msg);
 
-      expect(msg.attachments).toEqual([{ path: "/new/data/attachments/one.txt" }]);
-      expect(msg.images).toEqual([{ localPath: "/new/data/attachments/pic.png" }]);
-      expect(msg.fileAttachments).toEqual([{ filePath: "/new/data/attachments/doc.pdf" }]);
-      expect(msg.file).toEqual({ path: "/new/data/attachments/single.csv" });
-      expect(msg.card).toEqual({ nested: { path: "/new/data/attachments/card.json" } });
+      expect(msg.attachments).toEqual([{ path: join("/new/data", "attachments/one.txt") }]);
+      expect(msg.images).toEqual([{ localPath: join("/new/data", "attachments/pic.png") }]);
+      expect(msg.fileAttachments).toEqual([{ filePath: join("/new/data", "attachments/doc.pdf") }]);
+      expect(msg.file).toEqual({ path: join("/new/data", "attachments/single.csv") });
+      expect(msg.card).toEqual({ nested: { path: join("/new/data", "attachments/card.json") } });
       expect(msg.otherObject).toEqual({ path: "/old/data/untouched.txt" });
 
       const lines = String(msg.text).split("\n");
-      expect(lines[0]).toBe('<attached-file path="/new/data/attachments/a&amp;b.txt" name="a&amp;b.txt" />');
-      expect(lines[3]).toBe('<attached-image path="/new/data/attachments/shot.png" name="shot.png" />');
+      expect(lines[0]).toBe(`<attached-file path="${join("/new/data", "attachments/a&amp;b.txt")}" name="a&amp;b.txt" />`);
+      expect(lines[3]).toBe(`<attached-image path="${join("/new/data", "attachments/shot.png")}" name="shot.png" />`);
       expect(lines[6]).toBe('<attached-file path="/old/data/attachments/in-code.txt" name="in-code.txt" />');
       expect(lines[9]).toBe('  <attached-file path="/old/data/attachments/indented.txt" name="indented.txt" />');
       expect(lines[11]).toBe('<attached-file path="/old/data/attachments/trailing.txt" name="trailing.txt" /> extra words');
@@ -280,7 +281,7 @@ describe("workspace-backup-paths", () => {
       expect(() => rp.message("plain")).not.toThrow();
       const nonStringText = { text: 123, attachments: [{ path: "/old/data/a.txt" }] };
       rp.message(nonStringText);
-      expect(nonStringText).toEqual({ text: 123, attachments: [{ path: "/new/data/a.txt" }] });
+      expect(nonStringText).toEqual({ text: 123, attachments: [{ path: join("/new/data", "a.txt") }] });
     });
   });
 });
