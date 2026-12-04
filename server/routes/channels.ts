@@ -67,6 +67,7 @@ export interface ChannelRouteDeps {
   roomMemberContexts: Pick<RoomContextTracker, "request">;
   skillReview: Pick<SkillReview, "dropThread">;
   groupSpeakers: ReadonlyMap<string, { botId: string }>;
+  roomExecThreadIds?: (roomThreadId: string) => string[];
   groupTurnOperations: ReadonlyMap<string, ReadonlySet<{ threadId: string; cancelled: boolean }>>;
   lastReply: Pick<Map<string, string>, "delete">;
   cloudThreadRefusal(auth: RequestAuth, threadId: string): string | null;
@@ -120,7 +121,7 @@ type StopAnswer = { status: 200 | 403 | 409; body: { ok: true } | { error: strin
 export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
   const {
     store, cfg, broadcast, notificationListed, actorKey, threadStarters, phoneSecretSubmissions, sendSequencer, roomMemberContexts, skillReview,
-    groupSpeakers, groupTurnOperations, lastReply, cloudThreadRefusal, messageSender, usageTriggerFor, publicGroupState,
+    groupSpeakers, roomExecThreadIds, groupTurnOperations, lastReply, cloudThreadRefusal, messageSender, usageTriggerFor, publicGroupState,
     groupWithThread, updateChannel, groupIsWorking, groupThreadIsWorking, readCursor, pageSize, messagePage,
     resolveReplyTarget, runningTurnInstance, startGroupTurn, engineSteersImages, applyRoomHoldsFromMessage, cancelGroupTurnOperations,
     drainQueuedChannelSends, clearTurnDigestState, closeOpenApprovals, revokeInternalCapabilitiesForThread,
@@ -686,27 +687,33 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           : activeOperations.length > 0
             ? [...new Set(activeOperations.map((operation) => operation.threadId))]
             : [group.threadId];
-        const interruptTargets = targetThreadIds.map((threadId) => {
-          const speaker = groupSpeakers.get(threadId);
-          const busy = speaker
-            ? store.bot(speaker.botId)
-            : threadId === group.threadId && group.busyBotId
-              ? store.bot(group.busyBotId)
-              : undefined;
-          return {
-            threadId,
-            instance: busy ? runningTurnInstance(busy, threadId) : undefined,
-          };
+        const interruptTargets = targetThreadIds.flatMap((roomThreadId) => {
+          const execIds = roomExecThreadIds?.(roomThreadId) ?? [roomThreadId];
+          const entries = execIds.map((execThreadId) => {
+            const speaker = groupSpeakers.get(execThreadId);
+            const busy = speaker
+              ? store.bot(speaker.botId)
+              : execThreadId === group.threadId && group.busyBotId
+                ? store.bot(group.busyBotId)
+                : undefined;
+            return {
+              roomThreadId,
+              threadId: execThreadId,
+              instance: busy ? runningTurnInstance(busy, execThreadId) : undefined,
+            };
+          });
+          return entries;
         });
         const refusal = targetThreadIds.map((threadId) => owners.stopRefusal(auth, threadId)).find(Boolean);
         if (refusal) return { status: 403, body: { error: refusal, code: "stop_not_yours" } };
         // Abort every queued operation before the first provider round trip, so none begins while Stop awaits.
-        for (const { threadId } of interruptTargets) cancelGroupTurnOperations(group.id, threadId);
-        for (const { threadId, instance } of interruptTargets) {
+        for (const roomThreadId of targetThreadIds) cancelGroupTurnOperations(group.id, roomThreadId);
+        await Promise.all(interruptTargets.map(async ({ threadId, instance }) => {
           revokeInternalCapabilitiesForThread(threadId);
           await instance?.adapter.interruptTurn(threadId).catch(() => {});
           closeOpenApprovals(threadId);
-        }
+        }));
+        for (const roomThreadId of targetThreadIds) revokeInternalCapabilitiesForThread(roomThreadId);
         return { status: 200, body: { ok: true } };
       });
       return json(res, answer.status, answer.body);
