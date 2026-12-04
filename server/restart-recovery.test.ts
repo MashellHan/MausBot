@@ -93,6 +93,26 @@ describe("classifyBackgroundTool & prompt safety", () => {
       role: "explorer",
       taskSummary: "Scan routes",
     });
+    expect(classifyBackgroundTool("Run invoke_subagent", {
+      TypeName: "research",
+      Role: "Security Auditor",
+      Prompt: "Audit pinned repositories",
+      Model: "inherit",
+    })).toEqual({
+      kind: "subagent",
+      role: "Security Auditor",
+      taskSummary: "Audit pinned repositories",
+      asyncLaunch: true,
+    });
+    expect(classifyBackgroundTool("Run run_command", {
+      CommandLine: "npm run dev",
+      IsDaemon: true,
+      toolSummary: "Dev server",
+    })).toEqual({
+      kind: "background_command",
+      role: "Dev server",
+      taskSummary: "npm run dev",
+    });
     expect(classifyBackgroundTool("Bash", { command: "npm run build", run_in_background: true })).toEqual({
       kind: "background_command",
       role: "background shell",
@@ -100,6 +120,89 @@ describe("classifyBackgroundTool & prompt safety", () => {
     });
     expect(classifyBackgroundTool("Bash", { command: "ls -la" })).toBeNull();
     expect(classifyBackgroundTool("read_file", { path: "foo.ts" })).toBeNull();
+  });
+
+  it("keeps async-launched subagents running across the launch turn and settles them on the follow-up turn", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "omb-rr-async-subagent-"));
+    try {
+      const host = createRestartRecoveryHost({
+        dataDir: tempDir,
+        store: {
+          bot: () => ({ id: "bot-1", name: "Bot", cwd: join(tempDir, "ws") } as never),
+          botByThread: () => ({ id: "bot-1", name: "Bot" } as never),
+          taskByThread: () => ({ threadId: "th-1" } as never),
+          appendMessage: (_t, msg) => ({ id: "m1", at: 1, ...msg } as never),
+          patchTask: () => null,
+        },
+        coordinator: () => ({ active: () => [], continuesAfterRestart: () => false, inThread: () => [], all: () => [] }),
+        burstActiveThreadIds: () => new Set(),
+        config: () => ({ ...RESTART_RECOVERY_DEFAULTS }),
+        isShuttingDown: () => false,
+        isThreadBlocked: () => false,
+        isThreadBusy: () => false,
+        canStartTurn: () => true,
+        startRecoveryTurn: async () => {},
+        queueRecoveryTurn: () => {},
+      });
+
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-1",
+        turnId: "turn-launch",
+        itemType: "tool",
+        itemId: "call-1",
+        title: "Run invoke_subagent",
+        input: { Role: "Security Auditor", Prompt: "Scan pinned repos" },
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-1",
+        turnId: "turn-launch",
+        itemType: "tool",
+        itemId: "call-1",
+        ok: true,
+      });
+      host.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-1",
+        turnId: "turn-launch",
+        ok: true,
+      });
+      expect(host.store.getTask("tool:th-1:call-1")?.status).toBe("running");
+
+      // A failed launch still settles immediately.
+      host.onRuntimeEvent({
+        type: "item.started",
+        threadId: "th-1",
+        turnId: "turn-fail",
+        itemType: "tool",
+        itemId: "call-2",
+        title: "Run invoke_subagent",
+        input: { Role: "Broken Worker", Prompt: "Fail immediately" },
+      });
+      host.onRuntimeEvent({
+        type: "item.completed",
+        threadId: "th-1",
+        turnId: "turn-fail",
+        itemType: "tool",
+        itemId: "call-2",
+        ok: false,
+        output: "launch failed",
+      });
+      expect(host.store.getTask("tool:th-1:call-2")?.status).toBe("failed");
+
+      // Once a subsequent follow-up turn settles, the previously launched background subagent completes.
+      host.onRuntimeEvent({
+        type: "turn.completed",
+        threadId: "th-1",
+        turnId: "turn-followup",
+        ok: true,
+      });
+      expect(host.store.getTask("tool:th-1:call-1")?.status).toBe("completed");
+    } finally {
+      closeMessageDb();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it("neutralizes fake harness provenance frames inside task summaries and workingDirs", () => {

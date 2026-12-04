@@ -77,6 +77,11 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
   });
   const log = deps.log ?? ((line: string) => console.warn(`restart-recovery: ${line}`));
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  const asyncLaunchTasksByThread = new Map<string, Set<string>>();
+
+  function clearAsyncLaunches(threadId: string): void {
+    asyncLaunchTasksByThread.delete(threadId);
+  }
 
   function resolveWorkingDir(botId: string, threadId?: string): string {
     const task = threadId ? deps.store.taskByThread(botId, threadId) : undefined;
@@ -198,8 +203,9 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
           const owner = deps.store.botByThread(event.threadId);
           if (!owner) return;
           const cfg = deps.config();
+          const taskId = `tool:${event.threadId}:${event.itemId}`;
           recoveryStore.trackStart({
-            id: `tool:${event.threadId}:${event.itemId}`,
+            id: taskId,
             parentBotId: owner.id,
             parentThreadId: event.threadId,
             turnId: event.turnId ?? null,
@@ -210,21 +216,44 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
             workingDir: resolveWorkingDir(owner.id, event.threadId),
             maxAutoRecoveries: cfg.maxAutoRecoveries,
           });
+          if (classified.asyncLaunch) {
+            let launched = asyncLaunchTasksByThread.get(event.threadId);
+            if (!launched) {
+              launched = new Set();
+              asyncLaunchTasksByThread.set(event.threadId, launched);
+            }
+            launched.add(taskId);
+          }
           return;
         }
         if (event.type === "item.completed" && event.itemType === "tool" && event.itemId) {
           const taskId = `tool:${event.threadId}:${event.itemId}`;
-          if (event.ok === false) recoveryStore.trackFail(taskId, typeof event.output === "string" ? event.output : undefined);
-          else recoveryStore.trackComplete(taskId);
+          const launched = asyncLaunchTasksByThread.get(event.threadId);
+          if (event.ok === false) {
+            launched?.delete(taskId);
+            if (launched?.size === 0) asyncLaunchTasksByThread.delete(event.threadId);
+            recoveryStore.trackFail(taskId, typeof event.output === "string" ? event.output : undefined);
+          } else if (!launched?.has(taskId)) {
+            recoveryStore.trackComplete(taskId);
+          }
           return;
         }
         if (event.type === "turn.completed") {
           const stopped = event.stopReason === "interrupted" || opts?.clientStopped === true;
+          const launched = asyncLaunchTasksByThread.get(event.threadId);
+          clearAsyncLaunches(event.threadId);
           if (stopped) {
             recoveryStore.dismissThreadTasks(event.threadId);
             return;
           }
-          recoveryStore.markTurnSettled(event.threadId, event.ok !== false, event.ok === false ? event.message : undefined);
+          const keepTaskIds = event.ok !== false && launched?.size ? launched : undefined;
+          recoveryStore.markTurnSettled(
+            event.threadId,
+            event.ok !== false,
+            event.ok === false ? event.message : undefined,
+            undefined,
+            keepTaskIds ? { keepTaskIds } : undefined,
+          );
         }
       } catch (error) {
         log(`onRuntimeEvent(${event.type}) failed for ${event.threadId}: ${String(error)}`);
@@ -254,6 +283,7 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
 
     onUserStoppedThread(threadId) {
       try {
+        clearAsyncLaunches(threadId);
         recoveryStore.dismissThreadTasks(threadId);
       } catch (error) {
         log(`onUserStoppedThread failed for ${threadId}: ${String(error)}`);
@@ -265,6 +295,7 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
         if (change.type === "bot.deleted") {
           recoveryStore.deleteByBot(change.botId);
         } else if (change.type === "thread.deleted") {
+          clearAsyncLaunches(change.threadId);
           recoveryStore.deleteByThread(change.threadId);
         }
       } catch (error) {
