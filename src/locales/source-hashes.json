@@ -4653,7 +4653,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11602,7 +11611,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -15950,7 +15968,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20151,7 +20178,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -32040,7 +32076,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -40529,7 +40574,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -48709,7 +48763,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -56357,7 +56420,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -68367,7 +68439,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -76069,7 +76150,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82512,7 +82602,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -87133,7 +87232,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -93739,7 +93847,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -106322,7 +106439,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -118225,7 +118351,16 @@
       "grokMove.connector.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
       "grokMove.connector.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
       "grokMove.connector.failed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
-      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "grokMove.connector.stopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "model.favorites": "7a1f2a83aca9a0819f244d5b4a7a0e7f6b779eb709dd4744136b22e724dbb10b",
+      "chat.emailDraft.sending": "b8ed5279e897be5def6b902caa5121b3c1ee6957209f715187878a93ae0ca8be",
+      "serverError.emailDraft.sendBusy": "444ffcf157f902e15f639c44c1fc31a59fdec0fa4f07dea0c8a2b0b418d4c4cb",
+      "serverError.emailDraft.sendOwnGmail": "376f1c8c52c70b7670d589bbbbe3a9ac2abe1bd24a00c451b315f325611c781b",
+      "serverError.emailDraft.sendNotAllowed": "07c5b8520ef2695baed9740d4a788b0f5c5ccb4ce3a5860102f079740349e301",
+      "serverError.emailDraft.sendChanged": "c849944766763bfd8c1ec08839ba526246ceb9633ac80abc665db9218ec0da5e",
+      "serverError.emailDraft.sendUnreadable": "0678cf5f2ea01769e1293a1849f6dece5b99d0425090bc880ba25c45fab00230",
+      "serverError.emailDraft.sendUnknown": "1a60d3126322e9c838a9aa22cc86c619ffdff7908bb76f261d9c653dc2c4174a",
+      "serverError.emailDraft.htmlUnsendable": "1ee2e5eda0e71b2cd2fd9776bce1f05cb51216622d98ad3e27d36d27b9d960bf"
     }
   }
 }
