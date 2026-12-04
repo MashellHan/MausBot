@@ -3,14 +3,13 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 
 import { writeFileAtomic } from "./atomic.ts"; import { BOTS_FILE, JsonRegistry, persistedPin, type RegistryDurability, type RegistryStore } from "./registry-store.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, deferrablePatch, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
-import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
-import { reorderInPlace } from "../shared/bot-order.ts"; import { trimOutboundPolicy } from "../shared/outbound.ts";
-import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts"; import { reshowWhenMoved } from "../shared/default-bot.ts";
-import { ensureSections, readSections, changeEmptySection } from "./section-context.ts";
+import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts";
+import { reorderInPlace } from "../shared/bot-order.ts";
+import { botOwner, ownerEmail } from "../shared/bot-owner.ts"; import { reshowWhenMoved } from "../shared/default-bot.ts";
+import { ensureSections, readSections } from "./section-context.ts";
 import type { TeamComputers } from "./team-computers.ts";
-import { removeBotFolder, soulFile, soulHash, writeAgentMirror, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
+import { removeBotFolder, soulHash, writeAgentMirror, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
-import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
@@ -21,8 +20,7 @@ import { newId, type ModelSelection } from "./contracts.ts";
 import { pickBotName } from "./names.ts";
 import { rotationColor } from "./bot-look.ts";
 import { redactBotAuthored } from "./message-redaction.ts";
-import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
-import { approvalModeFor, botLevelOnItsEngine, isApprovalMode, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
+import { approvalModeFor, botLevelOnItsEngine, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import type { ComputerEngineMove } from "./computer-engine-removal.ts";
 import { planRetireInstances, renameBotInstances, type RetireInstancesOptions } from "./store-instances.ts";
@@ -48,7 +46,19 @@ import { buildTask, newTaskIdentity, threadTitleFrom, UNTITLED_THREAD, type NewT
 import { repairLegacyWorkThreads } from "./legacy-work-threads.ts";
 import { createBotFork, createGroupFork } from "./store-forks.ts";
 import { createThreadBotIndex } from "./thread-bot-index.ts";
-import { activeGroupTask, groupTaskByThread, groupTasks, migrateGroupTaskRead, mirrorActiveGroupTask, refreshGroupUnread, setGroupTaskRead, syncGroupReadPatch } from "./group-task-state.ts";
+import { activeGroupTask, groupTaskByThread, groupTasks, mirrorActiveGroupTask, refreshGroupUnread, setGroupTaskRead, syncGroupReadPatch } from "./group-task-state.ts";
+import { mirrorActiveTaskOnBot, normalizeLoadedBotTasks, normalizeLoadedBots, normalizeLoadedGroups, taskCountsAsBotUnread } from "./store-bootstrap.ts";
+import {
+  changeEmptyStoreSection,
+  deleteStoreSection,
+  renameStoreSection,
+  sectionKey,
+  setStoreBotsSection,
+  setStoreChiefOfStaff,
+  updateStoreTeamMembers,
+  type SectionStoreHost,
+} from "./store-sections.ts";
+export { sectionKey };
 export { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 export { threadTitleFrom, UNTITLED_THREAD } from "./task-record.ts";
 import { normalizeGroupDefaultResponder, pruneRoomHolds } from "./room-response.ts";
@@ -170,14 +180,8 @@ const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
 
 const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
 
-export const sectionKey = (section?: string | null): string => section?.trim() || "";
-
 export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
   return resolveMentions(text, peers, picked).bots;
-}
-
-function taskCountsAsBotUnread(task: { unread?: boolean; routineRunId?: string; archivedAt?: number }): boolean {
-  return Boolean(task.unread) && !task.routineRunId && task.archivedAt === undefined;
 }
 
 export class Store {
@@ -231,247 +235,22 @@ export class Store {
     // Before the grant recovery below sets a thread to Ask: that Ask is not the legacy default's.
     const legacyWork = repairLegacyWorkThreads(DATA_DIR, this.bots, botsLoaded || !existsSync(BOTS_FILE)); let botsMigrated = Boolean(legacyWork?.changed);
     const browserProfileAliases = loadBrowserProfileIdAliases();
-    const chiefSectionsSeen = new Set<string>();
-    let groupsMigrated = false;
-    for (const b of this.bots) {
-      if (b.busy || (b.activity !== undefined && b.activity !== "idle")) botsMigrated = true;
-      b.busy = false;
-      b.activity = "idle"; if (dropRetiredApps(b)) botsMigrated = true; if (grantScopedApps(b)) botsMigrated = true; if (trimOutboundPolicy(b)) botsMigrated = true;
-      if (typeof b.soul !== "string") {
-        b.soul = "";
-        botsMigrated = true;
-      }
-      if (b.soulHash !== soulHash(b.soul)) {
-        b.soulHash = soulHash(b.soul);
-        botsMigrated = true;
-      }
-      if (!existsSync(soulFile(b.id))) {
-        try { writeSoulMirror(b.id, b.soul, false); } catch (e) {
-          console.warn(`[bot-folder] could not create SOUL.md for ${b.id}: ${(e as Error).message}`);
-        }
-      }
-      if (b.browserProfile) {
-        const browserProfile = browserProfileAliases.get(b.browserProfile);
-        if (browserProfile && browserProfile !== b.browserProfile) {
-          b.browserProfile = browserProfile;
-          botsMigrated = true;
-        }
-      }
-      if (b.cloudBackend !== undefined && b.cloudBackend !== "box" && b.cloudBackend !== "vps") {
-        delete b.cloudBackend;
-        botsMigrated = true;
-      }
-      if (b.sharedComputerId !== undefined && (typeof b.sharedComputerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.sharedComputerId))) {
-        delete b.sharedComputerId;
-        delete b.sharedComputerName;
-        botsMigrated = true;
-      }
-      if (b.sharedComputerName !== undefined && (!b.sharedComputerId || typeof b.sharedComputerName !== "string" || !b.sharedComputerName.trim() || b.sharedComputerName.length > 120)) {
-        delete b.sharedComputerName;
-        botsMigrated = true;
-      }
-      if (b.autoStartVps !== undefined && b.autoStartVps !== true && b.autoStartVps !== false) {
-        delete b.autoStartVps;
-        botsMigrated = true;
-      }
-      if (b.managedSections !== undefined && (!b.chiefOfStaff || !Array.isArray(b.managedSections) ||
-          b.managedSections.length > 100 || b.managedSections.some(section => typeof section !== "string" || section.length > 60))) {
-        delete b.managedSections;
-        botsMigrated = true;
-      }
-      if (b.approvalMode !== undefined && !isApprovalMode(b.approvalMode)) {
-        delete b.approvalMode;
-        botsMigrated = true;
-      }
-      // Revoke an unactivated elevation before schedulers, listeners or HTTP can start any new work.
-      if (b.approvalGrant !== undefined) {
-        const threadOnly = b.approvalGrant.threadOnly === true;
-        if (threadOnly) {
-          const target = b.tasks?.find(task => task.threadId === b.approvalGrant?.threadId);
-          if (target) { target.approvalMode = "ask"; target.autoApprove = false; }
-        }
-        if (!threadOnly) {
-        b.approvalMode = "ask";
-        b.autoApprove = false;
-        for (const task of b.tasks ?? []) {
-          if (task.approvalMode === "full" || task.approvalMode === "custom") {
-            task.approvalMode = "ask";
-            task.autoApprove = false;
-          }
-        }
-        }
-        delete b.approvalGrant;
-        botsMigrated = true;
-      }
-      const avatar = botAvatarProfile(b);
-      if (b.avatarUrl !== undefined && avatar.avatarUrl !== b.avatarUrl) {
-        delete b.avatarUrl;
-        botsMigrated = true;
-      }
-      if (b.avatarCrop !== undefined && avatar.avatarCrop !== b.avatarCrop) {
-        delete b.avatarCrop;
-        botsMigrated = true;
-      }
-      if (b.avatarZoom !== undefined) {
-        const zoom = clampAvatarZoom(b.avatarZoom);
-        if (zoom === AVATAR_ZOOM_MIN) {
-          delete b.avatarZoom;
-          botsMigrated = true;
-        } else if (b.avatarZoom !== zoom) {
-          b.avatarZoom = zoom;
-          botsMigrated = true;
-        }
-      }
-      for (const key of ["avatarFocusX", "avatarFocusY"] as const) {
-        if (b[key] === undefined) continue;
-        const focus = clampAvatarFocus(b[key]);
-        if (focus === AVATAR_FOCUS_CENTER) {
-          delete b[key];
-          botsMigrated = true;
-        } else if (b[key] !== focus) {
-          b[key] = focus;
-          botsMigrated = true;
-        }
-      }
-    }
-    for (const b of this.bots) {
-      if (!b.chiefOfStaff) continue;
-      const key = chiefScope(b);
-      if (!chiefSectionsSeen.has(key)) {
-        chiefSectionsSeen.add(key);
-        if (b.hidden) {
-          b.hidden = false;
-          botsMigrated = true;
-        }
-        continue;
-      }
-      b.chiefOfStaff = false;
-      delete b.managedSections;
-      botsMigrated = true;
-    }
-    for (const b of this.bots) {
-      const savedPeers: unknown = b.peers;
-      if (savedPeers === null) { delete b.peers; botsMigrated = true; } else if (savedPeers !== undefined && (!Array.isArray(savedPeers) || savedPeers.some((id) => typeof id !== "string"))) {
-        b.peers = []; botsMigrated = true;
-      }
-      if (!b.alwaysAllow?.length) continue;
-      let changed = false;
-      const migrated = b.alwaysAllow.map((key) => {
-        const match = key.match(/^(ask_bot|delegate_bot):@(.+)$/);
-        if (!match) return key;
-        const candidates = this.bots.filter((candidate) => candidate.name === match[2]);
-        if (candidates.length !== 1) return key;
-        changed = true;
-        return peerAllowKey(match[1] as PeerAction, candidates[0]!.id);
-      });
-      if (changed) { b.alwaysAllow = [...new Set(migrated)]; botsMigrated = true; }
-    }
+    if (normalizeLoadedBots(this.bots, { browserProfileAliases })) botsMigrated = true;
     if (recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
     const botIds = new Set(this.bots.map((b) => b.id));
-    for (const g of this.groups) {
-      g.busyBotId = null;
-      delete g.turnStartedAt;
-      if (botsLoaded && !g.dm && g.memberIds.some((id) => !botIds.has(id) && !id.startsWith("link-"))) {
-        g.memberIds = g.memberIds.filter((id) => botIds.has(id) || id.startsWith("link-")); // A member that lives in another of the person's places (server/bot-link/) is no bot of bots.json: the link, which starts later, says whether it is still there.
-        groupsMigrated = true;
-      }
-      const normalized = normalizeGroupDefaultResponder(g.defaultResponder, g.memberIds, Boolean(g.dm));
-      if (JSON.stringify(normalized) !== JSON.stringify(g.defaultResponder)) groupsMigrated = true;
-      g.defaultResponder = normalized;
-      if (g.holds !== undefined || g.heldMessages !== undefined) {
-        const before = JSON.stringify([g.holds, g.heldMessages]);
-        pruneRoomHolds(g);
-        if (JSON.stringify([g.holds, g.heldMessages]) !== before) groupsMigrated = true;
-      }
-      if (g.dm) {
-        if (g.tasks !== undefined) {
-          delete g.tasks;
-          groupsMigrated = true;
-        }
-        continue;
-      }
-      if (!g.tasks?.length) {
-        const initialTask: GroupTaskRecord = {
-          threadId: g.threadId,
-          title: this.firstUserLine(g.threadId) ?? UNTITLED_TASK,
-          createdAt: g.createdAt,
-          updatedAt: g.createdAt,
-        };
-        if (g.pinnedCwd !== undefined) initialTask.pinnedCwd = g.pinnedCwd;
-        if (g.pinnedMessageId) initialTask.pinnedMessageId = g.pinnedMessageId;
-        g.tasks = [initialTask];
-        groupsMigrated = true;
-      }
-      let active = g.tasks.find((task) => task.threadId === g.threadId);
-      if (!active) {
-        active = g.tasks[0]!;
-        g.threadId = active.threadId;
-        groupsMigrated = true;
-      }
-      g.pinnedCwd = active.pinnedCwd;
-      g.pinnedMessageId = active.pinnedMessageId;
-      if (migrateGroupTaskRead(g, active)) groupsMigrated = true;
-    }
+    const groupsMigrated = normalizeLoadedGroups(this.groups, {
+      botsLoaded,
+      botIds,
+      firstUserLine: (threadId) => this.firstUserLine(threadId),
+    });
     if (groupsMigrated) this.saveGroups();
     const clearModelCopies = !existsSync(THREAD_MODEL_COPIES_CLEARED) && (botsLoaded || !existsSync(BOTS_FILE));
     const fillAskedAts = !existsSync(ASKED_AT_FILLED) && (botsLoaded || !existsSync(BOTS_FILE));
-    for (const b of this.bots) {
-      if (b.projects?.some((project) => "modelSelection" in project)) {
-        b.projects = b.projects.map(({ id, name, emoji }) => ({ id, name, ...(isProjectEmoji(emoji) ? { emoji } : {}) }));
-        botsMigrated = true;
-      }
-      b.tasks ??= [];
-      let active = b.tasks.find((task) => task.threadId === b.threadId);
-      if (!active) {
-        active = {
-          threadId: b.threadId,
-          title: this.firstUserLine(b.threadId) ?? UNTITLED_TASK,
-          createdAt: b.createdAt,
-          updatedAt: b.createdAt,
-          resumeCursors: b.resumeCursors ?? {},
-        };
-        b.tasks.unshift(active);
-        botsMigrated = true;
-      }
-      for (const task of b.tasks) {
-        if (clearModelCopies && task.modelSelection !== undefined && sameModelSelection(task.modelSelection, b.modelSelection)) {
-          delete task.modelSelection;
-          botsMigrated = true;
-        }
-        if (!task.resumeCursors) {
-          task.resumeCursors = task === active ? (b.resumeCursors ?? {}) : {};
-          botsMigrated = true;
-        }
-        if (task.unread === undefined) {
-          task.unread = task === active && b.unread;
-          botsMigrated = true;
-        }
-        if (task.routineRunId && task.unread) {
-          task.unread = false;
-          botsMigrated = true;
-        }
-        if (task === active) {
-          if (task.rewound === undefined && b.rewound !== undefined) {
-            task.rewound = b.rewound;
-            botsMigrated = true;
-          }
-          if (task.pinnedMessageId === undefined && b.pinnedMessageId !== undefined) {
-            task.pinnedMessageId = b.pinnedMessageId;
-            botsMigrated = true;
-          }
-        }
-        if (task.approvalMode !== undefined && !isApprovalMode(task.approvalMode)) {
-          delete task.approvalMode;
-          botsMigrated = true;
-        }
-        if (task.busy !== undefined || task.activity !== undefined || task.turnStartedAt !== undefined) botsMigrated = true;
-        task.busy = false;
-        task.activity = "idle";
-        task.turnStartedAt = undefined;
-      }
-      this.mirrorActiveTask(b, active);
-      b.unread = b.tasks.some(taskCountsAsBotUnread);
-    }
+    if (normalizeLoadedBotTasks(this.bots, {
+      clearModelCopies,
+      isProjectEmoji,
+      firstUserLine: (threadId) => this.firstUserLine(threadId),
+    })) botsMigrated = true;
     if (botsMigrated) this.saveBots();
     legacyWork?.done();
     if (clearModelCopies) writeFileAtomic(THREAD_MODEL_COPIES_CLEARED, "Threads follow their bot's model; the copies older builds made are cleared.\n", { mode: 0o600 });
@@ -605,99 +384,29 @@ export class Store {
     }
   }
 
+  private sectionHost(): SectionStoreHost {
+    return {
+      bots: this.bots,
+      groups: this.groups,
+      sections: () => this.sections,
+      own: (id) => this.own(id),
+      saveBots: (bots, registerSections) => this.saveBots(bots, registerSections),
+      saveGroups: (groups, registerSections) => this.saveGroups(groups, registerSections),
+      rememberSections: (names) => this.rememberSections(names),
+      emit: (change) => this.emit(change),
+    };
+  }
+
   renameSection(name: string, nextName: string, computers?: TeamComputers): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such department";
-    nextName = nextName.trim();
-    if (!nextName || nextName.length > 60 || [...nextName].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return "Department name must be 1 to 60 characters without control characters";
-    if (name === nextName) return undefined;
-    if (this.sections.includes(nextName) || computers?.forSection(nextName)) return "A department with that name already exists";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    const affected = this.bots.filter(bot => members.includes(bot) || bot.managedSections?.some(section => sectionKey(section) === name));
-    if (affected.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this department's active work before renaming it";
-    }
-    // Removing an empty identity revokes its old grants, so recreating it cannot restore access.
-    if (!members.length && !rooms.length && !computers?.forSection(name)) return this.changeEmptySection(name, nextName);
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(members.includes(bot) ? { section: nextName } : {}),
-      ...(bot.managedSections ? { managedSections: [...new Set(bot.managedSections.map(section => sectionKey(section) === name ? nextName : section))] } : {}),
-    }));
-    const nextGroups = this.groups.map(group => rooms.includes(group) ? { ...group, section: nextName, ...(group.defaultKind === "department" && group.name === name ? { name: nextName } : {}) } : group);
-    let computerChanged = false;
-    try {
-      // Register the new name only after saving, or the registry's duplicate-name check rejects this rename.
-      this.saveBots(nextBots, false);
-      this.saveGroups(nextGroups, false);
-      computerChanged = computers?.renameSection(name, nextName) ?? false;
-      changeEmptySection(name, nextName);
-    } catch (error) {
-      this.saveBots(this.bots, false);
-      this.saveGroups(this.groups, false);
-      if (computerChanged) computers!.renameSection(nextName, name);
-      throw error;
-    }
-    // Mutate in place: schedulers and other consumers hold these objects.
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return renameStoreSection(this.sectionHost(), name, nextName, computers);
   }
 
   changeEmptySection(name: string, nextName: string | null): string | undefined {
-    if (!this.sections.includes(name)) return "No such department";
-    if ([...this.bots, ...this.groups].some((record) => sectionKey(record.section) === name)) {
-      return "Move all bots (including archived bots) and group chats out of this department first";
-    }
-    if (nextName !== null && nextName !== name && this.sections.includes(nextName)) {
-      return "A department with that name already exists";
-    }
-    if (nextName === name) return undefined;
-    const revoked = this.bots.filter((bot) => bot.managedSections?.some((section) => sectionKey(section) === name));
-    if (revoked.length) {
-      const grants = new Map(revoked.map((bot) => [bot.id, bot.managedSections!.filter((section) => sectionKey(section) !== name)]));
-      // Revoke durably before freeing the name, so recreating it can never revive its old grants.
-      this.saveBots(this.bots.map((bot) => grants.has(bot.id) ? { ...bot, managedSections: grants.get(bot.id)! } : bot));
-      for (const bot of revoked) bot.managedSections = grants.get(bot.id)!;
-      for (const bot of revoked) this.emit({ type: "bot", botId: bot.id });
-    }
-    changeEmptySection(name, nextName);
-    this.emit({ type: "sections" });
-    return undefined;
+    return changeEmptyStoreSection(this.sectionHost(), name, nextName);
   }
 
   deleteSection(name: string): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such department";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    if (members.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this department's active work before deleting it";
-    }
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(sectionKey(bot.section) === name ? reshowWhenMoved(bot, { section: undefined }) : {}),
-      ...(bot.managedSections ? { managedSections: bot.managedSections.filter(section => sectionKey(section) !== name) } : {}),
-    }));
-    if (chiefConflict(nextBots)) {
-      return "General already has a Chief of Staff. Move or change this department's Chief before deleting it";
-    }
-    const nextGroups = this.groups.map(group => sectionKey(group.section) === name ? { ...group, section: undefined } : group);
-    try {
-      this.saveBots(nextBots);
-      this.saveGroups(nextGroups);
-      changeEmptySection(name, null);
-    } catch (error) {
-      this.saveBots();
-      this.saveGroups();
-      throw error;
-    }
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of this.bots) this.emit({ type: "bot", botId: bot.id });
-    for (const group of rooms) this.emit({ type: "group", groupId: group.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return deleteStoreSection(this.sectionHost(), name);
   }
 
   onChange(listener: (change: StoreChange) => void): () => void {
@@ -1499,59 +1208,12 @@ export class Store {
     botIds: string[],
     section: string,
   ): { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" } {
-    const ids = [...new Set(botIds)];
-    const targets = ids.map((id) => this.own(id));
-    if (targets.some((bot) => !bot || bot.hidden)) return { ok: false, reason: "unavailable" };
-
-    const targetSection = sectionKey(section);
-    const selected = targets as BotRecord[];
-    const patches = new Map<string, Partial<BotRecord>>();
-    for (const bot of selected) {
-      patches.set(bot.id, reshowWhenMoved(bot, { section: targetSection || undefined }));
-    }
-    if (chiefConflict(this.bots.map((bot) => ({ ...bot, ...patches.get(bot.id) })))) return { ok: false, reason: "chief-conflict" };
-
-    const changedIds = new Set<string>();
-    const nextBots = this.bots.map((bot) => {
-      const patch = patches.get(bot.id);
-      if (!patch) return bot;
-      const next = { ...bot, ...patch };
-      if (JSON.stringify(next) !== JSON.stringify(bot)) changedIds.add(bot.id);
-      return next;
-    });
-    if (changedIds.size) {
-      this.saveBots(nextBots);
-      for (const bot of this.bots) {
-        const patch = patches.get(bot.id);
-        if (patch) Object.assign(bot, patch);
-      }
-      for (const botId of changedIds) this.emit({ type: "bot", botId });
-    }
-    this.rememberSections([targetSection]);
-    return { ok: true, bots: ids.map((id) => this.own(id)!) };
+    return setStoreBotsSection(this.sectionHost(), botIds, section);
   }
 
   updateTeamMembers(section: string, addIds: string[], removeIds: string[]):
     { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" | "membership-changed" } {
-    const key = sectionKey(section);
-    if (!key || !this.sections.includes(key)) return { ok: false, reason: "unavailable" };
-    const adds = new Set(addIds), removes = new Set(removeIds);
-    const ids = new Set([...adds, ...removes]);
-    for (const id of ids) {
-      const bot = this.own(id);
-      if (!bot || bot.hidden) return { ok: false, reason: "unavailable" };
-      if (adds.has(id) && removes.has(id)) return { ok: false, reason: "membership-changed" };
-      if (removes.has(id) && sectionKey(bot.section) !== key) return { ok: false, reason: "membership-changed" };
-    }
-    const next = this.bots.map(bot => ids.has(bot.id)
-      ? { ...bot, ...reshowWhenMoved(bot, { section: adds.has(bot.id) ? key : undefined }) } : bot);
-    if (chiefConflict(next)) return { ok: false, reason: "chief-conflict" };
-    if (ids.size) {
-      this.saveBots(next);
-      for (let i = 0; i < next.length; i++) if (ids.has(next[i].id)) Object.assign(this.bots[i], next[i]);
-      for (const botId of ids) this.emit({ type: "bot", botId });
-    }
-    return { ok: true, bots: this.bots.filter(bot => ids.has(bot.id)) };
+    return updateStoreTeamMembers(this.sectionHost(), section, addIds, removeIds);
   }
 
   setActivity(botId: string, activity: BotActivity, threadId = ""): BotRecord | null {
@@ -1600,25 +1262,7 @@ export class Store {
   /** Makes `id` its scope's one Chief (its owner's on a Team Cloud, else its department's), or with no `id` leaves
    * `section` without one. */
   setChiefOfStaff(id: string | null, section?: string | null): BotRecord[] | null {
-    const selected = id ? this.own(id) : null;
-    if (id && !selected) return null;
-    const scope = selected ? chiefScope(selected) : chiefScope({ section: section ?? undefined });
-    const changed: BotRecord[] = [];
-    for (const bot of this.bots) {
-      if (chiefScope(bot) !== scope) continue;
-      const next = bot.id === id;
-      if (Boolean(bot.chiefOfStaff) === next && !(next && bot.hidden)) continue;
-      if (next) {
-        bot.chiefOfStaff = true; bot.hidden = false;
-      } else {
-        bot.chiefOfStaff = false;
-        delete bot.managedSections;
-      }
-      changed.push(bot);
-    }
-    if (changed.length) this.saveBots();
-    for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
-    return changed;
+    return setStoreChiefOfStaff(this.sectionHost(), id, section);
   }
 
   renameInstances(ids: ReadonlyMap<string, string>): number {
@@ -1993,10 +1637,7 @@ export class Store {
   }
 
   private mirrorActiveTask(bot: BotRecord, task: TaskRecord) {
-    bot.threadId = task.threadId;
-    bot.resumeCursors = structuredClone(task.resumeCursors);
-    bot.rewound = task.rewound;
-    bot.pinnedMessageId = task.pinnedMessageId;
+    mirrorActiveTaskOnBot(bot, task);
   }
 
   createTask(botId: string, title?: string, activate = true, projectId?: string, openedBy?: TaskOpenedBy, approvalMode?: NewThreadLevel,

@@ -90,6 +90,7 @@ import { emailSignInRoute } from "./routes/email-sign-in.ts";
 import { createPersonStop } from "./host/person-stop.ts";
 import { createTurnOrder } from "./host/turn-order.ts";
 import { createQueuedNotes, createWaitWords } from "./host/wait-words.ts";
+import { createToolTurnMessages } from "./host/tool-turn-messages.ts";
 import { landTurnFiles, parkedFilesKey, settleParkedFiles, takeParkedFiles, type ParkedTurnAttachment } from "./host/turn-attachments.ts";
 import { createReplyVoiceNotes } from "./host/reply-voice-notes.ts";
 import { runtimeRequestCardFields } from "./request-card.ts";
@@ -2340,11 +2341,11 @@ async function interruptAllDirectThreads(botId: string): Promise<void> {
   }
   await Promise.all(threads.map((task) => interruptDirectThread(botId, task.threadId)));
 }
-const retiredProviderTurns = new RetiredTurnRegistry();
+const toolTurnMessages = createToolTurnMessages();
+const retiredProviderTurns = new RetiredTurnRegistry(undefined, toolTurnMessages.retire);
 const pendingCancelledProviderHandshakes = new PendingTurnCancellations();
 
 const turnAttachmentsByTurn = new Map<string, Array<ParkedTurnAttachment>>();
-
 const turnAttachmentKey = parkedFilesKey;
 
 function purgeTurnAttachmentsForThread(threadId: string): void {
@@ -3139,7 +3140,7 @@ function routineAppliesDirectly(botId: string, threadId: string, targetBotId: st
 }
 
 const delegatedLevel = createDelegatedLevel({ store, node: id => coordinator.node(id), sourceLevel: sourceApprovalMode, turnLevel: approvalModeForTurn,
-  driverKind: bot => registry.cliTarget(bot.modelSelection.instanceId)?.driverKind, guestDriven: cloudGuestDriven, handsNoLevel: outsideLineage.handsNoLevel });
+  driverKind: bot => registry.cliTarget(bot.modelSelection.instanceId)?.driverKind, guestDriven: cloudGuestDriven, handsNoLevel: outsideLineage.handsNoLevel, bridged: (from, target) => personalReach.bridgeOnly(from, target) });
 const liveApprovalMode = createLiveApprovalMode({ store, turnLevel: approvalModeForTurn });
 
 function roomTurnApprovalMode(bot: BotRecord, threadId: string, orchestration?: GroupTurnOrchestration): ApprovalMode {
@@ -3781,7 +3782,7 @@ const channelTaskBlocked = (group: GroupRecord) =>
 
 // Load coordination state before registering store listeners or recovering routines: recovery can emit room changes synchronously.
 const groupQueues = threadMaps.track(new Map<string, Promise<void>>());
-const personalReach = createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (email) => personKey({ id: "", email }), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), level: (bot, email) => { const role = (teamOwners.people?.list() ?? []).find((one) => one.email === email)?.role; return visibleTo(role === "owner" || role === "admin" ? { kind: "all", email } : { kind: "member", email }).level(bot.id); }, crossDepartment: (from, target) => canAutoDelegateAcrossDepartments(from, target, readDepartmentCoordination()) }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), personalReach: () => personalReach, lookedAfterBy: (bot) => (CLOUD_TEAM ? lookedAfterBy(bot, teamHost.personName) : null) });
+const personalReach = createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (email) => personKey({ id: "", email }), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), level: (bot, email) => { const role = (teamOwners.people?.list() ?? []).find((one) => one.email === email)?.role; return visibleTo(role === "owner" || role === "admin" ? { kind: "all", email } : { kind: "member", email }).level(bot.id); }, crossDepartment: (from, target) => canAutoDelegateAcrossDepartments(from, target, readDepartmentCoordination()), ...(CLOUD_TEAM ? { nobody: CLOUD_NOBODY_KEY } : {}) }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), personalReach: () => personalReach, lookedAfterBy: (bot) => (CLOUD_TEAM ? lookedAfterBy(bot, teamHost.personName) : null) });
 const roomJobs = createRoomJobs({ store, coordinator: { active: () => coordinator.active() }, cfg, laneRoomThread,
   operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => parallelRoomSlots.speakersOn(threadId, groupSpeakers)[0]?.speaker.botId });
 
@@ -3942,7 +3943,7 @@ const validateModelProposal = (selection: ModelSelection, current?: BotRecord): 
   }
   return null;
 };
-const engineHints = createEngineHints({ registry, access: (id) => providerConfigs()[id]?.access ?? registry.access(id), managed: (id) => managedDesktop.owns(id), policy: policyModelRefusal, ...(hostedModels ? { offered: (selection) => hostedModels!.allows(selection) } : {}) }); const ownThreads = createOwnThreads({ store, registry, node: (id) => coordinator.node(id), current: turnSelection, proposalRefusal: validateModelProposal, givesWay: modelGivesWay, modelName, hint: engineHints.hint, broken: engineHints.broken, sourceLevel: sourceApprovalMode, mayRaise: (threadId) => !outsideLineage.handsNoLevel(threadId) && (!CLOUD_HOME || cloudOwnerPerson(threadPersonKey(threadId))) && (!HOSTED_WORKSPACE || sharedWorkspaceFullAccessEnabled()), localOnce: (engines) => localModelsOnce(engines, directLocalModels(providerConfigs(), (id, saved) => { const engine = registry.get(id), live = threadEngine(id); if (!engine || !live || !readyToRun(live, selectionContext)) return null; return { name: engine.displayName || id, models: [...saved, ...engine.models.options.map((option) => option.id)].filter((model) => !hostedModels || hostedModels.allows({ instanceId: id, model })) }; })) });
+const engineHints = createEngineHints({ registry, access: (id) => providerConfigs()[id]?.access ?? registry.access(id), managed: (id) => managedDesktop.owns(id), policy: policyModelRefusal, ...(hostedModels ? { offered: (selection) => hostedModels!.allows(selection) } : {}) }); const ownThreads = createOwnThreads({ store, registry, node: (id) => coordinator.node(id), current: turnSelection, proposalRefusal: validateModelProposal, givesWay: modelGivesWay, modelName, hint: engineHints.hint, broken: engineHints.broken, sourceLevel: sourceApprovalMode, mayRaise: (threadId) => !outsideLineage.handsNoLevel(threadId) && (!CLOUD_HOME || cloudOwnerPerson(threadPersonKey(threadId))) && (!HOSTED_WORKSPACE || sharedWorkspaceFullAccessEnabled()), bridged: (fromBotId, target) => { const from = store.bot(fromBotId); return from ? personalReach.bridgeOnly(from, target) : false; }, localOnce: (engines) => localModelsOnce(engines, directLocalModels(providerConfigs(), (id, saved) => { const engine = registry.get(id), live = threadEngine(id); if (!engine || !live || !readyToRun(live, selectionContext)) return null; return { name: engine.displayName || id, models: [...saved, ...engine.models.options.map((option) => option.id)].filter((model) => !hostedModels || hostedModels.allows({ instanceId: id, model })) }; })) });
 const reworkCap = createReworkCap(); const handoffFiles = createHandoffFiles({ dataDir: DATA_DIR, attachmentsDir: ATTACHMENTS_DIR, botName: (id) => store.bot(id)?.name, node: (id) => coordinator.node(id), children: (id) => coordinator.children(id), discard: deleteAttachment, threadsReferencing, changes: (listener) => store.onChange(listener), log: (line) => console.error(line),
   worksInOwnFolder: (botId, threadId) => turnsRunInOwnFolder(botId, threadId, store.taskByThread(botId, threadId)?.cwd, store.bot(botId)?.cwd, Boolean(store.groupByThread(threadId))), vmHome: (botId) => localVmMode(cfg) === "per-bot" ? perBotLocalVmTarget(botId).workspaceDir : null, withheld: (child, parent) => Boolean(roomHandoffProblem(child, parent)) || keptPrivate({ child: teamHost.privateTo(child.threadId), parent: teamHost.privateTo(parent.threadId) }) });
 const automaticTitles = createAutomaticThreadTitles();
@@ -4767,8 +4768,6 @@ function memberPayload(client: StreamView, payload: Record<string, unknown>, own
 }
 onSteeredQueueChange(() => broadcast({ kind: "bot.queued", queues: publicBotQueuedMessages() }));
 
-// Keyed by threadId: provider item and request ids are unique only within a thread.
-const toolMessageByItem = new Map<string, string>();
 const askMessageByRequest = new Map<string, string>();
 const unansweredApprovals = new UnansweredApprovals(); const approvalAsk = (botId: string | undefined, threadId: string, turnId: string | undefined): { approvalAsk?: string } => { const asked = botId ? unansweredApprovals.ask(threadId, turnId, store.bot(botId)?.name ?? "A teammate", threadLanguage(threadId)) : undefined; return asked ? { approvalAsk: asked } : {}; };
 // Only native, live permission metadata becomes a remembered grant, never an imported transcript or display summary.
@@ -5445,6 +5444,7 @@ function forgetTurnCheckpoint(threadId: string): void {
 function clearTurnDigestState(threadId: string): void {
   turnStartedAt.delete(threadId);
   forgetTurnCheckpoint(threadId);
+  toolTurnMessages.end(threadId, liveTurnByThread.get(threadId));
   liveTurnByThread.delete(threadId);
   memoryRowsByThread.delete(threadId);
 }
@@ -6323,6 +6323,7 @@ bus.subscribe((event: RuntimeEvent) => {
   const completedTurnId = event.type === "turn.completed"
     ? groupGoalCompletionTurnId(event.turnId, goalCoordinatorTurn?.turnId)
     : event.turnId;
+  if (event.type === "turn.completed" || event.type === "session.exited") toolTurnMessages.end(event.threadId, completedTurnId ?? liveTurnByThread.get(event.threadId));
   if (goalCoordinatorTurn?.discard && retiredProviderTurns.has(event.turnId)) {
     goalTurns.remove(event.threadId, goalCoordinatorTurn);
     return;
@@ -6465,8 +6466,7 @@ bus.subscribe((event: RuntimeEvent) => {
           });
         }
       } else if (event.itemType === "tool" && event.itemId) {
-        const itemKey = `${event.threadId}:${event.itemId}`;
-        const messageId = toolMessageByItem.get(itemKey);
+        const messageId = toolTurnMessages.take(event.threadId, liveTurnId, event.itemId);
         let toolName = "tool";
         if (messageId) {
           // The whole tool object is replaced, so carry `spoken` across.
@@ -6475,15 +6475,12 @@ bus.subscribe((event: RuntimeEvent) => {
           store.patchMessage(publicThreadId, messageId, {
             tool: { ...existing, name: toolName, ok: event.ok, output: event.output === undefined ? undefined : scrubHeldSecrets(event.output), ...mcpToolProblem(toolName, event.ok, event.output, Object.keys(cfg.mcpServers ?? {}), threadLanguage(publicThreadId)) },
           }); void connectionHealth.toolStep({ threadId: publicThreadId, generation: activeInternalGenerationByThread.get(publicThreadId), tool: toolName, ok: event.ok, output: event.output }).catch(() => {}); noteToolStep(bot?.id ?? speaker?.botId, toolName, Object.keys(cfg.mcpServers ?? {}));
-          toolMessageByItem.delete(itemKey);
         }
         if (bot && event.itemId) restartRecoveryHost.onRuntimeEvent(event, toolName);
-        // Only computer tools change the screen, and each capture competes with the agent for the Boat's command endpoint.
-        if (bot) {
+        if (bot) { // Only computer tools change the screen, and each capture competes with the agent for the Boat's command endpoint.
           const touches = screenTouchingTool(toolName);
-          const surface = screenSurfaceForTool(toolName);
           if (touches || /computer|screenshot|click|type_text|press_key|scroll|open_url|wait_for|browser_/i.test(toolName)) {
-            pokeScreenPoller(event.threadId, touches, surface);
+            pokeScreenPoller(event.threadId, touches, screenSurfaceForTool(toolName));
           }
         }
       }
@@ -6498,7 +6495,7 @@ bus.subscribe((event: RuntimeEvent) => {
           tool: { name, spoken: narrateTool(name) ?? undefined, ...(event.step ? { step: event.step } : {}), summary: event.summary, input: event.input === undefined ? undefined : scrubHeldSecrets(event.input), itemId: event.itemId ?? event.eventId, ...teamConnections.toolWhose(event.threadId, activeInternalGenerationByThread.get(event.threadId), name, event.input) },
           turnId: liveTurnId,
         });
-        if (event.itemId) toolMessageByItem.set(`${event.threadId}:${event.itemId}`, message.id);
+        if (event.itemId) toolTurnMessages.start(event.threadId, liveTurnId, event.itemId, message.id, event.providerInstanceId);
       }
       break;
     case "request.opened": {
@@ -6815,7 +6812,7 @@ bus.subscribe((event: RuntimeEvent) => {
             : internal
               ? { kind: "bot", ...(settledTask?.openedBy?.botId ? { botId: settledTask.openedBy.botId } : {}) }
               : turnTriggers.get(event.threadId) ?? { kind: "owner" },
-        });
+        }, Boolean(tokens));
         const digestSettled = completedTurnId ? scheduleTurnDigest({
             botId: bot.id,
             botName: bot.name,
@@ -6876,7 +6873,7 @@ bus.subscribe((event: RuntimeEvent) => {
           trigger: routineRun
             ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
             : turnTriggers.get(publicThreadId) ?? { kind: "owner" },
-        });
+        }, Boolean(tokens));
         void flushUsageLedger(DATA_DIR).then(() => {
           groupUsageReader.refresh();
           const current = store.group(group.id);
@@ -11913,10 +11910,14 @@ async function describeInstances() {
 }
 
 let companyShutdown = false;
+function detachProvider(instanceId: string): void {
+  providerAuthSessions.clearInstance(instanceId);
+  bus.detach(instanceId);
+  toolTurnMessages.detach(instanceId);
+}
 async function stopCompanyInstances(ids: string[]) {
-  if (!ids.length) return;
-  if (companyShutdown) {
-    for (const id of ids) { providerAuthSessions.clearInstance(id); bus.detach(id); }
+  if (!ids.length || companyShutdown) {
+    for (const id of ids) detachProvider(id);
     return;
   }
   const cause = "turn interrupted — the Company connection changed";
@@ -11966,7 +11967,7 @@ async function stopCompanyInstances(ids: string[]) {
     if (group) store.patchGroup(group.id, { busyBotId: activeGroupSpeaker(group.id)?.botId ?? null });
     store.setActivity(bot.id, "idle", execThreadId);
   }
-  for (const id of ids) { providerAuthSessions.clearInstance(id); bus.detach(id); }
+  for (const id of ids) detachProvider(id);
 }
 
 async function persistProviderInstance(instanceId: string, instances: NonNullable<AppConfig["instances"]>) {
@@ -11975,8 +11976,7 @@ async function persistProviderInstance(instanceId: string, instances: NonNullabl
   await confirmSessionConfig();
   cfg.instances = instances;
   if (registry.get(instanceId) && keepsLoadedEngine(instanceId, instances, before, instanceConfigs(cfg)[instanceId])) return;
-  providerAuthSessions.clearInstance(instanceId);
-  bus.detach(instanceId);
+  detachProvider(instanceId);
   if (Object.hasOwn(instances, instanceId)) {
     await registry.load({ [instanceId]: instanceConfigs(cfg)[instanceId] });
     const live = registry.get(instanceId);
@@ -12017,7 +12017,7 @@ async function reloadProviders(before: Record<string, unknown>) {
   for (const id of changed) providerInstancesChanging.add(id);
   // Those engines' processes are about to die: revoke before the first await.
   revokeEngineCapabilities(changed);
-  for (const id of changed) { providerAuthSessions.clearInstance(id); bus.detach(id); }
+  for (const id of changed) detachProvider(id);
   for (const task of direct) cancelDirectTurnDispatch(task.botId, task.threadId);
   for (const [execThreadId] of rooms) {
     const roomThreadId = publicRoomThreadId(execThreadId);
@@ -13763,7 +13763,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const roomThreadId = destination && (addressedRoom?.here ? address.threadId : destination.threadId);
         const targets = botIds.map(botId => roomHandoffTarget({ groupId: destination?.id, threadId: roomThreadId ?? store.bot(botId)?.threadId ?? "", botId }, address));
         const direct = targets.some(target => !target.groupId), fresh = direct && call.thread === "new";
-        const folder = inMyFolderCwd(call.inMyFolder, direct, store.taskByThread(internalSender.id, address.threadId)?.cwd, DATA_DIR);
         if (fresh && !EXTERNAL && internalCapability.openedThreads >= MAX_THREADS_OPENED_PER_TURN) {
           return refuse(429, `You have already opened ${MAX_THREADS_OPENED_PER_TURN} threads this turn, which is the limit. Do not retry — finish your turn and tell the person which threads you still wanted to open, so they can open them or ask you again.`);
         }
@@ -13782,8 +13781,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           const sender = beforeDispatch ? botLink.requireLocalSender(address, !toSelf && !approvalGranted) : internalSender, recipient = store.bot(target.botId);
           const denied = beforeDispatch && eligibility(target, sender, recipient);
           if (denied || !recipient) throw new Error(denied || "The recipient no longer exists");
-          const room = Boolean(target.groupId), sourceLevel = approvalModeForTurn(store.projectBotForTask(sender.id, address.threadId) ?? sender, internalCapability.depth > 0, address.threadId);
-          const opener = (!room && CLOUD_TEAM ? teamConnections.handOnFor(address.threadId, internalCapability.generation) : null) ?? openerFrom(address.threadId);
+          const room = Boolean(target.groupId), bridged = personalReach.bridgeOnly(sender, recipient), folder = inMyFolderCwd(call.inMyFolder, { outsideRoom: !room, bridged }, store.taskByThread(sender.id, address.threadId)?.cwd, DATA_DIR), sourceLevel = approvalModeForTurn(store.projectBotForTask(sender.id, address.threadId) ?? sender, internalCapability.depth > 0, address.threadId);
+          const opener = personalReach.opener(sender, recipient, (!room && CLOUD_TEAM ? teamConnections.handOnFor(address.threadId, internalCapability.generation) : null) ?? openerFrom(address.threadId));
           if (!room) personalReach.checkHandOn(sender, recipient, address.threadId, opener, call.answers ? { threadId: coordinator.node(call.answers)?.threadId } : undefined);
           const checkThread = beforeDispatch && ((threadId: string) => !outsideLineage.mayReach(address.threadId, threadId) ? OUTSIDE_STAYS_HERE : roomHandoffProblem({ botId: target.botId, threadId, id: generation, origin: turnOrigin(internalCapability) }, address));
           const common = { sourceLevel, sender, senderThreadId: address.threadId, target: recipient, message: call.message };
@@ -13793,7 +13792,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           const selected = person ? call.thread : continued?.threadId, threadProblem = (selected && checkThread?.(selected)) || (beforeDispatch && person?.denied?.detail);
           if (threadProblem) throw new Error(threadProblem);
           const relay = !allowRelay || person || EXTERNAL || post || (!call.answers && (room || fresh || mode === "consult")) ? undefined : { ...common, checkThread, senderNode: coordinator.node(internalCapability.roomHandoffId ?? generation), answers: call.answers, threadId: continued?.threadId, selected: Boolean(continued && steersOwn), sentThisTurn: internalCapability.delegatedThisTurn };
-          return { sender, recipient, sourceLevel, opener, continued, answer: person ? answer : undefined, relay };
+          return { sender, recipient, bridged, folder, sourceLevel, opener, continued, answer: person ? answer : undefined, relay };
         };
         if (beforeDispatch) requireActiveInternalCapability();
         const localProblem = beforeDispatch && botLink.localBatchProblem(targets, (target) => {
@@ -13813,8 +13812,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           const room = target.groupId ? destination : undefined;
           try {
             const route = routeFor(target), { answer, relay } = route;
-            let { sender, recipient, sourceLevel, opener, continued } = route;
-            let lends = mode === "work" && handsOnLending(internalCapability);
+            let { sender, recipient, bridged, folder, sourceLevel, opener, continued } = route;
+            let lends = !bridged && mode === "work" && handsOnLending(internalCapability);
             if (answer) {
               const forPerson = await questionRouting.answerForPerson({ ...answer, lends });
               if (!forPerson) throw new Error("That question is no longer available; nothing was sent");
@@ -13823,7 +13822,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             }
             const relayed = relay && await questionRouting.relay({ ...relay, lends });
             if (relayed) { if (relayed.outcome === "failed") refused.push(relayed.detail); receipts.push(relayed); continue; }
-            if (beforeDispatch && relay) { ({ sender, recipient, sourceLevel, opener, continued } = routeFor(target, false)); lends = mode === "work" && handsOnLending(internalCapability); }
+            if (beforeDispatch && relay) { ({ sender, recipient, bridged, folder, sourceLevel, opener, continued } = routeFor(target, false)); lends = !bridged && mode === "work" && handsOnLending(internalCapability); }
             if (post && !post.wake && continued) { receipts.push(leaveThreadPost(store, { from: sender, fromThreadId: address.threadId, deliveryId: post.deliveryId, text: call.message, to: recipient, task: continued, label: serverLine(threadLanguage(continued.threadId), "server.threads.posted", { bot: sender.name }) })); continue; } // no turn starts: its next run reads it
             const lane = room && lanes ? roomJobs.openLane(room, target.threadId, target.botId, sender, call.message) : undefined;
             const via = lane ? "lane" : room ? "room" : "direct";
@@ -13845,7 +13844,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               mode, reply, thread: lane || fresh || steersOwn || postsOwn ? "new" : "standing", approvalGranted, rework: call.rework, ...(lane ? {} : { requestBatchKey }), ...(fanOut ? { fanOut } : {}), ...(call.ownThread || steersOwn || postsOwn ? { ownThread: true } : {}),
               ...(call.doneWhen ? { doneWhen: call.doneWhen } : {}),
             });
-            usageTrace.link(node.id, node.parentId, { threadId: internalCapability.threadId, turnId: liveTurnByThread.get(internalCapability.threadId) ?? "" }); if (!duplicate) { actingPeople.handOn(internalCapability, node, lends, CLOUD_HOME ? undefined : OWN_SERVER_LENDER); if (!lends && !room && !lane) handedInUnproven(routed.threadId); }
+            usageTrace.link(node.id, node.parentId, { threadId: internalCapability.threadId, turnId: liveTurnByThread.get(internalCapability.threadId) ?? "" }); if (!duplicate) { actingPeople.handOn(internalCapability, node, lends, CLOUD_HOME ? undefined : OWN_SERVER_LENDER, bridged); if (!lends && !room && !lane) handedInUnproven(routed.threadId); }
             if (!duplicate && call.files?.length) handoffFiles.sent(node.id, { botId: sender.id, name: sender.name }, call.files);
             if (duplicate && createdThread) store.deleteTask(target.botId, createdThread);
             else if (createdThread) {
@@ -13869,7 +13868,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
                 : lane
                   ? `runs in its own thread "${lane.title}", in parallel with the other room jobs; its result posts in this room and ${returns}`
                   : title
-                    ? `${outsideRoomNote(addressedRoom, via)}sent to "${title}"; it runs after anything still running there`
+                    ? `${outsideRoomNote(addressedRoom, via)}sent to "${title}"; it runs after anything still running there${folder.ownFolder ? "; it works in its own folder, since in_my_folder shares yours only with bots shared with the same people" : ""}`
                     : "handed to the coordinator; the teammate's turn has not started yet"),
               requestId: node.id,
               ...(via === "room" ? {} : { threadId: node.threadId }),
