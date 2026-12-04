@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { composeExecutionPrompt, foreignPaths, routineHostWarning } from "./routine-execution.ts";
+import {
+  composeExecutionPrompt,
+  foreignPaths,
+  ROUTINE_DEFERRAL_NOTICE_MS,
+  ROUTINE_HANDOFF_WAIT_MAX_MS,
+  routineHostWarning,
+  supersededBy,
+} from "./routine-execution.ts";
 
 describe("foreignPaths", () => {
   it("finds Windows paths on Linux and macOS, but not URLs, times or data URIs", () => {
@@ -31,5 +38,34 @@ describe("composeExecutionPrompt", () => {
     expect(composeExecutionPrompt({ id: "routine-id", name: "Daily", trigger: "startup", runOn: "maus" }, "Write it", undefined))
       .toBe('[Routine "Daily" — do this now:]\nTrigger id: routine-id\nWrite it');
     expect(composeExecutionPrompt({ id: "hook-id", name: "Hook", trigger: "webhook", runOn: "maus" }, "Payload block", undefined)).toBe("Payload block");
+  });
+});
+
+describe("supersededBy", () => {
+  const base = {
+    status: "waiting" as const,
+    threadId: "thread-1",
+    createdAt: 1_000,
+    startedAt: 2_000,
+    waitingSince: 10_000,
+  };
+
+  it("supersedes a waiting run past the deferral notice window when no hand-off is live", () => {
+    expect(supersededBy(10_000 + ROUTINE_DEFERRAL_NOTICE_MS - 1, base)).toBe(false);
+    expect(supersededBy(10_000 + ROUTINE_DEFERRAL_NOTICE_MS, base)).toBe(true);
+    expect(supersededBy(10_000 + ROUTINE_DEFERRAL_NOTICE_MS, { ...base, status: "running" })).toBe(false);
+  });
+
+  it("falls back to startedAt or createdAt when waitingSince is missing", () => {
+    expect(supersededBy(2_000 + ROUTINE_DEFERRAL_NOTICE_MS - 1, { ...base, waitingSince: undefined })).toBe(false);
+    expect(supersededBy(2_000 + ROUTINE_DEFERRAL_NOTICE_MS, { ...base, waitingSince: undefined })).toBe(true);
+    expect(supersededBy(1_000 + ROUTINE_DEFERRAL_NOTICE_MS, { ...base, waitingSince: undefined, startedAt: undefined })).toBe(true);
+  });
+
+  it("keeps a live hand-off within ROUTINE_HANDOFF_WAIT_MAX_MS and supersedes it once stale past the cap", () => {
+    const live = (threadId: string) => threadId === "thread-1";
+    expect(supersededBy(10_000 + ROUTINE_DEFERRAL_NOTICE_MS, base, live)).toBe(false);
+    expect(supersededBy(10_000 + ROUTINE_HANDOFF_WAIT_MAX_MS - 1, base, live)).toBe(false);
+    expect(supersededBy(10_000 + ROUTINE_HANDOFF_WAIT_MAX_MS, base, live)).toBe(true);
   });
 });

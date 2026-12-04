@@ -6,6 +6,7 @@ import { beatsFor, completionPatch, firstRunPatch, markWelcomeFinished, resumeBe
 import { clearWelcomeDraft, readWelcomeDraft, saveWelcomeDraft } from "@/lib/welcome-draft";
 import { api, useStore } from "@/state/store";
 import { ChiefIntro } from "./ChiefIntro";
+import { DeviceSyncScreen } from "./DeviceSyncScreen";
 import { MeetScreen } from "./MeetScreen";
 import { localDesktopPage } from "./welcome-viewer";
 
@@ -73,9 +74,13 @@ export function WelcomeFlow({
   const record = useRef(state.config?.onboarding);
   record.current = state.config?.onboarding;
 
+  // A returning user on this desktop can sign in or sync another device right from the first run.
+  const canSyncDevices = !hosted && !embedded && !replay && localDesktopPage()
+    && Boolean(window.ogb?.cloudAccount || window.ogb?.tailscaleSetup || window.ogb?.workspaces?.tailnetPeers);
+
   useEffect(() => {
     track("onboarding_step", { step: beat, replay });
-    if (keepsDraft && !finishing.current) saveWelcomeDraft({ beat });
+    if (keepsDraft && !finishing.current && beat !== "devices") saveWelcomeDraft({ beat });
   }, [beat, replay, keepsDraft]);
 
   // A Cloud sheet opened over the welcome never switches the window away from it (CloudAddDialog).
@@ -138,6 +143,11 @@ export function WelcomeFlow({
 
   // Escape moves on as Later does; Enter on the screen itself presses Next while it can be pressed.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (beat === "devices" && event.key === "Escape") {
+      event.preventDefault();
+      setBeat("meet");
+      return;
+    }
     if (beat === "meet" && event.key === "Escape") {
       event.preventDefault();
       next();
@@ -168,8 +178,14 @@ export function WelcomeFlow({
     >
       {chief ? (
         <ChiefIntro replay={replay} onLeave={fadeScrim} onDone={(botId) => void finish("completed", botId)} />
+      ) : beat === "devices" ? (
+        <DeviceSyncScreen
+          onBack={() => setBeat("meet")}
+          onContinueLocal={next}
+          onConnected={() => void finish("completed", null)}
+        />
       ) : (
-        <MeetScreen hosted={hosted} onNext={next} />
+        <MeetScreen hosted={hosted} onNext={next} onSyncDevices={canSyncDevices ? () => setBeat("devices") : undefined} />
       )}
     </div>
   );

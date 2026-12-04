@@ -122,7 +122,7 @@ import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
-import { installTailscaleFunnelIpc } from "./tailscale-funnel.mjs";
+import { installTailscaleFunnelIpc } from "./tailscale-funnel.mjs"; import { createTailscaleSetup, installTailscaleSetupIpc } from "./tailscale-setup.mjs";
 import { configureProductIdentity } from "./product-identity.mjs";
 
 configureProductIdentity(app);
@@ -2369,7 +2369,7 @@ const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, brows
 
 ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
 const managedRemoteAccessRefusal = () => remoteAccessRefusal(managedDesktop?.policy?.());
-installTailscaleFunnelIpc({ ipcMain, localOnly, port: () => SERVER_PORT, allowed: () => !desktopRemoteAccess && !managedRemoteAccessRefusal() });
+installTailscaleFunnelIpc({ ipcMain, localOnly, port: () => SERVER_PORT, allowed: () => !desktopRemoteAccess && !managedRemoteAccessRefusal() }); installTailscaleSetupIpc({ ipcMain, guard: handler => (event, ...args) => (chromeRail.owns(event) ? handler(event, ...args) : localOnly("tailscale-setup", handler)(event, ...args)), setup: createTailscaleSetup({ check: checkTailscale, openExternal: (url) => shell.openExternal(url), openPath: (target) => shell.openPath(target), log: slog }) });
 ipcMain.handle("companion:start", localOnly("companion:start", (_event, routes) => startDesktopCompanion({ routes: Array.isArray(routes) ? routes : undefined })));
 ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion()));
 ipcMain.handle("companion:keep-awake", localOnly("companion:keep-awake", async (_event, enabled) => {

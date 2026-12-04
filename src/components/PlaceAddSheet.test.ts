@@ -141,3 +141,68 @@ it("lists discovered Tailscale peers, prefills and probes on click, focuses the 
     vi.useRealTimers();
   }
 });
+
+it("shows TailscaleSetupCard when Tailscale is not ready and rescans peers automatically once ready", async () => {
+  vi.useFakeTimers();
+  try {
+    let tailscaleReady = false;
+    const tailnetPeers = vi.fn(async () => ({
+      scannedAt: 2_000,
+      tailnetReady: tailscaleReady,
+      peers: tailscaleReady
+        ? [{
+            status: "ready" as const,
+            environmentId: "env-mini",
+            label: "Mac mini",
+            version: "0.1.169",
+            origin: "https://mac-mini.tail1234.ts.net",
+            https: true,
+            dnsName: "mac-mini.tail1234.ts.net",
+            hostName: "mac-mini",
+            os: "macos",
+            online: true,
+          }]
+        : [],
+    }));
+    const setupStatus = vi.fn(async () => ({
+      state: tailscaleReady ? ("ready" as const) : ("not-installed" as const),
+      name: tailscaleReady ? "laptop.tail1234.ts.net" : null,
+      https: tailscaleReady,
+      platform: "darwin",
+      installing: false,
+      canAutoInstall: true,
+      installer: "brew" as const,
+      canOpenApp: false,
+      canCliLogin: false,
+      downloadUrl: "https://tailscale.com/download/mac",
+      adminUrl: "https://login.tailscale.com/admin/dns",
+      installCommand: null,
+      permissionCommand: null,
+      error: null,
+    }));
+    Object.assign(window, {
+      ogb: {
+        workspaces: { probe: vi.fn(), tailnetPeers, add: vi.fn() },
+        tailscaleSetup: { status: setupStatus, install: vi.fn(), open: vi.fn(), signIn: vi.fn(), openDownload: vi.fn(), openAdmin: vi.fn() },
+      },
+    });
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(OwnServerLink, { onBack: null, onConnected: vi.fn() }));
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-tailscale-setup="not-installed"]')).not.toBeNull();
+    expect(document.querySelector("[data-tailnet-peers]")).toBeNull();
+
+    tailscaleReady = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_500);
+      await Promise.resolve();
+    });
+    expect(tailnetPeers).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector('[data-tailnet-peer="mac-mini.tail1234.ts.net"]')).not.toBeNull();
+    expect(document.querySelector("[data-tailscale-setup]")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -20,6 +20,7 @@ import { lazyScreen } from "./lazy-screens";
 import { BackLink, FIELD, Heading, PRIMARY_WIDE } from "./cloud-buy/parts";
 import { Layer, useIsTopLayer } from "./Layer";
 import { SwatchRadios } from "./SwatchRadios";
+import { TailscaleSetupCard } from "./TailscaleSetupCard";
 
 /** The buy and new-organization flows load when the sheet first shows one. */
 export const AddCloudFlow = lazyScreen("AddCloudFlow", async () => (await import("./cloud-buy/AddCloudFlow")).AddCloudFlow);
@@ -62,6 +63,7 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [tailnetPeers, setTailnetPeers] = useState<DiscoveredTailnetPeer[]>([]);
+  const [tailnetReady, setTailnetReady] = useState<boolean | null>(null);
   const [tailnetScanning, setTailnetScanning] = useState(false);
   const codeField = useRef<HTMLInputElement>(null);
   const workspaces = window.ogb?.workspaces;
@@ -75,8 +77,16 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
     let current = true;
     setTailnetScanning(true);
     void workspaces!.tailnetPeers!(false)
-      .then((snapshot) => { if (current) setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []); })
-      .catch(() => { if (current) setTailnetPeers([]); })
+      .then((snapshot) => {
+        if (!current) return;
+        setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []);
+        setTailnetReady(snapshot?.tailnetReady === true);
+      })
+      .catch(() => {
+        if (!current) return;
+        setTailnetPeers([]);
+        setTailnetReady(false);
+      })
       .finally(() => { if (current) setTailnetScanning(false); });
     return () => { current = false; };
   }, [canDiscoverTailnet, workspaces]);
@@ -84,7 +94,10 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
     if (!canDiscoverTailnet || tailnetScanning) return;
     setTailnetScanning(true);
     void workspaces!.tailnetPeers!(true)
-      .then((snapshot) => setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []))
+      .then((snapshot) => {
+        setTailnetPeers(Array.isArray(snapshot?.peers) ? snapshot.peers : []);
+        setTailnetReady(snapshot?.tailnetReady === true);
+      })
       .catch(() => {})
       .finally(() => setTailnetScanning(false));
   };
@@ -143,6 +156,9 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   return <form data-place-add={connect ? "connect-server" : "own-server"} onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={connect ? t("rail.connectTitle", { name: connect.name }) : start?.title ?? t("connect.title")} sub={t(connect ? "connect.signedInLede" : "connect.lede")} />
+    {canDiscoverTailnet && tailnetReady === false && (
+      <TailscaleSetupCard mode="client" onReady={() => refreshTailnet()} />
+    )}
     {canDiscoverTailnet && tailnetPeers.length > 0 && <div data-tailnet-peers className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-medium text-ink-tertiary">{t("connect.tailnet.found")}</span>
