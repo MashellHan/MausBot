@@ -6700,7 +6700,7 @@
   "pair.deviceOs.mac": "Mac",
   "pair.deviceOs.windows": "Windows",
   "pair.deviceOs.linux": "Linux",
-  "serverError.auth.browserNotSignedIn": "no autorizado: este navegador no ha iniciado sesión. Abre el enlace de inicio de sesión que openmausbot serve u openmausbot pair muestra en este equipo, o vincúlalo con un código en Ajustes → Dispositivos",
+  "serverError.auth.browserNotSignedIn": "no autorizado: este navegador no ha iniciado sesión. Abre el enlace de inicio de sesión que openmausbot serve u openmausbot pair muestra en este equipo, o vincúlalo con un código en Ajustes → Teléfono y dispositivos",
   "serverError.auth.sessionExpired": "no autorizado: esta sesión caducó o fue revocada; vuelve a vincular este dispositivo",
   "serverError.auth.sessionRevoked": "no autorizado: esta sesión caducó o fue revocada",
   "serverError.auth.crossOrigin": "prohibido: solicitud de otro origen",

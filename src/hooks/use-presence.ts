@@ -92,7 +92,7 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       syncFocus(event?.type === "focus" ? true : isPageAttended(), false);
     };
     const onBlur = () => {
-      if (isStandalonePwa() && document.visibilityState === "visible") return;
+      if (document.visibilityState === "visible" && (isStandalonePwa() || document.activeElement?.tagName === "IFRAME")) return;
       syncFocus(false, true);
     };
     const onPageHide = () => { syncFocus(false, true); };

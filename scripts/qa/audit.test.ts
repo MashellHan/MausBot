@@ -158,6 +158,50 @@ describe("proactive QA audit", () => {
     ]);
   });
 
+  it("skips preview harnesses, type-dominated contracts with test imports, and server/host prefix tests without masking real gaps", () => {
+    const logicBody = (prefix: string) => Array.from({ length: 170 }, (_, i) => `export const ${prefix}${i} = ${i};`).join("\n");
+    const typeContractBody = [
+      "export interface DashboardRow {",
+      ...Array.from({ length: 165 }, (_, i) => `  field${i}: string;`),
+      "}",
+      "export const DASHBOARD_VERSION = 1;",
+    ].join("\n");
+    const files: Record<string, string> = {
+      "src/mascot-preview.tsx": logicBody("m"),
+      "shared/local-dashboard.ts": typeContractBody,
+      "server/routes/local-dashboard.test.ts": "import type { DashboardRow } from '../../shared/local-dashboard.ts';\nexport type R = DashboardRow;\n",
+      "server/runtime/types.ts": typeContractBody,
+      "server/job-view.test.ts": "import type { DashboardRow } from './runtime/types.ts';\nexport type R = DashboardRow;\n",
+      "shared/unreferenced-types.ts": typeContractBody,
+      "server/host/bot-link-rooms.ts": logicBody("b"),
+      "server/bot-link/link.test.ts": "import { b0 } from '../host/bot-link-rooms.ts';\nexport const used = b0;\n",
+      "electron/boot.mjs": logicBody("e"),
+      "electron/boot-head-start.mjs": "export const start = 1;\n",
+      "electron/boot-head-start.node-test.mjs": "import { start } from './boot-head-start.mjs';\nexport const used = start;\n",
+      "server/typeof-only.ts": logicBody("q"),
+      "server/typeof-consumer.test.ts": "type Mod = typeof import('./typeof-only.ts');\nexport type T = Mod;\n",
+    };
+    const findings = scanCodebaseFindings({
+      allFiles: Object.keys(files),
+      recentFiles: [
+        "src/mascot-preview.tsx",
+        "shared/local-dashboard.ts",
+        "server/runtime/types.ts",
+        "shared/unreferenced-types.ts",
+        "server/host/bot-link-rooms.ts",
+        "electron/boot.mjs",
+        "server/typeof-only.ts",
+      ],
+      readText: (file) => files[file],
+      fileExists: (file) => file in files,
+    });
+    expect(findings.filter((f) => f.rule === "untested-hot-module").map((f) => f.file)).toEqual([
+      "electron/boot.mjs",
+      "server/typeof-only.ts",
+      "shared/unreferenced-types.ts",
+    ]);
+  });
+
   it("publishes deduplicated audit issues up to the daily floor without refiling existing keys", async () => {
     const now = Date.parse("2026-11-30T13:00:00Z");
     const existingKey = auditSignature("fetch-no-timeout", "server/a.ts:10");
