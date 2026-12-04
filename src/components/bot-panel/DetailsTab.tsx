@@ -11,7 +11,7 @@ import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerive
 import { BotConversations } from "./Conversations";
 import type { SimplePageId } from "./page-registry";
 import { TryAsking } from "./TryAsking";
-import { Card, CardLabel, LabelAction, panelActionCls, NavRow, RowIcon, rowCls, RowText } from "./rows";
+import { Card, CardLabel, LabelAction, panelActionCls, panelTabStackCls, NavRow, RowIcon, rowCls, RowText } from "./rows";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { newChatBot } from "@/state/new-chat";
 
@@ -62,9 +62,9 @@ export function DetailsTab({ bot, derived, onOpen }: {
   const isCurrentComputer = tailnetSync ? tailnetSync.here.local : true;
 
   return (
-    <div data-panel-tabpanel="details">
+    <div data-panel-tabpanel="details" className={panelTabStackCls}>
       {/* One row style down the whole tab: flat rows under quiet labels, no cards. */}
-      <section data-panel-card="model" className="pt-2">
+      <section data-panel-card="model">
         {runningMachine && (
           <div data-panel-row="running-machine" className={cn(rowCls, "rounded-[8px]")}>
             <RowIcon icon={Laptop} />

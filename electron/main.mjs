@@ -16,12 +16,10 @@ import { contextMenuTemplate, createMediaDownloads, isSubframeReloadInput, regis
 import { attachUpdaterWindow, startUpdater, registerUpdaterIpc, sendUpdaterState, reopenedOutOfSight, quietSignals } from "./updater.mjs";
 import {
   appendDesktopCrashRecord,
-  buildDiagnosticsReport,
-  diagnosticsFileName,
   formatDesktopCrashRecord,
   installDesktopCrashListeners,
-  readSafeLogTail,
 } from "./diagnostics.mjs";
+import { gatherDesktopDiagnostics, installDiagnosticsExportIpc } from "./diagnostics-export.mjs";
 import { migrateWorkspaceConfigFile, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
@@ -781,19 +779,12 @@ function ensureCompanionAccountService() {
   return companionAccountService;
 }
 
-// Everything the bug-report bundle needs: config is booleans only and the log is redacted, since it is pasted into public issues.
-async function gatherDiagnostics() {
-  const serverStatus = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/config`, {
-    signal: AbortSignal.timeout(3_000),
-  })
-    .then((res) => (res.ok ? res.json() : null))
-    .catch(() => null);
-  const performance = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/diagnostics/performance`, { signal: AbortSignal.timeout(3_000) }).then((res) => (res.ok ? res.json() : null)).then((body) => (typeof body?.text === "string" ? body.text : "")).catch(() => "");
-  const log = readSafeLogTail(path.join(LOG_DIR, "server.log"));
-  const desktopLog = readSafeLogTail(DESKTOP_CRASH_LOG);
-  const updaterLog = readSafeLogTail(path.join(LOG_DIR, "updater.log"));
-  return buildDiagnosticsReport({
-    appInfo: {
+function gatherDiagnostics() {
+  return gatherDesktopDiagnostics({
+    serverPort: () => SERVER_PORT,
+    logDir: LOG_DIR,
+    crashLogPath: DESKTOP_CRASH_LOG,
+    appInfo: () => ({
       version: app.getVersion(),
       platform: process.platform,
       arch: process.arch,
@@ -801,11 +792,7 @@ async function gatherDiagnostics() {
       node: process.versions.node,
       packaged: app.isPackaged,
       uptimeSeconds: Math.round(process.uptime()),
-    },
-    configSummary: serverStatus ?? {}, performance,
-    desktopLogTail: desktopLog?.tail ?? "",
-    updaterLogTail: updaterLog?.tail ?? "",
-    logTail: log?.tail ?? "",
+    }),
   });
 }
 
@@ -2121,30 +2108,7 @@ ipcMain.handle("clipboard:write-text", localOnly("clipboard:write-text", (_event
 
 installFolderPickers({ ipcMain, dialog, windowFor: (sender) => BrowserWindow.fromWebContents(sender), mainWindow: () => mainWindow, remote: () => Boolean(desktopRemoteAccess), t: nativeT });
 
-// Secrets are never read, and the report is redacted again on the way out.
-ipcMain.handle("desktop:export-diagnostics", localOrHome("desktop:export-diagnostics", async (event) => {
-  const owner = BrowserWindow.fromWebContents(event.sender) ?? undefined;
-  const report = await gatherDiagnostics();
-  const result = await dialog.showSaveDialog(owner, {
-    title: nativeT("native.picker.diagnostics"),
-    defaultPath: diagnosticsFileName(),
-    filters: [{ name: nativeT("native.picker.textFilter"), extensions: ["txt"] }],
-  });
-  if (result.canceled || !result.filePath) return null;
-  if (process.platform === "win32") {
-    fs.writeFileSync(result.filePath, report, { mode: 0o600 });
-  } else {
-    const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
-    const handle = fs.openSync(result.filePath, flags, 0o600);
-    try {
-      fs.fchmodSync(handle, 0o600);
-      fs.writeFileSync(handle, report, "utf8");
-    } finally {
-      fs.closeSync(handle);
-    }
-  }
-  return result.filePath;
-}));
+installDiagnosticsExportIpc({ ipcMain, guard: localOrHome, windowFor: (sender) => BrowserWindow.fromWebContents(sender), dialog, t: nativeT, gather: gatherDiagnostics });
 
 // The path is renderer-controlled: it must resolve inside ~/.openmausbot to a regular file, never a symlink escape.
 ipcMain.handle("desktop:save-file", localOnly("desktop:save-file", async (event, rawPath) => {
