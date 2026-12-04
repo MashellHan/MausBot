@@ -1,4 +1,15 @@
+import { mentionedBots, roomResponders, type BotRecord, type GroupRecord, type Message, type Store } from "../store.ts";
+import type { RoutedBy } from "../../shared/wire.ts";
+import type { RoomRoundLine } from "./room-jobs.ts";
 import type { RoomSpeaker } from "./room-speaker.ts";
+import { handRoomSkills, type RoomSkillsClaim } from "../agents-turn.ts";
+import { noteGroupTurn, turnsSince } from "../room-round-turns.ts";
+import { unreachedMentionLines } from "../same-name-mentions.ts";
+import { peerName, reachablePeers } from "../peer-roster.ts";
+import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage } from "../room-holds.ts";
+import { escapeNotes } from "../peer-provenance.ts";
+import { lineNote } from "../provenance-label.ts";
+import { speakerOf, transcriptText, type PersonName } from "../replies.ts";
 
 export interface ParallelRoomSlot {
   execThreadId: string;
@@ -78,4 +89,237 @@ export class ParallelRoomSlots {
     }
     return result;
   }
+}
+
+export interface DeferredRoomFollowup {
+  botId: string;
+  replyText: string;
+  providerTurnId?: string;
+  handsSkills: boolean;
+}
+
+export interface ParallelRoundRunnerDeps {
+  store: Store;
+  slots: ParallelRoomSlots;
+  routedRoomReplies: Map<string, { botId: string; routedBy: RoutedBy }>;
+  threadLanguage: (threadId: string) => string | undefined;
+  placesElsewhereMissed: (text: string, bots: readonly BotRecord[]) => string[];
+  broadcastGroup: (groupId: string) => void;
+  waitForMember: (operation: { cancelled: boolean }, threadId: string, bot: BotRecord, lockThreadId?: string) => Promise<"run" | "skip" | "stop">;
+  expectUsageParent: (threadId: string, turnId: string) => void;
+  runMember: (args: {
+    groupId: string;
+    threadId: string;
+    botId: string;
+    hop: number;
+    spoken: Set<string>;
+    skillAuthoringClaim: RoomSkillsClaim;
+    execThreadId?: string;
+    deferredFollowups?: DeferredRoomFollowup[];
+  }) => Promise<boolean>;
+}
+
+/** Runs a single-pass multi-responder room round concurrently, then dispatches deferred follow-up @mentions. */
+export async function runParallelRoomRound(
+  deps: ParallelRoundRunnerDeps,
+  args: {
+    groupId: string;
+    threadId: string;
+    round: BotRecord[];
+    routedBy?: RoutedBy;
+    operation: { cancelled: boolean; line?: RoomRoundLine };
+    skillAuthoringClaim: RoomSkillsClaim;
+  },
+): Promise<void> {
+  const { store, slots, routedRoomReplies } = deps;
+  const { groupId, threadId, round, routedBy, operation, skillAuthoringClaim } = args;
+  const spoken = new Set<string>();
+  const active = new Set<string>();
+  const pending = new Set<string>(round.map((responder) => responder.id));
+  const publishParallelLine = () => {
+    operation.line = active.size || pending.size
+      ? { active: [...active], pending: [...pending], parallel: true }
+      : undefined;
+    deps.broadcastGroup(groupId);
+  };
+  publishParallelLine();
+  const deferredFollowups: DeferredRoomFollowup[] = [];
+  await Promise.all(round.map(async (responder) => {
+    if (operation.cancelled) {
+      pending.delete(responder.id);
+      publishParallelLine();
+      return;
+    }
+    const slot = slots.register(groupId, threadId, responder.id);
+    const verdict = await deps.waitForMember(operation, threadId, responder, slot.execThreadId);
+    pending.delete(responder.id);
+    if (verdict !== "run") {
+      slots.release(slot.execThreadId);
+      if (verdict === "skip") spoken.add(responder.id);
+      publishParallelLine();
+      return;
+    }
+    active.add(responder.id);
+    publishParallelLine();
+    const stamp = routedBy ? { botId: responder.id, routedBy } : undefined;
+    if (stamp) routedRoomReplies.set(slot.execThreadId, stamp);
+    try {
+      await deps.runMember({
+        groupId, threadId, botId: responder.id, hop: 0, spoken, skillAuthoringClaim,
+        execThreadId: slot.execThreadId, deferredFollowups,
+      });
+    } finally {
+      if (stamp && routedRoomReplies.get(slot.execThreadId) === stamp) routedRoomReplies.delete(slot.execThreadId);
+      slots.release(slot.execThreadId);
+      active.delete(responder.id);
+      publishParallelLine();
+    }
+  }));
+  operation.line = undefined;
+  for (const item of deferredFollowups) {
+    if (operation.cancelled) break;
+    const currentGroup = store.group(groupId);
+    const bot = store.bot(item.botId);
+    if (!currentGroup || !bot) continue;
+    const peers = currentGroup.memberIds
+      .map((id) => store.bot(id))
+      .filter((b): b is NonNullable<typeof b> => Boolean(b) && b!.id !== bot.id);
+    const missed = unreachedMentionLines(
+      item.replyText, peers,
+      reachablePeers(store.bots, bot).filter((peer) => !currentGroup.memberIds.includes(peer.id)), deps.threadLanguage(threadId),
+    );
+    for (const line of deps.placesElsewhereMissed(item.replyText, store.bots)) {
+      store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line, ok: false } });
+    }
+    for (const line of missed) {
+      store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line, ok: false } });
+    }
+    const spokeBeforeReply = new Set(spoken), answeredSince = turnsSince(spoken);
+    const named = new Set(mentionedBots(item.replyText, peers).map((member) => member.id));
+    const nextResponders = roomResponders(item.replyText, peers, { kind: "mentions" });
+    const withdrawSkills = item.handsSkills ? handRoomSkills(skillAuthoringClaim, nextResponders.map((next) => next.id)) : undefined;
+    try {
+      for (const next of nextResponders) {
+        if (operation.cancelled) break;
+        if (spokeBeforeReply.has(next.id) ? answeredSince(next.id) > 0 || !named.has(next.id) : spoken.has(next.id)) continue;
+        const verdict = await deps.waitForMember(operation, threadId, next);
+        if (verdict === "stop") break;
+        if (verdict === "skip") { noteGroupTurn(spoken, next.id); continue; }
+        if (item.providerTurnId) deps.expectUsageParent(threadId, item.providerTurnId);
+        if (!(await deps.runMember({ groupId, threadId, botId: next.id, hop: 1, spoken, skillAuthoringClaim }))) break;
+      }
+    } finally {
+      withdrawSkills?.();
+    }
+  }
+}
+
+export interface RoomHoldsHostDeps {
+  store: Store;
+  slots: ParallelRoomSlots;
+  groupSpeakers: ReadonlyMap<string, RoomSpeaker>;
+  heldInterrupts: Set<string>;
+  threadLanguage: (threadId: string) => string | undefined;
+  interruptExecThread: (bot: BotRecord, execThreadId: string) => Promise<void>;
+  closeOpenApprovals: (execThreadId: string) => void;
+}
+
+export function createRoomHoldsHost(deps: RoomHoldsHostDeps) {
+  const { store, slots, groupSpeakers, heldInterrupts } = deps;
+  const roomHeld = (group: GroupRecord | null | undefined, botId: string): boolean => Boolean(group && !group.dm && group.holds?.[botId]);
+  const roomThreadIds = (group: GroupRecord): string[] =>
+    [...new Set([group.threadId, ...(group.dm ? [] : store.groupTasks(group.id).map((task) => task.threadId))])];
+  const latestRoomTextId = (threadId: string): string | undefined =>
+    store.activePath(threadId).findLast((message) => message.kind === "text" && Boolean(message.text))?.id;
+
+  const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined): void => {
+    const group = store.group(groupId);
+    const hold = group?.holds?.[bot.id];
+    if (!group || !hold) return;
+    const heldMessages = messageId
+      ? rememberHeldMessage(group.heldMessages, bot.id, { threadId, messageId })
+      : group.heldMessages;
+    store.patchGroup(groupId, {
+      ...(heldMessages !== group.heldMessages ? { heldMessages } : {}),
+      ...(hold.noted ? {} : { holds: { ...group.holds, [bot.id]: { ...hold, noted: true } } }),
+    });
+    if (hold.noted) return;
+    store.appendMessage(threadId, {
+      role: "bot", kind: "activity",
+      from: { botId: bot.id, name: bot.name, color: bot.color },
+      tool: { name: heldMemberLine(bot.name, deps.threadLanguage(threadId)), ok: false },
+    });
+  };
+
+  const interruptHeldMember = async (groupId: string, botId: string): Promise<void> => {
+    const group = store.group(groupId);
+    const bot = store.bot(botId);
+    if (!group || !bot) return;
+    for (const roomThreadId of roomThreadIds(group)) {
+      for (const execThreadId of slots.execThreadIds(roomThreadId)) {
+        if (groupSpeakers.get(execThreadId)?.botId !== botId) continue;
+        heldInterrupts.add(`${execThreadId}:${botId}`);
+        await deps.interruptExecThread(bot, execThreadId);
+        deps.closeOpenApprovals(execThreadId);
+      }
+    }
+  };
+
+  const applyRoomHoldsFromMessage = (groupId: string, text: string, mentions?: readonly string[]): void => {
+    const group = store.group(groupId);
+    if (!group || group.dm) return;
+    const members = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot) && !bot!.hidden);
+    const mentioned = mentionedBots(text, members, mentions).map((bot) => bot.id);
+    const change = applyHoldDirective(group.holds, classifyHoldDirective(text, mentioned), members.map((bot) => bot.id), Date.now());
+    if (!change.held.length && !change.released.length) return;
+    store.patchGroup(groupId, { holds: change.holds });
+    for (const botId of change.held) void interruptHeldMember(groupId, botId);
+  };
+
+  const setRoomHold = (groupId: string, botId: string, held: boolean): GroupRecord | null => {
+    const group = store.group(groupId);
+    if (!group || group.dm || !group.memberIds.includes(botId)) return null;
+    const directive = held
+      ? { hold: [botId], holdAll: false, release: [], releaseAll: false }
+      : { hold: [], holdAll: false, release: [botId], releaseAll: false };
+    const change = applyHoldDirective(group.holds, directive, group.memberIds, Date.now());
+    if (change.held.length || change.released.length) store.patchGroup(groupId, { holds: change.holds });
+    if (held) void interruptHeldMember(groupId, botId);
+    return store.group(groupId) ?? null;
+  };
+
+  const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: PersonName, roomContext: string): { block: string; messageIds: string[] } => {
+    const entries = (store.group(groupId)?.heldMessages?.[botId] ?? []).filter((entry) => entry.threadId === threadId);
+    if (!entries.length) return { block: "", messageIds: [] };
+    const messages = store.messagesFor(threadId);
+    const byId = new Map<string, Message>(messages.map((message) => [message.id, message]));
+    const lines = entries.flatMap((entry) => {
+      const message = byId.get(entry.messageId);
+      if (!message?.text) return [];
+      const speaker = message.role === "user" ? speakerOf(userName, message) : message.from ? peerName(message.from.name) : "Bot";
+      const heldNote = lineNote(message, { shared: false, name: () => speaker });
+      const line = `${heldNote ? `${heldNote}\n` : ""}${speaker}: ${escapeNotes(transcriptText(message, byId, userName)).slice(0, 1_000)}`;
+      return roomContext.includes(line) ? [`${speaker}: (in the conversation above) ${escapeNotes(message.text).slice(0, 120)}`] : [line];
+    });
+    return {
+      block: lines.length
+        ? `\n\nYou were stopped (held) in this room and have just been brought back. While you were held, these messages were addressed to you:\n${lines.join("\n")}`
+        : "",
+      messageIds: entries.map((entry) => entry.messageId),
+    };
+  };
+
+  const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]): void => {
+    if (!messageIds.length) return;
+    const group = store.group(groupId);
+    const current = group?.heldMessages?.[botId];
+    if (!group || !current) return;
+    const remaining = current.filter((entry) => !messageIds.includes(entry.messageId));
+    const heldMessages = { ...group.heldMessages };
+    if (remaining.length) heldMessages[botId] = remaining;
+    else delete heldMessages[botId];
+    store.patchGroup(groupId, { heldMessages });
+  };
+
+  return { roomHeld, roomThreadIds, latestRoomTextId, noteHeldSkip, interruptHeldMember, applyRoomHoldsFromMessage, setRoomHold, heldReplayFor, clearHeldReplay };
 }
