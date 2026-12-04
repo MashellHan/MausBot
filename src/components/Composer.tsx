@@ -24,7 +24,6 @@ import {
   changeDraftAttachmentPending,
   forgetFailedComposerSend,
   markDraftEdited,
-  prependComposerDraft,
   recoverFailedComposerSend,
   rememberFailedComposerSend,
   restoredSendId,
@@ -41,9 +40,9 @@ import { SlashCommandMenu } from "./SlashCommandMenu";
 import { MentionTextarea } from "./MentionTextarea";
 import { ComposerAttachments, localPathForFile, pathForFile } from "./ComposerAttachments";
 import { PointedChips } from "./app/PointedChips"; import { SetupRequestChip, setupRequestPlaceholder } from "./SetupOffer";
-import { pointedElements, takePointedChips, tryPrependPointedChips } from "@/lib/pointed-chips";
+import { takePointedChips } from "@/lib/pointed-chips";
 import { openPageFor } from "@/lib/open-page";
-import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
+import type { CitationAttachment } from "@/lib/citations";
 import { PlaceChip } from "./PlaceChip";
 import { ApprovalModeSelector } from "./ApprovalModeSelector";
 import { approvalModeFor } from "../../shared/approval-mode";
@@ -51,19 +50,13 @@ import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import {
   appendPastedText,
-  clipboardFilesToAttach,
-  clipboardHasImages,
-  clipboardImageFiles,
   dataContextFor,
   discardUnsentUpload,
   composerShouldRefocus,
   composerTakesFocusOnOpen,
   imageBytesLeft,
   imageSlotsLeft,
-  imagesThatFit,
   replyTargetTakesFocus,
-  isLongPaste,
-  pasteAttachment,
   releaseAttachmentImagePreview,
   type Attachment,
   type PasteAttachment,
@@ -80,17 +73,12 @@ import { useStackedField, useTallPill } from "./composer-wrap";
 import { ComposerReplyStrip } from "./ReplyQuote";
 import { escapeCancelsReply } from "@/lib/replies";
 import { useThreadRefs } from "./ThreadRefs";
-import {
-  QueuedComposerMessages,
-  composerCanSteerQueuedMessages,
-  doubleEnterSteerWindowExpiresAt,
-  doubleEnterSteersQueue,
-  filterVisibleQueuedMessages,
-  roomSteersQueued,
-} from "./ComposerQueuedMessages";
+import { QueuedComposerMessages, doubleEnterSteersQueue } from "./ComposerQueuedMessages";
+import { useComposerQueuedMessages } from "./use-composer-queued-messages";
+import { handleComposerPaste } from "./composer-paste";
 import { skillAuthoringEnabled, supportsAgents } from "@/lib/feature-flags";
 import { departmentChoices, mentionChoicesForQuery, mentionQueryAt, teamDepartmentChoices } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
-import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
+import { serializeThreadRefs } from "@/lib/thread-refs";
 import {
   composerSlashTrigger,
   goalTextFromComposer,
@@ -391,83 +379,33 @@ export function Composer({
   };
 
   const sharedChat = Boolean(state.config?.team && !group && profile?.tasks?.some((task) => task.threadId === threadId && !task.private));
-  const queuedMessages = useMemo(
-    () => (sharedChat ? [] : filterVisibleQueuedMessages(state.queued, group?.messages ?? bot?.messages)),
-    [sharedChat, state.queued, group?.messages, bot?.messages],
-  );
-  const pendingCount = queuedMessages.length;
-  const canSteerQueued = composerCanSteerQueuedMessages(
+  const {
+    queuedMessages,
+    pendingCount,
+    canSteerQueued,
+    roomSteers,
+    steering,
+    steerAgainUntilRef,
+    interruptTurn,
+    steerQueued,
+    editQueued,
+    cancelQueued,
+  } = useComposerQueuedMessages({
+    bot,
+    group,
+    threadId,
+    draftId,
+    draftIdRef,
+    inputRef,
+    queued: state.queued,
+    sharedChat,
     busy,
     locked,
-    pendingCount,
     blocking,
-  );
-  const roomSteers = Boolean(group) && roomSteersQueued(canSteer, groupBusyBotId);
-  const [steering, setSteering] = useState(false);
-  const interruptTurn = () => {
-    if (group) dispatch({ type: "interruptGroup", groupId: group.id, threadId });
-    else if (bot) dispatch({ type: "interrupt", botId: bot.id, threadId });
-  };
-  const queueHeadId = queuedMessages[0]?.queueId;
-  const steerQueued = () => {
-    if (!queueHeadId) return;
-    setSteering(true);
-    const settle = () => setSteering(false);
-    if (group) {
-      if (roomSteers) dispatch({ type: "steerGroupQueued", groupId: group.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
-      else settle();
-    } else if (bot && canSteer) {
-      dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
-    } else {
-      settle();
-    }
-  };
-  useEffect(() => setSteering(false), [threadId, queueHeadId]);
-  // Only a confirmed removal hands the words back, so a message that already drained into a turn is never resent.
-  const editQueued = (queueId: string) => {
-    const queued = queuedMessages.find((item) => item.queueId === queueId);
-    if (!queued) return;
-    const targetDraftId = draftId;
-    const onCancelled = () => {
-      if (group && queued.pointedChips && !tryPrependPointedChips(threadId, queued.pointedChips)) {
-        rememberFailedComposerSend(targetDraftId, { sendId: randomUuid(), text: queued.text, requestText: queued.text, threadId,
-          channelMode: queued.channelMode ?? "chat", replyToId: queued.replyToId, mentions: queued.mentions, pointed: queued.pointed ?? pointedElements(queued.pointedChips), pointedChips: queued.pointedChips });
-        return;
-      }
-      const cited = splitTranscriptCitations(queued.text);
-      if (cited.display) prependComposerDraft(targetDraftId, cited.display);
-      appendDraftAttachments(targetDraftId, cited.citations);
-      if (targetDraftId !== draftIdRef.current) return;
-      requestAnimationFrame(() => {
-        const input = inputRef.current;
-        if (!input) return;
-        input.focus(); input.setSelectionRange(cited.display.length, cited.display.length);
-      });
-    };
-    if (group) dispatch({ type: "cancelGroupQueued", groupId: group.id, threadId, queueId, onCancelled });
-    else if (bot) dispatch({ type: "cancelQueued", botId: bot.id, threadId, queueId, onCancelled });
-  };
-  const steerAgainUntilRef = useRef(0);
-  const prevPendingCountRef = useRef(pendingCount);
-  useEffect(() => {
-    const expiresAt = doubleEnterSteerWindowExpiresAt(
-      prevPendingCountRef.current,
-      pendingCount,
-      busy,
-      group ? roomSteers : canSteer,
-    );
-    if (expiresAt !== null) steerAgainUntilRef.current = expiresAt;
-    prevPendingCountRef.current = pendingCount;
-  }, [pendingCount, busy, canSteer, group, roomSteers]);
-  useEffect(() => {
-    if (!busy || pendingCount === 0) {
-      setSteering(false);
-      return;
-    }
-    if (!steering) return;
-    const timeout = window.setTimeout(() => setSteering(false), 20_000);
-    return () => window.clearTimeout(timeout);
-  }, [busy, pendingCount, steering]);
+    canSteer,
+    groupBusyBotId,
+    dispatch,
+  });
   const fileInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
@@ -597,73 +535,23 @@ export function Composer({
   };
 
   useSendOnRequest(draftId, send, !locked && !attachmentPending);
-  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const pastedFiles = clipboardFilesToAttach(e.clipboardData);
-    if (pastedFiles.length > 0) {
-      e.preventDefault();
-      void pickFiles(pastedFiles);
-      return;
-    }
-    const imageFiles = clipboardImageFiles(e.clipboardData);
-    if (imageFiles.length > 0 || clipboardHasImages(e.clipboardData)) {
-      e.preventDefault();
-      if (!engineSupportsImages) {
-        dispatch({
-          type: "error",
-          message: t("composer.error.noImages"),
-        });
-        return;
-      }
-      if (!imageFiles.length) {
-        dispatch({ type: "error", message: t("composer.error.clipboardImage") });
-        return;
-      }
-      const kept = imagesThatFit(imageFiles, imageSlotsLeft(attachments), setAttachmentNotice, isRemotePwaMode() ? Infinity : imageBytesLeft(attachments));
-      changeDraftAttachmentPending(draftId, true);
-      void (async () => {
-        try {
-          const results = await Promise.allSettled(kept.map(uploadImage));
-          for (const result of results) {
-            if (result.status === "rejected") {
-              dispatch({
-                type: "error",
-                message: result.reason instanceof Error ? result.reason.message : "image upload failed",
-              });
-            }
-          }
-        } finally {
-          changeDraftAttachmentPending(draftId, false);
-        }
-      })();
-      return;
-    }
-    const pasted = e.clipboardData.getData("text/plain");
-    const reference = threadTokenFromPaste(pasted, threads, currentBotId);
-    if (reference) {
-      e.preventDefault();
-      const start = e.currentTarget.selectionStart ?? text.length;
-      const end = e.currentTarget.selectionEnd ?? start;
-      const { lead, trail } = threadTokenSpacing(text, start, end);
-      const token = lead + reference.token + trail;
-      editText(text.slice(0, start) + token + text.slice(end));
-      const at = start + token.length;
-      setCaret(at);
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-        inputRef.current?.setSelectionRange(at, at);
-      });
-      return;
-    }
-    if (!isLongPaste(pasted)) return;
-    e.preventDefault();
-    const start = e.currentTarget.selectionStart;
-    const end = e.currentTarget.selectionEnd;
-    if (start !== end) {
-      editText(`${text.slice(0, start)}${text.slice(end)}`);
-      setCaret(start);
-    }
-    editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
-  };
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) =>
+    handleComposerPaste(e, {
+      draftId,
+      text,
+      attachments,
+      engineSupportsImages,
+      threads,
+      currentBotId,
+      inputRef,
+      pickFiles,
+      uploadImage,
+      editText,
+      editAttachments,
+      setCaret,
+      setAttachmentNotice,
+      dispatch,
+    });
 
   const toggleGoal = () => {
     markDraftEdited(draftId);
@@ -758,10 +646,7 @@ export function Composer({
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}
-          onCancel={(queueId) => {
-            if (group) dispatch({ type: "cancelGroupQueued", groupId: group.id, threadId, queueId });
-            else if (bot) dispatch({ type: "cancelQueued", botId: bot.id, threadId, queueId });
-          }}
+          onCancel={cancelQueued}
           onEdit={locked ? undefined : editQueued}
         /><TeamAudienceLabel bot={bot} group={group} />
         <div className="relative">
