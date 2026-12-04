@@ -48,7 +48,7 @@ function appTypeLabel(app: MiniAppSummary): string {
 }
 
 // #root already applies env(safe-area-inset-*) on standalone mobile PWAs; repeating it here would double the notch/home-indicator insets.
-const GRID_HEADER_CLASS = "shrink-0 min-h-14 py-2.5 pl-14 pr-4 md:pl-4 border-b border-hairline/40 bg-app flex items-center justify-between gap-2";
+const GRID_HEADER_CLASS = "shrink-0 min-h-14 py-2.5 ps-14 pe-4 md:ps-4 border-b border-hairline/40 bg-app flex items-center justify-between gap-2";
 const RUNNER_HEADER_CLASS = "shrink-0 min-h-14 py-2 px-3 border-b border-hairline/40 bg-app flex items-center gap-2";
 
 export function PwaMiniAppsView() {
@@ -430,7 +430,7 @@ export function PwaMiniAppsView() {
             onClick={backToGrid}
             aria-label={t("computer.miniApps.pwa.back")}
             title={t("computer.miniApps.pwa.back")}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
           >
             <ArrowLeft size={18} aria-hidden="true" className="rtl:-scale-x-100" />
           </button>
@@ -440,11 +440,11 @@ export function PwaMiniAppsView() {
               items={switcherItems}
               ariaLabel={t("computer.miniApps.chooseApp")}
               triggerLabel={title}
-              triggerClassName="inline-flex min-h-11 max-w-full min-w-0 items-center justify-center rounded-xl px-2.5 hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent"
+              triggerClassName="inline-flex min-h-11 max-w-full min-w-0 items-center justify-center rounded-xl px-2.5 hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
               renderTrigger={() => (
                 <span className="inline-flex min-w-0 max-w-full items-center gap-2">
                   {currentSummary && <MiniAppIcon kind={iconKindForApp(currentSummary)} app={currentSummary} />}
-                  <span className="min-w-0 truncate text-[15px] font-semibold text-ink">{title}</span>
+                  <span className="min-w-0 truncate text-[17px] font-semibold text-ink">{title}</span>
                   <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
                 </span>
               )}
@@ -458,9 +458,9 @@ export function PwaMiniAppsView() {
             onClick={refresh}
             aria-label={t("computer.miniApps.refresh")}
             title={t("computer.miniApps.refresh")}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
           >
-            <RotateCw size={17} aria-hidden="true" className={checking ? "animate-spin" : undefined} />
+            <RotateCw size={17} aria-hidden="true" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />
           </button>
         </header>
 
@@ -523,7 +523,7 @@ export function PwaMiniAppsView() {
             </p>
           ) : !error ? (
             <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary">
-              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+              <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
               <span>{t("computer.miniApps.opening")}</span>
             </p>
           ) : null}
@@ -543,7 +543,7 @@ export function PwaMiniAppsView() {
               data-pwa-mini-apps-sort=""
               aria-pressed={sortMode}
               onClick={() => setSortMode((current) => !current)}
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-[13px] font-medium text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-[13px] font-medium text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
             >
               {sortMode ? <Check size={15} aria-hidden="true" /> : <ArrowUpDown size={15} aria-hidden="true" />}
               <span>{t(sortMode ? "computer.miniApps.pwa.done" : "computer.miniApps.pwa.sort")}</span>
@@ -556,9 +556,9 @@ export function PwaMiniAppsView() {
             onClick={refresh}
             aria-label={t("computer.miniApps.refresh")}
             title={t("computer.miniApps.refresh")}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
           >
-            <RotateCw size={17} aria-hidden="true" className={checking ? "animate-spin" : undefined} />
+            <RotateCw size={17} aria-hidden="true" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />
           </button>
         </div>
       </header>
@@ -589,12 +589,12 @@ export function PwaMiniAppsView() {
 
         {loading && apps === null ? (
           <p role="status" className="flex items-center gap-2 py-8 text-[13px] text-ink-secondary">
-            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+            <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             <span>{t("computer.miniApps.loading")}</span>
           </p>
         ) : apps && apps.length === 0 ? (
           <div data-pwa-mini-apps-empty="" className="mx-auto mt-10 max-w-sm rounded-xl border border-hairline bg-card px-5 py-6 text-center">
-            <p className="text-[15px] font-semibold text-ink">{t("computer.miniApps.pwa.emptyTitle")}</p>
+            <p className="text-[17px] font-semibold text-ink">{t("computer.miniApps.pwa.emptyTitle")}</p>
             <p className="mt-1.5 text-[13px] text-ink-secondary">{t("computer.miniApps.pwa.emptyBody")}</p>
           </div>
         ) : apps ? (
@@ -611,7 +611,7 @@ export function PwaMiniAppsView() {
                   data-mini-app-item={app.id}
                   data-mini-app-dragging={isDragging ? "true" : undefined}
                   data-mini-app-drop={drop ?? undefined}
-                  className={`group relative flex flex-col rounded-xl border border-hairline bg-card transition-colors ${isDragging ? "scale-[1.02] opacity-70 ring-2 ring-accent/60" : ""} ${drop ? "border-accent" : "hover:border-edge"}`}
+                  className={`group relative flex flex-col rounded-xl border border-hairline bg-card transition-colors motion-reduce:transition-none ${isDragging ? "scale-[1.02] opacity-70 ring-2 ring-accent/60" : ""} ${drop ? "border-accent" : "hover:border-edge"}`}
                 >
                   <button
                     type="button"
@@ -623,7 +623,7 @@ export function PwaMiniAppsView() {
                       if (consumeSuppressedClick()) return;
                       if (!sortMode) openApp(app.id);
                     }}
-                    className={`flex min-h-[44px] flex-1 flex-col items-start gap-2.5 rounded-xl p-3.5 text-left transition-colors active:bg-raised focus-visible:outline-2 focus-visible:outline-accent ${sortMode ? "cursor-grab select-none pr-10 touch:pr-12" : !isPinnedFirst && apps.length > 1 ? "pr-10 touch:pr-12" : ""}`}
+                    className={`flex min-h-[44px] flex-1 flex-col items-start gap-2.5 rounded-xl p-3.5 text-start transition-colors motion-reduce:transition-none active:bg-raised focus-visible:outline-2 focus-visible:outline-focus ${sortMode ? "cursor-grab select-none pe-10 touch:pe-12" : !isPinnedFirst && apps.length > 1 ? "pe-10 touch:pe-12" : ""}`}
                   >
                     <MiniAppIcon kind={iconKindForApp(app)} app={app} launcher />
                     <span className="line-clamp-2 w-full text-[14px] font-medium leading-5 text-ink">{title}</span>
@@ -638,14 +638,14 @@ export function PwaMiniAppsView() {
                       onClick={() => void pinToTop(app.id)}
                       aria-label={`${t("computer.miniApps.pwa.pinToTop")}: ${title}`}
                       title={t("computer.miniApps.pwa.pinToTop")}
-                      className="absolute right-1.5 top-1.5 flex size-9 touch:size-11 items-center justify-center rounded-lg text-ink-secondary opacity-0 transition-opacity hover:bg-raised hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100 disabled:opacity-40"
+                      className="absolute end-1.5 top-1.5 flex size-9 touch:size-11 items-center justify-center rounded-lg text-ink-secondary opacity-0 transition-opacity motion-reduce:transition-none hover:bg-raised hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100 disabled:opacity-40"
                     >
                       <Pin size={15} aria-hidden="true" />
                     </button>
                   )}
 
                   {sortMode && (
-                    <div className="absolute right-1.5 top-1.5 flex flex-col gap-1">
+                    <div className="absolute end-1.5 top-1.5 flex flex-col gap-1">
                       <button
                         type="button"
                         data-pwa-mini-app-move-up={app.id}
@@ -653,7 +653,7 @@ export function PwaMiniAppsView() {
                         onClick={() => moveByOffset(app.id, -1)}
                         aria-label={`${t("computer.miniApps.pwa.moveUp")}: ${title}`}
                         title={t("computer.miniApps.pwa.moveUp")}
-                        className="flex size-9 touch:size-11 items-center justify-center rounded-lg border border-hairline bg-app text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-35"
+                        className="flex size-9 touch:size-11 items-center justify-center rounded-lg border border-hairline bg-app text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-35"
                       >
                         <ArrowUp size={14} aria-hidden="true" />
                       </button>
@@ -664,7 +664,7 @@ export function PwaMiniAppsView() {
                         onClick={() => moveByOffset(app.id, 1)}
                         aria-label={`${t("computer.miniApps.pwa.moveDown")}: ${title}`}
                         title={t("computer.miniApps.pwa.moveDown")}
-                        className="flex size-9 touch:size-11 items-center justify-center rounded-lg border border-hairline bg-app text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-35"
+                        className="flex size-9 touch:size-11 items-center justify-center rounded-lg border border-hairline bg-app text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-35"
                       >
                         <ArrowDown size={14} aria-hidden="true" />
                       </button>
