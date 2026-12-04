@@ -163,6 +163,10 @@ export function canReuseResidentWorktree({
   return { reuse: true, reason: "persistent-node-modules-valid" };
 }
 
+export function buildCompileStepEnv(baseEnv = process.env) {
+  return { ...baseEnv, OMB_LOCAL_LOCK_BYPASS: "1" };
+}
+
 export function buildCompilePlan({ mode, layers, skipTsc = true }) {
   const steps = [];
   if (mode === "full-build") {
@@ -853,8 +857,9 @@ export async function runDesktopDelivery(opts) {
       donor: opts.donor,
       forceFresh: opts.forceFresh,
     });
+    const compileEnv = buildCompileStepEnv(process.env);
     for (const step of compileSteps) {
-      run(step.cmd, step.args, { cwd: opts.worktree, timeout: 600_000 });
+      run(step.cmd, step.args, { cwd: opts.worktree, env: compileEnv, timeout: 600_000 });
     }
     const stagedApp = join(jobDir, "stage", "MausBot.app");
     if (plan.mode === "fast-patch") {
