@@ -1,9 +1,9 @@
 import { z } from "zod";
-import type { CardAnswerer, ResolvedSender, WireMessage } from "../../shared/wire.ts";
+import type { CardAnswerer, ResolvedSender } from "../../shared/wire.ts";
 import { assertRequestTarget, requestConflict } from "../guarded-requests.ts";
 import type { Actor } from "../host/run-owner.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { Message, Store } from "../store.ts";
+import type { Store } from "../store.ts";
 import { refusalText } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -13,7 +13,7 @@ export interface GuardedRequestSnapshot {
   phase: string;
   activeTurnId: string | null;
   executionId: string | null;
-  messages: WireMessage[];
+  messages: readonly unknown[];
 }
 
 export interface DirectRequestOwner {
@@ -62,7 +62,7 @@ export function createBotCardsRequestsRoutes(deps: BotCardsRequestsRouteDeps): R
       }
       const record = body as Record<string, unknown>;
       const bot = deps.requestedTaskBot(cardMatch[1]!, record.threadId);
-      const existing = deps.store.messagesFor(bot.threadId).find((msg: Message) => msg.id === cardMatch[2]);
+      const existing = deps.store.messagesFor(bot.threadId).find((msg) => msg.id === cardMatch[2]);
       if (!existing?.card) return json(res, 404, { error: "no such card" });
       if (existing.card.requestId) {
         return json(res, 409, { error: "request cards must be answered through the approval endpoint" });

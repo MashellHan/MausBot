@@ -19,9 +19,10 @@ const GUEST_SESSION_AUTH: RequestAuth = {
   scopes: ["client"],
   session: {
     id: "sess-1",
+    tokenHash: "hash-1",
     label: "Guest",
     createdAt: 1,
-    lastUsedAt: 1,
+    lastSeenAt: 1,
     expiresAt: 1_000_000,
     scopes: ["client"],
   },
@@ -124,7 +125,7 @@ function cardMessage(id: string, card: NonNullable<Message["card"]>): Message {
   return {
     id,
     role: "bot",
-    kind: "card",
+    kind: "options",
     text: "",
     at: 1,
     card,
@@ -146,7 +147,7 @@ describe("createBotCardsRequestsRoutes", () => {
     it("patches answered and dismissed on a non-request card and stamps answeredBy", async () => {
       const { deps, messagesByThread, patchMessage } = makeDeps();
       messagesByThread.set("thread-2", [
-        cardMessage("msg-card", { prompt: "Pick one", options: [{ label: "A", value: "a" }] }),
+        cardMessage("msg-card", { title: "Pick one", subtitle: "", options: ["a"] }),
       ]);
 
       const result = await invoke(deps, {
@@ -160,8 +161,9 @@ describe("createBotCardsRequestsRoutes", () => {
       expect(deps.requestedTaskBot).toHaveBeenCalledWith("bot-1", "thread-2");
       expect(patchMessage).toHaveBeenCalledWith("thread-2", "msg-card", {
         card: {
-          prompt: "Pick one",
-          options: [{ label: "A", value: "a" }],
+          title: "Pick one",
+          subtitle: "",
+          options: ["a"],
           answered: "a",
           dismissed: false,
           answeredBy: { kind: "loopback" },
@@ -171,12 +173,13 @@ describe("createBotCardsRequestsRoutes", () => {
         message: {
           id: "msg-card",
           role: "bot",
-          kind: "card",
+          kind: "options",
           text: "",
           at: 1,
           card: {
-            prompt: "Pick one",
-            options: [{ label: "A", value: "a" }],
+            title: "Pick one",
+            subtitle: "",
+            options: ["a"],
             answered: "a",
             dismissed: false,
             answeredBy: { kind: "loopback" },
@@ -188,7 +191,7 @@ describe("createBotCardsRequestsRoutes", () => {
     it("omits answeredBy when only dismissed is updated", async () => {
       const { deps, messagesByThread, patchMessage } = makeDeps();
       messagesByThread.set("thread-default", [
-        cardMessage("msg-card", { prompt: "Pick one", options: [] }),
+        cardMessage("msg-card", { title: "Pick one", subtitle: "", options: [] }),
       ]);
 
       const result = await invoke(deps, {
@@ -201,7 +204,8 @@ describe("createBotCardsRequestsRoutes", () => {
       expect(deps.cardAnswererFor).not.toHaveBeenCalled();
       expect(patchMessage).toHaveBeenCalledWith("thread-default", "msg-card", {
         card: {
-          prompt: "Pick one",
+          title: "Pick one",
+          subtitle: "",
           options: [],
           dismissed: true,
         },
@@ -211,7 +215,7 @@ describe("createBotCardsRequestsRoutes", () => {
     it("rejects non-object bodies, unknown fields, and invalid field types with 400", async () => {
       const { deps, messagesByThread } = makeDeps();
       messagesByThread.set("thread-default", [
-        cardMessage("msg-card", { prompt: "Pick one", options: [] }),
+        cardMessage("msg-card", { title: "Pick one", subtitle: "", options: [] }),
       ]);
 
       expect(await invoke(deps, { method: "PATCH", path: "/api/bots/bot-1/cards/msg-card", body: [] })).toMatchObject({
@@ -241,7 +245,7 @@ describe("createBotCardsRequestsRoutes", () => {
     it("returns 404 when the card is missing and 409 for approval request cards", async () => {
       const { deps, messagesByThread } = makeDeps();
       messagesByThread.set("thread-default", [
-        cardMessage("msg-approval", { prompt: "Approve?", options: [], requestId: "req-1" }),
+        cardMessage("msg-approval", { title: "Approve?", subtitle: "", options: [], requestId: "req-1" }),
       ]);
 
       expect(
@@ -265,7 +269,7 @@ describe("createBotCardsRequestsRoutes", () => {
         cloudCardRefusal: vi.fn(() => cloudText),
       });
       messagesByThread.set("thread-default", [
-        cardMessage("msg-card", { prompt: "Pick one", options: [] }),
+        cardMessage("msg-card", { title: "Pick one", subtitle: "", options: [] }),
       ]);
 
       const result = await invoke(deps, {
