@@ -155,6 +155,9 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
     const assertOwner = () => {
       if (!isLocalOwner()) throw ownerError();
     };
+    const assertOwnerOrPwa = () => {
+      if (!isLocalOwner() && !isAuthorizedPwaClient()) throw ownerError();
+    };
     const assertViewerOrOwner = () => {
       if (!isLocalOwner() && !isAuthorizedPwaClient() && !isAuthorizedTailnetPeer()) throw ownerError();
     };
@@ -162,6 +165,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       if (!isLocalOwner() && !isAuthorizedTailnetPeer()) throw ownerError();
     };
     const owner: MiniAppActor = { writeAllowed: true, assertActive: assertOwner, canBind: () => true };
+    const ownerOrPwa: MiniAppActor = isLocalOwner() ? owner : { writeAllowed: true, assertActive: assertOwnerOrPwa, canBind: () => false };
     const actor: MiniAppActor = isLocalOwner() ? owner : { writeAllowed: true, assertActive: assertViewerOrOwner, canBind: () => false };
     try {
       assertViewerOrOwner();
@@ -442,6 +446,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       }
       if (method === "GET" && action === "state") return json(res, 200, await deps.apps.state(actor, id));
       if (method === "GET" && action === "update") {
+        assertOwnerOrPwa();
         const abort = new AbortController();
         const onClose = () => abort.abort();
         res.once("close", onClose);
@@ -449,7 +454,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         let result: MiniAppUpdateCheckResult;
         try {
           if (abort.signal.aborted) return;
-          result = await deps.apps.checkUpdate(actor, id, abort.signal);
+          result = await deps.apps.checkUpdate(ownerOrPwa, id, abort.signal);
         } catch (error) {
           if (abort.signal.aborted) return;
           throw error;
@@ -466,6 +471,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         return json(res, 200, await actionBridge.invoke(actor, id, body));
       }
       if (action === "update") {
+        assertOwnerOrPwa();
         const body: unknown = await readBody(req, 20_000);
         const abort = new AbortController();
         const onClose = () => abort.abort();
@@ -474,7 +480,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         let result: Awaited<ReturnType<MiniApps["applyUpdate"]>>;
         try {
           if (abort.signal.aborted) return;
-          result = await deps.apps.applyUpdate(actor, id, body, abort.signal);
+          result = await deps.apps.applyUpdate(ownerOrPwa, id, body, abort.signal);
         } catch (error) {
           if (abort.signal.aborted) return;
           throw error;

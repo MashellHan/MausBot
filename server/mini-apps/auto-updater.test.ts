@@ -358,5 +358,102 @@ describe("MiniAppAutoUpdater and opt-in update policy", () => {
     expect(afterRollback.app.templateVersion).toBe(2);
     expect(afterRollback.app.release?.appVersion).toBe("1.1.0");
     expect(afterRollback.html).toBe(stableBefore.html);
+
+    // Subsequent tick skips the previously rolled-back release instead of looping or hitting 409 idempotency_conflict.
+    const skipFailedRun = await rollbackUpdater.runOnce();
+    expect(skipFailedRun.checked).toBe(1);
+    expect(skipFailedRun.updated).toBe(0);
+    expect(skipFailedRun.failed).toBe(0);
+    expect(skipFailedRun.rolledBack).toBe(0);
+    expect(skipFailedRun.skipped).toBe(1);
+    expect(skipFailedRun.items[0]).toMatchObject({
+      appId: installed.app.id,
+      outcome: "skipped",
+      toVersion: "1.2.0",
+    });
+
+    // A newer fixed release (1.2.1) applies cleanly without conflict.
+    releases.push(buildRelease({ appVersion: "1.2.1", sourceCommit: "4444444444444444444444444444444444444444" }));
+    const fixedUpdater = new MiniAppAutoUpdater({ apps: harness.apps, enabled: () => true });
+    const fixedRun = await fixedUpdater.runOnce();
+    expect(fixedRun.updated).toBe(1);
+    expect(harness.apps.document(owner, installed.app.id).app.release?.appVersion).toBe("1.2.1");
+
+    // Manual rollback followed by re-applying the same release succeeds with a fresh revision-scoped requestKey (no 409).
+    const beforeManualRollback = harness.apps.document(owner, installed.app.id);
+    await harness.apps.rollback(owner, installed.app.id, {
+      expectedRevision: beforeManualRollback.app.revision,
+      templateVersion: 2,
+      requestKey: "manual-rollback-to-1.1.0",
+    });
+    const reappliedRun = await fixedUpdater.runOnce();
+    expect(reappliedRun.updated).toBe(1);
+    expect(reappliedRun.failed).toBe(0);
+    expect(harness.apps.document(owner, installed.app.id).app.release?.appVersion).toBe("1.2.1");
+  });
+
+  it("completes compensating rollback even if enabled() flips or stop() is called mid-verify, and isolates stop/start generations", async () => {
+    const releases = [
+      buildRelease({ appVersion: "1.1.0", sourceCommit: COMMIT_1 }),
+    ];
+    const harness = createHarness(releases);
+    cleanups.push(harness.cleanup);
+    const installed = await harness.installAdoptableAgentTeam();
+    cleanups.push(installed.cleanupHash);
+    harness.apps.setAppAutoUpdate(owner, installed.app.id, { autoUpdate: true });
+
+    // First upgrade cleanly to 1.1.0.
+    let enabled = true;
+    const baseUpdater = new MiniAppAutoUpdater({ apps: harness.apps, enabled: () => enabled });
+    expect((await baseUpdater.runOnce()).updated).toBe(1);
+    const stable = harness.apps.document(owner, installed.app.id);
+
+    // Next release 1.2.0 fails verifyApplied right as enabled() turns false and stop() is called (e.g. moveFreeze).
+    releases.push(buildRelease({ appVersion: "1.2.0", sourceCommit: COMMIT_2 }));
+    let releaseVerifyGate!: () => void;
+    let enteredVerify!: () => void;
+    const verifyEntered = new Promise<void>((resolve) => { enteredVerify = resolve; });
+    const verifyGate = new Promise<void>((resolve) => { releaseVerifyGate = resolve; });
+
+    const racingUpdater = new MiniAppAutoUpdater({
+      apps: harness.apps,
+      enabled: () => enabled,
+      initialDelayMs: 60_000,
+      intervalMs: 60_000,
+      verifyApplied: async () => {
+        enteredVerify();
+        await verifyGate;
+        throw new Error("Verification failed during freeze");
+      },
+    });
+    cleanups.push(() => racingUpdater.stop());
+
+    const inflightRun = racingUpdater.runOnce();
+    await verifyEntered;
+
+    // Simulate moveFreeze: enabled flips to false and stop() is invoked, then immediately restarted.
+    enabled = false;
+    racingUpdater.stop();
+    enabled = true;
+    racingUpdater.start();
+
+    // A new generation runOnce() queues cleanly behind the draining run rather than returning the old aborted run.
+    const nextGenRunPromise = racingUpdater.runOnce();
+    expect(nextGenRunPromise).not.toBe(inflightRun);
+
+    // Let verifyApplied throw; compensating rollback must still succeed despite transient stop/enabled flip.
+    releaseVerifyGate();
+    const firstResult = await inflightRun;
+    expect(firstResult.rolledBack).toBe(1);
+    expect(firstResult.failed).toBe(0);
+    expect(harness.apps.document(owner, installed.app.id).app.templateVersion).toBe(stable.app.templateVersion);
+    expect(harness.apps.document(owner, installed.app.id).app.release?.appVersion).toBe("1.1.0");
+
+    // The queued next-generation run observes the rolled-back 1.2.0 and skips it cleanly.
+    const nextGenResult = await nextGenRunPromise;
+    expect(nextGenResult.checked).toBe(1);
+    expect(nextGenResult.skipped).toBe(1);
+    expect(nextGenResult.updated).toBe(0);
+    expect(nextGenResult.failed).toBe(0);
   });
 });

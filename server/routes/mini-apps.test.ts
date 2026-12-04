@@ -982,6 +982,9 @@ describe("paired PWA bridge access on Mini App routes", () => {
       ["POST", `/api/mini-apps/${id}/archive`, {}],
       ["GET", `/api/mini-apps/${id}/update`, undefined],
       ["POST", `/api/mini-apps/${id}/update`, {}],
+      ["GET", "/api/mini-apps/update-policy", undefined],
+      ["PUT", "/api/mini-apps/update-policy", { autoUpdate: true }],
+      ["PUT", `/api/mini-apps/${id}/auto-update`, { autoUpdate: true }],
       ["POST", `/api/mini-apps/${id}/agent-md`, {}],
       ["GET", "/api/mini-apps/sources", undefined],
     ] as const) {
