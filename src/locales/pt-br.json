@@ -11627,7 +11627,6 @@
   "botAccess.keepDesktop.description": "A VM local dele nunca é encerrada por inatividade, então continua usando a memória deste computador. Ela ainda conta para o limite de áreas de trabalho por bot.",
   "botAccess.keepDesktop.title": "Manter a área de trabalho deste bot sempre ativa",
   "botIdentity.ai.getGeminiKey": "Obter uma chave de API do Gemini",
-  "botIdentity.ai.keyNeeded": "Imagens precisam de uma chave de API de imagens. Assinaturas de IA como Antigravity ou Gemini não conseguem criá-las aqui.",
   "botIdentity.soul.openLarge": "Abrir ampliado",
   "call.live.geminiNoSpeechEnd": "O Gemini ouviu você começar a falar, mas não terminar. Se ele não responder, desative e reative o microfone.",
   "call.live.historyHint": "Enviado ao serviço de chamadas quando a chamada começa. Ele aceita até {messages} mensagens, {messageChars} caracteres cada e {totalChars} no total.",
@@ -12069,5 +12068,9 @@
   "settings.vault.connect.secrets.paste": "Cole o token de acesso",
   "settings.vault.connect.onePassword.keptHere": "A chave fica criptografada neste computador. Remova quando quiser, aqui ou no 1Password.",
   "settings.vault.connect.bitwarden.keptHere": "A chave de API e a senha mestra ficam criptografadas neste computador. Desconecte quando quiser.",
-  "settings.vault.connect.secrets.keptHere": "O token de acesso fica criptografado neste computador. Remova quando quiser, aqui ou no Bitwarden."
+  "settings.vault.connect.secrets.keptHere": "O token de acesso fica criptografado neste computador. Remova quando quiser, aqui ou no Bitwarden.",
+  "imageGen.engine.codex": "Bots em {names} podem criar imagens com a própria ferramenta de imagens do Codex, contabilizadas no seu plano ChatGPT. Planos gratuitos não podem.",
+  "imageGen.engine.grok": "Bots em {names} podem criar imagens com a própria ferramenta de imagens do Grok se a conta tiver SuperGrok.",
+  "imageGen.engine.none": "Bots em {names} precisam de um provedor configurado aqui: esses logins não podem criar imagens neste app.",
+  "botIdentity.ai.providerNeeded": "Avatares precisam de um provedor de imagens: uma chave de API de imagens ou um login Higgsfield. Assinaturas de IA não podem criar avatares."
 }

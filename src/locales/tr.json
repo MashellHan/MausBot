@@ -6067,7 +6067,6 @@
   "computer.miniApps.pinToBot": "{name} için sabitle (varsayılan olarak aç)",
   "computer.miniApps.unpinFromBot": "{name} sabitlemesini kaldır (varsayılan olarak sabitlendi)",
   "botIdentity.ai.getGeminiKey": "Gemini API anahtarı al",
-  "botIdentity.ai.keyNeeded": "Görsel oluşturmak için bir görsel API anahtarı gerekir. Antigravity veya Gemini gibi yapay zekâ abonelikleri burada görsel oluşturamaz.",
   "call.live.geminiNoSpeechEnd": "Gemini konuşmaya başladığınızı duydu ama bitirdiğinizi duymadı. Yanıt vermezse mikrofonu kapatıp yeniden açın.",
   "call.live.historyHint": "Arama başlarken arama hizmetine gönderilir. En fazla {messages} mesaj, her biri {messageChars} karakter ve toplam {totalChars} karakter alır.",
   "call.live.historyMessageChars": "Mesaj başına karakter",
@@ -6503,5 +6502,9 @@
   "settings.vault.connect.bitwarden.keptHere": "API anahtarı ve ana parola bu bilgisayarda şifrelenmiş olarak saklanır. İstediğin zaman bağlantıyı kes.",
   "settings.vault.connect.secrets.keptHere": "Erişim belirteci bu bilgisayarda şifrelenmiş olarak saklanır. İstediğin zaman buradan veya Bitwarden'dan kaldır.",
   "serverError.browser.signedInSitesMyChrome": "Bu profil kendi Chrome tarayıcınızı kullanır. Sitelere oradan giriş yapın ve çıkış yapın.",
-  "serverError.browser.signedInSitesNewBrowser": "Yeni tarayıcı henüz oturum açılmış siteleri listelemiyor. Doğrudan tarayıcı içinden çıkış yapın veya Ayarlar'dan Yeni tarayıcıyı kapatın."
+  "serverError.browser.signedInSitesNewBrowser": "Yeni tarayıcı henüz oturum açılmış siteleri listelemiyor. Doğrudan tarayıcı içinden çıkış yapın veya Ayarlar'dan Yeni tarayıcıyı kapatın.",
+  "imageGen.engine.codex": "{names} üzerindeki botlar Codex'in kendi görsel aracıyla görsel oluşturabilir; bu, ChatGPT planınızdan düşülür. Ücretsiz planlar oluşturamaz.",
+  "imageGen.engine.grok": "Hesapta SuperGrok varsa {names} üzerindeki botlar Grok'un kendi görsel aracıyla görsel oluşturabilir.",
+  "imageGen.engine.none": "{names} üzerindeki botlar için burada bir sağlayıcı ayarlanması gerekir: bu oturum açmalar bu uygulamada görsel oluşturamaz.",
+  "botIdentity.ai.providerNeeded": "Avatarlar için bir görsel sağlayıcı gerekir: görsel API anahtarı veya Higgsfield oturumu. Yapay zekâ abonelikleri avatar oluşturamaz."
 }

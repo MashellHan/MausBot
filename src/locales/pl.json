@@ -7274,7 +7274,6 @@
   "computer.miniApps.pinToBot": "Przypnij do {name} (otwieraj domyślnie)",
   "computer.miniApps.unpinFromBot": "Odepnij od {name} (przypięte jako domyślne)",
   "botIdentity.ai.getGeminiKey": "Uzyskaj klucz API Gemini",
-  "botIdentity.ai.keyNeeded": "Do tworzenia obrazów potrzebny jest klucz API do obrazów. Subskrypcje AI, takie jak Antigravity czy Gemini, nie mogą ich tu tworzyć.",
   "call.live.geminiNoSpeechEnd": "Gemini usłyszał, że zaczynasz mówić, ale nie że kończysz. Jeśli nie odpowie, wycisz mikrofon i włącz go ponownie.",
   "call.live.historyHint": "Wysyłane do usługi rozmów na początku rozmowy. Przyjmuje do {messages} wiadomości, po {messageChars} znaków każda i łącznie {totalChars}.",
   "call.live.historyMessageChars": "Znaki na wiadomość",
@@ -7708,5 +7707,9 @@
   "settings.vault.connect.bitwarden.keptHere": "Klucz API i hasło główne są przechowywane w postaci zaszyfrowanej na tym komputerze. Rozłącz w dowolnej chwili.",
   "settings.vault.connect.secrets.keptHere": "Token dostępu jest przechowywany w postaci zaszyfrowanej na tym komputerze. Usuń go w dowolnej chwili, tutaj lub w Bitwarden.",
   "serverError.browser.signedInSitesMyChrome": "Ten profil korzysta z Twojego własnego Chrome. Loguj się i wylogowuj ze stron bezpośrednio tam.",
-  "serverError.browser.signedInSitesNewBrowser": "Nowa przeglądarka nie wyświetla jeszcze listy zalogowanych stron. Wyloguj się bezpośrednio w przeglądarce lub wyłącz opcję Nowa przeglądarka w Ustawieniach."
+  "serverError.browser.signedInSitesNewBrowser": "Nowa przeglądarka nie wyświetla jeszcze listy zalogowanych stron. Wyloguj się bezpośrednio w przeglądarce lub wyłącz opcję Nowa przeglądarka w Ustawieniach.",
+  "imageGen.engine.codex": "Boty na {names} mogą tworzyć obrazy własnym narzędziem Codex, wliczane w limit planu ChatGPT. Darmowe plany nie mogą.",
+  "imageGen.engine.grok": "Boty na {names} mogą tworzyć obrazy własnym narzędziem Grok, jeśli konto ma SuperGrok.",
+  "imageGen.engine.none": "Boty na {names} wymagają skonfigurowanego tutaj dostawcy: te logowania nie mogą tworzyć obrazów w tej aplikacji.",
+  "botIdentity.ai.providerNeeded": "Awatary wymagają dostawcy obrazów: klucza API do obrazów lub logowania Higgsfield. Subskrypcje AI nie mogą tworzyć awatarów."
 }

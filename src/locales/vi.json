@@ -6230,7 +6230,6 @@
   "computer.miniApps.pinToBot": "Ghim vào {name} (mở mặc định)",
   "computer.miniApps.unpinFromBot": "Bỏ ghim khỏi {name} (đang ghim mặc định)",
   "botIdentity.ai.getGeminiKey": "Lấy khóa API Gemini",
-  "botIdentity.ai.keyNeeded": "Cần khóa API hình ảnh để tạo ảnh. Các gói đăng ký AI như Antigravity hoặc Gemini không tạo được ảnh ở đây.",
   "call.live.geminiNoSpeechEnd": "Gemini nghe thấy bạn bắt đầu nói nhưng chưa thấy bạn dừng. Nếu không có phản hồi, hãy tắt rồi bật lại micrô.",
   "call.live.historyHint": "Được gửi đến dịch vụ gọi khi cuộc gọi bắt đầu. Dịch vụ nhận tối đa {messages} tin nhắn, mỗi tin {messageChars} ký tự và tổng cộng {totalChars} ký tự.",
   "call.live.historyMessageChars": "Ký tự mỗi tin nhắn",
@@ -6666,5 +6665,9 @@
   "settings.vault.connect.bitwarden.keptHere": "Khóa API và mật khẩu chính được lưu ở dạng mã hóa trên máy tính này. Bạn có thể ngắt kết nối bất cứ lúc nào.",
   "settings.vault.connect.secrets.keptHere": "Token truy cập được lưu ở dạng mã hóa trên máy tính này. Bạn có thể gỡ bất cứ lúc nào, tại đây hoặc trong Bitwarden.",
   "serverError.browser.signedInSitesMyChrome": "Hồ sơ này dùng chính Chrome của bạn. Hãy đăng nhập và đăng xuất các trang web tại đó.",
-  "serverError.browser.signedInSitesNewBrowser": "Trình duyệt mới chưa liệt kê các trang đã đăng nhập. Hãy đăng xuất trực tiếp trong trình duyệt hoặc tắt Trình duyệt mới trong Cài đặt."
+  "serverError.browser.signedInSitesNewBrowser": "Trình duyệt mới chưa liệt kê các trang đã đăng nhập. Hãy đăng xuất trực tiếp trong trình duyệt hoặc tắt Trình duyệt mới trong Cài đặt.",
+  "imageGen.engine.codex": "Các bot trên {names} có thể tạo ảnh bằng công cụ ảnh riêng của Codex, tính vào gói ChatGPT của bạn. Gói miễn phí không thể dùng.",
+  "imageGen.engine.grok": "Các bot trên {names} có thể tạo ảnh bằng công cụ ảnh riêng của Grok nếu tài khoản có SuperGrok.",
+  "imageGen.engine.none": "Các bot trên {names} cần thiết lập nhà cung cấp tại đây: các đăng nhập đó không thể tạo ảnh trong ứng dụng này.",
+  "botIdentity.ai.providerNeeded": "Ảnh đại diện cần một nhà cung cấp hình ảnh: khóa API hình ảnh hoặc đăng nhập Higgsfield. Các gói đăng ký AI không thể tạo ảnh đại diện."
 }

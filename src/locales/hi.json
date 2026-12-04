@@ -3821,7 +3821,6 @@
   "computer.miniApps.pinToBot": "{name} पर पिन करें (डिफ़ॉल्ट रूप से खोलें)",
   "computer.miniApps.unpinFromBot": "{name} से अनपिन करें (डिफ़ॉल्ट के रूप में पिन किया गया)",
   "botIdentity.ai.getGeminiKey": "Gemini API कुंजी पाएँ",
-  "botIdentity.ai.keyNeeded": "तस्वीरें बनाने के लिए इमेज API कुंजी चाहिए। Antigravity या Gemini जैसी AI सदस्यताएँ यहाँ तस्वीरें नहीं बना सकतीं।",
   "call.live.geminiNoSpeechEnd": "Gemini ने आपको बोलना शुरू करते सुना, पर रुकते नहीं। अगर जवाब न आए, तो माइक्रोफ़ोन म्यूट करके फिर से चालू करें।",
   "call.live.historyHint": "कॉल शुरू होने पर कॉल सेवा को भेजा जाता है। यह अधिकतम {messages} संदेश, हर संदेश में {messageChars} अक्षर और कुल {totalChars} अक्षर लेती है।",
   "call.live.historyMessageChars": "प्रति संदेश अक्षर",
@@ -4262,5 +4261,9 @@
   "settings.vault.connect.bitwarden.keptHere": "API कुंजी और मास्टर पासवर्ड इसी कंप्यूटर पर एन्क्रिप्ट करके रखे जाते हैं। कभी भी डिस्कनेक्ट करें।",
   "settings.vault.connect.secrets.keptHere": "एक्सेस टोकन इसी कंप्यूटर पर एन्क्रिप्ट करके रखा जाता है। इसे कभी भी हटाएँ, यहाँ से या Bitwarden से।",
   "serverError.browser.signedInSitesMyChrome": "यह प्रोफ़ाइल आपके अपने Chrome का उपयोग करती है। साइटों में साइन इन और साइन आउट वहीं से करें।",
-  "serverError.browser.signedInSitesNewBrowser": "नया ब्राउज़र अभी साइन-इन की गई साइटों की सूची नहीं दिखाता है। ब्राउज़र में ही साइन आउट करें, या सेटिंग्स में नया ब्राउज़र बंद करें।"
+  "serverError.browser.signedInSitesNewBrowser": "नया ब्राउज़र अभी साइन-इन की गई साइटों की सूची नहीं दिखाता है। ब्राउज़र में ही साइन आउट करें, या सेटिंग्स में नया ब्राउज़र बंद करें।",
+  "imageGen.engine.codex": "{names} पर चलने वाले बॉट Codex के अपने इमेज टूल से तस्वीरें बना सकते हैं, जो आपके ChatGPT प्लान में गिनी जाती हैं। मुफ़्त प्लान में यह उपलब्ध नहीं है।",
+  "imageGen.engine.grok": "यदि खाते में SuperGrok है, तो {names} पर चलने वाले बॉट Grok के अपने इमेज टूल से तस्वीरें बना सकते हैं।",
+  "imageGen.engine.none": "{names} पर चलने वाले बॉट के लिए यहाँ प्रदाता सेट करना ज़रूरी है: वे साइन-इन इस ऐप में तस्वीरें नहीं बना सकते।",
+  "botIdentity.ai.providerNeeded": "अवतार के लिए एक इमेज प्रदाता चाहिए: इमेज API कुंजी या Higgsfield साइन-इन। AI सदस्यताएँ अवतार नहीं बना सकतीं।"
 }

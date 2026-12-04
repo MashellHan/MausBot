@@ -6573,7 +6573,6 @@
   "computer.miniApps.pinToBot": "Fijar en {name} (abrir por defecto)",
   "computer.miniApps.unpinFromBot": "Desfijar de {name} (fijado por defecto)",
   "botIdentity.ai.getGeminiKey": "Obtener una clave de API de Gemini",
-  "botIdentity.ai.keyNeeded": "Las imágenes necesitan una clave de API de imágenes. Las suscripciones de IA como Antigravity o Gemini no pueden crearlas aquí.",
   "call.live.geminiNoSpeechEnd": "Gemini te oyó empezar a hablar, pero no terminar. Si no responde, silencia el micrófono y vuelve a activarlo.",
   "call.live.historyHint": "Se envía al servicio de llamadas al empezar una llamada. Admite hasta {messages} mensajes, {messageChars} caracteres cada uno y {totalChars} en total.",
   "call.live.historyMessageChars": "Caracteres por mensaje",
@@ -7009,5 +7008,9 @@
   "settings.vault.connect.bitwarden.keptHere": "La clave API y la contraseña maestra se guardan cifradas en este equipo. Desconecta cuando quieras.",
   "settings.vault.connect.secrets.keptHere": "El token de acceso se guarda cifrado en este equipo. Quítalo cuando quieras, aquí o en Bitwarden.",
   "serverError.browser.signedInSitesMyChrome": "Este perfil usa tu propio Chrome. Inicia y cierra sesión en los sitios desde allí.",
-  "serverError.browser.signedInSitesNewBrowser": "El nuevo navegador aún no muestra la lista de sitios con sesión iniciada. Cierra sesión en el propio navegador o desactiva Nuevo navegador en Configuración."
+  "serverError.browser.signedInSitesNewBrowser": "El nuevo navegador aún no muestra la lista de sitios con sesión iniciada. Cierra sesión en el propio navegador o desactiva Nuevo navegador en Configuración.",
+  "imageGen.engine.codex": "Los bots en {names} pueden crear imágenes con la herramienta de imágenes propia de Codex, descontadas de tu plan de ChatGPT. Los planes gratuitos no pueden.",
+  "imageGen.engine.grok": "Los bots en {names} pueden crear imágenes con la herramienta de imágenes propia de Grok si la cuenta tiene SuperGrok.",
+  "imageGen.engine.none": "Los bots en {names} necesitan un proveedor configurado aquí: esos inicios de sesión no pueden crear imágenes en esta app.",
+  "botIdentity.ai.providerNeeded": "Los avatares necesitan un proveedor de imágenes: una clave API de imágenes o un inicio de sesión de Higgsfield. Las suscripciones de IA no pueden crear avatares."
 }

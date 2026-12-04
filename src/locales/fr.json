@@ -3968,7 +3968,6 @@
   "computer.miniApps.pinToBot": "Épingler à {name} (ouvrir par défaut)",
   "computer.miniApps.unpinFromBot": "Détacher de {name} (épinglé par défaut)",
   "botIdentity.ai.getGeminiKey": "Obtenir une clé API Gemini",
-  "botIdentity.ai.keyNeeded": "Les images demandent une clé API d'images. Les abonnements IA comme Antigravity ou Gemini ne peuvent pas en créer ici.",
   "call.live.geminiNoSpeechEnd": "Gemini vous a entendu commencer à parler, mais pas vous arrêter. S'il ne répond pas, coupez le micro puis réactivez-le.",
   "call.live.historyHint": "Envoyé au service d'appel au début d'un appel. Il accepte jusqu'à {messages} messages, {messageChars} caractères chacun et {totalChars} au total.",
   "call.live.historyMessageChars": "Caractères par message",
@@ -4409,5 +4408,9 @@
   "settings.vault.connect.bitwarden.keptHere": "La clé API et le mot de passe principal sont conservés chiffrés sur cet ordinateur. Déconnecte quand tu veux.",
   "settings.vault.connect.secrets.keptHere": "Le jeton d'accès est conservé chiffré sur cet ordinateur. Retire-le quand tu veux, ici ou dans Bitwarden.",
   "serverError.browser.signedInSitesMyChrome": "Ce profil utilise votre propre Chrome. Connectez-vous et déconnectez-vous des sites depuis là-bas.",
-  "serverError.browser.signedInSitesNewBrowser": "Le nouveau navigateur ne répertorie pas encore les sites connectés. Déconnectez-vous directement dans le navigateur ou désactivez Nouveau navigateur dans les Paramètres."
+  "serverError.browser.signedInSitesNewBrowser": "Le nouveau navigateur ne répertorie pas encore les sites connectés. Déconnectez-vous directement dans le navigateur ou désactivez Nouveau navigateur dans les Paramètres.",
+  "imageGen.engine.codex": "Les bots sur {names} peuvent créer des images avec l'outil d'images propre à Codex, décomptées de votre forfait ChatGPT. Les forfaits gratuits ne le permettent pas.",
+  "imageGen.engine.grok": "Les bots sur {names} peuvent créer des images avec l'outil d'images propre à Grok si le compte dispose de SuperGrok.",
+  "imageGen.engine.none": "Les bots sur {names} ont besoin d'un fournisseur configuré ici : ces connexions ne peuvent pas créer d'images dans cette app.",
+  "botIdentity.ai.providerNeeded": "Les avatars nécessitent un fournisseur d'images : une clé API d'images ou une connexion Higgsfield. Les abonnements IA ne peuvent pas créer d'avatars."
 }
