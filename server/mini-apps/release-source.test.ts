@@ -1329,7 +1329,7 @@ process.exit(1);
     })).rejects.toMatchObject({ status: 409 });
 
     // 8. Adoption scan validates descriptor assets, bounds the scan window, and caches candidate metadata across repeated checks.
-    const manyReleases: SyntheticRelease[] = [];
+    const manyReleases: SyntheticReleaseSpec[] = [];
     for (let minor = 1; minor <= 10; minor += 1) {
       manyReleases.push(buildValidRelease({
         slug: "boji-health-history",
@@ -1342,7 +1342,7 @@ process.exit(1);
       }));
     }
     const malformedLatest = manyReleases[manyReleases.length - 1]!;
-    malformedLatest.assets["extra.txt"] = "unexpected";
+    malformedLatest.assets["extra.txt"] = Buffer.from("unexpected", "utf8");
 
     const baseReader = syntheticReader(manyReleases);
     let viewCalls = 0;
