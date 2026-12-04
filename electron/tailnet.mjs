@@ -95,6 +95,28 @@ function parsedLastSeen(value) {
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
+function normalizeUserId(value) {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
+  if (typeof value === "string" && /^\d{1,32}$/.test(value.trim())) return value.trim();
+  return null;
+}
+
+function isTaggedLogin(rawLogin) {
+  return typeof rawLogin === "string" && rawLogin.trim().toLowerCase() === "tagged-devices";
+}
+
+function peerOwnedBySelf(peer, selfUserId, selfTagged, users) {
+  if (selfTagged || !selfUserId) return false;
+  if (peer.ShareeNode === true) return false;
+  const tags = Array.isArray(peer.Tags) ? peer.Tags.filter((tag) => typeof tag === "string" && tag.trim()) : [];
+  if (tags.length > 0) return false;
+  const peerUserId = normalizeUserId(peer.UserID);
+  if (!peerUserId || peerUserId !== selfUserId) return false;
+  const profile = users[peerUserId];
+  if (isTaggedLogin(profile?.LoginName)) return false;
+  return true;
+}
+
 /**
  * Peers reported by `tailscale status --json`, excluding this computer and any peer lacking a valid MagicDNS name or
  * tailnet address. Null when the text is not that JSON.
@@ -112,10 +134,14 @@ export function readTailscalePeersJson(stdout) {
     return { ready, peers: [] };
   }
   const self = parsed.Self && typeof parsed.Self === "object" ? parsed.Self : {};
+  const users = parsed.User && typeof parsed.User === "object" && !Array.isArray(parsed.User) ? parsed.User : {};
   const selfId = typeof self.ID === "string" && self.ID ? self.ID : null;
   const selfKey = typeof self.PublicKey === "string" && self.PublicKey ? self.PublicKey : null;
   const selfDns = normalizedTailnetName(self.DNSName);
   const selfAddresses = new Set(tailnetAddresses(self.TailscaleIPs));
+  const selfUserId = normalizeUserId(self.UserID);
+  const selfTags = Array.isArray(self.Tags) ? self.Tags.filter((tag) => typeof tag === "string" && tag.trim()) : [];
+  const selfTagged = self.ShareeNode === true || selfTags.length > 0 || (selfUserId !== null && isTaggedLogin(users[selfUserId]?.LoginName));
   const seenDns = new Set();
   const peers = [];
   for (const [key, peer] of Object.entries(parsed.Peer)) {
@@ -129,7 +155,16 @@ export function readTailscalePeersJson(stdout) {
     seenDns.add(dnsName);
     const hostName = typeof peer.HostName === "string" && peer.HostName.trim() ? peer.HostName.trim().slice(0, 128) : dnsName.split(".")[0];
     const os = typeof peer.OS === "string" && peer.OS.trim() ? peer.OS.trim().toLowerCase().slice(0, 32) : null;
-    peers.push({ dnsName, hostName, os, online: peer.Online === true, addresses, lastSeen: parsedLastSeen(peer.LastSeen) });
+    const sameAccount = peerOwnedBySelf(peer, selfUserId, selfTagged, users);
+    peers.push({
+      dnsName,
+      hostName,
+      os,
+      online: peer.Online === true,
+      addresses,
+      lastSeen: parsedLastSeen(peer.LastSeen),
+      ...(sameAccount ? { sameAccount: true } : {}),
+    });
   }
   peers.sort((a, b) => Number(b.online) - Number(a.online) || a.dnsName.localeCompare(b.dnsName));
   return { ready, peers };

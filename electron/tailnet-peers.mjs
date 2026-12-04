@@ -121,6 +121,8 @@ export function createTailnetPeerDiscovery({
   const probeOrigin = probe ?? ((origin) => probeTailnetOrigin(origin, { fetch: fetchImpl, timeoutMs }));
   let cache = null;
   let inflight = null;
+  let sameAccountCache = null;
+  let sameAccountInflight = null;
   let lastNotifiedKey = null;
 
   const filterSaved = (snapshot) => {
@@ -158,6 +160,7 @@ export function createTailnetPeerDiscovery({
           hostName: peer.hostName || dnsName.split(".")[0],
           os: peer.os ?? null,
           online: true,
+          ...(peer.sameAccount === true ? { sameAccount: true } : {}),
         };
       }
       if (result?.status === "unshared" && !unshared) unshared = candidate;
@@ -174,10 +177,11 @@ export function createTailnetPeerDiscovery({
       hostName: peer.hostName || dnsName.split(".")[0],
       os: peer.os ?? null,
       online: true,
+      ...(peer.sameAccount === true ? { sameAccount: true } : {}),
     };
   }
 
-  async function runScan() {
+  async function runScan({ sameAccountOnly = false, includeSaved = false } = {}) {
     if (typeof tailnet === "function" && !tailnet()) {
       return { peers: [], scannedAt: now(), tailnetReady: false };
     }
@@ -187,8 +191,10 @@ export function createTailnetPeerDiscovery({
     } catch {
       return { peers: [], scannedAt: now(), tailnetReady: false };
     }
-    const onlinePeers = Array.isArray(rawPeers) ? rawPeers.filter((peer) => peer?.online === true) : [];
-    const saved = readSavedOrigins(savedOrigins);
+    const onlinePeers = Array.isArray(rawPeers)
+      ? rawPeers.filter((peer) => peer?.online === true && (!sameAccountOnly || peer.sameAccount === true))
+      : [];
+    const saved = includeSaved ? new Set() : readSavedOrigins(savedOrigins);
     const ownId = await Promise.resolve().then(() => ownEnvironmentId()).catch(() => null);
     const limit = Math.max(1, Math.min(concurrency, onlinePeers.length || 1));
     const discovered = [];
@@ -221,12 +227,32 @@ export function createTailnetPeerDiscovery({
   }
 
   return {
-    async scan({ force = false } = {}) {
-      if (!force && cache && now() - cache.scannedAt < ttlMs) {
-        return filterSaved(cache);
+    async scan({ force = false, sameAccountOnly = false, includeSaved = false } = {}) {
+      const applyFilter = (snapshot) => (includeSaved ? snapshot : filterSaved(snapshot));
+      if (sameAccountOnly) {
+        const cacheCovers = sameAccountCache && (!includeSaved || sameAccountCache.includeSaved);
+        if (!force && cacheCovers && now() - sameAccountCache.snapshot.scannedAt < ttlMs) {
+          return applyFilter(sameAccountCache.snapshot);
+        }
+        if (sameAccountInflight && (!includeSaved || sameAccountInflight.includeSaved)) {
+          return sameAccountInflight.promise.then(applyFilter);
+        }
+        const promise = runScan({ sameAccountOnly: true, includeSaved })
+          .then((snapshot) => {
+            sameAccountCache = { snapshot, includeSaved };
+            return snapshot;
+          })
+          .finally(() => {
+            if (sameAccountInflight?.promise === promise) sameAccountInflight = null;
+          });
+        sameAccountInflight = { promise, includeSaved };
+        return promise.then(applyFilter);
       }
-      if (inflight) return inflight;
-      inflight = runScan()
+      if (!force && cache && now() - cache.scannedAt < ttlMs) {
+        return applyFilter(cache);
+      }
+      if (inflight) return inflight.then(applyFilter);
+      inflight = runScan({ sameAccountOnly: false, includeSaved })
         .then((snapshot) => {
           cache = snapshot;
           const key = JSON.stringify([snapshot.tailnetReady, snapshot.peers]);
@@ -234,14 +260,14 @@ export function createTailnetPeerDiscovery({
             lastNotifiedKey = key;
             try { onChange(snapshot); } catch {}
           }
-          return filterSaved(snapshot);
+          return snapshot;
         })
         .finally(() => {
           inflight = null;
         });
-      return inflight;
+      return inflight.then(applyFilter);
     },
     cached: () => (cache ? filterSaved(cache) : null),
-    invalidate: () => { cache = null; },
+    invalidate: () => { cache = null; sameAccountCache = null; },
   };
 }

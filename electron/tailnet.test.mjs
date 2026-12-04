@@ -132,6 +132,29 @@ describe("reading Tailscale peers from tailscale status --json", () => {
       expect(readTailscalePeersJson(bad)).toBeNull();
     }
   });
+
+  it("marks sameAccount only for non-tagged, non-sharee peers matching Self.UserID", () => {
+    const raw = status({
+      User: {
+        "100": { ID: 100, LoginName: "alice@github" },
+        "200": { ID: 200, LoginName: "bob@example.com" },
+        "300": { ID: 300, LoginName: "tagged-devices" },
+      },
+      Peer: {
+        "nodekey:own": { ID: "p1", HostName: "own", DNSName: "own.tail1234.ts.net.", TailscaleIPs: ["100.64.0.2"], Online: true, UserID: 100 },
+        "nodekey:other": { ID: "p2", HostName: "other", DNSName: "other.tail1234.ts.net.", TailscaleIPs: ["100.64.0.3"], Online: true, UserID: 200 },
+        "nodekey:sharee": { ID: "p3", HostName: "sharee", DNSName: "sharee.tail1234.ts.net.", TailscaleIPs: ["100.64.0.4"], Online: true, UserID: 100, ShareeNode: true },
+        "nodekey:tagged": { ID: "p4", HostName: "tagged", DNSName: "tagged.tail1234.ts.net.", TailscaleIPs: ["100.64.0.5"], Online: true, UserID: 100, Tags: ["tag:prod"] },
+      },
+    }, { ID: "self", UserID: 100 });
+    const parsed = readTailscalePeersJson(raw);
+    expect(parsed?.peers.map((p) => [p.hostName, p.sameAccount === true])).toEqual([
+      ["other", false],
+      ["own", true],
+      ["sharee", false],
+      ["tagged", false],
+    ]);
+  });
 });
 
 describe("Tailscale's interface and ranges", () => {

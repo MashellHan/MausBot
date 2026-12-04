@@ -11,6 +11,7 @@ export interface DiscoveredTailnetPeer {
   hostName: string;
   os: string | null;
   online: boolean;
+  sameAccount?: true;
 }
 
 export interface TailnetPeersSnapshot {
@@ -43,7 +44,7 @@ export declare function createTailnetPeerDiscovery(deps: {
   now?: () => number;
   onChange?: ((snapshot: TailnetPeersSnapshot) => void) | null;
 }): {
-  scan: (options?: { force?: boolean }) => Promise<TailnetPeersSnapshot>;
+  scan: (options?: { force?: boolean; sameAccountOnly?: boolean; includeSaved?: boolean }) => Promise<TailnetPeersSnapshot>;
   cached: () => TailnetPeersSnapshot | null;
   invalidate: () => void;
 };

@@ -208,6 +208,10 @@ export function createTailnetShare(options: TailnetShareOptions) {
       if ("served" in desired) return desired.served;
       return listening().length ? tailnetOrigin(desired.name, options.port) : null;
     },
+    /** Non-null only when `tailscale serve` is actively fronting this server on loopback with HTTPS. */
+    servedOrigin(): string | null {
+      return desired && "served" in desired ? desired.served : null;
+    },
     state(): TailnetShareState {
       return { origin: share.origin(), listening: listening(), error: desired && "served" in desired ? null : error };
     },

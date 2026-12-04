@@ -143,3 +143,18 @@ test("a Tailscale route the share turned on is marked, keeps the mark through a 
   assert.equal(readCompanionSettings({ version: COMPANION_SETTINGS_VERSION, routes: shared.routes }).routes.tailscale.forShare, true);
   assert.equal(readCompanionSettings({ version: COMPANION_SETTINGS_VERSION, routes: { tailscale: { on: true, since: 5, forShare: "yes" } } }).routes.tailscale.forShare, undefined);
 });
+
+test("explicit computer-sharing opt-out persists across route off and reloads until re-enabled", () => {
+  const optedOutOff = setRoute(defaultCompanionSettings(), "tailscale", false, { computersOptOut: true });
+  assert.deepEqual(optedOutOff.routes.tailscale, { on: false, since: null, computersOptOut: true });
+  assert.deepEqual(
+    readCompanionSettings({ version: COMPANION_SETTINGS_VERSION, routes: optedOutOff.routes }).routes.tailscale,
+    { on: false, since: null, computersOptOut: true },
+  );
+  const routeOnKeptOptOut = setRoute(optedOutOff, "tailscale", true, { now: 10, name: "mac.tail1.ts.net" });
+  assert.equal(routeOnKeptOptOut.routes.tailscale.computersOptOut, true);
+  assert.equal(routeOnKeptOptOut.routes.tailscale.computers, undefined);
+  const reEnabled = setRoute(routeOnKeptOptOut, "tailscale", true, { now: 11, computers: true, computersOptOut: false });
+  assert.equal(reEnabled.routes.tailscale.computers, true);
+  assert.equal(reEnabled.routes.tailscale.computersOptOut, undefined);
+});

@@ -19,9 +19,23 @@ export function defaultCompanionSettings() {
 }
 
 function readRoute(value, route) {
-  if (!value || typeof value !== "object" || value.on !== true) return off();
+  if (!value || typeof value !== "object") return off();
+  if (value.on !== true) {
+    return route === "tailscale" && value.computersOptOut === true
+      ? { on: false, since: null, computersOptOut: true }
+      : off();
+  }
   const since = Number.isSafeInteger(value.since) ? value.since : null;
-  if (route === "tailscale") return { on: true, since, name: typeof value.name === "string" && /\.ts\.net$/i.test(value.name) ? value.name : null, ...(value.computers === true ? { computers: true } : {}), ...(value.forShare === true ? { forShare: true } : {}) };
+  if (route === "tailscale") {
+    return {
+      on: true,
+      since,
+      name: typeof value.name === "string" && /\.ts\.net$/i.test(value.name) ? value.name : null,
+      ...(value.computers === true ? { computers: true } : {}),
+      ...(value.computersOptOut === true && value.computers !== true ? { computersOptOut: true } : {}),
+      ...(value.forShare === true ? { forShare: true } : {}),
+    };
+  }
   return { on: true, since };
 }
 
@@ -63,11 +77,31 @@ export const anyRouteOn = (settings) => ROUTES.some((route) => settings?.routes?
 /** Same Wi-Fi and Tailscale are what the sidecar itself listens for; the relay and the HTTPS address reach it otherwise. */
 export const directRoutesOn = (settings) => ({ wifi: settings?.routes?.wifi?.on === true, tailscale: settings?.routes?.tailscale?.on === true });
 
-export function setRoute(settings, route, on, { now = Date.now(), name, computers, forShare } = {}) {
+export function setRoute(settings, route, on, { now = Date.now(), name, computers, forShare, computersOptOut } = {}) {
   if (!ROUTES.includes(route)) return settings;
   const current = settings.routes[route];
-  const next = on ? { on: true, since: current.on ? current.since : now, ...(route === "tailscale" ? { name: name !== undefined ? name : current.name ?? null, ...((computers ?? current.computers) === true ? { computers: true } : {}), ...((forShare ?? current.forShare) === true ? { forShare: true } : {}) } : {}) } : off();
-  return { ...settings, routes: { ...settings.routes, [route]: next }, notices: on ? settings.notices : settings.notices.filter((notice) => notice !== route) };
+  if (!on) {
+    const optOut = route === "tailscale" && (computersOptOut === true || (computersOptOut === undefined && current.computersOptOut === true));
+    const next = optOut ? { on: false, since: null, computersOptOut: true } : off();
+    return { ...settings, routes: { ...settings.routes, [route]: next }, notices: settings.notices.filter((notice) => notice !== route) };
+  }
+  const nextComputers = (computers ?? current.computers) === true;
+  const nextOptOut = route === "tailscale"
+    && !nextComputers
+    && (computersOptOut === true || (computersOptOut === undefined && current.computersOptOut === true));
+  const next = {
+    on: true,
+    since: current.on ? current.since : now,
+    ...(route === "tailscale"
+      ? {
+        name: name !== undefined ? name : current.name ?? null,
+        ...(nextComputers ? { computers: true } : {}),
+        ...(nextOptOut ? { computersOptOut: true } : {}),
+        ...((forShare ?? current.forShare) === true ? { forShare: true } : {}),
+      }
+      : {}),
+  };
+  return { ...settings, routes: { ...settings.routes, [route]: next }, notices: settings.notices };
 }
 
 /**

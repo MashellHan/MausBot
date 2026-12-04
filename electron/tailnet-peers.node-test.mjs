@@ -180,3 +180,23 @@ test("discovery enforces bounded concurrency, single-flight coalescing, and TTL 
   await discovery.scan();
   assert.equal(scans, 3);
 });
+
+test("sameAccountOnly skips other users, sharee nodes, and tagged devices before probing", async () => {
+  const probed = [];
+  const discovery = createTailnetPeerDiscovery({
+    listPeers: async () => [
+      peer("own-mac", { sameAccount: true }),
+      peer("coworker-mac"),
+      peer("tagged-srv"),
+    ],
+    probe: async (origin) => {
+      probed.push(origin);
+      return { status: "ready", environmentId: `env-${origin}`, label: origin, version: "0.1.170" };
+    },
+    now: () => 5_000,
+  });
+
+  const snapshot = await discovery.scan({ force: true, sameAccountOnly: true });
+  assert.deepEqual(snapshot.peers.map((p) => [p.dnsName, p.sameAccount]), [["own-mac.tail1234.ts.net", true]]);
+  assert.equal(probed.some((origin) => origin.includes("coworker-mac") || origin.includes("tagged-srv")), false);
+});

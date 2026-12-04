@@ -41,7 +41,7 @@ export interface CompanionState {
   tailscale?: string;
   tailnetName?: string;
   /** Each way into this computer and whether the person turned it on. Absent on older builds. */
-  routes?: Record<CompanionRoute, { on: boolean; since: number | null; name?: string | null; computers?: boolean }>;
+  routes?: Record<CompanionRoute, { on: boolean; since: number | null; name?: string | null; computers?: boolean; computersOptOut?: boolean }>;
   /** Routes the update kept on that the person has not been told about yet. */
   notices?: CompanionRoute[];
   /** Why Tailscale could not be turned on or checked just now. */
