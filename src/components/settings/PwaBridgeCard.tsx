@@ -157,9 +157,12 @@ function SecretCopyRow({
 export function PwaBridgeCard({
   remoteBlocked = null,
   onInviteChange,
+  embedded = false,
 }: {
   remoteBlocked?: string | null;
   onInviteChange?: () => void;
+  /** True when rendered inside the parent "Pair a phone" SettingsGroup (omits its own section heading). */
+  embedded?: boolean;
 }) {
   const { state } = useStore();
   const bots = state.bots ?? [];
@@ -457,7 +460,7 @@ export function PwaBridgeCard({
         </SettingsDialog>
       )}
 
-      <SettingsGroup label={t("pwaBridge.sectionTitle")} block="pwa-bridge">
+      <SettingsGroup label={embedded ? undefined : t("pwaBridge.sectionTitle")} block="pwa-bridge">
         <SettingsRows>
           <SettingsFoldRow
             id="pwa-bridge-settings"

@@ -56,7 +56,8 @@ vi.mock("@/lib/tailscale-funnel", () => ({
 }));
 
 vi.mock("../PhoneDevicesSection", () => ({
-  PhoneDevicesSection: () => createElement("div", { "data-mock-phone-devices": "" }),
+  PhoneDevicesSection: ({ pairSectionExtra }: { pairSectionExtra?: unknown }) =>
+    createElement("div", { "data-mock-phone-devices": "" }, pairSectionExtra as never),
 }));
 
 vi.mock("../ServerPairingCard", () => ({

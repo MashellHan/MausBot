@@ -314,14 +314,27 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   ) : null;
   const scopeName = (device: PairedDevice) => t(device.scopes.includes("admin") ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client");
   const funnelRow = showFunnel && funnel ? (
-    <SettingsGroup block="funnel"><SettingsRows>
-      <SettingRow title={t("remote.serverPairing.funnel.title")} subtitle={funnel.checking ? t("remote.serverPairing.funnel.checking") : nativeReady ? t("remote.serverPairing.funnel.detail") : t("remote.serverPairing.funnel.unavailable")}>
-        <button type="button" data-phone-pairing-action={reveal ? "" : undefined} data-funnel-pairing-action disabled={busy || funnel.checking}
-          onClick={() => nativeReady ? void create(true) : void funnel.refresh()} className="ui-button ui-button-primary">
-          {busy ? t("remote.serverPairing.creating") : t(nativeReady ? "remote.serverPairing.funnel.create" : "remote.serverPairing.funnel.retry")}
-        </button>
-      </SettingRow>
-    </SettingsRows></SettingsGroup>
+    hidePairedList ? (
+      <div data-settings-block="funnel" className="contents">
+        <SettingsRows>
+          <SettingRow title={t("remote.serverPairing.funnel.title")} subtitle={funnel.checking ? t("remote.serverPairing.funnel.checking") : nativeReady ? t("remote.serverPairing.funnel.detail") : t("remote.serverPairing.funnel.unavailable")}>
+            <button type="button" data-phone-pairing-action={reveal ? "" : undefined} data-funnel-pairing-action disabled={busy || funnel.checking}
+              onClick={() => nativeReady ? void create(true) : void funnel.refresh()} className="ui-button ui-button-primary">
+              {busy ? t("remote.serverPairing.creating") : t(nativeReady ? "remote.serverPairing.funnel.create" : "remote.serverPairing.funnel.retry")}
+            </button>
+          </SettingRow>
+        </SettingsRows>
+      </div>
+    ) : (
+      <SettingsGroup block="funnel"><SettingsRows>
+        <SettingRow title={t("remote.serverPairing.funnel.title")} subtitle={funnel.checking ? t("remote.serverPairing.funnel.checking") : nativeReady ? t("remote.serverPairing.funnel.detail") : t("remote.serverPairing.funnel.unavailable")}>
+          <button type="button" data-phone-pairing-action={reveal ? "" : undefined} data-funnel-pairing-action disabled={busy || funnel.checking}
+            onClick={() => nativeReady ? void create(true) : void funnel.refresh()} className="ui-button ui-button-primary">
+            {busy ? t("remote.serverPairing.creating") : t(nativeReady ? "remote.serverPairing.funnel.create" : "remote.serverPairing.funnel.retry")}
+          </button>
+        </SettingRow>
+      </SettingsRows></SettingsGroup>
+    )
   ) : null;
   const pairButton = (
     <button type="button" data-phone-pairing-action={reveal && !showFunnel ? "" : undefined} data-settings-drop="" onClick={() => void create()} disabled={busy || !pairingCodes}

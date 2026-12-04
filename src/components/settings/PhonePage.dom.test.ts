@@ -202,20 +202,27 @@ describe("PhonePage unified Paired and PWA settings", () => {
     expect(pairedBlock.querySelector('[data-paired-device="sess-native-2"] [data-settings-tag]')?.textContent).toBe("Native");
     expect(pairedBlock.querySelector('[data-paired-device="sess-computer-3"] [data-settings-tag]')?.textContent).toBe("Computer");
 
+    const pairBlock = host.querySelector('[data-settings-block="pair"]')!;
+    const funnelBlock = host.querySelector('[data-settings-block="funnel"]')!;
     const pwaBlock = host.querySelector('[data-settings-block="pwa-bridge"]')!;
-    expect(pwaBlock.querySelector("h3")?.textContent).toBe("Mobile web app via relay");
+    const computersBlock = host.querySelector('[data-settings-block="computers-pair"]')!;
+    const advancedBlock = host.querySelector('[data-settings-block="advanced"]')!;
+
+    // Single "Pair a phone" section owns both phone-app pairing (deduped) and PWA pairing (no duplicate sub-heading).
+    expect(pairBlock.querySelector("h3")?.textContent).toBe("Pair a phone");
+    expect(pairBlock.contains(funnelBlock)).toBe(true);
+    expect(pairBlock.contains(pwaBlock)).toBe(true);
+    expect(pairBlock.querySelector("[data-pair-device]")).toBeNull();
+    expect(pairBlock.querySelectorAll("[data-funnel-pairing-action]")).toHaveLength(1);
+    expect(pairBlock.querySelectorAll("[data-pwa-pair-action]")).toHaveLength(1);
+    expect(pwaBlock.querySelector("h3")).toBeNull();
     expect(host.textContent).not.toContain("Fast mobile PWA relay");
     expect(host.querySelector("[data-pwa-bridge-switch]")).toBeNull();
 
-    // Order: Paired -> Phone (pair / funnel / pwa) -> Computer -> Advanced (collapsed by default).
-    const pairBlock = host.querySelector('[data-settings-block="pair"]')!;
-    const funnelBlock = host.querySelector('[data-settings-block="funnel"]')!;
-    const computersBlock = host.querySelector('[data-settings-block="computers-pair"]')!;
-    const advancedBlock = host.querySelector('[data-settings-block="advanced"]')!;
+    // Order: Paired -> Pair a phone (phone app + PWA) -> Pair a computer -> Advanced (collapsed by default).
     expect(pairedBlock.compareDocumentPosition(pairBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pairBlock.compareDocumentPosition(funnelBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(funnelBlock.compareDocumentPosition(pwaBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pwaBlock.compareDocumentPosition(computersBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pairBlock.compareDocumentPosition(computersBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(computersBlock.compareDocumentPosition(advancedBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Verbose WireGuard / HTTPS Certificates copy is hidden from the main Computer card.
@@ -229,5 +236,24 @@ describe("PhonePage unified Paired and PWA settings", () => {
     });
     expect(advToggle.getAttribute("aria-expanded")).toBe("true");
     expect(advancedBlock.textContent).toContain("Same Wi-Fi");
+  });
+
+  it("keeps the companion Pair a phone action inside the single Pair a phone section when Funnel is unavailable", async () => {
+    const prevState = mocks.funnel.state;
+    mocks.funnel.state = { status: "unavailable", reason: "not-installed" } as never;
+    try {
+      await act(async () => {
+        root.render(createElement(PhonePage));
+      });
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-settings-block="pwa-bridge"]')).not.toBeNull();
+      });
+      const pairBlock = host.querySelector('[data-settings-block="pair"]')!;
+      expect(pairBlock.querySelector("[data-pair-device]")).not.toBeNull();
+      expect(pairBlock.querySelector("[data-funnel-pairing-action]")).toBeNull();
+      expect(pairBlock.querySelector("[data-pwa-pair-action]")).not.toBeNull();
+    } finally {
+      mocks.funnel.state = prevState;
+    }
   });
 });
