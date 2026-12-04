@@ -128,6 +128,7 @@ const BRIDGE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> 
   { methods: ["GET"], path: /^\/api\/mini-apps$/ },
   { methods: ["PUT"], path: /^\/api\/mini-apps\/order$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}(?:\/state)?$/ },
+  { methods: ["GET", "POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/update$/ },
   { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/(?:query|query-batch|dashboard|action)$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/kv$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/github-activity\/media$/ },
