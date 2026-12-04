@@ -49,8 +49,14 @@ describe("a calendar card's fit", () => {
     const hour = render(call(60));
     expect(hour).toContain('data-event-fit="roomy"');
     expect(visibleText(hour)).toMatch(/Weekly planning .* · 1 bot/);
+    expect(hour).toContain("group-focus-within:opacity-100");
+    expect(hour).toContain("touch:opacity-100");
+    expect(hour).toContain("motion-reduce:transition-none");
+    expect(hour).toContain("border-s-[3px]");
+    expect(hour).not.toMatch(/text-\[(8|9|10)px\]/);
     const quarter = render(call(15));
     expect(quarter).toContain('data-event-fit="tiny"');
     expect(visibleText(quarter)).toBe("Weekly planning");
+    expect(quarter).not.toMatch(/text-\[(8|9|10)px\]/);
   });
 });

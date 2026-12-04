@@ -28,17 +28,19 @@ export function parkedFilesKey(threadId: string, turnId?: string): string {
   return `${threadId}:${turnId ?? "active"}`;
 }
 
-/** Takes what a settling turn parked, and with it anything parked on the thread under another turn: a thread runs one
- * turn at a time, so a file parked under any other key would otherwise never reach the person. */
+/** Takes what a settling turn parked. When `includeStrays` is true (single-turn threads), also drains anything parked on
+ * the thread under another turn so no file is lost; concurrent parallel turns disable stray draining so siblings stay isolated. */
 export function takeParkedFiles(
   parked: Map<string, ParkedTurnAttachment[]>,
   threadId: string,
   turnId: string | undefined,
+  includeStrays = true,
 ): { files: ParkedTurnAttachment[]; strays: string[] } {
   const own = parkedFilesKey(threadId, turnId);
   const files = [...parked.get(own) ?? []];
   parked.delete(own);
   const strays: string[] = [];
+  if (!includeStrays) return { files, strays };
   for (const [key, more] of parked) {
     if (!key.startsWith(`${threadId}:`)) continue;
     parked.delete(key);

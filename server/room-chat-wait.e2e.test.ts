@@ -179,7 +179,7 @@ const releaseAfterRoomWait = async (roomId: string, botId: string, name: string)
 
 /** Deliberately slow (real turns held open through a real server): the inner polls take 15s, leaving no headroom in vitest's 20s default. */
 describe("chat rooms wait for a member busy elsewhere", { timeout: 45_000 }, () => {
-  it("parks on a responder busy in a 1:1, then lets them reply once that turn settles, in order", async () => {
+  it("lets free responders reply immediately while parking a responder busy in a 1:1 until that turn settles", async () => {
     const busy = await createBot("Busy", "patient");
     const quick = await createBot("Quick", "quick");
     const room = (await api("POST", "/api/groups", {
@@ -202,7 +202,7 @@ describe("chat rooms wait for a member busy elsewhere", { timeout: 45_000 }, () 
         waitChipOk: true,
         waitChips: 1,
         skipped: false,
-        speakers: ["Busy", "Quick"],
+        speakers: ["Quick", "Busy"],
       });
 
       expect(await directReply(busy.id, "Finish this first")).toBe(true);
