@@ -96,10 +96,10 @@ export function hintSeenPatch(
 }
 
 
-export type BeatId = "meet" | "chief";
+export type BeatId = "meet" | "devices" | "chief";
 
 /** Every screen the first run can show, in the order it shows them. */
-export const BEAT_ORDER: readonly BeatId[] = ["meet", "chief"];
+export const BEAT_ORDER: readonly BeatId[] = ["meet", "devices", "chief"];
 
 /** Two screens, then the chat: meeting the app (and connecting an AI when none works), then the Chief of Staff. A hosted
  * place's admin only meets the app: their team's bots and Chief are already set up. */

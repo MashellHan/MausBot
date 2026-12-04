@@ -58,7 +58,7 @@ function DemoComposer({ reduced, onTyping }: { reduced: boolean; onTyping: (typi
 /** The first run's first screen: the app's name, its mascot and a composer typing one sentence, then one pill. With
  * no AI working yet the pills are the sign-ins (Claude, ChatGPT and OpenCode), and Next comes once the AI has answered
  * its test message. */
-export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => void }) {
+export function MeetScreen({ hosted, onNext, onSyncDevices }: { hosted: boolean; onNext: () => void; onSyncDevices?: () => void }) {
   const state = useStoreSelector((s) => ({ bots: s.bots, instances: s.instances }), sameFields);
   const reduced = usePrefersReducedMotion();
   const maus = myDefaultBot(state.bots, useViewerEmail());
@@ -144,6 +144,18 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
           </p>
         )}
         {signingIn && failure && <p role="alert" className="mt-2 text-[13px] leading-[18px] text-danger">{failure}</p>}
+        {onSyncDevices && !hosted && (
+          <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">
+            <button
+              type="button"
+              data-welcome-sync-devices=""
+              onClick={onSyncDevices}
+              className="rounded transition-colors hover:text-ink"
+            >
+              {t("onboarding.meet.syncDevices")}
+            </button>
+          </p>
+        )}
       </div>
       {dialog && <ConnectAiDialog hosted={hosted} tested={tested} onChoose={setChosen} onClose={() => setDialog(false)} />}
     </div>

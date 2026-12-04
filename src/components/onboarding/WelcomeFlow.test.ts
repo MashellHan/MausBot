@@ -331,4 +331,36 @@ describe("other first runs", () => {
     expect(saved()[0].onboarding).not.toHaveProperty("hintsSeen");
     expect(introStaged("maus"), "a replay lands in a chat that may be long under way").toBe(false);
   });
+
+  it("offers returning desktop users a sign-in and device-sync branch from MeetScreen with clean back/continue navigation", async () => {
+    const tailnetPeers = vi.fn(async () => ({ scannedAt: 1000, tailnetReady: true, peers: [] }));
+    vi.stubGlobal("ogb", {
+      remoteClient: { active: false },
+      workspaces: { tailnetPeers },
+    });
+    await show();
+    const syncBtn = host.querySelector<HTMLButtonElement>("[data-welcome-sync-devices]");
+    expect(syncBtn).not.toBeNull();
+    await act(async () => {
+      syncBtn!.click();
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[data-welcome="devices"]')).not.toBeNull();
+    expect(host.querySelector('[data-welcome-devices="sync"]')).not.toBeNull();
+
+    // Escape returns cleanly to MeetScreen.
+    await key("Escape");
+    expect(host.querySelector('[data-welcome="meet"]')).not.toBeNull();
+
+    // Re-enter devices branch and choose "Set up this computer instead" -> goes straight to Chief.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>("[data-welcome-sync-devices]")!.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>("[data-devices-continue-local]")!.click();
+    });
+    await tick(100);
+    expect(host.querySelector('[data-welcome="chief"]')).not.toBeNull();
+  });
 });
