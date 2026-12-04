@@ -61,6 +61,7 @@ function fixture({ statuses = [404, 200], metadataStatus = 200, metadataPatch = 
     if (path === `/actions/runs/${run.id}`) return Response.json({ ...run, run_attempt: runAttempt, event: "pull_request",
       head_sha: prHead, created_at: new Date(Date.now() - 1000).toISOString() });
     if (path === "/pulls/7") return Response.json({ head: { sha: prHead }, labels: [] });
+    if (path.startsWith("/pulls/7/reviews")) return Response.json([]);
     if (path.startsWith(`/actions/runs/${run.id}/jobs?`)) return Response.json({ jobs });
     if (path.startsWith(`/actions/runs/${run.id}/artifacts?`)) return Response.json({ artifacts: [artifact] });
     if (path.startsWith("/issues?")) return Response.json(issues);

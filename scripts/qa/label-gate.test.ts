@@ -32,6 +32,7 @@ function fixture({ request = event(), sourceRun = source, current = pr(), source
   let prReads = 0;
   const api = vi.fn(async (path: string) => {
     if (path === "/pulls/134") return ++prReads === 1 ? current : final;
+    if (path.startsWith("/pulls/134/reviews")) return [];
     if (path === "/branches/main") return { commit: { sha: liveBase } };
     if (path === "/git/ref/pull/134/merge") return { object: { sha: liveMergeSha } };
     if (path.startsWith("/actions/workflows/ci.yml/runs?")) return { workflow_runs: [sourceRun] };
@@ -187,7 +188,7 @@ describe("required CI decision for label events", () => {
   it("treats upstream-sync as metadata while preserving explicit full controls", async () => {
     const outputs = { qa_areas: ["global"], expected_jobs: [{ id: "static", name: "typecheck + lint" }], required_jobs: [],
       full_required: false, fast_pr: false, pr_number: 134, pr_head: head };
-    const api = vi.fn(async (path: string) => path === "/pulls/134" ? pr(["upstream-sync"]) : path.startsWith("/issues?") ? []
+    const api = vi.fn(async (path: string) => path === "/pulls/134" ? pr(["upstream-sync"]) : path.startsWith("/issues?") || path.startsWith("/pulls/134/reviews") ? []
       : { jobs: [{ name: "typecheck + lint", run_attempt: 1, status: "completed", conclusion: "success" }] });
     await expect(verifyGate(outputs, { api, runId: 50, attempt: 1, deadlineMs: 0 })).resolves.toBeUndefined();
     for (const label of ["ci:full", "qa:repair", "windows"]) {

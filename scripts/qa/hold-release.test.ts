@@ -24,7 +24,7 @@ function fixture() {
   const outputs = { ...selected, full_required: false, reduced: false, required_jobs: [] as string[], qa_areas: ["usage"],
     expected_jobs: expectedJobs(selected, false), pr_number: 12, pr_head: head };
   const data = { run: structuredClone(run), pr: structuredClone(live), jobs: structuredClone([worker, gate]),
-    issue: structuredClone(issue), open: [] as typeof issue[], currentBase: base, currentTree: tree,
+    issue: structuredClone(issue), open: [] as typeof issue[], reviews: [] as Record<string, unknown>[], currentBase: base, currentTree: tree,
     plan: { execution: { base, head, merge }, outputs }, log: "2026-11-18T04:32:00Z Error: QA hold: #7; Lead must triage or identify a fully validated repair\n" };
   const commit = { sha: merge, parents: [{ sha: base }, { sha: head }], commit: { tree: { sha: tree } } };
   const writes: string[] = [];
@@ -37,6 +37,7 @@ function fixture() {
     }
     if (path === "/actions/runs/100") return data.run;
     if (path === "/pulls/12") return data.pr;
+    if (path.startsWith("/pulls/12/reviews")) return data.reviews;
     if (path.startsWith("/actions/workflows/ci.yml/runs?")) return { workflow_runs: [data.run] };
     if (path === "/actions/runs/100/attempts/1/jobs?per_page=100&page=1" || path === "/actions/runs/100/jobs?filter=all&per_page=100&page=1") return { jobs: data.jobs };
     if (path === "/actions/jobs/11/logs") return Buffer.from(data.log);
@@ -72,6 +73,16 @@ describe("released QA holds", () => {
     expect(await check()).toBe(true);
   });
 
+  it("resumes once a newer SOURCE_ACCEPT review on the current head clears CHANGES_REQUESTED", async () => {
+    const { data, check, writes } = fixture();
+    data.reviews = [
+      { id: 1, state: "COMMENTED", submitted_at: "2026-11-18T04:36:00Z", commit_id: head, user: { id: 1, login: "reviewer-a" }, body: "- **Verdict**: `CHANGES_REQUESTED`" },
+      { id: 2, state: "COMMENTED", submitted_at: "2026-11-18T04:40:00Z", commit_id: head, user: { id: 1, login: "reviewer-a" }, body: "## Verdict: SOURCE_ACCEPT" },
+    ];
+    expect(await check()).toBe(true);
+    expect(writes).toEqual(["/actions/jobs/11/rerun"]);
+  });
+
   const skips: [string, (data: ReturnType<typeof fixture>["data"]) => void][] = [
     ["another active hold", (d) => { d.open = [{ ...issue, number: 8, state: "open" }]; }],
     ["an unchanged applicable hold", (d) => { d.issue.state = "open"; d.open = [d.issue]; }],
@@ -90,6 +101,16 @@ describe("released QA holds", () => {
     ["closed PR", (d) => { d.pr.state = "closed"; }],
     ["behind PR", (d) => { d.pr.mergeable_state = "behind"; }],
     ["a replacement head", (d) => { d.pr.head.sha = "9".repeat(40); }],
+    ["an unresolved CHANGES_REQUESTED review", (d) => {
+      d.reviews = [{
+        id: 6182251042,
+        state: "COMMENTED",
+        submitted_at: "2026-11-18T04:36:00Z",
+        commit_id: head,
+        user: { id: 1, login: "reviewer-a" },
+        body: "- **Verdict**: `CHANGES_REQUESTED`\n\nPlease fix before merge.",
+      }];
+    }],
   ];
   it.each(skips)("makes no write for %s", async (_name, update) => {
     const { data, check, writes } = fixture();

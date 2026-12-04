@@ -114,6 +114,7 @@ describe("complete CI and trusted QA health", () => {
     const specialistJob = { name: specialist.name, run_attempt: 1, status: "completed", conclusion: "success" };
     let jobs = [staticJob];
     const api = async (path: string) => path === "/pulls/8" ? { head: { sha: prHead }, labels: [] }
+      : path.startsWith("/pulls/8/reviews") ? []
       : path.startsWith("/issues?") ? [] : { jobs };
     await expect(verifyGate(outputs, { api, runId: 101, attempt: 1, createdAt: 1_000_000, deadlineMs: 0 })).rejects.toThrow("Incomplete required validation");
     jobs = [staticJob, { ...specialistJob, conclusion: "skipped" }];
@@ -268,8 +269,9 @@ describe("complete CI and trusted QA health", () => {
 
     const staticJob = { name: outputs.expected_jobs[0].name, run_attempt: 1, status: "completed", conclusion: "success" };
     const control = { name: outputs.expected_jobs[1].name, run_attempt: 1, status: "in_progress", conclusion: null as string | null };
-    let jobs = [staticJob], currentHead = prHead, labels: string[] = [], issues: object[] = [];
+    let jobs = [staticJob], currentHead = prHead, labels: string[] = [], issues: object[] = [], reviews: object[] = [];
     const api = async (path: string) => path === "/pulls/7" ? { head: { sha: currentHead }, labels: labels.map((name) => ({ name })) }
+      : path.startsWith("/pulls/7/reviews") ? reviews
       : path.startsWith("/issues?") ? issues : { jobs };
     const check = (plan = outputs) => verifyGate(plan, { api, runId: 100, attempt: 1, createdAt: 1_000_000, deadlineMs: 0 });
     await expect(check()).rejects.toThrow("Incomplete required validation");
@@ -295,6 +297,13 @@ describe("complete CI and trusted QA health", () => {
     labels = [];
     issues = [{ number: 9, labels: ["qa:p1", "qa:scope:global"], body: "" }];
     await expect(check()).rejects.toThrow("QA hold: #9");
+    issues = [];
+    reviews = [{ id: 42, user: { id: 1, login: "MashellHan" }, state: "COMMENTED", commit_id: "a".repeat(40), submitted_at: "2026-12-04T02:41:39Z", body: "## Read-only Source Review: `CHANGES_REQUESTED`\n\nBlocking defect." }];
+    await expect(check()).rejects.toThrow("Unresolved CHANGES_REQUESTED review (42)");
+    reviews = [...reviews, { id: 43, user: { id: 1, login: "MashellHan" }, state: "COMMENTED", commit_id: "a".repeat(40), submitted_at: "2026-12-04T02:50:00Z", body: "`SOURCE_ACCEPT` — stale head" }];
+    await expect(check()).rejects.toThrow("Unresolved CHANGES_REQUESTED review (42)");
+    reviews = [...reviews, { id: 44, user: { id: 1, login: "MashellHan" }, state: "COMMENTED", commit_id: prHead, submitted_at: "2026-12-04T02:55:00Z", body: "`SOURCE_ACCEPT` — fixed" }];
+    await expect(check()).resolves.toBeUndefined();
   });
 
   it("keeps successful fast PR validation green after the timing target", async () => {
@@ -374,7 +383,7 @@ describe("complete CI and trusted QA health", () => {
     let apiHead = prHead;
     const api = async (path: string) => path === "/actions/runs/100"
       ? { id: run.id, run_attempt: 1, event: "pull_request", head_sha: apiHead, created_at: new Date(createdAt).toISOString() }
-      : path.startsWith("/issues?") ? []
+      : path.startsWith("/issues?") || path.startsWith("/pulls/7/reviews") ? []
         : path === "/pulls/7" ? { head: { sha: prHead }, labels: [] }
           : path.includes("/jobs") ? { jobs: [{ name: "typecheck + lint", run_attempt: 1, status: "completed", conclusion: "success" }] }
             : { artifacts: [{ name: "qa-plan-attempt-1", workflow_run: { id: run.id } }] };
@@ -743,6 +752,7 @@ describe("complete CI and trusted QA health", () => {
     let labels: string[] = [];
     const api = async (path: string) => {
       if (path === "/pulls/7") return { head: { sha: "head" }, labels: labels.map((name) => ({ name })), body: "QA-Repair: #1" };
+      if (path.startsWith("/pulls/7/reviews")) return [];
       if (path.startsWith("/issues?")) return completed ? [{ number: 1, labels: ["qa:p0"] }] : [];
       return { jobs: outputs.expected_jobs.map((item) => ({ ...item, run_attempt: 1, status: completed ? "completed" : "in_progress", conclusion: completed ? "success" : null })) };
     };
@@ -773,6 +783,7 @@ describe("complete CI and trusted QA health", () => {
     let expired = false;
     const api = async (path: string) => {
       if (path === "/pulls/7") return { head: { sha: run.head_sha }, labels: labels.map((name) => ({ name })) };
+      if (path.startsWith("/pulls/7/reviews")) return [];
       if (path.startsWith("/issues?")) return [];
       if (path.includes("/artifacts")) return { artifacts: [{ name: "qa-plan-attempt-1", expired }] };
       return { jobs };
