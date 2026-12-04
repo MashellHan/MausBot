@@ -12633,7 +12633,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     // Hosted workspaces have one sign-in authority: a missing optional layer must never reactivate email/QR credential minting.
     if (HOSTED_WORKSPACE) {
-      if (method === "POST" && ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/email/start", "/api/auth/email/verify"].includes(path)) {
+      if (method === "POST" && ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/email/start", "/api/auth/email/verify", "/api/auth/tailnet-peer"].includes(path)) {
         return json(res, 403, { error: "Sign in through the workspace portal." });
       }
       if (workspaceAccess) {
@@ -12670,7 +12670,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (await emailSignInRoute({ cloudHome: Boolean(CLOUD_HOME), emailSignIn, sessions, cookieName: SESSION_COOKIE, target: (r) => signInMailTarget(publicUrl(), requestOrigin(r)),
       environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: true, sharedComputers: lendingEnabled() }) }, req, res, path, method)) return;
     if ((cloudSigned && await cloudSigned({ req, res, url, path, method })) || chatApps.serveFile(req, res, path, method) || publishedPages.serveFile(req, res, path, method)) return;
-    if (method === "POST" && path === "/api/auth/tailnet-peer") return await handleTailnetPeerAuthRoute(req, res, { rejectPreGate: () => rejectNonLoopbackPreGate(req, res, true), unsupported: Boolean(HOSTED_WORKSPACE || CLOUD_HOME || CLOUD_TEAM), source: requestSource(req), sessions, readBody, localAccountEmail: cfg.profile?.email ?? null, environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: !CLOUD_HOME && emailSignIn.enabled(), sharedComputers: lendingEnabled(), cloudHome: Boolean(CLOUD_HOME), cloudTeam: CLOUD_TEAM !== null, ownHome: ownHome.takesMove() }), sessionCookieName: SESSION_COOKIE, parseCookies, requestOrigin, serializeSessionCookie, cookieMaxAgeSeconds, json });
+    if (method === "POST" && path === "/api/auth/tailnet-peer") return await handleTailnetPeerAuthRoute(req, res, { rejectPreGate: () => rejectNonLoopbackPreGate(req, res, true), unsupported: Boolean(HOSTED_WORKSPACE || CLOUD_HOME || CLOUD_TEAM), sharingEnabled: tailnetShare.origin() !== null, servedOrigin: tailnetShare.servedOrigin(), source: requestSource(req), sessions, readBody, localAccountEmail: cfg.profile?.email ?? null, environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: !CLOUD_HOME && emailSignIn.enabled(), sharedComputers: lendingEnabled(), cloudHome: Boolean(CLOUD_HOME), cloudTeam: CLOUD_TEAM !== null, ownHome: ownHome.takesMove() }), sessionCookieName: SESSION_COOKIE, parseCookies, requestOrigin, serializeSessionCookie, cookieMaxAgeSeconds, json });
     if (method === "POST" && path === "/api/auth/pair") {
       if (rejectNonLoopbackPreGate(req, res, true)) return;
       // JSON only: a cross-site HTML form cannot send this content type without a preflight, so no unused code is planted as a session.

@@ -360,9 +360,11 @@ function CrossDeviceSetupDialog({
     let alive = true;
     void companion.state().then((state) => {
       if (!alive) return;
-      const alreadyOn = state?.routes?.tailscale?.computers === true;
+      const tailscaleRoute = state?.routes?.tailscale;
+      const alreadyOn = tailscaleRoute?.computers === true;
+      const optedOut = tailscaleRoute?.computersOptOut === true;
       setShareOn(alreadyOn);
-      if (!alreadyOn && typeof companion?.setTailscaleComputers === "function") {
+      if (!alreadyOn && !optedOut && typeof companion?.setTailscaleComputers === "function") {
         void companion.setTailscaleComputers(true).then((updated) => {
           if (alive) setShareOn(updated?.routes?.tailscale?.computers === true);
         }).catch(() => {});

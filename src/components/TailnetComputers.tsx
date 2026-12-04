@@ -54,6 +54,7 @@ export function TailnetComputers({
       autoEnabledRef.current ||
       on ||
       state.routes?.tailscale?.on !== true ||
+      state.routes?.tailscale?.computersOptOut === true ||
       Boolean(blocked) ||
       c.busy ||
       c.accountBusy

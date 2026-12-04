@@ -17,7 +17,8 @@ export function createPhoneLinkRoutes({ rememberRoute, routeOn, tailscaleRoute =
 
   async function setTailscale(on) {
     if (!on) {
-      await rememberRoute("tailscale", false);
+      const hadComputers = tailscaleRoute()?.computers === true;
+      await rememberRoute("tailscale", false, hadComputers ? { computersOptOut: true } : undefined);
       await shareChanged();
       return state();
     }
@@ -38,15 +39,16 @@ export function createPhoneLinkRoutes({ rememberRoute, routeOn, tailscaleRoute =
     if (on && !routeOn("tailscale")) {
       const result = await check();
       if (result.state !== "ready") return { ...(await state()), tailscaleProblem: result.state };
-      await rememberRoute("tailscale", true, { name: result.name, computers: true, forShare: true });
+      await rememberRoute("tailscale", true, { name: result.name, computers: true, forShare: true, computersOptOut: false });
     } else if (on) {
-      await rememberRoute("tailscale", true, { computers: true });
+      await rememberRoute("tailscale", true, { computers: true, computersOptOut: false });
     } else if (!routeOn("tailscale")) {
+      await rememberRoute("tailscale", false, { computersOptOut: true });
       return state();
     } else if (tailscaleRoute()?.forShare === true && !((await state().catch(() => null))?.devices?.length > 0)) {
-      await rememberRoute("tailscale", false);
+      await rememberRoute("tailscale", false, { computersOptOut: true });
     } else {
-      await rememberRoute("tailscale", true, { computers: false });
+      await rememberRoute("tailscale", true, { computers: false, computersOptOut: true });
     }
     await shareChanged();
     return state();

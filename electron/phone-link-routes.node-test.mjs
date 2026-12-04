@@ -5,11 +5,12 @@ import { createPhoneLinkRoutes, PHONE_LINK_SLEEP_GRACE_MS } from "./phone-link-r
 import { checkTailscale, magicDnsName, readTailscaleStatus, TAILSCALE_CLI_PATHS, tailscaleEnvironment, tailscaleInstall } from "./tailscale-check.mjs";
 
 function world({ check = async () => ({ state: "ready", name: "mac.tail1.ts.net" }), tailscaleOn = false, sidecar = null } = {}) {
-  const w = { routes: { tailscale: tailscaleOn }, forShare: false, marks: [], names: [], computers: [], shares: 0, checks: 0, wakes: 0, sleeps: 0, changed: [], clock: 1_000_000, sidecar, running: sidecar !== null };
+  const w = { routes: { tailscale: tailscaleOn }, forShare: false, optOuts: [], marks: [], names: [], computers: [], shares: 0, checks: 0, wakes: 0, sleeps: 0, changed: [], clock: 1_000_000, sidecar, running: sidecar !== null };
   w.links = createPhoneLinkRoutes({
     tailscaleRoute: () => ({ on: w.routes.tailscale === true, forShare: w.forShare }),
     rememberRoute: async (route, on, extra) => {
       w.routes[route] = on; if (extra?.name) w.names.push(extra.name); if (extra?.computers !== undefined) w.computers.push(extra.computers);
+      if (extra?.computersOptOut !== undefined) w.optOuts.push(extra.computersOptOut);
       if (route === "tailscale") { if (!on) w.forShare = false; else if (extra?.forShare !== undefined) { w.forShare = extra.forShare; w.marks.push(extra.forShare); } }
     },
     shareChanged: async () => { w.shares++; },
@@ -78,9 +79,9 @@ test("the switch for other computers changes only the share while the person's T
 test("turning the share on with Tailscale off turns the route on as the share's, without waking the phone link; turning it off turns that route off again", async () => {
   const w = world();
   await w.links.setTailscaleComputers(true);
-  assert.deepEqual([w.routes.tailscale, w.marks, w.names, w.checks, w.wakes, w.shares], [true, [true], ["mac.tail1.ts.net"], 1, 0, 1]);
+  assert.deepEqual([w.routes.tailscale, w.marks, w.names, w.checks, w.wakes, w.shares, w.optOuts], [true, [true], ["mac.tail1.ts.net"], 1, 0, 1, [false]]);
   await w.links.setTailscaleComputers(false);
-  assert.deepEqual([w.routes.tailscale, w.shares], [false, 2]);
+  assert.deepEqual([w.routes.tailscale, w.shares, w.optOuts], [false, 2, [false, true]]);
 });
 
 test("a route the share turned on stays on when a device is paired, which may be using it", async () => {

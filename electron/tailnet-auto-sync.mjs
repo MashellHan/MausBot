@@ -103,12 +103,24 @@ export function createTailnetAutoSync({
 }) {
   /** Peer records keyed by stable id (`"local"` or environment/peer id). */
   const peerState = new Map();
+  /** Verified same-account Tailnet peer origins that authenticated via `/api/auth/tailnet-peer`. */
+  const verifiedOrigins = new Set();
+  /** Per-origin refusal backoff timestamps (epoch ms) so refused/rate-limited peers aren't spammed every 20s. */
+  const authBackoffUntil = new Map();
   let timer = null;
   let syncing = null;
   let lastSnapshotKey = "";
   let lastSyncAt = -Infinity;
   let pendingOpen = null;
   let localShareEnsured = false;
+
+  function allowsOrigin(rawOrigin) {
+    const origin = cleanOrigin(rawOrigin);
+    if (!origin) return false;
+    const localOrig = cleanOrigin(localOrigin());
+    if (localOrig && origin === localOrig) return true;
+    return verifiedOrigins.has(origin);
+  }
 
   const publish = () => {
     const key = JSON.stringify(buildSnapshot());
@@ -123,7 +135,8 @@ export function createTailnetAutoSync({
     pendingOpen = null;
   }
 
-  async function authenticatePeer(origin) {
+  async function authenticatePeer(origin, { force = false } = {}) {
+    if (!force && (authBackoffUntil.get(origin) ?? 0) > now()) return false;
     try {
       const response = await fetchImpl(`${origin}/api/auth/tailnet-peer`, {
         method: "POST",
@@ -142,13 +155,21 @@ export function createTailnetAutoSync({
         }),
       });
       await response.body?.cancel?.().catch(() => {});
-      return response.ok;
+      if (response.ok) {
+        authBackoffUntil.delete(origin);
+        verifiedOrigins.add(origin);
+        return true;
+      }
+      if (response.status === 403 || response.status === 429) {
+        authBackoffUntil.set(origin, now() + 5 * 60_000);
+      }
+      return false;
     } catch {
       return false;
     }
   }
 
-  async function readPeerBots(peer) {
+  async function readPeerBots(peer, { alreadyAuthed = false, force = false } = {}) {
     const fetchBots = () => fetchImpl(`${peer.origin}/api/bots?messages=0`, {
       credentials: "include",
       cache: "no-store",
@@ -161,7 +182,8 @@ export function createTailnetAutoSync({
       let response = await fetchBots();
       if (response.status === 401 || response.status === 403) {
         await response.body?.cancel?.().catch(() => {});
-        const authed = await authenticatePeer(peer.origin);
+        if (alreadyAuthed || peer.sameAccount !== true) return { state: "signin", bots: [] };
+        const authed = await authenticatePeer(peer.origin, { force });
         if (!authed) return { state: "signin", bots: [] };
         response = await fetchBots();
       }
@@ -170,6 +192,9 @@ export function createTailnetAutoSync({
         return { state: response.status === 401 || response.status === 403 ? "signin" : "offline", bots: [] };
       }
       const body = await response.json();
+      if (peer.sameAccount === true || peer.discovered === true) {
+        verifiedOrigins.add(peer.origin);
+      }
       return { state: "ready", bots: parsePeerBots(body, peer) };
     } catch {
       return { state: "offline", bots: [] };
@@ -262,39 +287,56 @@ export function createTailnetAutoSync({
           local: true,
         };
 
-        const snapshot = await discoverPeers({ force }).catch(() => ({ tailnetReady: false, peers: [] }));
+        const snapshot = await discoverPeers({ force, sameAccountOnly: true, includeSaved: true }).catch(() => ({ tailnetReady: false, peers: [] }));
+        const sameAccountOrigins = new Set(
+          snapshot?.tailnetReady && Array.isArray(snapshot.peers)
+            ? snapshot.peers
+              .filter((discovered) => discovered?.sameAccount === true)
+              .map((discovered) => cleanOrigin(discovered.origin))
+              .filter(Boolean)
+            : [],
+        );
         const targets = new Map();
         for (const saved of savedPeers() ?? []) {
           const orig = cleanOrigin(saved?.origin);
           if (!orig || orig === localOrig) continue;
+          const isSameAccount = sameAccountOrigins.has(orig) || verifiedOrigins.has(orig);
           targets.set(orig, {
             id: saved.id,
             name: saved.name || new URL(orig).hostname,
             origin: orig,
             local: false,
             discovered: false,
+            sameAccount: isSameAccount,
+            alreadyAuthed: false,
           });
         }
         if (snapshot?.tailnetReady && Array.isArray(snapshot.peers)) {
-          for (const discovered of snapshot.peers) {
-            if (discovered?.status !== "ready") continue;
+          const candidates = snapshot.peers.filter((discovered) => {
+            if (discovered?.status !== "ready" || discovered?.sameAccount !== true) return false;
             const orig = cleanOrigin(discovered.origin);
-            if (!orig || orig === localOrig) continue;
-            if (!targets.has(orig)) {
-              const registered = await Promise.resolve()
-                .then(() => registerPeer({ origin: orig, name: discovered.label || discovered.hostName || discovered.dnsName, environmentId: discovered.environmentId }))
-                .catch(() => null);
-              if (registered?.id) {
-                targets.set(orig, {
-                  id: registered.id,
-                  name: registered.name || discovered.label || discovered.hostName,
-                  origin: orig,
-                  local: false,
-                  discovered: true,
-                });
-              }
+            return Boolean(orig && orig !== localOrig && !targets.has(orig));
+          });
+          await Promise.all(candidates.map(async (discovered) => {
+            const orig = cleanOrigin(discovered.origin);
+            if (!orig) return;
+            // Only persist and sync a newly discovered peer after same-account authentication succeeds.
+            const authed = await authenticatePeer(orig, { force });
+            if (!authed) return;
+            const registered = await Promise.resolve()
+              .then(() => registerPeer({ origin: orig, name: discovered.label || discovered.hostName || discovered.dnsName, environmentId: discovered.environmentId }))
+              .catch(() => null);
+            if (registered?.id) {
+              targets.set(orig, {
+                id: registered.id,
+                name: registered.name || discovered.label || discovered.hostName,
+                origin: orig,
+                local: false,
+                discovered: true,
+                alreadyAuthed: true,
+              });
             }
-          }
+          }));
         }
 
         const nextIds = new Set(["local"]);
@@ -306,15 +348,22 @@ export function createTailnetAutoSync({
         });
 
         await Promise.all([...targets.values()].map(async (target) => {
-          nextIds.add(target.id);
           const previous = peerState.get(target.id);
-          const result = await readPeerBots(target);
-          peerState.set(target.id, {
-            ...target,
-            state: result.state,
-            bots: result.state === "ready" ? result.bots : (previous?.bots ?? []),
-          });
+          const result = await readPeerBots(target, { alreadyAuthed: target.alreadyAuthed === true, force });
+          if (target.sameAccount === true || result.state === "ready" || verifiedOrigins.has(target.origin)) {
+            nextIds.add(target.id);
+            peerState.set(target.id, {
+              ...target,
+              state: result.state,
+              bots: result.state === "ready" ? result.bots : (previous?.bots ?? []),
+            });
+          }
         }));
+
+        const liveOrigins = new Set(targets.keys());
+        for (const origin of verifiedOrigins) {
+          if (!liveOrigins.has(origin)) verifiedOrigins.delete(origin);
+        }
 
         for (const id of peerState.keys()) {
           if (!nextIds.has(id)) peerState.delete(id);
@@ -354,7 +403,7 @@ export function createTailnetAutoSync({
 
     const current = cleanOrigin(shownOrigin());
     if (current && current === peer.origin) {
-      sendToShown("desktop-notifications:open", { botId: row.id, threadId: row.threadId });
+      sendToShown("desktop-notifications:open", { botId: row.id, threadId: row.threadId }, peer.origin);
       return true;
     }
 
@@ -367,8 +416,11 @@ export function createTailnetAutoSync({
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }).catch(() => null);
       const signedIn = probe?.ok ? await probe.json().then((body) => body?.kind === "session").catch(() => false) : false;
-      if (!signedIn) {
-        const authed = await authenticatePeer(peer.origin);
+      if (signedIn && !verifiedOrigins.has(peer.origin)) {
+        const authed = await authenticatePeer(peer.origin, { force: true });
+        if (!authed) return false;
+      } else if (!signedIn) {
+        const authed = await authenticatePeer(peer.origin, { force: true });
         if (!authed) return false;
       }
     }
@@ -398,9 +450,9 @@ export function createTailnetAutoSync({
     if (!pendingOpen) return;
     const arrivedOrigin = cleanOrigin(url) ?? cleanOrigin(shownOrigin());
     if (!arrivedOrigin || arrivedOrigin !== pendingOpen.origin) return;
-    const { target } = pendingOpen;
+    const { target, origin } = pendingOpen;
     clearPending();
-    sendToShown("desktop-notifications:open", target);
+    sendToShown("desktop-notifications:open", target, origin);
   }
 
   return {
@@ -413,6 +465,7 @@ export function createTailnetAutoSync({
       }
       return buildSnapshot(askingOrigin);
     },
+    allowsOrigin,
     openBot,
     arrived,
   };
@@ -420,22 +473,49 @@ export function createTailnetAutoSync({
 
 export function installTailnetAutoSync({ ipcMain, guard, autoSync }) {
   const originOf = (event) => cleanOrigin(event?.senderFrame?.url ?? event?.sender?.getURL?.());
-  ipcMain.handle("tailnet-sync:state", guard((event) => autoSync.state(originOf(event))));
-  ipcMain.handle("tailnet-sync:refresh", guard(async (event) => {
+  const allowed = (channel, handler) => guard((event, ...args) => {
+    const origin = originOf(event);
+    if (!origin || !autoSync.allowsOrigin(origin)) {
+      throw new Error(`${channel} is only available on this computer or verified Tailscale peers`);
+    }
+    return handler(event, ...args);
+  });
+  ipcMain.handle("tailnet-sync:state", allowed("tailnet-sync:state", (event) => autoSync.state(originOf(event))));
+  ipcMain.handle("tailnet-sync:refresh", allowed("tailnet-sync:refresh", async (event) => {
     await autoSync.sync({ force: true });
     return autoSync.state(originOf(event));
   }));
-  ipcMain.handle("tailnet-sync:open-bot", guard((_event, peerId, botId) => autoSync.openBot(String(peerId), String(botId))));
+  ipcMain.handle("tailnet-sync:open-bot", allowed("tailnet-sync:open-bot", (_event, peerId, botId) => autoSync.openBot(String(peerId), String(botId))));
+  if (typeof ipcMain.on === "function") {
+    ipcMain.on("tailnet-sync:offered", (event) => {
+      try {
+        guard(() => {})(event);
+        const origin = originOf(event);
+        event.returnValue = Boolean(origin && autoSync.allowsOrigin(origin));
+      } catch {
+        event.returnValue = false;
+      }
+    });
+  }
   return autoSync;
 }
 
 export function installDesktopTailnetAutoSync(deps) {
-  const autoSync = createTailnetAutoSync({
-    discoverPeers: ({ force = false } = {}) => deps.tailnetPeers.scan({ force }),
+  const shownOrigin = () => {
+    const win = deps.window();
+    const page = win && !win.isDestroyed() ? win.webContents : null;
+    if (!page || page.isLoadingMainFrame()) return null;
+    return cleanOrigin(page.getURL());
+  };
+
+  let autoSync;
+  autoSync = createTailnetAutoSync({
+    discoverPeers: ({ force = false, sameAccountOnly = true, includeSaved = true } = {}) => deps.tailnetPeers.scan({ force, sameAccountOnly, includeSaved }),
     ensureLocalShare: async () => {
       if (deps.remoteClient() || !deps.policyAllowed()) return;
       if (!deps.onTailnet()) return;
-      if (deps.companionSettings().routes?.tailscale?.computers === true) return;
+      const tailscaleRoute = deps.companionSettings().routes?.tailscale;
+      if (tailscaleRoute?.computers === true || tailscaleRoute?.computersOptOut === true) return;
       await deps.phoneLinkRoutes.setTailscaleComputers(true);
     },
     fetch: deps.fetch,
@@ -459,12 +539,7 @@ export function installDesktopTailnetAutoSync(deps) {
         return false;
       }
     }),
-    shownOrigin: () => {
-      const win = deps.window();
-      const page = win && !win.isDestroyed() ? win.webContents : null;
-      if (!page || page.isLoadingMainFrame()) return null;
-      return cleanOrigin(page.getURL());
-    },
+    shownOrigin,
     focused: () => deps.focused(),
     openOrigin: async (peer) => {
       if (peer.local) {
@@ -480,13 +555,21 @@ export function installDesktopTailnetAutoSync(deps) {
         await deps.switchToId(peer.id);
       }
     },
-    sendToShown: (channel, value) => {
+    sendToShown: (channel, value, expectedOrigin = null) => {
       const win = deps.window();
-      if (win && !win.isDestroyed()) win.webContents.send(channel, value);
+      if (!win || win.isDestroyed()) return;
+      const current = shownOrigin();
+      if (!current) return;
+      if (expectedOrigin && current !== cleanOrigin(expectedOrigin)) return;
+      if (!autoSync.allowsOrigin(current)) return;
+      win.webContents.send(channel, value);
     },
     changed: () => {
       const win = deps.window();
-      if (win && !win.isDestroyed()) win.webContents.send("tailnet-sync:changed");
+      if (!win || win.isDestroyed()) return;
+      const current = shownOrigin();
+      if (!current || !autoSync.allowsOrigin(current)) return;
+      win.webContents.send("tailnet-sync:changed");
     },
     enabled: () => !deps.remoteClient() && deps.serverReady() && deps.onTailnet() && deps.policyAllowed(),
     log: deps.log,

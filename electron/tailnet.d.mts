@@ -12,6 +12,7 @@ export interface TailscalePeer {
   online: boolean;
   addresses: string[];
   lastSeen: number | null;
+  sameAccount?: true;
 }
 export interface TailscalePeersJson {
   ready: boolean;

@@ -1,33 +1,50 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { createTailnetAutoSync } from "./tailnet-auto-sync.mjs";
+import { createTailnetAutoSync, installDesktopTailnetAutoSync, installTailnetAutoSync } from "./tailnet-auto-sync.mjs";
 
-test("auto-discovers Tailscale peers, authenticates without pairing codes, and aggregates bots for both computers", async () => {
+test("auto-discovers same-account Tailscale peers, authenticates before registering, and aggregates bots for both computers", async () => {
   let authed = false;
   let shareEnsured = 0;
   let shown = "http://127.0.0.1:8799";
+  const events = [];
   const registered = [];
   const opened = [];
   const sent = [];
 
   const sync = createTailnetAutoSync({
-    discoverPeers: async () => ({
-      tailnetReady: true,
-      scannedAt: 1_000,
-      peers: [
-        {
-          status: "ready",
-          environmentId: "env-mini2",
-          label: "MacMini-2",
-          origin: "https://macmini-2.tail2fae13.ts.net",
-          dnsName: "macmini-2.tail2fae13.ts.net",
-          hostName: "MacMini-2",
-          https: true,
-          online: true,
-        },
-      ],
-    }),
+    discoverPeers: async (opts) => {
+      assert.equal(opts.sameAccountOnly, true);
+      return {
+        tailnetReady: true,
+        scannedAt: 1_000,
+        peers: [
+          {
+            status: "ready",
+            sameAccount: true,
+            environmentId: "env-mini2",
+            label: "MacMini-2",
+            origin: "https://macmini-2.tail2fae13.ts.net",
+            dnsName: "macmini-2.tail2fae13.ts.net",
+            hostName: "MacMini-2",
+            https: true,
+            online: true,
+          },
+          {
+            status: "ready",
+            // Foreign peer without sameAccount: true must never be contacted or registered.
+            environmentId: "env-bob",
+            label: "Bob Laptop",
+            origin: "https://bob.tail2fae13.ts.net",
+            dnsName: "bob.tail2fae13.ts.net",
+            hostName: "Bob Laptop",
+            https: true,
+            online: true,
+          },
+        ],
+      };
+    },
     ensureLocalShare: async () => { shareEnsured += 1; },
     localRequest: async () => new Response(JSON.stringify({
       bots: [{ id: "laptop-bot", threadId: "t-laptop", name: "Laptop Helper", title: "Local", color: "green" }],
@@ -35,6 +52,7 @@ test("auto-discovers Tailscale peers, authenticates without pairing codes, and a
     localHostName: () => "MacBook Pro",
     accountEmail: () => "alice@example.com",
     registerPeer: (peer) => {
+      events.push(`register:${peer.origin}`);
       const entry = { id: "peer-mini2", name: peer.name, origin: peer.origin };
       registered.push(entry);
       return entry;
@@ -46,9 +64,11 @@ test("auto-discovers Tailscale peers, authenticates without pairing codes, and a
       opened.push(peer);
       shown = peer.origin;
     },
-    sendToShown: (channel, value) => sent.push([channel, value]),
+    sendToShown: (channel, value, expectedOrigin) => sent.push([channel, value, expectedOrigin]),
     fetch: async (url, init = {}) => {
+      assert.ok(!url.includes("bob.tail2fae13.ts.net"), "non-sameAccount peer must never be contacted");
       if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer") {
+        events.push(`auth:${url}`);
         assert.equal(init.method, "POST");
         assert.equal(init.credentials, "include");
         authed = true;
@@ -73,6 +93,10 @@ test("auto-discovers Tailscale peers, authenticates without pairing codes, and a
   assert.equal(shareEnsured, 1);
   assert.equal(authed, true);
   assert.equal(registered.length, 1);
+  assert.deepEqual(events, [
+    "auth:https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer",
+    "register:https://macmini-2.tail2fae13.ts.net",
+  ]);
   assert.deepEqual(snapshot.here, { id: "local", name: "MacBook Pro", local: true });
   assert.equal(snapshot.peers.length, 1);
   assert.equal(snapshot.peers[0].name, "MacMini-2");
@@ -86,7 +110,7 @@ test("auto-discovers Tailscale peers, authenticates without pairing codes, and a
   assert.equal(opened.length, 1);
   assert.equal(opened[0].origin, "https://macmini-2.tail2fae13.ts.net");
   sync.arrived("https://macmini-2.tail2fae13.ts.net/");
-  assert.deepEqual(sent, [["desktop-notifications:open", { botId: "mini-bot", threadId: "t-mini" }]]);
+  assert.deepEqual(sent, [["desktop-notifications:open", { botId: "mini-bot", threadId: "t-mini" }, "https://macmini-2.tail2fae13.ts.net"]]);
 
   // When viewing MacMini-2's page, the sidebar lists MacBook Pro's local bots instead.
   const fromRemote = sync.state("https://macmini-2.tail2fae13.ts.net");
@@ -94,4 +118,171 @@ test("auto-discovers Tailscale peers, authenticates without pairing codes, and a
   assert.equal(fromRemote.peers.length, 1);
   assert.equal(fromRemote.peers[0].id, "local");
   assert.equal(fromRemote.peers[0].bots[0].name, "Laptop Helper");
+  assert.equal(sync.allowsOrigin("http://127.0.0.1:8799"), true);
+  assert.equal(sync.allowsOrigin("https://macmini-2.tail2fae13.ts.net"), true);
+  assert.equal(sync.allowsOrigin("https://team-cloud.example.com"), false);
+});
+
+test("refused peer auth never persists the peer into saved environments", async () => {
+  const registered = [];
+  const sync = createTailnetAutoSync({
+    discoverPeers: async () => ({
+      tailnetReady: true,
+      scannedAt: 1_000,
+      peers: [
+        {
+          status: "ready",
+          sameAccount: true,
+          environmentId: "env-refused",
+          label: "Refused Mac",
+          origin: "https://refused.tail2fae13.ts.net",
+          dnsName: "refused.tail2fae13.ts.net",
+          hostName: "Refused Mac",
+          https: true,
+          online: true,
+        },
+      ],
+    }),
+    localRequest: async () => new Response(JSON.stringify({ bots: [] }), { status: 200 }),
+    registerPeer: (peer) => { registered.push(peer); return { id: "should-not-exist", ...peer }; },
+    localOrigin: () => "http://127.0.0.1:8799",
+    savedPeers: () => registered,
+    openOrigin: async () => {},
+    sendToShown: () => {},
+    fetch: async () => new Response(JSON.stringify({ error: "forbidden", code: "account_mismatch" }), { status: 403 }),
+  });
+
+  const snapshot = await sync.sync({ force: true });
+  assert.equal(registered.length, 0);
+  assert.equal(snapshot.peers.length, 0);
+  assert.equal(sync.allowsOrigin("https://refused.tail2fae13.ts.net"), false);
+});
+
+test("restricts tailnet-sync IPC, offered check, change events, and desktop-notifications:open to local and verified Tailnet peers, and honors computersOptOut", async () => {
+  const preloadSource = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
+  const safeMatch = preloadSource.match(/const REMOTE_SAFE = new Set\(\[([^\]]*)\]\)/);
+  assert.ok(safeMatch);
+  assert.doesNotMatch(safeMatch[1], /"tailnetSync"/, "tailnetSync must not be exposed unconditionally in REMOTE_SAFE");
+
+  const handlers = new Map();
+  const syncHandlers = new Map();
+  const ipcMain = {
+    handle: (channel, fn) => handlers.set(channel, fn),
+    on: (channel, fn) => syncHandlers.set(channel, fn),
+  };
+  let currentUrl = "https://team-cloud.example.com/chat";
+  const sentMessages = [];
+  let setComputersCalls = 0;
+  let routeState = { on: false, since: null, computersOptOut: true };
+  const envState = { activeId: "local", environments: [] };
+  const webContents = {
+    isLoadingMainFrame: () => false,
+    getURL: () => currentUrl,
+    send: (channel, value) => sentMessages.push([channel, value, currentUrl]),
+  };
+  const win = { isDestroyed: () => false, webContents };
+
+  const autoSync = installDesktopTailnetAutoSync({
+    ipcMain,
+    guard: (fn) => fn,
+    tailnetPeers: {
+      scan: async () => ({
+        tailnetReady: true,
+        scannedAt: 1_000,
+        peers: [
+          {
+            status: "ready",
+            sameAccount: true,
+            environmentId: "env-mini2",
+            label: "MacMini-2",
+            origin: "https://macmini-2.tail2fae13.ts.net",
+            dnsName: "macmini-2.tail2fae13.ts.net",
+            hostName: "MacMini-2",
+            https: true,
+            online: true,
+          },
+        ],
+      }),
+    },
+    phoneLinkRoutes: {
+      setTailscaleComputers: async () => { setComputersCalls += 1; },
+    },
+    companionSettings: () => ({ routes: { tailscale: routeState } }),
+    remoteClient: () => false,
+    serverReady: () => true,
+    policyAllowed: () => true,
+    onTailnet: () => true,
+    fetch: async (url) => {
+      if (url.endsWith("/api/auth/tailnet-peer")) return new Response(JSON.stringify({ session: { id: "s1" } }), { status: 200 });
+      if (url.endsWith("/api/bots?messages=0")) return new Response(JSON.stringify({ bots: [{ id: "b1", threadId: "t1", name: "Mini Bot" }] }), { status: 200 });
+      if (url.endsWith("/api/auth/session")) return new Response(JSON.stringify({ kind: "session" }), { status: 200 });
+      throw new Error(`Unexpected fetch ${url}`);
+    },
+    localRequest: async () => new Response(JSON.stringify({ bots: [] }), { status: 200 }),
+    localHostName: () => "MacBook",
+    accountEmail: () => "alice@example.com",
+    environments: () => envState,
+    withEnvironment: (state, entry) => ({
+      ...state,
+      environments: [...state.environments, { id: "peer-1", kind: "remote", ...entry }],
+    }),
+    withActive: (state, id) => ({ ...state, activeId: id }),
+    persistEnvironments: (next) => { Object.assign(envState, next); },
+    randomUUID: () => "peer-1",
+    localOrigin: () => "http://127.0.0.1:8799",
+    window: () => win,
+    focused: () => true,
+    switchToLocal: async () => { currentUrl = "http://127.0.0.1:8799/"; },
+    switchToId: async () => {},
+    navigateMainWindow: async (origin) => { currentUrl = `${origin}/`; },
+    log: () => {},
+  });
+
+  await autoSync.sync({ force: true });
+  // Explicit computersOptOut must prevent silent re-enable on sync/refresh.
+  assert.equal(setComputersCalls, 0);
+  // While showing a Team Cloud origin, tailnet-sync:changed must NOT be broadcast.
+  assert.deepEqual(sentMessages, []);
+
+  // Arbitrary remote/team origin is denied IPC access and tailnet-sync:offered.
+  const teamEvent = { senderFrame: { url: "https://team-cloud.example.com/chat" } };
+  assert.throws(() => handlers.get("tailnet-sync:state")(teamEvent), /verified Tailscale peers/);
+  assert.throws(() => handlers.get("tailnet-sync:refresh")(teamEvent), /verified Tailscale peers/);
+  const offeredTeam = { senderFrame: { url: "https://team-cloud.example.com/chat" }, returnValue: null };
+  syncHandlers.get("tailnet-sync:offered")(offeredTeam);
+  assert.equal(offeredTeam.returnValue, false);
+
+  // Local origin and verified same-account peer origin are allowed.
+  const localEvent = { senderFrame: { url: "http://127.0.0.1:8799/" } };
+  const peerEvent = { senderFrame: { url: "https://macmini-2.tail2fae13.ts.net/" } };
+  assert.equal(handlers.get("tailnet-sync:state")(localEvent).here.local, true);
+  assert.equal(handlers.get("tailnet-sync:state")(peerEvent).here.id, "peer-1");
+  const offeredPeer = { senderFrame: { url: "https://macmini-2.tail2fae13.ts.net/" }, returnValue: null };
+  syncHandlers.get("tailnet-sync:offered")(offeredPeer);
+  assert.equal(offeredPeer.returnValue, true);
+
+  // If the page navigates away to a non-peer origin before arrived(), desktop-notifications:open is not delivered.
+  currentUrl = "http://127.0.0.1:8799/";
+  await autoSync.openBot("peer-1", "b1");
+  currentUrl = "https://team-cloud.example.com/chat";
+  autoSync.arrived("https://macmini-2.tail2fae13.ts.net/");
+  assert.deepEqual(sentMessages, []);
+
+  // When the page actually shows the target peer origin, desktop-notifications:open is delivered.
+  currentUrl = "http://127.0.0.1:8799/";
+  await autoSync.openBot("peer-1", "b1");
+  currentUrl = "https://macmini-2.tail2fae13.ts.net/";
+  autoSync.arrived("https://macmini-2.tail2fae13.ts.net/");
+  assert.deepEqual(sentMessages, [
+    ["desktop-notifications:open", { botId: "b1", threadId: "t1" }, "https://macmini-2.tail2fae13.ts.net/"],
+  ]);
+
+  // Direct installTailnetAutoSync guard also enforces origin allowlist.
+  const bareHandlers = new Map();
+  installTailnetAutoSync({
+    ipcMain: { handle: (c, fn) => bareHandlers.set(c, fn) },
+    guard: (fn) => fn,
+    autoSync,
+  });
+  assert.throws(() => bareHandlers.get("tailnet-sync:state")({ senderFrame: { url: "https://evil.example.com/" } }), /verified Tailscale peers/);
 });
