@@ -12751,5 +12751,11 @@
   "voice.builtInPlatforms": "内置语音仅适用于 macOS 和 Windows",
   "call.live.verbatim": "逐字朗读机器人的回复",
   "call.live.verbatimHint": "Gemini 仅负责倾听。你说的一切都会发给机器人自己的模型，其回复会用机器人的朗读语音读出。关闭此项则让 Gemini 自行回答。",
-  "call.live.verbatimNeedsVoice": "本次通话由 Gemini 自行回答。请先为此机器人设置朗读语音，即可逐字收听它自己的回复。"
+  "call.live.verbatimNeedsVoice": "本次通话由 Gemini 自行回答。请先为此机器人设置朗读语音，即可逐字收听它自己的回复。",
+  "server.teamMemory.forgottenTitle": "已为团队忘记",
+  "server.teamMemory.forgetTitle": "要为团队忘记这个吗？",
+  "server.teamMemory.forget": "忘记",
+  "server.teamMemory.keep": "保留",
+  "server.teamMemory.forgetWhy": "{entry} · 原因：{why}",
+  "approval.applied.teamMemoryForgotten": "{name} 已从部门记忆中移除：{title}"
 }
