@@ -95,6 +95,16 @@ export async function checkTailscale({ run = runStatus, install = () => tailscal
   return last;
 }
 
+/** Returns the standalone macOS Tailscale.app CLI path when the tailnet interface is already active, else null. */
+export function activeMacTailscaleCli({ exists = fs.existsSync, home = os.homedir(), platform = process.platform, interfaces = () => os.networkInterfaces() } = {}) {
+  if (platform !== "darwin" || !onTailnet(interfaces())) return null;
+  for (const app of macApps(home)) {
+    const cli = path.join(app, "Contents", "MacOS", "Tailscale");
+    if (exists(cli)) return cli;
+  }
+  return null;
+}
+
 /** Lists peers from `tailscale status --json`, failing closed to `[]` when Tailscale is absent or not running.
  * For standalone macOS Tailscale.app (`app-only`), only queries the bundled binary when the tailnet interface is already
  * active so a stopped app is never cold-launched. */

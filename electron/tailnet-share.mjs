@@ -5,7 +5,7 @@ import { execFile, spawn as spawnChild } from "node:child_process";
 import fs from "node:fs";
 
 import { tailnetOrigin } from "./tailnet.mjs";
-import { tailscaleEnvironment } from "./tailscale-check.mjs";
+import { activeMacTailscaleCli, tailscaleEnvironment } from "./tailscale-check.mjs";
 
 const HTTPS_PORT = 443;
 const OFF = Object.freeze({ on: false, origin: null, https: false, problem: null });
@@ -75,7 +75,7 @@ export function remotePolicyAllows({ managed, client }) {
  * `recheck` follows a change in `allowed()`. `markerFile()` notes a running `tailscale serve`, so the next launch can end
  * one a crash left behind.
  */
-export function createTailnetShare({ check, allowed = () => true, spawn = spawnChild, serveStatus = readServeStatus, markerFile = () => null, commandLine = readCommandLine, kill = process.kill.bind(process), settleMs = 2_500, answerMs = 5_000, log = () => {} }) {
+export function createTailnetShare({ check, allowed = () => true, spawn = spawnChild, serveStatus = readServeStatus, existingServeCli = activeMacTailscaleCli, markerFile = () => null, commandLine = readCommandLine, kill = process.kill.bind(process), settleMs = 2_500, answerMs = 5_000, log = () => {} }) {
   let server = null;
   let starting = null;
   let quitting = false;
@@ -227,9 +227,19 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       return shown;
     }
     if (serving && (serving.port !== server.port || serving.name !== name)) await stopServing();
-    const served = serving
+    let served = serving
       ? { origin: tailnetOrigin(name, HTTPS_PORT, true), external: false }
       : ready && status.https && status.cli && !httpsBroken ? await startServing(status.cli, name, server.port) : null;
+    if (!served && ready && !status.cli) {
+      const macCli = existingServeCli();
+      if (macCli) {
+        const reused = existingServeOrigin(await serveStatus(macCli), name, server.port);
+        if (reused) {
+          log("tailnet: reusing existing Tailscale.app serve proxy origin");
+          served = { origin: reused, external: true };
+        }
+      }
+    }
     if (quitting) return shown;
     const origin = served?.origin ?? null;
     const reply = await tell(origin ? (served.external ? { name, served: origin, addresses: "interface" } : { name, served: origin }) : { name });

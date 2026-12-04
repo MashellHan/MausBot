@@ -11,13 +11,14 @@ import { createTailnetShare, existingServeOrigin, remotePolicyAllows, servePortT
 const NAME = "macmini.tail1234.ts.net";
 const route = (over = {}) => ({ on: true, since: 1, name: NAME, computers: true, ...over });
 
-function world({ status = { state: "ready", name: NAME, addresses: ["100.101.102.103"], https: false, cli: "/usr/bin/tailscale" }, serveStatus = ["{}", '{"TCP":{"443":{"HTTPS":true}}}'], serveExits = false, allowed = () => true, settleMs = 5, ...extra } = {}) {
+function world({ status = { state: "ready", name: NAME, addresses: ["100.101.102.103"], https: false, cli: "/usr/bin/tailscale" }, serveStatus = ["{}", '{"TCP":{"443":{"HTTPS":true}}}'], existingServeCli = () => null, serveExits = false, allowed = () => true, settleMs = 5, ...extra } = {}) {
   const w = { posted: [], spawned: [], children: [], checks: 0, statuses: 0 };
   w.share = createTailnetShare({
     check: async () => { w.checks++; return status; },
     allowed,
     settleMs,
     answerMs: 500,
+    existingServeCli,
     ...extra,
     serveStatus: async () => serveStatus[Math.min(w.statuses++, serveStatus.length - 1)],
     spawn: (cli, args) => {
@@ -95,6 +96,18 @@ test("a port the person already serves, or a serve that fails, falls back to lis
   assert.equal(reusedShown.origin, `https://${NAME}`);
   assert.deepEqual(reused.spawned, []);
   assert.deepEqual(reused.posted, [{ name: NAME, served: `https://${NAME}`, addresses: "interface" }]);
+
+  // Standalone macOS Tailscale.app (`cli: null`, `https: false` from checkTailscale) still detects an existing serve proxy.
+  const appOnlyReused = world({
+    status: { state: "ready", name: NAME, addresses: ["100.101.102.103"], https: false, cli: null },
+    existingServeCli: () => "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+    serveStatus: [matchingServe],
+  });
+  const appOnlyShown = await appOnlyReused.share.attach(appOnlyReused.proc, 8799, route());
+  assert.equal(appOnlyShown.https, true);
+  assert.equal(appOnlyShown.origin, `https://${NAME}`);
+  assert.deepEqual(appOnlyReused.spawned, []);
+  assert.deepEqual(appOnlyReused.posted, [{ name: NAME, served: `https://${NAME}`, addresses: "interface" }]);
 });
 
 test("a serve that ends later hands over to the listener", async () => {
