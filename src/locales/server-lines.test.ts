@@ -395,8 +395,8 @@ const PENDING: Readonly<Record<string, ReadonlyArray<readonly [file: string, sni
   ],
   "rooms and teammates": [
     ["server/host/delegated-level.ts", "…  — handed on by  … ,  … a Chief of Staff on  …"],
-    ["server/store.ts", "needs your input"],
-    ["server/store.ts", "reached its turn limit"],
+    ["server/store-groups.ts", "needs your input"],
+    ["server/store-groups.ts", "reached its turn limit"],
   ],
   "AI engines and limits": [
     ["server/cloud-credit-moves.ts", "notice:  …  is connected, so this conversation uses it now instead of"],
