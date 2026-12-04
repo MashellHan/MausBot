@@ -54,9 +54,10 @@ describe("team-health monitor", () => {
       totalWorktrees: 18,
       staleWorktrees: 2,
       deliveryBackups: 5,
-      stuckTscCount: 2,
+      stuckTscCount: 3,
       seats: [
         { name: "mausbot-back", polls: 6, tscRuns: 4, buildRuns: 0, errors: 6, reads: 120, edits: 0, llmCalls: 50 },
+        { name: "mausbot-dev1", polls: 1, tscRuns: 2, buildRuns: 0, errors: 0, reads: 10, edits: 4, llmCalls: 10 },
         { name: "mausbot-front", polls: 5, tscRuns: 1, buildRuns: 2, errors: 0, reads: 10, edits: 4, llmCalls: 15 },
       ],
     });

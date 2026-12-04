@@ -13,18 +13,23 @@ read `git show origin/main:docs/MAUSBOT-VALIDATION.md` and the current playbook
 before proceeding. A missing file in that checkout is not a missing policy.
 
 - Use `pnpm check:plan`, `pnpm check:edit` and one `pnpm check:ready` for handoff.
-  Feature devs do **not** run local `pnpm typecheck`, `tsc`, `pnpm build`, or App
-  packaging; GitHub CI runs `typecheck + lint` and full checks in the cloud, and
-  one dedicated build owner (`mausbot-front`, coordinated by Lead) batches merged
-  `origin/main` PRs into a single serialized desktop build (never per-PR). During
-  iteration, run only the 1–2 lightweight pure unit test files for your direct
-  change; leave heavy `*.e2e.test.ts` suites that boot real `server/index.ts`
-  and `server/index.test.ts` to GitHub CI unless debugging a specific E2E
-  failure. Local test runners share cross-worktree concurrency slot locks
-  (`scripts/local-concurrency.mjs`, max 2 host slots, dropping to 1 while a
-  desktop build lock is active), and Lead pauses heavy test dispatches during
-  batched packaging so App builds finish in 2–3 minutes. Never poll
-  `manage_task()` in a loop. Retain the normal push hook.
+  Before pushing or opening a PR, run `pnpm typecheck --changed` (incremental,
+  scoped to affected `ui`/`server`/`phone-protocol` projects, serialized through
+  `scripts/local-concurrency.mjs` slot locks) once so TypeScript errors are
+  caught locally in seconds instead of burning a full CI cycle. Do **not** run
+  local `tsc` on every edit, and feature devs still do **not** run local
+  `pnpm build` or App packaging; GitHub CI runs full `typecheck + lint` and
+  checks in the cloud, and one dedicated build owner (`mausbot-front`,
+  coordinated by Lead) batches merged `origin/main` PRs into a single serialized
+  desktop build (never per-PR). During iteration, run only the 1–2 lightweight
+  pure unit test files for your direct change; leave heavy `*.e2e.test.ts`
+  suites that boot real `server/index.ts` and `server/index.test.ts` to GitHub
+  CI unless debugging a specific E2E failure. Local test and typecheck runners
+  share cross-worktree concurrency slot locks (`scripts/local-concurrency.mjs`,
+  max 2 host slots, dropping to 1 while a desktop build lock is active), and
+  Lead pauses heavy test dispatches during batched packaging so App builds
+  finish in 2–3 minutes. Never poll `manage_task()` in a loop. Retain the normal
+  push hook.
 - Keep PR handoffs lean: put Acceptance, Scope and Checks as 3–5 bullets inside
   the PR description instead of standalone multi-page briefs, and open small
   ready PRs early. Update when scope changes; do not add an approval stage.

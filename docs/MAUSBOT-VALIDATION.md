@@ -59,16 +59,18 @@ coordination root and inspect `git show origin/main:docs/MAUSBOT-VALIDATION.md`
 when its copy is missing. Start new source work from fetched main; do not reset
 an active feature branch merely because unrelated main work advances.
 
-When the affected contract requires local type validation, use
-`pnpm typecheck --project ui` or `pnpm typecheck --project server`.
+Before opening or updating a PR, run `pnpm typecheck --changed` (or
+`pnpm typecheck --project ui` / `pnpm typecheck --project server`) once.
 The TypeScript compiler always runs and invalidates affected source/imports;
 it maintains real incremental state under `.omb-scratch/typecheck/` rather than
-reusing a previous success receipt. Each worktree has its own state. CI and
-`--fresh` remove the selected compiler state before checking. In CI, UI and
-server compilation run concurrently with separate compiler state; both must
-finish successfully. Local compilation keeps the sequential loop. `pnpm build`
-includes the same complete typecheck; do not separately invoke it immediately
-before the build. Emitting server/companion builds keep their existing checks.
+reusing a previous success receipt, and shares the host's bounded concurrency
+slot lock (`scripts/local-concurrency.mjs`) so parallel worktrees do not saturate
+CPU. Each worktree has its own state. CI and `--fresh` remove the selected
+compiler state before checking. In CI, UI and server compilation run
+concurrently with separate compiler state; both must finish successfully. Local
+compilation keeps the sequential loop. `pnpm build` includes the same complete
+typecheck; do not separately invoke it immediately before the build. Emitting
+server/companion builds keep their existing checks.
 
 For new or edited Electron fixture entrypoints, run `pnpm check:fixtures` first.
 Electron's ESM entry must finish evaluating before readiness: await

@@ -8,6 +8,7 @@ import {
   assertDedicatedWorktreeForReset,
   buildCodesignVerifyArgs,
   buildCompilePlan,
+  buildCompileStepEnv,
   buildOuterCodesignArgs,
   buildStableDesignatedRequirement,
   canReuseResidentWorktree,
@@ -141,6 +142,11 @@ describe("fast desktop delivery orchestration", () => {
         skipTsc: false,
       }).map((step) => step.args),
     ).toEqual([["check:electron"], ["build"], ["build:server"], ["build:companion"]]);
+
+    expect(buildCompileStepEnv({ PATH: "/usr/bin" })).toEqual({
+      PATH: "/usr/bin",
+      OMB_LOCAL_LOCK_BYPASS: "1",
+    });
   });
 
   it("constructs outer-only codesign commands, resolves dynamic electron/@electron/osx-sign paths, and guards worktree resets", () => {
