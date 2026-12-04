@@ -2369,7 +2369,8 @@ const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, brows
 
 ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
 const managedRemoteAccessRefusal = () => remoteAccessRefusal(managedDesktop?.policy?.());
-installTailscaleFunnelIpc({ ipcMain, localOnly, port: () => SERVER_PORT, allowed: () => !desktopRemoteAccess && !managedRemoteAccessRefusal() }); installTailscaleSetupIpc({ ipcMain, guard: handler => (event, ...args) => (chromeRail.owns(event) ? handler(event, ...args) : localOnly("tailscale-setup", handler)(event, ...args)), setup: createTailscaleSetup({ check: checkTailscale, openExternal: (url) => shell.openExternal(url), openPath: (target) => shell.openPath(target), log: slog }) });
+const tailscaleSetup = createTailscaleSetup({ check: checkTailscale, openExternal: (url) => shell.openExternal(url), openPath: (target) => shell.openPath(target), log: slog });
+installTailscaleFunnelIpc({ ipcMain, localOnly, port: () => SERVER_PORT, allowed: () => !desktopRemoteAccess && !managedRemoteAccessRefusal() }); installTailscaleSetupIpc({ ipcMain, guard: handler => (event, ...args) => (chromeRail?.owns(event) ? handler(event, ...args) : localOnly("tailscale-setup", handler)(event, ...args)), setup: tailscaleSetup });
 ipcMain.handle("companion:start", localOnly("companion:start", (_event, routes) => startDesktopCompanion({ routes: Array.isArray(routes) ? routes : undefined })));
 ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion()));
 ipcMain.handle("companion:keep-awake", localOnly("companion:keep-awake", async (_event, enabled) => {
@@ -3129,5 +3130,5 @@ function releaseDesktopDataDirLease() {
 
 // before-quit is too early (this app defers it); will-quit is Electron's last boundary, and the process hook covers app.exit().
 app.on("will-quit", releaseDesktopDataDirLease);
-app.on("will-quit", () => { desktopTray?.destroy(); linuxTray?.destroy(); void tailnetShare.stop(); });
+app.on("will-quit", () => { tailscaleSetup.cleanup(); desktopTray?.destroy(); linuxTray?.destroy(); void tailnetShare.stop(); });
 process.once("exit", releaseDesktopDataDirLease);

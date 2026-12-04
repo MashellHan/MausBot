@@ -44,34 +44,71 @@ export function TailscaleSetupCard({
   const bridge = typeof window !== "undefined" ? window.ogb?.tailscaleSetup : undefined;
   const [status, setStatus] = useState<TailscaleSetupStatus | null>(null);
   const [busyAction, setBusyAction] = useState<"install" | "open" | "sign-in" | "download" | "admin" | "refresh" | null>(null);
-  const [actionFailed, setActionFailed] = useState(false);
+  const [failedAction, setFailedAction] = useState<"install" | "other" | null>(null);
+  const mountedRef = useRef(true);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const epochRef = useRef(0);
+  const actionInflightRef = useRef(false);
   const readyNotifiedRef = useRef(false);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
 
   useEffect(() => {
-    if (!active || typeof bridge?.status !== "function") return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      epochRef.current += 1;
+      actionInflightRef.current = false;
+    };
+  }, []);
+
+  const applyStatus = (next: TailscaleSetupStatus) => {
+    setStatus(next);
+    if (next.state === "ready") {
+      if (!readyNotifiedRef.current) {
+        readyNotifiedRef.current = true;
+        onReadyRef.current?.(next);
+      }
+      return true;
+    }
+    readyNotifiedRef.current = false;
+    return false;
+  };
+
+  useEffect(() => {
+    if (!active) {
+      epochRef.current += 1;
+      actionInflightRef.current = false;
+      setBusyAction(null);
+      return;
+    }
+    if (typeof bridge?.status !== "function") return;
     let cancelled = false;
     let timer: number | null = null;
-    const poll = async () => {
-      try {
-        const next = await bridge.status();
-        if (cancelled) return;
-        setStatus(next);
-        if (next.state === "ready") {
-          if (!readyNotifiedRef.current) {
-            readyNotifiedRef.current = true;
-            onReadyRef.current?.(next);
-          }
-          return;
-        }
-        readyNotifiedRef.current = false;
-      } catch {
-        // Keep last known state; retry on next poll tick.
-      }
+    const schedule = () => {
       if (!cancelled) {
         timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
       }
+    };
+    const poll = async () => {
+      if (actionInflightRef.current) {
+        schedule();
+        return;
+      }
+      const startedEpoch = epochRef.current;
+      try {
+        const next = await bridge.status();
+        if (cancelled || !mountedRef.current || !activeRef.current) return;
+        if (startedEpoch !== epochRef.current || actionInflightRef.current) {
+          schedule();
+          return;
+        }
+        if (applyStatus(next)) return;
+      } catch {
+        // Keep last known state; retry on next poll tick.
+      }
+      schedule();
     };
     void poll();
     return () => {
@@ -89,26 +126,32 @@ export function TailscaleSetupCard({
     kind: "install" | "open" | "sign-in" | "download" | "admin" | "refresh",
     call: () => Promise<{ outcome?: string; status?: TailscaleSetupStatus } | TailscaleSetupStatus>,
   ) => {
-    if (busy) return;
+    if (busy || actionInflightRef.current) return;
+    actionInflightRef.current = true;
+    const actionEpoch = ++epochRef.current;
     setBusyAction(kind);
-    setActionFailed(false);
+    setFailedAction(null);
     try {
       const result = await call();
+      if (!mountedRef.current || !activeRef.current || actionEpoch !== epochRef.current) return;
       const next = "status" in result && result.status ? result.status : (result as TailscaleSetupStatus);
       if (next && typeof next.state === "string") {
-        setStatus(next);
-        if (next.state === "ready" && !readyNotifiedRef.current) {
-          readyNotifiedRef.current = true;
-          onReadyRef.current?.(next);
-        }
+        applyStatus(next);
       }
-      if ("outcome" in result && result.outcome === "failed") {
-        setActionFailed(true);
+      const outcome = "outcome" in result ? result.outcome : undefined;
+      if (outcome === "failed" || outcome === "unavailable") {
+        setFailedAction(kind === "install" ? "install" : "other");
       }
     } catch {
-      setActionFailed(true);
+      if (!mountedRef.current || !activeRef.current || actionEpoch !== epochRef.current) return;
+      setFailedAction(kind === "install" ? "install" : "other");
     } finally {
-      setBusyAction(null);
+      if (actionEpoch === epochRef.current) {
+        actionInflightRef.current = false;
+        if (mountedRef.current) {
+          setBusyAction(null);
+        }
+      }
     }
   };
 
@@ -141,15 +184,18 @@ export function TailscaleSetupCard({
               : "tailscaleSetup.noCliDetail";
 
   const installLabel =
-    status.installer === "brew"
-      ? t("tailscaleSetup.installWithBrew")
-      : status.installer === "winget"
-        ? t("tailscaleSetup.installWithWinget")
-        : t("tailscaleSetup.downloadButton");
+    status.installer === "winget"
+      ? t("tailscaleSetup.installWithWinget")
+      : t("tailscaleSetup.downloadButton");
 
   const showInstallCommand = status.state === "not-installed" && Boolean(status.installCommand);
   const showPermissionCommand = status.state === "needs-permission" && Boolean(status.permissionCommand);
-  const showError = actionFailed || status.error === "install-failed";
+  const installError = failedAction === "install" || (status.state === "not-installed" && status.error === "install-failed");
+  const errorKey = installError
+    ? "tailscaleSetup.installFailed"
+    : failedAction === "other"
+      ? "tailscaleSetup.actionFailed"
+      : null;
 
   return (
     <div
@@ -181,9 +227,9 @@ export function TailscaleSetupCard({
       {showInstallCommand && status.installCommand && <CommandChip command={status.installCommand} />}
       {showPermissionCommand && status.permissionCommand && <CommandChip command={status.permissionCommand} />}
 
-      {showError && (
+      {errorKey && (
         <p role="alert" data-tailscale-setup-error className="text-[12px] leading-4 text-danger">
-          {t("tailscaleSetup.installFailed")}
+          {t(errorKey)}
         </p>
       )}
 

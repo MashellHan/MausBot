@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
 import {
+  createLoginUrlCapturer,
   createTailscaleSetup,
   extractTailscaleAuthUrl,
   findHomebrew,
@@ -15,20 +17,94 @@ import {
   TAILSCALE_DOWNLOAD_URLS,
   TAILSCALE_LINUX_INSTALL_COMMAND,
   TAILSCALE_LINUX_OPERATOR_COMMAND,
+  TAILSCALE_MAC_BREW_INSTALL_COMMAND,
 } from "./tailscale-setup.mjs";
+
+function makeFakeChild() {
+  const child = new EventEmitter();
+  const makePipe = () => {
+    const pipe = new EventEmitter();
+    pipe.destroyed = false;
+    pipe.destroy = () => { pipe.destroyed = true; };
+    return pipe;
+  };
+  child.stdout = makePipe();
+  child.stderr = makePipe();
+  child.killed = [];
+  child.unrefCalled = false;
+  child.kill = (signal = "SIGTERM") => { child.killed.push(signal); };
+  child.unref = () => { child.unrefCalled = true; };
+  return child;
+}
 
 const LOCAL = "http://127.0.0.1:18799";
 const REMOTE = "https://remote.tail123.ts.net";
 
-test("extractTailscaleAuthUrl accepts only official login.tailscale.com https URLs", () => {
+test("extractTailscaleAuthUrl accepts only official login.tailscale.com https URLs and respects terminator mode", () => {
   assert.equal(
     extractTailscaleAuthUrl("To authenticate, visit:\n\n\thttps://login.tailscale.com/a/12345abcde\n"),
+    "https://login.tailscale.com/a/12345abcde",
+  );
+  assert.equal(
+    extractTailscaleAuthUrl("https://login.tailscale.com/a/123", { requireTerminator: true }),
+    null,
+  );
+  assert.equal(
+    extractTailscaleAuthUrl("https://login.tailscale.com/a/12345abcde\n", { requireTerminator: true }),
     "https://login.tailscale.com/a/12345abcde",
   );
   assert.equal(extractTailscaleAuthUrl("Visit http://login.tailscale.com/a/123"), null);
   assert.equal(extractTailscaleAuthUrl("Visit https://evil.example.com/a/123"), null);
   assert.equal(extractTailscaleAuthUrl("Visit https://login.tailscale.com.evil.test/a/123"), null);
   assert.equal(extractTailscaleAuthUrl(""), null);
+});
+
+test("createLoginUrlCapturer buffers split chunks, destroys pipes, tracks a single child, and enforces lifetime", async () => {
+  const spawned = [];
+  const capturer = createLoginUrlCapturer({
+    spawn: () => {
+      const child = makeFakeChild();
+      spawned.push(child);
+      return child;
+    },
+    timeoutMs: 1_000,
+    lifetimeMs: 50,
+  });
+
+  // Split URL across two chunks: must wait for whitespace/newline before settling.
+  const firstPromise = capturer.capture("/usr/bin/tailscale");
+  const first = spawned[0];
+  let firstResolved = false;
+  void firstPromise.then(() => { firstResolved = true; });
+  first.stderr.emit("data", "To authenticate, visit:\n\thttps://login.tailscale.com/a/123");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(firstResolved, false);
+  first.stderr.emit("data", "456xyz\n");
+  const firstUrl = await firstPromise;
+  assert.equal(firstUrl, "https://login.tailscale.com/a/123456xyz");
+  assert.equal(first.stdout.destroyed, true);
+  assert.equal(first.stderr.destroyed, true);
+  assert.equal(first.unrefCalled, true);
+
+  // A second capture immediately terminates the previous in-flight child so clicks never leak processes.
+  const secondPromise = capturer.capture("/usr/bin/tailscale");
+  const second = spawned[1];
+  assert.deepEqual(first.killed, ["SIGTERM"]);
+  // Without trailing whitespace, exit flushes the buffered URL.
+  second.stdout.emit("data", "https://login.tailscale.com/a/end_on_exit");
+  second.emit("exit", 0);
+  const secondUrl = await secondPromise;
+  assert.equal(secondUrl, "https://login.tailscale.com/a/end_on_exit");
+  assert.equal(second.stdout.destroyed, true);
+  assert.equal(second.stderr.destroyed, true);
+
+  // Upper lifetime timer kills an unreferenced login child that never exits.
+  const thirdPromise = capturer.capture("/usr/bin/tailscale");
+  const third = spawned[2];
+  third.stdout.emit("data", "https://login.tailscale.com/a/bounded\n");
+  assert.equal(await thirdPromise, "https://login.tailscale.com/a/bounded");
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(third.killed, ["SIGTERM"]);
 });
 
 test("platform detectors locate brew, winget, app bundle, and CLI without running anything", () => {
@@ -57,35 +133,80 @@ test("platform detectors locate brew, winget, app bundle, and CLI without runnin
   assert.equal(findTailscaleCli({ exists: winExists, platform: "win32", env: {} }), "C:\\Program Files\\Tailscale\\tailscale.exe");
 });
 
-test("macOS setup with Homebrew runs single-flight cask install and launches Tailscale.app", async () => {
+test("macOS setup avoids non-interactive brew cask sudo, opens the download page, and exposes brew tailscale-app command", async () => {
   const files = new Set(["/opt/homebrew/bin/brew"]);
-  const openedPaths = [];
   const openedUrls = [];
-  let ran = [];
-  let releaseInstall;
+  const ran = [];
   const setup = createTailscaleSetup({
     platform: "darwin",
     home: "/Users/alice",
     env: {},
     exists: (target) => files.has(target),
-    check: async () => (files.has("/Applications/Tailscale.app") ? { state: "not-running" } : { state: "not-installed" }),
-    openPath: async (target) => { openedPaths.push(target); return ""; },
+    check: async () => ({ state: "not-installed" }),
     openExternal: async (url) => { openedUrls.push(url); },
+    run: async (bin, args) => { ran.push({ bin, args }); return { ok: true, code: null }; },
+  });
+
+  const before = await setup.status();
+  assert.equal(before.state, "not-installed");
+  assert.equal(before.canAutoInstall, false);
+  assert.equal(before.installer, null);
+  assert.equal(before.installCommand, TAILSCALE_MAC_BREW_INSTALL_COMMAND);
+  assert.equal(before.downloadUrl, TAILSCALE_DOWNLOAD_URLS.darwin);
+
+  const result = await setup.install();
+  assert.equal(result.outcome, "opened-download");
+  assert.deepEqual(openedUrls, [TAILSCALE_DOWNLOAD_URLS.darwin]);
+  assert.deepEqual(ran, []);
+});
+
+test("Windows setup with winget runs single-flight install, launches Tailscale, and clears stale install-failed once installed", async () => {
+  const wingetPath = "C:\\Users\\alice\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe";
+  const guiPath = "C:\\Program Files\\Tailscale\\tailscale-ipn.exe";
+  const files = new Set([wingetPath]);
+  const openedPaths = [];
+  let ran = [];
+  let releaseInstall;
+  let shouldSucceed = false;
+  const setup = createTailscaleSetup({
+    platform: "win32",
+    home: "C:\\Users\\alice",
+    env: { LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local" },
+    exists: (target) => files.has(target),
+    check: async () => (files.has(guiPath) ? { state: "not-running" } : { state: "not-installed" }),
+    openPath: async (target) => { openedPaths.push(target); return ""; },
+    openExternal: async () => {},
     run: async (bin, args) => {
       ran.push({ bin, args });
       await new Promise((resolve) => { releaseInstall = resolve; });
-      files.add("/Applications/Tailscale.app");
-      return { ok: true, code: null };
+      if (shouldSucceed) files.add(guiPath);
+      return { ok: shouldSucceed, code: shouldSucceed ? null : 1 };
     },
   });
 
   const before = await setup.status();
   assert.equal(before.state, "not-installed");
   assert.equal(before.canAutoInstall, true);
-  assert.equal(before.installer, "brew");
-  assert.equal(before.downloadUrl, TAILSCALE_DOWNLOAD_URLS.darwin);
+  assert.equal(before.installer, "winget");
+  assert.equal(before.downloadUrl, TAILSCALE_DOWNLOAD_URLS.win32);
 
-  // Two overlapping clicks coalesce into a single Homebrew install.
+  // First install fails -> sets error = "install-failed".
+  const failCall = setup.install();
+  releaseInstall();
+  const failed = await failCall;
+  assert.equal(failed.outcome, "failed");
+  assert.equal(failed.status.error, "install-failed");
+
+  // If the user installs Tailscale manually, status() clears the stale install-failed error.
+  files.add(guiPath);
+  const recovered = await setup.status();
+  assert.equal(recovered.state, "not-running");
+  assert.equal(recovered.error, null);
+
+  // Reset to not-installed and verify overlapping clicks coalesce into a single winget install.
+  files.delete(guiPath);
+  ran = [];
+  shouldSucceed = true;
   const first = setup.install();
   const second = setup.install();
   const mid = await setup.status();
@@ -93,13 +214,15 @@ test("macOS setup with Homebrew runs single-flight cask install and launches Tai
   releaseInstall();
   const [r1, r2] = await Promise.all([first, second]);
   assert.equal(ran.length, 1);
-  assert.deepEqual(ran[0], { bin: "/opt/homebrew/bin/brew", args: ["install", "--cask", "tailscale"] });
+  assert.deepEqual(ran[0], {
+    bin: wingetPath,
+    args: ["install", "--id", "Tailscale.Tailscale", "-e", "--accept-package-agreements", "--accept-source-agreements"],
+  });
   assert.equal(r1.outcome, "installed");
   assert.equal(r2.outcome, "installed");
   assert.equal(r1.status.state, "not-running");
   assert.equal(r1.status.installing, false);
-  assert.deepEqual(openedPaths, ["/Applications/Tailscale.app"]);
-  assert.deepEqual(openedUrls, []);
+  assert.deepEqual(openedPaths, [guiPath]);
 });
 
 test("setup without a package manager opens the official download URL and Linux exposes shell commands", async () => {

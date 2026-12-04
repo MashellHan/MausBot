@@ -7,7 +7,7 @@ export type TailscaleSetupState =
   | "needs-permission"
   | "ready";
 
-export type TailscaleInstallerKind = "brew" | "winget" | null;
+export type TailscaleInstallerKind = "winget" | null;
 
 export interface TailscaleSetupStatus {
   state: TailscaleSetupState;

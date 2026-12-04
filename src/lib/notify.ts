@@ -143,7 +143,9 @@ export function showNotification(
   };
   const desktop = window.ogb?.desktopNotifications;
   if (!desktop) return shownByPage();
+  const suppressIfFocused = !spend && visibleThreadId === frame.threadId;
   void desktop.show({
     title, body, tag: options.tag, silent: options.silent === true, picture: options.icon, botId: frame.botId, threadId: frame.threadId,
+    ...(suppressIfFocused ? { suppressIfFocused: true } : {}),
   }).then((shown) => { if (!shown) shownByPage(); }, shownByPage);
 }
