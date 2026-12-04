@@ -20,11 +20,11 @@ export interface AuthSessionRouteDeps {
   teamSignInFor(session: SessionRecord): Record<string, unknown>;
   ownHomeOwner(auth: RequestAuth): boolean;
   ownerLends(): boolean;
-  ownerLending: string;
+  ownerLending: SignedInSessionResponse["lending"];
   teamSessionInfo(session: SessionRecord): SignedInSessionResponse["team"] | undefined;
-  openedTeamThreads(auth: RequestAuth): string[];
+  openedTeamThreads(auth: Extract<RequestAuth, { kind: "session" }>): string[];
   isCloudGuest(auth: RequestAuth): boolean;
-  openedGuestThreads(auth: RequestAuth): string[];
+  openedGuestThreads(auth: Extract<RequestAuth, { kind: "session" }>): string[];
   reactorBy(auth: RequestAuth): string;
   publicUrl(): string | null;
   pairingLinkBase(publicOrigin: string | null, req: IncomingMessage, auth: RequestAuth): string | null;
@@ -34,7 +34,7 @@ export interface AuthSessionRouteDeps {
     status(): unknown;
   } | null;
   phoneSecretsReady(): boolean;
-  sessionPersonName(session: SessionRecord): string | null;
+  sessionPersonName(session: SessionRecord): string | undefined;
 }
 
 /**

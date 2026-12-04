@@ -73,7 +73,7 @@ function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
     openPairing: vi.fn(() => ({
       id: "pair-1",
       code: "ABCDEFGH",
-      credential: "cred-1",
+      credential: `omb_pair_${"a".repeat(43)}`,
       expiresAt: 55555,
     })),
     openPairings: vi.fn(() => [{ id: "pair-1", label: "Phone", scopes: ["client"], createdAt: 1, expiresAt: 2 }]),
@@ -91,7 +91,7 @@ function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
     teamSignInFor: () => ({}),
     ownHomeOwner: () => false,
     ownerLends: () => false,
-    ownerLending: "owner-computer",
+    ownerLending: { computers: true },
     teamSessionInfo: () => undefined,
     openedTeamThreads: () => [],
     isCloudGuest: () => false,
@@ -102,7 +102,7 @@ function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
     serverName: () => "My Mac",
     phoneRelay: () => null,
     phoneSecretsReady: () => true,
-    sessionPersonName: () => null,
+    sessionPersonName: () => undefined,
     ...overrides,
   };
 
@@ -152,7 +152,7 @@ describe("createAuthSessionRoutes", () => {
         email: "alice@example.com",
         cloudHome: true,
         own: true,
-        lending: "owner-computer",
+        lending: { computers: true },
         reactor: "alice",
       });
     });
@@ -219,13 +219,13 @@ describe("createAuthSessionRoutes", () => {
       expect(result.body).toMatchObject({
         id: "pair-1",
         code: "ABCD-EFGH",
-        credential: "cred-1",
+        credential: `omb_pair_${"a".repeat(43)}`,
         url: "https://maus.example.com/pair#code=ABCD-EFGH",
         serverName: "My Mac",
         phoneSecrets: true,
         hint: null,
       });
-      expect(typeof (result.body as { inviteUrl: unknown }).inviteUrl).toBe("string");
+      expect((result.body as { inviteUrl: unknown }).inviteUrl).toMatch(/^openmausbot:\/\/pair\?/);
     });
 
     it("lists open pairings and cancels existing or missing pairing codes", async () => {
