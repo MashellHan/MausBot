@@ -7833,5 +7833,18 @@
   "server.teamMemory.forget": "Zapomnij",
   "server.teamMemory.keep": "Zachowaj",
   "server.teamMemory.forgetWhy": "{entry} · Powód: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} usuwa z pamięci działu: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} usuwa z pamięci działu: {title}",
+  "native.sshLaunch.connecting": "Łączenie z {name}…",
+  "native.sshLaunch.fellBack": "{reason} Na razie jesteś na tym komputerze. Gdy {name} znów odpowie, aplikacja do niego wróci.",
+  "native.sshLaunch.stay": "Zostań na tym komputerze",
+  "native.sshLaunch.back": "{name} znów działa",
+  "native.sshLaunch.switchBack": "Przełącz",
+  "native.sshLaunch.notNow": "Nie teraz",
+  "native.sshLaunch.dropped": "{name} znów przestał odpowiadać, więc aplikacja zostaje na tym komputerze. Zapyta ponownie, gdy {name} wróci.",
+  "native.sshLaunch.reason.down": "Ten komputer nie może się z nim teraz połączyć przez SSH.",
+  "native.sshLaunch.reason.noServer": "Maszyna odpowiada, ale serwer na niej nie działa.",
+  "native.sshLaunch.reason.slow": "Nie odpowiedział na czas.",
+  "native.sshLaunch.pickPlace": "Wybierz inne miejsce po lewej albo wybierz je ponownie z menu Serwer, gdy wróci.",
+  "servers.makeHomeConfirm": "Przenieś moje boty",
+  "servers.makeHomeAfter": "Ten komputer zniknie wtedy z listy miejsc po lewej. Aby wrócić, usuń {name} z tej listy: znów otworzy się kopia tego komputera sprzed przeniesienia."
 }

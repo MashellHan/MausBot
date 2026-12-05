@@ -12063,5 +12063,18 @@
   "server.teamMemory.forget": "Dimentica",
   "server.teamMemory.keep": "Mantieni",
   "server.teamMemory.forgetWhy": "{entry} · Motivo: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} ha rimosso dalla memoria del reparto: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} ha rimosso dalla memoria del reparto: {title}",
+  "native.sshLaunch.connecting": "Connessione a {name} in corso…",
+  "native.sshLaunch.fellBack": "{reason} Per ora sei su Questo computer. Quando {name} risponderà di nuovo, l'app tornerà lì.",
+  "native.sshLaunch.stay": "Resta su Questo computer",
+  "native.sshLaunch.back": "{name} è tornato",
+  "native.sshLaunch.switchBack": "Passa lì",
+  "native.sshLaunch.notNow": "Non ora",
+  "native.sshLaunch.dropped": "{name} ha smesso di nuovo di rispondere, quindi l'app resta su Questo computer. Chiederà di nuovo quando {name} torna.",
+  "native.sshLaunch.reason.down": "Questo computer non riesce a raggiungerlo via SSH in questo momento.",
+  "native.sshLaunch.reason.noServer": "La macchina risponde, ma il server lì non è in esecuzione.",
+  "native.sshLaunch.reason.slow": "Non ha risposto in tempo.",
+  "native.sshLaunch.pickPlace": "Scegli un altro posto a sinistra, oppure sceglilo di nuovo dal menu Server quando torna.",
+  "servers.makeHomeConfirm": "Sposta i miei bot",
+  "servers.makeHomeAfter": "Questo computer esce poi dall'elenco dei luoghi a sinistra. Per tornare indietro, rimuovi {name} da quell'elenco: si riapre la copia di questo computer, com'era prima del trasferimento."
 }

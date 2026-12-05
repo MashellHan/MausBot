@@ -8365,5 +8365,18 @@
   "server.teamMemory.forget": "잊기",
   "server.teamMemory.keep": "유지",
   "server.teamMemory.forgetWhy": "{entry} · 이유: {why}",
-  "approval.applied.teamMemoryForgotten": "{name}이(가) 부서 메모리에서 삭제했어요: {title}"
+  "approval.applied.teamMemoryForgotten": "{name}이(가) 부서 메모리에서 삭제했어요: {title}",
+  "native.sshLaunch.connecting": "{name}에 연결 중…",
+  "native.sshLaunch.fellBack": "{reason} 지금은 이 컴퓨터에 있어요. {name}이(가) 다시 응답하면 앱이 그곳으로 돌아가요.",
+  "native.sshLaunch.stay": "이 컴퓨터에 머물기",
+  "native.sshLaunch.back": "{name}이(가) 돌아왔어요",
+  "native.sshLaunch.switchBack": "전환하기",
+  "native.sshLaunch.notNow": "나중에",
+  "native.sshLaunch.dropped": "{name}이(가) 다시 응답하지 않아 이 컴퓨터에 그대로 있어요. {name}이(가) 돌아오면 다시 물어볼게요.",
+  "native.sshLaunch.reason.down": "지금 이 컴퓨터에서 SSH로 연결할 수 없어요.",
+  "native.sshLaunch.reason.noServer": "컴퓨터는 응답하지만 서버가 실행되고 있지 않아요.",
+  "native.sshLaunch.reason.slow": "제때 응답하지 않았어요.",
+  "native.sshLaunch.pickPlace": "왼쪽에서 다른 곳을 고르거나, 돌아오면 서버 메뉴에서 다시 고르세요.",
+  "servers.makeHomeConfirm": "내 봇 옮기기",
+  "servers.makeHomeAfter": "그러면 이 컴퓨터는 왼쪽 장소 목록에서 빠져요. 되돌리려면 그 목록에서 {name}을(를) 삭제하세요. 옮기기 전 이 컴퓨터의 사본이 다시 열려요."
 }
