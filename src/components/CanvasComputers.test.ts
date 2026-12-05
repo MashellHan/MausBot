@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TeamComputer } from "../../shared/team-computer";
 import { setLocale, t } from "@/lib/i18n";
+import { pickOption } from "@/testing/select";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,12 +101,6 @@ function setNativeInputValue(input: HTMLInputElement, value: string): void {
   const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
   descriptor?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-function setNativeSelectValue(select: HTMLSelectElement, value: string): void {
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
-  descriptor?.set?.call(select, value);
-  select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function findButtonByText(container: ParentNode, text: string): HTMLButtonElement | undefined {
@@ -265,10 +260,7 @@ describe("CanvasComputers", () => {
     const onDropHandled = vi.fn();
     await renderShelf({ open: true, onDropHandled });
 
-    const select = host.querySelector<HTMLSelectElement>("#computer-team-comp-1")!;
-    await act(async () => {
-      setNativeSelectValue(select, "team:eng");
-    });
+    await pickOption("#computer-team-comp-1", "team:eng", host);
 
     const dialog = document.body.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(dialog).not.toBeNull();

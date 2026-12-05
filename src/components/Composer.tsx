@@ -1,5 +1,5 @@
 import { directMessageSent, roomMessageSent } from "@/lib/product-events"; import { groupDisplayName } from "@/lib/group-name";
-import { TeamAudienceLabel } from "./TeamSideSwitch";
+import { FollowConversationSide } from "./TeamSideSwitch";
 import { useComposerDictation } from "@/lib/use-composer-dictation"; import { DismissWarning } from "./DismissWarning"; import { composerOrderStyle, useComposerLayout } from "@/lib/composer-layout"; import { SideQuestionDrawer, useComposerSideQuestion } from "./SideQuestionDrawer";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Mic, Paperclip, Square, X } from "lucide-react";
@@ -35,7 +35,7 @@ import {
   type ComposerSendSnapshot,
   type FailedComposerSend,
 } from "@/lib/drafts";
-import { DEVS_CHOICE, MentionMenu, teammateChoices, type MentionChoice } from "./MentionMenu"; import { useTeammates } from "@/state/team-people"; import { hiddenFromSidebar, useViewerEmail } from "@/lib/default-bot"; import { useMayAct } from "./SharedQueueLine";
+import { inMentionSections, MentionMenu, teammateChoices, typedSpaceAgain, unmatchedMention, type MentionChoice } from "./MentionMenu"; import { useTeammates } from "@/state/team-people"; import { hiddenFromSidebar, useViewerEmail } from "@/lib/default-bot"; import { useMayAct } from "./SharedQueueLine";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import { MentionTextarea } from "./MentionTextarea";
 import { ComposerAttachments, localPathForFile, pathForFile } from "./ComposerAttachments";
@@ -269,7 +269,7 @@ export function Composer({
     });
     return () => cancelAnimationFrame(frame);
   }, [replyToId]);
-  const mentionListRef = useRef<HTMLDivElement>(null);
+  const mentionListRef = useRef<HTMLDivElement>(null); const spaceAfterPick = useRef<number | null>(null);
   const commandListRef = useRef<HTMLDivElement>(null);
 
   const botSupportsImages = (candidate?: Bot) => botSupportsImagesInComposer({ instances: state.instances, cachedHydrated: state.offlineCached, connected: !state.offlineCached }, candidate);
@@ -310,12 +310,12 @@ export function Composer({
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
         ]
       : [...(!bot?.defaultBot?.person ? teamDepartmentChoices(bots, state.departmentMeta.members) : []), ...bots.filter((member) => member.id !== bot?.id && !member.hidden && !hiddenFromSidebar(member, viewer)).map((member) => ({ id: member.id, name: member.name, bot: member }))];
-    return mentionChoicesForQuery([...pool, ...teammateChoices(teammates.people), DEVS_CHOICE], mention.query);
+    return inMentionSections(mentionChoicesForQuery([...pool, ...teammateChoices(teammates.people)], mention.query));
   }, [mention, dismissedAt, bots, bot?.id, bot?.defaultBot?.person, group, members, teammates, viewer, state.departmentMeta.members]);
-  const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;
   const mentionPickerOpen = candidates.length > 0;
+  const unmatched = mention && mention.start !== dismissedAt ? unmatchedMention(mention.query, candidates) : null;
   const commandMotion = useMenuMotion(commandPickerOpen);
-  const mentionMotion = useMenuMotion(mentionPickerOpen);
+  const mentionMotion = useMenuMotion(mentionPickerOpen || unmatched !== null);
 
   useEffect(
     () => setHighlight(0),
@@ -344,9 +344,9 @@ export function Composer({
   const pickMention = (peer: MentionChoice) => {
     if (!mention) return;
     const after = text.slice(caret);
-    const next = `${text.slice(0, mention.start)}@${peer.name} ${after}`;
+    const next = `${text.slice(0, mention.start)}@${peer.name}${/^\s/.test(after) ? "" : " "}${after}`;
     picks.pick(peer); editText(next);
-    const newCaret = mention.start + peer.name.length + 2;
+    const newCaret = mention.start + peer.name.length + 2; spaceAfterPick.current = after ? null : newCaret;
     setCaret(newCaret);
     setDismissedAt(mention.start);
     requestAnimationFrame(() => {
@@ -619,8 +619,7 @@ export function Composer({
         ))}
         <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} highlight={highlight}
           onPick={pickCommand} onHighlight={setHighlight} />
-        <MentionMenu listRef={mentionListRef} motion={mentionMotion} choices={candidates} highlight={highlight}
-          everyoneCount={mentionEveryoneCount} onPick={pickMention} onHighlight={setHighlight} />
+        <MentionMenu listRef={mentionListRef} motion={mentionMotion} choices={candidates} highlight={highlight} unmatched={unmatched} onPick={pickMention} onHighlight={setHighlight} />
         {approval && (
           <div className={cn("mb-2 overflow-hidden rounded-[18px]", ELEVATED_CARD)}>
             <PendingApprovalPanel
@@ -648,7 +647,7 @@ export function Composer({
           steering={steering}
           onCancel={cancelQueued}
           onEdit={locked ? undefined : editQueued}
-        /><TeamAudienceLabel bot={bot} group={group} />
+        /><FollowConversationSide bot={bot} group={group} />
         <div className="relative">
           {/* Plain canvas from the composer's middle down, so the transcript wraps the corners of its top half. Simple's
               phone row starts it at the top: its + stands apart from the pill, and the transcript would show between. */}
@@ -719,6 +718,7 @@ export function Composer({
           value={text}
           onChange={(e) => {
             if (recording) stopDictation();
+            if (typedSpaceAgain(text, e.target.value, spaceAfterPick.current)) return; spaceAfterPick.current = null;
             editText(e.target.value);
             setCaret(e.target.selectionStart ?? e.target.value.length);
             setDismissedAt(null);

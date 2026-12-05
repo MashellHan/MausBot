@@ -12,6 +12,9 @@ vi.mock("react", async (original) => ({
 }));
 vi.mock("../lib/phone-pairing", () => ({ takePairOnOpen: () => f.takePairOnOpen(), revealPhonePairing: (root: unknown) => { if (!root) return false; f.revealed.push(root); return true; } }));
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), api: (...args: unknown[]) => f.api(...args) }));
+vi.mock("./Select", () => ({
+  Select: () => null,
+}));
 import { ServerPairingCard } from "./ServerPairingCard";
 
 const admin = { kind: "session" as const, id: "s", label: "Mac", scopes: ["admin", "client"], expiresAt: 1 };
