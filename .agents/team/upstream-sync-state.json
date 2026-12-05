@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "eedc095d87bfdfb166c4da367f645397211388e4",
-  "lastSyncedUpstreamTag": "v0.1.195+16",
-  "lastSyncedAt": "2026-12-05",
+  "lastSyncedUpstreamSha": "3d5fd408499f440075792afa00b2eb7ca705e644",
+  "lastSyncedUpstreamTag": "v0.1.196+2",
+  "lastSyncedAt": "2026-12-06",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -15,7 +15,11 @@
     "#2136",
     "#2137",
     "#2139",
-    "#2140"
+    "#2140",
+    "#2160",
+    "#2161",
+    "#2162",
+    "#2163"
   ],
   "explicitDispositions": [
     {
@@ -238,6 +242,51 @@
       "upstreamSha": "eedc095d87",
       "decision": "DEFERRED",
       "reason": "Threads in SQLite stage (a) (21 files, +4462/-137 touching server/store.ts, registry-store.ts, registry-save.ts) deferred for dedicated architectural review once ongoing server/store.ts refactoring stabilizes."
+    },
+    {
+      "upstreamPrs": ["#8731", "#8738", "#8751", "#8732", "#8741", "#8683", "#8677", "#8717", "#8756", "#8743", "#8657"],
+      "upstreamSha": "5f0a5df70d,5ccd26e9ad,4e724ee4a5,0b70f49488,9dcbc4ac10,d127b14d0d,9f2894e7fb,cb418fb010,e504dafb80,31714c80fa,43859390f0",
+      "decision": "PORTED",
+      "forkPrs": ["#2160", "#2161", "#2162", "#2163"],
+      "reason": "Batch 8 Group B 11 zero-gap commits merged to origin/main across 4 PRs: #2160 (784f5f2476: #8657 backup compatibility check + 16 maintained locales); #2161 (c24b9771d2: #8683/#8677/#8717 Antigravity protected tools, custom ACP versionCommand, OpenCode model refresh preserving Q10-b and fork startup-model-catalog checks); #2162 (63d88adec3: #8756/#8743 tailnet 8443 listener/log dedup and Connect your phone account menu preserving #2157/#2132 Tailscale behavior); #2163 (d2fa7e94f8: #8731/#8738/#8751/#8732/#8741 worker-thread lending memory scans, thread scaling, fixture port reservations, and Devin turn-effort decider omitting upstream ratchet table edits)."
+    },
+    {
+      "upstreamPrs": ["#8747"],
+      "upstreamSha": "a5f0d2ba21",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#2163"],
+      "reason": "scripts/ci-scope.mjs and scripts/ci-scope.test.ts ported in #2163 (d2fa7e94f8); src/locales/fa.json and source-hashes.json churn explicitly excluded per 16-locale policy."
+    },
+    {
+      "upstreamPrs": ["#8668"],
+      "upstreamSha": "f655fd89e6",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#2162"],
+      "reason": "WireBot.imageModelSelection (net +0 lines in shared/wire.ts), bot-patch, store-instances, bot-patch-queue, and store.tsx ported in #2162 (63d88adec3); shared/app-frame/app-host.html explicitly excluded per D2/Q6 Mini Apps sandbox boundary."
+    },
+    {
+      "upstreamPrs": ["#8750"],
+      "upstreamSha": "f72c0581f2",
+      "decision": "SKIPPED",
+      "reason": "Whitelisted upstream v0.1.196 release version bump, data-format-released.json, and source-hashes.json churn."
+    },
+    {
+      "upstreamPrs": ["#8736"],
+      "upstreamSha": "8dc33b5f14",
+      "decision": "SKIPPED",
+      "reason": "Explicitly excluded upstream-only Script Skill Burgers (server/skill-burger/ and psychoscript dependency, absent from fork)."
+    },
+    {
+      "upstreamPrs": ["#8746"],
+      "upstreamSha": "9364a21d41",
+      "decision": "DEFERRED",
+      "reason": "Grok (SuperGrok) CLI restoration next to Grok Build: fork never removed Grok CLI (server/drivers/acp/grok*.ts, GROK_AUTH_BLIP, and grokModelNotOffered remain intact on origin/main because Q12 held #8504 Grok Build @cursor/sdk), and the non-restoration delta depends on Grok Build coexistence (docs/grok-build.md, light-model.ts, th.json) and unported server/drivers/acp/background-work.ts."
+    },
+    {
+      "upstreamPrs": ["#8685"],
+      "upstreamSha": "3d5fd40849",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Bot moves server-side holding/receiving depends on unported server/move-back.ts (5f3f5d141a), shared/place-ids.ts (551141570c), and server/bot-move-size.ts, all absent on origin/main."
     }
   ],
   "historicalGapBackfill": {
