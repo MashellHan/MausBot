@@ -1,15 +1,21 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "31a2ba8653fabe9d5ec9d66b21ce3d8e3b0fc9f7",
-  "lastSyncedUpstreamTag": "v0.1.195+7",
+  "lastSyncedUpstreamSha": "eedc095d87bfdfb166c4da367f645397211388e4",
+  "lastSyncedUpstreamTag": "v0.1.195+16",
   "lastSyncedAt": "2026-12-05",
   "lastSyncPrs": [
     "#2073",
     "#2074",
     "#2075",
     "#2076",
-    "#2105"
+    "#2105",
+    "#2132",
+    "#2135",
+    "#2136",
+    "#2137",
+    "#2139",
+    "#2140"
   ],
   "explicitDispositions": [
     {
@@ -207,6 +213,31 @@
       "decision": "PORTED_WITH_EXCLUSIONS",
       "forkPrs": ["#2105"],
       "reason": "Applicable parts ported in #2105 (merged to main at 55ee394d2e): ConfirmDialog modal Layer, MakeHomeLine/MakeHomeConfirm + PlacesRail + one-home-preview (omitting useHomeOffers/window.ogb.workspaces.homeOffers), electron/server-status.mjs (started/recheck/saved), electron/ssh-launch.mjs + node tests, and 13 active keys across 16 locales + source-hashes.json. SSH server setup install files (electron/server-install-plan.mjs, electron/server-install.mjs, electron/server-install-main.mjs, shared/server-setup.ts, src/components/devices/ServerSetup.tsx, and related locale/test entries) explicitly excluded because they depend on deferred #8623 Sub-1 and #8656 infrastructure not present in this fork."
+    },
+    {
+      "upstreamPrs": ["#8725", "#8684", "#8720", "#8729", "#8694", "#8721"],
+      "upstreamSha": "09d26a85ef,b0c9994f74,51c49e37a7,744cd23460,216b1bfee8,73be9573ad",
+      "decision": "PORTED",
+      "forkPrs": ["#2132", "#2135", "#2136", "#2137", "#2139", "#2140"],
+      "reason": "Batch 8 Group A all 6 zero-gap commits merged to origin/main: #8725 (09d26a85ef -> #2132 at cb1eb6423b, tailnet :8799 listener alongside 8443 serve), #8684 (b0c9994f74 -> #2135 at 5d7eb01fe8, room thread panel newest-page first), #8720 (51c49e37a7 -> #2136 at 73514bdde0, assignment_status full hand-off result), #8729 (744cd23460 -> #2137 at a1da04a0a5, workspace backup restore compatibility for later release's registry.db), #8694 (216b1bfee8 -> #2139 at a1a20fd063, seed self-hosted person display name from pairing label), and #8721 (73be9573ad -> #2140 at dd2fe296b5, team-cloud admin guide)."
+    },
+    {
+      "upstreamPrs": ["#8652"],
+      "upstreamSha": "9165ea9c54",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Multi-link server-side Bot Link support depends on unported server/bot-link/{link-files,link-peers,link-state}.ts from deferred #7566/#7660/#8600 prerequisite chain."
+    },
+    {
+      "upstreamPrs": ["#8726"],
+      "upstreamSha": "b1eed9b1cb",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Grok Build full-access-only computer control depends on server/drivers/grok-build/{driver,grok-build.test}.ts from Q12 Sub-4 (#8504 @cursor/sdk), currently held PENDING_USER_DECISION."
+    },
+    {
+      "upstreamPrs": ["#8728"],
+      "upstreamSha": "eedc095d87",
+      "decision": "DEFERRED",
+      "reason": "Threads in SQLite stage (a) (21 files, +4462/-137 touching server/store.ts, registry-store.ts, registry-save.ts) deferred for dedicated architectural review once ongoing server/store.ts refactoring stabilizes."
     }
   ],
   "historicalGapBackfill": {
