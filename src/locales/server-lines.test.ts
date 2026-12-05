@@ -395,8 +395,8 @@ const PENDING: Readonly<Record<string, ReadonlyArray<readonly [file: string, sni
   ],
   "rooms and teammates": [
     ["server/host/delegated-level.ts", "…  — handed on by  … ,  … a Chief of Staff on  …"],
-    ["server/store.ts", "needs your input"],
-    ["server/store.ts", "reached its turn limit"],
+    ["server/store-groups.ts", "needs your input"],
+    ["server/store-groups.ts", "reached its turn limit"],
   ],
   "AI engines and limits": [
     ["server/cloud-credit-moves.ts", "notice:  …  is connected, so this conversation uses it now instead of"],
@@ -495,6 +495,9 @@ const PENDING: Readonly<Record<string, ReadonlyArray<readonly [file: string, sni
     ["server/skill-request-card.ts", "It keeps  …  reference file …  the bot reads when needed."],
     ["server/skill-request-card.ts", "Enable skill \" … \"?"],
     ["server/skill-request-card.ts", "Update skill \" … \"?"],
+    ["server/skill-request-card.ts", "Rename skill \" … \" to \" … \"?"],
+    ["server/skill-request-card.ts", "Assignments, sharing and its files move with it."],
+    ["server/index.ts", "Skill \" … \" renamed to \" … \""],
     ["server/skill-request-card.ts", "… \n\nAdds one line to the prompt index; the body is read only when used"],
     ["server/team-memory-requests.ts", "Remembered for the team"],
     ["server/team-memory-requests.ts", "Remember this for the team?"],

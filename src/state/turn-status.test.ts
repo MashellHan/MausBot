@@ -64,14 +64,43 @@ describe("a thread's live turn", () => {
   it("ends with the turn, and a newer turn starts it over", () => {
     note({ type: "turn.progress", activity: "command", itemId: "c" } as Partial<RuntimeEvent>);
     note({ type: "turn.completed", ok: true } as Partial<RuntimeEvent>);
-    expect(turnLive("t")).toEqual({ turnId: "turn-1", ended: true, status: null });
+    expect(turnLive("t")).toMatchObject({ turnId: "turn-1", ended: true, status: null });
     note({ type: "thread.token-usage.updated", input: 1, output: 1 } as Partial<RuntimeEvent>);
     expect(turnLive("t").ended, "a late frame of the ended turn does not reopen it").toBe(true);
     note({ type: "turn.started", turnId: "turn-2" });
-    expect(turnLive("t")).toEqual({ turnId: "turn-2", ended: false, status: null });
+    expect(turnLive("t")).toEqual({ turnId: "turn-2", ended: false, status: null, toolSteps: 0 });
     note({ type: "turn.completed", ok: true, turnId: "turn-2" });
     note({ type: "item.started", itemType: "tool", itemId: "retired-tool", turnId: "turn-1" });
-    expect(turnLive("t")).toEqual({ turnId: "turn-2", ended: true, status: null });
+    expect(turnLive("t")).toEqual({ turnId: "turn-2", ended: true, status: null, toolSteps: 0 });
+  });
+
+  it("counts each tool call once per turn and restarts on a new turn", () => {
+    note({ type: "item.started", itemType: "tool", itemId: "a", title: "Read" } as Partial<RuntimeEvent>);
+    expect(turnLive("t").toolSteps).toBe(1);
+    note({ type: "item.started", itemType: "tool", itemId: "a", title: "Read" } as Partial<RuntimeEvent>);
+    expect(turnLive("t").toolSteps).toBe(1);
+    note({ type: "item.started", itemType: "tool", itemId: "b", title: "Bash" } as Partial<RuntimeEvent>);
+    expect(turnLive("t").toolSteps).toBe(2);
+    note({ type: "turn.started", turnId: "turn-2" } as Partial<RuntimeEvent>);
+    expect(turnLive("t")).toMatchObject({ turnId: "turn-2", toolSteps: 0 });
+    note({ type: "item.started", itemType: "tool", itemId: "c", title: "Write", turnId: "turn-2" } as Partial<RuntimeEvent>);
+    expect(turnLive("t").toolSteps).toBe(1);
+  });
+
+  it("ignores late frames from an earlier turn once the next turn has started without regressing toolSteps", () => {
+    note({ type: "item.started", itemType: "tool", itemId: "a", title: "Read" } as Partial<RuntimeEvent>);
+    note({ type: "item.started", itemType: "tool", itemId: "b", title: "Bash" } as Partial<RuntimeEvent>);
+    expect(turnLive("t").toolSteps).toBe(2);
+    note({ type: "turn.completed", turnId: "turn-1" } as Partial<RuntimeEvent>);
+    expect(turnLive("t")).toMatchObject({ turnId: "turn-1", ended: true, toolSteps: 2 });
+    note({ type: "turn.started", turnId: "turn-2" } as Partial<RuntimeEvent>);
+    expect(turnLive("t")).toMatchObject({ turnId: "turn-2", toolSteps: 0 });
+    note({ type: "item.started", itemType: "tool", itemId: "c", title: "Write", turnId: "turn-2" } as Partial<RuntimeEvent>);
+    expect(turnLive("t")).toMatchObject({ turnId: "turn-2", toolSteps: 1 });
+    note({ type: "item.started", itemType: "tool", itemId: "a", title: "Read", turnId: "turn-1" } as Partial<RuntimeEvent>);
+    expect(turnLive("t"), "a late frame from turn-1 is ignored while turn-2 is active").toMatchObject({ turnId: "turn-2", toolSteps: 1 });
+    note({ type: "item.completed", itemType: "tool", itemId: "b", title: "Bash", turnId: "turn-1" } as Partial<RuntimeEvent>);
+    expect(turnLive("t")).toMatchObject({ turnId: "turn-2", toolSteps: 1 });
   });
 
   it("carries what a call works on, how it is doing and its last output, and changes only when one of them does", () => {
