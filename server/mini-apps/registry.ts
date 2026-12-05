@@ -5,18 +5,19 @@ import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
 import { LEGACY_MINI_APP_IDS, matchesMiniAppReleasePackage } from "../../shared/mini-app-release-packages.ts";
 import type { HongguoHistoryEntry, HongguoHistoryRequest, HongguoHistoryResponse, HongguoPreferencesRequest,
   HongguoPreferencesResponse } from "../../shared/hongguo-mini-app.ts";
-import { MINI_APP_AGENT_TEAM_BASE_RESOURCES, MINI_APP_DASHBOARD_RESOURCES, MINI_APP_SHIPPED_TEMPLATE_KINDS, type MiniAppArchive, type MiniAppCustomIcon, type MiniAppDashboardDeclaration, type MiniAppDashboardDiscovery,
+import { MINI_APP_AGENT_TEAM_BASE_RESOURCES, MINI_APP_DASHBOARD_RESOURCES, type MiniAppArchive, type MiniAppCustomIcon, type MiniAppDashboardDeclaration, type MiniAppDashboardDiscovery,
   type MiniAppDashboardKind, type MiniAppDashboardReadResult, type MiniAppDocument, type MiniAppMutationResult,
   type MiniAppDashboardResource, type MiniAppQuery, type MiniAppQueryBatchEntryResult, type MiniAppQueryBatchRequest, type MiniAppQueryBatchResult, type MiniAppQueryResult, type MiniAppReleaseProvenance,
   type MiniAppRollback, type MiniAppState, type MiniAppShippedTemplateKind, type MiniAppNativeKind,
-  type MiniAppSummary, type MiniAppUpdateCheckResult } from "../../shared/mini-apps.ts";
+  type MiniAppSummary, type MiniAppUpdateCheckResult, type MiniAppUpdatePolicy } from "../../shared/mini-apps.ts";
 import { AppDocs } from "../app-docs.ts";
 import { rowRate } from "../chat-apps.ts";
 import type { DataEngine } from "../data/types.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import type { LocalDashboardProviders } from "../routes/local-dashboard.ts";
-import { ACTION_CAPABILITY_RE, appFailure, archiveSchema, miniAppIconSchema, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, rollbackSchema } from "./validation.ts";
-import { developedMiniApps, ensureMiniAppDevelopment, recordMiniAppDevelopment } from "./development.ts";
+import { ACTION_CAPABILITY_RE, appFailure, archiveSchema, miniAppIconSchema, parseAppAutoUpdate, parseDashboardRead, parseGrantsUpdate, parsePublish, parseQuery, parseQueryBatch, parseReleaseUpdateApply, parseUpdatePolicyUpdate, rollbackSchema } from "./validation.ts";
+import { developedMiniApps, recordMiniAppDevelopment } from "./development.ts";
+import { ensureMiniAppsSchema } from "./schema.ts";
 import { AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256, REVIEWED_AGENT_TEAM_HTML_SHA256 } from "./default-template-history.ts";
 import { parseHongguoHistory, parseHongguoPreferences } from "./hongguo-validation.ts";
 import { hasRevokedBuiltInGrant, isCustomAppTemplate, isReleaseCompatible, miniAppReleaseMapping, MiniAppReleaseSource } from "./release-source.ts";
@@ -42,113 +43,7 @@ export interface MiniAppDatabaseAccess {
   write<T>(work: (db: DatabaseSync) => T): T;
 }
 
-const initialized = new WeakSet<DatabaseSync>();
-const shippedKindColumn = `shipped_template_kind TEXT CHECK(shipped_template_kind IN (${MINI_APP_SHIPPED_TEMPLATE_KINDS.map((kind) => `'${kind}'`).join(", ")}) OR shipped_template_kind IS NULL)`;
-export function ensureMiniApps(db: DatabaseSync): void {
-  if (initialized.has(db)) return;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS mini_apps (
-      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL,
-      description TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('active', 'archived')),
-      revision INTEGER NOT NULL, template_version INTEGER NOT NULL, publishers TEXT NOT NULL,
-      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-      dashboard_kind TEXT CHECK(dashboard_kind IN ('agent-team', 'usage') OR dashboard_kind IS NULL),
-      dashboard_identity TEXT CHECK(dashboard_identity IN ('agent-team', 'usage') OR dashboard_identity IS NULL),
-      dashboard_html INTEGER NOT NULL DEFAULT 0 CHECK(dashboard_html IN (0, 1)),
-      agent_team_detail_grant INTEGER NOT NULL DEFAULT 0 CHECK(agent_team_detail_grant IN (0, 1)),
-      native_kind TEXT CHECK(native_kind = 'hongguo' OR native_kind IS NULL),
-      native_identity TEXT CHECK(native_identity = 'hongguo' OR native_identity IS NULL),
-      ${shippedKindColumn},
-      responsible_bot_id TEXT, capabilities TEXT NOT NULL DEFAULT '[]',
-      release_provenance TEXT,
-      icon TEXT,
-      sort_order INTEGER,
-      UNIQUE(owner_id, slug)
-    );
-    CREATE TABLE IF NOT EXISTS mini_app_versions (
-      app_id TEXT NOT NULL, version INTEGER NOT NULL, doc TEXT NOT NULL, title TEXT NOT NULL,
-      description TEXT NOT NULL, bindings TEXT NOT NULL, created_at INTEGER NOT NULL,
-      dashboard_html INTEGER NOT NULL DEFAULT 0 CHECK(dashboard_html IN (0, 1)),
-      release_provenance TEXT,
-      icon TEXT,
-      PRIMARY KEY(app_id, version), FOREIGN KEY(app_id) REFERENCES mini_apps(id)
-    );
-    CREATE TABLE IF NOT EXISTS mini_app_receipts (
-      actor TEXT NOT NULL, target TEXT NOT NULL, operation TEXT NOT NULL, request_key TEXT NOT NULL,
-      content_hash TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL,
-      PRIMARY KEY(actor, target, operation, request_key)
-    );
-    CREATE TABLE IF NOT EXISTS mini_app_hongguo_history (
-      app_id TEXT NOT NULL, series_id TEXT NOT NULL, series_title TEXT NOT NULL, cover_url TEXT,
-      episode_id TEXT NOT NULL, episode_number INTEGER, episode_title TEXT NOT NULL,
-      position_seconds REAL NOT NULL, duration_seconds REAL, updated_at INTEGER NOT NULL,
-      PRIMARY KEY(app_id, series_id), FOREIGN KEY(app_id) REFERENCES mini_apps(id)
-    );
-    CREATE TABLE IF NOT EXISTS mini_app_hongguo_preferences (
-      app_id TEXT PRIMARY KEY, autoplay_next INTEGER NOT NULL CHECK(autoplay_next IN (0, 1)),
-      FOREIGN KEY(app_id) REFERENCES mini_apps(id)
-    );
-  `);
-  const columns = db.prepare("PRAGMA table_info(mini_apps)").all() as Array<{ name: string }>;
-  if (!columns.some(({ name }) => name === "dashboard_kind")) {
-    db.exec("ALTER TABLE mini_apps ADD COLUMN dashboard_kind TEXT CHECK(dashboard_kind IN ('agent-team', 'usage') OR dashboard_kind IS NULL)");
-  }
-  if (!columns.some(({ name }) => name === "dashboard_identity")) {
-    db.exec("ALTER TABLE mini_apps ADD COLUMN dashboard_identity TEXT CHECK(dashboard_identity IN ('agent-team', 'usage') OR dashboard_identity IS NULL)");
-    db.exec("UPDATE mini_apps SET dashboard_identity = dashboard_kind WHERE dashboard_kind IS NOT NULL");
-  }
-  if (!columns.some(({ name }) => name === "dashboard_html")) {
-    db.exec("ALTER TABLE mini_apps ADD COLUMN dashboard_html INTEGER NOT NULL DEFAULT 0 CHECK(dashboard_html IN (0, 1))");
-  }
-  if (!columns.some(({ name }) => name === "agent_team_detail_grant")) {
-    db.exec("SAVEPOINT mini_app_agent_team_grant");
-    try {
-      db.exec(`ALTER TABLE mini_apps ADD COLUMN agent_team_detail_grant INTEGER NOT NULL DEFAULT 0 CHECK(agent_team_detail_grant IN (0, 1));
-        UPDATE mini_apps SET agent_team_detail_grant = 1 WHERE status = 'active' AND dashboard_kind = 'agent-team' AND dashboard_html = 1;
-        RELEASE mini_app_agent_team_grant;`);
-    } catch (error) {
-      db.exec("ROLLBACK TO mini_app_agent_team_grant; RELEASE mini_app_agent_team_grant;");
-      throw error;
-    }
-  }
-  const versionColumns = db.prepare("PRAGMA table_info(mini_app_versions)").all() as Array<{ name: string }>;
-  if (!versionColumns.some(({ name }) => name === "dashboard_html")) {
-    db.exec("ALTER TABLE mini_app_versions ADD COLUMN dashboard_html INTEGER NOT NULL DEFAULT 0 CHECK(dashboard_html IN (0, 1))");
-  }
-  if (!columns.some(({ name }) => name === "native_kind")) {
-    db.exec("ALTER TABLE mini_apps ADD COLUMN native_kind TEXT CHECK(native_kind = 'hongguo' OR native_kind IS NULL)");
-  }
-  if (!columns.some(({ name }) => name === "native_identity")) {
-    db.exec("ALTER TABLE mini_apps ADD COLUMN native_identity TEXT CHECK(native_identity = 'hongguo' OR native_identity IS NULL)");
-  }
-  if (!columns.some(({ name }) => name === "shipped_template_kind")) {
-    db.exec(`ALTER TABLE mini_apps ADD COLUMN ${shippedKindColumn}`);
-  } else {
-    const schema = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'mini_apps' AND type = 'table'").get()?.sql;
-    if (typeof schema === "string" && schema.includes("CHECK(shipped_template_kind IN ('bookkeeping', 'x_ai_digest', 'github_activity') OR shipped_template_kind IS NULL)")) {
-      db.exec("SAVEPOINT mini_app_shipped_kind");
-      try {
-        db.exec(`ALTER TABLE mini_apps RENAME COLUMN shipped_template_kind TO previous_shipped_template_kind;
-          ALTER TABLE mini_apps ADD COLUMN ${shippedKindColumn};
-          UPDATE mini_apps SET shipped_template_kind = previous_shipped_template_kind;
-          ALTER TABLE mini_apps DROP COLUMN previous_shipped_template_kind;
-          RELEASE mini_app_shipped_kind;`);
-      } catch (error) {
-        db.exec("ROLLBACK TO mini_app_shipped_kind; RELEASE mini_app_shipped_kind;");
-        throw error;
-      }
-    }
-  }
-  if (!columns.some(({ name }) => name === "responsible_bot_id")) db.exec("ALTER TABLE mini_apps ADD COLUMN responsible_bot_id TEXT");
-  if (!columns.some(({ name }) => name === "capabilities")) db.exec("ALTER TABLE mini_apps ADD COLUMN capabilities TEXT NOT NULL DEFAULT '[]'");
-  if (!columns.some(({ name }) => name === "release_provenance")) db.exec("ALTER TABLE mini_apps ADD COLUMN release_provenance TEXT");
-  if (!columns.some(({ name }) => name === "icon")) db.exec("ALTER TABLE mini_apps ADD COLUMN icon TEXT");
-  if (!columns.some(({ name }) => name === "sort_order")) db.exec("ALTER TABLE mini_apps ADD COLUMN sort_order INTEGER");
-  if (!versionColumns.some(({ name }) => name === "release_provenance")) db.exec("ALTER TABLE mini_app_versions ADD COLUMN release_provenance TEXT");
-  if (!versionColumns.some(({ name }) => name === "icon")) db.exec("ALTER TABLE mini_app_versions ADD COLUMN icon TEXT");
-  ensureMiniAppDevelopment(db);
-  initialized.add(db);
-}
+export const ensureMiniApps = ensureMiniAppsSchema;
 
 export function miniAppDocRefs(db: DatabaseSync = applicationDatabase()): string[] {
   ensureMiniApps(db);
@@ -171,6 +66,7 @@ type AppRow = {
   responsible_bot_id: string | null; capabilities: string;
   release_provenance: string | null;
   icon: string | null;
+  auto_update?: number | null;
 };
 type VersionRow = { version: number; doc: string; title: string; description: string; bindings: string; created_at: number; dashboard_html: number; release_provenance: string | null; icon: string | null };
 const parseJson = (raw: string): unknown => { try { return JSON.parse(raw); } catch { return undefined; } };
@@ -211,6 +107,7 @@ const summary = (row: AppRow): MiniAppSummary => ({
   shippedTemplateKind: row.shipped_template_kind,
   icon: parseIcon(row.icon),
   release: parseProvenance(row.release_provenance),
+  autoUpdate: row.auto_update === 1 ? true : row.auto_update === 0 ? false : null,
   createdAt: row.created_at, updatedAt: row.updated_at,
 });
 
@@ -477,7 +374,7 @@ export class MiniApps {
     const app = saved as MiniAppSummary;
     return { app: { ...app, dashboard: app.dashboard ?? null, dashboardIdentity: app.dashboardIdentity ?? app.dashboard?.kind ?? null,
       shippedTemplateKind: app.shippedTemplateKind ?? null, icon: app.icon ?? null, responsibleBotId: app.responsibleBotId ?? null,
-      capabilities: app.capabilities ?? [], release: app.release ?? null }, replayed: true };
+      capabilities: app.capabilities ?? [], release: app.release ?? null, autoUpdate: app.autoUpdate ?? null }, replayed: true };
   }
 
   private hash(input: unknown): string { return createHash("sha256").update(canonical(input)).digest("hex"); }
@@ -619,7 +516,7 @@ export class MiniApps {
         status: "active", revision: (current?.revision ?? 0) + 1, templateVersion: last.version + 1,
         publisherBotIds: publishers, responsibleBotId, capabilities,
         dashboard: declaration(dashboardKind, dashboardHtml, agentTeamDetails), dashboardIdentity, nativeKind, nativeIdentity, shippedTemplateKind,
-        icon, release: releaseProvenance, createdAt, updatedAt: now };
+        icon, release: releaseProvenance, autoUpdate: current?.autoUpdate ?? null, createdAt, updatedAt: now };
       db.prepare(`INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at, dashboard_kind, dashboard_identity, dashboard_html, agent_team_detail_grant, native_kind, native_identity, shipped_template_kind, responsible_bot_id, capabilities, release_provenance, icon)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description, status=excluded.status,
@@ -670,6 +567,43 @@ export class MiniApps {
     });
   }
 
+  updatePolicy(actor: MiniAppActor): MiniAppUpdatePolicy {
+    this.authorize(actor);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can view Mini App update policy.");
+    const row = this.db().prepare("SELECT auto_update FROM mini_app_update_preferences WHERE owner_id = ?")
+      .get(MINI_APPS_OWNER) as { auto_update: number } | undefined;
+    return { autoUpdate: row?.auto_update === 1 };
+  }
+
+  setUpdatePolicy(actor: MiniAppActor, raw: unknown): MiniAppUpdatePolicy {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can change Mini App update policy.");
+    const input = parseUpdatePolicyUpdate(raw);
+    return this.access.write((db) => {
+      this.authorize(actor, undefined, true);
+      db.prepare(`INSERT INTO mini_app_update_preferences (owner_id, auto_update, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(owner_id) DO UPDATE SET auto_update = excluded.auto_update, updated_at = excluded.updated_at`)
+        .run(MINI_APPS_OWNER, input.autoUpdate ? 1 : 0, Date.now());
+      return { autoUpdate: input.autoUpdate };
+    });
+  }
+
+  setAppAutoUpdate(actor: MiniAppActor, id: string, raw: unknown): MiniAppSummary {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can change Mini App auto-update settings.");
+    const input = parseAppAutoUpdate(raw);
+    return this.access.write((db) => {
+      const current = this.require(actor, id, true);
+      const now = Date.now();
+      const stored = input.autoUpdate === null ? null : input.autoUpdate ? 1 : 0;
+      db.prepare("UPDATE mini_apps SET auto_update = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
+        .run(stored, now, id, MINI_APPS_OWNER);
+      const updated: MiniAppSummary = { ...current, autoUpdate: input.autoUpdate, updatedAt: now };
+      this.notifyChanged(updated);
+      return updated;
+    });
+  }
+
   async checkUpdate(actor: MiniAppActor, id: string, signal?: AbortSignal): Promise<MiniAppUpdateCheckResult> {
     if (actor.botId) throw appFailure(403, "Only the workspace owner can check Mini App updates.");
     const doc = this.document(actor, id);
@@ -716,7 +650,8 @@ export class MiniApps {
       const currentDoc = this.docs.read(currentVersion.doc);
       if (!currentDoc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
       const currentBindings = parseBindings(currentVersion.bindings);
-      if (!mapping || isCustomAppTemplate(current, mapping, currentDoc.html, currentBindings)) {
+      const adoptedCustomRelease = Boolean(mapping && mapping.kind === null && mapping.adoptByPublishedRelease === true && !current.release && currentDoc.html === existingDoc.html && isDeepStrictEqual(currentBindings, existingBindings));
+      if (!mapping || (!adoptedCustomRelease && isCustomAppTemplate(current, mapping, currentDoc.html, currentBindings))) {
         throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
       }
       if (hasRevokedBuiltInGrant(current, mapping)) {

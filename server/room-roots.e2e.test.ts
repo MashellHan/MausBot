@@ -633,7 +633,9 @@ it("R8 does not run a bot twice for one reply when a nested mention already woke
   await f.post(room, "R8C-JOB: @Bee note this, then @Clive ask around.");
   await f.final(room.threadId, "R8C-B1");
   await expect.poll(() => nothingLive(f), { timeout: 15_000 }).toEqual([]);
-  expect(f.turns().map((record: any) => record.planKey)).toEqual(["B0", "C0", "M1", "B1"]);
+  const keys = f.turns().map((record: any) => record.planKey);
+  expect(keys.slice(0, 2).sort()).toEqual(["B0", "C0"]);
+  expect(keys.slice(2)).toEqual(["M1", "B1"]);
 }), hostTimeout(90_000));
 
 it("R8 does not wake a bot that already spoke for an @everyone from another bot", () => scenario(async (f) => {

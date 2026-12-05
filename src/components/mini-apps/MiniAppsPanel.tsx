@@ -14,7 +14,7 @@ import { revealSelectedTab } from "../computer-panel-tabs";
 import { ensureMiniAppDefaults } from "./MiniAppDefaultsBootstrap";
 import { iconKindForApp } from "./MiniAppIcon";
 import { MiniAppLibraryPopover } from "./MiniAppLibraryPopover";
-import { MiniAppContent, MiniAppsHeader } from "./MiniAppsPanelViews";
+import { MiniAppContent, MiniAppsEmptyState, MiniAppsHeader } from "./MiniAppsPanelViews";
 import { MiniAppUpdateToast } from "./MiniAppUpdateToast";
 import { forgetHongguoHome } from "./HongguoView";
 import { miniAppDisplayName } from "./mini-app-display";
@@ -538,7 +538,8 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
             error={updateError} restoreFocusOnError={updateSource === "toast"}
             onUpdate={() => void performUpdate(selected, selectedUpdate.available!, "toast")} onDismiss={dismissToast} />
         )}
-        {loading && apps === null && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin" aria-hidden="true" />{t("computer.miniApps.loading")}</p>}
+        {loading && apps === null && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("computer.miniApps.loading")}</p>}
+        {!loading && apps !== null && apps.length === 0 && !selected && !error && <MiniAppsEmptyState onOpenLibrary={() => { setLibraryFocus(null); setLibraryOpen(true); }} />}
         {selected && <MiniAppContent selected={selected} document={document} appState={appState} owner={owner} nativeGuard={nativeGuard}
           currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
           refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} />}

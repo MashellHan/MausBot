@@ -12,19 +12,24 @@ export const roundButtonCls = `flex size-[34px] shrink-0 items-center justify-ce
 const titleCls = "text-[14px] font-medium text-ink";
 const hintCls = "mt-px text-[13px] leading-[1.35] text-ink-secondary";
 export const buttonCls =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-control px-3.5 text-[13px] font-medium text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-control px-3.5 text-[13px] font-medium text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50";
 /** The panel's action rows, New conversation and Add a routine: flat like every other row, so the only fill in the
  * tab is the conversation you are in. */
-export const panelActionCls = "flex h-9 min-w-0 items-center gap-2.5 rounded-[8px] [&>svg]:size-4 px-3.5 text-[14px] font-medium text-ink transition-colors hover:bg-ink/[0.04]";
+export const panelActionCls = "flex h-9 min-w-0 items-center gap-2.5 rounded-lg [&>svg]:size-4 px-3.5 text-[14px] font-medium text-ink transition-colors motion-reduce:transition-none hover:bg-ink/[0.04]";
+/** Vertical rhythm between stacked panel cards and sections (matches sub-page `pageSurfaceCls`). The stack's gap
+ * spaces its cards, so a card label inside it drops the top margin it keeps everywhere else. */
+export const panelTabStackCls = "flex flex-col gap-3 [&_[data-card-label]]:mt-0";
+/** Padding under an accordion header in side panels with card stacks. */
+export const sidePanelSectionBodyCls = "px-4 pb-4 pt-4";
 export const chipCls = (on: boolean) =>
   cn(
-    "rounded-full px-2.5 py-1 text-[12px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+    "rounded-full px-2.5 py-1 text-[12px] transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50",
     on ? "bg-ink/[0.15] text-ink" : "bg-ink/[0.04] text-ink-secondary enabled:hover:text-ink",
   );
 
 export function CardLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mx-3.5 mb-2 mt-5 flex min-h-5 items-center justify-between gap-3 text-[13px] font-semibold text-ink-secondary">
+    <div data-card-label="" className="mx-3.5 mb-2 mt-5 flex min-h-5 items-center justify-between gap-3 text-[13px] font-semibold text-ink-secondary">
       <span className="min-w-0 truncate">{children}</span>
       {action}
     </div>
@@ -33,7 +38,7 @@ export function CardLabel({ children, action }: { children: ReactNode; action?: 
 
 export function LabelAction({ children, onClick, ...rest }: { children: ReactNode; onClick: () => void; "aria-label"?: string; "data-panel-action"?: string; "data-panel-automations"?: string }) {
   return (
-    <button type="button" {...rest} onClick={onClick} className="inline-flex shrink-0 items-center gap-0.5 rounded-[6px] px-1 py-px text-[13px] font-normal text-ink-secondary hover:bg-ink/[0.04] hover:text-ink">
+    <button type="button" {...rest} onClick={onClick} className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 py-px text-[13px] font-normal text-ink-secondary hover:bg-ink/[0.04] hover:text-ink">
       {children}
       <ChevronRight size={12} aria-hidden="true" className="text-ink-tertiary rtl:-scale-x-100" />
     </button>
@@ -48,8 +53,8 @@ export function Card({ label, action, anchor, children }: { label?: ReactNode; a
       <div
         data-panel-card-surface=""
         className={cn(
-          "divide-y divide-ink/[0.05] overflow-hidden max-md:rounded-[16px] max-md:border-hairline max-md:bg-card",
-          advanced ? "rounded-[12px] border border-ink/[0.04] bg-ink/[0.03]" : "rounded-[12px] bg-composer ring-1 ring-inset ring-ink/[0.06] max-md:border max-md:ring-0",
+          "divide-y divide-ink/[0.05] overflow-hidden max-md:rounded-2xl max-md:border-hairline max-md:bg-card",
+          advanced ? "rounded-xl border border-ink/[0.04] bg-ink/[0.03]" : "rounded-xl bg-composer ring-1 ring-inset ring-ink/[0.06] max-md:border max-md:ring-0",
         )}
       >
         {children}
@@ -132,7 +137,7 @@ export function NavRow({ title, hint, value, icon, onClick, drill = true, danger
       disabled={disabled}
       title={tooltip}
       onClick={onClick}
-      className={cn(rowCls, "w-full text-left enabled:hover:bg-ink/[0.03] disabled:cursor-default disabled:opacity-45")}
+      className={cn(rowCls, "w-full text-start enabled:hover:bg-ink/[0.03] disabled:cursor-default disabled:opacity-45")}
     >
       {icon && <RowIcon icon={icon} />}
       <div className="min-w-[45%] flex-1">
@@ -142,7 +147,7 @@ export function NavRow({ title, hint, value, icon, onClick, drill = true, danger
       {value !== undefined && value !== null && value !== "" && (
         <span className="inline-flex min-w-0 max-w-[45%] items-center gap-1 text-[13px] text-ink-secondary"><span className="truncate">{value}</span></span>
       )}
-      {drill && <ChevronRight size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
+      {drill && <ChevronRight size={15} className="shrink-0 text-ink-tertiary rtl:-scale-x-100" aria-hidden="true" />}
     </button>
   );
 }
@@ -183,9 +188,9 @@ export function LinkRow({ children, onClick, icon: Icon = ChevronRight, ...rest 
   "data-panel-link"?: string;
 }) {
   return (
-    <button type="button" {...rest} onClick={onClick} className="flex w-full items-center gap-2 px-3.5 py-[11px] text-left text-[13px] text-ink-secondary enabled:hover:text-ink disabled:opacity-50">
+    <button type="button" {...rest} onClick={onClick} className="flex w-full items-center gap-2 px-3.5 py-[11px] text-start text-[13px] text-ink-secondary enabled:hover:text-ink disabled:opacity-50">
       <span className="min-w-0 flex-1">{children}</span>
-      <Icon size={14} className="shrink-0" aria-hidden="true" />
+      <Icon size={14} className={cn("shrink-0", Icon === ChevronRight && "rtl:-scale-x-100")} aria-hidden="true" />
     </button>
   );
 }
@@ -216,7 +221,7 @@ export function Segmented<V extends string>({ options, value, onChange, label, a
           title={option.tooltip}
           onClick={() => onChange(option.value)}
           className={cn(
-            "min-w-0 flex-auto truncate whitespace-nowrap rounded-full px-1.5 py-1.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+            "min-w-0 flex-auto truncate whitespace-nowrap rounded-full px-1.5 py-1.5 text-[13px] transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50",
             value === option.value ? "bg-ink/[0.14] text-ink" : "text-ink-secondary enabled:hover:text-ink",
           )}
         >
@@ -278,7 +283,7 @@ export function RadioRow({ title, hint, checked, onClick, disabled, ...rest }: {
       aria-checked={checked}
       disabled={disabled}
       onClick={onClick}
-      className={cn(rowCls, "w-full text-left enabled:hover:bg-ink/[0.03] disabled:cursor-not-allowed disabled:opacity-50")}
+      className={cn(rowCls, "w-full text-start enabled:hover:bg-ink/[0.03] disabled:cursor-not-allowed disabled:opacity-50")}
     >
       <RowText title={title} hint={hint} />
       <span className="flex w-4 shrink-0 text-ink">{checked && <Check size={16} aria-hidden="true" />}</span>
@@ -325,9 +330,9 @@ export function PageHeader({ back, title, intro, onBack }: { back: string; title
         type="button"
         data-panel-back
         onClick={onBack}
-        className="mt-0.5 inline-flex items-center gap-0.5 rounded-[8px] py-1 pl-0.5 pr-2 text-[13px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink"
+        className="mt-0.5 inline-flex items-center gap-0.5 rounded-lg py-1 ps-0.5 pe-2 text-[13px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink"
       >
-        <ChevronLeft size={15} aria-hidden="true" />
+        <ChevronLeft size={15} aria-hidden="true" className="rtl:-scale-x-100" />
         <span>{back}</span>
       </button>
       <h3 className="mx-1 mt-1.5 text-[18px] font-semibold text-ink">{title}</h3>

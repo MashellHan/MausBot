@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { RoutineList } from "./RoutineList";
+import { CalendarSidebar } from "./CalendarSidebar";
+import { LimitResetMarker } from "./LimitResetMarkers";
+import { MiniMonth } from "./MiniMonth";
 import { latestRoutineRun, routineDateTime, routineNextLabel } from "@/lib/routine-display";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { setLocale } from "@/lib/i18n";
@@ -56,6 +59,14 @@ describe("routine list", () => {
     } finally { setLocale("en"); }
   });
 
+  it("says a routine may use the person's lent computer only when it opted in", () => {
+    expect(list({ routines: [{ ...routine, useLentComputer: true }] })).toContain("May use your lent computer");
+    expect(list()).not.toContain("May use your lent computer");
+    setLocale("pt-br");
+    try {
+      expect(list({ routines: [{ ...routine, useLentComputer: true }] })).toContain("Pode usar seu computador emprestado");
+    } finally { setLocale("en"); }
+  });
   it("says saved routines could not be read instead of showing an empty list", () => {
     const markup = list({ routines: [], runs: [], unreadable: true });
     expect(markup).toContain("Your saved routines could not be read, so none of them can run right now. Nothing was deleted");
@@ -177,5 +188,42 @@ describe("routine list", () => {
     expect(latestRoutineRun(routine.id, [{ ...run, finishedAt: 300 }, pending])).toBe(pending);
     expect(list({ runs: [run, pending] })).toContain("Latest: Waiting");
     expect(list({ runs: [run, pending] })).toContain("Waiting for work it handed on to finish");
+  });
+
+  it("renders routines sidebar, mini month, limit reset marker, and list badge at >=11px with logical spacing and focus/touch parity", () => {
+    const sidebarHtml = renderToStaticMarkup(createElement(CalendarSidebar, {
+      bots: [{
+        id: "scout", threadId: "t1", name: "Scout", title: "Researcher", description: "", color: "green",
+        notifications: true, unread: false, busy: false, messages: [], modelSelection: { instanceId: "test", model: "test" },
+      } as never],
+      anchor: new Date(2026, 9, 29, 10, 0).getTime(),
+      onSelectDate: vi.fn(),
+    }));
+    expect(sidebarHtml).not.toMatch(/text-\[(8|9|10)px\]/);
+    expect(sidebarHtml).toContain("border-e");
+    expect(sidebarHtml).toContain("start-2.5");
+    expect(sidebarHtml).toContain("ps-8 pe-2.5");
+    expect(sidebarHtml).toContain("group-focus-within:opacity-100");
+    expect(sidebarHtml).toContain("touch:opacity-100");
+    expect(sidebarHtml).toContain("motion-reduce:transition-none");
+
+    const miniMonthHtml = renderToStaticMarkup(createElement(MiniMonth, {
+      anchor: new Date(2026, 9, 29, 10, 0).getTime(),
+      onSelect: vi.fn(),
+    }));
+    expect(miniMonthHtml).not.toMatch(/text-\[(8|9|10)px\]/);
+    expect(miniMonthHtml).not.toContain("uppercase");
+
+    const markerHtml = renderToStaticMarkup(createElement(LimitResetMarker, {
+      marker: { engine: "claude", name: "Claude", at: new Date(2026, 9, 29, 15, 40).getTime(), pct: 95, key: "k1" } as never,
+      hourHeight: 64,
+    }));
+    expect(markerHtml).not.toMatch(/text-\[(8|9|10)px\]/);
+    expect(markerHtml).toContain("start-1");
+    expect(markerHtml).not.toContain("shadow-sm");
+
+    const listHtml = list();
+    expect(listHtml).not.toMatch(/text-\[(8|9|10)px\]/);
+    expect(listHtml).toContain("text-start");
   });
 });

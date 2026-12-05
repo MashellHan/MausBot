@@ -600,7 +600,7 @@ describe("how every bot replies", () => {
     }
   });
 
-  it("stays silent before and between tool calls, puts the answer first, asks one question at most, uses plain words and puts money facts first", () => {
+  it("stays silent before and between tool calls, puts the answer first, asks only for a decision that changes the result, uses plain words and puts money facts first", () => {
     for (const habit of [
       "Stay silent before and between tool calls",
       "never send a preamble, plan, status line, check or partial reply while tools are running",
@@ -611,7 +611,7 @@ describe("how every bot replies", () => {
       "no \"let me know if…\", no \"hope this helps\", no offers or questions out of habit",
       "at most one concrete next step, only when it clearly helps.",
       "check what you can reach",
-      "ask for exactly one thing, plainly, with the reason",
+      "Ask only when a missing decision of theirs would materially change the result, plainly, with the reason",
       "do the parts that do not depend on it now",
       "With a question card, never repeat the question or options in chat text.",
       "never name tools, functions, files holding your notes or settings, MCP",
