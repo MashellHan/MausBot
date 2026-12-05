@@ -45,6 +45,7 @@ let desktopTray = null, linuxTray = null; // Linux: an Open/Quit icon the window
 import { collisionFreeDownloadPath, defaultSaveName, openFolder, openHtmlCopy, openLogsFolder, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 import { installFolderPickers } from "./folder-pickers.mjs";
 import { createDesktopViewerController } from "./desktop-viewer-window.mjs";
+import { createScreenWorkspaceController } from "./screen-workspace-main.mjs";
 import { appPermissionHandlers, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameBlinkSettings, createAppFrameFallback } from "./app-frame-guard.mjs";
 import { installDailyXFrameGuards } from "./daily-x-frame.mjs";
@@ -129,9 +130,6 @@ configureProductIdentity(app);
 const { desktopCapabilities, nativeDesktopActions } = capabilitiesModule;
 const nativeActions = nativeDesktopActions(process.platform);
 const require = createRequire(import.meta.url);
-const { createDisplayMediaGuard, invokeDisplayMediaCallback, selectCaptureSource } = require(
-  "./screen-preview.cjs",
-);
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
 const { createTrustedApprovalModeCoordinator } = require("./approval-trusted-mode.cjs");
@@ -143,8 +141,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
 const APP_ICON = path.join(__dirname, "resources/app-icon.png");
-let desktopWorkspaceManager = null;
-let desktopWorkspaceOwner = null;
 let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
 function appWindows() {
   return BrowserWindow.getAllWindows().filter((win) => !isTalkPanel(win));
@@ -1248,18 +1244,9 @@ function syncManagedComposioCredentials() {
 
 let cuaReady = Promise.resolve({ mode: "unavailable", reason: "not-started" });
 const androidDevice = createAndroidDeviceController({ resourcesPath: process.resourcesPath });
-const displayMediaGuard = createDisplayMediaGuard();
-let displayMediaRequestCount = 0;
 
 function rendererOrigin() {
   return new URL(app.isPackaged || desktopRemoteAccess ? `http://127.0.0.1:${SERVER_PORT}` : DEV_URL).origin;
-}
-
-function respondToDisplayMediaRequest(callback, response) {
-  const error = invokeDisplayMediaCallback(callback, response);
-  if (error && response.video) {
-    console.error("[screen-preview] failed to deliver selected source:", error);
-  }
 }
 
 const desktopViewer = createDesktopViewerController({
@@ -1271,57 +1258,18 @@ const desktopViewer = createDesktopViewerController({
   nativeT,
 });
 
-function ensureDesktopWorkspace(owner) {
-  if (!owner || owner.isDestroyed()) throw new Error("The MausBot window is unavailable");
-  if (desktopWorkspaceManager) {
-    if (desktopWorkspaceOwner !== owner) {
-      throw new Error("The two-desktop view belongs to another app window");
-    }
-    return desktopWorkspaceManager;
-  }
-
-  desktopWorkspaceOwner = owner;
-  const manager = createDesktopWorkspaceManager({
-    owner,
-    createView: (options) => new WebContentsView(options),
-    partitionPrefix: `openmausbot-desktop-workspace-${randomUUID()}`,
-    notify: (state) => {
-      if (!owner.isDestroyed() && !owner.webContents.isDestroyed()) {
-        owner.webContents.send("desktop-workspace:state", state);
-      }
-    },
-  });
-  desktopWorkspaceManager = manager;
-
-  // Native child views outlive the renderer DOM; close both panes so no secret-bearing noVNC URL survives.
-  owner.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) manager.closeAll();
-  });
-  owner.webContents.on("render-process-gone", () => manager.closeAll());
-  owner.once("closed", () => {
-    manager.closeAll();
-    if (desktopWorkspaceManager === manager) {
-      desktopWorkspaceManager = null;
-      desktopWorkspaceOwner = null;
-    }
-  });
-  return manager;
-}
-
-function desktopWorkspaceForEvent(event, create = false) {
-  const owner = mainWindow;
-  if (!owner || owner.isDestroyed() || event.sender !== owner.webContents) {
-    throw new Error("The two-desktop view is available only to the main app window");
-  }
-  if (desktopWorkspaceManager && desktopWorkspaceOwner !== owner) {
-    throw new Error("The two-desktop view belongs to another app window");
-  }
-  return create ? ensureDesktopWorkspace(owner) : desktopWorkspaceManager;
-}
-
-ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
-  event.returnValue = displayMediaGuard.begin(event.senderFrame);
-}));
+const screenWorkspace = createScreenWorkspaceController({
+  desktopCapabilities,
+  createDesktopWorkspaceManager,
+  createView: (options) => new WebContentsView(options),
+  randomUUID,
+  isPackaged: () => app.isPackaged,
+  rendererOrigin,
+  mainWindow: () => mainWindow,
+  desktopCapturer,
+  screen,
+});
+screenWorkspace.installIpc({ ipcMain, localOnly, localOnlySync });
 
 ipcMain.on("desktop:unread-count", (event, value) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
@@ -1965,7 +1913,7 @@ function createWindow({ deferNavigation = false } = {}) {
     serverPort: () => SERVER_PORT,
     cuaReady: () => cuaReady,
     isHardwareAccelerationEnabled: () => app.isHardwareAccelerationEnabled(),
-    getDisplayMediaRequestCount: () => displayMediaRequestCount,
+    getDisplayMediaRequestCount: () => screenWorkspace.getDisplayMediaRequestCount(),
   });
 
   const remote = activeRemote(environmentsState);
@@ -1982,16 +1930,6 @@ function createWindow({ deferNavigation = false } = {}) {
   }
   return win;
 }
-
-// From main so macOS attributes the Screen Recording prompt to the app, not the server.
-ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
-  if (process.platform !== "darwin" && process.platform !== "win32") return null;
-  const sources = await desktopCapturer.getSources({
-    types: ["screen"],
-    thumbnailSize: { width: 1280, height: 800 },
-  });
-  return sources[0]?.thumbnail.toDataURL() ?? null;
-}));
 
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.
 ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (_event, command) => {
@@ -2071,25 +2009,7 @@ ipcMain.handle("desktop-viewer:open", localOnly("desktop-viewer:open", (event, r
   return desktopViewer.open(owner, rawUrl, title, contextId);
 }));
 
-// URL validation, sandboxing, session isolation and the one-interactive-pane rule stay here, not in the renderer.
-ipcMain.handle("desktop-workspace:open", localOnly("desktop-workspace:open", (event, input) =>
-  desktopWorkspaceForEvent(event, true).open(input),
-));
-ipcMain.handle("desktop-workspace:layout", localOnly("desktop-workspace:layout", (event, items) => {
-  const manager = desktopWorkspaceForEvent(event);
-  if (!manager) return false;
-  return manager.layout(items);
-})); ipcMain.handle("browser-pane:show", localOnly("browser-pane:show", (event, input) => { if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("The browser pane belongs to the main app window"); return browserPanes.show(input); })); ipcMain.handle("browser-cookies:sources", localOnly("browser-cookies:sources", (event) => { fromAppWindow(event, mainWindow); return browserPanes.cookieSources(); })); ipcMain.handle("browser-cookies:offer", localOnly("browser-cookies:offer", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.cookieOffer(input); })); ipcMain.handle("browser-cookies:import", localOnly("browser-cookies:import", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.importCookies(input); }));
-ipcMain.handle("desktop-workspace:set-interactive", localOnly("desktop-workspace:set-interactive", (event, contextId) => {
-  const manager = desktopWorkspaceForEvent(event);
-  if (!manager) return contextId == null;
-  return manager.setInteractive(contextId);
-}));
-ipcMain.handle("desktop-workspace:close", localOnly("desktop-workspace:close", (event, contextId) => {
-  const manager = desktopWorkspaceForEvent(event);
-  if (!manager) return true;
-  return manager.close(contextId);
-}));
+ipcMain.handle("browser-pane:show", localOnly("browser-pane:show", (event, input) => { if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("The browser pane belongs to the main app window"); return browserPanes.show(input); })); ipcMain.handle("browser-cookies:sources", localOnly("browser-cookies:sources", (event) => { fromAppWindow(event, mainWindow); return browserPanes.cookieSources(); })); ipcMain.handle("browser-cookies:offer", localOnly("browser-cookies:offer", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.cookieOffer(input); })); ipcMain.handle("browser-cookies:import", localOnly("browser-cookies:import", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.importCookies(input); }));
 
 // Only the owner of the current viewer may close it.
 ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (_event, contextId) =>
@@ -2630,54 +2550,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
   void companionE2E.start();
   desktopRemoteAccess = desktopCompanionAccess(secureCredentials);
   const hostedAccount = desktopRemoteAccess ? null : ensureCompanionAccountService();
-  // Display capture needs a one-shot renderer intent from the same frame/origin, no audio, and a user gesture.
-  if (process.platform === "darwin" || process.platform === "linux") {
-    browserSession().setDisplayMediaRequestHandler(
-      (request, callback) => {
-        displayMediaRequestCount += 1;
-        if (!displayMediaGuard.consume(request, rendererOrigin())) {
-          respondToDisplayMediaRequest(callback, {});
-          return;
-        }
-
-        const capabilities = desktopCapabilities({
-          platform: process.platform,
-          env: process.env,
-          packaged: app.isPackaged,
-        });
-        const captureHost =
-          process.platform === "darwin" ? "darwin" : capabilities.host.session;
-        if (!capabilities.screenPreview.available) {
-          respondToDisplayMediaRequest(callback, {});
-          return;
-        }
-
-        desktopCapturer
-          .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
-          .then((sources) => {
-            const source = selectCaptureSource({
-              sources,
-              host: captureHost,
-              primaryDisplayId:
-                process.platform === "linux" && captureHost === "x11"
-                  ? screen.getPrimaryDisplay().id
-                  : null,
-            });
-            if (!source) {
-              console.warn(
-                `[screen-preview] rejected ${captureHost} source set (${sources.length} candidates)`,
-              );
-            }
-            respondToDisplayMediaRequest(callback, source ? { video: source } : {});
-          })
-          .catch((error) => {
-            console.warn("[screen-preview] source discovery failed:", error);
-            respondToDisplayMediaRequest(callback, {});
-          });
-      },
-      { useSystemPicker: false },
-    );
-  }
+  screenWorkspace.installDisplayMediaHandler(browserSession());
   registerCuaIpc(); setMacPrivacySettingsOpener(privacySettings);
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: async (version, server) => Boolean(mainWindow && !mainWindow.isDestroyed()) && (await dialog.showMessageBox(mainWindow, { type: "question", message: nativeT("native.update.forServer", { version, server }), detail: nativeT("native.update.forServerDetail"), buttons: [nativeT("native.update.restartNow"), nativeT("native.update.notNow")], defaultId: 0, cancelId: 1, noLink: true })).response === 0 });
