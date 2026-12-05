@@ -49,7 +49,8 @@ export function AppIcon({ size }: { size: number }) {
 
 export function YouAvatar({ size }: { size: number }) {
   const { profile } = useYou();
-  const initials = profileInitials(profile);
+  const { email } = useAccountSummary();
+  const initials = profileInitials(profile?.name?.trim() || profile?.email?.trim() ? profile : { email: email ?? undefined });
   const fallback = initials === "?"
     ? <UserRound size={Math.round(size * 0.62)} strokeWidth={1.75} aria-hidden="true" className="text-ink-secondary" />
     : undefined;
