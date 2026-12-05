@@ -16,6 +16,7 @@ import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
+import { isPanelOverlayAction, reducePanelOverlay } from "./panel-overlay";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
 import { botOpensTo, closeTrayUnlessShown, closeUnpinnedTray, openBot, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
@@ -114,7 +115,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "l
   routineRequest?: RoutineRequestCardData;
   skillRequest?: SkillRequestCardData;
   outboundRequest?: { tool: string; app: string | null; calls?: Array<{ app: string | null; label: string }> };
-  teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string };
+  teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
   profileRequest?: ProfileRequestCardData;
   modelRequest?: ModelRequestCardData;
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;
@@ -127,7 +128,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy"> {
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "connector" | "secret" | "signin" | "routine.run" | "goal.run" | "burst" | "digest" | "compaction" | "call" | "widget" | "app";
@@ -430,7 +431,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   snapshot: {
     state: "available" | "unavailable";
     reason?: string;
-    authenticated?: boolean; /** Its status check could not finish (a busy machine): not a sign that it is missing. */ busy?: true; /** Installed, not yet confirmed. */ unverified?: true; /** The CLI path runs another program, not this engine's CLI. */ notEngineCli?: true; /** Runs Google's native Antigravity CLI. */ nativeCli?: true;
+    authenticated?: boolean; /** Its status check could not finish (a busy machine): not a sign that it is missing. */ busy?: true; /** Installed, not yet confirmed. */ unverified?: true; /** The CLI path runs another program, not this engine's CLI. */ notEngineCli?: true; /** Runs Google's native Antigravity CLI. */ nativeCli?: true; /** Runs the Antigravity CLI the person installed on that machine themselves. */ ownCli?: true; /** Its runtime is being installed now. */ installing?: true; /** Its runtime is not installed yet. */ missing?: true; /** With `missing`: the person's own CLI found there, too old. */ oldCli?: { path: string; version: string };
     chatgptPlan?: boolean;
     /** Ready only through OpenCode's free no-login models: a backup, never "an AI already works". */
     freeFallback?: boolean;
@@ -476,7 +477,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
 export type AppSettingsSection = SettingsPageId
   | "desktopWorkspaces" | "organization" | "cloudAccount" | "experimental" | "connections" | "decisionModel" | "imageGeneration"
   | "engines" | "companion" | "remote" | "computer" | "logins" | "botAccess" | "activity" | "backups" | "workspaces"
-  | "skills" | "import" | "updates";
+  | "skills" | "import" | "updates" | "notifications";
 export type SettingsPageId = "overview" | "phone" | "ai" | "bots" | "desktops" | "vault" | "usage" | "transfer" | "data" | "people"
   | "installations" | "account" | "plan" | "app" | "general" | "appearance";
 
@@ -900,6 +901,7 @@ function reduceApp(state: AppState, action: Action): AppState {
     }
   }
   if (isNotificationFeedAction(action)) return { ...state, notifications: reduceNotificationFeed(state.notifications, action) };
+  if (isPanelOverlayAction(action)) return reducePanelOverlay(state, action);
   switch (action.type) {
     case "hydrateFromCache": return reduceHydrateFromCache(state, action);
     case "pwaOutboxOverlay": return overlayPwaOutboxOnState(state);
@@ -954,30 +956,6 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "groupsOrdered": { const groups = reorderIfMoved(state.groups, action.groupIds); return groups ? { ...state, groups } : state; }
     case "botQueues":
       return reconcileSnapshotQueues(replaceBotQueues(state, action.queues), [...state.bots, ...state.groups]);
-    case "showRoutines":
-      return {
-        ...state,
-        activeView: "routines",
-        routinesFocus: { section: action.section, view: action.view, botId: action.botId, routineId: action.routineId, runStatus: action.runStatus, nonce: state.routinesFocus.nonce + 1 },
-        settingsOpen: false,
-        computerOpen: false,
-        inspectorOpen: false,
-        activityOpen: false,
-        notificationsOpen: false,
-        appSettingsOpen: false,
-        pluginsOpen: false,
-      };
-    case "showChat":
-      return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
-    case "showTeamMap":
-    case "showFiles": case "showWebPanel": case "showPublishedApps": case "showTeamFiles": case "showAnnouncements": case "showMiniApps":
-      return {
-        ...state,
-        activeView: action.type === "showFiles" ? "files" : action.type === "showWebPanel" ? "web-panel" : action.type === "showPublishedApps" ? "published-apps" : action.type === "showTeamFiles" ? "team-files" : action.type === "showAnnouncements" ? "announcements" : action.type === "showMiniApps" ? "mini-apps" : "team-map",
-        requestedMiniAppId: action.type === "showMiniApps" ? (action.appId ?? null) : null,
-        filesSuggest: action.type === "showFiles" && action.suggest?.length ? action.suggest : null, webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
-        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
-      };
     case "peripheralSnapshot":
       return action.updates.reduce(reducer, reducer(state, action.snapshot));
     case "routinesHydrated":
@@ -1409,163 +1387,16 @@ function reduceApp(state: AppState, action: Action): AppState {
           : state),
         error: action.message,
       };
-    case "toggleSettings": {
-      if (action.botId !== undefined && !state.bots.some((bot) => bot.id === action.botId && !bot.hidden)) return state;
-      const selectedId = action.botId ?? state.selectedId;
-      const open = action.open ?? (action.botId !== undefined || !state.settingsOpen);
-      const freshOpen = open && !state.settingsOpen;
-      const named = action.section !== undefined;
-      return {
-        ...state,
-        selectedId,
-        settingsOpen: open,
-        activityOpen: open ? false : state.activityOpen,
-        botSettingsSection: action.section ?? state.botSettingsSection,
-        botSettingsExpandAccordion: open ? named || (freshOpen && state.botSettingsSectionStored) : false,
-        botSettingsExpandRemembered: open ? !named && freshOpen && state.botSettingsSectionStored : false,
-        botSettingsSectionStored: named || state.botSettingsSectionStored,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-      };
-    }
-    case "togglePlugins": {
-      const open = action.open ?? !state.pluginsOpen;
-      return {
-        ...state,
-        pluginsOpen: open,
-        pluginsSurface: action.surface ?? state.pluginsSurface,
-        ...(open ? { settingsOpen: false, appSettingsOpen: false, shortcutsOpen: false } : {}),
-      };
-    }
-    case "botCreationPending":
-      return { ...state, botCreationPending: action.on };
-    case "notice":
-      return { ...state, notice: action.notice };
-    case "revealThread":
-      return { ...state, appSettingsOpen: false, shortcutsOpen: false, pluginsOpen: false, revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } };
-    case "focusMessage":
-      return {
-        ...state,
-        focusMessage: {
-          threadId: action.threadId,
-          messageId: action.messageId,
-          matchText: action.matchText,
-          nonce: (state.focusMessage?.nonce ?? 0) + 1,
-          consumed: false,
-        },
-      };
-    case "focusMessageConsumed":
-      if (!state.focusMessage || state.focusMessage.nonce !== action.nonce) return state;
-      return { ...state, focusMessage: { ...state.focusMessage, consumed: true } };
-    case "unreadDividerDone":
-      return state.unreadDivider?.threadId === action.threadId ? { ...state, unreadDivider: null } : state;
     case "openDataResult": {
       if (!state.bots.some((bot) => bot.id === action.botId)) return state;
       const selected = reducer(reducer(state, { type: "select", id: action.botId }), { type: "toggleComputer", open: true });
       return { ...selected, dataResultFocus: { botId: action.botId, id: action.cardId, requestId: (state.dataResultFocus?.requestId ?? 0) + 1, consumed: false } };
     }
-    case "dataResultFocusConsumed":
-      return state.dataResultFocus?.requestId === action.requestId
-        ? { ...state, dataResultFocus: { ...state.dataResultFocus, consumed: true } } : state;
     case "openSignIn": {
       if (!state.bots.some((bot) => bot.id === action.botId)) return state;
       const selected = reducer(reducer(state, { type: "select", id: action.botId }), { type: "toggleComputer", open: true });
       const { type: _, ...request } = action;
       return { ...selected, signInFocus: { ...request, requestId: (state.signInFocus?.requestId ?? 0) + 1, consumed: false } };
-    }
-    case "signInFocusConsumed":
-      return state.signInFocus?.requestId === action.requestId
-        ? { ...state, signInFocus: { ...state.signInFocus, consumed: true } } : state;
-    case "toggleComputer": {
-      const open = action.open ?? !state.computerOpen;
-      return {
-        ...state, selectedId: action.botId !== undefined && state.bots.some((bot) => bot.id === action.botId) ? action.botId : state.selectedId,
-        computerOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
-        inspectorOpen: open ? false : state.inspectorOpen,
-        activityOpen: open ? false : state.activityOpen,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-        notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
-      };
-    }
-    case "toggleInspector": {
-      const open = action.open ?? !state.inspectorOpen;
-      return {
-        ...state,
-        inspectorOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
-        computerOpen: open ? false : state.computerOpen,
-        activityOpen: open ? false : state.activityOpen,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-        notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
-      };
-    }
-    case "toggleActivity": {
-      const open = action.open ?? !state.activityOpen;
-      return {
-        ...state,
-        activityOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
-        computerOpen: open ? false : state.computerOpen,
-        inspectorOpen: open ? false : state.inspectorOpen,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-        notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
-      };
-    }
-    case "toggleNotifications": {
-      const open = action.open ?? !state.notificationsOpen;
-      return {
-        ...state,
-        notificationsOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
-        computerOpen: open ? false : state.computerOpen,
-        inspectorOpen: open ? false : state.inspectorOpen,
-        activityOpen: open ? false : state.activityOpen,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-      };
-    }
-    case "toggleNotificationsPinned":
-      return { ...state, notificationsPinned: action.pinned ?? !state.notificationsPinned };
-    case "toggleAppSettings": {
-      const open = action.open ?? !state.appSettingsOpen;
-      return {
-        ...state,
-        appSettingsOpen: open,
-        activityOpen: open ? false : state.activityOpen,
-        appSettingsSection: action.section ?? (open ? "overview" : state.appSettingsSection),
-        appSettingsCloudLink: action.cloudLink && open ? state.appSettingsCloudLink + 1 : 0,
-        appSettingsPhonePairing: action.phonePairing && open ? state.appSettingsPhonePairing + 1 : 0,
-        settingsOpen: open ? false : state.settingsOpen,
-        computerOpen: open ? false : state.computerOpen,
-        inspectorOpen: open ? false : state.inspectorOpen,
-        pluginsOpen: open ? false : state.pluginsOpen,
-        notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
-      };
-    }
-    case "toggleShortcuts": {
-      const open = action.open ?? !state.shortcutsOpen;
-      return {
-        ...state,
-        shortcutsOpen: open,
-      };
-    }
-    case "openCloudAdd":
-      return { ...state, cloudAdd: state.cloudAdd ?? { source: action.source, ...(action.signIn ? { signIn: true as const } : {}) }, cloudHowTo: false };
-    case "closeCloudAdd":
-      return state.cloudAdd ? { ...state, cloudAdd: null } : state;
-    case "cloudHowTo":
-      return state.cloudHowTo === action.open ? state : { ...state, cloudHowTo: action.open };
-    case "toggleTour": {
-      const open = action.open ?? !state.tourOpen;
-      return { ...state, tourOpen: open, appSettingsOpen: open ? false : state.appSettingsOpen };
-    }
-    case "toggleWelcome": {
-      const open = action.open ?? !state.welcomeOpen;
-      return {
-        ...state,
-        welcomeOpen: open,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-        shortcutsOpen: open ? false : state.shortcutsOpen,
-      };
     }
     case "updateBot": {
       const mascotChanged =

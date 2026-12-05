@@ -102,7 +102,7 @@ vi.mock("./mini-app-reorder", async (importOriginal) => {
   };
 });
 
-import { MiniAppContent, MiniAppsHeader } from "./MiniAppsPanelViews";
+import { MiniAppContent, MiniAppsEmptyState, MiniAppsHeader } from "./MiniAppsPanelViews";
 
 function makeSummary(overrides: Partial<MiniAppSummary> = {}): MiniAppSummary {
   return {
@@ -464,6 +464,18 @@ describe("MiniAppsPanelViews", () => {
       }));
       expect(host.querySelector("[data-mini-app-bar-toggle]")).toBeNull();
       expect(host.querySelector("#mini-apps-bar")).toBeNull();
+    });
+
+    it("renders MiniAppsEmptyState with localized guidance and invokes onOpenLibrary", async () => {
+      const onOpenLibrary = vi.fn();
+      await render(createElement(MiniAppsEmptyState, { onOpenLibrary }));
+      const empty = host.querySelector<HTMLElement>("[data-mini-apps-empty]")!;
+      expect(empty).not.toBeNull();
+      expect(empty.textContent).toContain(t("computer.miniApps.empty"));
+      const openBtn = empty.querySelector<HTMLButtonElement>("[data-mini-apps-empty-open]")!;
+      expect(openBtn.textContent).toBe(t("computer.miniApps.allApps"));
+      await act(async () => { openBtn.click(); });
+      expect(onOpenLibrary).toHaveBeenCalledTimes(1);
     });
   });
 

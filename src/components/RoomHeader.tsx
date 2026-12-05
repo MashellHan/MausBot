@@ -34,6 +34,7 @@ import { Select } from "./Select";
 import { RoomMoreMenu } from "./RoomMoreMenu";
 import { GroupTaskPicker } from "./TaskPicker";
 import { ThreadPresenceFaces } from "./TeamPresence";
+import { RoomAudienceMark } from "./TeamPrivateChatsLine";
 
 export function DefaultResponderSelect({ group, members }: { group: Group; members: Bot[] }) {
   const jevOn = useStoreSelector((state) => jevRoomRoutingOn(state.config));
@@ -117,14 +118,14 @@ function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEn
         {busy && (
           showPlace ? (
             <span
-              className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-app bg-accent text-white"
+              className="absolute -end-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-app bg-accent text-accent-ink"
               role="img"
               aria-label={t("place.chipAria", { place: t(placeLabelKey(effective)) })}
             >
               <PlaceIcon place={effective} size={9} strokeWidth={2.5} aria-hidden="true" />
             </span>
           ) : (
-            <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-app bg-accent" />
+            <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full border border-app bg-accent" />
           )
         )}
       </span>
@@ -222,7 +223,7 @@ export function RoomHeader({
               style={headerNoDragStyle}
               className="group -mx-2 flex min-w-0 max-w-[calc(100%+1rem)] items-center gap-1 rounded-lg px-2 py-0.5 hover:bg-raised/60 focus-visible:bg-raised/60"
             >
-              <span className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">{groupDisplayName(group)}</span>
+              <span className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">{groupDisplayName(group)}</span><RoomAudienceMark />
               <ChevronRight size={14} aria-hidden="true" className="-ml-1 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
             </button>
             {!remotePwa && group.description && <p className="max-w-full truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
@@ -270,7 +271,7 @@ export function RoomHeader({
         <div data-roomhead-identity className={cn("flex min-w-0 items-center gap-2", remotePwa ? "flex-1" : "@max-3xl/roomhead:basis-full")} style={headerNoDragStyle}>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">{groupDisplayName(group)}</span>
+              <span className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">{groupDisplayName(group)}</span><RoomAudienceMark />
               {!remotePwa && !setupPending && !group.dm && <GroupTaskPicker group={group} />}
             </div>
             {!remotePwa && group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
