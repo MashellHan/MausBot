@@ -24,6 +24,7 @@ function fixture(response = 0) {
     localOnly: localOrigin.localOnly, workspaceSenderAllowed: environments.workspaceSenderAllowed,
     mainWindow, rendererOrigin: () => ORIGIN, environmentsState: { activeId: "local", environments: [] },
     dialog: { showMessageBox: async (...args) => { calls.push(args); return { response }; } }, nativeT: nativeText.englishText.t,
+    cloudMain: { installIpc: () => {} },
   });
   vm.runInContext(section("const workspaceOnly =", 'ipcMain.handle("organization:settings-opened"')
     + section('ipcMain.handle("dialog:confirm"', 'ipcMain.handle("environments:state"'), context);
