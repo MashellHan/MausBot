@@ -1,26 +1,28 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
+
+import { tailscaleCliCandidates, tailscaleEnvironment } from "./tailnet.mjs";
 
 const CHANNEL = "tailscale-funnel:status";
 const DESCRIPTOR = "/.well-known/openmausbot/environment";
 const unavailable = reason => ({ status: "unavailable", reason });
 
 // Finder does not inherit a shell's PATH; the macOS executable also needs explicit CLI mode.
-const candidates = () => [
-  "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-  join(homedir(), "Applications/Tailscale.app/Contents/MacOS/Tailscale"),
-  "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale", "/usr/bin/tailscale",
-  "/run/current-system/sw/bin/tailscale",
-  "C:\\Program Files\\Tailscale\\tailscale.exe", "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
-  "tailscale",
-];
+const candidates = ({ env = process.env, home = homedir(), platform = process.platform } = {}) => {
+  if (platform === "win32") return tailscaleCliCandidates({ env, platform });
+  return [
+    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+    join(home, "Applications/Tailscale.app/Contents/MacOS/Tailscale"),
+    ...tailscaleCliCandidates({ env, platform }),
+  ];
+};
 
 function cliJson(cli, args, timeout) {
   return new Promise(resolve => {
     execFile(cli, args, {
       timeout, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, windowsHide: true,
-      env: { ...process.env, TAILSCALE_BE_CLI: "1", PATH: [process.env.PATH ?? "", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter) },
+      env: tailscaleEnvironment(),
     }, (error, stdout) => {
       // Tailscale errors can contain credentials and peer details; none cross IPC or enter logs.
       if (error) return resolve(null);
@@ -75,10 +77,10 @@ async function environmentId(origin, fetchImpl, deadline) {
   return descriptor.environmentId;
 }
 
-export async function discoverTailscaleFunnel({ port, run = cliJson, fetchImpl = fetch }) {
+export async function discoverTailscaleFunnel({ port, run = cliJson, fetchImpl = fetch, env = process.env, platform = process.platform }) {
   const deadline = Date.now() + 10000;
   const cliDeadline = Date.now() + 5000;
-  for (const cli of candidates()) {
+  for (const cli of candidates({ env, platform })) {
     const left = cliDeadline - Date.now();
     if (left <= 0) break;
     const status = await run(cli, ["status", "--json"], left);

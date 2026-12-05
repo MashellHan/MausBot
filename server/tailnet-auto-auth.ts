@@ -8,23 +8,16 @@ import os from "node:os";
 import path from "node:path";
 import type { IncomingMessage } from "node:http";
 
-import { bareAddress, inTailscaleRange, isTailnetName, onTailnet } from "../electron/tailnet.mjs";
+import {
+  bareAddress,
+  inTailscaleRange,
+  isTailnetName,
+  onTailnet,
+  tailscaleCliCandidates,
+  tailscaleEnvironment,
+} from "../electron/tailnet.mjs";
 
-const TAILSCALE_CLI_PATHS = [
-  "/opt/homebrew/bin/tailscale",
-  "/usr/local/bin/tailscale",
-  "/usr/bin/tailscale",
-  "/run/current-system/sw/bin/tailscale",
-  "C:\\Program Files\\Tailscale\\tailscale.exe",
-  "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
-  "tailscale",
-] as const;
-
-const tailscaleEnvironment = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
-  ...env,
-  PATH: [env.PATH ?? "", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].filter(Boolean).join(path.delimiter),
-  TAILSCALE_BE_CLI: "1",
-});
+export { tailscaleEnvironment };
 
 export interface TailscaleIdentity {
   userId: string | null;
@@ -183,20 +176,42 @@ export function parseTailscaleWhois(stdout: string): TailscaleIdentity | null {
   };
 }
 
-function findTailscaleBinary({
+function readEnvPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
+  if (platform !== "win32") return env.PATH ?? "";
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === "path" && typeof value === "string" && value) return value;
+  }
+  return "";
+}
+
+export function findTailscaleBinary({
   exists = fs.existsSync,
   env = process.env,
   home = os.homedir(),
   platform = process.platform,
   interfaces = os.networkInterfaces,
+}: {
+  exists?: (target: string) => boolean;
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+  platform?: NodeJS.Platform;
+  interfaces?: () => NodeJS.Dict<Array<{ address: string }>>;
 } = {}): string | null {
-  const onPath = (name: string) => (env.PATH ?? "")
-    .split(path.delimiter)
-    .filter(Boolean)
-    .some((dir) => exists(path.join(dir, name)));
-  for (const candidate of TAILSCALE_CLI_PATHS) {
-    if (candidate === "tailscale") {
-      if (onPath(platform === "win32" ? "tailscale.exe" : "tailscale")) return candidate;
+  const pathMod = platform === "win32" ? path.win32 : path.posix;
+  const pathDelimiter = platform === "win32" ? ";" : ":";
+  const findOnPath = (name: string): string | null => {
+    for (const rawDir of readEnvPath(env, platform).split(pathDelimiter)) {
+      const dir = rawDir.trim();
+      if (!dir) continue;
+      const candidate = pathMod.join(dir, name);
+      if (exists(candidate)) return candidate;
+    }
+    return null;
+  };
+  for (const candidate of tailscaleCliCandidates({ env, platform })) {
+    if (candidate === "tailscale" || candidate === "tailscale.exe") {
+      const hit = findOnPath(candidate);
+      if (hit) return hit;
     } else if (exists(candidate)) {
       return candidate;
     }

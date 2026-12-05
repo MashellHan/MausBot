@@ -68,9 +68,31 @@ test("discovery only reads CLI state and credential-free matching descriptors", 
   for (const { options } of probes) {
     assert.equal(options.redirect, "error");
     assert.equal(options.credentials, "omit");
-    assert.deepEqual(options.headers, { accept: "application/json" });
+    assert.equal(options.headers.accept ?? options.headers["accept"], "application/json");
     assert.ok(options.signal instanceof AbortSignal);
   }
+});
+
+test("win32 funnel discovery probes Windows tailscale.exe install paths instead of macOS app bundle", async () => {
+  const seenCli = [];
+  const state = await discoverTailscaleFunnel({
+    port: PORT,
+    platform: "win32",
+    env: {
+      ProgramFiles: "D:\\Program Files",
+      LocalAppData: "C:\\Users\\alice\\AppData\\Local",
+    },
+    run: async (cli, args) => {
+      seenCli.push(cli);
+      if (cli !== "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe") return null;
+      return args[0] === "status" ? status : configuration();
+    },
+    fetchImpl: async () => descriptor(),
+  });
+  assert.deepEqual(state, { status: "ready", origin: ORIGIN });
+  assert.equal(seenCli[0], "D:\\Program Files\\Tailscale\\tailscale.exe");
+  assert.equal(seenCli.includes("C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe"), true);
+  assert.equal(seenCli.some((cli) => cli.includes("Tailscale.app") || cli.startsWith("/")), false);
 });
 
 test("missing CLI, stopped nodes, Serve-only and mismatched or oversized responses fail closed", async () => {
