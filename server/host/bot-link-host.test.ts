@@ -571,7 +571,7 @@ describe("createBotLinkHost", () => {
 
       roomChanged.mockClear();
       room.memberIds = ["bot-a"];
-      emitChange({ type: "group" } as StoreChange);
+      emitChange({ type: "group", groupId: "room-1" });
 
       expect(store.standIns.size).toBe(0);
       expect(roomChanged).toHaveBeenCalledWith("room-1");
@@ -628,10 +628,10 @@ describe("createBotLinkHost", () => {
       });
       host.start();
 
-      emitChange({ type: "bot" } as StoreChange);
-      emitChange({ type: "bot.deleted" } as StoreChange);
-      emitChange({ type: "bots.order" } as StoreChange);
-      emitChange({ type: "group.deleted", groupId: "g-1" } as StoreChange);
+      emitChange({ type: "bot", botId: "bot-a" });
+      emitChange({ type: "bot.deleted", botId: "bot-a" });
+      emitChange({ type: "bots.order" });
+      emitChange({ type: "sections" });
       expect(botsChangedSpy).toHaveBeenCalledTimes(3);
 
       const tidySpy = vi.spyOn(host.link, "tidy");
@@ -641,7 +641,7 @@ describe("createBotLinkHost", () => {
       host.close();
       botsChangedSpy.mockClear();
       tidySpy.mockClear();
-      emitChange({ type: "bot" } as StoreChange);
+      emitChange({ type: "bot", botId: "bot-a" });
       vi.advanceTimersByTime(60 * 60_000);
       expect(botsChangedSpy).not.toHaveBeenCalled();
       expect(tidySpy).not.toHaveBeenCalled();
