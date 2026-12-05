@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { github, pages } from "./github.mjs";
@@ -108,6 +109,43 @@ function isNearbyTestDir(modFile, testFile) {
     if (subDir && (base === subDir || base.startsWith(`${subDir}-`))) return true;
   }
   return false;
+}
+
+function hasRemainingRuntimeTokens(code) {
+  let i = 0;
+  const len = code.length;
+  while (i < len) {
+    const ch = code[i];
+    if (/\s/.test(ch) || ch === ";") {
+      i++;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "/") {
+      i += 2;
+      while (i < len && code[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      const end = code.indexOf("*/", i + 2);
+      if (end < 0) return true;
+      i = end + 2;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+export function isPureTypeModule(file, text) {
+  if (!file.endsWith(".ts") || file.endsWith(".d.ts")) return false;
+  if (!hasRemainingRuntimeTokens(text)) return false;
+  let stripped;
+  try {
+    stripped = stripTypeScriptTypes(text, { mode: "strip" });
+  } catch {
+    return false;
+  }
+  return !hasRemainingRuntimeTokens(stripped);
 }
 
 function isTypeDominatedContract(file, text) {
@@ -551,6 +589,7 @@ export function scanCodebaseFindings({
     if (!isProdSource(file) || !fileExists(file)) continue;
     if (hasSiblingTest(file, trackedSet, prodStems)) continue;
     const text = readText(file);
+    if (isPureTypeModule(file, text)) continue;
     const loc = text.split("\n").length;
     if (loc < 150) continue;
     testImportIndex ??= buildTestImportIndex(tracked, { readText, fileExists });
