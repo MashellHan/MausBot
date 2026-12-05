@@ -83,7 +83,7 @@ function createFakeTab(opts: FakeTabOptions) {
       width: 1280,
       height: 720,
       scale: 1,
-      region: { x: 0, y: 0, width: 1280, height: 720 },
+      region: { width: 1280, height: 720 },
     })),
     visibleText: vi.fn(async () => "Hello visible world"),
     click: vi.fn(async () => ({ x: 42.4, y: 88.6, dialog: false })),
@@ -208,13 +208,13 @@ describe("URL normalization helpers (agentUrl & personUrl)", () => {
 
 describe("pictureNote & toolFailure", () => {
   it("formats pixel-to-CSS guidance for viewport, page, and element screenshots at 1x and scaled DPI", () => {
-    const region = { x: 0, y: 0, width: 1000, height: 500 };
+    const region = { width: 1000, height: 500 };
     expect(pictureNote({ width: 1000, height: 500, scale: 1, region }, "viewport")).toContain("one per CSS pixel");
     expect(pictureNote({ width: 2000, height: 1000, scale: 2, region }, "viewport")).toContain("divide x and y read off it by 2");
-    expect(pictureNote({ width: 1000, height: 3000, scale: 1, region: { x: 0, y: 0, width: 1000, height: 3000 } }, "page")).toBe(
+    expect(pictureNote({ width: 1000, height: 3000, scale: 1, region: { width: 1000, height: 3000 } }, "page")).toBe(
       "1000x3000 pixels: the 1000x3000 CSS-pixel page.",
     );
-    expect(pictureNote({ width: 400, height: 200, scale: 2, region: { x: 0, y: 0, width: 200, height: 100 } }, "element")).toBe(
+    expect(pictureNote({ width: 400, height: 200, scale: 2, region: { width: 200, height: 100 } }, "element")).toBe(
       "400x200 pixels: the 200x100 CSS-pixel element drawn at 2.",
     );
   });
@@ -432,18 +432,18 @@ describe("executeTool interactions, eval guard, dialogs, tabs, and close", () =>
     const answered = await executeTool(h.context, { name: "agent_browser_dialog", input: { accept: false } });
     expect(answered.content[0]).toEqual({ type: "text", text: "Dismissed the confirm dialog." });
 
-    // Tabs list / new / focus / close / missing tab error
+    // Tabs list / new / switch / close / missing tab error
     const listed = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "list" } });
     expect(JSON.parse((listed.content[0] as { type: "text"; text: string }).text)).toHaveLength(1);
 
     const created = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "new", url: "https://new.test" } });
     expect((created.content[0] as { type: "text"; text: string }).text).toContain("Opened t2 at https://new.test/");
 
-    const missingParam = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "focus" } });
+    const missingParam = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "switch" } });
     expect(missingParam.isError).toBe(true);
 
-    const focused = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "focus", tab: "t1" } });
-    expect((focused.content[0] as { type: "text"; text: string }).text).toContain("t1 is in front");
+    const switched = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "switch", tab: "t1" } });
+    expect((switched.content[0] as { type: "text"; text: string }).text).toContain("t1 is in front");
 
     const closedOne = await executeTool(h.context, { name: "agent_browser_close", input: { tab: "t2" } });
     expect((closedOne.content[0] as { type: "text"; text: string }).text).toBe("Closed t2.");
