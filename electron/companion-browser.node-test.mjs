@@ -4,22 +4,37 @@ import test from "node:test";
 import vm from "node:vm";
 import localOrigin from "./local-origin.cjs";
 
+import { createCompanionCoordinator } from "./companion-main.mjs";
+
 test("browser grant bridge is local-only and keeps the exact device and boolean", async () => {
-  const source = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
-  const start = source.indexOf('ipcMain.handle("companion:browser-control"');
-  const end = source.indexOf('ipcMain.handle("companion:revoke"', start);
-  assert.ok(start >= 0 && end > start);
-  let handle;
+  const handlers = new Map();
   const calls = [];
   localOrigin.setLocalOrigin("http://127.0.0.1:49210");
-  vm.runInNewContext(source.slice(start, end), {
-    ipcMain: { handle: (_channel, handler) => { handle = handler; } },
-    localOnly: localOrigin.localOnly,
+  const coordinator = createCompanionCoordinator({
+    app: { isPackaged: true, getAppPath: () => "/fixture", getPath: () => "/fixture", getVersion: () => "1.0.0" },
+    powerSaveBlocker: { start: () => 1, isStarted: () => false, stop: () => {} },
+    getServerPort: () => 8799,
+    getServerProc: () => null,
+    getCompanionMutationToken: () => "mut",
+    readSecureCredentials: () => ({}),
+    getLatestSecureCredentials: () => ({}),
+    updateSecureCredentialDocument: async () => {},
+    getCompanionE2E: () => null,
+    getTailnetShare: () => ({ state: () => ({}), apply: async () => {} }),
+    getPhoneLinkRoutes: () => ({ touched: () => {} }),
+    managedRemoteAccessRefusal: () => null,
+    log: () => {},
+    managedCompanionTunnelAccess: () => null,
     companionBrowserControlAccess: (...args) => { calls.push(args); return Promise.resolve(); },
-    desktopCompanionState: () => ({ enabled: true }),
+    companionState: async () => ({ enabled: true }),
   });
+  coordinator.installCompanionIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    localOnly: localOrigin.localOnly,
+  });
+  const handle = handlers.get("companion:browser-control");
   const local = { senderFrame: { url: "http://127.0.0.1:49210/" } };
-  assert.deepEqual(await handle(local, "phone-1", true), { enabled: true });
+  assert.equal((await handle(local, "phone-1", true)).enabled, true);
   await handle(local, "phone-1", false);
   assert.deepEqual(calls, [["phone-1", true], ["phone-1", false]]);
   assert.throws(() => handle({ senderFrame: { url: "https://remote.invalid/" } }, "phone-1", true), /only available/);
@@ -99,6 +114,6 @@ test("pairing renewal carries the owned token through native control without fal
   assert.deepEqual(calls, [["POST", `/pairing/renew?expectedToken=${current}`]]);
   context.control = async () => { throw new Error("companion control 409"); };
   await assert.rejects(context.companionPairingRenew(current), /companion control 409/);
-  assert.match(readFileSync(new URL("./main.mjs", import.meta.url), "utf8"), /companionPairingRenew\(expectedToken\)/);
+  assert.match(readFileSync(new URL("./companion-main.mjs", import.meta.url), "utf8"), /companionPairingRenew\(expectedToken\)/);
   assert.match(readFileSync(new URL("./preload.cjs", import.meta.url), "utf8"), /renewPairing: \(expectedToken\) => ipcRenderer\.invoke\("companion:pairing-renew", expectedToken\)/);
 });

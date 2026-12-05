@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -159,10 +160,20 @@ def load_config(path: Path) -> TeamPrConfig:
     )
 
 
+def _resolve_az_executable() -> str:
+    if os.name == "nt":
+        for candidate in ("az.cmd", "az.exe", "az"):
+            found = shutil.which(candidate)
+            if found:
+                return found
+    return shutil.which("az") or "az"
+
+
 def acquire_powerbi_token() -> str:
+    az_bin = _resolve_az_executable()
     try:
         completed = subprocess.run(
-            ["az", "account", "get-access-token", "--resource", POWERBI_RESOURCE, "--query", "accessToken", "-o", "tsv"],
+            [az_bin, "account", "get-access-token", "--resource", POWERBI_RESOURCE, "--query", "accessToken", "-o", "tsv"],
             capture_output=True,
             text=True,
             timeout=45,
@@ -677,12 +688,14 @@ def write_snapshot_atomic(path: Path, snapshot: dict[str, object]) -> None:
     serialized = json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n"
     fd, tmp_name = tempfile.mkstemp(prefix=".team-pr-", suffix=".tmp", dir=str(path.parent))
     try:
-        os.chmod(fd, 0o600)
+        if os.name != "nt":
+            os.chmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(serialized)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(tmp_name, 0o600)
+        if os.name != "nt":
+            os.chmod(tmp_name, 0o600)
         os.replace(tmp_name, path)
     except Exception:
         try:
