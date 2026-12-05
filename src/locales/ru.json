@@ -7881,5 +7881,11 @@
   "voice.builtInPlatforms": "Встроенные голоса доступны только в macOS и Windows",
   "call.live.verbatim": "Зачитывать ответы бота дословно",
   "call.live.verbatimHint": "Gemini только слушает. Всё сказанное передаётся собственной модели бота, а его ответы зачитываются вслух выбранным голосом бота. Выключите, чтобы Gemini отвечал сам.",
-  "call.live.verbatimNeedsVoice": "В этом звонке Gemini отвечает сам. Настройте голос чтения вслух для этого бота, чтобы слышать его ответы дословно."
+  "call.live.verbatimNeedsVoice": "В этом звонке Gemini отвечает сам. Настройте голос чтения вслух для этого бота, чтобы слышать его ответы дословно.",
+  "server.teamMemory.forgottenTitle": "Забыто для команды",
+  "server.teamMemory.forgetTitle": "Забыть это для команды?",
+  "server.teamMemory.forget": "Забыть",
+  "server.teamMemory.keep": "Оставить",
+  "server.teamMemory.forgetWhy": "{entry} · Причина: {why}",
+  "approval.applied.teamMemoryForgotten": "{name} удалил из памяти отдела: {title}"
 }

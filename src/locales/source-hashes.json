@@ -4839,7 +4839,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11972,7 +11978,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16506,7 +16518,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20898,7 +20916,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -32959,7 +32983,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45116,7 +45146,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -53479,7 +53515,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -61310,7 +61352,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73492,7 +73540,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -81377,7 +81431,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -88004,7 +88064,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -92815,7 +92881,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99605,7 +99677,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -112360,7 +112438,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -124435,7 +124519,13 @@
       "skills.library.renameStale": "bb9ebc87628dd04a7a7dd3fff9401d2e3274359ec57d884b35d33fed41787dd4",
       "skills.library.renaming": "40aef98da2aaafc01c5a4745e2568ce7d84ed1db01a8bf9cb051174f14b4669d",
       "skills.error.rename": "093105222f421822483815cb31c771a4184fa9a29bb7e86f4d396eb094d5218c",
-      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba"
+      "server.email.moved": "fe1680342f8e323e16901fcaa3835884efc12acf1e01fb080ea1be6d868c76ba",
+      "server.teamMemory.forgottenTitle": "a2612a58c907ab925605dfc2201e42f0cb1d98940f94f669e3694e1c01b5f527",
+      "server.teamMemory.forgetTitle": "69a01cd072e51afbc05d6c3fc87fff657317e3b3b08ab89552ddb7867a48bf92",
+      "server.teamMemory.forget": "a6bd489d955044992dd33f0f18fee68c83842c20eb0f6f50cb96f07b7d6dd8dd",
+      "server.teamMemory.keep": "183f00f483d3844e875d26eac74c676054383aef38ed5a8e4d1505ef21008585",
+      "server.teamMemory.forgetWhy": "348c742b72d5935ecf496da5149feff82e888c418906e5054a136e3a2d9bb373",
+      "approval.applied.teamMemoryForgotten": "3a845c51e10914df72cc2a008e7aef77e415d2c4a96b4e12627d4edd053e03f2"
     }
   }
 }
