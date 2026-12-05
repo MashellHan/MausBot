@@ -20,7 +20,7 @@ export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE))
       .filter((element) => element.getAttribute("tabindex") !== "-1" && !element.closest("[hidden], [inert]"));
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape") {
         if (opensPopupNow(event.target)) return;
         event.preventDefault();

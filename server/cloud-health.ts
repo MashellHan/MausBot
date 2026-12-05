@@ -13,6 +13,7 @@ import type { ValueReport } from "./host/value-ledger.ts";
 import type { ProviderSnapshot, RuntimeEvent } from "./contracts.ts";
 import { createCloudSpeed, type CloudSpeed } from "./cloud-speed.ts";
 import { takeStartFailure } from "./engine-start-failures.ts";
+import { DATA_FORMAT, folderDataFormat } from "./data-format.ts";
 import { classifyError } from "./drivers/retry.ts";
 import type { PerfHealth } from "./perf/perf-report.ts";
 import type { RoutineHealth } from "./routine-health.ts";
@@ -343,6 +344,7 @@ export function createCloudHealth(deps: CloudHealthDeps) {
         browser: { available: browser.available, installing: browser.installing, interrupted: browser.interrupted },
         box: boxSummary(deps.box?.()),
         firstHour: first?.firstHour ?? null, value: first?.value ?? null, room: deps.room?.() ?? null, speed: speed.report(), perf: perf(), ...signIns(),
+        dataFormat: { marker: folderDataFormat(deps.dataDir), reads: DATA_FORMAT.reads, writes: DATA_FORMAT.writes },
         system: { ...memory, rssBytes: process.memoryUsage.rss(), load1: loadavg()[0] ?? 0, cpus: availableParallelism(), disk: diskBytes(deps.dataDir), eventLogWritable: writable(deps.eventsDir) },
       };
       let budget = CLOUD_HEALTH_MAX_BYTES - JSON.stringify({ ...base, cursor: ledger.cursor(read.seq), truncated: true, incidents: [] }).length;

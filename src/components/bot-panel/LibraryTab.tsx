@@ -12,7 +12,7 @@ import { AttachedFileChip } from "../AttachmentPreview";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { skillSwitchOn, useManagedSkills } from "../bot-settings/SkillsSection";
 import type { SimplePageId } from "./page-registry";
-import { Card, CardLabel, NavRow } from "./rows";
+import { Card, CardLabel, NavRow, panelTabStackCls } from "./rows";
 import { panelMemoryNotes } from "./memory-notes";
 import { useMemoryDoc } from "./use-memory-doc";
 import { useStoreDispatch } from "@/state/store-select";
@@ -91,7 +91,7 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
 
   if (!embedded && pages.length + apps.length + shared.length + unshared.length === 0) {
     return (
-      <div data-panel-tabpanel="library">
+      <div data-panel-tabpanel="library" className={panelTabStackCls}>
         <p data-panel-empty="library" className="px-3 py-7 text-center text-[13px] leading-[18px] text-ink-tertiary">
           {t("botPanel.library.empty")}
         </p>
@@ -100,27 +100,32 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
     );
   }
   return (
-    <div data-panel-tabpanel={embedded ? undefined : "library"}>
+    <div data-panel-tabpanel={embedded ? undefined : "library"} className={panelTabStackCls}>
       {embedded && keeps}
+      {/* A card and its Show all are one item of the stack, so the button stays right under its card. */}
       {pages.length > 0 && (
-        <Card label={t("botPanel.library.pages")} anchor="pages">
-          {shown("pages", pages).map((page) => (
-            <NavRow key={page.url} data-panel-row="page" icon={Globe} title={<span className="block truncate">{page.title}</span>}
-              hint={<span className="block truncate">{threadLabel(bot, page.threadId, showThreads) ?? page.url}</span>} onClick={() => openPage(page.url)} />
-          ))}
-        </Card>
+        <div>
+          <Card label={t("botPanel.library.pages")} anchor="pages">
+            {shown("pages", pages).map((page) => (
+              <NavRow key={page.url} data-panel-row="page" icon={Globe} title={<span className="block truncate">{page.title}</span>}
+                hint={<span className="block truncate">{threadLabel(bot, page.threadId, showThreads) ?? page.url}</span>} onClick={() => openPage(page.url)} />
+            ))}
+          </Card>
+          {more("pages", pages)}
+        </div>
       )}
-      {more("pages", pages)}
       {apps.length > 0 && (
-        <Card label={t("botPanel.library.apps")} anchor="apps">
-          {shown("apps", apps).map((app) => {
-            const label = threadLabel(bot, app.threadId, showThreads);
-            return <NavRow key={`${app.threadId}:${app.messageId}`} data-panel-row="app" icon={AppWindow} title={<span className="block truncate">{app.title}</span>}
-              hint={label && <span className="block truncate">{label}</span>} onClick={() => showInChat(app.threadId, app.messageId)} />;
-          })}
-        </Card>
+        <div>
+          <Card label={t("botPanel.library.apps")} anchor="apps">
+            {shown("apps", apps).map((app) => {
+              const label = threadLabel(bot, app.threadId, showThreads);
+              return <NavRow key={`${app.threadId}:${app.messageId}`} data-panel-row="app" icon={AppWindow} title={<span className="block truncate">{app.title}</span>}
+                hint={label && <span className="block truncate">{label}</span>} onClick={() => showInChat(app.threadId, app.messageId)} />;
+            })}
+          </Card>
+          {more("apps", apps)}
+        </div>
       )}
-      {more("apps", apps)}
       {!embedded && shared.length + unshared.length > 0 && (
         <section data-panel-card="files">
           <CardLabel>{t("botPanel.library.files")}</CardLabel>

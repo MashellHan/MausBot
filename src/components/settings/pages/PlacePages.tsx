@@ -21,6 +21,7 @@ import { DisplayNameSetting } from "../../DisplayNameSetting";
 import { DefaultBotSidebarRow } from "../../DefaultBotControls";
 import { EnginesSettings } from "../../EnginesSettings";
 import { ImageGenerationSettings } from "../../ImageGenerationSettings";
+import { VideoGenerationSettings } from "../../VideoGenerationSettings";
 import { LocalComputerSection } from "../../LocalComputerSection";
 import { GrokConnectorPart } from "../../GrokConnector";
 import { McpCallTimeoutSettings } from "../../McpCallTimeoutSettings";
@@ -36,6 +37,7 @@ import { SkillsSection } from "../../SkillsSection";
 import { TeammateSkillsSettings } from "../../TeammateSkillsSettings";
 import { ThreadConcurrencySettings } from "../../ThreadConcurrencySettings";
 import { usePhonePlaceState } from "../phone-status";
+import { KEYS_ANCHOR_FOR_FOCUS } from "../../keys/key-focus";
 import { KeysPage } from "../../keys/KeysPage";
 import { BrowserProfilesRow, ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { ServerUpdateRow } from "../../ServerUpdateRow";
@@ -129,9 +131,10 @@ export function AiPage() {
   const { ctx, anchor } = useSettingsShell();
   const [more, setMore] = useState(false);
   // Simple ends after Providers: Other services is one closed fold row, so the page fits one window.
-  const [services, setServices] = useState(ctx.advanced || anchor === "ai-keys");
-  // A key asked for by search or a link opens Other services whatever the fold says.
-  const shown = ctx.advanced || services || anchor === "ai-keys";
+  const asksForKeys = anchor === "ai-keys" || anchor === KEYS_ANCHOR_FOR_FOCUS;
+  const [services, setServices] = useState(ctx.advanced || asksForKeys);
+  useEffect(() => { if (asksForKeys) setServices(true); }, [asksForKeys]);
+  const shown = ctx.advanced || services;
   const count = KEY_SECTIONS.filter((section) => section.id !== "ai").length;
   return <>
     <AdminOnly>
@@ -153,6 +156,7 @@ export function AiPage() {
       <AdvancedSection anchor="backup-model"><SettingsGroup label={t("settings.ai.backupModel")} block="backup-model"><AutomaticRecoverySettings /></SettingsGroup><SettingsGroup label={t("settings.continueAfterLimit.group")} block="continue-after-limit"><ContinueAfterLimitSetting /></SettingsGroup></AdvancedSection>
       <AdvancedSection anchor="routing"><DecisionModelSettings /></AdvancedSection>
       <AdvancedSection anchor="images"><ImageGenerationSettings /></AdvancedSection>
+      <AdvancedSection anchor="videos"><VideoGenerationSettings /></AdvancedSection>
       <GrokConnectorPart />
     </AdminOnly>
   </>;
