@@ -252,6 +252,25 @@ describe("CI concurrency", () => {
     expect(check.jobs.check["runs-on"]).toBe(pkgWin.jobs.package["runs-on"]);
   });
 
+  it("verifies the Windows packaged tree with resolved asar paths, native resources, and boot smoke", () => {
+    const pkgWin = parse(readFileSync(new URL("../.github/workflows/package-win.yml", import.meta.url), "utf8"));
+    const steps = pkgWin.jobs.package.steps as { name?: string; run?: string; env?: Record<string, string> }[];
+    const verify = steps.find((step) => step.name === "verify the packaged tree");
+    expect(verify?.run).toBeDefined();
+    expect(verify!.run).toContain("require(require('path').resolve(process.argv[1])).main");
+    expect(verify!.run).not.toContain("require(process.argv[1]).main");
+    expect(verify!.run).toContain("verifyDuckdbTree");
+    expect(verify!.run).toContain("verifyBrowserBundle");
+    expect(verify!.run).toContain("cua-driver-background.exe");
+    expect(verify!.run).toContain("cua_driver_sdk.dll");
+    expect(verify!.run).toContain("check-module-scopes.mjs");
+    expect(verify!.run).toContain("release/latest.yml");
+    const serverSmoke = steps.find((step) => step.run?.includes("scripts/smoke-packaged-server.mjs"));
+    expect(serverSmoke?.env?.OMB_SMOKE_DIST).toContain("release/win-unpacked/resources/server");
+    expect(serverSmoke?.run).toContain("--browser-bundle");
+    expect(steps.some((step) => step.run === "pnpm smoke:cua-win")).toBe(true);
+  });
+
   it("keeps desktop release packaging macOS-only while retaining CI gating, feeds, and tag dispatches", () => {
     const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
     expect(Object.keys(release.jobs)).toEqual(["prepare", "ci", "mac", "assemble"]);
