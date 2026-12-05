@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalUsageGithubReader } from "./local-usage-github.ts";
 import { createLocalUsageProvider } from "./local-usage.ts";
+import { resolvePythonCommands } from "./local-team-pr.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { localUsageView, profileUsageView } from "../src/lib/local-usage-view.ts";
 import { weeklyUsageTrend } from "../src/lib/local-usage-trends.ts";
@@ -13,11 +14,12 @@ const now = Date.parse("2026-11-09T08:24:11Z");
 const folders: string[] = [];
 afterEach(async () => { for (const folder of folders.splice(0)) await removeTempDir(folder); });
 function syntheticCapture(days = 7) {
-  return JSON.parse(execFileSync("python3", ["-c", [
+  const python = resolvePythonCommands()[0]!;
+  return JSON.parse(execFileSync(python.command, [...python.prefixArgs, "-c", [
     "import json,runpy,sys; sys.path.insert(0,'scripts')",
     "fixture=runpy.run_path('scripts/local_usage_github.test.py')",
     `print(json.dumps(fixture['collect'](days=${days})))`,
-  ].join("; ")], { encoding: "utf8" }));
+  ].join("; ")], { encoding: "utf8", windowsHide: true }));
 }
 async function fixture() {
   const folder = await mkdtemp(join(tmpdir(), "mausbot-profile-"));
