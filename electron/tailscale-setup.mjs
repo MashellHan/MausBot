@@ -7,7 +7,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { checkTailscale, TAILSCALE_CLI_PATHS, tailscaleEnvironment } from "./tailscale-check.mjs";
+import { checkTailscale, tailscaleCliCandidates, tailscaleEnvironment } from "./tailscale-check.mjs";
+import { windowsTailscaleDirs } from "./tailnet.mjs";
 
 export const TAILSCALE_DOWNLOAD_URLS = Object.freeze({
   darwin: "https://tailscale.com/download/mac",
@@ -29,10 +30,6 @@ export const TAILSCALE_PACKAGES_FEED_URL = "https://pkgs.tailscale.com/stable/?m
 
 const BREW_PATHS = Object.freeze(["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]);
 const MAC_APPS = (home) => ["/Applications/Tailscale.app", path.join(home, "Applications", "Tailscale.app")];
-const WIN_GUI_PATHS = Object.freeze([
-  "C:\\Program Files\\Tailscale\\tailscale-ipn.exe",
-  "C:\\Program Files (x86)\\Tailscale\\tailscale-ipn.exe",
-]);
 const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
 const FEED_TIMEOUT_MS = 15_000;
 const FEED_MAX_BYTES = 256 * 1024;
@@ -49,9 +46,23 @@ const MAC_ZIP_NAME_PATTERN = /^Tailscale-[0-9]+(?:\.[0-9]+)+-macos\.zip$/;
 const WIN_EXE_NAME_PATTERN = /^tailscale-setup-[0-9]+(?:\.[0-9]+)+\.exe$/;
 const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
-function findOnPath(name, env, exists) {
-  for (const dir of (env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
-    const candidate = path.join(dir, name);
+function readEnvValue(env, key, platform) {
+  if (!env || typeof env !== "object") return "";
+  if (platform !== "win32") return typeof env[key] === "string" ? env[key] : "";
+  const lower = key.toLowerCase();
+  for (const [name, value] of Object.entries(env)) {
+    if (name.toLowerCase() === lower && typeof value === "string" && value) return value;
+  }
+  return "";
+}
+
+function findOnPath(name, env, exists, platform = process.platform) {
+  const pathMod = platform === "win32" ? path.win32 : path.posix;
+  const pathDelimiter = platform === "win32" ? ";" : ":";
+  for (const rawDir of readEnvValue(env, "PATH", platform).split(pathDelimiter)) {
+    const dir = rawDir.trim();
+    if (!dir) continue;
+    const candidate = pathMod.join(dir, name);
     if (exists(candidate)) return candidate;
   }
   return null;
@@ -62,20 +73,20 @@ export function findHomebrew({ exists = fs.existsSync, env = process.env, platfo
   for (const candidate of BREW_PATHS) {
     if (exists(candidate)) return candidate;
   }
-  return findOnPath("brew", env, exists);
+  return findOnPath("brew", env, exists, platform);
 }
 
 export function findWinget({ exists = fs.existsSync, env = process.env, platform = process.platform } = {}) {
   if (platform !== "win32") return null;
-  const localAppData = env.LOCALAPPDATA ?? "";
+  const localAppData = readEnvValue(env, "LOCALAPPDATA", platform);
   if (localAppData) {
     const candidate = path.win32.join(localAppData, "Microsoft", "WindowsApps", "winget.exe");
     if (exists(candidate)) return candidate;
   }
-  return findOnPath("winget.exe", env, exists);
+  return findOnPath("winget.exe", env, exists, platform);
 }
 
-export function findTailscaleApp({ exists = fs.existsSync, home = os.homedir(), platform = process.platform } = {}) {
+export function findTailscaleApp({ exists = fs.existsSync, env = process.env, home = os.homedir(), platform = process.platform } = {}) {
   if (platform === "darwin") {
     for (const candidate of MAC_APPS(home)) {
       if (exists(candidate)) return candidate;
@@ -83,7 +94,8 @@ export function findTailscaleApp({ exists = fs.existsSync, home = os.homedir(), 
     return null;
   }
   if (platform === "win32") {
-    for (const candidate of WIN_GUI_PATHS) {
+    for (const dir of windowsTailscaleDirs(env)) {
+      const candidate = path.win32.join(dir, "tailscale-ipn.exe");
       if (exists(candidate)) return candidate;
     }
     return null;
@@ -91,11 +103,11 @@ export function findTailscaleApp({ exists = fs.existsSync, home = os.homedir(), 
   return null;
 }
 
-export function findTailscaleCli({ exists = fs.existsSync, env = process.env, platform = process.platform, candidates = TAILSCALE_CLI_PATHS } = {}) {
-  const name = platform === "win32" ? "tailscale.exe" : "tailscale";
+export function findTailscaleCli({ exists = fs.existsSync, env = process.env, platform = process.platform, candidates = tailscaleCliCandidates({ env, platform }) } = {}) {
+  const fallbackName = platform === "win32" ? "tailscale.exe" : "tailscale";
   for (const candidate of candidates) {
-    if (candidate === "tailscale") {
-      const hit = findOnPath(name, env, exists);
+    if (candidate === "tailscale" || candidate === "tailscale.exe") {
+      const hit = findOnPath(fallbackName, env, exists, platform);
       if (hit) return hit;
     } else if (exists(candidate)) {
       return candidate;
@@ -415,7 +427,7 @@ export function createTailscaleSetup({
   function capabilities() {
     const brew = findHomebrew({ exists, env, platform });
     const winget = findWinget({ exists, env, platform });
-    const appPath = findTailscaleApp({ exists, home, platform });
+    const appPath = findTailscaleApp({ exists, env, home, platform });
     const cliPath = findTailscaleCli({ exists, env, platform });
     // Homebrew's tailscale-app cask runs a .pkg via `sudo installer`, which fails without a TTY in Electron main;
     // macOS installs directly from Tailscale's official universal app zip (no sudo, no Homebrew required), while still
@@ -622,7 +634,7 @@ export function createTailscaleSetup({
         } else {
           const [bin, args] = [caps.winget, ["install", "--id", "Tailscale.Tailscale", "-e", "--accept-package-agreements", "--accept-source-agreements"]];
           log(`tailscale setup: starting ${caps.installer} install`);
-          const result = await run(bin, args, { timeoutMs: INSTALL_TIMEOUT_MS, env: tailscaleEnvironment(env) });
+          const result = await run(bin, args, { timeoutMs: INSTALL_TIMEOUT_MS, env: tailscaleEnvironment(env, platform) });
           if (!result.ok) {
             lastError = "install-failed";
             installing = false;
@@ -692,7 +704,7 @@ export function createTailscaleSetup({
     lastError = null;
     const caps = capabilities();
     if (caps.cliPath) {
-      const authUrl = await runLogin(caps.cliPath, { env: tailscaleEnvironment(env) });
+      const authUrl = await runLogin(caps.cliPath, { env: tailscaleEnvironment(env, platform) });
       if (authUrl && typeof openExternal === "function") {
         await openExternal(authUrl);
         return { outcome: "opened-login", status: await status() };
