@@ -596,7 +596,11 @@ describe("stuckCommand", () => {
 
 // The harness's stall handler (index.ts), run without starting a server.
 describe("the stall handler", () => {
-  function load(engineMemory = new EngineMemory({ enabled: false }), env: Record<string, string> = {}) {
+  function load(
+    engineMemory = new EngineMemory({ enabled: false }),
+    env: Record<string, string> = {},
+    extra: Record<string, unknown> = {},
+  ) {
     const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     const from = source.indexOf("\nconst TURN_STALL_MS"), to = source.indexOf("\nwatchdog.start();");
     if (from < 0 || to <= from) throw new Error("Stall handler section moved");
@@ -614,9 +618,10 @@ describe("the stall handler", () => {
       limitTakeover: {}, createRoomLimitTakeover: () => ({}),
       TurnWatchdog: class { options: unknown; constructor(options: { onStall: (turn: WatchedTurn) => void }) { this.options = options; } },
       store: { messagesFor: () => messages, activePath: () => messages, appendMessage() {} },
+      publicRoomThreadId: (threadId: string) => threadId,
       turnResourceOwners: new Map(), directTurnGenerationByThread: new Map([["t1", "gen-1"]]), directRequestOwners: new Map(),
       localVmThreadTargets: new Map(), liveTurnByThread: new Map([["t1", "turn-1"]]), turnUsage: new Map(), turnContext: new Map(),
-      cancelDirectTurnDispatch() {}, revokeInternalCapabilitiesForThread() {}, repeats: { settle() {} },
+      cancelDirectTurnDispatch() {}, revokeInternalCapabilitiesForThread() {}, revokeInternalCapabilityGeneration() {}, repeats: { settle() {} },
       botForThread: () => ({ id: "eli" }), activeRoutineRunForThread: () => undefined,
       runningTurnInstance: () => ({ adapter: { interruptTurn: async () => {} } }),
       failedTurnTool: (name: string) => ({ name, ok: false }), chatNotice, failedNoticeTool, stallNotice, reportIncident() {},
@@ -624,6 +629,7 @@ describe("the stall handler", () => {
       finalizeDelegationWatch: (_threadId: string, _ok: boolean, _reply: string, why: string) => delegations.push(why),
       setTimeout: () => ({ unref() {} }),
       engineMemory,
+      ...extra,
     });
     vm.runInContext(code, context, { filename: "index.ts (stall handler fixture)" });
     return { context, settled, delegations };
@@ -681,6 +687,30 @@ describe("the stall handler", () => {
     expect(context.stoppedTurnText("t1", "turn-1", undefined, "interrupted")).toMatch(/^The turn did not complete \(interrupted\)\. /);
     vm.runInContext('turnStops.stopping("t1", "turn-1", "turn interrupted — the Company connection changed")', context);
     expect(context.stoppedTurnText("t1", "turn-1", undefined, "interrupted")).toMatch(/^Turn interrupted — the Company connection changed\. Before it stopped/);
+  });
+
+  it("maps a stalled parallel room execution thread to its public room thread for notices and capability revocation", () => {
+    const appended: string[] = [];
+    const incidents: string[] = [];
+    const revokedGenerations: Array<[string, string]> = [];
+    const revokedThreads: string[] = [];
+    const { context } = load(undefined, {}, {
+      publicRoomThreadId: (threadId: string) => (threadId === "room-exec-1" ? "room-public-1" : threadId),
+      turnResourceOwners: new Map([["room-exec-1", { generation: "gen-room-1" }]]),
+      store: {
+        messagesFor: () => [],
+        activePath: () => [],
+        appendMessage: (threadId: string) => appended.push(threadId),
+      },
+      reportIncident: (incident: { threadId: string }) => incidents.push(incident.threadId),
+      revokeInternalCapabilityGeneration: (threadId: string, generation: string) => revokedGenerations.push([threadId, generation]),
+      revokeInternalCapabilitiesForThread: (threadId: string) => revokedThreads.push(threadId),
+    });
+    context.watchdog.options.onStall({ threadId: "room-exec-1", botId: "eli" }, 20 * 60_000, "silent");
+    expect(revokedGenerations).toEqual([["room-public-1", "gen-room-1"]]);
+    expect(revokedThreads).toEqual([]);
+    expect(appended).toEqual(["room-public-1"]);
+    expect(incidents).toEqual(["room-public-1"]);
   });
 });
 
