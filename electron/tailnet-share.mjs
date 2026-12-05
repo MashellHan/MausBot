@@ -241,7 +241,10 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
     }
     if (quitting) return shown;
     const origin = served?.origin ?? null;
-    const reply = await tell(origin ? (served.external ? { name, served: origin, addresses: "interface" } : { name, served: origin }) : { name });
+    // A serve on a port other than 443 (or an externally managed serve) keeps the tailnet listener as well, so http://<name>:<port> addresses answer too.
+    const keepListener = Boolean(served?.external) || (serving !== null && serving.httpsPort !== HTTPS_PORT);
+    const share = !origin ? { name } : keepListener ? { name, served: origin, addresses: "interface" } : { name, served: origin };
+    const reply = await tell(share);
     const reached = reply?.origin ?? null;
     shown = { on: true, origin: reached, https: Boolean(origin), problem: reached ? null : ready ? "not-listening" : status.state };
     return shown;

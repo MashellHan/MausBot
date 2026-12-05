@@ -37,7 +37,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Clean generated output
         shell: bash
-        run: rm -rf dist dist-server release
+        run: rm -rf dist dist-companion dist-server release
       - run: pnpm package:win
       - name: Install it like a download and watch Windows Security
         timeout-minutes: 45

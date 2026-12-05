@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type {
@@ -17,6 +17,7 @@ import type {
   LocalTeamPrWindowSummary,
 } from "../shared/local-dashboard.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
+import { augmentedPath, whichWin } from "./env-path.ts";
 
 export const DEFAULT_TEAM_PR_FILE = join(homedir(), ".local", "share", "mymausbot", "usage", "team-pr-latest.json");
 export const DEFAULT_TEAM_PR_CONFIG = join(homedir(), ".config", "agent-town", "team-pr.json");
@@ -219,27 +220,123 @@ export function resolveTeamPrCollectorScript(env: NodeJS.ProcessEnv = process.en
   return join(here, "..", "scripts", "refresh-local-team-pr.py");
 }
 
-function defaultRunCollector(options: {
-  script: string;
-  configFile: string;
-  outputFile: string;
-  timeoutMs: number;
-}): Promise<void> {
+export interface PythonCommand {
+  command: string;
+  prefixArgs: string[];
+}
+
+const WINDOWS_APPS_SEGMENT = /(?:^|[\\/])microsoft[\\/]windowsapps(?:[\\/]|$)/i;
+
+/** Returns true when a Windows path points to a Microsoft Store app-execution stub rather than a real Python install. */
+export function isWindowsStorePythonAlias(candidate: string): boolean {
+  const normalized = candidate.replace(/\//g, "\\");
+  return WINDOWS_APPS_SEGMENT.test(normalized) && /^python(?:3(?:\.\d+)?)?\.exe$/i.test(win32.basename(normalized));
+}
+
+export function resolvePythonCommands(options: {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  which?: (cli: string, env?: NodeJS.ProcessEnv) => string | null;
+} = {}): PythonCommand[] {
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  const override = env.OMB_PYTHON?.trim();
+  if (override) {
+    return [{ command: override, prefixArgs: [] }];
+  }
+  if (platform !== "win32") {
+    return [
+      { command: "python3", prefixArgs: [] },
+      { command: "python", prefixArgs: [] },
+    ];
+  }
+  const probe = options.which ?? whichWin;
+  const commands: PythonCommand[] = [];
+  const seen = new Set<string>();
+  const add = (command: string, prefixArgs: string[]) => {
+    const key = `${command.toLowerCase()}\0${prefixArgs.join("\0")}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    commands.push({ command, prefixArgs });
+  };
+  const py = probe("py", env);
+  if (py && !isWindowsStorePythonAlias(py)) add(py, ["-3"]);
+  for (const name of ["python", "python3"]) {
+    const found = probe(name, env);
+    if (found && !isWindowsStorePythonAlias(found)) add(found, []);
+  }
+  if (!commands.length) {
+    add("py", ["-3"]);
+    add("python", []);
+  }
+  return commands;
+}
+
+function isMissingOrStubPythonError(error: NodeJS.ErrnoException, stderr: string): boolean {
+  if (error.code === "ENOENT") return true;
+  const detail = `${stderr}\n${error.message}`.toLowerCase();
+  return detail.includes("microsoft store")
+    || detail.includes("app execution aliases")
+    || detail.includes("python was not found")
+    || detail.includes("no installed python found")
+    || detail.includes("requested python version")
+    || detail.includes("is not recognized as an internal or external command");
+}
+
+function execCollectorOnce(
+  python: PythonCommand,
+  options: {
+    script: string;
+    configFile: string;
+    outputFile: string;
+    timeoutMs: number;
+    env: NodeJS.ProcessEnv;
+  },
+): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile(
-      "python3",
-      ["-I", "-B", options.script, "--config", options.configFile, "--output", options.outputFile],
-      { timeout: options.timeoutMs, maxBuffer: 512 * 1024, windowsHide: true },
+      python.command,
+      [...python.prefixArgs, "-I", "-B", options.script, "--config", options.configFile, "--output", options.outputFile],
+      { timeout: options.timeoutMs, maxBuffer: 512 * 1024, windowsHide: true, env: options.env },
       (error, _stdout, stderr) => {
         if (!error) {
           resolve();
           return;
         }
-        const detail = typeof stderr === "string" && stderr.trim() ? stderr.trim().split("\n")[0] : error.message;
-        reject(new Error(redactSecretsInText(detail || "Team PR refresh failed")));
+        const stderrText = typeof stderr === "string" ? stderr : "";
+        const err = Object.assign(
+          new Error(redactSecretsInText(stderrText.trim().split(/\r?\n/)[0] || error.message || "Team PR refresh failed")),
+          {
+            code: (error as NodeJS.ErrnoException).code,
+            retryablePython: isMissingOrStubPythonError(error as NodeJS.ErrnoException, stderrText),
+          },
+        );
+        reject(err);
       },
     );
   });
+}
+
+async function defaultRunCollector(options: {
+  script: string;
+  configFile: string;
+  outputFile: string;
+  timeoutMs: number;
+}): Promise<void> {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath(), PYTHONIOENCODING: "utf-8" };
+  const candidates = resolvePythonCommands({ env });
+  let lastError: Error | null = null;
+  for (let index = 0; index < candidates.length; index++) {
+    try {
+      await execCollectorOnce(candidates[index]!, { ...options, env });
+      return;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("Team PR refresh failed");
+      const retryable = Boolean((error as { retryablePython?: boolean })?.retryablePython);
+      if (!retryable || index === candidates.length - 1) throw lastError;
+    }
+  }
+  throw lastError ?? new Error("Team PR refresh failed");
 }
 
 export interface LocalTeamPrProvider {

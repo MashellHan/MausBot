@@ -18,6 +18,9 @@ import {
   tailnetInterfaceAddresses,
   tailnetOrigin,
   tailnetSuffix,
+  tailscaleCliCandidates,
+  tailscaleEnvironment,
+  windowsTailscaleDirs,
 } from "./tailnet.mjs";
 
 /** The shape `tailscale status --json` prints (Tailscale 1.7x), trimmed to what is read. */
@@ -214,6 +217,71 @@ describe("Tailscale's interface and ranges", () => {
     };
     expect(tailnetInterfaceAddresses(interfaces)).toEqual(["100.101.102.103", "100.70.0.9", "fd7a:115c:a1e0::1234:abcd"]);
     expect(onTailnet({ en0: [v4("192.168.1.20")], utun2: [v4("100.96.0.5")] })).toBe(false);
+  });
+
+  it("detects Windows Tailscale adapters with IPv4 and zoned IPv6 addresses while ignoring Ethernet/Wi-Fi", () => {
+    const winInterfaces = {
+      Ethernet: [v4("192.168.1.40"), v6("fe80::1234%5")],
+      "Wi-Fi": [v4("100.96.1.10")],
+      Tailscale: [v6("fd7a:115c:a1e0::abcd%12"), v4("100.88.12.34"), v6("fe80::5678%12")],
+      "Tailscale 2": [v4("100.88.12.35")],
+    };
+    expect(tailnetInterfaceAddresses(winInterfaces)).toEqual(["100.88.12.34", "100.88.12.35", "fd7a:115c:a1e0::abcd"]);
+    expect(onTailnet(winInterfaces)).toBe(true);
+    expect(onTailnet({ Ethernet: [v4("192.168.1.40")], "Wi-Fi": [v4("100.96.1.10")] })).toBe(false);
+  });
+
+  it("builds win32 PATH with Windows Tailscale install directories and semicolon delimiter without POSIX paths", () => {
+    const env = tailscaleEnvironment(
+      {
+        Path: "C:\\Windows\\System32;D:\\Tools\\Tailscale\\",
+        ProgramFiles: "D:\\Program Files",
+        "ProgramFiles(x86)": "D:\\Program Files (x86)",
+        LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local",
+      },
+      "win32",
+    );
+    expect(env.TAILSCALE_BE_CLI).toBe("1");
+    expect(env.Path).toBeUndefined();
+    const parts = (env.PATH ?? "").split(";");
+    expect(parts).toEqual([
+      "C:\\Windows\\System32",
+      "D:\\Tools\\Tailscale\\",
+      "D:\\Program Files\\Tailscale",
+      "D:\\Program Files (x86)\\Tailscale",
+      "C:\\Users\\alice\\AppData\\Local\\Tailscale",
+      "C:\\Program Files\\Tailscale",
+      "C:\\Program Files (x86)\\Tailscale",
+    ]);
+    expect(env.PATH).not.toContain("/opt/homebrew/bin");
+    expect(env.PATH).not.toContain("/usr/local/bin");
+    expect(env.PATH).not.toContain("/usr/bin");
+
+    // Case-insensitive deduplication avoids duplicating default C:\Program Files\Tailscale entries.
+    expect(windowsTailscaleDirs({
+      PROGRAMFILES: "C:\\Program Files\\",
+      "PROGRAMFILES(X86)": "c:\\program files (x86)",
+      LocalAppData: "C:\\Users\\alice\\AppData\\Local",
+    })).toEqual([
+      "C:\\Program Files\\Tailscale",
+      "c:\\program files (x86)\\Tailscale",
+      "C:\\Users\\alice\\AppData\\Local\\Tailscale",
+    ]);
+
+    expect(tailscaleCliCandidates({
+      env: { ProgramFiles: "D:\\Program Files", LocalAppData: "C:\\Users\\alice\\AppData\\Local" },
+      platform: "win32",
+    })).toEqual([
+      "D:\\Program Files\\Tailscale\\tailscale.exe",
+      "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe",
+      "C:\\Program Files\\Tailscale\\tailscale.exe",
+      "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
+      "tailscale.exe",
+    ]);
+
+    const posixEnv = tailscaleEnvironment({ PATH: "/custom/bin:/usr/bin" }, "darwin");
+    expect(posixEnv.PATH).toBe("/custom/bin:/usr/bin:/opt/homebrew/bin:/usr/local/bin:/bin");
+    expect(posixEnv.TAILSCALE_BE_CLI).toBe("1");
   });
 
   it("knows Tailscale's ranges, MagicDNS names, and tailnet suffix comparisons", () => {

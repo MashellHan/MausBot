@@ -40,7 +40,7 @@ jobs:
       # incident) — a fresh checkout is clean, but be explicit
       - name: clean build outputs
         shell: bash
-        run: rm -rf dist dist-server release
+        run: rm -rf dist dist-companion dist-server release
       - run: pnpm package:win
       - name: report what was built
         shell: bash
@@ -63,15 +63,20 @@ jobs:
           [ -f "$res/server/index.js" ] || { echo "::error::missing $res/server/index.js"; fail=1; }
           # missing → the desktop falls back to index.js with no compile cache
           [ -f "$res/server/desktop-entry.mjs" ] || { echo "::error::missing $res/server/desktop-entry.mjs"; fail=1; }
+          [ -f "$res/companion/index.js" ] || { echo "::error::missing $res/companion/index.js"; fail=1; }
           # package.json "main" is electron/boot.mjs, which loads main.mjs: a missing or broken entry
           # inside app.asar is an app that never opens. The packed exe reads its own asar as Node.
           exe=release/win-unpacked/MausBot.exe
-          for entry in boot.mjs main-compile-cache.mjs main.mjs; do
-            ELECTRON_RUN_AS_NODE=1 "$exe" --check "$res/app.asar/electron/$entry" || {
-              echo "::error::app.asar/electron/$entry is missing or does not parse"; fail=1; }
-          done
-          main=$(ELECTRON_RUN_AS_NODE=1 "$exe" -p "require(process.argv[1]).main" "$res/app.asar/package.json")
-          [ "$main" = "electron/boot.mjs" ] || { echo "::error::app.asar package.json main is '$main'"; fail=1; }
+          [ -f "$exe" ] || { echo "::error::missing $exe"; fail=1; }
+          [ -f "$res/app.asar" ] || { echo "::error::missing $res/app.asar"; fail=1; }
+          if [ -f "$exe" ] && [ -f "$res/app.asar" ]; then
+            for entry in boot.mjs main-compile-cache.mjs main.mjs; do
+              ELECTRON_RUN_AS_NODE=1 "$exe" --check "$res/app.asar/electron/$entry" || {
+                echo "::error::app.asar/electron/$entry is missing or does not parse"; fail=1; }
+            done
+            main=$(ELECTRON_RUN_AS_NODE=1 "$exe" -p "require(require('path').resolve(process.argv[1])).main" "$res/app.asar/package.json") || main=""
+            [ "$main" = "electron/boot.mjs" ] || { echo "::error::app.asar package.json main is '$main'"; fail=1; }
+          fi
           # missing → the server has nothing to serve → black window
           [ -f "$res/ui/index.html" ] || { echo "::error::missing $res/ui/index.html"; fail=1; }
           [ -f "$res/cloudflared/cloudflared.exe" ] || {
@@ -82,12 +87,24 @@ jobs:
             echo "::error::missing cloudflared release provenance"; fail=1; }
           if [ -f "$res/cloudflared/cloudflared.exe" ]; then
             expected=$(node --input-type=module -e "import { CLOUDFLARED_ASSETS } from './scripts/prepare-cloudflared.mjs'; console.log(Object.values(CLOUDFLARED_ASSETS).find((asset) => asset.name === 'cloudflared-windows-amd64.exe').binarySha256)")
+            cf_version=$(node --input-type=module -e "import { CLOUDFLARED_VERSION } from './scripts/prepare-cloudflared.mjs'; console.log(CLOUDFLARED_VERSION)")
             actual=$(sha256sum "$res/cloudflared/cloudflared.exe" | cut -d' ' -f1)
             [ "$actual" = "$expected" ] || {
               echo "::error::packaged cloudflared hash is $actual"; fail=1; }
-            "$res/cloudflared/cloudflared.exe" version | grep -Fq "cloudflared version 2026.10.3 " || {
+            "$res/cloudflared/cloudflared.exe" version | grep -Fq "cloudflared version $cf_version " || {
               echo "::error::packaged cloudflared has the wrong version"; fail=1; }
           fi
+          for cua_file in cua-driver.exe cua-driver-background.exe cua-sdk/cua-sdk.mjs cua-sdk/native/cua_driver_sdk.dll cua-sdk/native/cua_driver_node_runtime.node; do
+            [ -f "$res/$cua_file" ] || { echo "::error::missing $res/$cua_file"; fail=1; }
+          done
+          node --input-type=module -e "import { pinnedDuckdbVersion, pinnedOnePasswordVersion, pinnedResvgVersion, verifyDuckdbTree } from './scripts/prepare-duckdb.mjs'; await verifyDuckdbTree(process.argv[1], 'win32', 'x64', pinnedDuckdbVersion(process.cwd()), pinnedResvgVersion(process.cwd()), pinnedOnePasswordVersion(process.cwd()));" "$res/duckdb" || {
+            echo "::error::packaged duckdb/resvg/1password resource tree failed verification"; fail=1; }
+          node --input-type=module -e "import { verifyBrowserBundle } from './scripts/prepare-browser.mjs'; verifyBrowserBundle(process.argv[1], 'win32-x64');" "$res/browser-engine" || {
+            echo "::error::packaged browser-engine bundle failed verification"; fail=1; }
+          [ -f "$res/android-platform-tools/win32/adb.exe" ] || {
+            echo "::error::missing $res/android-platform-tools/win32/adb.exe"; fail=1; }
+          node scripts/check-module-scopes.mjs "$res" || {
+            echo "::error::packaged module scope check failed"; fail=1; }
           [ -f "$res/app-update.yml" ] || { echo "::error::missing $res/app-update.yml"; fail=1; }
           if [ -f "$res/app-update.yml" ]; then
             grep -Eq '^owner: MashellHan$' "$res/app-update.yml" && grep -Eq '^repo: mymausbot$' "$res/app-update.yml" || {
@@ -99,13 +116,19 @@ jobs:
             fi
           fi
           echo "--- app-update.yml ---"; cat "$res/app-update.yml" 2>/dev/null || true
+          [ -s release/latest.yml ] || { echo "::error::missing or empty release/latest.yml"; fail=1; }
+          version=$(node -p "require('./package.json').version")
+          [ -s "release/MausBot-${version}-setup.exe" ] || { echo "::error::missing release/MausBot-${version}-setup.exe"; fail=1; }
+          [ -s "release/MausBot-${version}-setup.exe.blockmap" ] || { echo "::error::missing release/MausBot-${version}-setup.exe.blockmap"; fail=1; }
           exit $fail
 
-      # index.js EXISTING is not the same as index.js RUNNING. 0.1.24 shipped a
-      # server that died instantly on ERR_MODULE_NOT_FOUND because tsc left a
-      # bare `zod` import in a tree that carries no node_modules — and the
-      # existence check above passed it. Start the real packaged copy here,
-      # where node_modules genuinely is not present.
+      - name: smoke test the packaged server and browser discovery
+        env:
+          OMB_SMOKE_DIST: ${{ github.workspace }}/release/win-unpacked/resources/server
+        run: node scripts/smoke-packaged-server.mjs --browser-bundle "${{ github.workspace }}/release/win-unpacked/resources/browser-engine"
+
+      - name: smoke test the staged Windows CUA embedded host
+        run: pnpm smoke:cua-win
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-installer

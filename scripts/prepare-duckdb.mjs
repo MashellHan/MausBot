@@ -6,7 +6,7 @@
 // mac app keeps only its slice of the universal libduckdb.dylib and re-signs it.
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { resolveCuaMacArches } from "./cua-mac-arches.mjs";
@@ -104,7 +104,8 @@ export async function packedPackage(name, version, cache, scope = SCOPE) {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   const { stdout } = await run(npm, ["pack", `${scope}/${name}@${version}`, "--pack-destination", directory, "--silent"], { cwd: directory, timeout: 600_000, shell: process.platform === "win32" });
   const tarball = join(directory, stdout.trim().split(/\r?\n/).pop());
-  await run("tar", ["-xzf", tarball, "-C", directory, "--strip-components=1"]);
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  await run(tar, ["-xzf", tarball, "-C", directory, "--strip-components=1"], { windowsHide: true });
   rmSync(tarball, { force: true });
   return directory;
 }
@@ -254,6 +255,6 @@ export async function stageDuckdb({
   return staged;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   await stageDuckdb({ root: join(dirname(fileURLToPath(import.meta.url)), "..") });
 }

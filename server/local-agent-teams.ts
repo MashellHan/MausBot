@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 import type { LocalAgentMember, LocalAgentState, LocalAgentTeamsResponse, LocalAgentTeam } from "../shared/local-dashboard.ts";
 import { OwnedFile } from "./atomic.ts";
-import { augmentedPath } from "./env-path.ts";
+import { augmentedPath, resolveCliSpawn } from "./env-path.ts";
 import { agyConversationFromArgv, agyModelFromArgv, agySessionId, readAgySessions, resolveAgyConfiguredRuntime } from "./local-agent-agy.ts";
 import { readOpenCodeMessages } from "./local-agent-opencode-message.ts";
 import { openCodeSessionId, openCodeUsageDatabases, readOpenCodeMemberUsage } from "./local-agent-opencode-usage.ts";
@@ -21,10 +21,14 @@ const STATES = new Set<LocalAgentState>(["idle", "working", "blocked", "done", "
 const BINDING_FINGERPRINT = /^[a-f0-9]{64}$/;
 export type HerdrRunner = (args: readonly string[]) => Promise<string>;
 
-export const runHerdr: HerdrRunner = async (args) => (await execute("herdr", [...args], {
-  timeout: 4000, maxBuffer: 2 * 1024 * 1024, encoding: "utf8", windowsHide: true,
-  env: { ...process.env, PATH: augmentedPath() },
-})).stdout;
+export const runHerdr: HerdrRunner = async (args) => {
+  const env = { ...process.env, PATH: augmentedPath() };
+  const resolved = resolveCliSpawn("herdr", [...args], env);
+  return (await execute(resolved.command, resolved.args, {
+    timeout: 4000, maxBuffer: 2 * 1024 * 1024, encoding: "utf8", windowsHide: true,
+    env: resolved.env ? { ...env, ...resolved.env } : env,
+  })).stdout;
+};
 
 export function herdrRows(output: string, field: "workspaces" | "agents"): Record<string, unknown>[] {
   const parsed: unknown = JSON.parse(output);

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { classifyTailscaleStderr, clearLeftoverTailscaleServe, explainTailscaleFailure, parseTailscaleStatus, tailnetListenFallback, tailscaleMarker, tailscaleServe, type TailscaleStatus } from "./tailscale.ts";
+import { classifyTailscaleStderr, clearLeftoverTailscaleServe, explainTailscaleFailure, parseTailscaleStatus, tailnetListenFallback, tailscaleCandidates, tailscaleMarker, tailscaleServe, type TailscaleStatus } from "./tailscale.ts";
 
 describe("tailscale helpers", () => {
   it("reads the MagicDNS name, addresses and state from status --json", () => {
@@ -18,6 +18,18 @@ describe("tailscale helpers", () => {
     expect(parseTailscaleStatus("t", JSON.stringify({ BackendState: "Running", Self: { CapMap: { https: null } } }))?.httpsEnabled).toBe(true);
     expect(parseTailscaleStatus("t", "{}")?.dnsName).toBeNull();
     expect(parseTailscaleStatus("t", "not json")).toBeNull();
+  });
+
+  it("lists Windows Tailscale CLI candidates on win32 without macOS/Linux paths", () => {
+    expect(
+      tailscaleCandidates("C:\\Users\\alice", { ProgramFiles: "D:\\Program Files", LocalAppData: "C:\\Users\\alice\\AppData\\Local" }, "win32"),
+    ).toEqual([
+      "D:\\Program Files\\Tailscale\\tailscale.exe",
+      "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe",
+      "C:\\Program Files\\Tailscale\\tailscale.exe",
+      "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
+      "tailscale.exe",
+    ]);
   });
 
   it("classifies stderr into a closed set and never needs the raw text again", () => {

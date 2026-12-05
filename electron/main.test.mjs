@@ -13,6 +13,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createCompanionCoordinator, installationDisplayName } from "./companion-main.mjs";
 import { createCompanyBackupCoordinator } from "./company-backup-main.mjs";
 
 const LOCAL_ID = "local";
@@ -143,7 +144,7 @@ describe("electron/main.mjs data dir and utility server shutdown", () => {
       setTimeout,
       clearTimeout,
     });
-    const code = sliceMain("function desktopDataDir()", "\nlet phoneSecretIdentity = null;");
+    const code = sliceMain("function desktopDataDir()", "\nlet companionE2E = null;");
     vm.runInContext(code, context);
     return {
       desktopDataDir: vm.runInContext("desktopDataDir", context),
@@ -236,7 +237,7 @@ describe("electron/main.mjs credential storage, migration, and serialized update
     );
     const updateHook = sliceMain(
       "export async function updateSecureCredentialDocument(",
-      "\nasync function ensurePhoneSecretIdentity()",
+      "\nconst companion = createCompanionCoordinator(",
     ).replace("export async function updateSecureCredentialDocument(", "async function updateSecureCredentialDocument(");
 
     vm.runInContext(`${loadSaveAndMigrate}\n${updateHook}`, context);
@@ -354,18 +355,30 @@ describe("electron/main.mjs credential storage, migration, and serialized update
 
 describe("electron/main.mjs companion state and hostname display", () => {
   function loadStatusHelpers({ connectorStatus = null, persistedAccess = null, hostname = "MyMac" } = {}) {
-    const context = vm.createContext({
-      secureCredentials: {},
+    const coordinator = createCompanionCoordinator({
+      app: { isPackaged: true, getAppPath: () => "/tmp", getPath: () => "/tmp", getVersion: () => "1.0.0" },
+      hostnameImpl: () => hostname,
+      powerSaveBlocker: { start: () => 1, isStarted: () => false, stop: () => {} },
+      getServerPort: () => 8799,
+      getServerProc: () => null,
+      getCompanionMutationToken: () => "mut",
+      readSecureCredentials: () => ({}),
+      getLatestSecureCredentials: () => ({}),
+      updateSecureCredentialDocument: async () => {},
+      getCompanionE2E: () => null,
+      getTailnetShare: () => ({ state: () => ({}), apply: async () => {} }),
+      getPhoneLinkRoutes: () => ({ touched: () => {} }),
+      managedRemoteAccessRefusal: () => null,
+      log: () => {},
       managedCompanionTunnelAccess: () => persistedAccess,
-      managedCompanionConnector: connectorStatus ? { getStatus: () => connectorStatus } : null,
-      os: { hostname: () => hostname },
+      resolveCloudflaredBinary: () => "/tmp/cloudflared",
+      resolveManagedCompanionGuardian: () => "/tmp/guardian.mjs",
+      createManagedCompanionTunnel: () => ({ getStatus: () => connectorStatus }),
     });
-    const companionCode = sliceMain("function publicManagedCompanionState()", "\nfunction decorateDesktopCompanionState(");
-    const hostCode = sliceMain("function installationDisplayName()", "\nfunction ensureCompanionAccountService(");
-    vm.runInContext(`${companionCode}\n${hostCode}`, context);
+    if (connectorStatus) coordinator.ensureManagedConnector();
     return {
-      publicManagedCompanionState: vm.runInContext("publicManagedCompanionState", context),
-      installationDisplayName: vm.runInContext("installationDisplayName", context),
+      publicManagedCompanionState: coordinator.publicManagedState,
+      installationDisplayName: () => installationDisplayName(() => hostname),
     };
   }
 
