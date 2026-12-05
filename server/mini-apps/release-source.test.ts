@@ -22,7 +22,8 @@ import { MiniApps, type MiniAppActor } from "./registry.ts";
 import { ReportStore } from "./report-store.ts";
 import {
   ADOPTABLE_AGENT_TEAM_HTML_SHA256, createFixtureFileReader, defaultMiniAppReleaseReader,
-  GhMiniAppReleaseReader, isCustomAppTemplate, miniAppReleaseMapping, MiniAppReleaseSource,
+  findGhExecutable, GhMiniAppReleaseReader, isCustomAppTemplate, miniAppReleaseMapping, MiniAppReleaseSource,
+  sanitizedGhEnv,
   type MiniAppReleaseDescriptor, type MiniAppReleaseReader, type MiniAppReleaseSummary,
 } from "./release-source.ts";
 
@@ -832,6 +833,37 @@ process.exit(1);
       } finally {
         process.env.PATH = savedPath;
       }
+
+      // Windows gh discovery falls back to standard Windows install dirs when unsealed and respects sealed fixtures.
+      const unsealedProbes: Array<NodeJS.ProcessEnv | undefined> = [];
+      expect(findGhExecutable({
+        platform: "win32",
+        sealed: false,
+        which: (_cli, env) => {
+          unsealedProbes.push(env);
+          return env?.PATH?.includes("GitHub CLI") ? "C:\\Program Files\\GitHub CLI\\gh.exe" : null;
+        },
+      })).toBe("C:\\Program Files\\GitHub CLI\\gh.exe");
+      expect(unsealedProbes).toHaveLength(2);
+      expect(findGhExecutable({
+        platform: "win32",
+        sealed: true,
+        which: () => null,
+      })).toBeNull();
+
+      // Case-insensitive env sanitization strips mixed-case Windows tokens.
+      const cleaned = sanitizedGhEnv({
+        gh_token: "secret-a",
+        GitHub_Token: "secret-b",
+        Gh_Config_Dir: "C:\\tmp\\gh",
+        PATH: "C:\\Windows\\System32",
+      });
+      expect(cleaned.gh_token).toBeUndefined();
+      expect(cleaned.GitHub_Token).toBeUndefined();
+      expect(cleaned.Gh_Config_Dir).toBeUndefined();
+      expect(cleaned.PATH).toBe("C:\\Windows\\System32");
+      expect(cleaned.GH_PROMPT_DISABLED).toBe("1");
+      expect(cleaned.GIT_TERMINAL_PROMPT).toBe("0");
     } finally {
       delete process.env.GH_TOKEN;
       delete process.env.GITHUB_TOKEN;

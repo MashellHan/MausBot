@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readSync,
-  realpathSync, rmSync, writeFileSync } from "node:fs";
+  realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
 import { LOCAL_AGENT_ROLE_DOCUMENT_MAX_BYTES, type LocalAgentRoleDocument,
   type LocalAgentRoleDocumentWrite, type LocalAgentRoleSaveResult } from "../shared/local-dashboard.ts";
+import { renameWithRetry } from "./atomic.ts";
 import { inside } from "./local-agent-association.ts";
 
 export interface LocalAgentRoleSource {
@@ -23,10 +24,44 @@ export type RoleFileExchange = (current: string, staged: string) => void;
 const RENAME_SWAP = `ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'uint32']]);
 function run(args) { if ($.renamex_np(args[0], args[1], 2) !== 0) throw Error('Could not exchange role files.'); }`;
 
+/** Windows fallback: swap current and staged through a sibling backup in the same staging directory using retryable renames.
+ * If moving staged into place fails, restore current before rethrowing so the canonical path is not left missing. */
+export function exchangeRoleFilesWithRename(
+  current: string,
+  staged: string,
+  rename: (from: string, to: string) => void = renameSync,
+): void {
+  const backup = `${staged}.original`;
+  renameWithRetry(current, backup, rename);
+  try {
+    renameWithRetry(staged, current, rename);
+  } catch (error) {
+    try { renameWithRetry(backup, current, rename); }
+    catch { /* Caller inspects both paths and retains backup if restoration failed. */ }
+    throw error;
+  }
+  try {
+    renameWithRetry(backup, staged, rename);
+  } catch {
+    /* Current already holds the staged file; leave backup in staging dir if moving it back fails. */
+  }
+}
+
 const exchangeLocalRoleFiles: RoleFileExchange = (current, staged) => {
-  if (process.platform !== "darwin") throw new Error("Atomic role editing requires macOS.");
-  execFileSync("/usr/bin/osascript", ["-l", "JavaScript", "-e", RENAME_SWAP, current, staged], { timeout: 5000, stdio: "ignore" });
+  if (process.platform === "darwin") {
+    execFileSync("/usr/bin/osascript", ["-l", "JavaScript", "-e", RENAME_SWAP, current, staged], { timeout: 5000, stdio: "ignore" });
+    return;
+  }
+  if (process.platform === "win32") {
+    exchangeRoleFilesWithRename(current, staged);
+    return;
+  }
+  throw new Error("Atomic role editing requires macOS or Windows.");
 };
+
+export function supportsLocalRoleExchange(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "darwin" || platform === "win32";
+}
 
 export function roleFrontMatter(text: string): string | null {
   if (!/^---(?:\r?\n|$)/.test(text)) return "";
@@ -73,7 +108,7 @@ export function getLocalAgentRoleDocument(source: LocalAgentRoleSource): LocalAg
 
 export function saveLocalAgentRoleDocument(source: LocalAgentRoleSource, input: LocalAgentRoleDocumentWrite,
   exchange: RoleFileExchange = exchangeLocalRoleFiles): LocalAgentRoleSaveResult {
-  if (exchange === exchangeLocalRoleFiles && process.platform !== "darwin") return { status: "unavailable" };
+  if (exchange === exchangeLocalRoleFiles && !supportsLocalRoleExchange()) return { status: "unavailable" };
   let temporary: string | undefined;
   let removeStaging = true;
   try {
@@ -89,7 +124,7 @@ export function saveLocalAgentRoleDocument(source: LocalAgentRoleSource, input: 
     temporary = mkdtempSync(join(realpathSync(source.roles), ".agent-md-"));
     const replacement = join(temporary, "role.md");
     writeFileSync(replacement, bytes, { flag: "wx", mode: current.mode });
-    chmodSync(replacement, current.mode);
+    if (process.platform !== "win32") chmodSync(replacement, current.mode);
     const latest = read(source);
     if (!latest) return { status: "unavailable" };
     if (latest.doc.hash !== input.expectedHash) return { status: "conflict", doc: latest.doc };

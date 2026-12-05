@@ -1,19 +1,32 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
 
 import { managedEndpointNeed } from "./companion-account-service.mjs";
+import { createCompanionCoordinator } from "./companion-main.mjs";
 import localOrigin from "./local-origin.cjs";
 
-const source = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const slice = (from, to) => {
-  const start = source.indexOf(from);
-  const end = start >= 0 ? source.indexOf(to, start) : -1;
-  assert.ok(start >= 0, `main.mjs no longer has ${from}`);
-  assert.ok(end > start, `main.mjs no longer has ${to} after ${from}`);
-  return source.slice(start, end);
-};
+function makeCoordinator(overrides = {}) {
+  return createCompanionCoordinator({
+    app: { isPackaged: true, getAppPath: () => "/fixture", getPath: () => "/fixture", getVersion: () => "1.2.3" },
+    processObj: { env: {}, platform: "darwin", resourcesPath: "/fixture", execPath: "/fixture/node" },
+    hostnameImpl: () => "Fixture Mac",
+    randomUUID: () => "11111111-1111-4111-8111-111111111111",
+    powerSaveBlocker: { start: () => 1, isStarted: () => false, stop: () => {} },
+    getServerPort: () => 8799,
+    getServerProc: () => null,
+    getCompanionMutationToken: () => "mut",
+    readSecureCredentials: () => ({}),
+    getLatestSecureCredentials: () => ({}),
+    updateSecureCredentialDocument: async () => {},
+    getCompanionE2E: () => ({ enabled: false, relayToken: null, prime: async () => {} }),
+    getTailnetShare: () => ({ state: () => ({}), apply: async () => {} }),
+    getPhoneLinkRoutes: () => ({ touched: () => {} }),
+    managedRemoteAccessRefusal: () => null,
+    log: () => {},
+    managedCompanionTunnelAccess: () => null,
+    ...overrides,
+  });
+}
 
 test("the desktop holds its address on demand, read from the running companion", async () => {
   let options;
@@ -21,37 +34,22 @@ test("the desktop holds its address on demand, read from the running companion",
   let answer = async () => ({ enabled: true, devices: [], pairing: null });
   const stateReads = [];
   const primed = [];
-  const context = vm.createContext({
-    companionAccountService: null,
+  const coordinator = makeCoordinator({
     resolveCompanionControlPlaneURL: () => "",
     createControlPlaneClient: () => null,
     createCompanionAccountService: (passed) => {
       options = passed;
       return { fixture: true };
     },
-    app: { isPackaged: true, getVersion: () => "1.2.3" },
-    process: { env: {}, platform: "darwin" },
-    installationDisplayName: () => "Fixture Mac",
-    randomUUID: () => "11111111-1111-4111-8111-111111111111",
-    secureCredentialState: null,
-    secureCredentials: {},
-    updateSecureCredentialDocument: async () => {},
-    activatePersistedManagedCompanionEndpoint: async () => ({}),
-    stopManagedCompanionEndpointLocally: async () => ({}),
-    publicManagedCompanionState: () => ({ status: "stopped", ready: false }),
-    companionDesiredThisLaunch: false,
-    slog: () => {},
     companionRunning: () => running,
     companionState: () => {
       stateReads.push(1);
       return answer();
     },
     managedEndpointNeed,
-    companionE2E: { prime: async () => { primed.push(1); } },
+    getCompanionE2E: () => ({ prime: async () => { primed.push(1); } }),
   });
-  vm.runInContext(`${slice("function ensureCompanionAccountService()", "\nfunction gatherDiagnostics()")}
-    globalThis.ensure = ensureCompanionAccountService;`, context);
-  context.ensure();
+  coordinator.ensureAccountService();
 
   assert.equal(options.onDemand, true);
   assert.equal(options.autoRecover, true);
@@ -81,13 +79,12 @@ test("prepare is local-only, takes nothing from the page, and an organisation ca
   const primed = [];
   let refusal = null;
   localOrigin.setLocalOrigin(origin);
-  const context = vm.createContext({
-    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
-    localOnly: localOrigin.localOnly,
+  const coordinator = makeCoordinator({
     managedRemoteAccessRefusal: () => refusal,
     rememberCompanionRoute: async (route, on) => { routes.push([route, on]); },
-    companionE2E: { prime: async () => { primed.push(1); } },
-    ensureCompanionAccountService: () => ({
+    getCompanionE2E: () => ({ prime: async () => { primed.push(1); } }),
+    resolveCompanionControlPlaneURL: () => "",
+    createCompanionAccountService: () => ({
       state: () => ({ status: "ready" }),
       requestCode: () => ({}),
       verifyCode: () => ({}),
@@ -99,7 +96,10 @@ test("prepare is local-only, takes nothing from the page, and an organisation ca
       },
     }),
   });
-  vm.runInContext(slice('ipcMain.handle("companion-account:state"', "const workspaceOnly ="), context);
+  coordinator.installAccountIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    localOnly: localOrigin.localOnly,
+  });
   const prepare = handlers.get("companion-account:prepare");
   assert.equal(typeof prepare, "function");
 
@@ -119,24 +119,20 @@ test("prepare is local-only, takes nothing from the page, and an organisation ca
 test("the connector reports every status to the account service", () => {
   let options;
   const reported = [];
-  const context = vm.createContext({
-    managedCompanionConnector: null,
+  const coordinator = makeCoordinator({
     createManagedCompanionTunnel: (passed) => {
       options = passed;
       return { fixture: true };
     },
     resolveCloudflaredBinary: () => "/fixture/cloudflared",
     resolveManagedCompanionGuardian: () => "/fixture/guardian.mjs",
-    app: { isPackaged: true, getAppPath: () => "/fixture", getPath: () => "/fixture" },
-    process: { resourcesPath: "/fixture", execPath: "/fixture/node" },
-    path: { join: (...parts) => parts.join("/") },
-    slog: () => {},
-    companionAccountService: { connectorChanged: (status) => reported.push(status.status) },
-    companionDesiredThisLaunch: false,
+    resolveCompanionControlPlaneURL: () => "",
+    createCompanionAccountService: () => ({
+      connectorChanged: (status) => reported.push(status.status),
+    }),
   });
-  vm.runInContext(`${slice("function ensureManagedCompanionConnector()", "function reconcileCompanionAdvertisement(")}
-    globalThis.ensure = ensureManagedCompanionConnector;`, context);
-  context.ensure();
+  coordinator.ensureAccountService();
+  coordinator.ensureManagedConnector();
   for (const status of ["starting", "retrying", "ready"]) options.onChange({ status, ready: status === "ready" });
   assert.deepEqual(reported, ["starting", "retrying", "ready"]);
 });
@@ -144,38 +140,31 @@ test("the connector reports every status to the account service", () => {
 test("starting the phone link checks a stored address first and waits on it only without Anywhere", async () => {
   const starts = [];
   const routesOn = new Set();
-  const context = vm.createContext({
-    managedRemoteAccessRefusal: () => null,
-    companionDesiredThisLaunch: false,
-    companionLaunchGeneration: 0,
+  const coordinator = makeCoordinator({
     startCompanion: async () => ({ enabled: true }),
-    companionLaunchOptions: () => ({}),
     rememberCompanionRoute: async (route, on) => { if (on) routesOn.add(route); },
-    phoneLinkRoutes: { touched: () => {} },
     companionRouteOn: (route) => routesOn.has(route),
     managedCompanionTunnelAccess: () => ({ endpoint: "https://c-fixture.example.test", token: "fixture" }),
-    secureCredentials: {},
-    companionAccountService: { checkStoredAddress: async () => null },
-    startManagedCompanionConnection: async () => ({}),
+    resolveCompanionControlPlaneURL: () => "",
+    createCompanionAccountService: () => ({ checkStoredAddress: async () => null }),
     startCheckedManagedConnection: async (options) => { starts.push(options); },
-    desktopCompanionState: async () => ({ enabled: true }),
+    companionState: async () => ({ enabled: true }),
   });
-  vm.runInContext(`${slice("async function startDesktopCompanion(", "async function stopDesktopCompanion(")}
-    globalThis.start = startDesktopCompanion;`, context);
+  coordinator.ensureAccountService();
 
   // Pairing's start turns Same Wi-Fi and Anywhere on: it never waits on the HTTPS address.
-  await context.start();
+  await coordinator.startDesktop();
   // A Wi-Fi or Tailscale start (explicit, no routes) does not wait either.
-  await context.start({ routes: [] });
+  await coordinator.startDesktop({ routes: [] });
   // Only a start without Anywhere that turns a route on still waits for the address to verify.
   routesOn.clear();
-  await context.start({ routes: ["wifi"] });
-  await context.start({ waitForHosted: false, remember: false });
+  await coordinator.startDesktop({ routes: ["wifi"] });
+  await coordinator.startDesktop({ waitForHosted: false, remember: false });
   assert.deepEqual(starts.map((options) => options.wait), [false, false, true, false]);
   // The check asks the account service only while the HTTPS address is on and stored.
   assert.equal(starts[0].check(), null);
   routesOn.add("https");
   assert.equal(typeof starts[0].check()?.then, "function");
-  assert.equal(starts[0].start, context.startManagedCompanionConnection);
+  assert.equal(starts[0].start, coordinator.startManagedConnection);
   assert.equal(starts[0].desired(), true);
 });
