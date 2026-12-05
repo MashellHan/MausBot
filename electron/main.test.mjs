@@ -13,6 +13,8 @@ import path from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createCompanyBackupCoordinator } from "./company-backup-main.mjs";
+
 const LOCAL_ID = "local";
 const MAIN_SOURCE = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const tempDirs = [];
@@ -423,38 +425,45 @@ describe("electron/main.mjs company backup IPC and loopback request guards", () 
     scope = { key: "k1", generation: 1 },
     fetchFn = vi.fn(async () => ({ ok: true })),
   } = {}) {
-    const context = vm.createContext({
+    const context = {
       serverProc,
       serverReady,
       desktopShutdownStarted,
       desktopRemoteAccess,
       mainWindow: null,
       environmentsState: { environments: [], activeId: LOCAL_ID },
+    };
+    const coordinator = createCompanyBackupCoordinator({
+      app: { getPath: () => "/tmp", getVersion: () => "0.0.0" },
+      fetchImpl: fetchFn,
+      desktopDataDir: () => "/tmp",
+      getManagedDesktop: () => ({
+        connection: () => (scope ? { portalOrigin: "https://company.test", organizationId: "org", email: "user@test", expiresAt: Date.now() + 60_000 } : null),
+        state: () => (scope ? { status: "connected", cloudBackups: true } : { status: "signed-out" }),
+        backupGeneration: () => scope?.generation ?? 0,
+      }),
+      ensureManagedDesktop: () => { throw new Error("unused"); },
+      getServerProc: () => context.serverProc,
+      isServerReady: () => context.serverReady,
+      getServerPort: () => 8799,
+      getDesktopRemoteAccess: () => context.desktopRemoteAccess,
+      isDesktopShutdownStarted: () => context.desktopShutdownStarted,
+      getMainWindow: () => context.mainWindow,
+      getEnvironmentsState: () => context.environmentsState,
       rendererOrigin: () => localOrigin,
+      activeEnvironment: () => null,
+      activeRemote: () => null,
       workspaceSenderAllowed: (event, contents, _state, origin) =>
         Boolean(contents && event?.sender === contents && event?.senderFrame === contents.mainFrame && String(event.senderFrame?.url ?? "").startsWith(`${origin}/`)),
-      companyBackupScope: () => scope,
-      companyBackupClientStateRequest: null,
-      SERVER_PORT: 8799,
-      DESKTOP_MUTATION_HEADER: "x-openmausbot-desktop-mutation",
+      desktopMutationHeader: "x-openmausbot-desktop-mutation",
       desktopMutationToken: "secret-desktop-token",
-      fetch: fetchFn,
-      Headers,
-      Buffer,
-      Object,
-      Array,
-      JSON,
-      Error,
     });
-    const deferredCode = sliceMain("function companyBackupDeferred()", "\nfunction collectCompanyBackupClientState(");
-    const receiveCode = sliceMain("function receiveCompanyBackupClientState(", "\nfunction publishCompanyBackupState(");
-    const requestCode = sliceMain("function localBackupRequest(", "\nasync function localBackupStatus(");
-    vm.runInContext(`${deferredCode}\n${receiveCode}\n${requestCode}`, context);
     return {
       context,
+      coordinator,
       fetchFn,
-      receiveCompanyBackupClientState: vm.runInContext("receiveCompanyBackupClientState", context),
-      localBackupRequest: vm.runInContext("localBackupRequest", context),
+      receiveCompanyBackupClientState: coordinator.receiveClientState,
+      localBackupRequest: coordinator.localRequest,
     };
   }
 
@@ -493,16 +502,17 @@ describe("electron/main.mjs company backup IPC and loopback request guards", () 
 
     const harness = loadBackupGuards({ serverProc: proc });
     harness.context.mainWindow = win;
-    harness.context.companyBackupClientStateRequest = {
+    const expectedScope = harness.coordinator.scope();
+    harness.coordinator.setClientStateRequestForTest({
       requestId: "req-1",
       win,
       contents,
       frame: mainFrame,
       url: mainFrame.url,
-      scope: { key: "k1", generation: 1 },
+      scope: expectedScope,
       proc,
       finish,
-    };
+    });
 
     // Wrong frame/sender is silently ignored without resolving pending request
     harness.receiveCompanyBackupClientState(
