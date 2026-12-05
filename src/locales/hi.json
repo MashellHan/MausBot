@@ -4388,5 +4388,11 @@
   "voice.builtInPlatforms": "बिल्ट-इन आवाज़ें केवल macOS और Windows पर उपलब्ध हैं",
   "call.live.verbatim": "बॉट के उत्तर शब्दशः पढ़ें",
   "call.live.verbatimHint": "Gemini केवल सुनता है। आप जो कुछ कहते हैं वह बॉट के अपने मॉडल को जाता है, और उसके उत्तर बॉट की रीड-अलाउड आवाज़ में पढ़े जाते हैं। Gemini को स्वयं उत्तर देने देने के लिए इसे बंद करें।",
-  "call.live.verbatimNeedsVoice": "इस कॉल में Gemini स्वयं उत्तर देता है। बॉट के अपने उत्तर शब्दशः सुनने के लिए इस बॉट हेतु रीड-अलाउड आवाज़ सेट करें।"
+  "call.live.verbatimNeedsVoice": "इस कॉल में Gemini स्वयं उत्तर देता है। बॉट के अपने उत्तर शब्दशः सुनने के लिए इस बॉट हेतु रीड-अलाउड आवाज़ सेट करें।",
+  "server.teamMemory.forgottenTitle": "टीम के लिए भुला दिया गया",
+  "server.teamMemory.forgetTitle": "क्या टीम के लिए इसे भुला दिया जाए?",
+  "server.teamMemory.forget": "भुलाएँ",
+  "server.teamMemory.keep": "रखें",
+  "server.teamMemory.forgetWhy": "{entry} · कारण: {why}",
+  "approval.applied.teamMemoryForgotten": "{name} ने विभाग की मेमोरी से हटाया: {title}"
 }
