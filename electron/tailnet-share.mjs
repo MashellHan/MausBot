@@ -4,27 +4,15 @@
 import { execFile, spawn as spawnChild } from "node:child_process";
 import fs from "node:fs";
 
-import { tailnetOrigin } from "./tailnet.mjs";
-import { activeMacTailscaleCli, tailscaleEnvironment } from "./tailscale-check.mjs";
+import { pickAvailableServePort, servePortTaken, tailnetOrigin, tailscaleEnvironment } from "./tailnet.mjs";
+import { activeMacTailscaleCli } from "./tailscale-check.mjs";
+
+export { servePortTaken };
 
 const HTTPS_PORT = 443;
 const OFF = Object.freeze({ on: false, origin: null, https: false, problem: null });
 
-/** Whether `tailscale serve status --json` has anything on `port`, foreground sessions included. Unreadable counts as
- * taken: a share the person made themselves is never replaced on a guess. */
-export function servePortTaken(stdout, port = HTTPS_PORT) {
-  let parsed;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return true;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return true;
-  const holds = (config) => Boolean(config?.TCP && Object.hasOwn(config.TCP, String(port)));
-  return holds(parsed) || Object.values(parsed.Foreground ?? {}).some(holds);
-}
-
-/** Returns the existing `https://<name>` origin if `tailscale serve` already proxies `port` on 443 to this local server. */
+/** Returns the existing `https://<name>` origin if `tailscale serve` already proxies `port` on `httpsPort` to this local server. */
 export function existingServeOrigin(stdout, name, localPort, httpsPort = HTTPS_PORT) {
   if (!name || !Number.isSafeInteger(localPort) || localPort <= 0) return null;
   let parsed;
@@ -73,9 +61,10 @@ export function remotePolicyAllows({ managed, client }) {
  * `check()` is checkTailscale. `allowed()` is false while an organization's policy keeps remote access off. `apply` takes
  * the saved Tailscale route, `attach` each new server process; a server process forgets its share when it exits.
  * `recheck` follows a change in `allowed()`. `markerFile()` notes a running `tailscale serve`, so the next launch can end
- * one a crash left behind.
+ * one a crash left behind. Pass `httpsPorts` (e.g. `[443, 8443, 10000]`) to fall back to an alternate HTTPS serve port
+ * when port 443 is already in use by another service or profile.
  */
-export function createTailnetShare({ check, allowed = () => true, spawn = spawnChild, serveStatus = readServeStatus, existingServeCli = activeMacTailscaleCli, markerFile = () => null, commandLine = readCommandLine, kill = process.kill.bind(process), settleMs = 2_500, answerMs = 5_000, log = () => {} }) {
+export function createTailnetShare({ check, allowed = () => true, spawn = spawnChild, serveStatus = readServeStatus, existingServeCli = activeMacTailscaleCli, markerFile = () => null, commandLine = readCommandLine, kill = process.kill.bind(process), httpsPorts = [HTTPS_PORT], settleMs = 2_500, answerMs = 5_000, log = () => {} }) {
   let server = null;
   let starting = null;
   let quitting = false;
@@ -125,7 +114,8 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       return;
     }
     const { pid, port } = marker ?? {};
-    const command = `serve --https=${HTTPS_PORT} http://127.0.0.1:${port}`;
+    const httpsPort = Number.isInteger(marker?.httpsPort) && marker.httpsPort > 0 && marker.httpsPort <= 65535 ? marker.httpsPort : HTTPS_PORT;
+    const command = `serve --https=${httpsPort} http://127.0.0.1:${port}`;
     if (Number.isSafeInteger(pid) && pid > 0 && Number.isSafeInteger(port) && (await commandLine(pid)).includes(command)) {
       log("tailnet: ending a tailscale serve an earlier run left behind");
       try {
@@ -153,18 +143,22 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
   /** The HTTPS origin once `tailscale serve` is up and Tailscale lists it, else null. */
   async function startServing(cli, name, port) {
     const currentServe = await serveStatus(cli);
-    if (servePortTaken(currentServe)) {
-      const reused = existingServeOrigin(currentServe, name, port);
+    // Reuse an existing tailscale serve origin that already proxies this local server on any configured HTTPS port first.
+    for (const candidatePort of httpsPorts) {
+      const reused = existingServeOrigin(currentServe, name, port, candidatePort);
       if (reused) {
-        log("tailnet: port 443 already proxies to this server; reusing existing tailscale serve origin");
+        log(`tailnet: port ${candidatePort} already proxies to this server; reusing existing tailscale serve origin`);
         return { origin: reused, external: true };
       }
-      log("tailnet: port 443 already serves something; listening on the tailnet instead");
+    }
+    const chosenPort = pickAvailableServePort(currentServe, httpsPorts);
+    if (!chosenPort) {
+      log(`tailnet: serve ports (${httpsPorts.join(", ")}) already serve something; listening on the tailnet instead`);
       return null;
     }
     let child;
     try {
-      child = spawn(cli, ["serve", `--https=${HTTPS_PORT}`, `http://127.0.0.1:${port}`], { stdio: "ignore", env: tailscaleEnvironment(), windowsHide: true });
+      child = spawn(cli, ["serve", `--https=${chosenPort}`, `http://127.0.0.1:${port}`], { stdio: "ignore", env: tailscaleEnvironment(), windowsHide: true });
     } catch {
       return null;
     }
@@ -172,7 +166,8 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
     const file = markerFile();
     if (file && child.pid) {
       try {
-        fs.writeFileSync(file, JSON.stringify({ pid: child.pid, port }), { mode: 0o600 });
+        const note = chosenPort === HTTPS_PORT ? { pid: child.pid, port } : { pid: child.pid, port, httpsPort: chosenPort };
+        fs.writeFileSync(file, JSON.stringify(note), { mode: 0o600 });
       } catch {
       }
     }
@@ -185,7 +180,7 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       return null;
     }
     // Serve waits on an enablement link without saying so; only a listed port is a share.
-    const listed = servePortTaken(await serveStatus(cli));
+    const listed = servePortTaken(await serveStatus(cli), chosenPort);
     starting = null;
     if (!listed || quitting) {
       child.kill("SIGTERM");
@@ -193,7 +188,7 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       log("tailnet: tailscale serve did not take the port; listening on the tailnet instead");
       return null;
     }
-    const entry = { child, port, name, exited, stopping: false };
+    const entry = { child, port, httpsPort: chosenPort, name, exited, stopping: false };
     serving = entry;
     void exited.then(() => {
       if (entry.stopping || serving !== entry) return;
@@ -203,7 +198,7 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
       forgetMarker();
       void enqueue(reconcile);
     });
-    return { origin: tailnetOrigin(name, HTTPS_PORT, true), external: false };
+    return { origin: tailnetOrigin(name, chosenPort, true), external: false };
   }
 
   async function reconcile() {
@@ -228,15 +223,19 @@ export function createTailnetShare({ check, allowed = () => true, spawn = spawnC
     }
     if (serving && (serving.port !== server.port || serving.name !== name)) await stopServing();
     let served = serving
-      ? { origin: tailnetOrigin(name, HTTPS_PORT, true), external: false }
+      ? { origin: tailnetOrigin(name, serving.httpsPort, true), external: false }
       : ready && status.https && status.cli && !httpsBroken ? await startServing(status.cli, name, server.port) : null;
     if (!served && ready && !status.cli) {
       const macCli = existingServeCli();
       if (macCli) {
-        const reused = existingServeOrigin(await serveStatus(macCli), name, server.port);
-        if (reused) {
-          log("tailnet: reusing existing Tailscale.app serve proxy origin");
-          served = { origin: reused, external: true };
+        const macStatus = await serveStatus(macCli);
+        for (const candidatePort of httpsPorts) {
+          const reused = existingServeOrigin(macStatus, name, server.port, candidatePort);
+          if (reused) {
+            log("tailnet: reusing existing Tailscale.app serve proxy origin");
+            served = { origin: reused, external: true };
+            break;
+          }
         }
       }
     }
