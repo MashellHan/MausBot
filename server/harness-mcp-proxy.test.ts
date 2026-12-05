@@ -7,6 +7,7 @@ import { OUTBOUND_HOLD_MS } from "./outbound-hold.ts";
 import { PHONE_RECOVERY } from "./phones/instructions.ts";
 import { PHONE_RECONNECT_WAIT_MS, PHONE_SEND_TIMEOUT_MS } from "./phones/jobs.ts";
 import { harnessMcpRequest } from "./harness-mcp-proxy.ts";
+import { definitionBytes } from "./tool-list-budget.ts";
 import { toolSchemaProfile } from "./tool-schema-profile.ts";
 
 let server: Server;
@@ -220,6 +221,16 @@ describe("harness MCP capability proxy", () => {
     expect(Buffer.byteLength(JSON.stringify(reply.result.tools))).toBeLessThanOrEqual(gemini.maxListBytes!);
     expect(reply.result.tools[0]!.inputSchema.properties.columns).toMatchObject({ type: "array", items: { type: "string" } });
     expect(reply.result.tools[0]!.inputSchema.properties.options.properties.filler).not.toHaveProperty("description");
+
+    const tool = { name: "data_sql", description: "Run SQL. It reads the bot's tables.", inputSchema: { type: "object", additionalProperties: true, properties: { sql: { type: "string", description: "One statement." } } } };
+    payload = { result: { tools: [tool], instructions: "DuckDB" } };
+    const shortest = { name: "data_sql", description: tool.description, inputSchema: { type: "object", properties: { sql: { type: "string" } } } };
+    const share = `listShare:${definitionBytes(shortest)}`;
+    await expect(harnessMcpRequest(frame("tools/list"), { ...connection("data"), schemaProfile: share })).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: {
+      instructions: "DuckDB", tools: [shortest] } });
+    payload = { result: { content: [{ type: "text", text: "1 row" }] } };
+    await expect(harnessMcpRequest(frame("tools/call", { name: "data_sql", arguments: { sql: "select 1" } }), { ...connection("data"), schemaProfile: share }))
+      .resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "1 row" }] } });
   });
 
   it("refuses to start without a known tool family", async () => {

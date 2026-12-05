@@ -24,6 +24,8 @@ Add an entry under `"instances"` in `~/.openmausbot/config.json`, then restart t
 
 `config.cli` includes the command and its arguments, so `"npx -y some-agent acp"` is valid. Use an absolute executable path if the app cannot find it on its `PATH` (for example `/home/you/.local/bin/vibe-acp`, or a Windows `.cmd` shim); a desktop launch may have a different path from your terminal. `displayName` sets the name shown in the model picker; the per-bot picker lists the instance, not a generic driver name. To set the command in the app, open **Settings → AI**, find the instance under **More providers** if needed, select **Manage** or **Set up**, expand **CLI path and updates**, then select **Set CLI…**. An instance without a command stays visible with a setup hint.
 
+`config.versionCommand` is an optional version check command, arguments included. For MiniMax Code on Windows, use `"config": { "cli": "mcode.cmd acp", "versionCommand": "mcode.cmd --version" }`. If you omit it, the app appends `--version` to `config.cli` for the version check.
+
 ## Authentication and models
 
 The custom driver has no sign-in flow. Authenticate with the CLI itself, or provide a credential under a CLI-specific name in the instance's `"environment"`. The CLI must be able to read that sign-in where MausBot runs it. A Team Cloud can give each audience a separate engine home, so a terminal sign-in for an arbitrary CLI is not guaranteed to appear in its bot's session.
