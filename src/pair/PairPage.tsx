@@ -179,12 +179,15 @@ export function PairPage({
   }, []);
 
   useEffect(() => {
-    if (pendingPwaReplace || opening || initialCode) return;
+    if (pendingPwaReplace || opening || initialCode || initialEmail) return;
     let active = true;
-    void tryTailnetPeerReauth().then((reauthed) => {
-      if (!active || !reauthed) return;
+    void (async () => {
+      if (!await tryTailnetPeerReauth()) return;
+      if (!active) return;
+      const state = await readSessionState();
+      if (!active || state.kind !== "session") return;
       location.replace(pairedDestination(location.search));
-    });
+    })();
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
