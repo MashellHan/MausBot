@@ -58,7 +58,7 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ra
       reorder.onKeyDown?.(event);
     }
   };
-  const dot = (testId: string, tone: string) => <span data-testid={testId} aria-hidden="true" className={cn("absolute -right-0.5 -top-0.5 size-3 rounded-full", tone, RING)} />;
+  const dot = (testId: string, tone: string) => <span data-testid={testId} aria-hidden="true" className={cn("absolute -end-0.5 -top-0.5 size-3 rounded-full", tone, RING)} />;
   return (
     <div
       role={renaming ? undefined : "button"}
