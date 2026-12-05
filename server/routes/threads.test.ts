@@ -76,9 +76,9 @@ async function serve(options: ServeOptions) {
   const deps: ThreadRouteDeps = {
     store,
     coordinator: {
-      job: () => undefined,
+      job: () => ({ scopes: [], rows: [] }),
       node: () => undefined,
-      stopHandoff: () => ({ ok: false, status: 404, error: "no such handoff" }),
+      stopHandoff: () => undefined,
     },
     groupThreadIsWorking: () => false,
     userName: () => "Alex",
@@ -119,7 +119,7 @@ async function serve(options: ServeOptions) {
         followsBotModel: task.modelSelection === undefined,
       })),
     } as unknown as WireBot),
-    botComputerControlSnapshot: options.botComputerControlSnapshot ?? (() => ({ held: false, helpReason: null })),
+    botComputerControlSnapshot: options.botComputerControlSnapshot ?? (() => ({ held: false, helpReason: null, heldSinceMs: null })),
     messageFileRootsForThread: () => [],
     viewerFor: () => SEES_EVERYTHING,
     visibleTo: () => visible,
@@ -183,6 +183,7 @@ describe("createThreadRoutes", () => {
       botComputerControlSnapshot: () => ({
         held: true,
         helpReason: "Needs sign-in on bank.example",
+        heldSinceMs: 1_000,
         help: {
           threadId: "secret-thread",
           site: "bank.example",
