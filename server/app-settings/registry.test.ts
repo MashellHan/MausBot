@@ -349,7 +349,7 @@ describe("createSettingsRegistry core entries", () => {
       bots: [
         makeBot({ id: "helper-1", name: "Maus", defaultBot: {}, sidebarHidden: false }),
         makeBot({ id: "chief-1", name: "Ada", chiefOfStaff: true, hidden: false }),
-        makeBot({ id: "moved-1", name: "Nomad", movedTo: { target: "cloud" } as BotRecord["movedTo"] }),
+        makeBot({ id: "moved-1", name: "Nomad", movedTo: { target: "cloud" } as unknown as BotRecord["movedTo"] }),
       ],
       savedStepsHere: false,
     });
@@ -595,8 +595,8 @@ describe("routeBackedRegistry", () => {
         name: string,
         respond: (req: { method: string; path: string; body: unknown }) => { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> }>,
       ): RouteHandler =>
-      async ({ res, path, method, json, readBody }) => {
-        const body = await readBody();
+      async ({ req, res, path, method, json, readBody }) => {
+        const body = await readBody(req);
         calls.push({ route: name, method, path, body });
         const reply = await respond({ method, path, body });
         json(res, reply.status, reply.body);
