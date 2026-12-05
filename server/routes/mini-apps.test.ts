@@ -528,8 +528,11 @@ describe("paired PWA bridge access on Mini App routes", () => {
     const updateGrants = vi.fn(() => ({ app: { id, revision: 2 } }));
     const rollback = vi.fn(async () => ({ app: { id, revision: 2 } }));
     const archive = vi.fn(() => ({ app: { id, revision: 2, status: "archived" } }));
-    const checkUpdate = vi.fn(async () => ({ installedVersion: null, status: "up-to-date" }));
+    const checkUpdate = vi.fn(async () => ({ installedVersion: "1.0.0", status: "available", available: { appVersion: "1.1.0", sourceCommit: "a".repeat(40) } }));
     const applyUpdate = vi.fn(async () => ({ app: { id, revision: 2 }, replayed: false }));
+    const updatePolicy = vi.fn(() => ({ autoUpdate: false }));
+    const setUpdatePolicy = vi.fn((_actor: unknown, raw: { autoUpdate: boolean }) => ({ autoUpdate: raw.autoUpdate }));
+    const setAppAutoUpdate = vi.fn((_actor: unknown, appId: string, raw: { autoUpdate: boolean | null }) => ({ id: appId, autoUpdate: raw.autoUpdate }));
     const requireGithubActivity = vi.fn();
     const requireHongguo = vi.fn(() => ({ revision: 1, nativeKind: "hongguo", nativeIdentity: "hongguo" }));
     const catalog = vi.fn(async () => ({ items: [], categories: [], nextCursor: null }));
@@ -575,6 +578,7 @@ describe("paired PWA bridge access on Mini App routes", () => {
       apps: {
         list, reorder, documentMeta, document, state, query, queryBatch, dashboardRead,
         publish, updateGrants, rollback, archive, checkUpdate, applyUpdate,
+        updatePolicy, setUpdatePolicy, setAppAutoUpdate,
         requireGithubActivity, requireHongguo, hongguoHistory, hongguoPreferences,
       } as never,
       data: { listDatasets: vi.fn(async () => []), forDataset: vi.fn(), promoteForBot: vi.fn() } as never,
@@ -738,15 +742,30 @@ describe("paired PWA bridge access on Mini App routes", () => {
       expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/history`, { expectedRevision: 1, action: "list" })).status).toBe(200);
       expect((await sendViaBridge("POST", `/api/mini-apps/${id}/hongguo/preferences`, { expectedRevision: 1, autoplayNext: true })).status).toBe(200);
 
-      // Admin/destructive/host routes remain 403 for paired PWA clients (and do not touch domain handlers).
+      // Paired owner PWA session may check and apply verified release updates while preserving expectedRevision/requestKey.
+      const checkRes = await sendViaBridge("GET", `/api/mini-apps/${id}/update`);
+      expect(checkRes.status).toBe(200);
+      expect(checkUpdate).toHaveBeenCalledTimes(1);
+      const updatePayload = {
+        appVersion: "1.1.0",
+        sourceCommit: "a".repeat(40),
+        expectedRevision: 1,
+        requestKey: "pwa-update-1",
+      };
+      const applyRes = await sendViaBridge("POST", `/api/mini-apps/${id}/update`, updatePayload);
+      expect(applyRes.status).toBe(200);
+      expect(applyUpdate).toHaveBeenCalledWith(expect.objectContaining({ writeAllowed: true }), id, updatePayload, expect.any(AbortSignal));
+
+      // Admin/destructive/host routes (including auto-update policy toggles) remain 403 for paired PWA clients.
       for (const [method, path, body] of [
         ["POST", "/api/mini-apps", { slug: "evil" }],
         ["POST", `/api/mini-apps/${id}/publish`, { slug: "evil" }],
         ["POST", `/api/mini-apps/${id}/grants`, {}],
         ["POST", `/api/mini-apps/${id}/rollback`, {}],
         ["POST", `/api/mini-apps/${id}/archive`, {}],
-        ["GET", `/api/mini-apps/${id}/update`, undefined],
-        ["POST", `/api/mini-apps/${id}/update`, {}],
+        ["GET", "/api/mini-apps/update-policy", undefined],
+        ["PUT", "/api/mini-apps/update-policy", { autoUpdate: true }],
+        ["PUT", `/api/mini-apps/${id}/auto-update`, { autoUpdate: true }],
         ["POST", `/api/mini-apps/${id}/agent-md`, {}],
         ["PUT", `/api/mini-apps/${id}/agent-md`, {}],
         ["GET", "/api/mini-apps/sources", undefined],
@@ -763,10 +782,42 @@ describe("paired PWA bridge access on Mini App routes", () => {
       expect(updateGrants).not.toHaveBeenCalled();
       expect(rollback).not.toHaveBeenCalled();
       expect(archive).not.toHaveBeenCalled();
-      expect(checkUpdate).not.toHaveBeenCalled();
-      expect(applyUpdate).not.toHaveBeenCalled();
+      expect(updatePolicy).not.toHaveBeenCalled();
+      expect(setUpdatePolicy).not.toHaveBeenCalled();
+      expect(setAppAutoUpdate).not.toHaveBeenCalled();
+
+      // Local owner can inspect and toggle workspace and per-app auto-update settings.
+      const callAsLocal = async (method: string, path: string, body?: unknown, auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] }) => {
+        const req = new IncomingMessage(new Socket());
+        Object.defineProperty(req.socket, "remoteAddress", { value: "127.0.0.1", configurable: true });
+        const jsonSpy = vi.fn();
+        await route({
+          method,
+          path,
+          url: new URL(path, "http://127.0.0.1"),
+          req,
+          res: new ServerResponse(req),
+          auth,
+          json: jsonSpy,
+          readBody: async () => body,
+        });
+        return jsonSpy.mock.calls[0] as [ServerResponse, number, Record<string, unknown>];
+      };
+      expect((await callAsLocal("GET", "/api/mini-apps/update-policy"))[1]).toBe(200);
+      expect((await callAsLocal("PUT", "/api/mini-apps/update-policy", { autoUpdate: true }))[1]).toBe(200);
+      expect((await callAsLocal("PUT", `/api/mini-apps/${id}/auto-update`, { autoUpdate: true }))[1]).toBe(200);
+      expect(setUpdatePolicy).toHaveBeenCalledWith(expect.anything(), { autoUpdate: true });
+      expect(setAppAutoUpdate).toHaveBeenCalledWith(expect.anything(), id, { autoUpdate: true });
+
+      // Companion device loopback callers remain 403 on update and auto-update routes.
+      const companionAuth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "comp-1" };
+      expect((await callAsLocal("GET", `/api/mini-apps/${id}/update`, undefined, companionAuth))[1]).toBe(403);
+      expect((await callAsLocal("POST", `/api/mini-apps/${id}/update`, updatePayload, companionAuth))[1]).toBe(403);
+      expect((await callAsLocal("PUT", "/api/mini-apps/update-policy", { autoUpdate: true }, companionAuth))[1]).toBe(403);
 
       // Negative auth invariants: non-PWA session, teamRole session, missing client scope, !localEnabled, and non-bridge socket.
+      checkUpdate.mockClear();
+      applyUpdate.mockClear();
       const { pwa: _pwa, ...nonPwaRecord } = pwaSession.session;
       currentAuth = {
         kind: "session",
@@ -775,6 +826,8 @@ describe("paired PWA bridge access on Mini App routes", () => {
         session: nonPwaRecord,
       };
       expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/update`)).status).toBe(403);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/update`, updatePayload)).status).toBe(403);
 
       currentAuth = {
         kind: "session",
@@ -783,6 +836,8 @@ describe("paired PWA bridge access on Mini App routes", () => {
         session: { ...pwaSession.session, teamRole: "member" },
       };
       expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/update`)).status).toBe(403);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/update`, updatePayload)).status).toBe(403);
 
       currentAuth = {
         kind: "session",
@@ -791,10 +846,12 @@ describe("paired PWA bridge access on Mini App routes", () => {
         session: { ...pwaSession.session },
       };
       expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/update`, updatePayload)).status).toBe(403);
 
       currentAuth = pwaSession;
       localEnabled = false;
       expect((await sendViaBridge("GET", "/api/mini-apps")).status).toBe(403);
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/update`, updatePayload)).status).toBe(403);
       localEnabled = true;
 
       const directReq = new IncomingMessage(new Socket());
@@ -813,6 +870,9 @@ describe("paired PWA bridge access on Mini App routes", () => {
       expect(directJson).toHaveBeenCalledWith(expect.any(ServerResponse), 403, {
         error: "Mini Apps are available only to this local workspace's owner.",
       });
+      expect((await callAsLocal("POST", `/api/mini-apps/${id}/update`, updatePayload, pwaSession))[1]).toBe(403);
+      expect(checkUpdate).not.toHaveBeenCalled();
+      expect(applyUpdate).not.toHaveBeenCalled();
     } finally {
       getCover.mockRestore();
       fetchMedia.mockRestore();
@@ -922,6 +982,9 @@ describe("paired PWA bridge access on Mini App routes", () => {
       ["POST", `/api/mini-apps/${id}/archive`, {}],
       ["GET", `/api/mini-apps/${id}/update`, undefined],
       ["POST", `/api/mini-apps/${id}/update`, {}],
+      ["GET", "/api/mini-apps/update-policy", undefined],
+      ["PUT", "/api/mini-apps/update-policy", { autoUpdate: true }],
+      ["PUT", `/api/mini-apps/${id}/auto-update`, { autoUpdate: true }],
       ["POST", `/api/mini-apps/${id}/agent-md`, {}],
       ["GET", "/api/mini-apps/sources", undefined],
     ] as const) {

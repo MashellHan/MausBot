@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MINI_APP_ICON_PRESETS, MINI_APP_SHIPPED_TEMPLATE_KINDS, type MiniAppCustomIcon, type MiniAppDashboardRead, type MiniAppGrantsUpdate, type MiniAppIconPreset, type MiniAppPublish, type MiniAppQuery, type MiniAppQueryBatchRequest, type MiniAppUpdateApply } from "../../shared/mini-apps.ts";
+import { MINI_APP_ICON_PRESETS, MINI_APP_SHIPPED_TEMPLATE_KINDS, type MiniAppAutoUpdateSetting, type MiniAppCustomIcon, type MiniAppDashboardRead, type MiniAppGrantsUpdate, type MiniAppIconPreset, type MiniAppPublish, type MiniAppQuery, type MiniAppQueryBatchRequest, type MiniAppUpdateApply, type MiniAppUpdatePolicy } from "../../shared/mini-apps.ts";
 import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR, LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID } from "../../shared/local-dashboard.ts";
 
 export const bindingNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/);
@@ -161,6 +161,26 @@ export const releaseUpdateApplySchema = z.object({
 export function parseReleaseUpdateApply(raw: unknown): MiniAppUpdateApply {
   const parsed = releaseUpdateApplySchema.safeParse(raw);
   if (!parsed.success) throw appFailure(400, "Invalid Mini App release update request.");
+  return parsed.data;
+}
+
+export const updatePolicySchema = z.object({
+  autoUpdate: z.boolean(),
+}).strict();
+
+export function parseUpdatePolicyUpdate(raw: unknown): MiniAppUpdatePolicy {
+  const parsed = updatePolicySchema.safeParse(raw);
+  if (!parsed.success) throw appFailure(400, "Invalid Mini App update policy.");
+  return parsed.data;
+}
+
+export const appAutoUpdateSchema = z.object({
+  autoUpdate: z.boolean().nullable(),
+}).strict();
+
+export function parseAppAutoUpdate(raw: unknown): MiniAppAutoUpdateSetting {
+  const parsed = appAutoUpdateSchema.safeParse(raw);
+  if (!parsed.success) throw appFailure(400, "Invalid Mini App auto-update setting.");
   return parsed.data;
 }
 
