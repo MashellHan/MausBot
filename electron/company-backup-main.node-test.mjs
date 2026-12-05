@@ -71,6 +71,7 @@ function fixture({ sessionOnly = false, privateFile = false } = {}) {
     managedDesktopRelay: { sendLibrary: async (proc, library) => { f.librarySent.push({ proc, library }); } },
     installCloudPlanIpc: () => {},
     registerMiniAppSurfaceIpc: () => {},
+    cloudMain: { installIpc: () => {} },
     createCompanyBackupCoordinator: options => {
       const coordinator = createCompanyBackupCoordinator({
         ...options,
