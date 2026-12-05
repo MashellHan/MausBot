@@ -58,7 +58,7 @@ it("keeps a routine conversation across real HTTP runs until the setting is turn
     expect(new Set([firstThread, thirdThread, fourthThread]).size).toBe(3);
     expect((await patch({ sameConversation: true })).sameConversation).toBe(true);
     expect(await run()).toBe(fourthThread);
-    await control("threads", "delete", bot.id, fourthThread, "--yes");
+    await api("DELETE", `/api/bots/${bot.id}/tasks/${fourthThread}`, 200);
     const replacement = await run();
     expect(replacement).not.toBe(fourthThread);
     expect(await run()).toBe(replacement);
