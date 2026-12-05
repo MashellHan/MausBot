@@ -4813,5 +4813,18 @@
   "server.teamMemory.forget": "Забути",
   "server.teamMemory.keep": "Залишити",
   "server.teamMemory.forgetWhy": "{entry} · Причина: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} видалив із пам'яті відділу: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} видалив із пам'яті відділу: {title}",
+  "native.sshLaunch.connecting": "Під'єднання до {name}…",
+  "native.sshLaunch.fellBack": "{reason} Поки що ви на «Цей комп'ютер». Коли {name} знову відповість, застосунок повернеться до нього.",
+  "native.sshLaunch.stay": "Залишитися на «Цей комп'ютер»",
+  "native.sshLaunch.back": "{name} знову на зв'язку",
+  "native.sshLaunch.switchBack": "Перейти",
+  "native.sshLaunch.notNow": "Не зараз",
+  "native.sshLaunch.dropped": "{name} знову перестав відповідати, тож застосунок лишається на «Цей комп'ютер». Він спитає знову, коли {name} повернеться.",
+  "native.sshLaunch.reason.down": "Цей комп'ютер зараз не може під'єднатися до нього через SSH.",
+  "native.sshLaunch.reason.noServer": "Машина відповідає, але сервер на ній не запущено.",
+  "native.sshLaunch.reason.slow": "Він не відповів вчасно.",
+  "native.sshLaunch.pickPlace": "Виберіть інше місце ліворуч або виберіть його знову в меню «Сервер», коли він повернеться.",
+  "servers.makeHomeConfirm": "Перенести моїх ботів",
+  "servers.makeHomeAfter": "Тоді цей комп'ютер зникне зі списку місць ліворуч. Щоб повернутися, видаліть {name} з цього списку: знову відкриється копія цього комп'ютера такою, якою вона була до переїзду."
 }
