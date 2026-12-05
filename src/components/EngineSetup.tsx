@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
 import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { EngineBrowserSignIn } from "./EngineBrowserSignIn";
 import { ClaudeSignIn } from "./ClaudeSignIn";
+import { CopySignInLink, opensLinkLater, SignInPlaceNote, useRemoteSignInPlace } from "./SignInPlace";
 import { RefreshEngines } from "./EngineLibrary";
 import { AppCopyNotice, AppCopySetup } from "./EngineAppCopy";
 import { installCommandFor, noteAppCopySwitch } from "@/state/engine-install";
@@ -284,13 +285,37 @@ function installsAntigravityCli(instance: InstanceInfo): boolean {
   return instance.driverKind === "antigravityAgent" && !/^agy_acp_server$/iu.test(instance.cli?.trim() ?? "");
 }
 
+type InstallStep = { phase: "downloading"; bytes: number; total: number | null } | { phase: "checking" };
+const megabytes = (bytes: number) => String(Math.round(bytes / 1_000_000));
+
+/** Where the server's install of this engine is, read every second while it runs. */
+function useInstallStep(instance: InstanceInfo, installing: boolean): InstallStep | null {
+  const [step, setStep] = useState<InstallStep | null>(null);
+  useEffect(() => {
+    if (!installing || instance.driverKind !== "antigravityAgent") { setStep(null); return; }
+    let live = true;
+    const read = () => void api<{ step?: InstallStep }>(`/api/instances/${encodeURIComponent(instance.instanceId)}/install`)
+      .then((answer) => { if (live) setStep(answer.step ?? null); }, () => {});
+    read();
+    const timer = window.setInterval(read, 1_000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [installing, instance.instanceId, instance.driverKind]);
+  return step;
+}
+
+type GoogleFlow = { flowId: string; authorizationUrl: string; pastedCode: boolean; expiresAt: string | null };
+const expiryTime = (expiresAt: string | null) => expiresAt && Number.isFinite(Date.parse(expiresAt))
+  ? new Date(expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
+
 function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; signInOnly: boolean }) {
   const { state, refreshInstances, refreshModels } = useStore();
   const [busy, setBusy] = useState<"install" | "signin" | "complete" | "check" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [flow, setFlow] = useState<{ flowId: string; authorizationUrl: string; pastedCode: boolean } | null>(null);
+  const [flow, setFlow] = useState<GoogleFlow | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
   const managed = instance.install!.managed!;
+  const remotePlace = useRemoteSignInPlace();
+  const step = useInstallStep(instance, !signInOnly && (busy === "install" || instance.snapshot.installing === true));
 
   const flowId = flow?.flowId;
   useEffect(() => {
@@ -351,8 +376,8 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
       return;
     }
     if (!auth.flowId || !auth.authorizationUrl) throw new Error(t("engineSetup.googleNoLink"));
-    setFlow({ flowId: auth.flowId, authorizationUrl: auth.authorizationUrl, pastedCode: auth.kind === "pasted-code" });
-    await openLink(auth.authorizationUrl);
+    setFlow({ flowId: auth.flowId, authorizationUrl: auth.authorizationUrl, pastedCode: auth.kind === "pasted-code", expiresAt: auth.expiresAt ?? null });
+    if (opensLinkLater()) await openLink(auth.authorizationUrl);
   });
 
   const complete = () => run("complete", async () => {
@@ -372,31 +397,40 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   });
 
   if (!signInOnly) {
+    // The server installs it on its own too (the engine updater): the card says so and waits for it.
+    const installing = busy === "install" || instance.snapshot.installing === true;
+    const installLine = !installing ? null
+      : step?.phase === "checking" ? t("engineSetup.installChecking")
+      : step?.phase === "downloading" && step.total ? t("engineSetup.installDownloading", { done: megabytes(step.bytes), total: megabytes(step.total) })
+      : t("engineSetup.installing");
     return (
       <div className="mt-3">
         <button
           type="button"
-          disabled={busy !== null}
+          disabled={installing || busy !== null}
           onClick={() => void install()}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
         >
-          {busy === "install" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          {busy === "install" ? t("engineSetup.installing") : instance.driverKind === "antigravityAgent"
+          {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+          {installing ? installLine : instance.driverKind === "antigravityAgent"
             ? t(installsAntigravityCli(instance) ? "engineSetup.installAntigravityCli" : "engineSetup.installClassicRuntime")
             : managed.label}
         </button>
-        {!managed.sizeUnknown && <p className="mt-1.5 text-center text-[11px] text-ink-tertiary">
+        {!managed.sizeUnknown && !installing && <p className="mt-1.5 text-center text-[11px] text-ink-tertiary">
           {t("engineSetup.downloadNote", { mb: Math.ceil(managed.downloadBytes / 1024 / 1024) })}
         </p>}
-        {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
+        {error && !installing && error !== instance.snapshot.reason && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
       </div>
     );
   }
 
   const cloudHome = state.config?.cloudHome === true;
+  const pasteFirst = cloudHome || remotePlace !== null;
   return (
     <div className="mt-3 space-y-2">
-      {cloudHome && !flow?.pastedCode && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.cloudPasteHint")}</p>}
+      <SignInPlaceNote />
+      {pasteFirst && !flow && <p className="text-[12px] leading-relaxed text-ink-secondary">{t(instance.snapshot.nativeCli ? "engineSetup.pasteCodeHint" : "engineSetup.cloudPasteHint")}</p>}
+      {pasteFirst && flow && !flow.pastedCode && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.cloudPasteHint")}</p>}
       <button
         type="button"
         disabled={busy !== null}
@@ -407,10 +441,11 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
         {busy === "signin"
           ? t("engineSetup.startingGoogle")
           : flow
-            ? t("engineSetup.openGoogleAgain")
+            ? t(remotePlace ? "engineSetup.openGoogle" : "engineSetup.openGoogleAgain")
             : t("engineSetup.signInGoogle")}
       </button>
-      {busy === "signin" && <p role="status" className="text-[12px] text-ink-secondary">{t("engineSetup.antigravitySlow")}</p>}
+      {flow && remotePlace && <CopySignInLink link={flow.authorizationUrl} />}
+      {busy === "signin" && <p role="status" className="text-[12px] text-ink-secondary">{t(remotePlace ? "engineSetup.antigravitySlowLink" : "engineSetup.antigravitySlow")}</p>}
       {flow?.pastedCode && (
         <div data-code-paste className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
           <p className="leading-relaxed">{t("engineSetup.pasteCodeHint")}</p>
@@ -439,7 +474,7 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
             {busy === "check" ? t("common.checking") : t("engineSetup.finishedSignIn")}
           </button>
           <div data-redirect-paste className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-            <p>{t(cloudHome ? "engineSetup.cloudPasteSummary" : "engineSetup.otherComputer")}</p>
+            <p>{t(pasteFirst ? "engineSetup.cloudPasteSummary" : "engineSetup.otherComputer")}</p>
             <p className="mt-2 leading-relaxed">{t("engineSetup.otherComputerHint")}</p>
             <input
               value={callbackUrl}
@@ -459,7 +494,8 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
           </div>
         </>
       )}
-      {error && <p className="text-[12px] text-danger">{error}</p>}
+      {flow && expiryTime(flow.expiresAt) && <p className="text-[11px] text-ink-secondary">{t("engineSetup.chatgpt.expires", { time: expiryTime(flow.expiresAt)! })}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     </div>
   );
 }
@@ -591,6 +627,7 @@ export function EngineSetup({
   description: descriptionOverride,
   quiet = false,
   onHost = false,
+  inAccount = false,
 }: {
   instance: InstanceInfo;
   className?: string;
@@ -600,6 +637,8 @@ export function EngineSetup({
   quiet?: boolean;
   /** A paired desktop: sign-in and setup happen on the host, whose AIs it uses. */
   onHost?: boolean;
+  /** Under an account row, which already names the engine. */
+  inAccount?: boolean;
 }) {
   const { state } = useStore();
   const cloudHome = state.config?.cloudHome === true;
@@ -680,17 +719,19 @@ export function EngineSetup({
 
   return (
     <div className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
-          {signInOnly ? <LogIn size={14} /> : <Download size={14} />}
-        </span>
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{title}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{description}</p>
+      {inAccount ? <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{description}</p> : (
+        <div className="flex items-start gap-2.5">
+          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
+            {signInOnly ? <LogIn size={14} /> : <Download size={14} />}
+          </span>
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-ink">{title}</div>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{description}</p>
+          </div>
         </div>
-      </div>
+      )}
 
-      {instance.snapshot.state === "unavailable" && instance.snapshot.reason && !cloudReasonHidden && (quiet ? (
+      {instance.snapshot.state === "unavailable" && instance.snapshot.reason && !cloudReasonHidden && !instance.snapshot.missing && !instance.snapshot.installing && (quiet ? (
         <details data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-ink-tertiary">
           <summary className="cursor-pointer select-none hover:text-ink-secondary">{t("engineSetup.details")}</summary>
           <p className="mt-1 whitespace-pre-wrap">{instance.snapshot.reason}</p>
@@ -700,6 +741,12 @@ export function EngineSetup({
           {instance.snapshot.reason}
         </p>
       ))}
+
+      {instance.snapshot.oldCli && !instance.snapshot.installing && (
+        <p data-antigravity-old-cli className="mt-2 break-words text-[12px] leading-relaxed text-ink-secondary">
+          {t("engineSetup.antigravity.oldCli", { version: instance.snapshot.oldCli.version, path: instance.snapshot.oldCli.path })}
+        </p>
+      )}
 
       {engineBrowserSignIn ? (
         <EngineBrowserSignIn key={instance.instanceId} instanceId={instance.instanceId} name={engineDisplayName(instance)} />

@@ -1711,6 +1711,13 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "forget"
+            ]
+          },
           "kind": {
             "type": "string",
             "enum": [
