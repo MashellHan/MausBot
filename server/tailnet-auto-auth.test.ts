@@ -8,10 +8,12 @@ import { describe, expect, it } from "vitest";
 import { SessionRegistry, cookieMaxAgeSeconds } from "./sessions.ts";
 import { parseCookies, requestOrigin, serializeSessionCookie } from "./request-auth.ts";
 import {
+  findTailscaleBinary,
   handleTailnetPeerAuthRoute,
   parseTailscaleSelfIdentity,
   parseTailscaleWhois,
   tailnetRequestPeerIp,
+  tailscaleEnvironment,
   verifySameAccountTailnetPeer,
 } from "./tailnet-auto-auth.ts";
 
@@ -284,6 +286,100 @@ describe("tailnet automatic peer auth", () => {
       run: async (args) => ({ ok: true, stdout: args[0] === "status" ? SELF_STATUS : PEER_WHOIS }),
     });
     expect(wrongEmail).toMatchObject({ ok: false, status: 403, code: "account_mismatch" });
+  });
+
+  it("discovers tailscale.exe and builds Windows PATH cleanly on win32 without probing POSIX paths", async () => {
+    const winEnv = tailscaleEnvironment(
+      {
+        Path: "C:\\Windows\\System32",
+        ProgramFiles: "D:\\Program Files",
+        "ProgramFiles(x86)": "D:\\Program Files (x86)",
+        LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local",
+      },
+      "win32",
+    );
+    expect(winEnv.PATH?.split(";")).toEqual([
+      "C:\\Windows\\System32",
+      "D:\\Program Files\\Tailscale",
+      "D:\\Program Files (x86)\\Tailscale",
+      "C:\\Users\\alice\\AppData\\Local\\Tailscale",
+      "C:\\Program Files\\Tailscale",
+      "C:\\Program Files (x86)\\Tailscale",
+    ]);
+    expect(winEnv.PATH).not.toContain("/opt/homebrew/bin");
+    expect(winEnv.TAILSCALE_BE_CLI).toBe("1");
+
+    const probed: string[] = [];
+    const fromProgramFiles = findTailscaleBinary({
+      platform: "win32",
+      env: { ProgramFiles: "D:\\Program Files", Path: "C:\\Windows\\System32" },
+      exists: (target) => {
+        probed.push(target);
+        return target === "D:\\Program Files\\Tailscale\\tailscale.exe";
+      },
+    });
+    expect(fromProgramFiles).toBe("D:\\Program Files\\Tailscale\\tailscale.exe");
+    expect(probed.some((entry) => entry.startsWith("/"))).toBe(false);
+
+    const fromLocalAppData = findTailscaleBinary({
+      platform: "win32",
+      env: { LocalAppData: "C:\\Users\\alice\\AppData\\Local" },
+      exists: (target) => target === "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe",
+    });
+    expect(fromLocalAppData).toBe("C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe");
+
+    const fromCustomPath = findTailscaleBinary({
+      platform: "win32",
+      env: { Path: "C:\\Windows\\System32;E:\\Custom\\Tailscale" },
+      exists: (target) => target === "E:\\Custom\\Tailscale\\tailscale.exe",
+    });
+    expect(fromCustomPath).toBe("E:\\Custom\\Tailscale\\tailscale.exe");
+
+    // End-to-end verification with Windows `tailscale.exe status --json` and `tailscale.exe whois --json` payloads.
+    const winSelfStatus = JSON.stringify({
+      BackendState: "Running",
+      Self: {
+        ID: "win-self-node",
+        HostName: "DESKTOP-WIN11",
+        DNSName: "desktop-win11.tail2fae13.ts.net.",
+        OS: "windows",
+        TailscaleIPs: ["100.66.4.40", "fd7a:115c:a1e0::40"],
+        UserID: 6388675453746008,
+      },
+      User: {
+        "6388675453746008": {
+          ID: 6388675453746008,
+          LoginName: "alice@example.com",
+          DisplayName: "Alice",
+        },
+      },
+    });
+    const winPeerWhois = JSON.stringify({
+      Node: {
+        ID: 9911223344,
+        StableID: "win-peer-node",
+        Name: "surface-win11.tail2fae13.ts.net.",
+        Addresses: ["100.66.4.41/32", "fd7a:115c:a1e0::41/128"],
+        User: 6388675453746008,
+        Hostinfo: { Hostname: "SURFACE-WIN11", OS: "windows" },
+      },
+      UserProfile: {
+        ID: 6388675453746008,
+        LoginName: "alice@example.com",
+        DisplayName: "Alice",
+      },
+    });
+    const winVerified = await verifySameAccountTailnetPeer(fakeRequest("100.66.4.41"), {
+      claimedAccountEmail: "alice@example.com",
+      localAccountEmail: "alice@example.com",
+      run: async (args) => ({ ok: true, stdout: args[0] === "status" ? winSelfStatus : winPeerWhois }),
+    });
+    expect(winVerified.ok).toBe(true);
+    if (winVerified.ok) {
+      expect(winVerified.self.hostName).toBe("DESKTOP-WIN11");
+      expect(winVerified.peer.hostName).toBe("SURFACE-WIN11");
+      expect(winVerified.peer.dnsName).toBe("surface-win11.tail2fae13.ts.net");
+    }
   });
 
   it("route enforces sharingEnabled and HttpOnly cookie issuance only (refusing cookie:false raw bearer tokens)", async () => {

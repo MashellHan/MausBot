@@ -12,6 +12,7 @@ import {
   readTailscaleStatusJson,
   tailnetInterfaceAddresses,
   tailnetOrigin,
+  tailscaleCliCandidates,
   tailscaleEnvironment,
   type TailscaleNetworkJson,
   type TailscaleProfile,
@@ -19,16 +20,15 @@ import {
 
 export { DEFAULT_HTTPS_SERVE_PORTS };
 
-
-function tailscaleCandidates(home = homedir()): string[] {
+export function tailscaleCandidates(
+  home = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  const base = tailscaleCliCandidates({ env, platform });
+  if (platform === "win32") return base;
   return [
-    "/opt/homebrew/bin/tailscale",
-    "/usr/local/bin/tailscale",
-    "/usr/bin/tailscale",
-    "/run/current-system/sw/bin/tailscale",
-    "C:\\Program Files\\Tailscale\\tailscale.exe",
-    "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
-    "tailscale",
+    ...base,
     "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
     join(home, "Applications", "Tailscale.app", "Contents", "MacOS", "Tailscale"),
   ];
