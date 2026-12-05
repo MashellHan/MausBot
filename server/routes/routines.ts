@@ -5,6 +5,7 @@ import { standInAmong } from "../host/stand-in-guard.ts";
 import type { createTeamRoutines } from "../host/team-routines.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { routineModelRefusal, type RoutineModelChecks } from "../routine-input.ts";
+import { routineLendRefusal } from "../routine-lending.ts";
 import { routineRunLimits } from "../routine-run-limits.ts";
 import { routineHistoryFor, routineRunsFor } from "../routine-run-window.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
@@ -30,6 +31,8 @@ export interface RoutineRouteDeps {
   cloudOwnerSession(auth: RequestAuth): boolean;
   cloudOwnerPerson(person: string): boolean;
   ownerOrAdmin(auth: RequestAuth): boolean;
+  ownHomeOwner?(auth: RequestAuth): boolean;
+  routineLending?(): boolean;
   cloudRoutineAuthors: Pick<RoutineAuthors, "record" | "wrote" | "writer" | "recorded" | "authored" | "forget" | "remove"> | null;
   phoneRoutineAuthors: Pick<RoutineAuthors, "record" | "authored" | "remove"> | null;
   phoneRoutineEdited(auth: RequestAuth, routine: Routine, ownersAgain: boolean): void;
@@ -48,7 +51,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const notYours = deps.teamRoutines.bodyRefusal(auth, body);
       const elsewhere = standInAmong(deps.standIns(), [(body as { botId?: unknown } | null)?.botId]);
       if (elsewhere) return { status: 409, error: elsewhere.error };
-      return hidden ? { status: 404, error: hidden } : notYours ?? routineModelRefusal(body, deps.routineModelChecks, existing);
+      return hidden ? { status: 404, error: hidden } : notYours ?? routineLendRefusal(body, existing, deps.ownHomeOwner?.(auth) ?? false, deps.routineLending?.() ?? false) ?? routineModelRefusal(body, deps.routineModelChecks, existing);
     };
 
     if (path === "/api/routines" && method === "GET") {

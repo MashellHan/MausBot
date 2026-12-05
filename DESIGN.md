@@ -115,6 +115,8 @@ and never add fonts.
 | Menu item (`MENU_ITEM`) | 14 / 18px | 400 | `ink` |
 | Body, rows, menu rows (`MENU_ROW`) | 13 / 18px | 400 | `ink` or `ink-secondary` |
 | Names in lists | 13 / 18px | 500 | `ink` |
+| Sidebar group labels ("Bots", "Tools") | 13 / 18px | 415 | `ink-secondary` |
+| Department headings in the sidebar | 15 / 20px | 600 | `ink` |
 | Speaker names in transcripts (people and bots) | 13px | 600 | bot colour, else `ink-secondary` |
 | Meta, hints, group labels | 12 / 16px | 400 (group labels 500) | `ink-tertiary` |
 | Keycaps (`ShortcutHint`), tiny badges | 11px | 400 | `ink-secondary` or `ink-tertiary` |
@@ -167,6 +169,10 @@ element's job and never a pixel value:
   chevrons at the end of a row, not before the label.
 - **Control heights: 24, 28, 32 or 36px.** Menu rows are 30px. On touch
   screens, targets grow to 40–44px with the `touch:` variant.
+- **A department's heading is the landmark of a long list.** It leads with an
+  18px folder that is open while its rows show and closed once collapsed. In
+  Simple it is a 36px line with 12px of space above it, and the folder sits in
+  the avatar column, so the name lines up with the bot names under it.
 - **Group with space before you group with lines.** Add a divider only between
   groups that space alone can't separate. Never a divider under a heading.
 - **No cards inside cards.** If a card needs sections, use spacing and a group
@@ -185,7 +191,8 @@ element's job and never a pixel value:
 - **Use `lucide-react` only.** No emoji as icons, no icon fonts, no
   hand-drawn SVGs for things Lucide has. Product marks (the Maus, third-party
   logos) are the exception.
-- **Sizes:** 16px in menus, rows and toolbars; 14px next to 12–13px text.
+- **Sizes:** 16px in menus, rows and toolbars; 14px next to 12–13px text; 18px
+  for the folder beside a department's 15px heading.
 - **Don't set `strokeWidth`.** The stylesheet draws Lucide at 1.75, and menus
   at 1.5 through `MENU_SHEET`. Menu code that passes `MENU_STROKE` is the one
   exception.
@@ -223,7 +230,7 @@ and use it everywhere, rather than styling a one-off.
 | You need | Use |
 |---|---|
 | Class merging | `cn()` from `src/lib/cn.ts` |
-| A button | `.ui-button` with `-sm` / `-md` / `-lg`, `-pill`, `-primary`, or `.ui-icon-button` |
+| A button | `.ui-button` with `-sm` / `-md` / `-lg`, `-pill`, `-primary`, or `.ui-icon-button`; `.ui-button-ghost` on either for a quiet action beside a label (no border or fill at rest) |
 | A chip or pill | `.ui-chip` (static), `.ui-pill` (clickable) |
 | A menu | `MENU_SHEET`, `MENU_ROW`, `MENU_LABEL`, `MENU_SEPARATOR`, `MENU_META` and the rest of `src/components/menu-recipe.ts`; `SidebarPopoverMenu` for anchored menus; `useMenuMotion` |
 | A dropdown | `Select` from `src/components/Select.tsx`; never a native `<select>`. With a mouse or trackpad it opens the app's rounded menu (`MENU_SHEET`), on a touch screen the platform's picker. Write `<option>` and `<optgroup>` children and read `event.target.value` as on a native select; tests pick with `pickOption` from `src/testing/select.ts` |

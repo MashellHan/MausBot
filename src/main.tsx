@@ -11,6 +11,7 @@ import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
 import { canSkipBlockingLocaleLoad, syncDocumentThemeColor } from "./lib/boot-shell-theme";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
+import { applyChatTextSize, readChatTextSize } from "./lib/chat-text-size";
 import { applyFont, readFont } from "./lib/fonts";
 import { applySoftwareRendering } from "./lib/software-rendering";
 import { loadTheme, startTheme } from "./lib/theme/runtime";
@@ -39,6 +40,7 @@ subscribeSkin(() => syncDocumentThemeColor(readSkin()));
 applyFont(readFont());
 applySoftwareRendering();
 applyChatWidth(readChatWidth());
+applyChatTextSize(readChatTextSize());
 startTheme();
 const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
   ? Promise.resolve("en")
