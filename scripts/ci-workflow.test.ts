@@ -491,6 +491,38 @@ describe("CI concurrency", () => {
     expect(commands).toContain("node --test electron/shared-computer-access.node-test.mjs");
     expect(commands).toContain("pnpm exec vitest run server/shared-computers.e2e.test.ts");
   });
+
+  it("keeps the focused Windows CI workflow read-only, SHA-pinned, and referencing existing tests", () => {
+    const winCi = parse(readFileSync(new URL("../.github/workflows/windows-ci.yml", import.meta.url), "utf8"));
+    expect(winCi.permissions).toEqual({ contents: "read" });
+    expect(winCi.on).toHaveProperty("workflow_dispatch");
+    expect(winCi.on).toHaveProperty("schedule");
+    expect(winCi.on.pull_request?.paths?.length).toBeGreaterThan(0);
+    expect(winCi.on).not.toHaveProperty("pull_request_target");
+    const jobs = Object.values(winCi.jobs) as Array<{ "runs-on"?: string; "timeout-minutes"?: number; steps?: Step[] }>;
+    expect(jobs.length).toBeGreaterThanOrEqual(2);
+    for (const job of jobs) {
+      expect(job["runs-on"]).toBe("windows-latest");
+      expect(job["timeout-minutes"]).toBeGreaterThan(0);
+      for (const step of job.steps ?? []) {
+        if (step.uses && !step.uses.startsWith("./")) {
+          expect(step.uses).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+        }
+      }
+    }
+    const hostSteps = winCi.jobs["host-and-packaged-server"].steps as Step[];
+    const runs = hostSteps.map((step) => step.run ?? "").join("\n");
+    expect(runs).toContain("pnpm test:packaged-server");
+    expect(runs).toContain("electron/data-dir-lease-windows.node-test.mjs");
+    expect(runs).toContain("server/windows-hide.test.ts");
+    expect(runs).toContain("electron/cua-windows-isolation.test.mjs");
+    // Every explicitly named test file in windows-ci.yml must exist in the repo.
+    for (const match of runs.matchAll(/(?:electron|server|shared|scripts)\/[\w./-]+\.(?:test|node-test)\.(?:ts|mjs)/g)) {
+      expect(existsSync(new URL(`../${match[0]}`, import.meta.url)), match[0]).toBe(true);
+    }
+    expect(winCi.jobs["nsis-package-check"].if).toContain("schedule");
+    expect(winCi.jobs["nsis-package-check"].if).toContain("workflow_dispatch");
+  });
 });
 
 type Step = { id?: string; name?: string; if?: string; run?: string; uses?: string; shell?: string; env?: Record<string, string>; with?: Record<string, string> };
