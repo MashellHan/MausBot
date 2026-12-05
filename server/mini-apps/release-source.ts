@@ -13,7 +13,9 @@ import {
   type DefaultMiniAppKind, type MiniAppReleaseManifestV1, type MiniAppReleaseProvenance,
   type MiniAppReleaseQueriesFile, type MiniAppSummary, type MiniAppUpdateCheckResult,
 } from "../../shared/mini-apps.ts";
-import { findCliCandidates, sealedFixture, whichWin } from "../env-path.ts";
+import { delimiter } from "node:path";
+import { augmentedPath, findCliCandidates, resolveCliSpawn, sealedFixture, whichWin } from "../env-path.ts";
+import { windowsGhDirs } from "../github/gh-cli.ts";
 import { matchesPendingDefaultHtml, NATIVE_DEFAULT_HTML } from "./default-documents.ts";
 import {
   ADOPTABLE_LEGACY_TEMPLATE_SHA256, ADOPTABLE_MOJO_LEGACY_HTML_SHA256, AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256,
@@ -251,21 +253,36 @@ export function isReleaseCompatible(app: MiniAppSummary, mapping: MiniAppRelease
 
 const requiresData = (kind: DefaultMiniAppKind | null) => kind === "bookkeeping" || kind === "x_ai_digest" || kind === "github_activity";
 
-function findGhExecutable(): string | null {
-  if (process.platform === "win32") return whichWin("gh");
+export function findGhExecutable(options: {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  sealed?: boolean;
+  which?: (cli: string, env?: NodeJS.ProcessEnv) => string | null;
+} = {}): string | null {
+  const platform = options.platform ?? process.platform;
+  if (platform === "win32") {
+    const sealed = options.sealed ?? sealedFixture();
+    const probe = options.which ?? whichWin;
+    if (options.env) return probe("gh", options.env);
+    const direct = probe("gh");
+    if (direct || sealed) return direct;
+    const extraPath = [augmentedPath(), ...windowsGhDirs()].filter(Boolean).join(delimiter);
+    return probe("gh", { ...process.env, PATH: extraPath });
+  }
   return findCliCandidates("gh").find((candidate) => {
     try { return statSync(candidate, { throwIfNoEntry: false })?.isFile() ?? false; }
     catch { return false; }
   }) ?? null;
 }
 
-function sanitizedGhEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of [
+export function sanitizedGhEnv(sourceEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...sourceEnv };
+  const blocked = new Set([
     "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GITHUB_HOST",
     "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR", "GH_REPO",
-  ]) {
-    delete env[key];
+  ]);
+  for (const key of Object.keys(env)) {
+    if (blocked.has(key.toUpperCase())) delete env[key];
   }
   env.GH_PROMPT_DISABLED = "1";
   env.GIT_TERMINAL_PROMPT = "0";
@@ -284,8 +301,12 @@ async function execGh(
       reject(appFailure(503, "Mini App release request was cancelled."));
       return;
     }
-    const child = spawn(executable, args, {
-      env: sanitizedGhEnv(),
+    const env = sanitizedGhEnv();
+    const launch = process.platform === "win32"
+      ? resolveCliSpawn(executable, [...args], env)
+      : { command: executable, args: [...args] };
+    const child = spawn(launch.command, launch.args, {
+      env: launch.env ? { ...env, ...launch.env } : env,
       stdio: ["ignore", "pipe", "pipe"],
       shell: false,
       windowsHide: true,

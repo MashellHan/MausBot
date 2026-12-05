@@ -50,7 +50,7 @@ function main() {
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), on: (channel, handler) => handlers.set(channel, handler) },
     localOnly: localOrigin.localOnly, workspaceSenderAllowed: environments.workspaceSenderAllowed,
     mainWindow: { webContents: contents }, rendererOrigin: () => ORIGIN, environmentsState: { environments: [], activeId: "local" },
-    ensureManagedDesktop: () => client, organizationEntry: {},
+    ensureManagedDesktop: () => client, organizationEntry: {}, cloudMain: { installIpc: () => {} },
   });
   vm.runInContext(registrations, context, { filename: "main.mjs (organization IPC fixture)" });
   return { handlers, calls, context, event: { sender: contents, senderFrame: frame } };

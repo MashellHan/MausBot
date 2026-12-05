@@ -137,6 +137,25 @@ test("platform detectors locate brew, winget, app bundle, and CLI without runnin
   );
   assert.equal(findTailscaleApp({ exists: winExists, platform: "win32" }), "C:\\Program Files\\Tailscale\\tailscale-ipn.exe");
   assert.equal(findTailscaleCli({ exists: winExists, platform: "win32", env: {} }), "C:\\Program Files\\Tailscale\\tailscale.exe");
+
+  const customWinFiles = new Set([
+    "D:\\Apps\\Tailscale\\tailscale-ipn.exe",
+    "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe",
+    "E:\\Tools\\tailscale.exe",
+  ]);
+  const customWinExists = (target) => customWinFiles.has(target);
+  assert.equal(
+    findTailscaleApp({ exists: customWinExists, platform: "win32", env: { ProgramFiles: "D:\\Apps" } }),
+    "D:\\Apps\\Tailscale\\tailscale-ipn.exe",
+  );
+  assert.equal(
+    findTailscaleCli({ exists: customWinExists, platform: "win32", env: { LocalAppData: "C:\\Users\\alice\\AppData\\Local" } }),
+    "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe",
+  );
+  assert.equal(
+    findTailscaleCli({ exists: customWinExists, platform: "win32", env: { Path: "C:\\Windows\\System32;E:\\Tools" } }),
+    "E:\\Tools\\tailscale.exe",
+  );
 });
 
 const SAMPLE_MAC_SHA256 = "e6f0e0e1a51732bbc9ecacb37633eb7bf14cf2f5ee3478da5b7a69f1360716a5";

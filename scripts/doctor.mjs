@@ -24,7 +24,7 @@ function probePort(port, host = "127.0.0.1") {
 
 async function checkBinary(cmd, args = ["--version"]) {
   try {
-    const { stdout } = await execFileAsync(cmd, args, { timeout: 3000 });
+    const { stdout } = await execFileAsync(cmd, args, { timeout: 3000, windowsHide: true });
     return { ok: true, version: stdout.trim().split(/\r?\n/)[0] ?? "" };
   } catch (error) {
     return { ok: false, error: error?.code ?? error?.message ?? "not found" };
@@ -46,6 +46,7 @@ async function checkServePorts(cli) {
     const { stdout } = await execFileAsync(cli, ["serve", "status", "--json"], {
       timeout: 3000,
       env: tailscaleEnvironment(),
+      windowsHide: true,
     });
     const busy = DEFAULT_HTTPS_SERVE_PORTS.filter((port) => servePortTaken(stdout, port));
     const available = pickAvailableServePort(stdout, DEFAULT_HTTPS_SERVE_PORTS);
