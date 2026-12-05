@@ -9,9 +9,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { isNodeName, isTailnetName, onTailnet, parseTailscaleProfiles, readTailscalePeersJson, readTailscaleStatusJson, tailnetInterfaceAddresses, tailscaleEnvironment } from "./tailnet.mjs";
+import {
+  isNodeName,
+  isTailnetName,
+  onTailnet,
+  parseTailscaleProfiles,
+  readTailscalePeersJson,
+  readTailscaleStatusJson,
+  tailnetInterfaceAddresses,
+  tailscaleCliCandidates,
+  tailscaleEnvironment,
+} from "./tailnet.mjs";
 
-export { tailscaleEnvironment };
+export { tailscaleCliCandidates, tailscaleEnvironment };
 
 /** Tailscale's command-line tool where its installers put it, then PATH. */
 export const TAILSCALE_CLI_PATHS = Object.freeze([
@@ -25,13 +35,35 @@ export const TAILSCALE_CLI_PATHS = Object.freeze([
 ]);
 
 const macApps = (home) => ["/Applications/Tailscale.app", path.join(home, "Applications", "Tailscale.app")];
-const onPath = (name, env) => (env.PATH ?? "").split(path.delimiter).filter(Boolean).some((dir) => fs.existsSync(path.join(dir, name)));
+
+function readEnvPath(env, platform) {
+  if (!env || typeof env !== "object") return "";
+  if (platform !== "win32") return env.PATH ?? "";
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === "path" && typeof value === "string" && value) return value;
+  }
+  return "";
+}
+
+function onPath(name, env, exists, platform) {
+  const pathMod = platform === "win32" ? path.win32 : path.posix;
+  const pathDelimiter = platform === "win32" ? ";" : ":";
+  return readEnvPath(env, platform)
+    .split(pathDelimiter)
+    .map((dir) => dir.trim())
+    .filter(Boolean)
+    .some((dir) => exists(pathMod.join(dir, name)));
+}
 
 /** Looks for files only: nothing is run. "app-only" is the macOS app without its command-line tool. */
 export function tailscaleInstall({ exists = fs.existsSync, env = process.env, home = os.homedir(), platform = process.platform } = {}) {
-  const cli = TAILSCALE_CLI_PATHS.some((candidate) => (candidate === "tailscale" ? onPath(platform === "win32" ? "tailscale.exe" : "tailscale", env) : exists(candidate)));
+  const cli = tailscaleCliCandidates({ env, platform }).some((candidate) => (
+    candidate === "tailscale" || candidate === "tailscale.exe"
+      ? onPath(candidate, env, exists, platform)
+      : exists(candidate)
+  ));
   if (cli) return "cli";
-  return macApps(home).some((app) => exists(app)) ? "app-only" : "none";
+  return platform === "darwin" && macApps(home).some((app) => exists(app)) ? "app-only" : "none";
 }
 
 const runCli = (cli, args) =>
@@ -76,7 +108,16 @@ export async function magicDnsName(address, { resolver = new Resolver({ timeout:
 }
 
 /** `cli` is the command-line tool that answered, for `tailscale serve`; null when the name came from MagicDNS. */
-export async function checkTailscale({ run = runStatus, install = () => tailscaleInstall(), candidates = TAILSCALE_CLI_PATHS, interfaces = () => os.networkInterfaces(), reverse = magicDnsName, allowCustomDomain = false } = {}) {
+export async function checkTailscale({
+  run = runStatus,
+  env = process.env,
+  platform = process.platform,
+  install = () => tailscaleInstall({ env, platform }),
+  candidates = tailscaleCliCandidates({ env, platform }),
+  interfaces = () => os.networkInterfaces(),
+  reverse = magicDnsName,
+  allowCustomDomain = false,
+} = {}) {
   const found = install();
   if (found === "none") return { state: "not-installed" };
   if (found === "app-only") {
@@ -110,8 +151,10 @@ export function activeMacTailscaleCli({ exists = fs.existsSync, home = os.homedi
  * active so a stopped app is never cold-launched. */
 export async function listTailscalePeers({
   run = runStatus,
-  install = () => tailscaleInstall(),
-  candidates = TAILSCALE_CLI_PATHS,
+  env = process.env,
+  platform = process.platform,
+  install = () => tailscaleInstall({ env, platform }),
+  candidates = tailscaleCliCandidates({ env, platform }),
   interfaces = () => os.networkInterfaces(),
   home = os.homedir(),
   macAppCandidates = macApps(home).map((app) => path.join(app, "Contents", "MacOS", "Tailscale")),
@@ -133,7 +176,13 @@ export async function listTailscalePeers({
 }
 
 /** Lists Tailscale profiles (`tailscale switch --list`) on this computer so multi-tailnet users can spot account switches. */
-export async function listTailscaleProfiles({ run = runSwitchList, install = () => tailscaleInstall(), candidates = TAILSCALE_CLI_PATHS } = {}) {
+export async function listTailscaleProfiles({
+  run = runSwitchList,
+  env = process.env,
+  platform = process.platform,
+  install = () => tailscaleInstall({ env, platform }),
+  candidates = tailscaleCliCandidates({ env, platform }),
+} = {}) {
   if (install() !== "cli") return [];
   for (const cli of candidates) {
     const result = await run(cli);
