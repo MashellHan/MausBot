@@ -114,7 +114,7 @@ export function SidebarPeople({ compact, onOpened }: { compact: boolean; onOpene
                 </span>
                 {person.you && waiting > 0 && (
                   <span aria-hidden="true" data-inbox-waiting={waiting}
-                    className="absolute -right-0.5 -top-0.5 rounded-full bg-warning px-1 text-[10px] font-semibold tabular-nums text-panel">{waiting}</span>
+                    className="absolute -end-0.5 -top-0.5 rounded-full bg-warning px-1 text-[11px] font-semibold tabular-nums text-panel">{waiting}</span>
                 )}
               </button>
             </li>
