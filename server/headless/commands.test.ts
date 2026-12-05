@@ -38,11 +38,11 @@ function makeContext(options: {
   const client: HeadlessClient = {
     baseUrl: options.baseUrl ?? "http://127.0.0.1:19999",
     explicit: true,
-    json: vi.fn(async <T = unknown>(path: string, init?: RequestInit): Promise<T> => {
+    async json<T = any>(path: string, init?: RequestInit): Promise<T> {
       jsonCalls.push({ path, ...(init ? { init } : {}) });
       if (!options.json) throw new Error(`unexpected json ${path}`);
       return (await options.json(path, init)) as T;
-    }),
+    },
     raw: options.raw ?? vi.fn(async () => new Response(null, { status: 200 })),
     tool: vi.fn(async (name: string, args: Record<string, unknown>) => {
       toolCalls.push({ name, args });
@@ -467,20 +467,12 @@ describe("interrupt", () => {
     });
     expect(previewOutcome.human[0]).toContain(", then stop every teammate still working on it. Nothing was sent.");
 
-    let jobReads = 0;
     const treeStop = makeContext({
       verb: "interrupt",
       flags: { bot: "b1", task: "t-root", tree: true },
       tool: async () => ({ taskId: "t-root" }),
       json: async (path) => {
         if (path.startsWith("/api/threads/t-root/job")) {
-          jobReads += 1;
-          if (jobReads === 1) {
-            return {
-              since: 42,
-              nodes: [{ id: "n1", botId: "b2", botName: "Helper", threadId: "t-child", status: "running" }],
-            };
-          }
           return {
             since: 42,
             nodes: [{ id: "n1", botId: "b2", botName: "Helper", threadId: "t-child", status: "running" }],
