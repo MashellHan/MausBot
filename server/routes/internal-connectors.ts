@@ -115,11 +115,12 @@ export function createInternalConnectorsRoutes(deps: InternalConnectorsRoutesDep
         });
         const refusal = connectorUnrecognizedText(call.invoked, call.reason);
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-        return res.end(JSON.stringify({
+        res.end(JSON.stringify({
           jsonrpc: "2.0",
           id: (body as { id?: unknown }).id ?? null,
           result: { content: [{ type: "text", text: refusal }], isError: true },
         }));
+        return;
       }
       if (call.kind === "tools") {
         // Real connected-service slugs, so an underscored service (bland_ai) is not captured by a plain-prefix grant (bland).
@@ -149,11 +150,12 @@ export function createInternalConnectorsRoutes(deps: InternalConnectorsRoutesDep
           }
           const refusal = connectorRefusalText(verdict.denials);
           res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-          return res.end(JSON.stringify({
+          res.end(JSON.stringify({
             jsonrpc: "2.0",
             id: (body as { id?: unknown }).id ?? null,
             result: { content: [{ type: "text", text: refusal }], isError: true },
           }));
+          return;
         }
         recordDecision(deps.dataDir, {
           threadId: internalCapability.threadId,
@@ -176,9 +178,9 @@ export function createInternalConnectorsRoutes(deps: InternalConnectorsRoutesDep
         ? outboundCallsIn(rpcParams.name, rpcParams.arguments)
         : [];
       const outboundTool = outboundCalls.length ? outboundCalls[0].slug : null;
-      const refuseOutbound = (text: string) => {
+      const refuseOutbound = (text: string): void => {
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-        return res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc?.id ?? null, result: { content: [{ type: "text", text }], isError: true } }));
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc?.id ?? null, result: { content: [{ type: "text", text }], isError: true } }));
       };
       // An app this bot may not touch is refused outright, never turned into a question for the person.
       const connectorCalls = rpc?.method === "tools/call" && typeof rpcParams?.name === "string"
@@ -331,7 +333,7 @@ export function createInternalConnectorsRoutes(deps: InternalConnectorsRoutesDep
         });
       }
       res.writeHead(upstream.status, headers);
-      return res.end(Buffer.from(await withAccountHint(
+      res.end(Buffer.from(await withAccountHint(
         withMissingFileHint(
           withScopeHint(
             deps.confinesProactive(internalCapability.threadId)
@@ -347,6 +349,7 @@ export function createInternalConnectorsRoutes(deps: InternalConnectorsRoutesDep
         connectorCalls.map((item) => item.slug),
         () => composio.connectedServices(...deps.teamConnections.via(actor.access)).then(accountsByApp),
       )));
+      return;
     }
 
     if (method === "POST" && path === "/api/internal/connectors/request") {

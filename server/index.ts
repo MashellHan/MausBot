@@ -14333,7 +14333,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           internalCapability.botId,
           () => sourceApprovalMode(internalCapability.botId, internalCapability.threadId),
         ) === "full",
-        linkHeld: (threadId) => linkLimits.held(threadId),
+        linkHeld: (threadId) => Boolean(linkLimits.held(threadId)),
         refusesProactiveConnectorCall: (bot, threadId, frame) => proactive.fence.refusesConnectorCall(bot, threadId, frame),
         confinesProactive: (threadId) => proactive.fence.confines(threadId),
         managedAppsCallRefusal: (calls, connected) => managedPolicy.appsCallRefusal(calls, connected),
