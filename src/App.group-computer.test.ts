@@ -3,6 +3,7 @@ import { createElement, useReducer, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { selectBehind } from "@/testing/select";
 import type { AppState, Bot, Group } from "./state/store";
 import { setAdvancedMode } from "./lib/interface-mode";
 import { closeRoomPanel } from "./lib/room-panel";
@@ -190,7 +191,9 @@ it("scopes multi-bot target selection to group members and isolates group-to-gro
   draw();
 
   await vi.waitFor(() => expect(panel()?.querySelector('[data-testid="group-computer-target"]')).toBeTruthy());
-  const select = panel()!.querySelector<HTMLSelectElement>('[aria-label="Select bot computer"]')!;
+  const trigger = panel()!.querySelector('[aria-label="Select bot computer"]');
+  expect(trigger).not.toBeNull();
+  const select = selectBehind(trigger)!;
   expect(select).not.toBeNull();
   const optionValues = [...select.options].map((option) => option.value);
   expect(optionValues).toEqual([bot.id, secondMember.id]);
@@ -198,7 +201,8 @@ it("scopes multi-bot target selection to group members and isolates group-to-gro
   expect(select.value).toBe(bot.id);
 
   // Switch target bot to Scout (computer: "off") and open the Screen tab
-  select.value = secondMember.id;
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+  valueSetter?.call(select, secondMember.id);
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
   const screenTab = panel()!.querySelector<HTMLButtonElement>("#computer-panel-tabs-tab-computer")!;
   click(screenTab);

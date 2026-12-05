@@ -109,7 +109,7 @@ describe("InterDepartmentDialog", () => {
     return found;
   }
 
-  it("opens as a modal portal, focuses first switch, restores opener focus on unmount, and closes via button, backdrop, and Escape", async () => {
+  it("opens as a modal portal, focuses the checked reach radio, restores opener focus on unmount, and closes via button, backdrop, and Escape", async () => {
     const opener = document.createElement("button");
     opener.textContent = "Open";
     document.body.appendChild(opener);
@@ -118,8 +118,8 @@ describe("InterDepartmentDialog", () => {
     const onClose = await render();
     const dialog = dialogEl();
     expect(dialog.getAttribute("aria-modal")).toBe("true");
-    const toggle = dialog.querySelector<HTMLButtonElement>('[role="switch"]')!;
-    expect(document.activeElement).toBe(toggle);
+    const checkedRadio = dialog.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')!;
+    expect(document.activeElement).toBe(checkedRadio);
 
     // Close button calls onClose.
     await act(async () => {
@@ -157,63 +157,67 @@ describe("InterDepartmentDialog", () => {
     root = createRoot(host);
   });
 
-  it("configures coordination policy (mode + custom links), saves normalized links, dispatches meta, and handles save errors", async () => {
-    const updatedMeta: DepartmentMetaSnapshot = {
+  it("saves reach, bridge toggle, and custom pairs immediately, dispatches meta, and surfaces save errors", async () => {
+    const chiefsMeta: DepartmentMetaSnapshot = {
       ...fixture.state.departmentMeta,
-      coordination: { enabled: true, mode: "chiefs", links: [["Design", "Engineering"]] },
+      coordination: { reach: "chiefs", enabled: false, mode: "all", links: [] },
     };
     fixture.saveDepartmentCoordination.mockResolvedValueOnce({
-      coordination: updatedMeta.coordination,
-      departmentMeta: updatedMeta,
+      coordination: chiefsMeta.coordination,
+      departmentMeta: chiefsMeta,
     });
 
     await render();
-    const toggle = dialogEl().querySelector<HTMLButtonElement>('[role="switch"]')!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    const chiefsRadio = dialogEl().querySelector<HTMLButtonElement>('[data-department-reach="chiefs"]')!;
+    await act(async () => { chiefsRadio.click(); });
+    expect(fixture.saveDepartmentCoordination).toHaveBeenCalledWith({
+      enabled: false,
+      mode: "all",
+      links: [],
+      reach: "chiefs",
+    });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "departmentMeta", departmentMeta: chiefsMeta });
 
-    await act(async () => { toggle.click(); });
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-
-    await act(async () => { buttonByText(t("team.coordination.modeChiefs")).click(); });
-    await act(async () => { buttonByText("Custom").click(); });
-
-    // Select Engineering <-> Design pair (3 departments produce 3 pairs).
+    // Enable different-people bridge and toggle an Engineering <-> Design pair.
+    fixture.state.departmentMeta = {
+      ...fixture.state.departmentMeta,
+      coordination: { reach: "chiefs", enabled: true, mode: "all", links: [] },
+    };
+    await render();
+    const pairMeta: DepartmentMetaSnapshot = {
+      ...fixture.state.departmentMeta,
+      coordination: { reach: "chiefs", enabled: true, mode: "all", links: [["Design", "Engineering"]] },
+    };
+    fixture.saveDepartmentCoordination.mockResolvedValueOnce({
+      coordination: pairMeta.coordination,
+      departmentMeta: pairMeta,
+    });
     const engDesignPair = [...dialogEl().querySelectorAll<HTMLButtonElement>("button")]
       .find((btn) => btn.textContent?.includes("Engineering") && btn.textContent?.includes("Design"))!;
     await act(async () => { engDesignPair.click(); });
-
-    await act(async () => { buttonByText(t("common.save")).click(); });
-    expect(fixture.saveDepartmentCoordination).toHaveBeenCalledWith({
+    expect(fixture.saveDepartmentCoordination).toHaveBeenLastCalledWith({
+      reach: "chiefs",
       enabled: true,
-      mode: "chiefs",
+      mode: "all",
       links: [["Design", "Engineering"]],
     });
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "departmentMeta", departmentMeta: updatedMeta });
-    expect(dialogEl().textContent).toContain(t("team.coordination.saved"));
 
-    // Toggle back to "All" links and simulate save failure.
+    // Simulate save failure when toggling bridge off.
     fixture.saveDepartmentCoordination.mockRejectedValueOnce(new Error("Forbidden by policy"));
-    const allLinksBtn = [...dialogEl().querySelectorAll<HTMLButtonElement>("button")]
-      .find((btn) => btn.textContent?.trim() === "All")!;
-    await act(async () => { allLinksBtn.click(); });
-    await act(async () => { buttonByText(t("common.save")).click(); });
-    expect(fixture.saveDepartmentCoordination).toHaveBeenLastCalledWith({
-      enabled: true,
-      mode: "chiefs",
-      links: [],
-    });
+    const bridgeCheckbox = dialogEl().querySelector<HTMLInputElement>("[data-department-bridge]")!;
+    await act(async () => { bridgeCheckbox.click(); });
     expect(dialogEl().querySelector('[role="alert"]')?.textContent).toBe("Forbidden by policy");
   });
 
-  it("disables policy editing and hides Save for non-admin users, and shows empty hint when fewer than two departments exist", async () => {
+  it("disables policy editing for non-admin users, and shows empty hint when fewer than two departments exist", async () => {
     fixture.isOwnerOrAdmin = false;
     fixture.state.sections = ["Solo"];
     fixture.state.bots = [{ id: "b1", name: "SoloBot", section: "Solo" }];
 
     await render();
     const dialog = dialogEl();
-    expect(dialog.querySelector<HTMLButtonElement>('[role="switch"]')?.disabled).toBe(true);
-    expect([...dialog.querySelectorAll("button")].some((b) => b.textContent?.includes(t("common.save")))).toBe(false);
+    expect(dialog.querySelector<HTMLButtonElement>('[data-department-reach="open"]')?.disabled).toBe(true);
+    expect(dialog.querySelector<HTMLInputElement>("[data-department-bridge]")?.disabled).toBe(true);
     expect(dialog.textContent).toContain(t("team.coordination.needTwoDepartments"));
   });
 
@@ -239,7 +243,7 @@ describe("InterDepartmentDialog", () => {
     await act(async () => { opsDeptBtn.click(); });
     expect(createBtn.disabled).toBe(false);
 
-    const nameInput = dialogEl().querySelector<HTMLInputElement>("input")!;
+    const nameInput = dialogEl().querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
     expect(nameInput.placeholder).toBe("Design ↔ Ops");
     await act(async () => { setInputValue(nameInput, "  Weekly Sync  "); });
 

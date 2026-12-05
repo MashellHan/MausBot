@@ -12,6 +12,7 @@ import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { ChatGptPlanStatus } from "./ChatGptPlanStatus";
 import { EngineCard, engineReady, providerName, type EngineCardSummary } from "./EngineLibrary";
 import { CommandRow, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
+import { useRemoteSignInPlace } from "./SignInPlace";
 import { MENU_SHEET } from "./menu-recipe";
 
 /** Providers whose accounts are listed together on one card, each signed in on its own. */
@@ -200,6 +201,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
   onSignInDone: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const remotePlace = useRemoteSignInPlace();
   const state = accountState(instance);
   const account = instance.snapshot.account;
   // This server cannot run the provider's sign-in (a remote browser for a local-only flow): say why, offer nothing.
@@ -225,7 +227,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
             </div>
             {state !== "signedIn" && state !== "unavailable" && !blocked && !signingIn && (
               <button type="button" onClick={onSignIn} className={cn("shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold",
-                state === "signedOut" ? "bg-accent text-white hover:brightness-110" : "bg-control text-ink hover:bg-raised-hover")}>
+                state === "signedOut" ? "bg-accent text-accent-ink hover:brightness-110" : "bg-control text-ink hover:bg-raised-hover")}>
                 {t("accounts.signIn")}
               </button>
             )}
@@ -234,11 +236,11 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
         )}
       </div>
       {signingIn && (
-        <div className="pl-9">
+        <div className="ps-9">
           {group === "claude"
             ? <>
               <ClaudeSignIn instanceId={instance.instanceId} autoStart onDone={onSignInDone} />
-              {instance.claudeAccount?.signInCommand && (
+              {instance.claudeAccount?.signInCommand && !remotePlace && (
                 <details className="mt-2 text-[12px] text-ink-secondary">
                   <summary className="cursor-pointer select-none hover:text-ink">{t("engineSetup.preferTerminal")}</summary>
                   <CommandRow command={instance.claudeAccount.signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
@@ -319,7 +321,7 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => { setOpen(false); setError(null); }} disabled={saving} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-control disabled:opacity-50">{t("common.cancel")}</button>
-        <button type="submit" disabled={saving || !name.trim()} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+        <button type="submit" disabled={saving || !name.trim()} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50">
           {saving && <Loader2 size={13} className="animate-spin" />}{t("accounts.addSubmit")}
         </button>
       </div>

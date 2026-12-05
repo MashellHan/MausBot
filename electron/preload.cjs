@@ -714,6 +714,7 @@ const bridge = {
   // Any place's page: opens the accounts sheet on the rail's page, from the person's click. The page learns nothing of them.
   accountSheet: process.argv.includes("--omb-company-desktop=1") ? {
     offered: () => ipcRenderer.invoke("accounts:offered"),
+    who: () => ipcRenderer.invoke("accounts:who"),
     open: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("accounts:open") : Promise.reject(new Error("Choose your account to open it.")),
   } : undefined,
@@ -819,6 +820,9 @@ const bridge = {
   // A bot's notification, shown by main so its click outlives this page; older apps have no such key and the page shows its own.
   desktopNotifications: {
     show: (note) => ipcRenderer.invoke("desktop-notifications:show", note),
+    status: () => ipcRenderer.invoke("desktop-notifications:status"),
+    test: (note) => ipcRenderer.invoke("desktop-notifications:test", note),
+    openSettings: () => ipcRenderer.invoke("desktop-notifications:open-settings"),
     onOpen: (cb) => {
       notificationOpenListeners.add(cb);
       if (pendingNotificationOpen) {
