@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
-import { createLocalTeamPrProvider, resolveTeamPrCollectorScript } from "./local-team-pr.ts";
+import { createLocalTeamPrProvider, isWindowsStorePythonAlias, resolvePythonCommands, resolveTeamPrCollectorScript } from "./local-team-pr.ts";
 import type { LocalTeamPrSnapshot, LocalTeamPrWindowSummary } from "../shared/local-dashboard.ts";
 
 const folders: string[] = [];
@@ -179,5 +179,49 @@ describe("createLocalTeamPrProvider", () => {
     const packagedScript = join(scriptDir, "refresh-local-team-pr.py");
     await writeFile(packagedScript, "#!/usr/bin/env python3\n");
     expect(resolveTeamPrCollectorScript({ OMB_RESOURCES_PATH: folder })).toBe(packagedScript);
+  });
+
+  it("resolves cross-platform Python candidates while skipping Windows Store aliases", () => {
+    expect(isWindowsStorePythonAlias("C:\\Users\\alice\\AppData\\Local\\Microsoft\\WindowsApps\\python3.exe")).toBe(true);
+    expect(isWindowsStorePythonAlias("C:/Users/alice/AppData/Local/Microsoft/WindowsApps/python.exe")).toBe(true);
+    expect(isWindowsStorePythonAlias("C:\\Python312\\python.exe")).toBe(false);
+    expect(isWindowsStorePythonAlias("C:\\Windows\\py.exe")).toBe(false);
+
+    expect(resolvePythonCommands({ platform: "darwin", env: {} })).toEqual([
+      { command: "python3", prefixArgs: [] },
+      { command: "python", prefixArgs: [] },
+    ]);
+
+    expect(resolvePythonCommands({ platform: "win32", env: { OMB_PYTHON: "C:\\Custom\\python.exe" } })).toEqual([
+      { command: "C:\\Custom\\python.exe", prefixArgs: [] },
+    ]);
+
+    const winWithLauncher = resolvePythonCommands({
+      platform: "win32",
+      env: {},
+      which: (cli) => ({
+        py: "C:\\Windows\\py.exe",
+        python: "C:\\Users\\alice\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe",
+        python3: "C:\\Python312\\python3.exe",
+      }[cli] ?? null),
+    });
+    expect(winWithLauncher).toEqual([
+      { command: "C:\\Windows\\py.exe", prefixArgs: ["-3"] },
+      { command: "C:\\Python312\\python3.exe", prefixArgs: [] },
+    ]);
+
+    const winOnlyStoreStubs = resolvePythonCommands({
+      platform: "win32",
+      env: {},
+      which: (cli) => ({
+        py: null,
+        python: "C:\\Users\\alice\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe",
+        python3: "C:\\Users\\alice\\AppData\\Local\\Microsoft\\WindowsApps\\python3.exe",
+      }[cli] ?? null),
+    });
+    expect(winOnlyStoreStubs).toEqual([
+      { command: "py", prefixArgs: ["-3"] },
+      { command: "python", prefixArgs: [] },
+    ]);
   });
 });
