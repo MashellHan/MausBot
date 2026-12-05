@@ -76,7 +76,7 @@ function makeHarness(options: HarnessOptions = {}) {
     forgetSnapshots: vi.fn<ConfigRouteDeps["registry"]["forgetSnapshots"]>(),
     revalidateEmailSessions: vi.fn<ConfigRouteDeps["sessions"]["revalidateEmailSessions"]>(),
     hasPendingProfile: vi.fn<ConfigRouteDeps["browserCleanup"]["hasPendingProfile"]>(() => false),
-    prepareCleanup: vi.fn<ConfigRouteDeps["browserCleanup"]["prepare"]>((kind, id, partitionId) => ({
+    prepareCleanup: vi.fn<ConfigRouteDeps["browserCleanup"]["prepare"]>((_kind, id, partitionId) => ({
       requestId: "11111111-1111-4111-8111-111111111111",
       kind: "profile",
       id,
@@ -88,14 +88,14 @@ function makeHarness(options: HarnessOptions = {}) {
     ensureCleanup: vi.fn<ConfigRouteDeps["browserCleanup"]["ensure"]>(async () => true),
     browserCloseAll: vi.fn<ConfigRouteDeps["browserLive"]["closeAll"]>(),
     browserCloseForSession: vi.fn<ConfigRouteDeps["browserLive"]["closeForSession"]>(),
-    browserHeldBy: vi.fn<ConfigRouteDeps["browserRuntime"]["heldBy"]>(() => undefined),
+    browserHeldBy: vi.fn<ConfigRouteDeps["browserRuntime"]["heldBy"]>(() => null),
     closeBrowser: vi.fn<ConfigRouteDeps["closeBrowser"]>(async () => true),
     browserEngineSwitched: vi.fn<ConfigRouteDeps["browserEngineSwitched"]>(),
     deciderTestKey: vi.fn<ConfigRouteDeps["decider"]["testKey"]>(async () => ({
       ok: true,
       provider: "jev",
-      value: true,
-      elapsedMs: 1,
+      answers: { type: "yesno", p: 1 },
+      latencyMs: 1,
     })),
     sharedComputersClose: vi.fn<ConfigRouteDeps["sharedComputers"]["close"]>(),
     sharedComputerControlClose: vi.fn<ConfigRouteDeps["sharedComputerControl"]["close"]>(),
@@ -235,15 +235,19 @@ function makeHarness(options: HarnessOptions = {}) {
 
 describe("createConfigRoutes", () => {
   const savedAdminsEnv = process.env[SIGN_IN_ENV.admins];
+  const savedOpenAiKeyEnv = process.env.OMB_OPENAI_API_KEY;
 
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
     delete process.env[SIGN_IN_ENV.admins];
+    delete process.env.OMB_OPENAI_API_KEY;
   });
 
   afterEach(() => {
     if (savedAdminsEnv === undefined) delete process.env[SIGN_IN_ENV.admins];
     else process.env[SIGN_IN_ENV.admins] = savedAdminsEnv;
+    if (savedOpenAiKeyEnv === undefined) delete process.env.OMB_OPENAI_API_KEY;
+    else process.env.OMB_OPENAI_API_KEY = savedOpenAiKeyEnv;
   });
 
   it("returns PASS for unmatched paths/methods and serves GET /api/config through configForAccess", async () => {
@@ -369,8 +373,6 @@ describe("createConfigRoutes", () => {
   });
 
   it("enforces busy lock, browser profile concurrency/control/pending-cleanup/busy-bot guards, and browser engine switch guard", async () => {
-    const busy = makeHarness();
-    busy.mocks.providerOperationConflict.mockReturnValueOnce(null);
     const busyDeps = makeHarness({
       deps: { providerConfigBusy: { get: () => true, set: () => {} } },
     });
@@ -393,7 +395,7 @@ describe("createConfigRoutes", () => {
     const heldDelete = makeHarness({
       cfg: { browserProfiles: [{ id: "work", name: "Work", partitionId: "work" }] },
     });
-    heldDelete.mocks.browserHeldBy.mockReturnValueOnce({ botId: "bot-1" } as unknown as ReturnType<ConfigRouteDeps["browserRuntime"]["heldBy"]>);
+    heldDelete.mocks.browserHeldBy.mockReturnValueOnce("bot-1");
     expect((await heldDelete.call("PATCH", "/api/config", { browserProfiles: [] })).response).toEqual({
       status: 409,
       body: { error: "Release browser control before deleting its profile." },
@@ -418,7 +420,7 @@ describe("createConfigRoutes", () => {
     });
 
     const busySwitchEngine = makeHarness({
-      cfg: { browserEngine: { engine: "chromium" } },
+      cfg: { browserEngine: { engine: "agent-browser" } },
       bots: [makeBot({ name: "Scout", busy: true, browser: true })],
     });
     expect((await busySwitchEngine.call("PATCH", "/api/config", {
@@ -498,7 +500,7 @@ describe("createConfigRoutes", () => {
         defaultModelSelection: MODEL_SELECTION,
       },
       bots: [botWithProfile],
-      providerConfigs: () => (++providerCall === 1 ? {} : { groq: { driver: "openai-compat", config: { model: "llama" } } }),
+      providerConfigs: (): InstanceConfigMap => (++providerCall === 1 ? {} : { groq: { driver: "openai-compat" as const, config: { model: "llama" } } }),
       deps: {
         lendingEnabled: () => false,
         postiz: { configCheck: vi.fn(async () => null), configSaved: postizSaved },
