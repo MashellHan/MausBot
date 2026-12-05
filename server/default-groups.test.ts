@@ -217,16 +217,21 @@ describe("ensureDepartmentDefaultGroup", () => {
 });
 
 describe("ensureTeamDefaultGroup", () => {
-  it("returns 400 when there are no eligible team bots and no existing team group", () => {
+  it("creates an empty mentions-only Everyone room when there are no team-wide bots", () => {
     const { store } = makeFakeStore([
       fakeBot({ id: "p", name: "Default", defaultBot: {} }),
+      fakeBot({ id: "r", name: "Restricted", section: "Eng", visibility: { people: ["eng@co.com"] } }),
     ]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: audienceConflictFor(store) };
 
-    expect(ensureTeamDefaultGroup(deps)).toEqual({
-      error: "Create at least one team bot before opening the default team group",
-      status: 400,
-    });
+    const result = ensureTeamDefaultGroup(deps);
+    expect("group" in result).toBe(true);
+    if (!("group" in result)) return;
+    expect(result.created).toBe(true);
+    expect(result.group.name).toBe("Everyone");
+    expect(result.group.defaultKind).toBe("team");
+    expect(result.group.memberIds).toEqual([]);
+    expect(result.group.defaultResponder).toEqual({ kind: "mentions" });
   });
 
   it("picks department chiefs (or up to 2 bots per section without chiefs) once workspace exceeds 8 bots", () => {
@@ -255,43 +260,74 @@ describe("ensureTeamDefaultGroup", () => {
     expect(result.group.defaultResponder).toEqual({ kind: "member", botId: "eng-chief" });
   });
 
-  it("marks team group crossDepartment and omits audienceFloor when mixed-audience departments coordinate", () => {
+  it("seats only everyone-visible bots in Everyone even when restricted departments coordinate", () => {
     writeDepartmentCoordination({ enabled: true, mode: "all", links: [["Eng", "Sales"]] });
     const { store } = makeFakeStore([
       fakeBot({ id: "e1", name: "Eng", section: "Eng", visibility: { people: ["eng@co.com"] } }),
       fakeBot({ id: "s1", name: "Sales", section: "Sales", visibility: { people: ["sales@co.com"] } }),
+      fakeBot({ id: "open-1", name: "Open", section: "Ops", visibility: "everyone" }),
     ]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: audienceConflictFor(store) };
 
     const result = ensureTeamDefaultGroup(deps);
     expect("group" in result).toBe(true);
     if (!("group" in result)) return;
-    expect(result.group.memberIds).toEqual(["e1", "s1"]);
-    expect(result.group.crossDepartment).toBe(true);
+    expect(result.created).toBe(true);
+    expect(result.group.memberIds).toEqual(["open-1"]);
+    expect(result.group.crossDepartment).toBeUndefined();
     expect(result.group.audienceFloor).toBeUndefined();
   });
 
-  it("upgrades an existing team group with crossDepartment when coordination is enabled later", () => {
-    const { store } = makeFakeStore([
-      fakeBot({ id: "e1", name: "Eng", section: "Eng", visibility: { people: ["eng@co.com"] } }),
-      fakeBot({ id: "e2", name: "Eng2", section: "Eng", visibility: { people: ["eng@co.com"] } }),
-      fakeBot({ id: "s1", name: "Sales", section: "Sales", visibility: { people: ["sales@co.com"] } }),
-    ]);
-    const deps: DefaultGroupsDeps = { store, roomAudienceConflict: audienceConflictFor(store) };
+  it("retires an earlier narrowed team group instead of widening it, and strips restricted members from an unnarrowed one", () => {
+    const narrowed: GroupRecord = {
+      id: "grp-narrowed",
+      threadId: "thread-narrowed",
+      name: "Everyone",
+      memberIds: ["e1"],
+      defaultResponder: { kind: "auto" },
+      defaultKind: "team",
+      audienceFloor: { people: ["eng@co.com"] },
+      bulletin: "",
+      unread: false,
+      createdAt: 1,
+    };
+    const { store, groups } = makeFakeStore(
+      [
+        fakeBot({ id: "e1", name: "Eng", section: "Eng", visibility: { people: ["eng@co.com"] } }),
+        fakeBot({ id: "open-1", name: "Open", section: "Ops", visibility: "everyone" }),
+      ],
+      [narrowed],
+    );
+    const afterChange = vi.fn();
+    const deps: DefaultGroupsDeps = { store, afterChange, roomAudienceConflict: audienceConflictFor(store) };
 
-    const first = ensureTeamDefaultGroup(deps);
-    expect("group" in first).toBe(true);
-    if (!("group" in first)) return;
-    expect(first.group.memberIds).toEqual(["e1", "e2"]);
-    expect(first.group.crossDepartment).toBeUndefined();
+    const replaced = ensureTeamDefaultGroup(deps);
+    expect("group" in replaced).toBe(true);
+    if (!("group" in replaced)) return;
+    expect(replaced.created).toBe(true);
+    expect(replaced.group.id).not.toBe("grp-narrowed");
+    expect(replaced.group.name).toBe("Everyone");
+    expect(replaced.group.defaultKind).toBe("team");
+    expect(replaced.group.memberIds).toEqual(["open-1"]);
 
-    writeDepartmentCoordination({ enabled: true, mode: "all", links: [["Eng", "Sales"]] });
-    const second = ensureTeamDefaultGroup(deps);
-    expect("group" in second).toBe(true);
-    if (!("group" in second)) return;
-    expect(second.created).toBe(false);
-    expect(second.group.memberIds).toEqual(["e1", "e2", "s1"]);
-    expect(second.group.crossDepartment).toBe(true);
+    const retired = groups.find((g) => g.id === "grp-narrowed");
+    expect(retired?.name).toBe("Everyone (earlier)");
+    expect(retired?.defaultKind).toBeUndefined();
+    expect(retired?.audienceFloor).toEqual({ people: ["eng@co.com"] });
+
+    // An unnarrowed Everyone room containing a restricted bot drops it and clears crossDepartment.
+    store.patchGroup(replaced.group.id, {
+      memberIds: ["open-1", "e1"],
+      crossDepartment: true,
+      defaultResponder: { kind: "member", botId: "e1" },
+    });
+    const cleaned = ensureTeamDefaultGroup(deps);
+    expect("group" in cleaned).toBe(true);
+    if (!("group" in cleaned)) return;
+    expect(cleaned.created).toBe(false);
+    expect(cleaned.group.memberIds).toEqual(["open-1"]);
+    expect(cleaned.group.crossDepartment).toBe(false);
+    expect(cleaned.group.defaultResponder).toEqual({ kind: "auto" });
   });
 });
 
