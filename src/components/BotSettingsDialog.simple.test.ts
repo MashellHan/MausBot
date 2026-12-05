@@ -444,6 +444,10 @@ describe("the hero", () => {
     expect(find(rendered, "data-panel-avatar").props["aria-label"]).toBe("Edit avatar");
     expect(find(rendered, "data-panel-avatar").props["aria-expanded"]).toBe(true);
     expect(rendered.html).toContain("Edit avatar");
+    expect(rendered.html).toContain("px-2 py-0.5");
+    expect(rendered.html).toContain("motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100");
+    expect(rendered.html).not.toContain("px-[7px]");
+    expect(rendered.html).not.toContain("rounded-[8px]");
   });
 
   it("renames inline: Enter saves the trimmed name, a blank name saves nothing", () => {
@@ -808,7 +812,7 @@ describe("the Bot settings page", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(switches(rendered.html)).toBe(2);
     expect(rendered.html).toContain('aria-label="Let apps talk to this bot"');
-    expect(rendered.html.match(/pl-\[38px\]/g)).toHaveLength(5);
+    expect(rendered.html.match(/p[ls]-\[38px\]/g)).toHaveLength(5);
     for (const gone of ['data-panel-row="always-allow"', 'data-panel-row="slack"', 'data-panel-page="visibility"']) expect(rendered.html, gone).not.toContain(gone);
   });
 

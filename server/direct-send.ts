@@ -29,7 +29,7 @@ export interface DirectSendInput {
 
 export type DirectSendReceipt =
   | { ok: true; threadId: string; message: Message; steered?: true }
-  | { ok: true; queued: true; queueId: string; threadId: string; reason?: SteerQueueReason; why?: string; message?: Message; intake?: ProgressiveIntakeMeta };
+  | { ok: true; queued: true; queueId: string; threadId: string; at?: number; reason?: SteerQueueReason; why?: string; message?: Message; intake?: ProgressiveIntakeMeta };
 
 export class DirectSendRefused extends Error {
   readonly status: number;

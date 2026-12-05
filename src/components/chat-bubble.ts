@@ -14,6 +14,9 @@ export const SIMPLE_BUBBLE_TEXT = "text-[15px] leading-[22px]";
 
 const SIMPLE_BUBBLE_SHAPE = `min-w-9 rounded-[18px] px-3 py-[7px] ${SIMPLE_BUBBLE_TEXT}`;
 
+/** Subtle glass/elevation finish for bot bubbles and media cards (`.bubble-finish` in styles.css). */
+export const BOT_BUBBLE_FINISH = "bubble-finish";
+
 /** Simple mode's bot bubble: the one surface tone. */
 export const SIMPLE_BOT_BUBBLE = `${SIMPLE_BUBBLE_SHAPE} bg-card text-ink`;
 

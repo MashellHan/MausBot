@@ -111,6 +111,11 @@ describe("a bot's backup AIs in Simple", () => {
   it("keeps the row (and so the focus in it) when its model changes", () => {
     render([{ instanceId: "codex", model: "gpt-5.5" }]);
     const row = host.querySelector("[data-backup]");
+    const button = row?.querySelector("[data-panel-action=backup-change]");
+    expect(button?.className).toContain("rounded-lg");
+    expect(button?.className).toContain("ps-2.5 pe-2 text-start");
+    expect(button?.className).not.toContain("rounded-[8px]");
+    expect(button?.className).not.toContain("text-left");
     render([{ instanceId: "codex", model: "gpt-5.5-mini" }]);
     expect(host.querySelector("[data-backup]"), "the same row, not a new one").toBe(row);
   });

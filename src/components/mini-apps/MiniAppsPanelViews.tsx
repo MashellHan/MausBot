@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, History, Loader2, Pin, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Pin, RotateCw } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { DefaultMiniAppKind, MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
@@ -237,6 +237,30 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
         {libraryPopover}
       </div>}
     </header>
+  );
+}
+
+export function MiniAppsEmptyState({ onOpenLibrary }: { onOpenLibrary(): void }) {
+  return (
+    <section
+      data-mini-apps-empty=""
+      className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-12 text-center"
+    >
+      <div className="flex max-w-sm flex-col items-center gap-3">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-raised text-ink-secondary">
+          <LayoutGrid size={18} aria-hidden="true" />
+        </span>
+        <p className="text-[13px] leading-5 text-ink-secondary">{t("computer.miniApps.empty")}</p>
+        <button
+          type="button"
+          data-mini-apps-empty-open=""
+          onClick={onOpenLibrary}
+          className="rounded-lg bg-control px-3 py-1.5 text-[13px] font-medium text-ink transition-colors motion-reduce:transition-none hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          {t("computer.miniApps.allApps")}
+        </button>
+      </div>
+    </section>
   );
 }
 
