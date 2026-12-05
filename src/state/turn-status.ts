@@ -30,6 +30,8 @@ export interface TurnLive {
   /** The newest turn this thread showed has completed, failed or stopped. */
   ended: boolean;
   status: LiveStatus | null;
+  /** Tool calls the current turn has started, for the live status line's step count. */
+  toolSteps?: number;
 }
 
 const UNKNOWN: TurnLive = { ended: false, status: null };
@@ -38,6 +40,30 @@ const AUTOMATION_LABEL_MIN_MS = 500;
 const threads = new Map<string, TurnLive>();
 const lastFrames = new Map<string, number>();
 const listeners = new Map<string, Set<() => void>>();
+const toolTurnSeen = new Map<string, Set<string>>();
+/** The turn each thread last started. Kept apart from the turn of the last frame, which a late frame of an earlier turn can change. */
+const lastStartedTurn = new Map<string, string>();
+
+function toolSeenKey(threadId: string, turnId: string | undefined): string {
+  return turnId ? `${threadId}\0${turnId}` : threadId;
+}
+
+function bumpToolStep(threadId: string, turnId: string | undefined, itemId: string | undefined, current: number | undefined): number {
+  if (!itemId) return current ?? 0;
+  const key = toolSeenKey(threadId, turnId);
+  let seen = toolTurnSeen.get(key);
+  if (!seen) toolTurnSeen.set(key, (seen = new Set()));
+  if (seen.has(itemId)) return current ?? 0;
+  seen.add(itemId);
+  return (current ?? 0) + 1;
+}
+
+function clearToolSeen(threadId: string, keepTurnId?: string): void {
+  const keep = keepTurnId === undefined ? undefined : toolSeenKey(threadId, keepTurnId);
+  for (const key of toolTurnSeen.keys()) {
+    if ((key === threadId || key.startsWith(`${threadId}\0`)) && key !== keep) toolTurnSeen.delete(key);
+  }
+}
 
 function sameStatus(a: LiveStatus | null, b: LiveStatus | null): boolean {
   if (a === b) return true;
@@ -52,13 +78,18 @@ function samePlan(a: readonly TurnPlanStep[] | undefined, b: readonly TurnPlanSt
 
 function put(threadId: string, next: TurnLive): void {
   const current = threads.get(threadId);
-  if (current && current.turnId === next.turnId && current.ended === next.ended && sameStatus(current.status, next.status) &&
+  if (current && current.turnId === next.turnId && current.ended === next.ended && (current.toolSteps ?? 0) === (next.toolSteps ?? 0) && sameStatus(current.status, next.status) &&
       current.requestMessageId === next.requestMessageId && current.startedTools === next.startedTools &&
       current.automation === next.automation && current.recentAutomation === next.recentAutomation &&
       current.waiting === next.waiting && samePlan(current.plan, next.plan)) return;
   threads.delete(threadId);
   threads.set(threadId, next);
-  if (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
+  if (threads.size > MAX_THREADS) {
+    const dropped = threads.keys().next().value!;
+    threads.delete(dropped);
+    clearToolSeen(dropped);
+    lastStartedTurn.delete(dropped);
+  }
   for (const listener of Array.from(listeners.get(threadId) ?? [])) listener();
 }
 
@@ -72,18 +103,25 @@ export function noteTurnEvent(event: RuntimeEvent): void {
   const current = threads.get(threadId);
   const sameTurn = current && (!event.turnId || event.turnId === current.turnId);
   const turnId = event.turnId ?? current?.turnId;
-  const live: TurnLive = sameTurn ? current : { turnId, ended: false, status: null };
+  const live: TurnLive = sameTurn && current ? current : { turnId, ended: false, status: null, toolSteps: toolTurnSeen.get(toolSeenKey(threadId, turnId))?.size ?? 0 };
   if (event.type !== "turn.started" && current?.turnId && event.turnId && !sameTurn && !current.ended) return;
   if (event.type !== "turn.started" && current?.ended) return;
   switch (event.type) {
-    case "turn.started":
-      return put(threadId, { turnId, requestMessageId: event.requestMessageId, ended: false, status: null });
+    case "turn.started": {
+      // The turn that started before this one keeps its counted calls, so a late frame of it does not restart from zero.
+      // Before any turn.started was seen for the thread, the last observed turn is the best guess for the one that ended.
+      const previousStarted = lastStartedTurn.get(threadId) ?? current?.turnId;
+      clearToolSeen(threadId, previousStarted === turnId ? undefined : previousStarted);
+      if (turnId) lastStartedTurn.set(threadId, turnId);
+      else lastStartedTurn.delete(threadId);
+      return put(threadId, { turnId, requestMessageId: event.requestMessageId, ended: false, status: null, toolSteps: 0 });
+    }
     case "turn.completed":
     case "cap.exhausted":
     case "session.exited":
-      return put(threadId, { turnId, ended: true, status: null });
+      return put(threadId, { turnId, ended: true, status: null, toolSteps: live.toolSteps ?? 0 });
     case "runtime.error":
-      if (event.terminal) put(threadId, { turnId, ended: true, status: null });
+      if (event.terminal) put(threadId, { turnId, ended: true, status: null, toolSteps: live.toolSteps ?? 0 });
       return;
     case "turn.progress": {
       const { activity, tool, file, bytes, itemId, target, detail, quiet, tail, automation, plan } = event;
@@ -108,14 +146,14 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       const startedTools = itemId && event.toolState === "running" ? startTool(live.startedTools, itemId, activity, tool)
         : itemId && event.toolState === "pending" ? live.startedTools?.filter((step) => step.id !== itemId) : live.startedTools;
       const newTool = itemId && event.toolState === "running" && !live.startedTools?.some((step) => step.id === itemId);
-      return put(threadId, { ...live, startedTools, recentAutomation: newTool ? undefined : live.recentAutomation, ended: false, status: {
+      return put(threadId, { ...live, startedTools, recentAutomation: newTool ? undefined : live.recentAutomation, ended: false, toolSteps: live.toolSteps ?? 0, status: {
         activity, ...(tool ? { tool } : {}), ...(file ? { file } : {}), ...(bytes !== undefined ? { bytes } : {}), ...(itemId ? { itemId } : {}),
         ...(target ? { target } : {}), ...(detail ? { detail } : {}), ...(quiet ? { quiet } : {}), ...(tail?.length ? { tail } : {}),
       } });
     }
     case "content.delta": {
       const reply = event.streamKind === "assistant_text" && !event.synthetic;
-      return put(threadId, { ...live, waiting: undefined, ended: false, recentAutomation: reply ? undefined : live.recentAutomation,
+      return put(threadId, { ...live, waiting: undefined, ended: false, toolSteps: live.toolSteps ?? 0, recentAutomation: reply ? undefined : live.recentAutomation,
         status: reply ? { activity: "reply" }
           : event.streamKind === "reasoning_text" ? { activity: "thinking" } : null });
     }
@@ -128,7 +166,10 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       const startedTools = event.toolState === "pending" ? live.startedTools?.filter((step) => step.id !== id)
         : startTool(live.startedTools, id, activity, toolName);
       const newTool = event.toolState !== "pending" && !live.startedTools?.some((step) => step.id === id);
-      return put(threadId, { ...live, ended: false, status, waiting: undefined, startedTools,
+      const toolSteps = event.toolState === "pending"
+        ? live.toolSteps ?? 0
+        : bumpToolStep(threadId, turnId, event.itemId, live.toolSteps);
+      return put(threadId, { ...live, turnId, ended: false, status, waiting: undefined, startedTools, toolSteps,
         recentAutomation: newTool ? undefined : live.recentAutomation });
     }
     case "item.completed": {
@@ -187,4 +228,6 @@ export function useTurnLive(threadId: string | null | undefined): TurnLive {
 export function resetTurnLive(): void {
   threads.clear();
   lastFrames.clear();
+  toolTurnSeen.clear();
+  lastStartedTurn.clear();
 }

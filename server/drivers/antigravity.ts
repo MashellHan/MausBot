@@ -2,9 +2,10 @@
 // model/mode configuration and OAuth.
 import type { ChildProcess } from "node:child_process";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { stageAntigravitySkills } from "./antigravity-skills.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
+import { antigravityProfileBox } from "./antigravity-profile-paths.ts";
 import type {
   DriverCreateInput,
   ModelCatalog,
@@ -44,12 +45,14 @@ import { AntigravityCliLogin, type LoginProcesses } from "./antigravity-native-l
 import { NativeSignInCache, antigravityCliRefusedSession, antigravityCliSignIn, signOutAntigravityCli } from "./antigravity-native-status.ts";
 import { AcpDiscoveryRpcError, AcpDiscoveryTimeoutError } from "./acp/custom-model-catalog.ts";
 import {
+  antigravityInstallRunning,
   antigravityManagedInstallAvailable,
   isAntigravityNativeAlias,
   isAntigravityPinnedAlias,
   antigravityPathRunsNativeCli,
   installAntigravityRuntime,
   resolveAntigravityRuntime,
+  AntigravitySetupError,
   type AntigravityRuntime,
 } from "./antigravity-runtime.ts";
 import { ANTIGRAVITY_NATIVE_CLI } from "./antigravity-cli-install.ts";
@@ -281,7 +284,7 @@ const support: AcpSupport = {
         ? ["acp"]
         : antigravityLaunchArgs(runtime, profile.directory),
       env: profile.environment,
-      ro: [join(profile.directory, "omb-skills")],
+      ...antigravityProfileBox(profile.directory),
     };
   },
 
@@ -366,7 +369,7 @@ const support: AcpSupport = {
         // A CLI that could not answer leaves `authenticated` out, which no caller reads as signed out.
         const authenticated = await nativeSignedIn(instanceId, runtime, profile).catch(() => undefined);
         const account = authenticated ? await antigravityAccount(antigravityCliTokenPath(instanceId)) : undefined;
-        return { state: "available", version: runtime.version, nativeCli: true, ...(authenticated === undefined ? {} : { authenticated }), ...(account ? { account } : {}) };
+        return { state: "available", version: runtime.version, nativeCli: true, ...(runtime.source === "path" ? { ownCli: true } : {}), ...(authenticated === undefined ? {} : { authenticated }), ...(account ? { account } : {}) };
       }
       return {
         state: "available",
@@ -375,7 +378,7 @@ const support: AcpSupport = {
         account: await antigravityAccount(profile.tokenPath),
       };
     } catch (error) {
-      return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
+      return { state: "unavailable", reason: error instanceof Error ? error.message : String(error), ...(error instanceof AntigravitySetupError && error.missing ? { missing: true, ...(error.old ? { oldCli: error.old } : {}) } : {}) };
     }
   },
 
@@ -503,8 +506,10 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
       snapshot: async () => {
         const snapshot = await base.snapshot();
         if (snapshot.state === "available") installFailure = undefined;
+        // The engine updater (or another account's card) is installing a runtime here now.
+        if (snapshot.state === "unavailable" && antigravityInstallRunning()) return { ...snapshot, installing: true };
         return snapshot.state === "unavailable" && installFailure
-          ? { ...snapshot, reason: installFailure }
+          ? { ...snapshot, reason: installFailure, missing: undefined, oldCli: undefined }
           : snapshot;
       },
       ...(antigravityManagedInstallAvailable()

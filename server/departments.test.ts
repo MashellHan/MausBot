@@ -281,6 +281,33 @@ describe("default groups & cross-department sync groups", () => {
     }
   });
 
+  it("never widens a previously narrowed Everyone group: retires it as Everyone (earlier) and creates a clean Everyone", () => {
+    const openBot = fakeBot({ id: "open-1", name: "Open Bot", section: "Engineering", visibility: "everyone" });
+    const restrictedBot = fakeBot({ id: "priv-1", name: "Finance Bot", section: "Finance", visibility: { people: ["ceo@acme.com"] } });
+    const { store, groups } = makeFakeStore([openBot, restrictedBot], ["Engineering", "Finance"]);
+    const narrowed = store.createGroup("Everyone", [restrictedBot.id], false, undefined, {
+      completed: true,
+      defaultKind: "team",
+    });
+    store.patchGroup(narrowed.id, { audienceFloor: { people: ["ceo@acme.com"] } });
+
+    const deps: DefaultGroupsDeps = { store, roomAudienceConflict: audienceConflictFor(store) };
+    const result = ensureTeamDefaultGroup(deps);
+    expect("group" in result && result.created).toBe(true);
+    if (!("group" in result)) throw new Error("expected clean Everyone group");
+    expect(result.group.id).not.toBe(narrowed.id);
+    expect(result.group.name).toBe("Everyone");
+    expect(result.group.defaultKind).toBe("team");
+    expect(result.group.memberIds).toEqual(["open-1"]);
+    expect(result.group.audienceFloor).toBeUndefined();
+
+    const retired = groups.find((g) => g.id === narrowed.id)!;
+    expect(retired.name).toBe("Everyone (earlier)");
+    expect(retired.defaultKind).toBeUndefined();
+    expect(retired.audienceFloor).toEqual({ people: ["ceo@acme.com"] });
+    expect(retired.memberIds).toEqual(["priv-1"]);
+  });
+
   it("enforces Q2 cross-department group creation authorization for members vs admins", async () => {
     const engBot = fakeBot({ id: "eng-1", name: "Eng Bot", section: "Engineering", visibility: "everyone" });
     const desBot = fakeBot({ id: "des-1", name: "Design Bot", section: "Design", visibility: "everyone" });

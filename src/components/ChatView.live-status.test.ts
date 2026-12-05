@@ -153,11 +153,11 @@ describe("the mascot and its status line through a long turn", () => {
     engine({ type: "turn.progress", activity: "write", itemId: "toolu_write", file: "index.html", bytes: 14 * 1024 + 300 } as Partial<RuntimeEvent>);
     expect(statusLine()).toBe("1m 12s");
     engine({ type: "item.started", itemType: "tool", itemId: "toolu_write", title: "Write" });
-    expect(statusLine()).toBe("1m 12s · Writing a file");
+    expect(statusLine()).toBe("1m 12s · 1 step · Writing a file");
 
     act(() => void vi.advanceTimersByTime(10 * 60_000));
     expect(mascot()).not.toBeNull();
-    expect(statusLine()).toBe("11m 12s · Writing a file");
+    expect(statusLine()).toBe("11m 12s · 1 step · Writing a file");
   });
 
   it("stays through a long silent tool, keeping the call's own words while it runs", () => {
@@ -165,17 +165,17 @@ describe("the mascot and its status line through a long turn", () => {
     engine({ type: "turn.progress", activity: "command", itemId: "toolu_bash", bytes: 20 } as Partial<RuntimeEvent>);
     engine({ type: "item.started", itemType: "tool", itemId: "toolu_bash", title: "Bash" } as Partial<RuntimeEvent>);
     render(busyBot([ask, intro, bash]));
-    expect(statusLine()).toBe("1m 12s · Running a command");
+    expect(statusLine()).toBe("1m 12s · 1 step · Running a command");
     for (let beat = 0; beat < 20; beat++) {
       act(() => void vi.advanceTimersByTime(30_000));
       engine({ type: "item.updated", itemType: "tool" } as Partial<RuntimeEvent>);
     }
     expect(mascot()).not.toBeNull();
-    expect(statusLine()).toBe("11m 12s · Running a command");
+    expect(statusLine()).toBe("11m 12s · 1 step · Running a command");
 
     engine({ type: "item.completed", itemType: "tool", itemId: "toolu_bash", ok: true } as Partial<RuntimeEvent>);
     render(busyBot([ask, intro, { ...bash, tool: { ...bash.tool!, ok: true } }]));
-    expect(statusLine(), "with nothing reported, the line is its timer alone").toBe("11m 12s");
+    expect(statusLine(), "with nothing reported, the line is its timer and how many steps the turn took").toBe("11m 12s · 1 step");
   });
 
   it("clears when the turn ends, even before busy winds down", () => {
@@ -244,7 +244,7 @@ describe("what the bot is doing right now", () => {
     engine({ type: "item.started", itemType: "tool", itemId: "b1", title: "Bash" } as Partial<RuntimeEvent>);
     engine({ type: "turn.progress", activity: "command", itemId: "b1", target: "scrape.py", detail: "python3 scrape.py --pages 40", quiet: { kind: "busy" } } as Partial<RuntimeEvent>);
     render(busyBot([ask, search, bash]));
-    expect(statusLine()).toBe("1m 12s · Running a command");
+    expect(statusLine()).toBe("1m 12s · 1 step · Running a command");
     expect(host.querySelector("[data-turn-now]")?.getAttribute("title")).toBeNull();
     expect(mascot()?.outerHTML).not.toContain("scrape.py");
     expect(toggle()?.getAttribute("aria-label")).toBe("What Pepper is doing");
@@ -268,7 +268,7 @@ describe("what the bot is doing right now", () => {
     engine({ type: "turn.progress", activity: "command", itemId: "b1", target: "scrape.py", quiet: { kind: "output", at: started + 72_000 - 125_000 },
       tail: ["page 39 of 40", "page 40 of 40"] } as Partial<RuntimeEvent>);
     render(busyBot([ask, bash]));
-    expect(statusLine()).toBe("1m 12s · Running a command");
+    expect(statusLine()).toBe("1m 12s · 1 step · Running a command");
     act(() => toggle()!.click());
     expect(host.querySelector("[data-now-output]")?.textContent).toBe("page 39 of 40\npage 40 of 40");
   });
@@ -424,7 +424,7 @@ describe("live execution plan steps in the working indicator and card", () => {
     engine({ type: "item.started", itemType: "tool", itemId: "b1", title: "Bash" } as Partial<RuntimeEvent>);
     engine({ type: "turn.progress", activity: "command", itemId: "b1", target: "scrape.py" } as Partial<RuntimeEvent>);
 
-    expect(statusLine()).toBe("1m 12s · 正在修改 mini app 布局 (3/4)");
+    expect(statusLine()).toBe("1m 12s · 1 step · 正在修改 mini app 布局 (3/4)");
     expect(mascot()?.outerHTML).not.toContain("scrape.py");
     expect(toggle()).not.toBeNull();
 
@@ -439,7 +439,7 @@ describe("live execution plan steps in the working indicator and card", () => {
 
     // Streaming the final reply takes priority over the plan step.
     engine({ type: "content.delta", streamKind: "assistant_text", delta: "Done" } as Partial<RuntimeEvent>);
-    expect(statusLine()).toBe("1m 12s · Writing a reply");
+    expect(statusLine()).toBe("1m 12s · 1 step · Writing a reply");
   });
 
   it("shows the active plan step in Simple mode too and lets blocking waits take precedence", () => {
