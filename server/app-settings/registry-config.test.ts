@@ -557,7 +557,7 @@ describe("configEntries", () => {
         bot({ id: "b1", name: "Alpha" }),
         bot({ id: "b2", name: "Beta" }),
         bot({ id: "b-chief", name: "Chief", chiefOfStaff: true }),
-        bot({ id: "b-default", name: "Helper", defaultBot: true }),
+        bot({ id: "b-default", name: "Helper", defaultBot: {} }),
         bot({ id: "b-hidden", name: "Archived", hidden: true }),
         bot({ id: "b-moved", name: "Moved", movedTo: { team: { id: "t1", name: "T" }, state: "moved", at: 1 } }),
       ],
