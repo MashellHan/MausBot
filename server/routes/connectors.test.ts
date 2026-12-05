@@ -191,14 +191,14 @@ describe("createConnectorRoutes", () => {
   });
 
   it("delegates status, authorize, and remove to settingsApps when provided", async () => {
-    const status = vi.fn(async () => ({ services: { gmail: { connected: true, pending: false, status: "ACTIVE", own: true as const } }, ownApps: true as const }));
+    const status = vi.fn(async () => ({ services: { gmail: { connected: true, pending: false, status: "ACTIVE", accounts: [], own: true as const } }, ownApps: true as const }));
     const authorize = vi.fn(async () => ({ status: 200, body: { url: "https://own.example/auth" } }));
     const remove = vi.fn(async () => ({ status: 200, body: { ok: true, own: true } }));
     const { call, composio } = setup({ settingsApps: { status, authorize, remove } });
 
     expect((await call("GET", "/api/connectors")).answer?.slice(1)).toEqual([
       200,
-      { configured: true, services: { gmail: { connected: true, pending: false, status: "ACTIVE", own: true } }, ownApps: true },
+      { configured: true, services: { gmail: { connected: true, pending: false, status: "ACTIVE", accounts: [], own: true } }, ownApps: true },
     ]);
     expect(status).toHaveBeenCalledTimes(1);
 
