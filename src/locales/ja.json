@@ -12121,5 +12121,9 @@
   "settings.notificationStatus.testBody": "ボットが作業を終えたときや、あなたの対応が必要なときに、このような通知が表示されます。",
   "helperIntro.chip.notify": "通知をオンにする",
   "grokMove.warning.mergedFields": "{name} の各部分でタイトル、説明、指示が一致していませんでした。長いほうのテキストを残したので、インポート後に確認してください。",
-  "shortcuts.focus-composer": "チャット入力欄にフォーカス"
+  "shortcuts.focus-composer": "チャット入力欄にフォーカス",
+  "voice.builtInPlatforms": "内蔵音声は macOS と Windows でのみ利用できます",
+  "call.live.verbatim": "ボットの返信をそのまま読み上げる",
+  "call.live.verbatimHint": "Gemini は聞き取るだけです。あなたが話したことはすべてボット自身のモデルに送られ、その返信はボットの読み上げ用の音声で読み上げられます。オフにすると、Gemini が自分で答えます。",
+  "call.live.verbatimNeedsVoice": "この通話では Gemini が自分で答えます。ボット自身の返信をそのまま聞くには、このボットに読み上げ用の音声を設定してください。"
 }

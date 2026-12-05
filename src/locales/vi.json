@@ -6753,5 +6753,9 @@
   "settings.notificationStatus.openSettings": "Mở Cài đặt",
   "settings.notificationStatus.testTitle": "{app} có thể báo cho bạn",
   "settings.notificationStatus.testBody": "Bạn sẽ thấy thông báo như thế này khi bot làm xong hoặc cần bạn.",
-  "helperIntro.chip.notify": "Bật thông báo"
+  "helperIntro.chip.notify": "Bật thông báo",
+  "voice.builtInPlatforms": "Giọng đọc tích hợp chỉ khả dụng trên macOS và Windows",
+  "call.live.verbatim": "Đọc nguyên văn câu trả lời của bot",
+  "call.live.verbatimHint": "Gemini chỉ nghe. Mọi điều bạn nói sẽ chuyển tới mô hình riêng của bot và câu trả lời được đọc to bằng giọng đọc của bot. Tắt mục này để Gemini tự trả lời.",
+  "call.live.verbatimNeedsVoice": "Gemini tự trả lời trong cuộc gọi này. Hãy thiết lập giọng đọc cho bot này để nghe nguyên văn câu trả lời của bot."
 }

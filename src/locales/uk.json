@@ -4769,5 +4769,9 @@
   "settings.chatTextSize.aria": "Розмір тексту в чаті",
   "settings.chatTextSize.small": "Дрібний",
   "settings.chatTextSize.medium": "Середній",
-  "settings.chatTextSize.large": "Великий"
+  "settings.chatTextSize.large": "Великий",
+  "voice.builtInPlatforms": "Вбудовані голоси доступні лише на macOS і Windows",
+  "call.live.verbatim": "Зачитувати відповіді бота дослівно",
+  "call.live.verbatimHint": "Gemini лише слухає. Усе сказане передається власній моделі бота, а його відповіді зачитуються вголос голосом озвучення бота. Вимкніть, щоб Gemini відповідав самостійно.",
+  "call.live.verbatimNeedsVoice": "У цьому дзвінку Gemini відповідає сам. Налаштуйте голос озвучення для цього бота, щоб чути його відповіді дослівно."
 }

@@ -12975,5 +12975,9 @@
   "settings.notificationStatus.openSettings": "Open Settings",
   "settings.notificationStatus.testTitle": "{app} can notify you",
   "settings.notificationStatus.testBody": "You'll see one like this when a bot finishes or needs you.",
-  "helperIntro.chip.notify": "Turn on notifications"
+  "helperIntro.chip.notify": "Turn on notifications",
+  "voice.builtInPlatforms": "Built-in voices are available only on macOS and Windows",
+  "call.live.verbatim": "Read the bot's replies word for word",
+  "call.live.verbatimHint": "Gemini only listens. Everything you say goes to the bot's own model, and its replies are read aloud in the bot's read-aloud voice. Turn this off to let Gemini answer by itself.",
+  "call.live.verbatimNeedsVoice": "Gemini answers by itself on this call. Set up a read-aloud voice for this bot to hear its own replies word for word."
 }
