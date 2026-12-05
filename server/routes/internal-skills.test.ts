@@ -92,7 +92,7 @@ function makeHarness(options: HarnessOptions = {}) {
     appliesDirectly: vi.fn((): "full-access" | "level" | "self" | null => "level"),
     actsFor: vi.fn((): string | null => "person-1"),
     skillProposalPersistence: vi.fn((): { ok: true } | { ok: false; status: number; error: string } => ({ ok: true })),
-    applyOwnStagedSkill: vi.fn(() => ({ result: listingItem })),
+    applyOwnStagedSkill: vi.fn<InternalSkillsRouteDeps["applyOwnStagedSkill"]>(() => ({ result: listingItem })),
     appendSkillRequestCard: vi.fn(() => ({ requestId: "req-1", summary: "Enable skill file-expense" })),
     listStagedSkillWrites: vi.fn(() => [stagedItem]),
     stageSkillWrite: vi.fn((): StagedSkillWrite | { error: string } => stagedItem),
@@ -487,7 +487,7 @@ describe("createInternalSkillsRoutes", () => {
       const failure = makeHarness({
         body: { action: "create", skill_md: SAMPLE_SKILL_MD, source: "conversation" },
       });
-      failure.mocks.applyOwnStagedSkill.mockReturnValueOnce({ error: "disk full" } as unknown as ReturnType<InternalSkillsRouteDeps["applyOwnStagedSkill"]>);
+      failure.mocks.applyOwnStagedSkill.mockReturnValueOnce({ error: "disk full" });
       expect((await failure.call("POST", "/api/internal/skills/stage")).response).toEqual({
         status: 422,
         body: { state: "failed", error: "disk full" },
