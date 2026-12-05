@@ -2154,4 +2154,19 @@ describe("Mini App independent release updates", () => {
     await renderForBot({ id: "bot-stale", name: "Stale Bot" });
     await vi.waitFor(() => expect(stored.has("omb-mini-app-bot-pin:bot-stale")).toBe(false));
   });
+
+  it("renders a centered empty state with an All apps action when 0 active Mini Apps exist", async () => {
+    fixture.apps = [];
+    fixture.defaultApps = [];
+    await render();
+
+    await vi.waitFor(() => expect(host.querySelector("[data-mini-apps-empty]")).not.toBeNull());
+    const empty = host.querySelector<HTMLElement>("[data-mini-apps-empty]")!;
+    expect(empty.textContent).toContain(t("computer.miniApps.empty"));
+
+    const openAllApps = empty.querySelector<HTMLButtonElement>("[data-mini-apps-empty-open]")!;
+    expect(openAllApps.textContent).toBe(t("computer.miniApps.allApps"));
+    await act(async () => { openAllApps.click(); });
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+  });
 });

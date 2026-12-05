@@ -95,10 +95,10 @@ describe("Share a department in the real renderer", () => {
       await expect.poll(() => evaluate(`(() => {
         const menu = document.querySelector('[role="menu"][aria-label="Sales desk"]');
         if (!menu || !menu.checkVisibility() || menu.closest('[inert], [aria-hidden="true"]')) return false;
-        const shares = [...menu.querySelectorAll('[role="menuitem"]')].filter((item) => item.textContent?.trim() === "Share");
+        const shares = [...menu.querySelectorAll('[role="menuitem"]')].filter((item) => item.textContent?.trim() === "Save as template…");
         return shares.length === 1 && shares[0].checkVisibility();
       })()`), { timeout: 10_000 }).toBe(true);
-      await click("Share");
+      await click("Save as template…");
     } catch (error) {
       const diag = await evaluate(`(() => {
         const aside = document.querySelector("aside");
@@ -137,7 +137,7 @@ describe("Share a department in the real renderer", () => {
     await click("Close");
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-share-department]'))"), { timeout: 10_000 }).toBe(false);
 
-    // Keyboard path: focus the department row menu button, open with Enter, arrow to Share, and open the card.
+    // Keyboard path: focus the department row menu button, open with Enter, arrow to Save as template…, and open the card.
     expect(await evaluate(`(() => {
       const trigger = document.querySelector(${JSON.stringify(triggerSelector)});
       if (!(trigger instanceof HTMLButtonElement)) return false;
@@ -152,7 +152,7 @@ describe("Share a department in the real renderer", () => {
     await expect.poll(() => evaluate(`document.querySelector(${JSON.stringify(triggerSelector)})?.getAttribute('aria-expanded') ?? null`), { timeout: 10_000 }).toBe("true");
     await expect.poll(async () => {
       const active = await evaluate("document.activeElement?.textContent?.trim() ?? null");
-      if (active === "Share") return true;
+      if (active === "Save as template…") return true;
       await ui("press", "--keys", "ArrowDown");
       return false;
     }, { timeout: 10_000, interval: 100 }).toBe(true);

@@ -77,7 +77,7 @@ describe("the update button", () => {
     await emit({ status: "downloading", version: "0.2.0", percent: 10 });
     const classes = () => button()!.className.split(" ");
     expect(classes()).toEqual(expect.arrayContaining(["bot-button", "size-9", "rounded-full", "animate-pulse", "motion-reduce:animate-none"]));
-    expect(classes()).not.toContain("bg-white");
+    expect(classes()).not.toContain("bg-ink");
     expect(button()!.style.getPropertyValue("--bot-button")).toBe(botButtonTone("blue").fill);
     expect(button()!.style.getPropertyValue("--bot-button-ink")).toBe("#ffffff");
     await emit({ status: "downloaded", version: "0.2.0" });
@@ -94,7 +94,8 @@ describe("the update button", () => {
     await emit({ status: "downloading", version: "0.2.0", percent: 10 });
     expect(button()).not.toBeNull();
     expect(button()!.className).toContain("rounded-full");
-    expect(button()!.className).toContain("bg-white");
+    expect(button()!.className).toContain("bg-ink");
+    expect(button()!.className).toContain("text-app");
     expect(button()!.className).toContain("size-7");
     await emit({ status: "idle" });
     expect(button()).toBeNull();
