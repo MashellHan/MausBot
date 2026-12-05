@@ -74,6 +74,10 @@ describe("SettingsDialog", () => {
     saveBtn.dispatchEvent(escape);
     expect(onClose).toHaveBeenCalledOnce();
 
+    const windowEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(windowEscape);
+    expect(onClose).toHaveBeenCalledTimes(2);
+
     act(() => root.unmount());
     expect(document.activeElement).toBe(opener);
   });
