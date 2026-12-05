@@ -68,13 +68,92 @@ export function sameTailnet(hostOrSuffixA, hostOrSuffixB) {
   return Boolean(a && b && a === b);
 }
 
+const currentPlatform = () => (typeof process !== "undefined" ? process.platform : "linux");
+
+const POSIX_TAILSCALE_PATHS = Object.freeze(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]);
+
+const DEFAULT_WINDOWS_TAILSCALE_DIRS = Object.freeze([
+  "C:\\Program Files\\Tailscale",
+  "C:\\Program Files (x86)\\Tailscale",
+]);
+
+function readEnvCaseInsensitive(env, name) {
+  if (!env || typeof env !== "object") return "";
+  const lower = name.toLowerCase();
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === lower && typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+function joinWindowsPath(base, leaf) {
+  return `${String(base).replace(/[\\/]+$/, "")}\\${leaf}`;
+}
+
+function dedupePathEntries(entries, caseInsensitive) {
+  const seen = new Set();
+  const result = [];
+  for (const raw of entries) {
+    const entry = String(raw ?? "").trim();
+    if (!entry) continue;
+    const key = caseInsensitive ? entry.replace(/[\\/]+$/, "").toLowerCase() : entry;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
+/** Standard Tailscale installation directories on Windows, honoring env overrides before C: defaults. */
+export function windowsTailscaleDirs(env = typeof process !== "undefined" ? process.env : {}) {
+  const dirs = [];
+  for (const key of ["ProgramFiles", "ProgramFiles(x86)", "LocalAppData"]) {
+    const base = readEnvCaseInsensitive(env, key);
+    if (base) dirs.push(joinWindowsPath(base, "Tailscale"));
+  }
+  return dedupePathEntries([...dirs, ...DEFAULT_WINDOWS_TAILSCALE_DIRS], true);
+}
+
+/** Platform-appropriate Tailscale CLI candidate paths (never the standalone macOS GUI app). */
+export function tailscaleCliCandidates({ env = typeof process !== "undefined" ? process.env : {}, platform = currentPlatform() } = {}) {
+  if (platform === "win32") {
+    return [
+      ...windowsTailscaleDirs(env).map((dir) => joinWindowsPath(dir, "tailscale.exe")),
+      "tailscale.exe",
+    ];
+  }
+  return [
+    "/opt/homebrew/bin/tailscale",
+    "/usr/local/bin/tailscale",
+    "/usr/bin/tailscale",
+    "/run/current-system/sw/bin/tailscale",
+    "tailscale",
+  ];
+}
+
 /** The macOS app's command-line tool chooses CLI mode from its environment; keep it explicit.
  * https://tailscale.com/docs/reference/tailscale-cli?tab=macos */
-export function tailscaleEnvironment(env = process.env) {
-  const delimiter = typeof process !== "undefined" && process.platform === "win32" ? ";" : ":";
+export function tailscaleEnvironment(env = typeof process !== "undefined" ? process.env : {}, platform = currentPlatform()) {
+  const source = env && typeof env === "object" ? env : {};
+  if (platform === "win32") {
+    const next = { ...source };
+    const existing = [];
+    for (const key of Object.keys(next)) {
+      if (key.toLowerCase() === "path") {
+        if (typeof next[key] === "string" && next[key]) existing.push(...next[key].split(";"));
+        delete next[key];
+      }
+    }
+    return {
+      ...next,
+      PATH: dedupePathEntries([...existing, ...windowsTailscaleDirs(source)], true).join(";"),
+      TAILSCALE_BE_CLI: "1",
+    };
+  }
+  const existing = typeof source.PATH === "string" && source.PATH ? source.PATH.split(":") : [];
   return {
-    ...env,
-    PATH: [env?.PATH ?? "", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].filter(Boolean).join(delimiter),
+    ...source,
+    PATH: dedupePathEntries([...existing, ...POSIX_TAILSCALE_PATHS], false).join(":"),
     TAILSCALE_BE_CLI: "1",
   };
 }
