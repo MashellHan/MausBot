@@ -1,14 +1,15 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "9105c89f623dd10eae064669ed45fd241f71f60f",
-  "lastSyncedUpstreamTag": "v0.1.195+6",
+  "lastSyncedUpstreamSha": "31a2ba8653fabe9d5ec9d66b21ce3d8e3b0fc9f7",
+  "lastSyncedUpstreamTag": "v0.1.195+7",
   "lastSyncedAt": "2026-12-05",
   "lastSyncPrs": [
     "#2073",
     "#2074",
     "#2075",
-    "#2076"
+    "#2076",
+    "#2105"
   ],
   "explicitDispositions": [
     {
@@ -199,6 +200,13 @@
       "upstreamSha": "195b34604c",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Places own-places listing behind features.allPlaces (electron/own-places.mjs, electron/places-together.mjs) depends on deferred #8623 (electron/server-install-main.mjs) and Q14 Train RAIL places-together wiring not present in this fork."
+    },
+    {
+      "upstreamPrs": ["#8659"],
+      "upstreamSha": "31a2ba8653",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#2105"],
+      "reason": "Applicable parts ported in #2105 (merged to main at 55ee394d2e): ConfirmDialog modal Layer, MakeHomeLine/MakeHomeConfirm + PlacesRail + one-home-preview (omitting useHomeOffers/window.ogb.workspaces.homeOffers), electron/server-status.mjs (started/recheck/saved), electron/ssh-launch.mjs + node tests, and 13 active keys across 16 locales + source-hashes.json. SSH server setup install files (electron/server-install-plan.mjs, electron/server-install.mjs, electron/server-install-main.mjs, shared/server-setup.ts, src/components/devices/ServerSetup.tsx, and related locale/test entries) explicitly excluded because they depend on deferred #8623 Sub-1 and #8656 infrastructure not present in this fork."
     }
   ],
   "historicalGapBackfill": {
