@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { AlertTriangle, Loader2, MonitorX } from "lucide-react";
+import { openSystemPermissionsModal } from "@/lib/system-permissions-modal";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { t } from "@/lib/i18n";
 
 /** On a PC whose screen control isn't running: that bots, and the person's Cloud's bots, can't use its apps and screen,
- * why, and the one fix. */
+ * why, and the recovery actions. */
 export function WindowsLocalControl() {
   const { capabilities } = useDesktopCapabilities();
   const [pending, setPending] = useState(false);
@@ -51,10 +52,20 @@ export function WindowsLocalControl() {
               type="button"
               onClick={() => void start()}
               disabled={pending}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-50"
             >
               {pending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
               {t(pending ? "computer.windows.starting" : "computer.windows.start")}
+            </button>
+            <button
+              type="button"
+              onClick={() => openSystemPermissionsModal({
+                focusPermissions: ["localComputer"],
+                reason: local.message ?? t("computer.windows.title"),
+              })}
+              className="ui-button ui-button-md"
+            >
+              {t("systemPermissions.settings.manage")}
             </button>
           </div>
         </div>

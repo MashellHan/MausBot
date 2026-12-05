@@ -145,6 +145,33 @@ test("Tailscale presence is checked by looking for files; nothing runs when none
   assert.equal(tailscaleInstall(none), "none");
   assert.equal(tailscaleInstall({ ...none, exists: (file) => file === "/usr/bin/tailscale" }), "cli");
   assert.equal(tailscaleInstall({ ...none, exists: (file) => file === "/Applications/Tailscale.app" }), "app-only");
+  assert.equal(
+    tailscaleInstall({
+      exists: (file) => file === "C:\\Users\\alice\\AppData\\Local\\Tailscale\\tailscale.exe",
+      env: { LocalAppData: "C:\\Users\\alice\\AppData\\Local" },
+      home: "C:\\Users\\alice",
+      platform: "win32",
+    }),
+    "cli",
+  );
+  assert.equal(
+    tailscaleInstall({
+      exists: (file) => file === "D:\\Custom\\Tailscale\\tailscale.exe",
+      env: { Path: "C:\\Windows\\System32;D:\\Custom\\Tailscale" },
+      home: "C:\\Users\\alice",
+      platform: "win32",
+    }),
+    "cli",
+  );
+  assert.equal(
+    tailscaleInstall({
+      exists: (file) => file === "/Applications/Tailscale.app",
+      env: {},
+      home: "C:\\Users\\alice",
+      platform: "win32",
+    }),
+    "none",
+  );
   let runs = 0;
   const run = async () => { runs++; return { missing: false, stdout: "", stderr: "" }; };
   assert.deepEqual(await checkTailscale({ install: () => "none", run }), { state: "not-installed" });
