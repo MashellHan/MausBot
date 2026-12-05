@@ -182,6 +182,7 @@ export class BotLogins {
           this.store.setOnePasswordToken(token);
           return status;
         },
+        reach: (token) => this.onePassword.reach(token),
         refresh: () => this.onePassword.refresh(),
         disconnect: () => {
           this.store.setOnePasswordToken(null);

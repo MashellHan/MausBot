@@ -26,7 +26,7 @@ export function modelName(model: string, instances: readonly InstanceInfo[], dri
 export function LiveBadge() {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent/12 px-2.5 py-1 text-[13px] font-medium text-accent" data-testid="trace-live">
-      <span className="size-1.5 animate-pulse rounded-full bg-accent" />{t("trace.live")}
+      <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />{t("trace.live")}
     </span>
   );
 }
@@ -37,7 +37,7 @@ export function StatStrip({ items }: { items: Array<{ label: string; value: stri
     return (
       <dl className="grid grid-cols-3">
         {items.map((item, index) => (
-          <div key={item.label} title={item.hint} className={cn("min-w-0 px-4 py-3", index % 3 !== 0 && "border-l-[0.5px] border-(--settings-edge)", index >= 3 && "border-t-[0.5px] border-(--settings-edge)")}>
+          <div key={item.label} title={item.hint} className={cn("min-w-0 px-4 py-3", index % 3 !== 0 && "border-s-[0.5px] border-(--settings-edge)", index >= 3 && "border-t-[0.5px] border-(--settings-edge)")}>
             <dt className="text-[12px] leading-4 text-ink-secondary">{item.label}</dt>
             <dd className={cn("mt-1 text-[18px] font-medium leading-6 tabular-nums [overflow-wrap:anywhere]", item.tone === "danger" ? "text-danger" : "text-ink")}>{item.value}</dd>
           </div>
@@ -50,7 +50,7 @@ export function StatStrip({ items }: { items: Array<{ label: string; value: stri
       {items.map((item, index) => (
         <div
           key={item.label}
-          className={cn("min-w-0 px-4 py-3.5 sm:px-5", index % 3 !== 0 && "border-l border-hairline/40", index >= 3 && "border-t border-hairline/40 sm:border-t-0", index === 3 && "sm:border-l")}
+          className={cn("min-w-0 px-4 py-3.5 sm:px-5", index % 3 !== 0 && "border-s border-hairline/40", index >= 3 && "border-t border-hairline/40 sm:border-t-0", index === 3 && "sm:border-s")}
           title={item.hint}
         >
           <dt className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{item.label}</dt>
@@ -184,7 +184,7 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
   return (
     <>
       {point
-        ? <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-ink-tertiary" style={{ left: `${startPct}%` }} />
+        ? <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-xs bg-ink-tertiary" style={{ left: `${startPct}%` }} />
         : <span className={cn("absolute top-1/2 h-[18px] -translate-y-1/2 rounded-md", barClass(row))} style={{ left: `${startPct}%`, width: `max(${width}%, 3px)` }} />}
       <span className={cn("absolute top-1/2 flex -translate-y-1/2 items-center whitespace-nowrap text-[13px] tabular-nums", place === "inside" ? "text-ink" : "text-ink-secondary")} style={labelStyle}>
         {label}
@@ -240,7 +240,7 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
       <div role="tree" aria-label={t("trace.spans")} className="border-t border-hairline/40">
         <div className="grid grid-cols-1 border-b border-hairline/40 sm:grid-cols-[minmax(220px,38%)_1fr]">
           <div className="hidden px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary sm:block">{t("trace.span")}</div>
-          <div ref={track} className="relative mx-4 h-9 sm:ml-0 sm:mr-6 sm:border-l sm:border-hairline/40">
+          <div ref={track} className="relative mx-4 h-9 sm:ms-0 sm:me-6 sm:border-s sm:border-hairline/40">
             {axis.ticks.map((tick, index) => (
               <span
                 key={tick}
@@ -278,7 +278,7 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
                   <RowName row={row} models={instances} />
                   {rowFailed(row.node) && row.node.kind === "turn" && <X size={13} className="shrink-0 text-danger" aria-label={t("trace.failed")} />}
                 </div>
-                <div className="relative mx-4 h-7 sm:ml-0 sm:mr-6 sm:h-9 sm:border-l sm:border-hairline/40" style={grid}>
+                <div className="relative mx-4 h-7 sm:ms-0 sm:me-6 sm:h-9 sm:border-s sm:border-hairline/40" style={grid}>
                   <RowBar row={row} origin={origin} axisMax={axis.max} badges={badges} now={now} trackPx={trackPx} />
                   {nowPct !== null && <span className="absolute inset-y-0 w-px bg-accent/70" style={{ left: `${nowPct}%` }} />}
                 </div>
