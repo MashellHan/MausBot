@@ -28,7 +28,8 @@ import { SharedComputerControl } from "./shared-computer-control.ts";
 import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { createCoordinator, sameTurnReturns, type ComposedTurn, type CoordinateBotsCall, type Coordinator, type HandoffOpener, type HandoffOptions, type HandoffView, type HostTurnResult } from "./coordinator.ts"; import { handoffReply } from "./runtime-coordinator.ts";
 import { queuedBehindPersonText, turnWaitedOnPerson, UnansweredApprovals } from "./waiting-on-person.ts";
 import { createPersonWaits } from "./host/person-waits.ts"; import { askToolName, createAskCards } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { workThreadFor } from "./host/work-thread.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts";
-import { assertRequestTarget, guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
+import { guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
+import { createBotCardsRequestsRoutes } from "./routes/bot-cards-requests.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import { CLOUD_COMPUTER_BUSY_ERROR } from "../shared/computer-contention.ts";
@@ -83,7 +84,7 @@ import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
 import { heldMemberLine, stopWordPlacement } from "./room-holds.ts";
-import { refusalBody, refusalText, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
+import { refusalBody, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
 import { chatNotice, failedNoticeTool, noticeTool, runtimeNoticeTool } from "./chat-notices.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
 import { emailSignInRoute } from "./routes/email-sign-in.ts";
@@ -111,7 +112,7 @@ import { createDataRoutes } from "./data/routes.ts";
 import { DataSheetRegistry } from "./data/sheet.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, teamComputerPrompt, type TeamComputerRecord } from "./team-computers.ts";
-import { isEffortLevel, type AuthPairResponse, type CardAnswerer, type PairResponse, type ResolvedSender, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
+import { isEffortLevel, type CardAnswerer, type ResolvedSender, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
 import { modelEffortLevels } from "../shared/model-selection.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard } from "../shared/ask-question.ts";
 import { parseToolScope } from "../shared/tool-scope.ts";
@@ -552,7 +553,6 @@ import { ProviderAuthSessions } from "./provider-auth-sessions.ts"; import { cre
 import {
   isLoopbackHost,
   isProxied,
-  pairingWireFromRequest,
   rejectNonLoopbackPreGate,
   requestOrigin,
   requestSource,
@@ -562,10 +562,10 @@ import {
   serializeSessionCookie,
   sessionCookieName, ownerOrAdmin, acceptLegacyOrigins,
 } from "./request-auth.ts";
-import { cookieMaxAgeSeconds, SessionRegistry, type SessionRecord } from "./sessions.ts"; import type { PairingErrorCode } from "../shared/pairing-code.ts";
+import { cookieMaxAgeSeconds, SessionRegistry, type SessionRecord } from "./sessions.ts"; import { handlePairExchangeRoute } from "./routes/pair-exchange.ts";
 import { createAuthSessionRoutes } from "./routes/auth-session.ts";
 import { ThreadStarters } from "./thread-starters.ts"; import { createConversationShares } from "./host/conversation-shares.ts"; import { createTeamMemorySaves } from "./host/team-memory-saves.ts"; import { createConversationSharing } from "./routes/conversation-share.ts";
-import { startPhoneRelay } from "./phone-relay.ts"; import { isPwaBridgeRequest, pwaBridgeBodySha256, pwaBridgePairingRefusal, startPwaBridge } from "./pwa-bridge.ts"; import { DpopVerifier, parseDpopPublicJwk, verifyRequestDpop } from "./pwa-dpop.ts"; import { createPwaBridgeRoutes } from "./routes/pwa-bridge.ts";
+import { startPhoneRelay } from "./phone-relay.ts"; import { pwaBridgeBodySha256, startPwaBridge } from "./pwa-bridge.ts"; import { DpopVerifier, verifyRequestDpop } from "./pwa-dpop.ts"; import { createPwaBridgeRoutes } from "./routes/pwa-bridge.ts";
 import {
   appendAdminAction,
   BOT_AUDIT_FIELDS,
@@ -12329,6 +12329,24 @@ ROUTES.push(createRoomHoldRoutes({
     return updated ? publicGroupState(updated) : null;
   },
 }));
+ROUTES.push(createBotCardsRequestsRoutes({
+  store,
+  requestedTaskBot,
+  cloudHome: Boolean(CLOUD_HOME),
+  cloudCardRefusal,
+  cardAnswererFor,
+  guardedRequestSnapshot,
+  directRequestOwners,
+  runOwners,
+  runActor,
+  handoffs,
+  personStops,
+  liveTurns,
+  directTurnDispatchClaims,
+  messageSender,
+  idleThreads,
+  interruptDirectThread,
+}));
 // `routines` and `orgLibrary` are assigned at boot, after this line: read them per request.
 ROUTES.push(createGroupRoutes({
   store,
@@ -12732,70 +12750,18 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: true, sharedComputers: lendingEnabled() }) }, req, res, path, method)) return;
     if ((cloudSigned && await cloudSigned({ req, res, url, path, method })) || chatApps.serveFile(req, res, path, method) || publishedPages.serveFile(req, res, path, method)) return;
     if (method === "POST" && path === "/api/auth/tailnet-peer") return await handleTailnetPeerAuthRoute(req, res, { rejectPreGate: () => rejectNonLoopbackPreGate(req, res, true), unsupported: Boolean(HOSTED_WORKSPACE || CLOUD_HOME || CLOUD_TEAM), sharingEnabled: tailnetShare.origin() !== null, servedOrigin: tailnetShare.servedOrigin(), source: requestSource(req), sessions, readBody, localAccountEmail: cfg.profile?.email ?? null, environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: !CLOUD_HOME && emailSignIn.enabled(), sharedComputers: lendingEnabled(), cloudHome: Boolean(CLOUD_HOME), cloudTeam: CLOUD_TEAM !== null, ownHome: ownHome.takesMove() }), sessionCookieName: SESSION_COOKIE, parseCookies, requestOrigin, serializeSessionCookie, cookieMaxAgeSeconds, json });
-    if (method === "POST" && path === "/api/auth/pair") {
-      if (rejectNonLoopbackPreGate(req, res, true)) return;
-      // JSON only: a cross-site HTML form cannot send this content type without a preflight, so no unused code is planted as a session.
-      if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) {
-        return json(res, 415, { error: "send the pairing code as JSON (content-type: application/json)", code: "pairing_bad_request" satisfies PairingErrorCode });
-      }
-      const body = await readBody(req, 8_192);
-      const code = typeof body?.code === "string" ? body.code : "";
-      const wantsCookie = body?.cookie === true;
-      const label = typeof body?.label === "string" ? body.label : "";
-      const attemptId = typeof body?.attemptId === "string" ? body.attemptId : undefined;
-      // A browser sign-in redeems only a window opened for one, and only into this browser's cookie.
-      const browser = body?.browser === true;
-      if (browser && body?.preview === true) {
-        // Shown before the person continues; redeems nothing.
-        const preview = sessions.previewBrowserSignIn(code);
-        return preview ? json(res, 200, { ...preview, ...(CLOUD_TEAM ? { team: CLOUD_TEAM.name } : {}) }) : json(res, 401, { ...userError("serverError.pair.linkExpired"), code: "pairing_link_expired" satisfies PairingErrorCode });
-      }
-      if (browser && !wantsCookie) return json(res, 400, { error: "a browser sign-in sets this browser's cookie; send cookie: true", code: "pairing_bad_request" satisfies PairingErrorCode });
-      const result = sessions.exchange({ code, label, attemptId, browser, ...pairingWireFromRequest(req) });
-      if (!result.ok) {
-        console.warn(`pairing refused from ${requestSource(req)}: ${result.error}`);
-        return json(res, result.status, { ...refusalBody(result), code: result.code });
-      }
-      if (CLOUD_TEAM) teamHost.met(result.session);
-      const environment = environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: !CLOUD_HOME && emailSignIn.enabled(), sharedComputers: lendingEnabled(), cloudHome: Boolean(CLOUD_HOME), cloudTeam: CLOUD_TEAM !== null, ownHome: ownHome.takesMove() });
-      if (wantsCookie) {
-        const previous = browser ? sessions.authenticate(parseCookies(req.headers.cookie).get(SESSION_COOKIE)) : null;
-        if (previous && previous.id !== result.session.id) sessions.revoke(previous.id);
-        const secure = requestOrigin(req)?.startsWith("https://") === true;
-        res.setHeader("set-cookie", serializeSessionCookie(SESSION_COOKIE, result.token, { secure, maxAgeSeconds: cookieMaxAgeSeconds(result.session) }));
-        return json(res, 200, { session: result.session, environment });
-      }
-      return json(res, 200, { token: result.token, session: result.session, environment } satisfies AuthPairResponse);
-    }
-    // The companion apps' pairing route: same window, lockout and single-use exchange as /api/auth/pair; redeeming the credential IS the sign-in.
-    if (method === "POST" && path === "/api/pair") {
-      if (rejectNonLoopbackPreGate(req, res, true)) return;
-      if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) {
-        return json(res, 415, { error: "send the pairing credential as JSON (content-type: application/json)", code: "pairing_bad_request" satisfies PairingErrorCode });
-      }
-      const body = await readBody(req, 8_192);
-      const credential = typeof body?.credential === "string" ? body.credential : typeof body?.code === "string" ? body.code : "";
-      const label = typeof body?.deviceName === "string" ? body.deviceName : "", attemptId = typeof body?.pairRequestId === "string" ? body.pairRequestId : undefined;
-      const dpopJwk = body?.dpopPublicKey === undefined ? undefined : parseDpopPublicJwk(body.dpopPublicKey); if (dpopJwk === null) return json(res, 400, { error: "invalid DPoP public key", code: "pairing_bad_request" satisfies PairingErrorCode });
-      const relayRefusal = phoneRelay?.pairingRefusal(req, credential) ?? pwaBridgePairingRefusal(req, credential); if (relayRefusal) return json(res, 400, { error: relayRefusal, code: "pairing_qr_only" satisfies PairingErrorCode });
-      const paired = sessions.exchange({ code: credential, label, attemptId, ...pairingWireFromRequest(req, body?.platform), ...(isPwaBridgeRequest(req) ? { pwa: true } : {}), ...(dpopJwk ? { dpopJwk } : {}) });
-      if (!paired.ok) {
-        console.warn(`pairing refused from ${requestSource(req)}: ${paired.error}`);
-        return json(res, paired.status, { ...refusalBody(paired), code: paired.code });
-      }
-      // The shape the companion apps decode: token, device and serverName are required.
-      return json(res, 200, {
-        token: paired.token,
-        device: {
-          id: paired.session.id,
-          name: paired.session.label,
-          createdAt: paired.session.createdAt,
-          lastSeenAt: paired.session.lastSeenAt,
-        },
-        serverName: cfg.computerName || environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED }).label,
-        ...phoneRelay?.pairedOver(req),
-      } satisfies PairResponse);
-    }
+    if (await handlePairExchangeRoute(req, res, path, method, {
+      rejectPreGate: (r, s) => rejectNonLoopbackPreGate(r, s, true),
+      readBody,
+      json,
+      sessions,
+      cloudTeamName: CLOUD_TEAM ? CLOUD_TEAM.name : null,
+      onTeamSession: (session) => { teamHost.met(session); },
+      environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: !CLOUD_HOME && emailSignIn.enabled(), sharedComputers: lendingEnabled(), cloudHome: Boolean(CLOUD_HOME), cloudTeam: CLOUD_TEAM !== null, ownHome: ownHome.takesMove() }),
+      sessionCookieName: SESSION_COOKIE,
+      phoneRelay: () => phoneRelay,
+      serverName: () => cfg.computerName || environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED }).label,
+    })) return;
     const gate = resolveRequestAuth(req, {
       sessions,
       cookieName: SESSION_COOKIE,
@@ -14567,65 +14533,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         skills.push(template.data);
       }
       return json(res, 200, { skills });
-    }
-
-    m = path.match(/^\/api\/bots\/([\w-]+)\/cards\/([\w-]+)$/);
-    if (m && method === "PATCH") {
-      const body = await readBody(req);
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return json(res, 400, { error: "body must be a JSON object" });
-      }
-      const bot = requestedTaskBot(m[1], body.threadId);
-      const existing = store.messagesFor(bot.threadId).find((msg) => msg.id === m![2]);
-      if (!existing?.card) return json(res, 404, { error: "no such card" });
-      if (existing.card.requestId) {
-        return json(res, 409, { error: "request cards must be answered through the approval endpoint" });
-      }
-      const cloudRefusal = CLOUD_HOME && body.answered !== undefined && auth.kind === "session" ? cloudCardRefusal(auth) : null;
-      if (cloudRefusal) return json(res, 403, refusalText(cloudRefusal));
-      if (Object.keys(body).some((key) => key !== "answered" && key !== "dismissed" && key !== "threadId")) {
-        return json(res, 400, { error: "only answered and dismissed may be changed" });
-      }
-      if (body.answered !== undefined && typeof body.answered !== "string") {
-        return json(res, 400, { error: "answered must be a string" });
-      }
-      if (body.dismissed !== undefined && typeof body.dismissed !== "boolean") {
-        return json(res, 400, { error: "dismissed must be true or false" });
-      }
-      const patched = store.patchMessage(bot.threadId, m[2], {
-        card: {
-          ...existing.card,
-          ...(body.answered !== undefined ? { answered: body.answered } : {}),
-          ...(body.dismissed !== undefined ? { dismissed: body.dismissed } : {}),
-          ...(body.answered !== undefined ? { answeredBy: cardAnswererFor(auth) } : {}),
-        },
-      });
-      return json(res, 200, { message: patched });
-    }
-    m = path.match(/^\/api\/bots\/([\w-]+)\/requests\/([A-Za-z0-9_-]{16,80})(\/interrupt)?$/);
-    if (m && ((method === "GET" && !m[3]) || (method === "POST" && m[3]))) {
-      const body = method === "GET" ? { threadId: url.searchParams.get("threadId") } : await readBody(req);
-      const id = z.string().regex(/^[\w-]+$/);
-      const parsed = (method === "GET" ? z.object({ threadId: id }).strict() : z.object({
-        threadId: id, messageId: id, expectedActiveLeafId: id.nullable(),
-        expectedTurnId: z.string().min(1).max(200).nullable(), expectedExecutionId: id.nullable(),
-      }).strict()).safeParse(body);
-      if (!parsed.success) return json(res, 400, { error: "A pinned thread and exact request snapshot are required" });
-      const threadId = parsed.data.threadId;
-      const snapshot = guardedRequestSnapshot(m[1], threadId, m[2]);
-      res.setHeader("cache-control", "private, no-store");
-      if (method === "GET") return json(res, 200, snapshot);
-      assertRequestTarget(snapshot, body);
-      const owner = directRequestOwners.get(threadId);
-      if (snapshot.phase === "untracked" || !owner || owner.messageId !== snapshot.messageId) {
-        return json(res, 409, { error: "This continuation cannot be safely stopped from this interface", code: "guarded_request_untracked" });
-      }
-      if (snapshot.phase === "settled") throw requestConflict("This request has already settled"); const notYours = runOwners.stopRefusal(threadId, runActor(auth)); if (notYours) return json(res, 403, { error: notYours, code: "stop_not_yours" });
-      // No await between comparing the exact lease and revoking it.
-      owner.stopped = true;
-      handoffs.stoppedByPerson(threadId); personStops.stop(threadId, liveTurns.running(threadId), directTurnDispatchClaims.has(threadId), messageSender(auth));
-      const free = idleThreads.stopping(m[1], threadId); await interruptDirectThread(m[1], threadId); free();
-      return json(res, 200, { ok: true, outcome: "stopped" });
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/computer$/);

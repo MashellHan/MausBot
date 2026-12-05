@@ -40,7 +40,6 @@ export function settleInterfaceModeDefault(): void {
   }
 }
 
-export const settleAdvancedModeDefault = settleInterfaceModeDefault;
 export const readAdvancedMode = (): boolean => readInterfaceMode() === "advanced";
 
 function notify() {
