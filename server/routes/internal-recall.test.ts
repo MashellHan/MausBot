@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import type { RecallHit } from "../message-db.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { BotRecord, GroupRecord, TaskRecord } from "../store.ts";
+import type { BotRecord, GroupRecord, GroupTaskRecord, TaskRecord } from "../store.ts";
 import {
   createInternalRecallRoutes,
   SESSION_READ_MAX_CHARS,
@@ -35,20 +35,25 @@ const bot = (id: string, extra: Partial<BotRecord> = {}): BotRecord => ({
   ...extra,
 });
 
-const room = (id: string, threadId: string, name: string, tasks: TaskRecord[] = []): GroupRecord => ({
+const room = (id: string, threadId: string, name: string, tasks: GroupTaskRecord[] = []): GroupRecord => ({
   id,
   name,
   threadId,
   memberIds: ["scout"],
-  defaultResponder: "scout",
+  defaultResponder: { kind: "member", botId: "scout" },
   bulletin: "",
   unread: false,
   createdAt: 1,
   tasks,
 });
 
-const task = (id: string, threadId: string, title: string): TaskRecord => ({
-  id,
+const groupTask = (threadId: string, title: string): GroupTaskRecord => ({
+  threadId,
+  title,
+  createdAt: 1,
+});
+
+const task = (threadId: string, title: string): TaskRecord => ({
   threadId,
   title,
   resumeCursors: {},
@@ -58,7 +63,7 @@ const task = (id: string, threadId: string, title: string): TaskRecord => ({
 async function serve(overrides: Partial<InternalRecallRoutesDeps> = {}) {
   const scout = bot("scout", { name: "Scout", color: "teal", section: "Ops" });
   const opsRoom = room("room-1", "room-thread", "Ops Room", [
-    task("task-room", "room-thread", "Incident triage"),
+    groupTask("room-thread", "Incident triage"),
   ]);
   const appendActivity = vi.fn();
   const searchMemory = vi.fn(overrides.searchMemory ?? ((id: string, query: string, limit: number) => [{ id, query, limit }]));
@@ -77,7 +82,7 @@ async function serve(overrides: Partial<InternalRecallRoutesDeps> = {}) {
     bot: (id) => (id === "scout" ? scout : undefined),
     ownsThread: (botId, threadId) => botId === "scout" && (threadId === "scout-thread" || threadId === "room-thread"),
     groupByThread: (threadId) => (threadId === "room-thread" ? opsRoom : undefined),
-    taskByThread: (_botId, threadId) => (threadId === "private-thread" ? task("t1", threadId, "Q4 notes") : undefined),
+    taskByThread: (_botId, threadId) => (threadId === "private-thread" ? task(threadId, "Q4 notes") : undefined),
     recallThreads: () => ({
       roomByThread: new Map([["room-thread", opsRoom]]),
       ownThreads: ["scout-thread", "private-thread", "room-thread"],
@@ -162,9 +167,10 @@ describe("createInternalRecallRoutes", () => {
     });
 
     it("handles memory and team scopes without scanning conversation threads", async () => {
-      const { get, searchMemory, searchTeamMemory, recallMessages } = await serve({
+      const searchMemory = vi.fn((id: string, query: string) => [{ id, query }, { id: `${id}-2`, query }]);
+      const { get, searchTeamMemory, recallMessages } = await serve({
         memoryIds: () => ["mem-a", "mem-b"],
-        searchMemory: (id, query) => [{ id, query }, { id: `${id}-2`, query }],
+        searchMemory,
       });
 
       const memRes = await get("/api/internal/session-search?fromBotId=scout&q=budget&scope=memory&limit=3");
@@ -193,12 +199,13 @@ describe("createInternalRecallRoutes", () => {
     });
 
     it("discloses crossed private recall hits in room conversations and annotates room/task metadata", async () => {
-      const { get, appendActivity, recallMessages, searchTeamMemory } = await serve({
+      const recallMessages = vi.fn((): RecallHit[] => [
+        { threadId: "room-thread", messageId: "m1", at: 100, role: "user", snippet: "incident" },
+        { threadId: "private-thread", messageId: "m2", at: 200, role: "bot", snippet: "private note" },
+      ]);
+      const { get, appendActivity, searchTeamMemory } = await serve({
         fromThreadId: () => "room-thread",
-        recallMessages: () => [
-          { threadId: "room-thread", messageId: "m1", at: 100, role: "user", snippet: "incident" },
-          { threadId: "private-thread", messageId: "m2", at: 200, role: "bot", snippet: "private note" },
-        ],
+        recallMessages,
       });
 
       const res = await get("/api/internal/session-search?fromBotId=scout&q=incident&scope=conversations");
@@ -241,8 +248,11 @@ describe("createInternalRecallRoutes", () => {
     });
 
     it("queries recentMessages when only since is provided", async () => {
-      const { get, recentMessages, recallMessages } = await serve({
-        recentMessages: () => [{ threadId: "scout-thread", messageId: "m9", at: 900, role: "bot", snippet: "done" }],
+      const recentMessages = vi.fn((): RecallHit[] => [
+        { threadId: "scout-thread", messageId: "m9", at: 900, role: "bot", snippet: "done" },
+      ]);
+      const { get, recallMessages } = await serve({
+        recentMessages,
       });
 
       const res = await get("/api/internal/session-search?fromBotId=scout&since=24h");

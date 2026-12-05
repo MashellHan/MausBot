@@ -1,7 +1,7 @@
 import { readMessageText, recallMessages, recentMessages, type RecallHit, type RecallRange } from "../message-db.ts";
 import { claimRecallCrossings, recallCrossingLabel } from "../recall-disclosure.ts";
 import { parseSince, parseUntil } from "../recent-work.ts";
-import type { BotRecord, GroupRecord, TaskRecord } from "../store.ts";
+import type { BotRecord, GroupRecord, MausColor, TaskRecord } from "../store.ts";
 import { searchMemoryFiles } from "../workspace.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -29,7 +29,7 @@ export interface InternalRecallRoutesDeps {
     message: {
       role: "bot";
       kind: "activity";
-      from: { botId: string; name: string; color: string };
+      from: { botId: string; name: string; color: MausColor };
       tool: { name: string; ok: true };
     },
   ) => void;
