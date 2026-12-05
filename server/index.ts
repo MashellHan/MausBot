@@ -28,7 +28,8 @@ import { SharedComputerControl } from "./shared-computer-control.ts";
 import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { createCoordinator, sameTurnReturns, type ComposedTurn, type CoordinateBotsCall, type Coordinator, type HandoffOpener, type HandoffOptions, type HandoffView, type HostTurnResult } from "./coordinator.ts"; import { handoffReply } from "./runtime-coordinator.ts";
 import { queuedBehindPersonText, turnWaitedOnPerson, UnansweredApprovals } from "./waiting-on-person.ts";
 import { createPersonWaits } from "./host/person-waits.ts"; import { askToolName, createAskCards } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { workThreadFor } from "./host/work-thread.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts";
-import { assertRequestTarget, guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
+import { guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
+import { createBotCardsRequestsRoutes } from "./routes/bot-cards-requests.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import { CLOUD_COMPUTER_BUSY_ERROR } from "../shared/computer-contention.ts";
@@ -83,7 +84,7 @@ import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
 import { heldMemberLine, stopWordPlacement } from "./room-holds.ts";
-import { refusalBody, refusalText, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
+import { refusalBody, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
 import { chatNotice, failedNoticeTool, noticeTool, runtimeNoticeTool } from "./chat-notices.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
 import { emailSignInRoute } from "./routes/email-sign-in.ts";
@@ -602,7 +603,8 @@ import { holdBodyDeadline } from "./body-deadline.ts";
 import { isLinkedId } from "./bot-link/protocol.ts"; import { createNoAiNotice } from "./host/no-ai-notice.ts"; import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { createBotLinkHost } from "./host/bot-link-host.ts"; import { createLinkLimits, LINK_ACTION_DENIED, LINK_APP_WRITE_REFUSAL, LINK_COMMANDS_OFF, LINK_ENGINE_REFUSAL, LINK_ROUTE_REFUSAL, linkAppWriteRefused, linkHandOnRefusal, linkRouteRefused } from "./bot-link/far-side.ts"; import { followRoomMentions } from "./host/bot-link-rooms.ts"; import { standInWriteRefusal } from "./host/stand-in-guard.ts"; import { isBotLinkHeldPath, linkSessionRefusal } from "./routes/bot-link.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { applyIncludedPagesMessage, pagesAccess, pagesNotOffered } from "./pages/access.ts"; import { createPublishedPages } from "./pages/service.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createMoveFreeze, switchAutomationsOff } from "./move-freeze.ts"; import { createMoveFreezeRoutes } from "./routes/move-freeze.ts"; import { createMoveWaits } from "./move-waits.ts"; import { assertBotHere, botMoveRefusal, createBotMoves } from "./bot-moves.ts"; import { createBotMoveRoutes } from "./routes/bot-moves.ts"; import { createTeamMoveIn, moveInRefusal } from "./team-move-in.ts"; import { createConfigReloadRoutes } from "./routes/config-reload.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore, workspaceBannerSummary } from "./routes/workspace-banner.ts";
-import { createBotMemoryRoutes } from "./routes/bot-memory.ts"; import { createBotDocumentRoutes } from "./routes/bot-documents.ts"; import { createBotLibraryRoutes } from "./routes/bot-library.ts";
+import { createBotMemoryRoutes } from "./routes/bot-memory.ts"; import { createBotDocumentRoutes } from "./routes/bot-documents.ts";
+import { createDesktopControlTestingRoutes } from "./routes/desktop-control-testing.ts"; import { createBotLibraryRoutes } from "./routes/bot-library.ts";
 import { createCalendarCallRoutes } from "./routes/calendar-calls.ts";
 import { createRoutineRoutes } from "./routes/routines.ts";
 import { createTeamMapEventsRoutes } from "./routes/team-map-events.ts";
@@ -12242,6 +12244,25 @@ ROUTES.push(createSkillShareRoutes({ enabled: () => skillsHost.mode() !== "off",
   cardRefusal: (auth, threadId, requestId) => cardAnswerRefusal(auth, threadId, requestId, "allow"), shareFromReceipt: skillsHost.shareFromReceipt, shareFromBot: skillsHost.shareFromBot }));
 ROUTES.push(createTeamContextRoutes({ store, teamMemory }));
 ROUTES.push(createBotDocumentRoutes({ store, levelOf, changed: (bot) => broadcast({ kind: "bot", bot: wireBot(bot) }) }));
+ROUTES.push(createDesktopControlTestingRoutes({
+  sharedComputersEnabled: () => sharedComputersEnabled(cfg),
+  desktopManaged: DESKTOP_MANAGED,
+  sharedComputerControl,
+  computerRefusal: (kind) => managedPolicy.computerRefusal(kind),
+  orgLibrary: () => orgLibrary,
+  maxCommsDepth: MAX_COMMS_DEPTH,
+  store,
+  activeInternalGenerationByThread,
+  standInRoots,
+  coordinator,
+  beginInternalCapabilityGeneration: (threadId) => beginInternalCapabilityGeneration(threadId),
+  connectorThread,
+  handoffOpener,
+  delegatedRoomLevel: (bot, threadId) => delegatedLevel.roomTurn(bot, threadId, undefined),
+  approvalModeForTurn: (bot, threadId) => approvalModeForTurn(bot, false, threadId),
+  requestWorkOrigin,
+  mintInternalCapability: (capability) => mintInternalCapability(capability),
+}));
 ROUTES.push(createBotMemoryRoutes({
   bot: (id) => store.bot(id),
   ...(CLOUD_TEAM ? { ownLayer: (auth: RequestAuth, botId: string) => auth.kind === "session" && visibleTo(viewerFor(auth)).bot(botId)
@@ -12285,6 +12306,24 @@ ROUTES.push(createRoomHoldRoutes({
     const updated = setRoomHold(groupId, botId, held);
     return updated ? publicGroupState(updated) : null;
   },
+}));
+ROUTES.push(createBotCardsRequestsRoutes({
+  store,
+  requestedTaskBot,
+  cloudHome: Boolean(CLOUD_HOME),
+  cloudCardRefusal,
+  cardAnswererFor,
+  guardedRequestSnapshot,
+  directRequestOwners,
+  runOwners,
+  runActor,
+  handoffs,
+  personStops,
+  liveTurns,
+  directTurnDispatchClaims,
+  messageSender,
+  idleThreads,
+  interruptDirectThread,
 }));
 // `routines` and `orgLibrary` are assigned at boot, after this line: read them per request.
 ROUTES.push(createGroupRoutes({
@@ -12882,21 +12921,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const cancelled = sessions.cancelPairing(m[1]);
       return json(res, cancelled ? 200 : 404, cancelled ? { ok: true } : { error: "no such pairing code" });
     }
-    // Grants nothing by itself: it only keeps local bot turns and a remote screen action from using the screen at once.
-    if (method === "POST" && path === "/api/desktop/shared-computer-control" && (sharedComputersEnabled(cfg) || DESKTOP_MANAGED)) {
-      if (auth.kind !== "loopback") return json(res, 403, { error: "Local desktop only" });
-      const body = await readBody(req, 1024);
-      if (!sharedComputersEnabled(cfg) && !DESKTOP_MANAGED) return json(res, 404, { error: `no route: ${method} ${path}` });
-      if (!z.string().uuid().safeParse(body?.id).success || !["acquire", "release", "renew"].includes(body?.action)) return json(res, 400, { error: "Invalid computer lease" });
-      if (body.action === "release") sharedComputerControl.release(body.id);
-      else if (body.action === "renew") sharedComputerControl.renew(body.id);
-      else {
-        const refusal = managedPolicy.computerRefusal("thisComputer");
-        if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
-        const busy = sharedComputerControl.acquire(body.id); if (busy) return json(res, 409, { error: busy, code: "bot" });
-      }
-      return json(res, 200, { ok: true });
-    }
     if (method === "GET" && path === "/api/auth/sessions") {
       return json(res, 200, { sessions: sessions.list(sessionPersonName), current: auth.kind === "session" ? auth.session.id : null });
     }
@@ -12905,68 +12929,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const revoked = sessions.revoke(m[1]);
       if (auth.kind === "session" && auth.session.id === m[1]) res.setHeader("set-cookie", clearSessionCookie(SESSION_COOKIE));
       return json(res, revoked ? 200 : 404, revoked ? { ok: true } : { error: "no such session" });
-    }
-    // Test-only routes exist only when the launcher sets a high-entropy test key, which production builds never set.
-    if (method === "POST" && path === "/api/testing/org-library") {
-      const expected = Buffer.from(process.env.OMB_TEST_ORG_LIBRARY_KEY ?? "");
-      const header = req.headers["x-openmausbot-test-org-library"];
-      const actual = Buffer.from(Array.isArray(header) ? "" : String(header ?? ""));
-      if (expected.length < 32 || actual.length !== expected.length || !timingSafeEqual(actual, expected) || !orgLibrary) {
-        return json(res, 404, { error: "not found" });
-      }
-      const body = await readBody(req);
-      const applied = orgLibrary.applyRelay(body?.library ?? null);
-      await orgLibrary.settled();
-      return json(res, applied.ok ? 200 : 400, { ...applied, report: orgLibrary.lastReport() });
-    }
-    if (method === "POST" && path === "/api/testing/internal-capability") {
-      const expected = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
-      const actual = Array.isArray(req.headers["x-openmausbot-test-capability"])
-        ? ""
-        : String(req.headers["x-openmausbot-test-capability"] ?? "");
-      const expectedBytes = Buffer.from(expected);
-      const actualBytes = Buffer.from(actual);
-      if (
-        !expected ||
-        actualBytes.length !== expectedBytes.length ||
-        !timingSafeEqual(actualBytes, expectedBytes)
-      ) return json(res, 404, { error: "not found" });
-      const parsed = z.object({
-        botId: z.string().regex(/^[\w-]{1,128}$/),
-        threadId: z.string().regex(/^[\w-]{1,128}$/),
-        kind: z.enum(["agents", "connectors", "computer", "data", "email", "device"]).default("agents"),
-        depth: z.number().int().min(0).max(MAX_COMMS_DEPTH).default(0),
-        skillAuthoring: z.boolean().default(false),
-        deliversSavedFiles: z.boolean().default(false),
-      }).strict().safeParse(await readBody(req));
-      if (!parsed.success || !store.bot(parsed.data.botId)) {
-        return json(res, 400, { error: "invalid test capability" });
-      }
-      const live = activeInternalGenerationByThread.get(parsed.data.threadId);
-      const liveRoot = live ? coordinator.node(live) : undefined;
-      const generation = liveRoot && !ENDED.has(liveRoot.status) && !standInRoots.has(live!) ? live! : beginInternalCapabilityGeneration(parsed.data.threadId);
-      if (generation !== live) {
-        standInRoots.add(generation);
-        const minted = store.bot(parsed.data.botId)!;
-        const threadId = parsed.data.threadId;
-        const owner = connectorThread(minted.id, threadId);
-        const latestUser = [...store.activePath(threadId)].reverse().find((message) => message.role === "user" && message.kind === "text" && message.text);
-        const opener = handoffOpener({ botId: minted.id, threadId }, threadId);
-        coordinator.beginTurn({
-          id: generation, address: { botId: minted.id, threadId, ...(owner?.group ? { groupId: owner.group.id } : {}) }, brief: latestUser?.text ?? "",
-          level: owner?.group ? delegatedLevel.roomTurn(minted, threadId, undefined) : approvalModeForTurn(store.projectBotForTask(minted.id, threadId) ?? minted, false, threadId),
-          ...(opener ? { opener } : {}), origin: requestWorkOrigin({ line: latestUser }),
-        });
-      }
-      const { deliversSavedFiles, ...grants } = parsed.data;
-      const token = mintInternalCapability({
-        ...grants,
-        ...(deliversSavedFiles ? { deliversSavedFiles } : {}),
-        generation,
-        createdBots: 0,
-        openedThreads: 0,
-      });
-      return json(res, 201, { token });
     }
     if (path.startsWith("/api/internal/")) {
       const internalCapability: InternalCapability | null = authorizedInternalCapability(req.headers.authorization) ?? lateToolResults.endedTurnCapability(req.headers.authorization);
@@ -14681,65 +14643,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         skills.push(template.data);
       }
       return json(res, 200, { skills });
-    }
-
-    m = path.match(/^\/api\/bots\/([\w-]+)\/cards\/([\w-]+)$/);
-    if (m && method === "PATCH") {
-      const body = await readBody(req);
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return json(res, 400, { error: "body must be a JSON object" });
-      }
-      const bot = requestedTaskBot(m[1], body.threadId);
-      const existing = store.messagesFor(bot.threadId).find((msg) => msg.id === m![2]);
-      if (!existing?.card) return json(res, 404, { error: "no such card" });
-      if (existing.card.requestId) {
-        return json(res, 409, { error: "request cards must be answered through the approval endpoint" });
-      }
-      const cloudRefusal = CLOUD_HOME && body.answered !== undefined && auth.kind === "session" ? cloudCardRefusal(auth) : null;
-      if (cloudRefusal) return json(res, 403, refusalText(cloudRefusal));
-      if (Object.keys(body).some((key) => key !== "answered" && key !== "dismissed" && key !== "threadId")) {
-        return json(res, 400, { error: "only answered and dismissed may be changed" });
-      }
-      if (body.answered !== undefined && typeof body.answered !== "string") {
-        return json(res, 400, { error: "answered must be a string" });
-      }
-      if (body.dismissed !== undefined && typeof body.dismissed !== "boolean") {
-        return json(res, 400, { error: "dismissed must be true or false" });
-      }
-      const patched = store.patchMessage(bot.threadId, m[2], {
-        card: {
-          ...existing.card,
-          ...(body.answered !== undefined ? { answered: body.answered } : {}),
-          ...(body.dismissed !== undefined ? { dismissed: body.dismissed } : {}),
-          ...(body.answered !== undefined ? { answeredBy: cardAnswererFor(auth) } : {}),
-        },
-      });
-      return json(res, 200, { message: patched });
-    }
-    m = path.match(/^\/api\/bots\/([\w-]+)\/requests\/([A-Za-z0-9_-]{16,80})(\/interrupt)?$/);
-    if (m && ((method === "GET" && !m[3]) || (method === "POST" && m[3]))) {
-      const body = method === "GET" ? { threadId: url.searchParams.get("threadId") } : await readBody(req);
-      const id = z.string().regex(/^[\w-]+$/);
-      const parsed = (method === "GET" ? z.object({ threadId: id }).strict() : z.object({
-        threadId: id, messageId: id, expectedActiveLeafId: id.nullable(),
-        expectedTurnId: z.string().min(1).max(200).nullable(), expectedExecutionId: id.nullable(),
-      }).strict()).safeParse(body);
-      if (!parsed.success) return json(res, 400, { error: "A pinned thread and exact request snapshot are required" });
-      const threadId = parsed.data.threadId;
-      const snapshot = guardedRequestSnapshot(m[1], threadId, m[2]);
-      res.setHeader("cache-control", "private, no-store");
-      if (method === "GET") return json(res, 200, snapshot);
-      assertRequestTarget(snapshot, body);
-      const owner = directRequestOwners.get(threadId);
-      if (snapshot.phase === "untracked" || !owner || owner.messageId !== snapshot.messageId) {
-        return json(res, 409, { error: "This continuation cannot be safely stopped from this interface", code: "guarded_request_untracked" });
-      }
-      if (snapshot.phase === "settled") throw requestConflict("This request has already settled"); const notYours = runOwners.stopRefusal(threadId, runActor(auth)); if (notYours) return json(res, 403, { error: notYours, code: "stop_not_yours" });
-      // No await between comparing the exact lease and revoking it.
-      owner.stopped = true;
-      handoffs.stoppedByPerson(threadId); personStops.stop(threadId, liveTurns.running(threadId), directTurnDispatchClaims.has(threadId), messageSender(auth));
-      const free = idleThreads.stopping(m[1], threadId); await interruptDirectThread(m[1], threadId); free();
-      return json(res, 200, { ok: true, outcome: "stopped" });
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/computer$/);
