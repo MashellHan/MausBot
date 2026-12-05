@@ -339,7 +339,7 @@ function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "var
         className={cn("pointer-events-none min-w-0 appearance-none truncate opacity-0", look.width, look.box)}
       />
       <ChevronDown size={look.chevronSize} aria-hidden className={look.chevron} />
-      {motion.shown && menu && createPortal(
+      {motion.shown && menu && Array.isArray(menu.choices) && createPortal(
         <div ref={listRef} id={listId} role="listbox" tabIndex={-1} dir={menu.rtl ? "rtl" : "ltr"}
           aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : labelledBy}
           aria-activedescendant={active >= 0 ? optionId(active) : undefined} data-select-menu="" data-native-view-overlay=""
