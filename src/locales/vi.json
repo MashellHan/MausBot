@@ -6792,5 +6792,18 @@
   "server.teamMemory.forget": "Quên",
   "server.teamMemory.keep": "Giữ lại",
   "server.teamMemory.forgetWhy": "{entry} · Lý do: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} đã xóa khỏi bộ nhớ phòng ban: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} đã xóa khỏi bộ nhớ phòng ban: {title}",
+  "native.sshLaunch.connecting": "Đang kết nối với {name}…",
+  "native.sshLaunch.fellBack": "{reason} Tạm thời bạn đang ở Máy tính này. Khi {name} phản hồi lại, ứng dụng sẽ chuyển về đó.",
+  "native.sshLaunch.stay": "Ở lại Máy tính này",
+  "native.sshLaunch.back": "{name} đã trở lại",
+  "native.sshLaunch.switchBack": "Chuyển sang đó",
+  "native.sshLaunch.notNow": "Để sau",
+  "native.sshLaunch.dropped": "{name} lại ngừng phản hồi, nên ứng dụng vẫn ở Máy tính này. Ứng dụng sẽ hỏi lại khi {name} trở lại.",
+  "native.sshLaunch.reason.down": "Máy tính này hiện không kết nối được tới nó qua SSH.",
+  "native.sshLaunch.reason.noServer": "Máy có phản hồi, nhưng máy chủ trên đó không chạy.",
+  "native.sshLaunch.reason.slow": "Nó không phản hồi kịp.",
+  "native.sshLaunch.pickPlace": "Chọn nơi khác ở bên trái, hoặc chọn lại từ menu Máy chủ khi nó trở lại.",
+  "servers.makeHomeConfirm": "Chuyển bot của tôi",
+  "servers.makeHomeAfter": "Sau đó máy tính này rời khỏi danh sách địa điểm bên trái. Để quay lại, hãy xoá {name} khỏi danh sách đó: bản riêng của máy tính này, như trước khi chuyển, sẽ mở lại."
 }

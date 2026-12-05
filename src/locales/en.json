@@ -13012,5 +13012,18 @@
   "server.teamMemory.forget": "Forget",
   "server.teamMemory.keep": "Keep",
   "server.teamMemory.forgetWhy": "{entry} · Why: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} removed from department memory: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} removed from department memory: {title}",
+  "native.sshLaunch.connecting": "Connecting to {name}…",
+  "native.sshLaunch.fellBack": "{reason} You're on This computer for now. When {name} answers again, the app switches back to it.",
+  "native.sshLaunch.stay": "Stay on This computer",
+  "native.sshLaunch.back": "{name} is back",
+  "native.sshLaunch.switchBack": "Switch to it",
+  "native.sshLaunch.notNow": "Not now",
+  "native.sshLaunch.dropped": "{name} stopped answering again, so the app stays on This computer. It asks again when {name} is back.",
+  "native.sshLaunch.reason.down": "This computer can't reach it over SSH right now.",
+  "native.sshLaunch.reason.noServer": "The machine answers, but the server on it isn't running.",
+  "native.sshLaunch.reason.slow": "It didn't answer in time.",
+  "native.sshLaunch.pickPlace": "Pick another place on the left, or choose it again from the Server menu once it's back.",
+  "servers.makeHomeConfirm": "Move my bots",
+  "servers.makeHomeAfter": "This computer then leaves the list of places on the left. To go back, remove {name} from that list: this computer's own copy, as it was before the move, opens again."
 }
