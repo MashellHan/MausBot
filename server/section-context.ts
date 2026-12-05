@@ -22,6 +22,7 @@ import {
 } from "../shared/departments.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
+import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
 import { renamePublishedTeam } from "./published-teams.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
@@ -68,7 +69,7 @@ const departmentBotDefaultsSchema = z.object({
     effort: z.enum(["low", "medium", "high", "max", "xhigh"]).optional(),
   }).optional(),
   approvalMode: z.enum(["ask", "auto"]).optional(),
-  mcpServers: z.array(z.string().min(1)).max(50).optional(),
+  mcpServers: z.array(z.string().min(1)).max(MAX_MCP_SERVERS_TOTAL).optional(),
   soul: z.string().max(12_000).optional(),
 });
 const sectionContextFileSchema = z.object({

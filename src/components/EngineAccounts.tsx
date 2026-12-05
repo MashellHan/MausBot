@@ -12,6 +12,7 @@ import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { ChatGptPlanStatus } from "./ChatGptPlanStatus";
 import { EngineCard, engineReady, providerName, type EngineCardSummary } from "./EngineLibrary";
 import { CommandRow, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
+import { useRemoteSignInPlace } from "./SignInPlace";
 import { MENU_SHEET } from "./menu-recipe";
 
 /** Providers whose accounts are listed together on one card, each signed in on its own. */
@@ -200,6 +201,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
   onSignInDone: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const remotePlace = useRemoteSignInPlace();
   const state = accountState(instance);
   const account = instance.snapshot.account;
   // This server cannot run the provider's sign-in (a remote browser for a local-only flow): say why, offer nothing.
@@ -234,11 +236,11 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
         )}
       </div>
       {signingIn && (
-        <div className="pl-9">
+        <div className="ps-9">
           {group === "claude"
             ? <>
               <ClaudeSignIn instanceId={instance.instanceId} autoStart onDone={onSignInDone} />
-              {instance.claudeAccount?.signInCommand && (
+              {instance.claudeAccount?.signInCommand && !remotePlace && (
                 <details className="mt-2 text-[12px] text-ink-secondary">
                   <summary className="cursor-pointer select-none hover:text-ink">{t("engineSetup.preferTerminal")}</summary>
                   <CommandRow command={instance.claudeAccount.signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
