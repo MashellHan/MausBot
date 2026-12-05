@@ -7887,5 +7887,18 @@
   "server.teamMemory.forget": "Забыть",
   "server.teamMemory.keep": "Оставить",
   "server.teamMemory.forgetWhy": "{entry} · Причина: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} удалил из памяти отдела: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} удалил из памяти отдела: {title}",
+  "native.sshLaunch.connecting": "Подключение к {name}…",
+  "native.sshLaunch.fellBack": "{reason} Пока вы на «Этот компьютер». Когда {name} снова ответит, приложение вернётся к нему.",
+  "native.sshLaunch.stay": "Остаться на «Этот компьютер»",
+  "native.sshLaunch.back": "{name} снова на связи",
+  "native.sshLaunch.switchBack": "Перейти",
+  "native.sshLaunch.notNow": "Не сейчас",
+  "native.sshLaunch.dropped": "{name} снова перестал отвечать, поэтому приложение остаётся на «Этот компьютер». Оно спросит снова, когда {name} вернётся.",
+  "native.sshLaunch.reason.down": "Этот компьютер сейчас не может подключиться к нему по SSH.",
+  "native.sshLaunch.reason.noServer": "Машина отвечает, но сервер на ней не запущен.",
+  "native.sshLaunch.reason.slow": "Он не ответил вовремя.",
+  "native.sshLaunch.pickPlace": "Выберите другое место слева или выберите его снова в меню «Сервер», когда он вернётся.",
+  "servers.makeHomeConfirm": "Перенести моих ботов",
+  "servers.makeHomeAfter": "После этого компьютер пропадёт из списка мест слева. Чтобы вернуть всё как было, удалите {name} из этого списка: снова откроется копия этого компьютера в том виде, в каком она была до переезда."
 }
