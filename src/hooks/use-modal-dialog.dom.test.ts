@@ -75,4 +75,32 @@ describe("modal dialog Escape", () => {
     escape("Disclosure");
     expect(closed, "an open disclosure is no popup").toBe(1);
   });
+
+  it("ignores Escape and Tab while an IME composition is active", () => {
+    let closed = 0;
+    function WithInput() {
+      const ref = useRef<HTMLDivElement>(null);
+      useModalDialog(ref, () => { closed += 1; });
+      return createElement("div", { ref, role: "dialog", tabIndex: -1 },
+        createElement("input", { type: "text", "aria-label": "Name" }),
+        createElement("button", { type: "button" }, "Save"),
+      );
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    flushSync(() => root!.render(createElement(WithInput)));
+    const input = document.querySelector<HTMLInputElement>("input")!;
+    input.focus();
+    const escape = new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(false);
+    expect(closed).toBe(0);
+    const save = named("Save");
+    save.focus();
+    const tabEvent = new KeyboardEvent("keydown", { key: "Tab", isComposing: true, bubbles: true, cancelable: true });
+    save.dispatchEvent(tabEvent);
+    expect(tabEvent.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(save);
+  });
 });
