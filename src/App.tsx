@@ -82,7 +82,7 @@ import { invitedToTeam, teamWelcomeDue, useTeamWelcomeRecord } from "@/lib/team-
 import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
 import { engineReady } from "@/components/EngineLibrary";
 import { t } from "@/lib/i18n";
-import { botCycleStep, isNewThreadShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { botCycleStep, isFocusComposerShortcut, isNewThreadShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread, titleWithUnread } from "@/lib/bot-unread";
@@ -244,6 +244,12 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       if (shouldOpenKeyboardShortcuts(e)) {
         e.preventDefault();
         dispatch({ type: "toggleShortcuts", open: true });
+        return;
+      }
+      if (isFocusComposerShortcut(e)) {
+        // Only when there is a composer to go to: anywhere else the key stays the browser's.
+        const composer = document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea:not([disabled])');
+        if (composer) { e.preventDefault(); requestAnimationFrame(() => composer.focus()); }
         return;
       }
 

@@ -33,3 +33,27 @@ it("asks to connect apps until one is connected, then is simply the way into App
   expect(await pill({ github: { connected: true } })).toEqual({ label: "Apps", faces: ["github", "gmail", "slack"] });
   expect((await pill({ github: { connected: true } }, true)).label, "and on the collapsed rail").toBe("Apps");
 });
+
+it("renders legible surface-backed fallback initials when app favicons fail to load", async () => {
+  inventory.services = {};
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => { root.render(createElement(SidebarConnectApps)); });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  const firstFace = host.querySelector<HTMLElement>('[data-app-face="gmail"]')!;
+  const img = firstFace.querySelector("img")!;
+  await act(async () => {
+    img.dispatchEvent(new Event("error"));
+  });
+
+  expect(firstFace.querySelector("img")).toBeNull();
+  expect(firstFace.textContent).toBe("G");
+  expect(firstFace.className).toContain("bg-raised");
+  expect(firstFace.className).toContain("group-hover/apps:bg-raised-hover");
+  expect(firstFace.className).not.toContain("group-hover/apps:bg-white");
+  expect(firstFace.querySelector("span")?.className).toContain("text-ink");
+
+  act(() => root.unmount());
+  host.remove();
+});
