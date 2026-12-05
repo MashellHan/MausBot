@@ -307,7 +307,7 @@ import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE } from "./host/room-access.ts
 import { outsideRoomNote, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { startArchivedWaits } from "./host/archived-waits.ts"; import { createHandoffFiles, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts"; import { createReworkCap } from "./host/rework-cap.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
-import { createRoomHoldsHost, GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots, runParallelRoomRound, type DeferredRoomFollowup } from "./host/room-parallel.ts";
+import { createRoomHoldsHost, GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots, runParallelRoomRound, shouldRunParallelRoomRound, type DeferredRoomFollowup } from "./host/room-parallel.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode, createRecipientApprovalLevel } from "./host/live-approval.ts";
@@ -10934,7 +10934,7 @@ function startGroupTurn(
         titleBot = round[0];
       }
       const turns = roomTurnsPerMember(store.group(groupId));
-      const runParallelRound = !group.dm && round.length > 1 && turns === 1 && parallelRoomJobsEnabled(cfg);
+      const runParallelRound = shouldRunParallelRoomRound({ dm: group.dm, responderCount: round.length, turnsPerMember: turns, parallelEnabled: parallelRoomJobsEnabled(cfg), hasSpendBudget: Boolean(spendState(cfg, DATA_DIR)), hasPointedPick: Boolean(operation.pick) });
       const skillAuthoringClaim = { claimed: false };
       if (runParallelRound) {
         await runParallelRoomRound({
