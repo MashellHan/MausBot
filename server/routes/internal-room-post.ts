@@ -9,7 +9,7 @@ import { handoffFilesSchema, type PassedFile } from "../host/handoff-files.ts";
 import { OUTSIDE_STAYS_HERE } from "../host/outside-lineage.ts";
 import { postToThread, threadWaitsOn } from "../host/thread-posts.ts";
 import type { ParkedTurnAttachment } from "../host/turn-attachments.ts";
-import type { SavedBotAttachment } from "../message-files.ts";
+import type { SavedBotAttachment } from "../bot-attachment.ts";
 import { peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "../peer-approval.ts";
 import { canManage, canReach, type RosterMember } from "../peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
