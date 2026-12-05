@@ -65,7 +65,7 @@ export function planRetireInstances(
   const changes: RetiredBotChange[] = [];
   const moves: ComputerEngineMove[] = [];
   for (const bot of bots) {
-    const patch: Partial<BotRecord> = {};
+    const patch: Partial<BotRecord> = retired(bot.imageModelSelection) ? { imageModelSelection: undefined } : {};
     const tasks = (bot.tasks ?? []).map((): Partial<TaskRecord> => ({}));
     const botMoved = retired(bot.modelSelection);
     const keepsCloud = options.canWorkOnCloud && options.keepCloud(bot);

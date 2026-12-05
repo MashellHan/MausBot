@@ -49,6 +49,7 @@ export type BotUpdatePatch = Partial<
     | "checkWork"
     | "mcpServers"
     | "modelSelection"
+    | "imageModelSelection"
   >
 > & {
   computer?: Bot["computer"] | null;
