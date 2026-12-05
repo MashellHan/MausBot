@@ -30,7 +30,7 @@ import { resolveMentions } from "../shared/room-mentions.ts";
 import type { HandedState } from "./delta-context.ts";
 import type { AgentPart, PartPair, RoomPart } from "./package-parts.ts";
 import type {
-  BotActivity, GroupDefaultResponder, GroupTask as GroupTaskRecord,
+  BotActivity, GroupTask as GroupTaskRecord,
   TaskClosedBy, TaskOpenedBy, TaskUsage, WireBot, WireGroup,
   WireMessage, WireTask, BotProject as BotProjectRecord,
 } from "../shared/wire.ts";
@@ -42,12 +42,29 @@ import { appsFromCreator } from "./inherited-apps.ts"; import { newBotOwner, sha
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
 import { lastMessageId, messagesBefore, newestMessageId } from "./thread-history.ts";
 import { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
-import { buildTask, newTaskIdentity, threadTitleFrom, UNTITLED_THREAD, type NewThreadLevel } from "./task-record.ts";
+import { buildTask, threadTitleFrom, UNTITLED_THREAD, type NewThreadLevel } from "./task-record.ts";
 import { repairLegacyWorkThreads } from "./legacy-work-threads.ts";
-import { createBotFork, createGroupFork } from "./store-forks.ts";
+import { createBotFork } from "./store-forks.ts";
 import { createThreadBotIndex } from "./thread-bot-index.ts";
-import { activeGroupTask, groupTaskByThread, groupTasks, mirrorActiveGroupTask, refreshGroupUnread, setGroupTaskRead, syncGroupReadPatch } from "./group-task-state.ts";
+import { activeGroupTask, groupTaskByThread, groupTasks } from "./group-task-state.ts";
 import { mirrorActiveTaskOnBot, normalizeLoadedBotTasks, normalizeLoadedBots, normalizeLoadedGroups, taskCountsAsBotUnread } from "./store-bootstrap.ts";
+import {
+  createStoreGroup,
+  createStoreGroupTask,
+  deleteStoreGroup,
+  deleteStoreGroupTasks,
+  forkStoreGroupTask,
+  markStoreGroupThreadUnread,
+  patchStoreGroup,
+  patchStoreGroupTask,
+  reconcileStoreInterruptedGroupGoals,
+  retitleStoreGroupTask,
+  switchStoreGroupTask,
+  titleStoreGroupTaskFromFirstMessage,
+  type GroupCreateSetup,
+  type GroupPatch,
+  type GroupStoreHost,
+} from "./store-groups.ts";
 import {
   changeEmptyStoreSection,
   deleteStoreSection,
@@ -61,7 +78,7 @@ import {
 export { sectionKey };
 export { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 export { threadTitleFrom, UNTITLED_THREAD } from "./task-record.ts";
-import { normalizeGroupDefaultResponder, pruneRoomHolds } from "./room-response.ts";
+import { normalizeGroupDefaultResponder } from "./room-response.ts";
 export { titleFromLlm } from "./thread-title.ts";
 export { normalizeGroupDefaultResponder, roomResponders, pruneRoomHolds } from "./room-response.ts";
 export type {
@@ -434,44 +451,31 @@ export class Store {
     );
   }
 
+  private groupHost(): GroupStoreHost {
+    return {
+      bots: this.bots,
+      getGroups: () => this.groups,
+      setGroups: (groups) => { this.groups = groups; },
+      registry: this.registry,
+      saveGroups: (groups, registerSections) => this.saveGroups(groups, registerSections),
+      commitGroupChange: (group, action, change) => this.commitGroupChange(group, action, change),
+      rememberSections: (names) => this.rememberSections(names),
+      threadsGoing: (threadIds) => this.threadsGoing(threadIds),
+      deleteThreadRecord: (threadId, dbAlreadyDeleted) => this.deleteThreadRecord(threadId, dbAlreadyDeleted),
+      activePath: (threadId) => this.activePath(threadId),
+      patchMessage: (threadId, messageId, patch) => this.patchMessage(threadId, messageId, patch),
+      emit: (change) => this.emit(change),
+    };
+  }
+
   createGroup(
     name: string,
     memberIds: string[],
     dm = false,
     section?: string,
-    setup?: {
-      bulletin?: string;
-      defaultResponder?: GroupDefaultResponder;
-      completed?: boolean; id?: string; threadId?: string; defaultKind?: GroupRecord["defaultKind"]; crossDepartment?: boolean;
-    },
+    setup?: GroupCreateSetup,
   ): GroupRecord {
-    this.rememberSections([section]);
-    const threadId = setup?.threadId ?? newId();
-    const createdAt = Date.now();
-    const group: GroupRecord = {
-      id: setup?.id ?? newId(),
-      threadId,
-      name,
-      memberIds,
-      defaultResponder: dm
-        ? { kind: "mentions" }
-        : normalizeGroupDefaultResponder(setup?.defaultResponder, memberIds, false),
-      bulletin: setup?.bulletin ?? "",
-      unread: false,
-      createdAt,
-      dm: dm || undefined,
-      busyBotId: null,
-      section, ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.crossDepartment ? { crossDepartment: true } : {}),
-    };
-    if (!dm) {
-      group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
-      group.setupCompletedAt = setup?.completed ? createdAt : null;
-      group.setupSkippedAt = null;
-    }
-    saveRegistryFor("groups.json", dm ? "the new chat" : "the new room", () => this.saveGroups([group, ...this.groups]));
-    this.groups.unshift(group);
-    this.emit({ type: "group", groupId: group.id });
-    return group;
+    return createStoreGroup(this.groupHost(), name, memberIds, dm, section, setup);
   }
 
   dmGroup(a: string, b: string): GroupRecord | undefined {
@@ -480,33 +484,8 @@ export class Store {
     );
   }
 
-  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "defaultKind" | "crossDepartment" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "turnTimeoutMinutes" | "turnsPerMember" | "holds" | "heldMessages">>): GroupRecord | null {
-    const group = this.group(id);
-    if (!group) return null;
-    if (Object.prototype.hasOwnProperty.call(patch, "section")) {
-      this.rememberSections([patch.section]);
-    }
-    const { busyBotId, ...stored } = patch;
-    if (Object.prototype.hasOwnProperty.call(patch, "busyBotId")) {
-      if (busyBotId && busyBotId !== group.busyBotId) group.turnStartedAt = Date.now();
-      else if (!busyBotId) delete group.turnStartedAt;
-      group.busyBotId = busyBotId ?? null;
-    }
-    this.commitGroupChange(group, group.dm ? "the chat's settings" : "the room's settings", () => {
-      Object.assign(group, stored);
-      syncGroupReadPatch(group, stored);
-      if (Object.prototype.hasOwnProperty.call(stored, "turnTimeoutMinutes") && stored.turnTimeoutMinutes == null) {
-        delete group.turnTimeoutMinutes;
-      }
-      if (!group.dm && Object.prototype.hasOwnProperty.call(stored, "pinnedMessageId")) {
-        const active = this.activeGroupTask(group.id);
-        if (active) active.pinnedMessageId = stored.pinnedMessageId;
-      }
-      group.defaultResponder = normalizeGroupDefaultResponder(group.defaultResponder, group.memberIds, Boolean(group.dm));
-      if (Object.prototype.hasOwnProperty.call(stored, "memberIds")) pruneRoomHolds(group);
-    });
-    this.emit({ type: "group", groupId: group.id });
-    return group;
+  patchGroup(id: string, patch: GroupPatch): GroupRecord | null {
+    return patchStoreGroup(this.groupHost(), id, patch);
   }
 
   private deleteThreadRecord(threadId: string, dbAlreadyDeleted = false) {
@@ -526,16 +505,7 @@ export class Store {
   }
 
   deleteGroup(id: string): boolean {
-    const group = this.group(id);
-    if (!group) return false;
-    const remaining = this.groups.filter((g) => g.id !== id); this.threadsGoing([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]);
-    saveRegistryFor("groups.json", group.dm ? "the chat deletion" : "the room deletion", () => this.registry.deleteOwner({ kind: "group", id }, () => this.saveGroups(remaining)));
-    this.groups = remaining;
-    for (const threadId of new Set([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)])) {
-      this.deleteThreadRecord(threadId);
-    }
-    this.emit({ type: "group.deleted", groupId: id });
-    return true;
+    return deleteStoreGroup(this.groupHost(), id);
   }
 
   reconcileInterruptedGroupGoals(
@@ -550,36 +520,7 @@ export class Store {
     fallbackDetail = "OpenMausBot restarted before this goal finished.",
     fallbackFinishedAt = Date.now(),
   ): number {
-    const ownedThreadIds = new Set<string>(this.bots.flatMap((bot) => (bot.tasks ?? []).map((task) => task.threadId)));
-    for (const group of this.groups) {
-      ownedThreadIds.add(group.threadId);
-      for (const task of group.tasks ?? []) ownedThreadIds.add(task.threadId);
-    }
-    let recovered = 0;
-    for (const hit of mdb.workingGoalRunMessages()) {
-      if (!ownedThreadIds.has(hit.threadId) || !hit.message.goalRun) continue;
-      const resolution = resolve?.(hit.message.goalRun.runId, hit.threadId) ?? {
-        status: "failed" as const,
-        detail: fallbackDetail,
-        finishedAt: fallbackFinishedAt,
-      };
-      const state = resolution.status === "needs-input"
-        ? "needs your input"
-        : resolution.status === "limit-reached"
-          ? "reached its turn limit"
-          : resolution.status;
-      this.patchMessage(hit.threadId, hit.message.id, {
-        text: `Goal ${state}: ${resolution.detail}`,
-        goalRun: {
-          ...hit.message.goalRun,
-          status: resolution.status,
-          detail: resolution.detail,
-          finishedAt: resolution.finishedAt,
-        },
-      });
-      recovered += 1;
-    }
-    return recovered;
+    return reconcileStoreInterruptedGroupGoals(this.groupHost(), resolve, fallbackDetail, fallbackFinishedAt);
   }
 
   groupTasks(groupId: string): GroupTaskRecord[] { return groupTasks(this.group(groupId)); }
@@ -591,77 +532,31 @@ export class Store {
   }
 
   markGroupThreadUnread(groupId: string, threadId: string, unread: boolean, lastReadMessageId?: string): GroupRecord | null {
-    const group = this.group(groupId);
-    if (group?.dm && group.threadId === threadId) return this.patchGroup(groupId, { unread, ...(!unread && lastReadMessageId ? { lastReadMessageId } : {}) });
-    const task = this.groupTaskByThread(groupId, threadId);
-    if (!group || !task) return null;
-    this.commitGroupChange(group, "the thread's read state", () => setGroupTaskRead(group, task, unread, lastReadMessageId));
-    this.emit({ type: "group", groupId });
-    return group;
+    return markStoreGroupThreadUnread(this.groupHost(), groupId, threadId, unread, lastReadMessageId);
   }
 
   createGroupTask(groupId: string, title?: string, activate = true, creationKey?: string): GroupTaskRecord | null {
-    const group = this.group(groupId);
-    if (!group || group.dm) return null;
-    const task: GroupTaskRecord = newTaskIdentity(title?.trim().slice(0, 80) || UNTITLED_TASK, creationKey);
-    this.commitGroupChange(group, "the new thread", () => {
-      group.tasks = [task, ...(group.tasks ?? [])];
-      if (activate) mirrorActiveGroupTask(group, task);
-    });
-    this.emit({ type: "group", groupId });
-    return task;
+    return createStoreGroupTask(this.groupHost(), groupId, title, activate, creationKey);
   }
 
   forkGroupTask(groupId: string, sourceThreadId: string, messageId: string): GroupTaskRecord | null {
-    const group = this.group(groupId);
-    const source = this.groupTaskByThread(groupId, sourceThreadId);
-    if (!group || !source) return null;
-    const task = createGroupFork(source, this.activePath(sourceThreadId), messageId,
-      (created) => this.commitGroupChange(group, "the forked thread", () => { group.tasks = [created, ...(group.tasks ?? [])]; }));
-    if (task) this.emit({ type: "group", groupId });
-    return task;
+    return forkStoreGroupTask(this.groupHost(), groupId, sourceThreadId, messageId);
   }
 
   switchGroupTask(groupId: string, threadId: string): GroupRecord | null {
-    const group = this.group(groupId);
-    const task = group?.tasks?.find((candidate) => candidate.threadId === threadId);
-    if (!group || group.dm || !task) return null;
-    this.commitGroupChange(group, "the thread switch", () => mirrorActiveGroupTask(group, task));
-    this.emit({ type: "group", groupId });
-    return group;
+    return switchStoreGroupTask(this.groupHost(), groupId, threadId);
   }
 
   patchGroupTask(groupId: string, threadId: string, patch: GroupTaskPatch): GroupTaskRecord | null {
-    const group = this.group(groupId);
-    const task = this.groupTaskByThread(groupId, threadId);
-    if (!group || !task) return null;
-    this.commitGroupChange(group, "the thread change", () => {
-      if (patch.title !== undefined) Object.assign(task, { title: patch.title.trim().slice(0, 80) || UNTITLED_TASK, titleMode: patch.titleMode ?? "manual" });
-      if (patch.pinned) task.pinned = true; else if (patch.pinned === false) delete task.pinned;
-      if (patch.activity) task.activity = patch.activity; else if (patch.activity === null) delete task.activity;
-      for (const key of ["turnTimeoutMinutes", "archivedAt"] as const) if (patch[key] === null) delete task[key]; else if (patch[key] !== undefined) task[key] = patch[key];
-      if (patch.owner) task.owner = structuredClone(patch.owner); else if (patch.owner === null) delete task.owner;
-    });
-    this.emit({ type: "group", groupId });
-    return task;
+    return patchStoreGroupTask(this.groupHost(), groupId, threadId, patch);
   }
 
   titleGroupTaskFromFirstMessage(groupId: string, text: string, threadId?: string): GroupTaskRecord | null {
-    const group = this.group(groupId), title = titleFromMessage(text);
-    const task = threadId ? this.groupTaskByThread(groupId, threadId) : this.activeGroupTask(groupId);
-    if (!group || !task || task.titleMode === "manual" || task.titleFromFirstMessage || task.title !== UNTITLED_TASK || title === UNTITLED_TASK) return null;
-    this.commitGroupChange(group, "the thread's title", () => {
-      task.title = title;
-      Object.assign(task, { titleFromFirstMessage: true, titleMode: "automatic" });
-    });
-    this.emit({ type: "group", groupId });
-    return task;
+    return titleStoreGroupTaskFromFirstMessage(this.groupHost(), groupId, text, threadId);
   }
 
   retitleGroupTask(groupId: string, threadId: string, machineTitle: string, title: string): GroupTaskRecord | null {
-    const task = this.groupTaskByThread(groupId, threadId);
-    if (!task || task.titleMode === "manual" || task.title !== machineTitle) return null;
-    return this.patchGroupTask(groupId, threadId, { title: threadTitleFrom(title), titleMode: "automatic" });
+    return retitleStoreGroupTask(this.groupHost(), groupId, threadId, machineTitle, title);
   }
 
   deleteGroupTask(groupId: string, threadId: string): GroupRecord | null {
@@ -671,23 +566,7 @@ export class Store {
 
   /** Null when nothing may go: no such channel, a bot-to-bot channel, or a request that would leave it with no task. */
   deleteGroupTasks(groupId: string, threadIds: string[]): { group: GroupRecord; deleted: string[]; missing: string[] } | null {
-    const group = this.group(groupId);
-    if (!group || group.dm || !group.tasks) return null;
-    const present = new Set(group.tasks.map((task) => task.threadId));
-    const unique = [...new Set(threadIds)];
-    const deleted = unique.filter((id) => present.has(id));
-    const missing = unique.filter((id) => !present.has(id));
-    if (deleted.length >= group.tasks.length) return null;
-    if (!deleted.length) return { group, deleted, missing };
-    const doomed = new Set(deleted); this.threadsGoing(deleted);
-    mdb.deleteThreads(deleted, () => this.commitGroupChange(group, "the thread deletion", () => {
-      group.tasks = group.tasks!.filter((task) => !doomed.has(task.threadId));
-      if (doomed.has(group.threadId)) mirrorActiveGroupTask(group, group.tasks[0]!);
-      refreshGroupUnread(group);
-    }));
-    for (const id of deleted) this.deleteThreadRecord(id, true);
-    this.emit({ type: "group", groupId });
-    return { group, deleted, missing };
+    return deleteStoreGroupTasks(this.groupHost(), groupId, threadIds);
   }
 
   setReaction(threadId: string, messageId: string, by: string, reaction: Omit<NonNullable<Message["reactions"]>[number], "by"> | null): Message | null {
