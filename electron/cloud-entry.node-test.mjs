@@ -6,10 +6,11 @@ import { patchOrganizationUpdater } from "../scripts/patch-organization-updater.
 import { CLOUD_DEEP_LINK, createCloudEntry, isCloudDeepLink, takeCloudDeepLink } from "./cloud-entry.mjs";
 
 const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const between = (start, end) => {
-  const from = main.indexOf(start), to = main.indexOf(end, from);
+const cloudMain = readFileSync(new URL("./cloud-account-main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const between = (start, end, src = main) => {
+  const from = src.indexOf(start), to = src.indexOf(end, from);
   assert.ok(from !== -1 && to !== -1, `${start} … ${end}`);
-  return main.slice(from, to);
+  return src.slice(from, to);
 };
 function fixture({ open = async () => true } = {}) {
   const calls = [];
@@ -141,33 +142,33 @@ test("startup delivers a pending Cloud link before default navigation", () => {
 });
 
 test("the Cloud entry checks the owned server, waits for the saved sign-in, and never asks", () => {
-  const entry = between("async function openCloudEntry()", "\n}\n");
-  const guard = entry.indexOf("if (!serverReady) throw new Error(");
+  const entry = between("async function openEntry()", "\n  async function openSettings()", cloudMain);
+  const guard = entry.indexOf("if (!isServerReady()) throw new Error(");
   const restored = entry.indexOf("await cloudAccountRestored();");
   assert.ok(guard !== -1 && restored > guard);
   assert.match(between("function cloudAccountRestored()", "\n}\n"), /Promise\.race\(\[cloudAccountStarted, new Promise\(resolve => setTimeout\(resolve, 5_000\)/);
   for (const action of ["createWindow(", "persistEnvironments(", "win.webContents.send(", "win.loadURL("]) {
     assert.ok(entry.indexOf(action) > restored, `${action} must follow the server guard and the restore`);
   }
-  assert.ok(entry.indexOf("if (desktopRemoteAccess) throw") < guard, "companion client mode is not changed by the link");
+  assert.ok(entry.indexOf("if (getDesktopRemoteAccess())") < guard, "companion client mode is not changed by the link");
   assert.doesNotMatch(entry, /dialog\.|confirm/);
-  assert.match(entry, /const action = cloudLinkOpensSheet\(cloudAccount\?\.state\(\)\) \? "cloud-add" : "cloud";/);
-  assert.match(entry, /void cloudAccount\?\.refresh\(\)\.catch\(\(\) => \{\}\);/, "every link asks for the session at once, with or without a checkout waiting");
+  assert.match(entry, /const action = cloudLinkOpensSheet\(account\?\.state\(\)\) \? "cloud-add" : "cloud";/);
+  assert.match(entry, /void account\?\.refresh\(\)\.catch\(\(\) => \{\}\);/, "every link asks for the session at once, with or without a checkout waiting");
   assert.deepEqual([...entry.matchAll(/webContents\.send\(([^)]*)\)/g)].map(match => match[1]), ['"app:open-settings", action']);
   assert.deepEqual([...entry.matchAll(/loadURL\((.*)\);/g)].map(match => match[1]), ["`${rendererOrigin()}/?desktop-settings=${action}`"]);
 });
 
 test("Add a Cloud… is always the sheet on this computer's page, never a native box: the sheet says setting up or one Cloud for now", () => {
-  const add = between("async function openCloudAdd(source)", "\n}\n");
-  assert.ok(add.indexOf("if (!cloudOffersAllowed() || !serverReady) return;") < add.indexOf("await cloudAccountRestored();"));
+  const add = between("async function openAdd(source)", "\n  async function openEntry()", cloudMain);
+  assert.ok(add.indexOf("if (!offersAllowed() || !isServerReady()) return;") < add.indexOf("await cloudAccountRestored();"));
   const restored = add.indexOf("await cloudAccountRestored();");
   for (const action of ["persistEnvironments(", "createWindow(", "win.webContents.send(", "win.loadURL("]) assert.ok(add.indexOf(action) > restored, `${action} after the restore`);
   assert.doesNotMatch(add, /dialog\.|anotherCloudBox|cloudOwned/);
   assert.equal(main.includes("You already have My Cloud"), false, "the native box is gone");
-  assert.ok(add.indexOf("persistEnvironments(withActive(environmentsState, LOCAL_ID))") < add.indexOf("win.webContents.send("));
+  assert.ok(add.indexOf("persistEnvironments(withActive(envs, LOCAL_ID))") < add.indexOf("win.webContents.send("));
   assert.match(add, /const action = source === "app_howto" \? "cloud-add-howto" : "cloud-add";/);
   assert.deepEqual([...add.matchAll(/webContents\.send\(([^)]*)\)/g)].map(match => match[1]), ['"app:open-settings", action']);
   assert.deepEqual([...add.matchAll(/loadURL\((.*)\);/g)].map(match => match[1]), ["`${rendererOrigin()}/?desktop-settings=${action}`"]);
-  assert.match(between("function cloudOffersAllowed()", "\n}\n"), /return app\.isPackaged && !desktopRemoteAccess && brandedBuild === false;/);
-  assert.match(between("async function readCloudOfferBrand()", "\n}\n"), /fetch\(`http:\/\/127\.0\.0\.1:\$\{SERVER_PORT\}\/api\/brand`/);
+  assert.match(between("function offersAllowed()", "\n  }\n", cloudMain), /return app\.isPackaged && !getDesktopRemoteAccess\(\) && brandedBuild === false;/);
+  assert.match(between("async function readOfferBrand()", "\n  }\n", cloudMain), /fetchImpl\(`http:\/\/127\.0\.0\.1:\$\{getServerPort\(\)\}\/api\/brand`/);
 });
