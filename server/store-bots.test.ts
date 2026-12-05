@@ -33,7 +33,7 @@ function makeHost(initial: {
   const events: StoreChange[] = [];
   const savedBots: BotRecord[][] = [];
   const savedGroups: GroupRecord[][] = [];
-  const savedThreads: Array<{ botId: string; threadId?: string; durability?: "now" | "pass" }> = [];
+  const savedThreads: Array<{ botId: string; threadId?: string; durability: string }> = [];
   const appended: Array<{ threadId: string; message: Omit<Message, "id" | "at"> & { at?: number } }> = [];
   const going: string[][] = [];
   const deletedThreads: string[] = [];
@@ -256,7 +256,7 @@ describe("store-bots helpers", () => {
       threadId: "tg1",
       name: "Ops Room",
       memberIds: ["chief", "worker"],
-      defaultResponder: { kind: "bot", botId: "worker" },
+      defaultResponder: { kind: "member", botId: "worker" },
       bulletin: "",
       unread: false,
       createdAt: 1,

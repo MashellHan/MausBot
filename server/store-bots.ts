@@ -20,7 +20,7 @@ import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
 import * as mdb from "./message-db.ts";
 import { pickBotName } from "./names.ts";
 import { newBotOwner, sharedAsMaker, type NewBotSharingRule } from "./new-bot-sharing.ts";
-import type { RegistryStore } from "./registry-store.ts";
+import type { RegistryDurability, RegistryStore } from "./registry-store.ts";
 import { ACTIVITY_BUSY, type RoomActivities } from "./room-activities.ts";
 import { normalizeGroupDefaultResponder } from "./room-response.ts";
 import { taskCountsAsBotUnread } from "./store-bootstrap.ts";
@@ -80,7 +80,7 @@ export interface BotStoreHost {
   readonly rememberSections: (names: (string | undefined)[]) => void;
   readonly saveBots: (bots?: BotRecord[], registerSections?: boolean) => void;
   readonly saveGroups: (groups?: GroupRecord[], registerSections?: boolean) => void;
-  readonly saveBotThread: (botId: string, threadId?: string, durability?: "now" | "pass") => void;
+  readonly saveBotThread: (botId: string, threadId: string | undefined, durability: RegistryDurability) => void;
   readonly registry: Pick<RegistryStore, "deleteOwner">;
   readonly roomActivities: Pick<RoomActivities, "forget" | "set" | "activities" | "busyIn">;
   readonly threadsGoing: (threadIds: readonly string[]) => void;
