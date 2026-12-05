@@ -16,10 +16,10 @@ export interface InternalRecallThreads {
 
 export interface InternalRecallRoutesDeps {
   fromThreadId: () => string;
-  bot: (botId: string) => BotRecord | undefined;
+  bot: (botId: string) => BotRecord | null | undefined;
   ownsThread: (botId: string, threadId: string) => boolean;
-  groupByThread: (threadId: string) => GroupRecord | undefined;
-  taskByThread: (botId: string, threadId: string) => TaskRecord | undefined;
+  groupByThread: (threadId: string) => GroupRecord | null | undefined;
+  taskByThread: (botId: string, threadId: string) => TaskRecord | null | undefined;
   recallThreads: (bot: BotRecord) => InternalRecallThreads;
   memoryIds: (botId: string, threadId: string) => readonly string[];
   searchTeamMemory: (section: string | undefined, query: string, limit: number, range?: RecallRange) => unknown[];

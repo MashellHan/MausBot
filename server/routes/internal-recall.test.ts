@@ -39,50 +39,61 @@ const room = (id: string, threadId: string, name: string, tasks: TaskRecord[] = 
   id,
   name,
   threadId,
-  botIds: ["scout"],
+  memberIds: ["scout"],
+  defaultResponder: "scout",
+  bulletin: "",
+  unread: false,
   createdAt: 1,
   tasks,
-} as GroupRecord);
+});
+
+const task = (id: string, threadId: string, title: string): TaskRecord => ({
+  id,
+  threadId,
+  title,
+  resumeCursors: {},
+  createdAt: 1,
+});
 
 async function serve(overrides: Partial<InternalRecallRoutesDeps> = {}) {
   const scout = bot("scout", { name: "Scout", color: "teal", section: "Ops" });
   const opsRoom = room("room-1", "room-thread", "Ops Room", [
-    { id: "task-room", threadId: "room-thread", title: "Incident triage" } as TaskRecord,
+    task("task-room", "room-thread", "Incident triage"),
   ]);
   const appendActivity = vi.fn();
-  const searchMemory = vi.fn((id: string, query: string, limit: number) => [{ id, query, limit }]);
-  const searchTeamMemory = vi.fn(() => [{ source: "team", snippet: "runbook" }]);
-  const recallMessages = vi.fn((): RecallHit[] => []);
-  const recentMessages = vi.fn((): RecallHit[] => []);
-  const readMessageText = vi.fn((): RecallMessageText => null);
-  const claimCrossings = vi.fn((_roomThreadId: string, sources: readonly string[]) => ({
+  const searchMemory = vi.fn(overrides.searchMemory ?? ((id: string, query: string, limit: number) => [{ id, query, limit }]));
+  const searchTeamMemory = vi.fn(overrides.searchTeamMemory ?? (() => [{ source: "team", snippet: "runbook" }]));
+  const recallMessages = vi.fn(overrides.recallMessages ?? ((): RecallHit[] => []));
+  const recentMessages = vi.fn(overrides.recentMessages ?? ((): RecallHit[] => []));
+  const readMessageText = vi.fn(overrides.readMessageText ?? ((): RecallMessageText => null));
+  const claimCrossings = vi.fn(overrides.claimCrossings ?? ((_roomThreadId: string, sources: readonly string[]) => ({
     threadIds: [...sources],
     count: sources.length,
-  }));
-  const crossingLabel = vi.fn((botName: string, count: number, lang?: string) => `${botName} recalled ${count} (${lang ?? "en"})`);
+  })));
+  const crossingLabel = vi.fn(overrides.crossingLabel ?? ((botName: string, count: number, lang?: string) => `${botName} recalled ${count} (${lang ?? "en"})`));
 
   const deps: InternalRecallRoutesDeps = {
     fromThreadId: () => "scout-thread",
     bot: (id) => (id === "scout" ? scout : undefined),
     ownsThread: (botId, threadId) => botId === "scout" && (threadId === "scout-thread" || threadId === "room-thread"),
     groupByThread: (threadId) => (threadId === "room-thread" ? opsRoom : undefined),
-    taskByThread: (_botId, threadId) => (threadId === "private-thread" ? ({ id: "t1", threadId, title: "Q4 notes" } as TaskRecord) : undefined),
+    taskByThread: (_botId, threadId) => (threadId === "private-thread" ? task("t1", threadId, "Q4 notes") : undefined),
     recallThreads: () => ({
       roomByThread: new Map([["room-thread", opsRoom]]),
       ownThreads: ["scout-thread", "private-thread", "room-thread"],
     }),
     memoryIds: () => ["mem-1"],
-    searchTeamMemory,
     threadLanguage: () => "en",
     appendActivity,
     now: () => Date.UTC(2026, 11, 5, 12, 0, 0),
+    ...overrides,
+    searchTeamMemory,
     searchMemory,
     recallMessages,
     recentMessages,
     readMessageText,
     claimCrossings,
     crossingLabel,
-    ...overrides,
   };
 
   const routes = [createInternalRecallRoutes(deps)];
