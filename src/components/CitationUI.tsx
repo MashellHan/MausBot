@@ -79,7 +79,7 @@ function CitationEditor({
       }}
     >
       <div className="mb-2 max-h-36 overflow-auto rounded-lg border border-hairline/30 bg-inset px-3 py-2">
-        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">{t("chat.citation.quoted")}</div>
+        <div className="mb-1 text-[11px] font-medium text-ink-secondary">{t("chat.citation.quoted")}</div>
         <pre dir="auto" className="whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed">{citation.quote}</pre>
       </div>
       <textarea
@@ -105,7 +105,7 @@ function CitationEditor({
       {tooLong && <p role="status" className="mt-1 text-[11px] text-danger">{t("chat.citation.commentTooLong", { count: CITATION_MAX_COMMENT_LENGTH.toLocaleString(intlLocale()) })}</p>}
       <div className="mt-2 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
-        <button type="button" disabled={tooLong} onClick={() => onSave(withCitationComment(citation, comment))} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-40">{t("common.save")}</button>
+        <button type="button" disabled={tooLong} onClick={() => onSave(withCitationComment(citation, comment))} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink disabled:opacity-40">{t("common.save")}</button>
       </div>
     </div>,
     document.body,
@@ -353,7 +353,7 @@ export function CitationBadge({
           }}
         >
           <div className="max-h-56 overflow-auto rounded-lg bg-inset px-3 py-2">
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">{t("chat.citation.quoted")}</div>
+            <div className="mb-1 text-[11px] font-medium text-ink-secondary">{t("chat.citation.quoted")}</div>
             <pre dir="auto" className="whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed">{citation.quote}</pre>
           </div>
           {citation.comment && <div className="mt-2 text-[12px]"><span className="font-semibold">{t("chat.citation.comment")}</span> <span className="whitespace-pre-wrap">{citation.comment}</span></div>}
@@ -361,7 +361,7 @@ export function CitationBadge({
           <div className="mt-3 flex justify-end gap-2">
             {onNavigate && <button type="button" onClick={() => { void onNavigate().then((found) => { setUnavailable(!found); if (found) setOpen(false); }); }} className="rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] hover:bg-raised">{t("chat.citation.goToSource")}</button>}
             {onChange && <button type="button" onClick={() => { setOpen(false); setEditing(true); }} className="rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] hover:bg-raised">{t("chat.citation.editComment")}</button>}
-            <button type="button" onClick={() => { setOpen(false); restoreTriggerFocus(); }} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-white">{t("common.close")}</button>
+            <button type="button" onClick={() => { setOpen(false); restoreTriggerFocus(); }} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-accent-ink">{t("common.close")}</button>
           </div>
         </div>,
         document.body,

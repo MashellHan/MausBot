@@ -11,6 +11,7 @@ import type {
 } from "../../shared/local-dashboard";
 import { UsageChange } from "./LocalUsageValues";
 import { setLocale } from "@/lib/i18n";
+import { selectTrigger } from "@/testing/select";
 import { withGithubUsageFixture, withMergedUsageFixture } from "../../scripts/testing/merged-usage-fixture";
 import { primaryUsageFixture } from "../../scripts/testing/primary-usage-fixture";
 
@@ -472,7 +473,7 @@ describe("local Usage panel", () => {
     const cards = [...host.querySelectorAll("section")].slice(0, 3).map((card) => card.textContent);
     const changeRange = async (value: string) => {
       await act(async () => { select.focus(); select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
-      expect(document.activeElement).toBe(select);
+      expect(document.activeElement).toBe(selectTrigger(select));
     };
     for (const range of ["60", "90"]) {
       await changeRange(range);

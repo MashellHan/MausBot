@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { activeLocale, setLocale, t as hostText } from "@/lib/i18n";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
+import { pickOption, selectBehind } from "@/testing/select";
 import type { LocaleKey } from "@/locales";
 import { hongguoText } from "./hongguo-copy";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
@@ -623,11 +624,8 @@ it("does not start a pending episode while hidden and keeps the resolved player 
 const qualityPlayback = (id: string) => ({ appId: app.id, revision: 3, status: "ready" as const,
   mediaUrl: `/api/mini-apps/${app.id}/hongguo/media/${id}?expectedRevision=3`, durationSeconds: 100,
   selectedQualityId: id, availableQualityIds: ["1080p", "720p", "480p"] });
-const qualitySelect = () => host.querySelector<HTMLSelectElement>('[aria-label="清晰度"]')!;
-const selectQuality = (id: string) => act(async () => {
-  qualitySelect().value = id;
-  qualitySelect().dispatchEvent(new Event("change", { bubbles: true }));
-});
+const qualitySelect = () => selectBehind(host.querySelector('[aria-label="清晰度"]'))!;
+const selectQuality = (id: string) => pickOption('[aria-label="清晰度"]', id, host);
 
 function completionReply() {
   return new Response(new Uint8Array([9]), { status: 206,
