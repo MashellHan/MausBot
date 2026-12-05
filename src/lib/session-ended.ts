@@ -4,7 +4,6 @@ import { clearPwaAuth, isRemotePwaMode } from "./pwa-config";
 import { readSessionState, rememberTeamSignIn, type SessionState } from "./session";
 import { forgetSharedSession } from "./session-reuse";
 
-export const SESSION_ENDED_REASON = "Your session ended. Pair this device again to keep using it.";
 const ENDED_KEY = "omb.session-ended";
 const TAILNET_REAUTH_ATTEMPTED_KEY = "omb.tailnet-reauth-attempted";
 const SESSION_CONFIRM_BACKOFF_MS = 400;
