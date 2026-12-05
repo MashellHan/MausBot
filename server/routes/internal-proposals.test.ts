@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
-import { PASS } from "../http/router.ts";
+import { PASS } from "./table.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
 import { createInternalProposalRoutes, type InternalProposalRouteDeps } from "./internal-proposals.ts";
 
@@ -45,7 +45,7 @@ function makeHarness(
       requestId: "ts-1",
       detail: "Add specialist",
       state: "applied",
-      appliedBy: "owner" as const,
+      appliedBy: "level" as const,
     }),
     submitDeletion: vi.fn().mockResolvedValue({
       requestId: "del-1",
@@ -68,7 +68,7 @@ function makeHarness(
       return null;
     },
     canPublishTeamMemory: () => true,
-    appliesDirectly: () => "owner",
+    appliesDirectly: () => "level",
     teamMemoryRequests,
     profileRequests,
     modelRequests,
@@ -79,7 +79,10 @@ function makeHarness(
 
   const handler = createInternalProposalRoutes(deps);
 
-  async function call(method: string, path: string) {
+  async function call(
+    method: string,
+    path: string,
+  ): Promise<{ result: typeof PASS | void; response: { status: number; body: unknown } | null }> {
     let response: { status: number; body: unknown } | null = null;
     const result = await handler({
       req: {} as IncomingMessage,
@@ -87,7 +90,7 @@ function makeHarness(
       url: new URL(`http://localhost${path}`),
       path,
       method,
-      auth: { kind: "loopback", scopes: ["*"] },
+      auth: { kind: "loopback", scopes: ["admin"] },
       json: (_res, status, payload) => {
         response = { status, body: payload };
       },
@@ -135,7 +138,7 @@ describe("createInternalProposalRoutes", () => {
         "thread-1",
         false,
         { key: undefined, kind: "term", name: "OKR", detail: "Quarterly goal", aliases: ["Goals"] },
-        "owner",
+        "level",
       );
 
       const badKind = makeHarness({
@@ -181,7 +184,7 @@ describe("createInternalProposalRoutes", () => {
         true,
         { key: undefined, kind: "term", name: "OKR" },
         "Deprecated",
-        "owner",
+        "level",
       );
     });
   });
@@ -270,7 +273,7 @@ describe("createInternalProposalRoutes", () => {
         tool: "set_up_team",
         summary: "Add specialist",
         decision: "auto-approved",
-        source: "owner",
+        source: "level",
       });
     });
 

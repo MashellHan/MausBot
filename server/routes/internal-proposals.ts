@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PASS, type RouteHandler } from "../http/router.ts";
+import { PASS, type RouteHandler } from "./table.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import type { DirectApply } from "../direct-apply.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../team-memory.ts";
