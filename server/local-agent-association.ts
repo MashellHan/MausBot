@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
 import { LOCAL_AGENT_PANE_ID, type LocalAgentConfigurationDocument } from "../shared/local-dashboard.ts";
+import { augmentedPath, whichWin } from "./env-path.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
 import { codexSessionId } from "./local-agent-session.ts";
 
@@ -53,46 +54,65 @@ const executeGit = promisify(execFile);
 
 async function gitOutput(root: string, args: string[]): Promise<string | null> {
   try {
-    return (await executeGit("git", ["--no-optional-locks", "-C", root, ...args], {
+    const env = { ...process.env, PATH: augmentedPath(), GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_COMMON_DIR: undefined };
+    const git = process.platform === "win32" ? whichWin("git", env) ?? "git" : "git";
+    return (await executeGit(git, ["--no-optional-locks", "-C", root, ...args], {
       timeout: 3000, maxBuffer: 64 * 1024, windowsHide: true,
-      env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_COMMON_DIR: undefined },
+      env,
     })).stdout;
   } catch { return null; }
 }
 
+function sameResolvedPath(left: string, right: string, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
 async function gitIdentity(root: string): Promise<{ common: string } | null> {
   const output = await gitOutput(root, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]);
-  const lines = output?.split("\n");
-  if (lines?.length !== 3 || lines[0] !== root || !lines[1] || lines[2] !== "") return null;
-  try { return { common: await realpath(lines[1]) }; } catch { return null; }
+  const lines = output?.split(/\r?\n/);
+  if (lines?.length !== 3 || !lines[0] || !lines[1] || lines[2] !== "") return null;
+  const toplevel = resolve(lines[0]);
+  const expectedRoot = resolve(root);
+  if (!sameResolvedPath(toplevel, expectedRoot)) return null;
+  try { return { common: await realpath(resolve(lines[1])) }; } catch { return null; }
 }
 
 export async function sameGitRepository(left: string, right: string): Promise<boolean> {
   if (!isAbsolute(left) || !isAbsolute(right)) return false;
-  if (left === right) return true;
+  if (sameResolvedPath(resolve(left), resolve(right))) return true;
   const [a, b] = await Promise.all([gitIdentity(left), gitIdentity(right)]);
-  return Boolean(a && b && a.common === b.common);
+  return Boolean(a && b && sameResolvedPath(a.common, b.common));
 }
 
 async function registeredWorktrees(root: string, candidates: string[]): Promise<Set<string>> {
   const matched = new Set<string>();
   if (!candidates.length || candidates.length > 20 || root !== resolve(root)) return matched;
-  try { if (await realpath(root) !== root) return matched; } catch { return matched; }
+  try { if (!sameResolvedPath(await realpath(root), root)) return matched; } catch { return matched; }
   const [identity, listed] = await Promise.all([
     gitIdentity(root),
     gitOutput(root, ["worktree", "list", "--porcelain", "-z"]),
   ]);
   if (!identity || !listed) return matched;
-  const registered = new Set(listed.split("\0").filter((line) => line.startsWith("worktree ")).map((line) => line.slice(9)));
-  if (!registered.has(root)) return matched;
-  const canonical = await Promise.all(candidates.filter((candidate) => candidate !== root &&
-    candidate === resolve(candidate) && registered.has(candidate)).map(async (candidate) =>
-    await realpath(candidate).catch(() => null) === candidate ? candidate : null));
+  const registered = new Set(
+    listed.split("\0")
+      .filter((line) => line.startsWith("worktree "))
+      .map((line) => {
+        const worktreePath = resolve(line.slice(9));
+        return process.platform === "win32" ? worktreePath.toLowerCase() : worktreePath;
+      }),
+  );
+  const keyOf = (value: string) => (process.platform === "win32" ? value.toLowerCase() : value);
+  if (!registered.has(keyOf(root))) return matched;
+  const canonical = await Promise.all(candidates.filter((candidate) => !sameResolvedPath(candidate, root) &&
+    candidate === resolve(candidate) && registered.has(keyOf(candidate))).map(async (candidate) => {
+    const resolved = await realpath(candidate).catch(() => null);
+    return resolved && sameResolvedPath(resolved, candidate) ? candidate : null;
+  }));
   const candidateIdentities = await Promise.all(canonical.filter((candidate) => candidate !== null).map(async (candidate) => ({
     candidate, identity: await gitIdentity(candidate),
   })));
   for (const entry of candidateIdentities) {
-    if (entry.identity?.common === identity.common) matched.add(entry.candidate);
+    if (entry.identity && sameResolvedPath(entry.identity.common, identity.common)) matched.add(entry.candidate);
   }
   return matched;
 }
