@@ -6,6 +6,7 @@ import type { TurnLive } from "@/state/turn-status";
 import { cn } from "@/lib/cn";
 import { focusActivityRun } from "@/lib/activity-focus";
 import { activePlanSummary, hasPriorityLiveStatus, useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
+import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { currentTurnPlanFromMessages, nowSteps, type NowStep, type NowStepState } from "@/lib/now-steps";
 import type { TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
@@ -105,6 +106,7 @@ export function NowCard({
  * doing, and the card it unfolds. */
 export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages: readonly Message[], lastMessage: Message | undefined, live: TurnLive) {
   const dispatch = useStoreDispatch();
+  const advanced = useAdvancedMode();
   const { language, pack } = useTurnStatusLanguage(messages, live.requestMessageId);
   const phase = useChatLiveStatusKey(live);
   const turnId = live.turnId ?? lastMessage?.turnId;
@@ -125,6 +127,7 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
     phase: planSummary?.phase ?? phase,
     lang: language,
     pack,
+    stepCount: advanced ? live.toolSteps : undefined,
     cardLabel: t("chat.now.title", { name: bot.name }),
     card: plan?.length || steps.length > 0 || tail?.length ? <NowCard plan={plan} steps={steps} tail={tail} onOpenActivity={openActivity} /> : undefined,
   };

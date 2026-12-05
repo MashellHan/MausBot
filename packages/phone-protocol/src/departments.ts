@@ -16,7 +16,14 @@ export interface DepartmentPerson {
 
 export type DepartmentCoordinationMode = "all" | "chiefs";
 
+/** How bots in different departments reach each other on their own: every bot, only through each department's Chief, or
+ * not at all. A person's own messages, the rooms people make and a person's own MausBot are never limited by it. */
+export type DepartmentReach = "open" | "chiefs" | "closed";
+export const DEPARTMENT_REACHES: readonly DepartmentReach[] = ["open", "chiefs", "closed"];
+
 export interface DepartmentCoordination {
+  /** Absent: "open", which is how every team worked before departments could be walled. */
+  reach?: DepartmentReach;
   /** When true, bots in linked departments can coordinate across department boundaries even when departments have different audiences/people. */
   enabled: boolean;
   /** "all": any non-personal bot in linked departments may coordinate; "chiefs": department Chiefs (or solo/lead bots) bridge departments. */
@@ -155,7 +162,9 @@ export function normalizeDepartmentCoordination(raw?: Partial<DepartmentCoordina
   const mode: DepartmentCoordinationMode = raw?.mode === "chiefs" ? "chiefs" : "all";
   const links = normalizeDepartmentLinks(raw?.links);
   const autoDelegate = raw?.autoDelegate === true;
+  const reach = DEPARTMENT_REACHES.find((value) => value === raw?.reach);
   return {
+    ...(reach ? { reach } : {}),
     enabled,
     mode,
     ...(links.length > 0 ? { links } : {}),
@@ -242,6 +251,7 @@ export function filterDepartmentMeta(
   return {
     members,
     coordination: {
+      ...(meta.coordination.reach ? { reach: meta.coordination.reach } : {}),
       enabled: meta.coordination.enabled,
       mode: meta.coordination.mode,
       ...(links && links.length > 0 ? { links } : {}),
