@@ -118,8 +118,7 @@ import { createHomePlaces } from "./home-places.mjs"; import { openStartPlace } 
 import { createWindowStateFile } from "./window-state-file.mjs"; import { createSystemProxyCache } from "./system-proxy.mjs"; import { createBootHeadStart } from "./boot-head-start.mjs";
 import { createEnvironmentsFile, ENVIRONMENTS_SAVE_FAILED } from "./environments-file.mjs";
 import { createOrgLibrary } from "./org-library.mjs";
-import { createCompanyBackups } from "./company-backups.mjs";
-import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
+import { createCompanyBackupCoordinator } from "./company-backup-main.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
 import { installTailscaleFunnelIpc } from "./tailscale-funnel.mjs"; import { createTailscaleSetup, installTailscaleSetupIpc } from "./tailscale-setup.mjs"; import { installDesktopTailnetAutoSync } from "./tailnet-auto-sync.mjs";
 import { configureProductIdentity } from "./product-identity.mjs";
@@ -279,13 +278,6 @@ function cloudAccountRestored() {
   return Promise.race([cloudAccountStarted, new Promise(resolve => setTimeout(resolve, 5_000).unref?.())]);
 }
 let orgLibrary = null;
-let companyBackupController = null;
-let companyBackupState = { busy: false };
-let preparedCompanyRestore = null;
-let companyBackupSchedule = null;
-let companyBackupClientStateRequest = null;
-let companyRestoreCommitting = false;
-let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
 const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog }), linkCommandsFact = createLinkCommandsFact({ server: () => (serverReady ? serverProc : null), log: slog }), phoneLinkFact = createPhoneLinkFact({ retired: () => companionTunnelRetired(secureCredentialState?.read() ?? secureCredentials), server: () => (serverReady ? serverProc : null), log: slog }), phonePushAccess = createPhonePushAccessSync({ server: () => (serverReady ? serverProc : null), credentials: () => secureCredentialState?.read() ?? secureCredentials, controlPlane: () => resolveCompanionControlPlaneURL({ isPackaged: app.isPackaged, environment: process.env }), log: slog });
 const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? null, wanted: () => Boolean(cloudSync?.running() || computerSharing?.lendingToCloud()) }); const focusWakeFile = () => jsonFile(path.join(app.getPath("userData"), CLOUD_FOCUS_WAKE_FILE)), cloudFocusWake = createCloudFocusWake({ account: () => cloudAccount, pref: { read: () => focusWakeFile().read(), write: (value) => focusWakeFile().write(value) }, log: slog });
@@ -321,7 +313,7 @@ const serverSupervisor = createServerSupervisor({
   onUnavailable() {
     serverReady = false;
     serverProc = null;
-    companyBackupSchedule?.reconcile();
+    companyBackups.reconcileSchedule();
     routineWake.stop(); pwaBridgeWake.stop();
   },
   onExhausted() {
@@ -887,6 +879,26 @@ const announceCloudReady = createCloudReadyNotice({ Notification, focused: () =>
   sheetOpen: () => cloudBuy.sheetOpen(), name: () => cloudLook.current().name, shown: () => cloudAccount?.checkoutDone(), t: nativeT,
   open: () => { if (!desktopTray?.show()) activateExistingWindow(appWindows()); void workspaceMenuAction(() => (homeWindow.cloudOrigin() ? showHome({ place: "cloud" }) : connectCloudHome())); } });
 
+const companyBackups = createCompanyBackupCoordinator({
+  app,
+  desktopDataDir,
+  getManagedDesktop: () => managedDesktop,
+  ensureManagedDesktop,
+  getServerProc: () => serverProc,
+  isServerReady: () => serverReady,
+  getServerPort: () => SERVER_PORT,
+  getDesktopRemoteAccess: () => desktopRemoteAccess,
+  isDesktopShutdownStarted: () => desktopShutdownStarted,
+  getMainWindow: () => mainWindow,
+  getEnvironmentsState: () => environmentsState,
+  rendererOrigin,
+  activeEnvironment,
+  activeRemote,
+  workspaceSenderAllowed,
+  desktopMutationHeader: DESKTOP_MUTATION_HEADER,
+  desktopMutationToken,
+});
+
 function ensureManagedDesktop() {
   if (managedDesktop) return managedDesktop;
   if (!app.isPackaged || desktopRemoteAccess) throw new Error("Organization sign-in requires the installed desktop app running on this computer.");
@@ -914,16 +926,8 @@ function ensureManagedDesktop() {
     appVersion: app.getVersion(),
     openBrowser: url => shell.openExternal(url),
     onState: state => {
-      if (state.status === "license-expired") companyBackupController?.abort(); void tailnetShare.recheck();
-      const lost = ["signed-out", "reauth-required"].includes(state.status), withoutStorage = state.status === "connected" && !state.cloudBackups;
-      if (lost || withoutStorage) {
-        companyBackupConfigurationRevision++;
-        companyBackupController?.abort();
-        preparedCompanyRestore = null;
-        if (withoutStorage) void companyBackupSchedule?.forget().catch(() => {});
-        publishCompanyBackupState({ busy: Boolean(companyBackupController) });
-      }
-      companyBackupSchedule?.reconcile();
+      companyBackups.handleManagedDesktopState(state);
+      void tailnetShare.recheck();
       // Remote pages never receive local identity events, even in a window that once subscribed locally.
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
           !activeRemote(environmentsState) && !desktopRemoteAccess) {
@@ -931,158 +935,8 @@ function ensureManagedDesktop() {
       }
     },
   });
-  companyBackupSchedule = createCompanyBackupSchedule({
-    store: credentialRecordStore("company-backup-schedule.bin", encryption),
-    scope: companyBackupScope,
-    run: async (signal, scope) => {
-      if (companyBackupController || preparedCompanyRestore || companyRestoreCommitting || desktopShutdownStarted) throw companyBackupDeferred();
-      const proc = serverProc;
-      const status = await localBackupStatus(proc);
-      if (status.busy || status.pendingRestore) throw companyBackupDeferred();
-      const clientState = await collectCompanyBackupClientState(signal, scope, proc);
-      signal.throwIfAborted();
-      const current = companyBackupScope();
-      if (!current || current.key !== scope.key || current.generation !== scope.generation || proc !== serverProc || preparedCompanyRestore || companyRestoreCommitting) throw companyBackupDeferred();
-      return runCompanyBackup("backup", { clientState }, { signal, scope });
-    },
-    onState: schedule => publishCompanyBackupState({ ...companyBackupState, schedule }),
-  });
+  companyBackups.createSchedule(credentialRecordStore("company-backup-schedule.bin", encryption));
   return managedDesktop;
-}
-
-function companyBackupScope() {
-  if (desktopShutdownStarted || desktopRemoteAccess || !serverReady || !serverProc || activeEnvironment(environmentsState)) return null;
-  const client = managedDesktop, connection = client?.connection(), state = client?.state();
-  if (!connection || state?.status !== "connected" || !state.cloudBackups || connection.expiresAt <= Date.now()) return null;
-  const dataDir = path.resolve(desktopDataDir());
-  return { key: JSON.stringify([connection.portalOrigin, connection.organizationId, connection.email, dataDir]),
-    adopts: saved => {
-      try {
-        const value = JSON.parse(saved);
-        return Array.isArray(value) && value.length === 5 && typeof value[3] === "string" && value[0] === connection.portalOrigin &&
-          value[1] === connection.organizationId && value[2] === connection.email && value[4] === dataDir;
-      } catch { return false; }
-    },
-    generation: client.backupGeneration() };
-}
-
-function companyBackupDeferred() {
-  return Object.assign(new Error("Wait for this installation to be available for its daily backup."), { code: "workspace_busy" });
-}
-
-function collectCompanyBackupClientState(signal, scope, proc) {
-  const win = mainWindow, contents = win?.webContents, frame = contents?.mainFrame;
-  if (companyBackupClientStateRequest || !win || win.isDestroyed() || desktopRemoteAccess || activeEnvironment(environmentsState) ||
-      !frame?.url.startsWith(`${rendererOrigin()}/`)) return Promise.reject(companyBackupDeferred());
-  return new Promise((resolve, reject) => {
-    const requestId = randomUUID();
-    const finish = (error, value) => {
-      if (companyBackupClientStateRequest?.requestId !== requestId) return;
-      companyBackupClientStateRequest = null;
-      clearTimeout(timer); signal.removeEventListener("abort", abort);
-      if (error) reject(error); else resolve(value);
-    };
-    const abort = () => finish(companyBackupDeferred());
-    const timer = setTimeout(abort, 10_000); timer.unref?.();
-    companyBackupClientStateRequest = { requestId, win, contents, frame, url: frame.url, scope, proc, finish };
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) { abort(); return; }
-    try { contents.send("company-backups:collect-client-state", { requestId }); }
-    catch { abort(); }
-  });
-}
-
-function receiveCompanyBackupClientState(event, input) {
-  const pending = companyBackupClientStateRequest;
-  if (!pending || input?.requestId !== pending.requestId || event.sender !== pending.contents || event.senderFrame !== pending.frame) return;
-  const scope = companyBackupScope();
-  if (pending.win !== mainWindow || mainWindow.isDestroyed() || pending.url !== pending.frame.url ||
-      !workspaceSenderAllowed(event, mainWindow.webContents, environmentsState, rendererOrigin()) ||
-      procUnavailable() || !scope || scope.key !== pending.scope.key || scope.generation !== pending.scope.generation) {
-    pending.finish(companyBackupDeferred()); return;
-  }
-  function procUnavailable() { return pending.proc !== serverProc || !serverReady || desktopRemoteAccess || desktopShutdownStarted; }
-  const value = input.clientState;
-  if (input.unavailable || !value || typeof value !== "object" || Array.isArray(value) ||
-      Object.values(value).some(entry => typeof entry !== "string") || Buffer.byteLength(JSON.stringify(value)) > 2 * 1024 ** 2) {
-    pending.finish(companyBackupDeferred()); return;
-  }
-  pending.finish(null, Object.fromEntries(Object.entries(value)));
-}
-
-function publishCompanyBackupState(value) {
-  companyBackupState = { ...value, ...(companyBackupSchedule ? { schedule: companyBackupSchedule.state() } : {}) };
-  if (mainWindow && !mainWindow.isDestroyed() && !activeRemote(environmentsState) && !desktopRemoteAccess &&
-      mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`)) mainWindow.webContents.send("company-backups:state-changed", companyBackupState);
-}
-
-function localBackupRequest(proc, route, init = {}) {
-  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
-    throw new Error("This installation changed. Start this backup operation again.");
-  }
-  return fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit",
-    headers: { ...Object.fromEntries(new Headers(init.headers)), [DESKTOP_MUTATION_HEADER]: desktopMutationToken } });
-}
-
-async function localBackupStatus(proc) {
-  const response = await localBackupRequest(proc, "/api/workspace-backup/status", { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error("Local backup status is unavailable. Try again when this installation is ready.");
-  const status = await response.json();
-  if (proc !== serverProc || typeof status.busy !== "boolean" || typeof status.pendingRestore !== "boolean") throw new Error("This installation changed. Check backup status again.");
-  return status;
-}
-
-async function runCompanyBackup(kind, input, scheduled = null) {
-  if (companyBackupController || companyRestoreCommitting || desktopShutdownStarted || (scheduled && preparedCompanyRestore)) throw companyBackupDeferred();
-  const client = ensureManagedDesktop(), connection = client.connection();
-  if (!connection || !client.state().cloudBackups) throw new Error("Connect your organization and ask its administrator to enable cloud backups first.");
-  const generation = client.backupGeneration();
-  if (scheduled) {
-    scheduled.signal.throwIfAborted();
-    const scope = companyBackupScope();
-    if (!scope || scope.key !== scheduled.scope.key || scope.generation !== scheduled.scope.generation) throw companyBackupDeferred();
-  }
-  const proc = serverProc, controller = new AbortController();
-  const cancelScheduled = () => controller.abort();
-  scheduled?.signal.addEventListener("abort", cancelScheduled, { once: true });
-  const deadline = setTimeout(() => controller.abort(), 2 * 60 * 60_000); deadline.unref?.();
-  companyBackupController = controller;
-  preparedCompanyRestore = null;
-  publishCompanyBackupState({ busy: true, kind });
-  const progress = progress => publishCompanyBackupState({ busy: true, kind, progress });
-  try {
-    const status = await localBackupStatus(proc);
-    if (status.pendingRestore) {
-      publishCompanyBackupState({ busy: false, pendingRestore: true });
-      throw new Error("Restart MausBot to finish the pending restore before starting another backup operation.");
-    }
-    if (status.busy) throw companyBackupDeferred();
-    const transfers = createCompanyBackups({
-      tempRoot: path.join(app.getPath("temp"), "openmaus-company-backups"),
-      localRequest: (route, init) => localBackupRequest(proc, route, init),
-      portalRequest: (route, options) => client.requestBackup(route, { ...options, generation }),
-      availableBytes: async temporary => {
-        const volumes = await Promise.all([fs.promises.statfs(temporary), fs.promises.statfs(desktopDataDir())]);
-        return Math.min(...volumes.map(volume => volume.bavail * volume.bsize));
-      },
-    });
-    const result = kind === "backup" ? await transfers.backup({ ...input, appVersion: app.getVersion() }, controller.signal, progress)
-      : await transfers.prepareRestore(input, controller.signal, progress);
-    controller.signal.throwIfAborted();
-    if (proc !== serverProc || client.backupGeneration() !== generation || client.connection()?.deviceId !== connection.deviceId) throw new Error("This installation or its organization connection changed.");
-    if (kind === "restore") preparedCompanyRestore = { id: result.id, proc, deviceId: connection.deviceId };
-    publishCompanyBackupState({ busy: false, ...(kind === "backup" ? { lastBackupAt: Date.now() } : {}) });
-    return result;
-  } catch (error) {
-    const message = controller.signal.aborted ? "Cloud backup cancelled. This installation has not been replaced."
-      : error?.name === "CompanyBackupError" ? error.message : "Cloud backup could not complete. Check your organization connection and available disk space, then try again.";
-    publishCompanyBackupState({ busy: false, pendingRestore: companyBackupState.pendingRestore, message });
-    throw Object.assign(new Error(message), error?.code === "workspace_busy" ? { code: "workspace_busy" } : {});
-  } finally {
-    clearTimeout(deadline);
-    scheduled?.signal.removeEventListener("abort", cancelScheduled);
-    if (companyBackupController === controller) companyBackupController = null;
-  }
 }
 
 function syncDesktopMutationToken(proc) {
@@ -2184,52 +2038,11 @@ ipcMain.handle("organization:reopen", localWorkspaceOnly("organization:reopen", 
 ipcMain.handle("organization:cancel", localWorkspaceOnly("organization:cancel", () => ensureManagedDesktop().cancelEnrollment()));
 ipcMain.handle("organization:refresh", localWorkspaceOnly("organization:refresh", () => ensureManagedDesktop().refresh()));
 ipcMain.handle("organization:disconnect", localWorkspaceOnly("organization:disconnect", () => {
-  companyBackupConfigurationRevision++;
-  companyBackupController?.abort(); preparedCompanyRestore = null;
+  companyBackups.cancelForDisconnect();
   const client = ensureManagedDesktop();
   return client.disconnect();
 }));
-ipcMain.on("company-backups:client-state", receiveCompanyBackupClientState);
-ipcMain.handle("company-backups:configure-schedule", localWorkspaceOnly("company-backups:configure-schedule", async (_event, input) => {
-  ensureManagedDesktop();
-  const revision = ++companyBackupConfigurationRevision;
-  if (input?.enabled === true) {
-    const scope = companyBackupScope(), proc = serverProc;
-    if (!scope || companyBackupController || preparedCompanyRestore || companyRestoreCommitting) throw companyBackupDeferred();
-    const status = await localBackupStatus(proc), current = companyBackupScope();
-    if (revision !== companyBackupConfigurationRevision || status.busy || status.pendingRestore || !current || scope.key !== current.key || scope.generation !== current.generation ||
-        companyBackupController || preparedCompanyRestore || companyRestoreCommitting) throw companyBackupDeferred();
-  }
-  await companyBackupSchedule.configure(input);
-  return { ...companyBackupState, schedule: companyBackupSchedule.state() };
-}));
-ipcMain.handle("company-backups:state", localWorkspaceOnly("company-backups:state", async () => {
-  const status = await localBackupStatus(serverProc);
-  return { ...companyBackupState, pendingRestore: status.pendingRestore };
-}));
-ipcMain.handle("company-backups:list", localWorkspaceOnly("company-backups:list", () => ensureManagedDesktop().requestBackup("/api/desktop/backups")));
-ipcMain.handle("company-backups:create", localWorkspaceOnly("company-backups:create", (_event, input) => runCompanyBackup("backup", input)));
-ipcMain.handle("company-backups:preview", localWorkspaceOnly("company-backups:preview", (_event, input) => runCompanyBackup("restore", input)));
-ipcMain.handle("company-backups:cancel", localWorkspaceOnly("company-backups:cancel", () => { companyBackupController?.abort(); }));
-ipcMain.handle("company-backups:delete", localWorkspaceOnly("company-backups:delete", (_event, input) => {
-  if (companyBackupController || input?.confirmation !== "DELETE" || !/^[a-f0-9-]{36}$/.test(input?.id)) throw new Error("Confirm the exact backup to delete when no transfer is running.");
-  return ensureManagedDesktop().requestBackup(`/api/desktop/backups/${input.id}`, { method: "DELETE" });
-}));
-ipcMain.handle("company-backups:restore", localWorkspaceOnly("company-backups:restore", async (_event, input) => {
-  const client = ensureManagedDesktop(), connection = client.connection();
-  if (companyBackupController || companyRestoreCommitting || !preparedCompanyRestore || preparedCompanyRestore.id !== input?.id || input?.confirmation !== "REPLACE" ||
-      !connection || client.state().status !== "connected" || !client.state().cloudBackups || connection.expiresAt <= Date.now() ||
-      preparedCompanyRestore.proc !== serverProc || preparedCompanyRestore.deviceId !== connection.deviceId) throw new Error("Preview this backup again and type REPLACE to confirm.");
-  // Consume the preview before yielding, so duplicate IPC cannot commit it twice.
-  preparedCompanyRestore = null;
-  companyRestoreCommitting = true;
-  try {
-    const response = await localBackupRequest(serverProc, "/api/workspace-backup/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: input.id, confirmation: "REPLACE" }) });
-    if (!response.ok) throw new Error("This installation could not be replaced. Check local backup status before trying again.");
-    publishCompanyBackupState({ busy: false, pendingRestore: true });
-    return await response.json();
-  } finally { companyRestoreCommitting = false; }
-}));
+companyBackups.installIpc({ ipcMain, localWorkspaceOnly });
 
 function myCloud() {
   return myCloudOrigin({ account: cloudAccount, remembered: rememberedHome, remoteAccess: desktopRemoteAccess });
@@ -2626,7 +2439,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     }
   }
   if (desktopShutdownStarted) return;
-  if (app.isPackaged && !desktopRemoteAccess) { void ensureManagedDesktop().start().then(() => companyBackupSchedule.start()).catch(() => {}); void managedDesktop.whenRestored().then(() => tailnetShare.recheck()); }
+  if (app.isPackaged && !desktopRemoteAccess) { void ensureManagedDesktop().start().then(() => companyBackups.startSchedule()).catch(() => {}); void managedDesktop.whenRestored().then(() => tailnetShare.recheck()); }
   // Fresh local use never makes a Cloud request; start only restores an existing grant.
   if (app.isPackaged && !desktopRemoteAccess) {
     cloudAccountRestoring = true;
@@ -2673,7 +2486,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     slog(`skipping connected-apps auto-registration: ${SESSION_CREDENTIALS ? "saved credentials are intentionally not read in session mode" : "the credential store was unreadable this launch"}`);
   }
   checkInManagedComposio();
-  startUpdater(quietSignals({ powerMonitor, window: () => mainWindow, lastInput: oneHome.lastInput, local: localServerRequest, place: () => homeWindow.placeOrigin(), cloudFetch: (...args) => browserSession().fetch(...args), asleep: origin => homeWindow.asleepAt(origin), busy: () => ((oneHome.oneHome.busy() || ownHome?.busy()) && "move") || (computerSharing?.busy() && "lending") || (talk.busy() && "talk") || (companyBackupController || companyRestoreCommitting ? "backup" : null) }));
+  startUpdater(quietSignals({ powerMonitor, window: () => mainWindow, lastInput: oneHome.lastInput, local: localServerRequest, place: () => homeWindow.placeOrigin(), cloudFetch: (...args) => browserSession().fetch(...args), asleep: origin => homeWindow.asleepAt(origin), busy: () => ((oneHome.oneHome.busy() || ownHome?.busy()) && "move") || (computerSharing?.busy() && "lending") || (talk.busy() && "talk") || (companyBackups.isBusy() ? "backup" : null) }));
   refreshApplicationMenu();
   openWindowForLink = () => {
     if (!mainWindow || mainWindow.isDestroyed()) createWindow({ deferNavigation: homeWindow.current().kind !== "computer" });
@@ -2709,11 +2522,11 @@ app.on("before-quit", (e) => {
   talk.close();
   desktopShutdownStarted = true;
   startupScreen?.dispose();
-  companyBackupSchedule?.close();
+  companyBackups.closeSchedule();
   orgLibrary?.close();
   managedDesktop?.close();
   accountRing.close(); cloudAccount?.close(); oneHome.close(); ownHome?.close(); twoPlaces?.close(); homeWindow.close(); placesTogether.close(); botLink?.close(); savedServerStatus.stop();
-  companyBackupController?.abort();
+  companyBackups.abortActive();
   computerSharing?.close();
   cloudSync.close();
   lendingTray?.destroy();
