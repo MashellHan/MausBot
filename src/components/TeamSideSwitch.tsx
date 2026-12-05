@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Lock, Users } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -6,10 +6,9 @@ import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openBot, useStore, type AppState, type Bot, type Group } from "@/state/store";
 import { listedSide, setTeamSide, showTeamSide, sideOfThread, teamSide, teamSideView, useTeamSide, type TeamSide } from "@/state/team-side";
-import { markTeamPrivateChatsLineSaid, sharedChatAudience, sharedDepartmentName } from "./TeamPrivateChatsLine";
+import { markTeamPrivateChatsLineSaid } from "./TeamPrivateChatsLine";
 
 const SIDES = [{ side: "me", label: "teamSide.me", Icon: Lock }, { side: "team", label: "teamSide.team", Icon: Users }] as const;
-const HINT_KEY = (teamId: string) => `omb.team-side-hint.${teamId}`;
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 let openedAtStart: number | null = null;
@@ -36,23 +35,10 @@ export function useConversationSide(bot: Bot): TeamSide | null {
   return state.config?.team && team ? listedSide(bot, bot.threadId) : null;
 }
 
-function hintDue(teamId: string): boolean {
-  try {
-    if (typeof localStorage === "undefined" || localStorage.getItem(HINT_KEY(teamId))) return false;
-    localStorage.setItem(HINT_KEY(teamId), String(Date.now()));
-    markTeamPrivateChatsLineSaid(teamId);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** The first time a person sees the switch on this device, one line says what its two sides are. It says who reads a
- * private chat too, so the first private chat's own sentence is not said on top of it. */
-function FirstLine({ teamId }: { teamId: string }) {
-  const [due] = useState(() => hintDue(teamId));
-  if (!due) return null;
-  return <p role="status" data-team-side-hint className="px-1 pt-1.5 text-[12px] leading-4 text-ink-secondary">{t("teamSide.hint")}</p>;
+/** The private chats' own sentence says what the switch's tooltip says, so the switch being seen counts as it said. */
+function MarkPrivateLineSaid({ teamId }: { teamId: string }) {
+  useEffect(() => markTeamPrivateChatsLineSaid(teamId), [teamId]);
+  return null;
 }
 
 /**
@@ -78,9 +64,9 @@ export function TeamSideSwitch({ compact, listOnly = false }: { compact: boolean
     else if (there.groups[0]) dispatch({ type: "select", id: there.groups[0].id });
   };
   return (
-    <div data-team-side={side} className={compact ? "mx-auto mb-1" : "px-3 pb-1.5"}>
-      <div role="radiogroup" aria-label={t("teamSide.label")}
-        className={cn("flex rounded-full bg-ink/[0.06] p-0.5 ring-[0.5px] ring-inset ring-ink/[0.07]", compact && "flex-col rounded-[14px]")}>
+    <div data-team-side={side} className={compact ? "mb-1 flex justify-center" : "px-3 pb-1.5"}>
+      <div role="radiogroup" aria-label={t("teamSide.label")} title={compact ? undefined : t("teamSide.hint")}
+        className={compact ? "flex flex-col gap-1" : "flex rounded-full bg-ink/[0.06] p-0.5 ring-[0.5px] ring-inset ring-ink/[0.07]"}>
         {SIDES.map(({ side: option, label, Icon }) => {
           const on = option === side;
           const unread = !on && view.unread[option];
@@ -97,7 +83,7 @@ export function TeamSideSwitch({ compact, listOnly = false }: { compact: boolean
           );
         })}
       </div>
-      {!compact && <FirstLine key={team.teamId} teamId={team.teamId} />}
+      <MarkPrivateLineSaid teamId={team.teamId} />
     </div>
   );
 }
@@ -112,15 +98,15 @@ export function forgetShownConversations(): void {
 }
 
 /**
- * By the message box of every conversation on a team's Cloud: who can read what is typed there. It is read from the
- * conversation itself, as the server sent it, never from the sidebar's switch.
+ * Mounted with every conversation's message box on a team's Cloud: the sidebar's switch follows the conversation on
+ * screen, read from the conversation itself as the server sent it. Who can read it is said once, by the chat's title.
  *
  * The switch follows a conversation the person asked for (another bot or group chat, a conversation this page opened by
  * name, one they just made), and that is kept as their choice. A conversation of the other side that came on screen
  * unasked (the first one a page shows, one the app opened as it started, or the bot's own pick changing under them) is
  * never kept: the page goes back to the side they chose, to their own conversation with this bot when it is listed there.
  */
-export function TeamAudienceLabel({ bot, group }: { bot?: Bot; group?: Group }) {
+export function FollowConversationSide({ bot, group }: { bot?: Bot; group?: Group }) {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const { team } = useTeamSide();
@@ -149,13 +135,5 @@ export function TeamAudienceLabel({ bot, group }: { bot?: Bot; group?: Group }) 
     if (landing) openBot(dispatch, landing, showThreads);
     else showTeamSide(side, team);
   }, [team?.teamId, person, shown, side, bot?.switchingTo]);
-  if (!readers || !teamName) return null;
-  const Icon = readers === "me" ? Lock : Users;
-  const sharedWith = bot?.tasks?.find((task) => task.threadId === bot.threadId)?.sharedWith?.name;
-  const label = readers === "me" ? t("team.privateHeader") : group ? t("teamSide.groupAudience") : sharedChatAudience(teamName, bot?.onlyPeopleAdded, sharedWith, sharedDepartmentName(bot));
-  return (
-    <div role="note" data-team-audience={readers} className="relative z-[1] flex items-center gap-1 px-2 pb-1 text-[12px] leading-4 text-ink-secondary">
-      <Icon size={12} aria-hidden="true" className="shrink-0" /><span className="truncate">{label}</span>
-    </div>
-  );
+  return null;
 }

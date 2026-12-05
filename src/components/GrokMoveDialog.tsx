@@ -11,7 +11,7 @@ import { localSetupImport } from "@/lib/setup-import";
 import { api } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreSelector } from "@/state/store-select";
-import { GROK_EXPORT_MAX_CHARS, GROK_EXPORT_PROMPT, parseGrokExport, type GrokBot } from "../../shared/grok-import";
+import { GROK_EXPORT_MAX_CHARS, GROK_EXPORT_PROMPT, parseGrokExportWithConflicts, type GrokBot, type GrokMergeConflict } from "../../shared/grok-import";
 import { GrokLink, grokReachLine } from "./GrokConnector";
 
 const PRIMARY = "ui-button ui-button-primary min-h-9 px-4 text-[14px]";
@@ -54,7 +54,7 @@ function BroughtLines({ brought }: { brought: GrokBrought }) {
   return brought.skipped.length > 0 && <p role="alert" className={LINE}>{t("grokMove.brought.skipped", { names: brought.skipped.join(", ") })}</p>;
 }
 
-export function GrokMoveLines({ paused, files = null, apps, moved, unreadable, failed = [] }: { paused: string | null; files?: string | null; apps: number; moved: readonly string[]; unreadable: readonly string[]; failed?: readonly string[] }) {
+export function GrokMoveLines({ paused, files = null, apps, moved, unreadable, failed = [], merged = [] }: { paused: string | null; files?: string | null; apps: number; moved: readonly string[]; unreadable: readonly string[]; failed?: readonly string[]; merged?: readonly string[] }) {
   const lines = [
     paused,
     files,
@@ -62,6 +62,7 @@ export function GrokMoveLines({ paused, files = null, apps, moved, unreadable, f
     moved.length ? t("grokMove.alreadyHere", { names: moved.join(", ") }) : null,
     unreadable.length ? t("grokMove.unreadable", { names: unreadable.join(", ") }) : null,
     failed.length ? t("grokMove.notAdded", { names: failed.join(", ") }) : null,
+    ...merged.map((name) => t("grokMove.warning.mergedFields", { name })),
   ].filter((line) => line !== null);
   return lines.length > 0 && <div className="flex flex-col gap-1">{lines.map((line) => <p key={line} className={LINE}>{line}</p>)}</div>;
 }
@@ -191,7 +192,8 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
   const lastSeq = useRef(0);
   /** The last arrival in the preview, when its Bots came through the link: a finished import lets go of it. */
   const viaLinkThrough = useRef(0);
-  const arrived = useMemo(() => foundExports(arrivedFiles).bots, [arrivedFiles]);
+  const arrivedFound = useMemo(() => foundExports(arrivedFiles), [arrivedFiles]);
+  const arrived = arrivedFound.bots;
   const arrivedNames = useMemo(() => {
     const names = arrived.map((bot) => bot.name);
     for (const { bot } of assets) if (!names.some((name) => name.toLowerCase() === bot.toLowerCase())) names.push(bot);
@@ -234,12 +236,12 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
     setConnecting(false);
   };
 
-  const show = async (read: () => GrokBot[], fromLink = false) => {
+  const show = async (read: () => { bots: GrokBot[]; conflicts: GrokMergeConflict[] }, fromLink = false) => {
     try {
-      const bots = read();
+      const { bots, conflicts } = read();
       viaLinkThrough.current = fromLink ? lastSeq.current : 0;
       const servers = await api<{ servers?: Array<{ name: string }> }>("/api/mcp/servers").then((answer) => answer.servers ?? [], () => []);
-      setPreview(previewGrokMove(bots, { bots: store.state().bots, servers: new Set(servers.map((server) => server.name)), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, assets }));
+      setPreview(previewGrokMove(bots, { bots: store.state().bots, servers: new Set(servers.map((server) => server.name)), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, assets }, conflicts));
       setError("");
     } catch (cause) {
       setError(grokErrorText(cause));
@@ -250,7 +252,7 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
   readFile.current = (file) => {
     if (!file) return;
     if (file.size > GROK_EXPORT_MAX_CHARS) return setError(t("grokMove.error.tooLarge"));
-    void file.text().then((text) => show(() => parseGrokExport(text)));
+    void file.text().then((text) => show(() => parseGrokExportWithConflicts(text)));
   };
   // The chat box behind this dialog attaches any file dropped on the window, and one Send would hand a private export to its
   // model. So nothing behind the dialog sees a drag, on any step, and only the first step reads what was dropped.
@@ -334,7 +336,7 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
                   skillsOff={plan.skills.filter((skill) => !skill.on).map((skill) => skill.name)} {...(local ? { waiting: plan } : {})} />
               ))}
               <GrokMoveLines paused={preview.plans.some((plan) => plan.routines > 0) ? t("grokMove.pausedPreview") : null} apps={preview.plans.reduce((total, plan) => total + plan.apps, 0)}
-                moved={preview.moved.map(({ name }) => name)} unreadable={preview.unreadable} />
+                moved={preview.moved.map(({ name }) => name)} unreadable={preview.unreadable} merged={preview.merged} />
               {local && preview.moved.filter((moved) => moved.pages.length || moved.files).map((moved) => (
                 <p key={moved.name} data-grok-move-waiting className={LINE}>{t("grokMove.movedWaiting", { name: moved.name, pages: moved.pages.length, files: moved.files })}</p>
               ))}
@@ -345,10 +347,10 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
             </>
           ) : (
             <BringBack local={local} look={look} found={found} reply={reply} error={error} onReply={setReply}
-              onFile={(file) => readFile.current(file)} onFound={() => void show(() => found.bots)}
+              onFile={(file) => readFile.current(file)} onFound={() => void show(() => found)}
               connect={local && connector.available && (
                 <ConnectGrokBot url={connector.connectorUrl} reach={connector.reach} names={arrivedNames} error={connectFailed} busy={connecting}
-                  onConnect={() => void connect()} onUse={() => void show(() => arrived, true)} />
+                  onConnect={() => void connect()} onUse={() => void show(() => arrivedFound, true)} />
               )} />
           )}
         </div>
@@ -368,7 +370,7 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
               </button>
             </>
           ) : (
-            <button type="button" data-grok-move-continue disabled={!reply.trim()} onClick={() => void show(() => parseGrokExport(reply))} className={PRIMARY}>{t("onboarding.continue")}</button>
+            <button type="button" data-grok-move-continue disabled={!reply.trim()} onClick={() => void show(() => parseGrokExportWithConflicts(reply))} className={PRIMARY}>{t("onboarding.continue")}</button>
           )}
         </div>
       </div>

@@ -169,6 +169,16 @@ export interface MiniAppUpdateApply {
   requestKey: string;
 }
 
+/** Workspace-wide default for background Mini App release updates; defaults to off (false). */
+export interface MiniAppUpdatePolicy {
+  autoUpdate: boolean;
+}
+
+/** Per-app auto-update override: true opts in, false opts out, null inherits workspace default. */
+export interface MiniAppAutoUpdateSetting {
+  autoUpdate: boolean | null;
+}
+
 /** Local apps belong to the workspace owner; publisher grants do not transfer ownership. */
 export interface MiniAppSummary {
   id: string;
@@ -197,6 +207,8 @@ export interface MiniAppSummary {
   icon?: MiniAppCustomIcon | null;
   /** Independent release provenance bound to the current template version, or null for bundled/custom templates. */
   release?: MiniAppReleaseProvenance | null;
+  /** Per-app auto-update override: true opts in, false opts out, null/omitted inherits workspace default (false). */
+  autoUpdate?: boolean | null;
   createdAt: number;
   updatedAt: number;
 }

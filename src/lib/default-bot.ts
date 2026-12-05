@@ -101,7 +101,7 @@ export function setupSteps(input: { aiReady: boolean; ownBots: number; onCloud: 
   ];
 }
 
-export type IntroChip = "ai" | "apps" | "import" | "phone" | "cloud";
+export type IntroChip = "ai" | "apps" | "import" | "phone" | "notify" | "cloud";
 
 export interface IntroFacts {
   aiReady: boolean;
@@ -114,6 +114,8 @@ export interface IntroFacts {
   phonePaired?: boolean;
   /** This computer has skills or MCP servers from another AI tool to bring in. */
   importFound?: boolean;
+  /** Notifications are known to be off here, and one click can turn them on; unknown counts as on. */
+  notificationsOff?: boolean;
 }
 
 /** At most this many chips under MausBot's look around: a step done or tapped leaves, and the next takes its place. */
@@ -129,6 +131,7 @@ export function introChips(input: IntroFacts): IntroChip[] {
     ...(fresh && !input.appsConnected ? ["apps" as const] : []),
     ...(fresh && input.importFound ? ["import" as const] : []),
     ...(fresh && !input.phonePaired ? ["phone" as const] : []),
+    ...(fresh && input.notificationsOff ? ["notify" as const] : []),
     ...(fresh && !input.onCloud && !input.remote ? ["cloud" as const] : []),
   ];
 }
