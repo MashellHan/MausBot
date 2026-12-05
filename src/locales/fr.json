@@ -4530,5 +4530,11 @@
   "voice.builtInPlatforms": "Les voix intégrées ne sont disponibles que sur macOS et Windows",
   "call.live.verbatim": "Lire les réponses du bot mot pour mot",
   "call.live.verbatimHint": "Gemini ne fait qu'écouter. Tout ce que vous dites est envoyé au modèle du bot, et ses réponses sont lues à voix haute avec sa voix de lecture. Désactivez cette option pour laisser Gemini répondre lui-même.",
-  "call.live.verbatimNeedsVoice": "Gemini répond lui-même lors de cet appel. Configurez une voix de lecture pour ce bot afin d'entendre ses propres réponses mot pour mot."
+  "call.live.verbatimNeedsVoice": "Gemini répond lui-même lors de cet appel. Configurez une voix de lecture pour ce bot afin d'entendre ses propres réponses mot pour mot.",
+  "server.teamMemory.forgottenTitle": "Oublié pour l'équipe",
+  "server.teamMemory.forgetTitle": "Oublier ceci pour l'équipe ?",
+  "server.teamMemory.forget": "Oublier",
+  "server.teamMemory.keep": "Conserver",
+  "server.teamMemory.forgetWhy": "{entry} · Motif : {why}",
+  "approval.applied.teamMemoryForgotten": "{name} a retiré de la mémoire du service : {title}"
 }

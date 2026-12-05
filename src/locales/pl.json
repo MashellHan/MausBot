@@ -7827,5 +7827,11 @@
   "voice.builtInPlatforms": "Wbudowane głosy są dostępne tylko w systemach macOS i Windows",
   "call.live.verbatim": "Czytaj odpowiedzi bota słowo w słowo",
   "call.live.verbatimHint": "Gemini tylko słucha. Wszystko, co mówisz, trafia do własnego modelu bota, a jego odpowiedzi są odczytywane głosem lektora bota. Wyłącz tę opcję, aby pozwolić Gemini odpowiadać samodzielnie.",
-  "call.live.verbatimNeedsVoice": "Podczas tej rozmowy Gemini odpowiada samodzielnie. Skonfiguruj głos lektora dla tego bota, aby słyszeć jego odpowiedzi słowo w słowo."
+  "call.live.verbatimNeedsVoice": "Podczas tej rozmowy Gemini odpowiada samodzielnie. Skonfiguruj głos lektora dla tego bota, aby słyszeć jego odpowiedzi słowo w słowo.",
+  "server.teamMemory.forgottenTitle": "Zapomniano dla zespołu",
+  "server.teamMemory.forgetTitle": "Zapomnieć to dla zespołu?",
+  "server.teamMemory.forget": "Zapomnij",
+  "server.teamMemory.keep": "Zachowaj",
+  "server.teamMemory.forgetWhy": "{entry} · Powód: {why}",
+  "approval.applied.teamMemoryForgotten": "{name} usuwa z pamięci działu: {title}"
 }
