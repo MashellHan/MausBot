@@ -12159,5 +12159,18 @@
   "server.teamMemory.forget": "削除する",
   "server.teamMemory.keep": "残す",
   "server.teamMemory.forgetWhy": "{entry} · 理由：{why}",
-  "approval.applied.teamMemoryForgotten": "{name}が部署メモリーから削除しました：{title}"
+  "approval.applied.teamMemoryForgotten": "{name}が部署メモリーから削除しました：{title}",
+  "native.sshLaunch.connecting": "{name} に接続中…",
+  "native.sshLaunch.fellBack": "{reason} いまは「このコンピューター」を表示しています。{name} が再び応答したら、アプリは自動で戻ります。",
+  "native.sshLaunch.stay": "このコンピューターのままにする",
+  "native.sshLaunch.back": "{name} が復帰しました",
+  "native.sshLaunch.switchBack": "切り替える",
+  "native.sshLaunch.notNow": "後で",
+  "native.sshLaunch.dropped": "{name} がまた応答しなくなったため、「このコンピューター」のままにします。{name} が復帰したら、もう一度確認します。",
+  "native.sshLaunch.reason.down": "このコンピューターから SSH で接続できません。",
+  "native.sshLaunch.reason.noServer": "マシンは応答していますが、サーバーが動いていません。",
+  "native.sshLaunch.reason.slow": "時間内に応答がありませんでした。",
+  "native.sshLaunch.pickPlace": "左で別の場所を選ぶか、復帰したらサーバーメニューからもう一度選んでください。",
+  "servers.makeHomeConfirm": "ボットを移動",
+  "servers.makeHomeAfter": "その後、このコンピューターは左の場所の一覧から外れます。元に戻すには、その一覧から {name} を削除します。移動前のこのコンピューター自身のコピーがまた開きます。"
 }

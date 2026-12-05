@@ -7135,5 +7135,18 @@
   "server.teamMemory.forget": "Olvidar",
   "server.teamMemory.keep": "Conservar",
   "server.teamMemory.forgetWhy": "{entry} · Motivo: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} eliminó de la memoria del departamento: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} eliminó de la memoria del departamento: {title}",
+  "native.sshLaunch.connecting": "Conectando con {name}…",
+  "native.sshLaunch.fellBack": "{reason} Por ahora estás en Este equipo. Cuando {name} vuelva a responder, la app volverá a él.",
+  "native.sshLaunch.stay": "Quedarme en Este equipo",
+  "native.sshLaunch.back": "{name} ha vuelto",
+  "native.sshLaunch.switchBack": "Cambiar a él",
+  "native.sshLaunch.notNow": "Ahora no",
+  "native.sshLaunch.dropped": "{name} ha dejado de responder otra vez, así que la app se queda en Este equipo. Volverá a preguntar cuando {name} vuelva.",
+  "native.sshLaunch.reason.down": "Este equipo no puede llegar a él por SSH ahora mismo.",
+  "native.sshLaunch.reason.noServer": "La máquina responde, pero el servidor no está en marcha allí.",
+  "native.sshLaunch.reason.slow": "No respondió a tiempo.",
+  "native.sshLaunch.pickPlace": "Elige otro lugar a la izquierda, o vuelve a elegirlo en el menú Servidor cuando vuelva.",
+  "servers.makeHomeConfirm": "Mover mis bots",
+  "servers.makeHomeAfter": "Este ordenador sale entonces de la lista de lugares de la izquierda. Para volver, quita {name} de esa lista: se vuelve a abrir la copia propia de este ordenador, tal como estaba antes del traslado."
 }

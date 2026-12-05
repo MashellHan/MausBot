@@ -4536,5 +4536,18 @@
   "server.teamMemory.forget": "Oublier",
   "server.teamMemory.keep": "Conserver",
   "server.teamMemory.forgetWhy": "{entry} · Motif : {why}",
-  "approval.applied.teamMemoryForgotten": "{name} a retiré de la mémoire du service : {title}"
+  "approval.applied.teamMemoryForgotten": "{name} a retiré de la mémoire du service : {title}",
+  "native.sshLaunch.connecting": "Connexion à {name}…",
+  "native.sshLaunch.fellBack": "{reason} Vous êtes sur Cet ordinateur pour l'instant. Quand {name} répondra de nouveau, l'app y reviendra.",
+  "native.sshLaunch.stay": "Rester sur Cet ordinateur",
+  "native.sshLaunch.back": "{name} est de retour",
+  "native.sshLaunch.switchBack": "Y aller",
+  "native.sshLaunch.notNow": "Pas maintenant",
+  "native.sshLaunch.dropped": "{name} ne répond plus de nouveau, l'app reste donc sur Cet ordinateur. Elle redemandera quand {name} sera de retour.",
+  "native.sshLaunch.reason.down": "Cet ordinateur ne peut pas le joindre par SSH pour le moment.",
+  "native.sshLaunch.reason.noServer": "La machine répond, mais le serveur n'y tourne pas.",
+  "native.sshLaunch.reason.slow": "Il n'a pas répondu à temps.",
+  "native.sshLaunch.pickPlace": "Choisissez un autre endroit à gauche, ou choisissez-le de nouveau dans le menu Serveur quand il sera de retour.",
+  "servers.makeHomeConfirm": "Déménager mes bots",
+  "servers.makeHomeAfter": "Cet ordinateur quitte alors la liste des lieux à gauche. Pour revenir en arrière, retirez {name} de cette liste : la copie propre à cet ordinateur, telle qu'elle était avant le déménagement, se rouvre."
 }
