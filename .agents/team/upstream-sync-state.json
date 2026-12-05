@@ -1,41 +1,14 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "7a003176a66b2937b02fee7bd9c550b31b99d714",
-  "lastSyncedUpstreamTag": "v0.1.195",
+  "lastSyncedUpstreamSha": "9105c89f623dd10eae064669ed45fd241f71f60f",
+  "lastSyncedUpstreamTag": "v0.1.195+6",
   "lastSyncedAt": "2026-12-05",
   "lastSyncPrs": [
-    "#1813",
-    "#1939",
-    "#1940",
-    "#1944",
-    "#1964",
-    "#1974",
-    "#1979",
-    "#1980",
-    "#1984",
-    "#1986",
-    "#1987",
-    "#1988",
-    "#1991",
-    "#1992",
-    "#1993",
-    "#1994",
-    "#1995",
-    "#1997",
-    "#1999",
-    "#2006",
-    "#2009",
-    "#2014",
-    "#2015",
-    "#2019",
-    "#2023",
-    "#2024",
-    "#2030",
-    "#2033",
-    "#2035",
-    "#2039",
-    "#2041"
+    "#2073",
+    "#2074",
+    "#2075",
+    "#2076"
   ],
   "explicitDispositions": [
     {
@@ -207,6 +180,25 @@
       "upstreamSha": "3e72ebf792,d860cd7ece,cfea3ac242,7a003176a6",
       "decision": "SKIPPED",
       "reason": "#8585/#8647 upstream v0.1.194/v0.1.195 release version bumps and source-hashes churn; #8599 upstream driver line-count micro-squeeze and excluded id.json hashes; #8646 Team Cloud marketing promo popup (New in Team mode + 6 webp assets)."
+    },
+    {
+      "upstreamPrs": ["#8688"],
+      "upstreamSha": "ceb6cebb62",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#2076"],
+      "reason": "Applicable post-0.1.195 CI retry list and cloud-send fixture auth parity ported in #2076; Office network Settings place/locale pack changes (depends on Q17 Team Cloud #8625), fake-claude-cli interrupt turn-drop (depends on Q11 Claude Agent SDK #8641), and server/drivers/claude.test.ts POSIX mode assertion (depends on Q11 #8641) explicitly excluded."
+    },
+    {
+      "upstreamPrs": ["#8656"],
+      "upstreamSha": "174386be62",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "SSH server setup install hardening (electron/server-install-plan.mjs, electron/server-install.mjs, shared/server-setup.ts, src/components/devices/ServerSetup.tsx) depends on deferred #8623 Sub-1 SSH server install infrastructure not present in this fork."
+    },
+    {
+      "upstreamPrs": ["#8649"],
+      "upstreamSha": "195b34604c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Places own-places listing behind features.allPlaces (electron/own-places.mjs, electron/places-together.mjs) depends on deferred #8623 (electron/server-install-main.mjs) and Q14 Train RAIL places-together wiring not present in this fork."
     }
   ],
   "historicalGapBackfill": {
