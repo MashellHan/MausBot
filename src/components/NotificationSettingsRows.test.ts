@@ -113,7 +113,7 @@ it("ignores hidden pages and stops listening once unmounted", async () => {
 
 it("renders WebPushSettingsSection only in paired remote PWA mode and hides the desktop NotificationFeedRow there", async () => {
   setActivePwaAuth(null);
-  await act(async () => root!.render(createElement(StrictMode, null, createElement(NotificationRows))));
+  await act(async () => root!.render(createElement(StrictMode, null, createElement(NotificationRows, { advanced: true }))));
   expect(container.querySelector("[data-web-push-section]")).toBeNull();
   expect(container.textContent).toContain("Notifications on this device");
   expect(container.textContent).toContain("Notification feed");
@@ -130,7 +130,7 @@ it("renders WebPushSettingsSection only in paired remote PWA mode and hides the 
     scopes: ["client"],
     pairedAt: 1,
   });
-  await act(async () => root!.render(createElement(StrictMode, null, createElement(NotificationRows))));
+  await act(async () => root!.render(createElement(StrictMode, null, createElement(NotificationRows, { advanced: true }))));
   expect(container.querySelector("[data-web-push-section]")).not.toBeNull();
   expect(container.textContent).not.toContain("Notification feed");
   expect(container.querySelector('[aria-label="Show the notification feed"]')).toBeNull();

@@ -153,6 +153,13 @@ function detectBackgroundPreloadEnv(hostname: string): BackgroundPreloadEnv {
 // quarter, so a local page fetches each when it opens. Over a network a first open takes up to a second, so a Cloud page
 // still fetches them, once launch is over and one per idle moment. Remote PWA and constrained mobile links skip this
 // background prefetch and load screens on demand instead.
+
+/** Fetches one screen now, on the same terms as the sweep below: a Cloud page that isn't on a metered link. For the
+ * screen an early tap on an always-shown control opens, which the sweep might not have reached yet. */
+export function preloadOverNetwork(screen: { preload: () => Promise<unknown> }, hostname = location.hostname): void {
+  if (!shouldPreloadBackgroundScreens(detectBackgroundPreloadEnv(hostname))) return;
+  void screen.preload().catch(() => {});
+}
 export function preloadScreens(hostname = location.hostname): () => void {
   if (!shouldPreloadBackgroundScreens(detectBackgroundPreloadEnv(hostname))) return () => {};
   let stopped = false;

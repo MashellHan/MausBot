@@ -222,7 +222,7 @@ export function AppGrantPrompt({ app, slug, bots, onDone, onDismiss }: {
           ))}
         </div>
         <div className="mt-4 flex justify-end">
-          <button type="button" onClick={() => onDone(on)} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:brightness-110">
+          <button type="button" onClick={() => onDone(on)} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110">
             {t("common.done")}
           </button>
         </div>
