@@ -92,6 +92,49 @@ describe("desktop browser package gate", () => {
   });
 });
 
+describe("Windows afterPack CUA gate", () => {
+  function winCuaFixture() {
+    const appOutDir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-after-pack-win-"));
+    temporaryDirectories.push(appOutDir);
+    const resources = path.join(appOutDir, "resources");
+    const nativeDir = path.join(resources, "cua-sdk", "native");
+    fs.mkdirSync(nativeDir, { recursive: true });
+    fs.writeFileSync(path.join(resources, "cua-driver.exe"), "driver");
+    fs.writeFileSync(path.join(resources, "cua-driver-background.exe"), "background");
+    fs.writeFileSync(path.join(resources, "cua-sdk", "cua-sdk.mjs"), "export {};\n");
+    fs.writeFileSync(path.join(nativeDir, "cua_driver_sdk.dll"), "dll");
+    fs.writeFileSync(path.join(nativeDir, "cua_driver_node_runtime.node"), "node");
+    return { appOutDir, resources, nativeDir };
+  }
+
+  it("accepts a complete Windows CUA resource tree", async () => {
+    const { appOutDir } = winCuaFixture();
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir })).resolves.toBeUndefined();
+  });
+
+  it("fails closed when any staged Windows CUA file is missing", async () => {
+    const { appOutDir, resources } = winCuaFixture();
+    fs.unlinkSync(path.join(resources, "cua-driver-background.exe"));
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir })).rejects.toThrow(/ENOENT/);
+  });
+
+  it("fails closed when the Windows CUA native runtime DLL is missing", async () => {
+    const { appOutDir, nativeDir } = winCuaFixture();
+    fs.unlinkSync(path.join(nativeDir, "cua_driver_sdk.dll"));
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir })).rejects.toThrow(/ENOENT/);
+  });
+
+  it.skipIf(process.platform === "win32")("rejects symlinked Windows CUA resources", async () => {
+    const { appOutDir, resources } = winCuaFixture();
+    const real = path.join(appOutDir, "real-driver.exe");
+    fs.writeFileSync(real, "driver");
+    fs.unlinkSync(path.join(resources, "cua-driver.exe"));
+    fs.symlinkSync(real, path.join(resources, "cua-driver.exe"));
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir }))
+      .rejects.toThrow("must be a regular file");
+  });
+});
+
 // Real Mach-O fixtures: /usr/bin binaries are arm64e, not arm64, so compile.
 const canBuildMachO = process.platform === "darwin" && fs.existsSync("/usr/bin/lipo") &&
   spawnSync("cc", ["--version"]).status === 0;

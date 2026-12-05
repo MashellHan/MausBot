@@ -94,6 +94,30 @@ async function validateDuckdb(resources, platform, arch, required) {
   await verifyDuckdbTree(duckdb, platform, arch, pinnedDuckdbVersion(root), pinnedResvgVersion(root), pinnedOnePasswordVersion(root));
 }
 
+async function validateWindowsCua(resources, required) {
+  const driver = path.join(resources, "cua-driver.exe");
+  const background = path.join(resources, "cua-driver-background.exe");
+  const sdkRoot = path.join(resources, "cua-sdk");
+  const present = await Promise.all(
+    [driver, background, sdkRoot].map((target) =>
+      lstat(target).then(() => true, (error) => {
+        if (error?.code === "ENOENT") return false;
+        throw error;
+      }),
+    ),
+  );
+  if (!present.some(Boolean) && !required) return;
+
+  await requireRegularFile(driver);
+  await requireRegularFile(background);
+  await requireRealDirectory(sdkRoot);
+  await requireRegularFile(path.join(sdkRoot, "cua-sdk.mjs"));
+  const nativeDir = path.join(sdkRoot, "native");
+  await requireRealDirectory(nativeDir);
+  await requireRegularFile(path.join(nativeDir, "cua_driver_sdk.dll"));
+  await requireRegularFile(path.join(nativeDir, "cua_driver_node_runtime.node"));
+}
+
 // Google ships macOS Platform Tools universal, and the shared top-level
 // extraResources entry copies that tree into both single-arch apps. Keep only
 // this app's slice, before electron-builder signs the nested code.
@@ -138,6 +162,7 @@ export default async function afterPack(context) {
   }
   await validateDuckdb(resources, context.electronPlatformName, arch, Boolean(context.packager));
   if (context.electronPlatformName === "darwin") await thinMacPlatformTools(resources, arch);
+  if (context.electronPlatformName === "win32") await validateWindowsCua(resources, Boolean(context.packager));
 
   if (context.electronPlatformName !== "linux") return;
 
