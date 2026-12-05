@@ -1,6 +1,6 @@
 import { botOwner } from "../shared/bot-owner.ts";
 import { audienceWithin, sameAudience } from "./bot-visibility.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
-import type { BotActivity } from "./store.ts";
+import type { BotActivity } from "./store.ts"; import type { DepartmentReach } from "../shared/departments.ts";
 
 export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   id: string;
@@ -24,10 +24,12 @@ const sectionKey = (section?: string): string => section?.trim() || "";
 
 export const PEER_ACCESS_HELP = "Every bot can reach every other bot, in any department, and list_bots shows each one with its exact id. A bot it does not show is archived or shared with different people, so it cannot be reached. Never use computer control to get around this.";
 
-export function peerAccessHelp(from: Pick<RosterMember, "name" | "peers">): string {
-  if (!Array.isArray(from.peers)) return PEER_ACCESS_HELP;
-  const name = peerName(from.name) || "This bot";
-  return `${name} is set to talk only to certain bots, so list_bots shows just those. Tell the person in one plain sentence; they can let ${name} talk to every bot in ${name}'s settings, under Permissions. Never use computer control to get around this.`;
+export function peerAccessHelp(from?: Pick<RosterMember, "name" | "peers">): string {
+  if (from && Array.isArray(from.peers)) {
+    const name = peerName(from.name) || "This bot";
+    return `${name} is set to talk only to certain bots, so list_bots shows just those. Tell the person in one plain sentence; they can let ${name} talk to every bot in ${name}'s settings, under Permissions. Never use computer control to get around this.`;
+  }
+  return departmentWall && departmentWall.reach() !== "open" ? WALLED_ACCESS_HELP : PEER_ACCESS_HELP;
 }
 
 // Authority (supervising, incidents, setup changes, automations, a person's brief) follows departments,
@@ -149,10 +151,20 @@ export const peerAllowed = (
   return typeof target === "string" || sameAudience(from.visibility, target.visibility);
 };
 
-/** Departments are folders, not walls: any bot reaches any other visible bot, a Chief someone owns included. Only the
- * bots' audiences narrow it, and reaching a bot grants no authority over it. */
+/** The team's department rule (server/department-wall.ts), once the server has its bots and settings. */
+export interface DepartmentWallRule {
+  allows(from: RosterMember, target: RosterMember): boolean;
+  refusal(from: RosterMember, target: RosterMember): string | null;
+  reach(): DepartmentReach;
+}
+let departmentWall: DepartmentWallRule | null = null;
+export function setDepartmentWall(rule: DepartmentWallRule | null): void { departmentWall = rule; }
+
+const WALLED_ACCESS_HELP = "Bots reach the bots in their own department, and other departments through their Chiefs; list_bots shows each bot you can reach with its exact id. A bot it does not show is archived, shared with different people or in a department you reach through its Chief. Never use computer control to get around this.";
+
+/** Security: the bots' audiences, then the team's department rule, decide reach; reaching a bot grants no authority over it. */
 export function canReach(from: RosterMember, target: RosterMember): boolean {
-  return from.id !== target.id && !target.hidden && peerAllowed(from, target);
+  return from.id !== target.id && !target.hidden && peerAllowed(from, target) && (departmentWall?.allows(from, target) ?? true);
 }
 
 /** The name of the person who looks after a bot, or null when nobody does. */
@@ -161,6 +173,8 @@ export type LookedAfterBy = (bot: RosterMember) => string | null;
 /** Why `from` cannot reach `target`, in words for the bot: null when it can. */
 export function reachRefusal(from: RosterMember, target: RosterMember, lookedAfterBy?: LookedAfterBy): string | null {
   if (canReach(from, target)) return null;
+  const walled = !target.hidden && from.id !== target.id && peerAllowed(from, target) ? departmentWall?.refusal(from, target) : null;
+  if (walled) return walled;
   if (!target.hidden && !sameAudience(from.visibility, target.visibility)) {
     const name = peerName(target.name);
     const who = lookedAfterBy?.(target);
@@ -170,7 +184,12 @@ export function reachRefusal(from: RosterMember, target: RosterMember, lookedAft
   if (Array.isArray(from.peers) && !from.peers.includes(target.id)) {
     return `${peerName(target.name)} is not one of the bots ${peerName(from.name)} is set to talk to, so nothing was sent. ${peerAccessHelp(from)}`;
   }
-  return `${peerName(target.name)} cannot be reached from ${peerName(from.name)}. ${PEER_ACCESS_HELP}`;
+  return `${peerName(target.name)} cannot be reached from ${peerName(from.name)}. ${peerAccessHelp(from)}`;
+}
+
+/** Why a hand-off that rooms play no part in stops at the department rule; null when it does not. */
+export function departmentWallRefusal(from: RosterMember, target: RosterMember): string | null {
+  return from.id === target.id || target.hidden ? null : departmentWall?.refusal(from, target) ?? null;
 }
 
 /** What a bot is told about its team can never be wider than what the comms endpoints allow. Its own department comes
@@ -249,7 +268,7 @@ export function resolveTeammate<T extends RosterMember>(
   const offList = Array.isArray(from.peers) ? bots.find(bot => bot.id !== from.id && !bot.hidden && !wider?.hides(bot) && !from.peers!.includes(bot.id) &&
     sameAudience(from.visibility, bot.visibility) && (fold(bot.name) === name || loose(bot.name) === loose(wanted))) : undefined;
   if (offList) return { error: reachRefusal(from, offList)! };
-  const apart = bots.find(bot => bot.id !== from.id && !bot.hidden && !bot.defaultBot && !wider?.hides(bot) && !sameAudience(from.visibility, bot.visibility) && (fold(bot.name) === name || loose(bot.name) === loose(wanted)));
+  const apart = bots.find(bot => bot.id !== from.id && !bot.hidden && !bot.defaultBot && !wider?.hides(bot) && !canReach(from, bot) && (fold(bot.name) === name || loose(bot.name) === loose(wanted)));
   if (apart) return { error: wider?.refusal(apart) ?? reachRefusal(from, apart, lookedAfterBy)! };
   const away = bots.some(bot => !wider?.hides(bot) && (fold(bot.name) === name || loose(bot.name) === loose(wanted))) ? null : elsewhere(wanted);
   if (away && "where" in away) return { error: away.where };

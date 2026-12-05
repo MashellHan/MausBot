@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, History, Loader2, Pin, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Pin, RotateCw } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { DefaultMiniAppKind, MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
@@ -80,7 +80,7 @@ function MiniAppPinButton({ pinBotName, pinnedToBot, onToggle }: {
       onBlur={() => setTipOpen(false)}
       onClick={onToggle}
       className={cn(
-        "rounded-lg p-1.5 transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
+        "rounded-lg p-1.5 transition-colors motion-reduce:transition-none hover:bg-inset focus-visible:outline-2 focus-visible:outline-focus",
         pinnedToBot ? "bg-accent/10 text-accent hover:bg-accent/15" : "text-ink-secondary hover:text-ink",
       )}
     >
@@ -169,32 +169,32 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
           <h2 className="shrink-0 text-[15px] font-semibold text-ink">{t("computer.miniApps.heading")}</h2>
           {barCollapsed && selected && <button id={`mini-app-tab-${selected.id}`} data-mini-app-collapsed-current data-app-id={selected.id} type="button"
             onClick={toggleBar} title={miniAppDisplayName(selected)}
-            className="flex min-w-0 items-center gap-1.5 rounded-lg bg-control px-2 py-1 text-[12px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">
+            className="flex min-w-0 items-center gap-1.5 rounded-lg bg-control px-2 py-1 text-[12px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus">
             <MiniAppIcon kind={iconKindForApp(selected)} app={selected} />
             <span className="truncate">{miniAppDisplayName(selected)}</span>
           </button>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {archivedKind
-            && <button type="button" data-mini-app-add className="rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            && <button type="button" data-mini-app-add className="rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
               onClick={onAddArchived}>{t("computer.miniApps.add")}</button>}
           {apps && barCollapsed && libraryPopover}
           {canRestore && selected && <button type="button" data-mini-app-restore-version
             disabled={actionsBusy}
             aria-label={t("computer.miniApps.update.restorePrevious")} title={t("computer.miniApps.update.restorePrevious")}
             onClick={onRestorePrevious}
-            className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
+            className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50">
             <History size={15} aria-hidden="true" />
           </button>}
           {pinBotName && selected && onTogglePinBot && (
             <MiniAppPinButton pinBotName={pinBotName} pinnedToBot={pinnedToBot} onToggle={onTogglePinBot} />
           )}
-          <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
+          <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
           {apps && <button type="button" data-mini-app-bar-toggle aria-expanded={!barCollapsed} aria-controls="mini-apps-bar"
             aria-label={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}
             title={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}
             onClick={toggleBar}
-            className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus">
             {barCollapsed ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
           </button>}
         </div>
@@ -210,14 +210,14 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
                 ? "shadow-[2px_0_var(--color-accent)]"
                 : "";
             return <div key={app.id} data-mini-app-item={app.id} data-mini-app-dragging={isDragging ? "true" : undefined} data-mini-app-drop={drop ?? undefined}
-              className={`relative w-[104px] shrink-0 rounded-xl transition-transform ${isDragging ? "scale-105 opacity-70 cursor-grabbing" : ""} ${dropIndicator}`}>
+              className={`relative w-[104px] shrink-0 rounded-xl transition-transform motion-reduce:transition-none ${isDragging ? "scale-105 opacity-70 cursor-grabbing" : ""} ${dropIndicator}`}>
               <button id={`mini-app-tab-${app.id}`} data-app-id={app.id} type="button" role="tab" aria-selected={app.id === selectedId} aria-controls="mini-app-content" tabIndex={app.id === selectedId ? 0 : -1}
                 draggable={false}
                 onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => startPress(app.id, event)}
                 onClick={() => { if (!consumeSuppressedClick()) choose(app.id); }}
                 aria-label={miniAppDisplayName(app)} title={miniAppDisplayName(app)}
-                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-accent ${canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing ring-2 ring-accent/60" : "cursor-grab") : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
+                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-focus ${canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing ring-2 ring-accent/60" : "cursor-grab") : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
                 <MiniAppIcon kind={iconKindForApp(app)} app={app} launcher /><span className="line-clamp-2 min-h-8 w-full text-center leading-4">{miniAppDisplayName(app)}</span>
               </button>
               {app.id === selectedId && !isDragging && (() => {
@@ -237,6 +237,30 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
         {libraryPopover}
       </div>}
     </header>
+  );
+}
+
+export function MiniAppsEmptyState({ onOpenLibrary }: { onOpenLibrary(): void }) {
+  return (
+    <section
+      data-mini-apps-empty=""
+      className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-12 text-center"
+    >
+      <div className="flex max-w-sm flex-col items-center gap-3">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-raised text-ink-secondary">
+          <LayoutGrid size={18} aria-hidden="true" />
+        </span>
+        <p className="text-[13px] leading-5 text-ink-secondary">{t("computer.miniApps.empty")}</p>
+        <button
+          type="button"
+          data-mini-apps-empty-open=""
+          onClick={onOpenLibrary}
+          className="rounded-lg bg-control px-3 py-1.5 text-[13px] font-medium text-ink transition-colors motion-reduce:transition-none hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          {t("computer.miniApps.allApps")}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -293,7 +317,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
 
 
   return (
-    <div id="mini-app-content" role="tabpanel" aria-labelledby={`mini-app-tab-${selected.id}`} tabIndex={0} className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-accent">
+    <div id="mini-app-content" role="tabpanel" aria-labelledby={`mini-app-tab-${selected.id}`} tabIndex={0} className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-focus">
       {document && appState ? <>
         {managedSite || managedHongguo
           ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState}
@@ -304,7 +328,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           : hongguoRecovery ? <section lang="zh-CN" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="hongguo-recovery">
             <p>{hongguoText("computer.miniApps.dashboard.recovery")}</p>
             <button type="button" onClick={() => void addDefault("hongguo")}
-              className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">{hongguoText("computer.miniApps.dashboard.reauthorize")}</button>
+              className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus">{hongguoText("computer.miniApps.dashboard.reauthorize")}</button>
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard && dashboardInstalled ? dashboardCurrent
@@ -312,7 +336,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           : teamHtmlCurrent || usageHtmlCurrent ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} />
           : recoveryKind && owner === true && localOwnerPage ? <section className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="dashboard-recovery">
             <p>{t("computer.miniApps.dashboard.recovery")}</p>
-            <button type="button" onClick={() => void addDefault(recoveryKind)} className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">{t("computer.miniApps.dashboard.reauthorize")}</button>
+            <button type="button" onClick={() => void addDefault(recoveryKind)} className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus">{t("computer.miniApps.dashboard.reauthorize")}</button>
           </section>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === null ? "computer.miniApps.opening" : owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard ? mojoCurrent
@@ -325,7 +349,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
             : <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onRuntimeReady={handleRuntimeReady} />
           : appState.status === "active" ? <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t("computer.miniApps.desktopRequired")}</p>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t("computer.miniApps.archivedContent")}</p>}
-      </> : !error && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin" aria-hidden="true" />{t("computer.miniApps.opening")}</p>}
+      </> : !error && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("computer.miniApps.opening")}</p>}
     </div>
   );
 }

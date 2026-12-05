@@ -87,3 +87,15 @@ it("takes a settling turn's own files and any the thread parked under another tu
   expect([...parked.keys()]).toEqual([parkedFilesKey("th-2", "t9")]);
   expect(takeParkedFiles(parked, "th", "t3")).toEqual({ files: [], strays: [] });
 });
+
+it("isolates parked files per turn when stray draining is disabled for parallel room turns", () => {
+  const first = { kind: "image" as const, path: "/a/first.png", mime: "image/png" };
+  const second = { kind: "audio" as const, path: "/a/second.mp3", mime: "audio/mpeg" };
+  const parked = new Map([
+    [parkedFilesKey("room-1", "turn-a"), [first]],
+    [parkedFilesKey("room-1", "turn-b"), [second]],
+  ]);
+  expect(takeParkedFiles(parked, "room-1", "turn-a", false)).toEqual({ files: [first], strays: [] });
+  expect([...parked.keys()]).toEqual([parkedFilesKey("room-1", "turn-b")]);
+  expect(takeParkedFiles(parked, "room-1", "turn-b", false)).toEqual({ files: [second], strays: [] });
+});

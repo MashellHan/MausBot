@@ -77,4 +77,23 @@ describe("room queue merging", () => {
     expect(roomQueue([{ botId: "e1", threadId: "room", state: "queued" }, job("e1", "running"), job("e2", "queued")])[0])
       .toMatchObject({ botId: "e1", state: "running", assignmentId: "a-e1" });
   });
+
+  it("emits multiple running entries without waitingForBotId for parallel room rounds", () => {
+    const line = roomQueue([
+      { botId: "scout", threadId: "room", state: "running", parallel: true },
+      { botId: "e1", threadId: "room", state: "running", parallel: true },
+      { botId: "e2", threadId: "room", state: "queued", parallel: true },
+    ], new Map([["room", "scout"]]));
+    expect(line.map((e) => [e.botId, e.state, e.waitingForBotId])).toEqual([
+      ["scout", "running", undefined],
+      ["e1", "running", undefined],
+      ["e2", "queued", undefined],
+    ]);
+    // Keeps parallel running entries visible even when nobody is queued.
+    const allRunning = roomQueue([
+      { botId: "scout", threadId: "room", state: "running", parallel: true },
+      { botId: "e1", threadId: "room", state: "running", parallel: true },
+    ]);
+    expect(allRunning.map((e) => [e.botId, e.state])).toEqual([["scout", "running"], ["e1", "running"]]);
+  });
 });

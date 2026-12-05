@@ -46,3 +46,69 @@ export function bookkeepingReleaseQueriesMatch(binding: MiniAppDataBinding, slot
   );
   return isDeepStrictEqual(ledger.queries, binding.queries) && isDeepStrictEqual(types(ledger.fields), types(binding.fields));
 }
+
+/**
+ * Checks that every portable query slot declared by an independently published custom
+ * Mini App release is satisfied by an installed Data binding on the host without
+ * mutating or replacing local datasetIds or grants.
+ */
+export function customReleaseQueriesMatch(
+  bindings: readonly MiniAppDataBinding[],
+  slots: readonly MiniAppReleaseQuerySlot[],
+): boolean {
+  if (slots.length === 0) return true;
+  if (bindings.length < slots.length) return false;
+  const byId = new Map<string, MiniAppDataBinding>();
+  for (const binding of bindings) byId.set(binding.id, binding);
+  for (const slot of slots) {
+    const binding = byId.get(slot.id);
+    if (!binding) return false;
+    if (slot.source.schema !== null && binding.source.schema !== slot.source.schema) return false;
+    if (slot.source.table !== null && binding.source.table !== slot.source.table) return false;
+    for (const [fieldName, requiredField] of Object.entries(slot.fields)) {
+      const installedField = binding.fields[fieldName];
+      if (!installedField) return false;
+      if (installedField.as !== requiredField.as) return false;
+      if (requiredField.as === "decimal" && installedField.as === "decimal" && installedField.scale !== requiredField.scale) {
+        return false;
+      }
+      if (slot.source.table !== null && installedField.column !== requiredField.column) return false;
+    }
+    for (const [queryName, requiredQuery] of Object.entries(slot.queries)) {
+      const installedQuery = binding.queries[queryName];
+      if (!installedQuery || !isDeepStrictEqual(installedQuery, requiredQuery)) return false;
+    }
+  }
+  return true;
+}
+
+export function customReleaseBindingsExactMatch(
+  bindings: readonly MiniAppDataBinding[],
+  slots: readonly MiniAppReleaseQuerySlot[],
+): boolean {
+  if (bindings.length !== slots.length) return false;
+  const byId = new Map<string, MiniAppDataBinding>();
+  for (const binding of bindings) {
+    if (byId.has(binding.id)) return false;
+    byId.set(binding.id, binding);
+  }
+  for (const slot of slots) {
+    const binding = byId.get(slot.id);
+    if (!binding) return false;
+    if (slot.source.schema !== null && binding.source.schema !== slot.source.schema) return false;
+    if (slot.source.table !== null && binding.source.table !== slot.source.table) return false;
+    const slotFieldNames = Object.keys(slot.fields);
+    if (Object.keys(binding.fields).length !== slotFieldNames.length) return false;
+    for (const fieldName of slotFieldNames) {
+      const requiredField = slot.fields[fieldName]!;
+      const installedField = binding.fields[fieldName];
+      if (!installedField || installedField.as !== requiredField.as) return false;
+      if (requiredField.as === "decimal" && installedField.as === "decimal" && installedField.scale !== requiredField.scale) {
+        return false;
+      }
+      if (slot.source.table !== null && installedField.column !== requiredField.column) return false;
+    }
+    if (!isDeepStrictEqual(binding.queries, slot.queries)) return false;
+  }
+  return true;
+}

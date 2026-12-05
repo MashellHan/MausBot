@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -15,6 +15,7 @@ import { noteStartFailure } from "./engine-start-failures.ts";
 import { DATA_DIR, EVENTS_DIR } from "./config.ts";
 import { memoryStallText, memoryStopText } from "./engine-memory.ts";
 import type { RuntimeEvent } from "./contracts.ts";
+import { DATA_FORMAT } from "./data-format.ts";
 import { toolFailureMessage } from "./drivers/tool-failure.ts";
 import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
 import { createCloudSignedRoutes } from "./routes/cloud-signed.ts";
@@ -87,6 +88,20 @@ describe("a Cloud home's memory pressure in its health report", () => {
     expect(world().health.report(undefined)).toMatchObject({ room: null });
     const room = { waits: 3, waitMs: 360_000, stopped: 1, killed: 2, stallMinutes: 4 };
     expect(world({ room: () => room }).health.report(undefined)).toMatchObject({ room });
+  });
+});
+
+describe("the data format in a Cloud home's health report", () => {
+  it("carries the folder's marker beside what this version reads and writes, without the path, and never throws on a bad marker", () => {
+    const report = () => world().health.report(undefined).dataFormat;
+    expect(report()).toEqual({ marker: 1, reads: DATA_FORMAT.reads, writes: DATA_FORMAT.writes });
+    writeFileSync(join(DATA_DIR, "data-format.json"), JSON.stringify({ format: 2, writtenBy: "0.1.178", writtenAt: "2026-11-23T01:00:00.000Z" }));
+    expect(report()).toEqual({ marker: 2, reads: DATA_FORMAT.reads, writes: DATA_FORMAT.writes });
+    expect(JSON.stringify(report())).not.toContain(DATA_DIR);
+    for (const broken of ["", "\0\0\0", "{\"format\":\"two\"}", "[]"]) {
+      writeFileSync(join(DATA_DIR, "data-format.json"), broken);
+      expect(report(), JSON.stringify(broken)).toEqual({ marker: null, reads: DATA_FORMAT.reads, writes: DATA_FORMAT.writes });
+    }
   });
 });
 

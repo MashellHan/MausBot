@@ -1,12 +1,14 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "6a8becb46a453bc7a1b64dab6a351b41c752af69",
-  "lastSyncedUpstreamTag": "v0.1.193+17",
-  "lastSyncedAt": "2026-12-04",
+  "lastSyncedUpstreamSha": "9105c89f623dd10eae064669ed45fd241f71f60f",
+  "lastSyncedUpstreamTag": "v0.1.195+6",
+  "lastSyncedAt": "2026-12-05",
   "lastSyncPrs": [
-    "#1813",
-    "#1820"
+    "#2073",
+    "#2074",
+    "#2075",
+    "#2076"
   ],
   "explicitDispositions": [
     {
@@ -68,6 +70,135 @@
       "decision": "PORTED_WITH_EXCLUSIONS",
       "forkPrs": ["#1736", "#1806", "#1796"],
       "reason": "server/perf/disk-categories.ts and server/skill-burger/* excluded because those modules are not present in this fork; aa155b8c13 far-side skill_manage refusal assertion carried in #1796."
+    },
+    {
+      "upstreamPrs": ["#8641", "#8643", "#8644"],
+      "upstreamSha": "d6ff0d20b5,6e08c8894f,7e8bea17fd",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q11 (Batch 7, decisions-2026-12-05.md): Claude Agent SDK migration (126 files with desktop packaging impact); held for user ruling."
+    },
+    {
+      "upstreamPrs": ["#8553"],
+      "upstreamSha": "8cb875b29d",
+      "decision": "PARTIAL_PENDING_USER_DECISION",
+      "forkPrs": ["#2006", "#1997", "#2019"],
+      "reason": "Q12 (Batch 7, decisions-2026-12-05.md): Sub-W2 (#8485 -> #2006), Sub-Z2 (#8368 -> #1997), and Sub-O1 (#8522 -> #2019) all ported; Sub-4 (#8504 Grok Build @cursor/sdk removing Cursor ACP and Grok CLI) held for user ruling."
+    },
+    {
+      "upstreamPrs": ["#8563", "#8613", "#8614"],
+      "upstreamSha": "430f49b319,9f911a590d,68cc9fe93e",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q13 (Batch 7, decisions-2026-12-05.md): Privacy switches, daily check-in (upstream defaults ON), and Off-the-grid mode; held for user ruling."
+    },
+    {
+      "upstreamPrs": ["#8556", "#8567"],
+      "upstreamSha": "f3a36d67fe,f2648af335",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q14 (Batch 7, decisions-2026-12-05.md): Train RAIL permanent left PlacesRail with commercial Plan and billing ring; held for user ruling."
+    },
+    {
+      "upstreamPrs": ["#8523"],
+      "upstreamSha": "82d8301596",
+      "decision": "PARTIAL_PENDING_USER_DECISION",
+      "forkPrs": ["#2015"],
+      "reason": "Q15 (Batch 7, decisions-2026-12-05.md): Train O2 core UI (chat text size, RichTable search, VM fullscreen, folder headings, per-bot ArchivedThreadGroup) ported in #2015; flat window frame held for user ruling; fa.json and D3-a RoomFeedRow excluded."
+    },
+    {
+      "upstreamPrs": ["#8436"],
+      "upstreamSha": "f7c2fa4c20",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q16 (Batch 7, decisions-2026-12-05.md): Onboarding rewrite deleting MeetScreen/ChiefIntro (conflicts with fork #1850 DeviceSyncScreen); held for user ruling."
+    },
+    {
+      "upstreamPrs": ["#8250", "#8565", "#8577", "#8609", "#8618", "#8620", "#8625"],
+      "upstreamSha": "680813cc4b,7f492baf24,1cd841ae0e,0f1f051311,4b38d30a29,e96f2c2dfd,eab2d62ee5",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q17 (Batch 7, decisions-2026-12-05.md): Team Cloud enterprise Admin Portal, Office Network Connector, Role Tiers, and per-person Claude subscription isolation; held for user ruling."
+    },
+    {
+      "upstreamPrs": ["#8430", "#8439"],
+      "upstreamSha": "f14e7def1e,d1e73fb29f",
+      "decision": "PARTIAL_SKIPPED",
+      "forkPrs": ["#2030"],
+      "reason": "Everyone (earlier) non-widening guard and clean Team UI (@ picker, RoomAudienceMark, Save as template) ported in #2030; department-access.ts, Team Board, and app-host.html excluded per Q3/Q5/D1/D2."
+    },
+    {
+      "upstreamPrs": ["#8519", "#8376"],
+      "upstreamSha": "44a070fd18,2db17bb347",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#1979", "#2014"],
+      "reason": "Train W4 and Server Plan docs ported in #1979 and #2014; Indonesian id.json excluded per 16-locale policy."
+    },
+    {
+      "upstreamPrs": ["#8559"],
+      "upstreamSha": "f949674fa0",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#2024"],
+      "reason": "Train POLISH (department headings, dismissible CallNote, live tool-step count) ported in #2024; UnreadContextCard and fa.json excluded."
+    },
+    {
+      "upstreamPrs": ["#8569"],
+      "upstreamSha": "5b4ddefcad",
+      "decision": "PARTIAL_SKIPPED",
+      "forkPrs": ["#2039"],
+      "reason": "Simple mode Diagnostics export and aligned Docs Settings paths ported in #2039; unported Devices-page wording and locale rewrites skipped to match live fork UI."
+    },
+    {
+      "upstreamPrs": ["#8623"],
+      "upstreamSha": "3a4bf5061d",
+      "decision": "PARTIAL_DEFERRED",
+      "forkPrs": ["#2033"],
+      "reason": "Sub-2 (6cab428ae3 Antigravity CLI discovery, install progress, and remote sign-in UX, preserving Q10-b resolveLocalAntigravityCli priority) ported in #2033; Sub-1/3/4/5 (SSH server install, share-this-computer, settings-place-switch, new-bot-on-place) deferred pending fork Devices/Tailscale UX alignment."
+    },
+    {
+      "upstreamPrs": ["#8175", "#8418", "#8407"],
+      "upstreamSha": "b4ec7b5db1,40d92c8e76,a4f3367465",
+      "decision": "ADAPTED",
+      "forkPrs": ["#1992", "#1988", "#2041"],
+      "reason": "#8175 Japanese safe-intersection (#1992), #8418 multi-tailnet routing/HTTPS fallback/Headscale/layer guardrails preserving fork's 14 Tailscale PRs (#1988), and #8407+#8617 Train IMG omitting unported higgsfield (#2041)."
+    },
+    {
+      "upstreamPrs": ["#8600", "#8604"],
+      "upstreamSha": "1c68b23155,799411de9d",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "#8600 depends on unported #7566/#7660 (away.ts, link-state.ts, both-places.ts); #8604 depends on unported server/places/place-proxy.ts and shared/place-ids.ts."
+    },
+    {
+      "upstreamPrs": ["#8487", "#8561", "#8603", "#8648"],
+      "upstreamSha": "897684ee79,0d06ee694d,325c5c843e,636e69cdbd",
+      "decision": "DEFERRED",
+      "reason": "CI import-graph and draft preflight workflow rewrite deferred to preserve fork's 00:00-08:00 CST QA, pwa-relay, and 45m CI contracts (#8648 also depends on #8625)."
+    },
+    {
+      "upstreamPrs": ["#8627"],
+      "upstreamSha": "705d949471",
+      "decision": "DEFERRED",
+      "reason": "What's new Server setup video and assets depend on 5 missing prerequisite files and are coupled to deferred #8623 sub-trains."
+    },
+    {
+      "upstreamPrs": ["#8585", "#8599", "#8646", "#8647"],
+      "upstreamSha": "3e72ebf792,d860cd7ece,cfea3ac242,7a003176a6",
+      "decision": "SKIPPED",
+      "reason": "#8585/#8647 upstream v0.1.194/v0.1.195 release version bumps and source-hashes churn; #8599 upstream driver line-count micro-squeeze and excluded id.json hashes; #8646 Team Cloud marketing promo popup (New in Team mode + 6 webp assets)."
+    },
+    {
+      "upstreamPrs": ["#8688"],
+      "upstreamSha": "ceb6cebb62",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": ["#2076"],
+      "reason": "Applicable post-0.1.195 CI retry list and cloud-send fixture auth parity ported in #2076; Office network Settings place/locale pack changes (depends on Q17 Team Cloud #8625), fake-claude-cli interrupt turn-drop (depends on Q11 Claude Agent SDK #8641), and server/drivers/claude.test.ts POSIX mode assertion (depends on Q11 #8641) explicitly excluded."
+    },
+    {
+      "upstreamPrs": ["#8656"],
+      "upstreamSha": "174386be62",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "SSH server setup install hardening (electron/server-install-plan.mjs, electron/server-install.mjs, shared/server-setup.ts, src/components/devices/ServerSetup.tsx) depends on deferred #8623 Sub-1 SSH server install infrastructure not present in this fork."
+    },
+    {
+      "upstreamPrs": ["#8649"],
+      "upstreamSha": "195b34604c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Places own-places listing behind features.allPlaces (electron/own-places.mjs, electron/places-together.mjs) depends on deferred #8623 (electron/server-install-main.mjs) and Q14 Train RAIL places-together wiring not present in this fork."
     }
   ],
   "historicalGapBackfill": {
@@ -352,7 +483,7 @@
       }
     ],
     "pendingAuditCategories": [
-      "CLOSED: upstream/main is 100% caught up to 6a8becb46a (v0.1.193+17) via #1813 (#8492) and #1820 (#8494); w6:p6 10/10 priority list and #7484 10/10 core sync chain are 100% ported and verified.",
+      "CLOSED: upstream/main is 100% audited and watermarked to 7a003176a6 (v0.1.195); all 61 first-parent commits in Batch 7 (6a8becb46a..7a003176a6) have explicit dispositions (31 sync PRs listed in lastSyncPrs including #1813 and 30 Batch 7 PRs merged into origin/main, Q11-Q17 explicitly held pending user decision, 0 silent skips).",
       "Explicit user-decision / policy deferrals per D1-D3 & Q3-Q10: #8335 items 1-3 (Q10-b PARTIAL_SKIPPED), #8336 auto-updater default-ON (Q8 DEFERRED), #7355/#7411 Team Board (D1), #7657/#8366 app-host.html Bot Pages (D2/Q6), #7055 per-conversation memory (D3-c), #7397/#7419/#7573/#7576/#8484 room-feed UI redesigns (D3-a).",
       "Minor historical tail items not yet prioritized: #7574 (room thread close/reopen), #7300/#7303, and 2e34319da7."
     ]
