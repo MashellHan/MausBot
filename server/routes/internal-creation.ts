@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
-import type { ModelSelection, ServerErrorBody } from "../../shared/wire.ts";
+import type { ServerErrorBody } from "../../shared/server-text.ts";
+import type { ModelSelection } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { botLimitRefusal } from "../bot-limit.ts";
 import { fitsOnOneLine } from "../bot-profile.ts";

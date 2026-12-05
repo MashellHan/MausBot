@@ -68,7 +68,7 @@ function makeHarness(options: HarnessOptions = {}) {
   const createdGroupTask = { threadId: "room-thread-2", title: "Sprint 2" } as unknown as GroupTaskRecord;
 
   const mocks = {
-    bot: vi.fn<InternalCreationRouteDeps["store"]["bot"]>((id) => bots.find((candidate) => candidate.id === id)),
+    bot: vi.fn<InternalCreationRouteDeps["store"]["bot"]>((id) => bots.find((candidate) => candidate.id === id) ?? null),
     group: vi.fn<InternalCreationRouteDeps["store"]["group"]>((id) => rooms.find((candidate) => candidate.id === id)),
     taskByThread: vi.fn<InternalCreationRouteDeps["store"]["taskByThread"]>(() => ({ threadId: "thread-1", title: "Main" } as unknown as TaskRecord)),
     activePath: vi.fn<InternalCreationRouteDeps["store"]["activePath"]>(() => []),
@@ -186,7 +186,7 @@ function makeHarness(options: HarnessOptions = {}) {
 
   const handler = createInternalCreationRoutes(deps);
 
-  async function call(method: string, path: string) {
+  async function call(method: string, path: string): Promise<{ result: typeof PASS | void; response: { status: number; body: unknown } | null }> {
     let response: { status: number; body: unknown } | null = null;
     const result = await handler({
       req: {} as unknown as IncomingMessage,
@@ -386,7 +386,7 @@ describe("createInternalCreationRoutes", () => {
         bots: [chief],
         body: { name: "Helper", role: "Ops", instructions: "First line summary\nSecond line." },
       });
-      mocks.bot.mockImplementation((id) => (id === chief.id ? chief : id === "new-bot-1" ? createdBot : undefined));
+      mocks.bot.mockImplementation((id) => (id === chief.id ? chief : id === "new-bot-1" ? createdBot : null));
       mocks.botNameClashWarning.mockReturnValue("Shares a name with a teammate.");
       mocks.lacksCloudComputer.mockReturnValue(true);
 
