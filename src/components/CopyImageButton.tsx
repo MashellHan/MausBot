@@ -20,7 +20,7 @@ export function CopyImageButton({ src, name }: { src: string; name: string }) {
       onClick={copy}
       className={cn(
         "flex size-9 items-center justify-center rounded-lg hover:bg-white/10 hover:text-white",
-        state === "failed" ? "text-red-300" : "text-white/65",
+        state === "failed" ? "text-danger" : "text-white/65",
       )}
       aria-label={state === "idle" ? t("attach.copyImageAria", { name }) : label}
       title={label}
