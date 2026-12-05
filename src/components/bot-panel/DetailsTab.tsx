@@ -31,13 +31,13 @@ export function ItemRow({ item }: { item: SidebarMenuItem }) {
       title={item.title}
       aria-pressed={item.active || undefined}
       onClick={item.onSelect}
-      className={cn(rowCls, "w-full rounded-[8px] text-left enabled:hover:bg-ink/[0.04] disabled:cursor-default disabled:opacity-45")}
+      className={cn(rowCls, "w-full rounded-lg text-start enabled:hover:bg-ink/[0.04] disabled:cursor-default disabled:opacity-45")}
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary [&_svg]:size-4" aria-hidden="true">
         {item.icon}
       </span>
       <span className={cn("min-w-0 truncate text-[14px] font-medium", !wrapsValue && "flex-1", item.active ? "text-accent-text" : "text-ink")}>{item.label}</span>
-      {item.trailing && <span className={cn("flex items-center", wrapsValue ? "min-w-0 flex-1 justify-end text-right" : "shrink-0")}>{item.trailing}</span>}
+      {item.trailing && <span className={cn("flex items-center", wrapsValue ? "min-w-0 flex-1 justify-end text-end" : "shrink-0")}>{item.trailing}</span>}
       {item.key !== "find" && item.key !== "start-fresh" && <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />}
     </button>
   );
@@ -66,19 +66,19 @@ export function DetailsTab({ bot, derived, onOpen }: {
       {/* One row style down the whole tab: flat rows under quiet labels, no cards. */}
       <section data-panel-card="model">
         {runningMachine && (
-          <div data-panel-row="running-machine" className={cn(rowCls, "rounded-[8px]")}>
+          <div data-panel-row="running-machine" className={cn(rowCls, "rounded-lg")}>
             <RowIcon icon={Laptop} />
             <RowText title={t("botPanel.runningOn")} />
             <span
               data-panel-running-machine=""
-              className="min-w-0 truncate text-right text-[13px] text-ink-secondary"
+              className="min-w-0 truncate text-end text-[13px] text-ink-secondary"
               title={runningMachine}
             >
               {isCurrentComputer ? t("botPanel.runningOnThisComputer", { name: runningMachine }) : runningMachine}
             </span>
           </div>
         )}
-        <div data-panel-row="model" className={cn(rowCls, "rounded-[8px]")}>
+        <div data-panel-row="model" className={cn(rowCls, "rounded-lg")}>
           <ModelPicker
             key={thread.threadId}
             bot={thread}
@@ -92,7 +92,7 @@ export function DetailsTab({ bot, derived, onOpen }: {
           bot={thread}
           threadId={thread.threadId}
           compact
-          className={cn(rowCls, "min-w-0 flex-1 rounded-[8px]")}
+          className={cn(rowCls, "min-w-0 flex-1 rounded-lg")}
           label={<span className="flex shrink-0 items-center gap-2.5"><RowIcon icon={Sparkles} /><RowText title={t("model.simple.reasoning")} /></span>}
         />
       </section>

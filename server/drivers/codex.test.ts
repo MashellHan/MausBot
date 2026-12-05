@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createConnection, type AddressInfo } from "node:net";
@@ -48,6 +48,13 @@ vi.mock("./codex-release.ts", async (importOriginal) => ({
 }));
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-codex-app-server.ts");
+
+/** The launch's `-c` settings, then the thread's dotted `mcp_servers.*` config written the same way: a bot's own servers go there. */
+function launchSettings(seen: { argv: string[]; calls: Array<{ method: string; params: any }> }): string[] {
+  const thread = [...seen.calls].reverse().find((call) => call.method === "thread/start" || call.method === "thread/resume");
+  return [...seen.argv, ...Object.entries(thread?.params?.config ?? {}).filter(([key]) => key.startsWith("mcp_servers.")).flatMap(([key, value]) =>
+    ["-c", `${key}=${value && typeof value === "object" && !Array.isArray(value) ? codexProcess.tomlInlineTable(value as Record<string, string>) : JSON.stringify(value)}`])];
+}
 
 function processIsAlive(pid: number): boolean {
   try {
@@ -446,6 +453,26 @@ describe("CodexDriver turns (fake app-server)", () => {
       const config = seen.calls.find((call: { method: string }) => call.method === (resumeCursor ? "thread/resume" : "thread/start")).params.config;
       expect(config["shell_environment_policy.exclude"]).toEqual(["OMB_GATE_CONFIG_*", "ELECTRON_RUN_AS_NODE"]);
       expect(Object.keys(config).filter(key => key.startsWith("shell_environment_policy"))).toEqual(["shell_environment_policy.exclude"]);
+    }
+  });
+
+  it("sends a bot's own MCP servers in the thread's config, so 60 web servers stay within Windows' command-line limit", async () => {
+    const dump = join(scratch, "many-mcp.json"); process.env.FAKE_CODEX_DUMP = dump;
+    await create({ mode: "resume", environment: { HOME: scratch, CODEX_HOME: join(scratch, ".codex") } });
+    const custom = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`web${i}`,
+      { type: "http" as const, url: `https://mcp${i}.example.test/mcp`, headers: { authorization: `Bearer synthetic-credential-${i}` } }]));
+    for (const resumeCursor of [undefined, "old-session"]) {
+      const { turnId } = await instance.adapter.sendTurn({ threadId: "many-mcp", text: "Fixture", resumeCursor, integrations: { custom } });
+      expect(await recorder.until(event => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+      const seen = JSON.parse(readFileSync(dump, "utf8"));
+      expect(seen.argv.filter((arg: string) => /^mcp_servers\.web\d+\./.test(arg))).toEqual([]);
+      expect(procs.estimatedWindowsCommandLineChars({ command: "codex", args: seen.argv })).toBeLessThan(procs.WINDOWS_SAFE_COMMAND_LINE_CHARS / 3);
+      const config = seen.calls.find((call: { method: string }) => call.method === (resumeCursor ? "thread/resume" : "thread/start")).params.config;
+      for (let i = 0; i < 60; i++) {
+        expect(config).toMatchObject({ [`mcp_servers.web${i}.command`]: expect.any(String), [`mcp_servers.web${i}.args`]: expect.any(Array), [`mcp_servers.web${i}.env_vars`]: expect.any(Array) });
+        expect(config).not.toHaveProperty(`mcp_servers.web${i}.default_tools_approval_mode`);
+      }
+      expect(JSON.stringify({ argv: seen.argv, calls: seen.calls })).not.toContain("synthetic-credential");
     }
   });
 
@@ -904,6 +931,55 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     await expect.poll(() => processIsAlive(room.pid)).toBe(false);
   });
 
+  it("delivers team roster updates in-turn without injecting developer blocks or resetting the session", async () => {
+    await create({ mode: "resume" });
+    const baseRules = "x".repeat(35_000);
+    const send = async (dumpName: string, text: string, roster: string, cursor?: string) => {
+      process.env.FAKE_CODEX_DUMP = join(scratch, dumpName);
+      const stable = `${baseRules}${roster}`;
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId: "t-roster-split",
+        text,
+        system: stable,
+        systemStable: stable,
+        systemVolatile: "",
+        systemRoster: roster,
+        ...(cursor ? { resumeCursor: cursor, recoveryText: `History\nUser: ${text}` } : {}),
+      });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return JSON.parse(readFileSync(join(scratch, dumpName), "utf8")).calls as Array<{
+        method: string;
+        params: Record<string, unknown>;
+      }>;
+    };
+    const turnText = (calls: Array<{ method: string; params: Record<string, unknown> }>) =>
+      (calls.find((c) => c.method === "turn/start")?.params?.input as Array<{ text?: string }> | undefined)?.[0]?.text;
+
+    const r1 = "\n[TEAM ROSTER]\nBot A [id: a]\n[/TEAM ROSTER]";
+    const r2 = "\n[TEAM ROSTER]\nBot A [id: a]\nBot B [id: b]\n[/TEAM ROSTER]";
+    const r3 = "\n[TEAM ROSTER]\nBot A [id: a]\nBot B [id: b]\nBot C [id: c]\n[/TEAM ROSTER]";
+    const r4 = "\n[TEAM ROSTER]\nBot A [id: a]\nBot B [id: b]\nBot C [id: c]\nBot D [id: d]\n[/TEAM ROSTER]";
+
+    const first = await send("roster-1.json", "one", r1);
+    const second = await send("roster-2.json", "two", r1, "codex-thread-1");
+    const third = await send("roster-3.json", "three", r2, "codex-thread-1");
+    const fourth = await send("roster-4.json", "four", r3, "codex-thread-1");
+    const fifth = await send("roster-5.json", "five", r4, "codex-thread-1");
+    const cleared = await send("roster-6.json", "six", "", "codex-thread-1");
+
+    for (const calls of [first, second, third, fourth, fifth, cleared]) {
+      expect(calls.some((c) => c.method === "thread/inject_items")).toBe(false);
+    }
+    expect(recorder.events.filter((e) => e.type === "turn.retrying" && e.reason === "instruction_overflow")).toEqual([]);
+    expect(recorder.events.filter((e) => e.type === "runtime.notice")).toEqual([]);
+    expect(turnText(first)).toBe("one");
+    expect(turnText(second)).toBe("two");
+    expect(turnText(third)).toBe(`The team roster changed since this session started. It replaces the roster in your instructions:\n\n${r2.trim()}\n\nthree`);
+    expect(turnText(fourth)).toContain("Bot C [id: c]");
+    expect(turnText(fifth)).toContain("Bot D [id: d]");
+    expect(turnText(cleared)).toBe("The team roster in your instructions is out of date: it has no members now.\n\nsix");
+  });
+
   it("replaces a resumed thread whose accumulated instruction blocks pass the provider cap with a fresh session", async () => {
     await create({ mode: "resume" });
     process.env.FAKE_CODEX_RETRY_SCALE = "0.001";
@@ -1357,6 +1433,18 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(image).not.toHaveProperty("fromTool");
   });
 
+  it("starts Codex with its own image tool off only for a turn that may not make pictures", async () => {
+    await create({ environment: { HOME: scratch, CODEX_HOME: join(scratch, ".codex") } });
+    const argv = async (threadId: string, noEngineImages?: true) => {
+      const dump = join(scratch, `${threadId}.json`); process.env.FAKE_CODEX_DUMP = dump;
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text: "make an image", ...(noEngineImages ? { noEngineImages } : {}) });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return (JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] }).argv;
+    };
+    expect(await argv("t-person-image")).not.toContain("features.image_generation=false");
+    expect(await argv("t-routine-image", true)).toContain("features.image_generation=false");
+  });
+
   it("marks an image a custom MCP tool's result returned as the tool's, and drops the app's own computer screenshot", async () => {
     process.env.FAKE_CODEX_MODE = "mcp-image";
     await create();
@@ -1530,7 +1618,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     });
     await recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    const argv = seen.argv.join(" ");
+    const argv = launchSettings(seen).join(" ");
     expect(argv).toContain("mcp_servers.notes.command");
     expect(argv).toContain("NOTES_TOKEN");
     expect(argv).not.toContain("tok-notes");
@@ -1558,7 +1646,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       },
     });
     await recorder.until((event) => event.type === "turn.completed");
-    const argv = JSON.parse(readFileSync(dump, "utf8")).argv.join(" ");
+    const argv = launchSettings(JSON.parse(readFileSync(dump, "utf8"))).join(" ");
     expect(argv).toContain("mcp_servers.fibery_openmausbot.command");
     expect(argv).not.toContain("mcp_servers.fibery.command");
     expect(argv).toContain("mcp_servers.notes.command");
@@ -1578,7 +1666,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       integrations: { custom: { sentry: { command: "npx", args: ["-y", "@sentry/mcp-server"], env: {} }, notes: { command: "npx", args: ["-y", "@x/notes-mcp"], env: {} } } },
     });
     await recorder.until((event) => event.type === "turn.completed");
-    const argv = JSON.parse(readFileSync(dump, "utf8")).argv.join(" ");
+    const argv = launchSettings(JSON.parse(readFileSync(dump, "utf8"))).join(" ");
     expect(argv).not.toContain("mcp_servers.sentry_openmausbot");
     expect(argv).not.toContain("mcp_servers.sentry.command");
     expect(argv).toContain("mcp_servers.notes.command");
@@ -1592,7 +1680,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       process.env.FAKE_CODEX_DUMP = dump;
       await instance.adapter.sendTurn({ threadId, text: "go", integrations: servers });
       await recorder.until((event) => event.type === "turn.completed" && event.threadId === threadId);
-      const argv: string[] = JSON.parse(readFileSync(dump, "utf8")).argv;
+      const argv = launchSettings(JSON.parse(readFileSync(dump, "utf8")));
       return JSON.parse(argv.find((arg) => arg.startsWith("mcp_servers.todo.env_vars="))!.split("=").slice(1).join("="));
     };
     expect(await envVars("t-unboxed-proxy")).toEqual(["LIST"]);
@@ -1608,7 +1696,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       spawns.push(args);
       return realSpawnCli(...args);
     });
-    const appServer = () => spawns.find(([, args]) => args.some((arg) => arg.startsWith("mcp_servers.")))?.[2];
+    const appServer = () => spawns.find(([, args]) => args.includes("app-server"))?.[2];
     try {
       const woo = { command: "python3", args: ["woo.py"], env: { WOO_KEY: "ck_fixture", TRC_ONLY: "1" } };
       await instance.adapter.sendTurn({ threadId: "t-box-env", text: "go", integrations: { custom: { woo } } });
@@ -1653,7 +1741,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     await instance.adapter.sendTurn({ threadId: "t-remote-mcp", text: "go", integrations: { custom: { docs, legacy } } });
     await recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    const argv = seen.argv.join(" ");
+    const argv = launchSettings(seen).join(" ");
     expect(argv).not.toContain("mcp_servers.docs.url");
     expect(argv).not.toContain("bearer_token_env_var");
     expect(argv).not.toContain("env_http_headers");
@@ -1682,7 +1770,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     await instance.adapter.sendTurn({ threadId: "t-app-mcp", text: "go", integrations: { agents, custom: { board, notes, draw }, mcpApps: { board: { extension: true }, draw: { extension: false } } } });
     await recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    const argv = seen.argv.join(" ");
+    const argv = launchSettings(seen).join(" ");
     const mount = { harnessUrl: "http://127.0.0.1:8799", token: "comms-fixture" };
     const gate = JSON.parse(seen.env[`OMB_GATE_CONFIG_${createHash("sha256").update("board").digest("hex")}`]);
     expect(JSON.parse(gate.OMB_GATE_APPS)).toEqual({ server: "board", ...mount, extension: true });
@@ -1907,8 +1995,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       await recorder.until((event) => event.type === "turn.completed");
       expect(recorder.events.at(-1)).toMatchObject({ ok: true });
       const seen = JSON.parse(readFileSync(dump, "utf8"));
-      const argv = seen.argv.join(" ");
-      const envVars = (mount: string) => JSON.parse(seen.argv.find((arg: string) => arg.startsWith(`mcp_servers.${mount}.env_vars=`)).split("=").slice(1).join("="));
+      const argv = launchSettings(seen).join(" ");
+      const envVars = (mount: string) => JSON.parse(launchSettings(seen).find((arg: string) => arg.startsWith(`mcp_servers.${mount}.env_vars=`))!.split("=").slice(1).join("="));
       expect(envVars("whop")).toEqual(expect.arrayContaining(["ELECTRON_RUN_AS_NODE", record("whop")]));
       expect(argv).toContain("mcp-remote-proxy");
       expect(argv).not.toContain("mcp_servers.whop.url");
@@ -1917,7 +2005,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(JSON.parse(settings.OMB_REMOTE_MCP_SERVER)).toEqual(whop);
       expect(JSON.parse(settings.OMB_REMOTE_MCP_DIRECTORY)).toEqual({ name: "whop" });
       expect(envVars("legacy")).toEqual(expect.arrayContaining(["ELECTRON_RUN_AS_NODE", record("legacy")]));
-      expect(seen.argv).not.toContain('mcp_servers.notes.command="npx"');
+      expect(launchSettings(seen)).not.toContain('mcp_servers.notes.command="npx"');
       const gate = JSON.parse(seen.env[envVars("notes").find((name: string) => name.startsWith("OMB_GATE_CONFIG_"))]);
       expect(gate).toMatchObject({ OMB_GATE_NAME: "notes", OMB_GATE_SEARCH: "auto" });
       expect(JSON.parse(gate.OMB_GATE_UPSTREAM)).toMatchObject({ command: "npx", args: ["-y", "@x/notes-mcp"] });
@@ -1989,14 +2077,14 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
         await instance.adapter.sendTurn({ threadId: "t-plan-proxy-env", text: "go", model: "gpt-6.1-sol", integrations: { custom: { whop, plain } } });
         await recorder.until((event) => event.type === "turn.completed");
         const seen = JSON.parse(readFileSync(dump, "utf8"));
-        const envVars = JSON.parse(seen.argv.find((arg: string) => arg.startsWith("mcp_servers.whop.env_vars=")).split("=").slice(1).join("="));
+        const envVars = JSON.parse(launchSettings(seen).find((arg: string) => arg.startsWith("mcp_servers.whop.env_vars="))!.split("=").slice(1).join("="));
         expect(envVars).toEqual(expect.arrayContaining(["HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"]));
         expect(envVars).not.toContain("NODE_USE_ENV_PROXY");
-        expect(seen.argv).toContain('mcp_servers.whop.env={ "NODE_USE_ENV_PROXY" = "1", "NO_PROXY" = "localhost,127.0.0.1,::1,[::1]", "no_proxy" = "localhost,127.0.0.1,::1,[::1]" }');
+        expect(launchSettings(seen)).toContain('mcp_servers.whop.env={ "NODE_USE_ENV_PROXY" = "1", "NO_PROXY" = "localhost,127.0.0.1,::1,[::1]", "no_proxy" = "localhost,127.0.0.1,::1,[::1]" }');
         expect(seen.env.NODE_USE_ENV_PROXY).toBeUndefined();
         // Node 24's fetch hangs on a plain http request through an env proxy.
-        expect(seen.argv).toContain('mcp_servers.plain.env={ "NODE_USE_ENV_PROXY" = "0" }');
-        expect(JSON.parse(seen.argv.find((arg: string) => arg.startsWith("mcp_servers.plain.env_vars=")).split("=").slice(1).join("="))).not.toContain("NODE_USE_ENV_PROXY");
+        expect(launchSettings(seen)).toContain('mcp_servers.plain.env={ "NODE_USE_ENV_PROXY" = "0" }');
+        expect(JSON.parse(launchSettings(seen).find((arg: string) => arg.startsWith("mcp_servers.plain.env_vars="))!.split("=").slice(1).join("="))).not.toContain("NODE_USE_ENV_PROXY");
         expect(seen.env.HTTPS_PROXY).toBe("http://proxy.example.test:3128");
         const exclusions = seen.calls.find((call: { method: string }) => call.method === "thread/start").params.config["shell_environment_policy.exclude"];
         expect(exclusions).not.toContain("HTTPS_PROXY");
@@ -2173,7 +2261,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     await recorder.until((event) => event.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    const envVars = JSON.parse(seen.argv.find((arg: string) => arg.startsWith("mcp_servers.bundled.env_vars=")).split("=").slice(1).join("="));
+    const envVars = JSON.parse(launchSettings(seen).find((arg: string) => arg.startsWith("mcp_servers.bundled.env_vars="))!.split("=").slice(1).join("="));
     expect(envVars).toContain("ELECTRON_RUN_AS_NODE");
     // The shared environment keeps the harness's value, and the agent's shell
     // never inherits it.
@@ -2199,7 +2287,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     await recorder.until((event) => event.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    const envVars = JSON.parse(seen.argv.find((arg: string) => arg.startsWith("mcp_servers.health.env_vars=")).split("=").slice(1).join("="));
+    const envVars = JSON.parse(launchSettings(seen).find((arg: string) => arg.startsWith("mcp_servers.health.env_vars="))!.split("=").slice(1).join("="));
     expect(envVars).toEqual(["HEALTH_REGION"]);
     expect(seen.env.HEALTH_REGION).toBe("eu");
   });
@@ -2486,6 +2574,78 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "tool", itemId, ok: true }));
     }
   });
+
+  it("retains the post-compaction receipt state and finishes the turn if updating the receipt fails during compaction", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.env.FAKE_CODEX_COMPACTION = "1";
+    try {
+      await create();
+      const threadId = "t-compaction-receipt";
+      const stable = "Stable rules.\n[TEAM ROSTER]\nBot A [id: a]\n[/TEAM ROSTER]";
+      const roster = "\n[TEAM ROSTER]\nBot A [id: a]\n[/TEAM ROSTER]";
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId,
+        text: "carry on",
+        system: stable,
+        systemStable: stable,
+        systemVolatile: "Memory: keep quiet.",
+        systemRoster: roster,
+      });
+      await expect(recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).resolves.toMatchObject({ ok: true });
+      expect(recorder.events.filter((e) => e.type === "context.compacted" && e.turnId === turnId)).toHaveLength(1);
+      const started = recorder.events.find((e) => e.type === "session.started" && e.turnId === turnId) as { sessionId: string } | undefined;
+      const receiptPath = join(DATA_DIR, "codex-instructions", `${createHash("sha256").update(JSON.stringify([threadId, started!.sessionId])).digest("hex")}.sha256`);
+      const receipt = JSON.parse(readFileSync(receiptPath, "utf8"));
+      expect(receipt.volatile).toBeUndefined();
+      expect(receipt.injected).toBe(stable.length);
+
+      // Replacing the receipt file with a directory right before turn/start makes noteCodexCompaction throw EISDIR;
+      // the driver must log it, still emit context.compacted, and finish the turn cleanly.
+      const brokenThread = "t-compaction-write-error";
+      const brokenReceiptPath = join(DATA_DIR, "codex-instructions", `${createHash("sha256").update(JSON.stringify([brokenThread, "codex-thread-1"])).digest("hex")}.sha256`);
+      rmSync(brokenReceiptPath, { recursive: true, force: true });
+      await create({ mode: "resume" });
+      let corruptOnStart = false;
+      const off = instance.adapter.onEvent((event) => {
+        if (corruptOnStart && event.type === "session.started" && event.threadId === brokenThread) {
+          corruptOnStart = false;
+          rmSync(brokenReceiptPath, { force: true });
+          mkdirSync(brokenReceiptPath, { recursive: true });
+        }
+      });
+      try {
+        delete process.env.FAKE_CODEX_COMPACTION;
+        const { turnId: secondTurnId } = await instance.adapter.sendTurn({
+          threadId: brokenThread,
+          text: "seed receipt",
+          system: "Rules.",
+          systemStable: "Rules.",
+          systemVolatile: "",
+        });
+        await expect(recorder.until((e) => e.type === "turn.completed" && e.turnId === secondTurnId)).resolves.toMatchObject({ ok: true });
+        process.env.FAKE_CODEX_COMPACTION = "1";
+        corruptOnStart = true;
+        const { turnId: thirdTurnId } = await instance.adapter.sendTurn({
+          threadId: brokenThread,
+          text: "compact with broken receipt",
+          system: "Rules.",
+          systemStable: "Rules.",
+          systemVolatile: "",
+          resumeCursor: "codex-thread-1",
+        });
+        await expect(recorder.until((e) => e.type === "turn.completed" && e.turnId === thirdTurnId)).resolves.toMatchObject({ ok: true });
+        expect(recorder.events.filter((e) => e.type === "context.compacted" && e.turnId === thirdTurnId)).toHaveLength(1);
+        expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("could not update instruction receipt after compaction"));
+      } finally {
+        off();
+        rmSync(brokenReceiptPath, { recursive: true, force: true });
+      }
+    } finally {
+      errorLog.mockRestore();
+      delete process.env.FAKE_CODEX_COMPACTION;
+    }
+  });
+
   it("streams a running command's output to the bus, and names its app-server while the turn runs", async () => {
     const gate = join(scratch, "command-done");
     Object.assign(process.env, { FAKE_CODEX_COMMAND: "/bin/zsh -lc 'pnpm test'", FAKE_CODEX_COMMAND_OUTPUT: JSON.stringify(["RUN v3\n", " ✓ a.test.ts\n"]), FAKE_CODEX_COMMAND_GATE: gate });
@@ -2642,6 +2802,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(seen.env.OPENAI_API_KEY).toBeUndefined();
       expect(seen.env.OPENMAUSBOT_CHATGPT_TOKEN).toBe(plan ? "synthetic-chatgpt-token" : undefined);
       expect(JSON.stringify({ argv: seen.argv, calls: seen.calls })).not.toContain("synthetic-chatgpt-token");
+      expect(seen.argv.includes("features.image_generation=false")).toBe(plan);
       if (plan) {
         expect(seen.env.CODEX_HOME.startsWith(join(DATA_DIR, "providers", "chatgpt-plan") + sep)).toBe(true);
         expect(seen.env.CODEX_HOME).not.toBe(join(scratch, ".codex"));
