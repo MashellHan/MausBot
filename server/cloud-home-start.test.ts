@@ -109,7 +109,7 @@ describe("passwdIds", () => {
 });
 
 describe("serverEnvironmentAllowed", () => {
-  it("allows known server variables and LC_* locales while denying secrets and unknown keys", () => {
+  it("allows known server variables and LC_* locale vars while denying secrets and unknown keys", () => {
     for (const allowed of [
       "PATH",
       "NODE_ENV",
