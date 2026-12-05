@@ -1,13 +1,14 @@
-import { existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { unlinkSync } from "node:fs";
 import { join } from "node:path";
 
-import { writeFileAtomic } from "./atomic.ts"; import { BOTS_FILE, JsonRegistry, type RegistryDurability, type RegistryStore } from "./registry-store.ts"; import { discardNativeLog } from "./drivers/native.ts";
+import { JsonRegistry, type RegistryDurability, type RegistryStore } from "./registry-store.ts";
+import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange } from "./registry-save.ts";
 import { reorderInPlace } from "../shared/bot-order.ts";
 import { ensureSections, readSections } from "./section-context.ts";
 import type { TeamComputers } from "./team-computers.ts";
 import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
-import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
+import { DATA_DIR, EVENTS_DIR, NATIVE_DIR } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import type { Command } from "./commands.ts";
 import { taskIn } from "./thread-lookup.ts";
@@ -26,105 +27,44 @@ import type {
   TaskClosedBy, TaskOpenedBy, TaskUsage, WireBot, WireGroup,
   WireMessage, WireTask, BotProject as BotProjectRecord,
 } from "../shared/wire.ts";
-import { recoverThreadGrantsOnce, type GrantRewrite } from "./always-allow.ts";
+import type { GrantRewrite } from "./always-allow.ts";
 import { createDefaultBot, type DefaultBotIntro } from "./default-bot.ts";
 import { sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
 import { messagesBefore, newestMessageId } from "./thread-history.ts";
-import { titleFromMessage } from "./thread-title.ts";
 import type { NewThreadLevel } from "./task-record.ts";
-import { repairLegacyWorkThreads } from "./legacy-work-threads.ts";
 import { createThreadBotIndex } from "./thread-bot-index.ts";
 import { activeGroupTask, groupTaskByThread, groupTasks } from "./group-task-state.ts";
-import { normalizeLoadedBotTasks, normalizeLoadedBots, normalizeLoadedGroups } from "./store-bootstrap.ts";
+import { bootstrapStore } from "./store-startup.ts";
 import {
-  createStoreGroup,
-  createStoreGroupTask,
-  deleteStoreGroup,
-  deleteStoreGroupTasks,
-  forkStoreGroupTask,
-  markStoreGroupThreadUnread,
-  patchStoreGroup,
-  patchStoreGroupTask,
-  reconcileStoreInterruptedGroupGoals,
-  retitleStoreGroupTask,
-  switchStoreGroupTask,
-  titleStoreGroupTaskFromFirstMessage,
-  type GroupCreateSetup,
-  type GroupPatch,
-  type GroupStoreHost,
+  createStoreGroup, createStoreGroupTask, deleteStoreGroup, deleteStoreGroupTasks,
+  forkStoreGroupTask, markStoreGroupThreadUnread, patchStoreGroup, patchStoreGroupTask,
+  reconcileStoreInterruptedGroupGoals, retitleStoreGroupTask, switchStoreGroupTask,
+  titleStoreGroupTaskFromFirstMessage, type GroupCreateSetup, type GroupPatch, type GroupStoreHost,
 } from "./store-groups.ts";
 import {
-  applyStoreModelDefault,
-  applyStoreTeamSetup,
-  clearStoreVoiceSelections,
-  createStoreBot,
-  deleteStoreBot,
-  isStoreBotBusyForRoomThread,
-  patchStoreBot,
-  patchStoreBotProfile,
-  refreshStoreBotActivity,
-  setStoreAgentInstructions,
-  setStoreBotActivity,
-  setStoreTaskActivity,
-  withDefaultModel,
-  type BotCreateOptions,
-  type BotCreateProfile,
-  type BotProfileUpdate,
-  type BotStoreHost,
+  applyStoreModelDefault, applyStoreTeamSetup, clearStoreVoiceSelections, createStoreBot,
+  deleteStoreBot, isStoreBotBusyForRoomThread, patchStoreBot, patchStoreBotProfile,
+  refreshStoreBotActivity, setStoreAgentInstructions, setStoreBotActivity, setStoreTaskActivity,
+  withDefaultModel, type BotCreateOptions, type BotCreateProfile, type BotProfileUpdate, type BotStoreHost,
 } from "./store-bots.ts";
 import {
-  appendStoreMessage,
-  branchStoreMessage,
-  dismissStoreOnboardingCard,
-  importStoreTranscript,
-  insertStoreMessageAfter,
-  loadStoreThread,
-  markStoreTerminalAssistantMessage,
-  patchStoreMessage,
-  setStoreActiveLeaf,
-  setStoreReaction,
-  storeActivePath,
-  storeMessagesTail,
-  type MessageStoreHost,
+  appendStoreMessage, branchStoreMessage, dismissStoreOnboardingCard, importStoreTranscript,
+  insertStoreMessageAfter, loadStoreThread, markStoreTerminalAssistantMessage, patchStoreMessage,
+  setStoreActiveLeaf, setStoreReaction, storeActivePath, storeMessagesTail, type MessageStoreHost,
 } from "./store-messages.ts";
 import {
-  addStoreTaskUsage,
-  clearStoreAutoSurfacePins,
-  createStoreTask,
-  deleteStoreTasks,
-  followStoreBotModel,
-  forkStoreTask,
-  markStoreTaskDispatched,
-  patchStoreTask,
-  pinStoreGroupCwd,
-  pinStoreTaskCwd,
-  refreshStoreTaskPermissions,
-  retitleStoreTask,
-  rewriteStoreGrants,
-  setStoreAllThreadApprovalMode,
-  setStoreHandedMessages,
-  setStoreResumeCursor,
-  setStoreTaskAskedAt,
-  setStoreTaskClosedBy,
-  setStoreTaskOpenedBy,
-  suggestStoreTaskLink,
-  switchStoreTask,
-  switchStoreTaskModel,
-  TASK_PATCH_FIELDS,
-  titleStoreTaskFromFirstMessage,
-  unpinStoreTaskCwd,
-  type TaskStoreHost,
+  addStoreTaskUsage, clearStoreAutoSurfacePins, createStoreTask, deleteStoreTasks,
+  followStoreBotModel, forkStoreTask, markStoreTaskDispatched, patchStoreTask,
+  pinStoreGroupCwd, pinStoreTaskCwd, refreshStoreTaskPermissions, retitleStoreTask,
+  rewriteStoreGrants, setStoreAllThreadApprovalMode, setStoreHandedMessages, setStoreResumeCursor,
+  setStoreTaskAskedAt, setStoreTaskClosedBy, setStoreTaskOpenedBy, suggestStoreTaskLink,
+  switchStoreTask, switchStoreTaskModel, TASK_PATCH_FIELDS, titleStoreTaskFromFirstMessage,
+  unpinStoreTaskCwd, type TaskStoreHost,
 } from "./store-tasks.ts";
 import {
-  changeEmptyStoreSection,
-  deleteStoreSection,
-  renameStoreSection,
-  sectionKey,
-  setStoreBotsSection,
-  setStoreChiefOfStaff,
-  updateStoreTeamMembers,
-  type SectionStoreHost,
+  changeEmptyStoreSection, deleteStoreSection, renameStoreSection, sectionKey,
+  setStoreBotsSection, setStoreChiefOfStaff, updateStoreTeamMembers, type SectionStoreHost,
 } from "./store-sections.ts";
 export { sectionKey };
 export { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
@@ -235,9 +175,6 @@ export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWire
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
 
-const THREAD_MODEL_COPIES_CLEARED = join(DATA_DIR, "thread-model-copies-cleared");
-const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
-
 const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
 
 export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
@@ -278,55 +215,20 @@ export class Store {
     this.driverKindOf = driverKindOf;
     this.initialLanguage = initialLanguage;
     this.personName = personName;
-    mkdirSync(DATA_DIR, { recursive: true });
-    // An unreadable bots.json must never read as "every member was deleted".
-    let botsLoaded = false;
-    try {
-      this.bots = this.registry.loadBots(); botsLoaded = Array.isArray(this.bots);
-    } catch {
-      this.bots = [];
-    }
-    try {
-      this.groups = this.registry.loadGroups();
-    } catch {
-      this.groups = [];
-    }
-    this.rememberSections([...this.bots, ...this.groups].map((record) => record.section));
-    // Before the grant recovery below sets a thread to Ask: that Ask is not the legacy default's.
-    const legacyWork = repairLegacyWorkThreads(DATA_DIR, this.bots, botsLoaded || !existsSync(BOTS_FILE)); let botsMigrated = Boolean(legacyWork?.changed);
-    const browserProfileAliases = loadBrowserProfileIdAliases();
-    if (normalizeLoadedBots(this.bots, { browserProfileAliases })) botsMigrated = true;
-    if (recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
-    const botIds = new Set(this.bots.map((b) => b.id));
-    const groupsMigrated = normalizeLoadedGroups(this.groups, {
-      botsLoaded,
-      botIds,
-      firstUserLine: (threadId) => this.firstUserLine(threadId),
-    });
-    if (groupsMigrated) this.saveGroups();
-    const clearModelCopies = !existsSync(THREAD_MODEL_COPIES_CLEARED) && (botsLoaded || !existsSync(BOTS_FILE));
-    const fillAskedAts = !existsSync(ASKED_AT_FILLED) && (botsLoaded || !existsSync(BOTS_FILE));
-    if (normalizeLoadedBotTasks(this.bots, {
-      clearModelCopies,
+    bootstrapStore({
+      registry: this.registry,
+      getBots: () => this.bots,
+      setBots: (bots) => { this.bots = bots; },
+      getGroups: () => this.groups,
+      setGroups: (groups) => { this.groups = groups; },
+      bot: (id) => this.bot(id),
+      messagesFor: (threadId) => this.messagesFor(threadId),
+      messagesFile,
       isProjectEmoji,
-      firstUserLine: (threadId) => this.firstUserLine(threadId),
-    })) botsMigrated = true;
-    if (botsMigrated) this.saveBots();
-    legacyWork?.done();
-    if (clearModelCopies) writeFileAtomic(THREAD_MODEL_COPIES_CLEARED, "Threads follow their bot's model; the copies older builds made are cleared.\n", { mode: 0o600 });
-    const knownThreads = new Set([
-      ...this.bots.flatMap((b) => [b.threadId, ...(b.tasks ?? []).map((task) => task.threadId)]),
-      ...this.groups.flatMap((group) => [group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]),
-    ]);
-    for (const threadId of knownThreads) {
-      const legacyFile = messagesFile(threadId);
-      if (existsSync(legacyFile)) mdb.readThread(threadId, legacyFile);
-    }
-    // After the transcript migration, so each stamp sees its thread's newest message.
-    this.repairThreadUpdatedAts();
-    if (fillAskedAts) this.fillTaskAskedAts();
-    // After the roster loads, so identity resolution sees which opener ids are live.
-    this.repairDuplicatePairConversations();
+      rememberSections: (names) => this.rememberSections(names),
+      saveBots: (bots, registerSections) => this.saveBots(bots, registerSections),
+      saveGroups: (groups, registerSections) => this.saveGroups(groups, registerSections),
+    });
     this.registeringInitialSections = false;
   }
 
@@ -338,80 +240,6 @@ export class Store {
       task.updatedAt = Math.max(task.updatedAt ?? 0, at);
       if (forOrder) task.lastThreadOrderAt = Math.max(task.lastThreadOrderAt ?? 0, orderAt);
     }
-  }
-
-  /** Never moves a stamp backwards: a clock skew must not reshuffle the list on every boot. */
-  private repairThreadUpdatedAts(): void {
-    const botTasks = this.bots.flatMap((bot) => bot.tasks ?? []);
-    const groupTasks = this.groups.flatMap((group) => group.tasks ?? []);
-    const latest = mdb.latestMessageAts([...botTasks, ...groupTasks].map((task) => task.threadId));
-    const latestOrder = mdb.latestMessageAts([...botTasks, ...groupTasks].map((task) => task.threadId), true);
-    let botsDirty = false;
-    let groupsDirty = false;
-    const repair = (task: { threadId: string; createdAt: number; updatedAt?: number; lastThreadOrderAt?: number }) => {
-      const fromMessages = latest.get(task.threadId);
-      const next = fromMessages !== undefined && (task.updatedAt === undefined || fromMessages > task.updatedAt)
-        ? fromMessages
-        : task.updatedAt ?? task.createdAt;
-      const fromOrder = latestOrder.get(task.threadId);
-      const orderAt = fromOrder === undefined ? task.lastThreadOrderAt : Math.max(task.lastThreadOrderAt ?? task.createdAt, fromOrder);
-      const changed = task.updatedAt !== next || task.lastThreadOrderAt !== orderAt;
-      task.updatedAt = next;
-      task.lastThreadOrderAt = orderAt;
-      return changed;
-    };
-    for (const task of botTasks) if (repair(task)) botsDirty = true;
-    for (const task of groupTasks) if (repair(task)) groupsDirty = true;
-    if (botsDirty) this.saveBots();
-    if (groupsDirty) this.saveGroups();
-  }
-
-  private fillTaskAskedAts(): void {
-    const tasks = this.bots.flatMap((bot) => bot.tasks ?? []).filter((task) => task.askedAt === undefined && !task.routineRunId);
-    const asked = mdb.latestPersonLineAts(tasks.map((task) => task.threadId));
-    for (const task of tasks) {
-      const at = asked.get(task.threadId);
-      if (at !== undefined) task.askedAt = at;
-    }
-    if (asked.size) this.saveBots();
-    writeFileAtomic(ASKED_AT_FILLED, "Threads from before askedAt have it from the lines people wrote there.\n", { mode: 0o600 });
-  }
-
-  private openerIdentity(openedBy: TaskOpenedBy): string {
-    if (this.bot(openedBy.botId)) return openedBy.botId;
-    const named = this.bots.filter((bot) => bot.name === openedBy.name);
-    return named.length === 1 ? named[0].id : openedBy.botId;
-  }
-
-  /** At most one live pair row per (recipient, sender identity); extra rows become closed plain threads, never deleted. */
-  private repairDuplicatePairConversations(): void {
-    let botsDirty = false;
-    type SweepTask = { openedBy?: TaskOpenedBy; closedBy?: TaskClosedBy };
-    const sweep = (tasks: SweepTask[] | undefined, repaired: () => void) => {
-      const pairs = new Map<string, SweepTask[]>();
-      for (const task of tasks ?? []) {
-        const by = task.openedBy;
-        if (by?.kind !== "pair" || task.closedBy) continue;
-        const identity = this.openerIdentity(by);
-        pairs.set(identity, [...(pairs.get(identity) ?? []), task]);
-      }
-      for (const rows of pairs.values()) {
-        for (const duplicate of rows.slice(1)) {
-          const by = duplicate.openedBy!;
-          const identity = this.openerIdentity(by);
-          const { kind: _kind, ...opened } = by;
-          duplicate.openedBy = opened;
-          duplicate.closedBy = {
-            botId: identity,
-            name: this.bot(identity)?.name ?? by.name,
-            at: Date.now(),
-          };
-          repaired();
-        }
-      }
-    };
-    for (const bot of this.bots) sweep(bot.tasks, () => { botsDirty = true; });
-    if (botsDirty) this.saveBots();
   }
 
   private commitBotChange(bot: BotRecord, action: string, change: () => void, onRollback?: () => void, bookkeeping: boolean | "later" = false, touchedTask?: TaskRecord) {
@@ -956,11 +784,6 @@ export class Store {
     this.saveBots();
     this.emit({ type: "bot", botId });
     return bot;
-  }
-
-  private firstUserLine(threadId: string): string | null {
-    const first = this.messagesFor(threadId).find((m) => m.role === "user" && m.kind === "text" && m.text?.trim());
-    return first?.text ? titleFromMessage(first.text) : null;
   }
 
   tasks(botId: string): TaskRecord[] {
