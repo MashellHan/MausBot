@@ -21,9 +21,20 @@ export function DialogTitle({ title, onClose }: { title: string; onClose: () => 
  * right with the one primary last. It keeps Escape and Tab to itself while open. */
 export function SettingsDialog({ title, onClose, children, footer, label }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; label?: string }) {
   const root = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useModalDialog(root, onClose);
   useEffect(() => {
     root.current?.querySelector<HTMLElement>("input, textarea, select, button[data-autofocus]")?.focus();
+    const onWindowKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.key !== "Escape") return;
+      const target = event.target as Partial<Element> | null;
+      if (typeof target?.closest === "function" && target.closest('[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]')) return;
+      event.preventDefault();
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onWindowKey);
+    return () => window.removeEventListener("keydown", onWindowKey);
   }, []);
   return (
     <Layer modal>
