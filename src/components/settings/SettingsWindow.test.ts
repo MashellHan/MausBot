@@ -104,11 +104,14 @@ describe("the Settings window", () => {
     for (const page of ["bots", "desktops", "data", "general"]) expect(advanced).toContain(page);
   });
 
-  it("keeps the rows a Simple person needs: language and notifications on This app", () => {
+  it("keeps the rows a Simple person needs: language, notifications and diagnostics on This app", () => {
+    vi.stubGlobal("window", desktopHere({ exportDiagnostics: () => Promise.resolve(null) }));
     fixture.advanced = false;
     const app = render("app");
     expect(app).toContain('data-settings-block="typing"');
     expect(app).toContain("Updates, language, notifications and help.");
+    expect(app).toContain("Logs and diagnostics");
+    expect(app).toContain("Export diagnostics");
     fixture.advanced = true;
     expect(render("app")).not.toContain('data-settings-block="typing"');
   });

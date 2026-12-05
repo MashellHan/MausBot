@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { pickOption } from "@/testing/select";
 import type { PwaBridgeSettingsResponse } from "../../../shared/pwa-bridge";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -275,15 +276,13 @@ describe("PwaBridgeCard", () => {
     });
 
     const relayInput = host.querySelector<HTMLInputElement>("#pwa-bridge-relay-url")!;
-    const botSelect = host.querySelector<HTMLSelectElement>("#pwa-bridge-default-bot")!;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       setter.call(relayInput, "https://sg-relay.mxhan.com");
       relayInput.dispatchEvent(new Event("input", { bubbles: true }));
       relayInput.dispatchEvent(new Event("change", { bubbles: true }));
-      botSelect.value = "acct-bot";
-      botSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    await pickOption("#pwa-bridge-default-bot", "acct-bot", host);
 
     await act(async () => {
       host.querySelector<HTMLButtonElement>("[data-pwa-bridge-save]")!.click();

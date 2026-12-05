@@ -3,18 +3,38 @@ import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
 import type { AnyProviderDriver } from "./contracts.ts";
 import { validateAntigravityRuntime } from "./drivers/antigravity-acp.ts";
-import { antigravityCliUpdate, antigravityManagedInstallAvailable, antigravityOlderRuntime, installAntigravityRuntime, type AntigravityInstallOptions } from "./drivers/antigravity-runtime.ts";
+import { ANTIGRAVITY_CLI_FIRST } from "./drivers/antigravity-cli-install.ts";
+import { antigravityCliTarget } from "./drivers/antigravity-cli-release.ts";
+import {
+  antigravityCliUpdate, antigravityManagedInstallAvailable, antigravityNothingInstalled, antigravityOlderRuntime,
+  foundAntigravityCli, foundCliServes, installAntigravityRuntime, type AntigravityInstallOptions,
+} from "./drivers/antigravity-runtime.ts";
 import { resolveAntigravityReleaseAsset } from "./drivers/antigravity-release.ts";
 import { antigravityRuntimesRoot } from "./engine-roots.ts";
 import { createEngineUpdater, enginePlans, type EngineUpdater, type ManagedRuntime } from "./engine-updates.ts";
 
+type AntigravityManagedOptions = Pick<AntigravityInstallOptions, "baseDir" | "fetchImpl" | "cliRelease" | "validate"> & {
+  latest?: NonNullable<Parameters<typeof antigravityCliUpdate>[0]>["latest"];
+  wanted?: () => boolean;
+  cliFirst?: boolean;
+  foundCli?: () => Promise<boolean>;
+};
+
 /** The channel whose copy is older is the one installed, and what it installed is reported by that copy's own version. */
 export function antigravityManagedRuntime(
-  configuredClis: () => readonly string[],
-  options: Pick<AntigravityInstallOptions, "baseDir" | "fetchImpl" | "cliRelease" | "validate"> & { latest?: NonNullable<Parameters<typeof antigravityCliUpdate>[0]>["latest"] } = {},
+  configuredClisOrOptions: (() => readonly string[]) | AntigravityManagedOptions = () => [],
+  maybeOptions: AntigravityManagedOptions = {},
 ): ManagedRuntime {
+  const configuredClis = typeof configuredClisOrOptions === "function" ? configuredClisOrOptions : () => [];
+  const options = typeof configuredClisOrOptions === "function" ? maybeOptions : configuredClisOrOptions;
+  const firstInstall = async (): Promise<boolean> =>
+    antigravityCliTarget(process.platform, process.arch) !== null
+    && ((options.cliFirst ?? ANTIGRAVITY_CLI_FIRST) || options.wanted?.() === true)
+    && await antigravityNothingInstalled(options.baseDir)
+    && !(await (options.foundCli ?? (async () => foundCliServes(await foundAntigravityCli())))());
   return {
     older: async (skip = []) => {
+      if (!skip.includes("native") && await firstInstall()) return { version: "none", channel: "native", first: true };
       const cli = skip.includes("native") ? null : await antigravityCliUpdate({ configuredClis: configuredClis(), baseDir: options.baseDir, latest: options.latest });
       if (cli) return { version: cli, channel: "native" };
       const pinned = skip.includes("pinned") ? null : await antigravityOlderRuntime(options.baseDir);
