@@ -5,8 +5,8 @@ import { writeFileAtomic } from "./atomic.ts"; import { BOTS_FILE, JsonRegistry,
 import { commitRegistryChange, deferrablePatch, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts";
 import { reorderInPlace } from "../shared/bot-order.ts";
-import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts"; import { reshowWhenMoved } from "../shared/default-bot.ts";
-import { ensureSections, readSections, changeEmptySection } from "./section-context.ts";
+import { botOwner, ownerEmail } from "../shared/bot-owner.ts"; import { reshowWhenMoved } from "../shared/default-bot.ts";
+import { ensureSections, readSections } from "./section-context.ts";
 import type { TeamComputers } from "./team-computers.ts";
 import { removeBotFolder, soulHash, writeAgentMirror, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
@@ -48,6 +48,17 @@ import { createBotFork, createGroupFork } from "./store-forks.ts";
 import { createThreadBotIndex } from "./thread-bot-index.ts";
 import { activeGroupTask, groupTaskByThread, groupTasks, mirrorActiveGroupTask, refreshGroupUnread, setGroupTaskRead, syncGroupReadPatch } from "./group-task-state.ts";
 import { mirrorActiveTaskOnBot, normalizeLoadedBotTasks, normalizeLoadedBots, normalizeLoadedGroups, taskCountsAsBotUnread } from "./store-bootstrap.ts";
+import {
+  changeEmptyStoreSection,
+  deleteStoreSection,
+  renameStoreSection,
+  sectionKey,
+  setStoreBotsSection,
+  setStoreChiefOfStaff,
+  updateStoreTeamMembers,
+  type SectionStoreHost,
+} from "./store-sections.ts";
+export { sectionKey };
 export { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 export { threadTitleFrom, UNTITLED_THREAD } from "./task-record.ts";
 import { normalizeGroupDefaultResponder, pruneRoomHolds } from "./room-response.ts";
@@ -168,8 +179,6 @@ const THREAD_MODEL_COPIES_CLEARED = join(DATA_DIR, "thread-model-copies-cleared"
 const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
 
 const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
-
-export const sectionKey = (section?: string | null): string => section?.trim() || "";
 
 export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
   return resolveMentions(text, peers, picked).bots;
@@ -375,99 +384,29 @@ export class Store {
     }
   }
 
+  private sectionHost(): SectionStoreHost {
+    return {
+      bots: this.bots,
+      groups: this.groups,
+      sections: () => this.sections,
+      own: (id) => this.own(id),
+      saveBots: (bots, registerSections) => this.saveBots(bots, registerSections),
+      saveGroups: (groups, registerSections) => this.saveGroups(groups, registerSections),
+      rememberSections: (names) => this.rememberSections(names),
+      emit: (change) => this.emit(change),
+    };
+  }
+
   renameSection(name: string, nextName: string, computers?: TeamComputers): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such department";
-    nextName = nextName.trim();
-    if (!nextName || nextName.length > 60 || [...nextName].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return "Department name must be 1 to 60 characters without control characters";
-    if (name === nextName) return undefined;
-    if (this.sections.includes(nextName) || computers?.forSection(nextName)) return "A department with that name already exists";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    const affected = this.bots.filter(bot => members.includes(bot) || bot.managedSections?.some(section => sectionKey(section) === name));
-    if (affected.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this department's active work before renaming it";
-    }
-    // Removing an empty identity revokes its old grants, so recreating it cannot restore access.
-    if (!members.length && !rooms.length && !computers?.forSection(name)) return this.changeEmptySection(name, nextName);
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(members.includes(bot) ? { section: nextName } : {}),
-      ...(bot.managedSections ? { managedSections: [...new Set(bot.managedSections.map(section => sectionKey(section) === name ? nextName : section))] } : {}),
-    }));
-    const nextGroups = this.groups.map(group => rooms.includes(group) ? { ...group, section: nextName, ...(group.defaultKind === "department" && group.name === name ? { name: nextName } : {}) } : group);
-    let computerChanged = false;
-    try {
-      // Register the new name only after saving, or the registry's duplicate-name check rejects this rename.
-      this.saveBots(nextBots, false);
-      this.saveGroups(nextGroups, false);
-      computerChanged = computers?.renameSection(name, nextName) ?? false;
-      changeEmptySection(name, nextName);
-    } catch (error) {
-      this.saveBots(this.bots, false);
-      this.saveGroups(this.groups, false);
-      if (computerChanged) computers!.renameSection(nextName, name);
-      throw error;
-    }
-    // Mutate in place: schedulers and other consumers hold these objects.
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return renameStoreSection(this.sectionHost(), name, nextName, computers);
   }
 
   changeEmptySection(name: string, nextName: string | null): string | undefined {
-    if (!this.sections.includes(name)) return "No such department";
-    if ([...this.bots, ...this.groups].some((record) => sectionKey(record.section) === name)) {
-      return "Move all bots (including archived bots) and group chats out of this department first";
-    }
-    if (nextName !== null && nextName !== name && this.sections.includes(nextName)) {
-      return "A department with that name already exists";
-    }
-    if (nextName === name) return undefined;
-    const revoked = this.bots.filter((bot) => bot.managedSections?.some((section) => sectionKey(section) === name));
-    if (revoked.length) {
-      const grants = new Map(revoked.map((bot) => [bot.id, bot.managedSections!.filter((section) => sectionKey(section) !== name)]));
-      // Revoke durably before freeing the name, so recreating it can never revive its old grants.
-      this.saveBots(this.bots.map((bot) => grants.has(bot.id) ? { ...bot, managedSections: grants.get(bot.id)! } : bot));
-      for (const bot of revoked) bot.managedSections = grants.get(bot.id)!;
-      for (const bot of revoked) this.emit({ type: "bot", botId: bot.id });
-    }
-    changeEmptySection(name, nextName);
-    this.emit({ type: "sections" });
-    return undefined;
+    return changeEmptyStoreSection(this.sectionHost(), name, nextName);
   }
 
   deleteSection(name: string): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such department";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    if (members.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this department's active work before deleting it";
-    }
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(sectionKey(bot.section) === name ? reshowWhenMoved(bot, { section: undefined }) : {}),
-      ...(bot.managedSections ? { managedSections: bot.managedSections.filter(section => sectionKey(section) !== name) } : {}),
-    }));
-    if (chiefConflict(nextBots)) {
-      return "General already has a Chief of Staff. Move or change this department's Chief before deleting it";
-    }
-    const nextGroups = this.groups.map(group => sectionKey(group.section) === name ? { ...group, section: undefined } : group);
-    try {
-      this.saveBots(nextBots);
-      this.saveGroups(nextGroups);
-      changeEmptySection(name, null);
-    } catch (error) {
-      this.saveBots();
-      this.saveGroups();
-      throw error;
-    }
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of this.bots) this.emit({ type: "bot", botId: bot.id });
-    for (const group of rooms) this.emit({ type: "group", groupId: group.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return deleteStoreSection(this.sectionHost(), name);
   }
 
   onChange(listener: (change: StoreChange) => void): () => void {
@@ -899,7 +838,7 @@ export class Store {
     return pruned;
   }
 
-  branchMessage(threadId: string, sourceId: string, text: string, sendId?: string, sender?: Message["sender"], dataContext?: Message["dataContext"]): Message | null {
+  branchMessage(threadId: string, sourceId: string, text: string, sendId?: string, sender?: Message["sender"], dataContext?: Message["dataContext"], from?: Pick<Message, "via" | "apiAsOwner" | "attachments">): Message | null {
     const t = this.thread(threadId);
     const source = t.messages.find((m) => m.id === sourceId);
     if (!source) return null;
@@ -914,7 +853,7 @@ export class Store {
       ...(source.reaction && source.text === text ? { reaction: source.reaction } : {}),
       ...(sendId ? { sendId } : {}),
       ...(sender ? { sender } : {}),
-      ...(dataContext ? { dataContext } : {}),
+      ...(dataContext ? { dataContext } : {}), ...from,
     };
     t.messages.push(full); this.threads.grew(threadId, full);
     t.activeLeafId = full.id;
@@ -1269,59 +1208,12 @@ export class Store {
     botIds: string[],
     section: string,
   ): { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" } {
-    const ids = [...new Set(botIds)];
-    const targets = ids.map((id) => this.own(id));
-    if (targets.some((bot) => !bot || bot.hidden)) return { ok: false, reason: "unavailable" };
-
-    const targetSection = sectionKey(section);
-    const selected = targets as BotRecord[];
-    const patches = new Map<string, Partial<BotRecord>>();
-    for (const bot of selected) {
-      patches.set(bot.id, reshowWhenMoved(bot, { section: targetSection || undefined }));
-    }
-    if (chiefConflict(this.bots.map((bot) => ({ ...bot, ...patches.get(bot.id) })))) return { ok: false, reason: "chief-conflict" };
-
-    const changedIds = new Set<string>();
-    const nextBots = this.bots.map((bot) => {
-      const patch = patches.get(bot.id);
-      if (!patch) return bot;
-      const next = { ...bot, ...patch };
-      if (JSON.stringify(next) !== JSON.stringify(bot)) changedIds.add(bot.id);
-      return next;
-    });
-    if (changedIds.size) {
-      this.saveBots(nextBots);
-      for (const bot of this.bots) {
-        const patch = patches.get(bot.id);
-        if (patch) Object.assign(bot, patch);
-      }
-      for (const botId of changedIds) this.emit({ type: "bot", botId });
-    }
-    this.rememberSections([targetSection]);
-    return { ok: true, bots: ids.map((id) => this.own(id)!) };
+    return setStoreBotsSection(this.sectionHost(), botIds, section);
   }
 
   updateTeamMembers(section: string, addIds: string[], removeIds: string[]):
     { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" | "membership-changed" } {
-    const key = sectionKey(section);
-    if (!key || !this.sections.includes(key)) return { ok: false, reason: "unavailable" };
-    const adds = new Set(addIds), removes = new Set(removeIds);
-    const ids = new Set([...adds, ...removes]);
-    for (const id of ids) {
-      const bot = this.own(id);
-      if (!bot || bot.hidden) return { ok: false, reason: "unavailable" };
-      if (adds.has(id) && removes.has(id)) return { ok: false, reason: "membership-changed" };
-      if (removes.has(id) && sectionKey(bot.section) !== key) return { ok: false, reason: "membership-changed" };
-    }
-    const next = this.bots.map(bot => ids.has(bot.id)
-      ? { ...bot, ...reshowWhenMoved(bot, { section: adds.has(bot.id) ? key : undefined }) } : bot);
-    if (chiefConflict(next)) return { ok: false, reason: "chief-conflict" };
-    if (ids.size) {
-      this.saveBots(next);
-      for (let i = 0; i < next.length; i++) if (ids.has(next[i].id)) Object.assign(this.bots[i], next[i]);
-      for (const botId of ids) this.emit({ type: "bot", botId });
-    }
-    return { ok: true, bots: this.bots.filter(bot => ids.has(bot.id)) };
+    return updateStoreTeamMembers(this.sectionHost(), section, addIds, removeIds);
   }
 
   setActivity(botId: string, activity: BotActivity, threadId = ""): BotRecord | null {
@@ -1370,25 +1262,7 @@ export class Store {
   /** Makes `id` its scope's one Chief (its owner's on a Team Cloud, else its department's), or with no `id` leaves
    * `section` without one. */
   setChiefOfStaff(id: string | null, section?: string | null): BotRecord[] | null {
-    const selected = id ? this.own(id) : null;
-    if (id && !selected) return null;
-    const scope = selected ? chiefScope(selected) : chiefScope({ section: section ?? undefined });
-    const changed: BotRecord[] = [];
-    for (const bot of this.bots) {
-      if (chiefScope(bot) !== scope) continue;
-      const next = bot.id === id;
-      if (Boolean(bot.chiefOfStaff) === next && !(next && bot.hidden)) continue;
-      if (next) {
-        bot.chiefOfStaff = true; bot.hidden = false;
-      } else {
-        bot.chiefOfStaff = false;
-        delete bot.managedSections;
-      }
-      changed.push(bot);
-    }
-    if (changed.length) this.saveBots();
-    for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
-    return changed;
+    return setStoreChiefOfStaff(this.sectionHost(), id, section);
   }
 
   renameInstances(ids: ReadonlyMap<string, string>): number {

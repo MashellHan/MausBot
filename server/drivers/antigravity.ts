@@ -2,9 +2,10 @@
 // model/mode configuration and OAuth.
 import type { ChildProcess } from "node:child_process";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { stageAntigravitySkills } from "./antigravity-skills.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
+import { antigravityProfileBox } from "./antigravity-profile-paths.ts";
 import type {
   DriverCreateInput,
   ModelCatalog,
@@ -281,7 +282,7 @@ const support: AcpSupport = {
         ? ["acp"]
         : antigravityLaunchArgs(runtime, profile.directory),
       env: profile.environment,
-      ro: [join(profile.directory, "omb-skills")],
+      ...antigravityProfileBox(profile.directory),
     };
   },
 

@@ -1,6 +1,6 @@
 import { localizedTaskTitle } from "@/lib/task-title";
 import { ChevronRight, Lock, UserRound, Users } from "lucide-react";
-import type { ComponentProps, MouseEvent } from "react";
+import { useEffect, type ComponentProps, type MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -9,6 +9,7 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { Bot } from "@/state/store"; import { useStoreSelector } from "@/state/store-select";
 import { awayFromMainThread } from "@/state/thread-navigation";
 import { useComposerFocused } from "@/lib/composer-focus";
+import { BotSettingsDialog, preloadOverNetwork } from "./lazy-screens";
 import { BotAvatar } from "./Avatar";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
@@ -61,6 +62,9 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
   const conversation = !awayFromMainThread(bot, false) ? (privacy?.kind === "shared" ? t("task.sharedChat") : null)
     : !title || title === UNTITLED ? t("task.untitledChat") : localizedTaskTitle(title);
   const label = t("chat.openProfileAria", { name: bot.name });
+  // Over a network the idle sweep starts 5 s after load, and a chip tap before it reaches the panel froze while the
+  // chunk came. The chip is the panel's main way in, so its chunk comes as soon as the chip shows.
+  useEffect(() => preloadOverNetwork(BotSettingsDialog), []);
   return (
     <button
       type="button"
