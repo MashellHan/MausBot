@@ -1,0 +1,243 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { setLocale, t } from "@/lib/i18n";
+import type { PreviewImage } from "./AttachmentPreview";
+import { AttachmentPreviewDialog } from "./AttachmentPreviewDialog";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+const overlay = () => dialog()?.parentElement ?? null;
+const previewImg = () => dialog()?.querySelector<HTMLImageElement>("img") ?? null;
+
+beforeEach(() => {
+  setLocale("en");
+  vi.stubGlobal("ClipboardItem", undefined);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => { root.unmount(); });
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+async function mount(props: {
+  image: PreviewImage;
+  images?: PreviewImage[];
+  initialIndex?: number;
+  onClose?: () => void;
+}) {
+  const onClose = props.onClose ?? vi.fn();
+  await act(async () => {
+    root.render(createElement(AttachmentPreviewDialog, { ...props, onClose }));
+  });
+  return { onClose };
+}
+
+describe("AttachmentPreviewDialog", () => {
+  it("renders a single image portal with loading state, load transition, download and open links, and close triggers", async () => {
+    const trigger = document.createElement("button");
+    document.body.append(trigger);
+    trigger.focus();
+
+    const image: PreviewImage = {
+      src: "/api/files/diagram.png",
+      name: "diagram.png",
+      downloadUrl: "/api/files/diagram.png?download=1",
+      downloadName: "custom-diagram.png",
+      openUrl: "https://example.test/diagram.png",
+    };
+    const { onClose } = await mount({ image });
+
+    try {
+      const el = dialog()!;
+      expect(el).not.toBeNull();
+      expect(el.getAttribute("aria-modal")).toBe("true");
+      expect(el.getAttribute("aria-label")).toBe(t("attach.previewAria", { name: "diagram.png" }));
+      expect(document.activeElement).toBe(el);
+      expect(el.textContent).toContain("diagram.png");
+      expect(el.textContent).toContain(t("attach.imagePreview"));
+
+      // Single-image mode hides previous/next controls.
+      expect(el.querySelector(`[aria-label="${t("attach.previous")}"]`)).toBeNull();
+      expect(el.querySelector(`[aria-label="${t("attach.next")}"]`)).toBeNull();
+
+      // Download and open-original links carry expected attributes.
+      const downloadLink = el.querySelector<HTMLAnchorElement>(`a[aria-label="${t("attach.downloadAria", { name: "diagram.png" })}"]`)!;
+      expect(downloadLink.getAttribute("href")).toBe("/api/files/diagram.png?download=1");
+      expect(downloadLink.getAttribute("download")).toBe("custom-diagram.png");
+
+      const openLink = el.querySelector<HTMLAnchorElement>(`a[aria-label="${t("attach.openOriginalAria", { name: "diagram.png" })}"]`)!;
+      expect(openLink.getAttribute("href")).toBe("https://example.test/diagram.png");
+      expect(openLink.getAttribute("target")).toBe("_blank");
+      expect(openLink.getAttribute("rel")).toBe("noreferrer");
+
+      // Loading indicator visible until image fires load.
+      expect(el.querySelector('[role="status"]')?.textContent).toContain(t("attach.imageLoading"));
+      expect(previewImg()?.className).toContain("opacity-0");
+
+      await act(async () => { previewImg()!.dispatchEvent(new Event("load")); });
+      expect(el.querySelector('[role="status"]')).toBeNull();
+      expect(previewImg()?.className).toContain("opacity-100");
+
+      // Clicking inside the dialog does not close; mousedown on backdrop does.
+      await act(async () => { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(async () => { overlay()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      // Clicking the Close button invokes onClose.
+      const closeButton = el.querySelector<HTMLButtonElement>(`button[aria-label="${t("attach.close")}"]`)!;
+      await act(async () => { closeButton.click(); });
+      expect(onClose).toHaveBeenCalledTimes(2);
+
+      // Unmounting restores focus to the element active before opening.
+      act(() => { root.unmount(); });
+      expect(document.activeElement).toBe(trigger);
+      root = createRoot(host);
+    } finally {
+      trigger.remove();
+    }
+  });
+
+  it("derives canonical download filename when downloadName is omitted and hides optional action links when absent", async () => {
+    const withCanonical: PreviewImage = {
+      src: "/api/files/pic.webp",
+      name: "Photo",
+      downloadUrl: "/api/files/pic.webp",
+    };
+    await mount({ image: withCanonical });
+
+    const downloadLink = dialog()!.querySelector<HTMLAnchorElement>(`a[aria-label="${t("attach.downloadAria", { name: "Photo" })}"]`)!;
+    expect(downloadLink.getAttribute("download")).toBe("Photo.webp");
+    expect(dialog()!.querySelector(`a[aria-label="${t("attach.openOriginalAria", { name: "Photo" })}"]`)).toBeNull();
+
+    await mount({ image: { src: "/api/files/bare.png", name: "bare.png" } });
+    expect(dialog()!.querySelector('a[download]')).toBeNull();
+    expect(dialog()!.querySelector('a[target="_blank"]')).toBeNull();
+  });
+
+  it("navigates across multiple images with clamped initialIndex, buttons, and keyboard arrows, and closes on Escape", async () => {
+    const images: PreviewImage[] = [
+      { src: "/api/files/1.png", name: "one.png" },
+      { src: "/api/files/2.png", name: "two.png" },
+      { src: "/api/files/3.png", name: "three.png" },
+    ];
+    const onClose = vi.fn();
+    await mount({ image: images[0]!, images, initialIndex: 99, onClose });
+
+    // initialIndex is clamped to the last valid item (3 of 3).
+    expect(dialog()!.textContent).toContain("three.png");
+    expect(dialog()!.textContent).toContain(t("attach.position", { index: 3, count: 3 }));
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/3.png");
+
+    // Next wraps from 3 -> 1.
+    const nextBtn = dialog()!.querySelector<HTMLButtonElement>(`button[aria-label="${t("attach.next")}"]`)!;
+    await act(async () => { nextBtn.click(); });
+    expect(dialog()!.textContent).toContain("one.png");
+    expect(dialog()!.textContent).toContain(t("attach.position", { index: 1, count: 3 }));
+
+    // Previous wraps from 1 -> 3.
+    const prevBtn = dialog()!.querySelector<HTMLButtonElement>(`button[aria-label="${t("attach.previous")}"]`)!;
+    await act(async () => { prevBtn.click(); });
+    expect(dialog()!.textContent).toContain("three.png");
+
+    // ArrowLeft and ArrowRight navigate and prevent default.
+    const leftEvent = new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true });
+    await act(async () => { window.dispatchEvent(leftEvent); });
+    expect(leftEvent.defaultPrevented).toBe(true);
+    expect(dialog()!.textContent).toContain("two.png");
+
+    const rightEvent = new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true });
+    await act(async () => { window.dispatchEvent(rightEvent); });
+    expect(rightEvent.defaultPrevented).toBe(true);
+    expect(dialog()!.textContent).toContain("three.png");
+
+    // Escape closes via the latest onClose callback.
+    const nextOnClose = vi.fn();
+    await act(async () => {
+      root.render(createElement(AttachmentPreviewDialog, { image: images[0]!, images, initialIndex: 99, onClose: nextOnClose }));
+    });
+    const escEvent = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    await act(async () => { window.dispatchEvent(escEvent); });
+    expect(escEvent.defaultPrevented).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(nextOnClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an error alert on image load failure, retries cleanly, and clears failure on navigation", async () => {
+    const images: PreviewImage[] = [
+      { src: "/api/files/broken.png", name: "broken.png" },
+      { src: "/api/files/good.png", name: "good.png" },
+    ];
+    await mount({ image: images[0]!, images, initialIndex: -5 });
+
+    // Negative initialIndex clamps to 0.
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/broken.png");
+
+    await act(async () => { previewImg()!.dispatchEvent(new Event("error")); });
+    expect(previewImg()).toBeNull();
+    const alert = dialog()!.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(t("attach.imageFailed"));
+
+    // Clicking Retry mounts a fresh img element and returns to loading state.
+    const retryBtn = alert!.querySelector<HTMLButtonElement>("button")!;
+    await act(async () => { retryBtn.click(); });
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+    expect(dialog()!.querySelector('[role="status"]')).not.toBeNull();
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/broken.png");
+
+    // Failing again and navigating clears failed state for the next image.
+    await act(async () => { previewImg()!.dispatchEvent(new Event("error")); });
+    expect(dialog()!.querySelector('[role="alert"]')).not.toBeNull();
+
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true })); });
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/good.png");
+  });
+
+  it("traps Tab and Shift+Tab focus within the dialog controls", async () => {
+    const image: PreviewImage = {
+      src: "/api/files/focus.png",
+      name: "focus.png",
+      downloadUrl: "/api/files/focus.png",
+      openUrl: "https://example.test/focus.png",
+    };
+    await mount({ image });
+
+    const el = dialog()!;
+    const focusable = [...el.querySelectorAll<HTMLElement>('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')];
+    expect(focusable.length).toBe(3);
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+
+    // Shift+Tab from dialog container wraps to the last focusable element.
+    expect(document.activeElement).toBe(el);
+    const shiftTabFromDialog = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
+    await act(async () => { window.dispatchEvent(shiftTabFromDialog); });
+    expect(shiftTabFromDialog.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+
+    // Tab from the last focusable element wraps to the first.
+    const tabFromLast = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+    await act(async () => { window.dispatchEvent(tabFromLast); });
+    expect(tabFromLast.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+
+    // Shift+Tab from the first focusable element wraps back to the last.
+    const shiftTabFromFirst = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
+    await act(async () => { window.dispatchEvent(shiftTabFromFirst); });
+    expect(shiftTabFromFirst.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+  });
+});

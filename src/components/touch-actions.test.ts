@@ -24,6 +24,7 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/ChatHeadPill.tsx", snippet: "-ml-2 flex w-0 shrink-0 overflow-hidden opacity-0", why: "decorative chevron in the Simple bot badge; the whole badge is the tap target" },
   { file: "components/RoomHeader.tsx", snippet: "-ml-1 w-0 shrink-0 text-ink-secondary", why: "decorative chevron on the Simple room name; the whole name is the tap target" },
   { file: "components/SidebarConnectApps.tsx", snippet: "opacity-80 grayscale", why: "decorative app logos, already visible at 80% without hover; the whole Apps row is the tap target" },
+  { file: "components/RichTable.tsx", snippet: "min-w-0 truncate pe-2 text-[12px] tabular-nums transition-opacity group-hover/table:opacity-0", why: "the row count making room for the table card's hover plate; nothing to tap" },
   { file: "components/PlacesRail.tsx", snippet: "h-2 opacity-0 group-hover/tile:opacity-100", why: "decorative pill beside a rail tile on hover; the tile is the tap target and has its own focus ring" },
 ];
 

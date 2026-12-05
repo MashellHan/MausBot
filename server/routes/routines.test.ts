@@ -62,6 +62,8 @@ async function createFixture(options: {
   cloudRoutineAuthors?: RoutineRouteDeps["cloudRoutineAuthors"];
   phoneRoutineAuthors?: RoutineRouteDeps["phoneRoutineAuthors"];
   phoneRoutineEdited?: RoutineRouteDeps["phoneRoutineEdited"];
+  ownHomeOwner?: (auth: RequestAuth) => boolean;
+  routineLending?: boolean;
 } = {}) {
   const list = [...(options.routines ?? [makeRoutine()])];
   const runs = [...(options.runs ?? [makeRun()])];
@@ -130,6 +132,8 @@ async function createFixture(options: {
     cloudOwnerSession: options.cloudOwnerSession ?? ((auth) => auth === OWNER_AUTH),
     cloudOwnerPerson: (person) => person === (options.cloudOwnerKey ?? "p_owner"),
     ownerOrAdmin: (auth) => auth === OWNER_AUTH,
+    ownHomeOwner: options.ownHomeOwner ?? ((auth) => auth === OWNER_AUTH),
+    routineLending: () => options.routineLending ?? false,
     cloudRoutineAuthors: options.cloudRoutineAuthors ?? null,
     phoneRoutineAuthors: options.phoneRoutineAuthors ?? null,
     phoneRoutineEdited: options.phoneRoutineEdited ?? vi.fn(),
@@ -318,5 +322,20 @@ describe("createRoutineRoutes", () => {
     expect(await call("DELETE", "/api/routines")).toEqual({ status: 404, body: { error: "not routed" } });
     expect(await call("GET", "/api/routine-runs/run-1/cancel")).toEqual({ status: 404, body: { error: "not routed" } });
     expect(CLOUD_NOBODY_KEY).toMatch(/^p_/);
+  });
+
+  it("enforces routineLendRefusal on POST and PATCH when useLentComputer is set", async () => {
+    const { call } = await createFixture({
+      auth: GUEST_AUTH,
+      routineLending: true,
+      ownHomeOwner: (auth) => auth === OWNER_AUTH,
+      routines: [makeRoutine({ id: "rt-lent", useLentComputer: true })],
+    });
+    const postRes = await call("POST", "/api/routines", { name: "Lent", prompt: "Do work", botId: "bot-1", useLentComputer: true });
+    expect(postRes.status).toBe(403);
+    const patchRes = await call("PATCH", "/api/routines/rt-lent", { prompt: "Changed" });
+    expect(patchRes.status).toBe(403);
+    const offRes = await call("PATCH", "/api/routines/rt-lent", { useLentComputer: false });
+    expect(offRes.status).toBe(200);
   });
 });
