@@ -20,6 +20,9 @@ function parseJsonValue<T>(raw: string, message: string): T {
 }
 
 export function clearImportedMiniAppGrants(db: DatabaseSync): void {
+  if (hasTable(db, "mini_app_update_preferences")) {
+    db.exec("DELETE FROM mini_app_update_preferences");
+  }
   if (!hasTable(db, "mini_apps")) return;
   const columns = db.prepare("PRAGMA table_info(mini_apps)").all();
   const names = new Set(columns.map(({ name }) => name));
@@ -27,6 +30,7 @@ export function clearImportedMiniAppGrants(db: DatabaseSync): void {
   if (names.has("dashboard_kind")) cleared.push("dashboard_kind = NULL");
   if (names.has("agent_team_detail_grant")) cleared.push("agent_team_detail_grant = 0");
   if (names.has("native_kind")) cleared.push("native_kind = NULL");
+  if (names.has("auto_update")) cleared.push("auto_update = NULL");
   db.exec(`UPDATE mini_apps SET ${cleared.join(", ")}`);
 }
 
@@ -72,7 +76,7 @@ export function assertMiniAppExportPrivacy(dataDir: string, shared: boolean): vo
   if (!existsSync(database)) return;
   const db = new DatabaseSync(database, { readOnly: true });
   try {
-    if (["mini_apps", "mini_app_data_datasets", "mini_app_kv"].some((table) => hasTable(db, table) && db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get())) {
+    if (["mini_apps", "mini_app_data_datasets", "mini_app_kv", "mini_app_update_preferences"].some((table) => hasTable(db, table) && db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get())) {
       throw new Error("Local Mini Apps and their Data are private to the workspace owner and cannot be included in a shared team export.");
     }
   } finally { db.close(); }

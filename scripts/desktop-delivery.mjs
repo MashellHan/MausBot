@@ -5,6 +5,7 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -680,15 +681,69 @@ async function stopTargetAppProcesses(targetApp, timeoutMs = 40_000) {
   return runningAppPids(targetApp);
 }
 
-async function assertLiveIdle({ targetApp }) {
-  const state = await fetchJson("http://127.0.0.1:8799/api/bots?messages=0");
-  if (Object.values(state.botQueuedMessages ?? {}).some(Boolean)) throw new Error("Bot messages are queued");
-  const agents = [...(state.bots ?? []), ...((state.bots ?? []).flatMap((bot) => bot.tasks ?? [])), ...(state.groups ?? [])];
+export const CLOSED_SNAPSHOT_EXCLUDED_DIRS = new Set([
+  "task-workspaces", "workspaces", "cache", "agent-browser-profiles", "browser",
+  "native", "tools", "events", "attachments", "memory-journal",
+  "codex-instructions", "delivered-output", "engine-runs", "app-docs",
+  "signing", ".openmausbot-server-child",
+]);
+
+function hasQueuedItems(value) {
+  return Array.isArray(value) ? value.length > 0 : typeof value === "number" ? value > 0 : Boolean(value);
+}
+
+export function findActiveLiveWork(state) {
+  const queued = Object.entries(state?.botQueuedMessages ?? {}).filter(([, value]) => hasQueuedItems(value)).map(([botId]) => botId);
+  if (queued.length > 0) return `Bot messages are queued (${queued.join(", ")})`;
+  const agents = [
+    ...(state?.bots ?? []),
+    ...((state?.bots ?? []).flatMap((bot) => bot.tasks ?? [])),
+    ...(state?.groups ?? []),
+    ...((state?.groups ?? []).flatMap((group) => group.tasks ?? [])),
+  ];
   for (const agent of agents) {
-    if (agent.busy || agent.working || agent.waitingForTeammates || agent.pendingPermission || agent.pendingQuestion || agent.activeTurn || agent.queue || agent.busyBotId || (agent.activity && agent.activity !== "idle")) {
-      throw new Error(`Active work on ${agent.name || agent.id}`);
+    if (agent.busy || agent.working || agent.waitingForTeammates || agent.pendingPermission || agent.pendingQuestion || agent.activeTurn || hasQueuedItems(agent.queue) || agent.busyBotId || (agent.activity && agent.activity !== "idle")) {
+      return `Active work on ${agent.name || agent.title || agent.id || agent.threadId || "unknown"}`;
     }
   }
+  return null;
+}
+
+function defaultCopySnapshotEntry(src, dest, isDir) {
+  if (process.platform === "darwin") {
+    run("/bin/cp", [isDir ? "-cRp" : "-cp", src, dest], { timeout: 60_000 });
+    return;
+  }
+  cpSync(src, dest, { recursive: isDir, preserveTimestamps: true });
+}
+
+export function copyClosedWorkspaceSnapshot(sourceDir, copyDir, {
+  excludedDirs = CLOSED_SNAPSHOT_EXCLUDED_DIRS,
+  copyEntry = defaultCopySnapshotEntry,
+} = {}) {
+  rmSync(copyDir, { recursive: true, force: true });
+  mkdirSync(copyDir, { recursive: true, mode: 0o700 });
+  const copied = [];
+  const skipped = [];
+  for (const name of readdirSync(sourceDir)) {
+    const srcPath = join(sourceDir, name);
+    const info = lstatSync(srcPath);
+    if (info.isSymbolicLink() || info.isSocket() || info.isFIFO() || (info.isDirectory() && excludedDirs.has(name))) {
+      skipped.push(name);
+      continue;
+    }
+    if (info.isDirectory() || info.isFile()) {
+      copyEntry(srcPath, join(copyDir, name), info.isDirectory());
+      copied.push(name);
+    }
+  }
+  return { copied, skipped };
+}
+
+async function assertLiveIdle({ targetApp }) {
+  const state = await fetchJson("http://127.0.0.1:8799/api/bots?messages=0");
+  const activeWork = findActiveLiveWork(state);
+  if (activeWork) throw new Error(activeWork);
   const pairing = await fetchJson("http://127.0.0.1:8799/api/auth/pairing");
   if (pairing.pairings?.length) throw new Error("Open pairing codes active");
   const routinesPath = join(homedir(), ".openmausbot", "routines.json");
@@ -733,7 +788,7 @@ async function atomicSwitchAndVerify({ worktree, stagedApp, targetApp, jobDir, e
 
     const wsSrc = join(homedir(), ".openmausbot");
     const wsCopy = join(evidence, "closed-workspace");
-    run("/bin/cp", ["-cRp", wsSrc, wsCopy], { cwd: worktree, timeout: 180_000 });
+    copyClosedWorkspaceSnapshot(wsSrc, wsCopy);
     run("pnpm", ["check:delivery", "closed-sqlite", wsSrc, wsCopy], { cwd: worktree, timeout: 60_000 });
 
     mkdirSync(parked, { recursive: true, mode: 0o700 });

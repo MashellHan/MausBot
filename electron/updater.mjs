@@ -5,9 +5,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
+  foreignPackageMessage,
   HAND_OFF_PACKAGE_TYPES,
   linuxPackageType,
   packageInstallCommand,
+  packageManagerFor,
   stagedInstallFile,
 } from "./package-install-command.mjs";
 import { canInstallElevated, installPackageElevated } from "./elevated-install.mjs";
@@ -125,6 +127,10 @@ function packagedUpdateConfigured() {
 // The command is never executed for the person, so nothing here becomes a process argument.
 export function handOffDownloadedPackage(packageType) {
   return async (files) => {
+    // Handing over a command this computer cannot run is worse than saying so: the person sees a terminal and a failure
+    // with no cause. A .deb tree unpacked on Arch gets the AppImage instead (it replaces itself on Restart).
+    const foreign = foreignPackageMessage(packageType);
+    if (foreign) throw new Error(foreign);
     const target = stagedInstallFile(files);
     const command = packageInstallCommand(packageType, target);
     clipboard.writeText(command);
@@ -251,7 +257,8 @@ export function startUpdater(signals = null) {
   const handOff = HAND_OFF_TYPES.has(packageType);
   // On macOS this also starts Squirrel.Mac's native staging at once; a system package is never installed on quit.
   autoUpdater.autoInstallOnAppQuit = !handOff;
-  const elevated = packageType === "deb" && canInstallElevated();
+  // A password prompt only helps where its script's `apt-get` exists; elsewhere it fails as "polkit said no".
+  const elevated = packageType === "deb" && packageManagerFor("deb") !== null && canInstallElevated();
   setState({ installMode: handOff && !elevated ? "handoff" : "restart" });
   updaterCoordinator = createUpdaterCoordinator(autoUpdater, setState, {
     handOffInstall: handOff ? handOffDownloadedPackage(packageType) : null,

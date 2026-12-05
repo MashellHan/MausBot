@@ -264,6 +264,14 @@
   --chat-prose-max: 100%;
   --chat-column-max: 100%;
 }
+:root[data-chat-text-size="small"] {
+  --chat-text-font-size: 13px;
+  --chat-text-line-height: 20px;
+}
+:root[data-chat-text-size="large"] {
+  --chat-text-font-size: 17px;
+  --chat-text-line-height: 24px;
+}
 
 :root {
   --code-color-scheme: dark;
@@ -1295,6 +1303,13 @@
   line-height: 22px;
   font-family: "omb-chat", var(--font-sans);
 }
+:root[data-chat-text-size] .chat-column :is(.chat-text, .chat-md, .chat-raw-markdown) {
+  font-size: var(--chat-text-font-size);
+  line-height: var(--chat-text-line-height);
+}
+:root[data-chat-text-size] .chat-column .chat-spoiler {
+  font-size: inherit;
+}
 .chat-md :is(strong, b) {
   font-weight: 600;
 }
@@ -2318,6 +2333,21 @@ body {
    would make Chromium draw the keyboard ring there; menu-press.ts marks the trigger until its next key or blur. */
 [data-quiet-focus]:focus-visible {
   outline: none;
+}
+/* A dropdown's open menu shows the keyboard's place as its highlighted row, not a ring round the menu. */
+[data-select-menu]:focus-visible {
+  outline: none;
+}
+/* A dropdown's button stands in for its select, so it shows focus the way a field does (below). */
+[data-select-trigger]:focus-visible {
+  outline: none;
+}
+[data-select-trigger]:focus-visible:not([aria-invalid="true"]) {
+  border-color: var(--color-focus);
+}
+[data-settings-look] [data-select-trigger]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
 }
 /* A menu row shows keyboard focus as its hover fill. */
 [role="menu"] :is(button, [role^="menuitem"]):focus-visible {
