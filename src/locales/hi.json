@@ -4394,5 +4394,18 @@
   "server.teamMemory.forget": "भुलाएँ",
   "server.teamMemory.keep": "रखें",
   "server.teamMemory.forgetWhy": "{entry} · कारण: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} ने विभाग की मेमोरी से हटाया: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} ने विभाग की मेमोरी से हटाया: {title}",
+  "native.sshLaunch.connecting": "{name} से कनेक्ट हो रहा है…",
+  "native.sshLaunch.fellBack": "{reason} अभी आप यही कंप्यूटर पर हैं। जब {name} फिर से जवाब देगा, ऐप उस पर वापस चला जाएगा।",
+  "native.sshLaunch.stay": "यही कंप्यूटर पर रहें",
+  "native.sshLaunch.back": "{name} वापस आ गया",
+  "native.sshLaunch.switchBack": "उस पर जाएँ",
+  "native.sshLaunch.notNow": "अभी नहीं",
+  "native.sshLaunch.dropped": "{name} ने फिर से जवाब देना बंद कर दिया, इसलिए ऐप यही कंप्यूटर पर रहेगा। {name} के वापस आने पर यह फिर पूछेगा।",
+  "native.sshLaunch.reason.down": "यह कंप्यूटर अभी SSH से उस तक नहीं पहुँच पा रहा।",
+  "native.sshLaunch.reason.noServer": "मशीन जवाब दे रही है, पर उस पर सर्वर नहीं चल रहा।",
+  "native.sshLaunch.reason.slow": "उसने समय पर जवाब नहीं दिया।",
+  "native.sshLaunch.pickPlace": "बाईं ओर कोई दूसरी जगह चुनें, या वापस आने पर उसे सर्वर मेन्यू से फिर से चुनें।",
+  "servers.makeHomeConfirm": "मेरे बॉट ले जाएँ",
+  "servers.makeHomeAfter": "इसके बाद यह कंप्यूटर बाईं ओर की जगहों की सूची से हट जाता है। वापस जाने के लिए, उस सूची से {name} हटाएँ: इस कंप्यूटर की अपनी कॉपी, जैसी वह जाने से पहले थी, फिर से खुल जाती है।"
 }
