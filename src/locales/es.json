@@ -1247,6 +1247,8 @@
   "chat.now.readPage": "Leyó una página",
   "chat.now.readSite": "Leyó {target}",
   "chat.now.searchedFiles": "Buscó en archivos",
+  "chat.activity.stepsOne": "1 paso",
+  "chat.activity.stepsMany": "{count} pasos",
   "chat.now.searchedWeb": "Buscó en la web",
   "chat.now.searchedWebFor": "Buscó «{target}» en la web",
   "chat.now.stateDone": "hecho",

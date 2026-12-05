@@ -4820,7 +4820,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11934,7 +11936,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16449,7 +16453,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20822,7 +20828,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -32864,7 +32872,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45002,7 +45012,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -53346,7 +53358,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -61158,7 +61172,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73321,7 +73337,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -81187,7 +81205,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -87795,7 +87815,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -92587,7 +92609,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99358,7 +99382,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -112094,7 +112120,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -124150,7 +124178,9 @@
       "composer.mention.noMatch": "73adb586b30d23e904830a38cc7649d67a3e56caa49f633a32ce452b348c784e",
       "team.manageIntroNoDepartment": "ee0fce3b951ef6aceb86061a2a6522270919a29f5f0296c7003e0d9b380517ea",
       "team.noDepartment": "fc8437bb0fb3e57119a7a232006e40565af34e261ab398f36f84f5636bfd5693",
-      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4"
+      "team.saveAsTemplate": "5e0170017e90e9ab02680a085a1309a3f9a5b1437b5dc6b1121e39a65f2681b4",
+      "chat.activity.stepsOne": "3ce6013c3da88dd7d4644690732fbbce32b083b7fd9efa6e3dac54b1500c07e4",
+      "chat.activity.stepsMany": "7b859bb9f07beb60d0589d1bfa4784dacd8850e5b7f5bb5bf9908c095ba4d46e"
     }
   }
 }

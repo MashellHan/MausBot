@@ -1029,6 +1029,8 @@
   "chat.now.readPage": "Đã đọc một trang",
   "chat.now.readSite": "Đã đọc {target}",
   "chat.now.searchedFiles": "Đã tìm trong các tệp",
+  "chat.activity.stepsOne": "1 bước",
+  "chat.activity.stepsMany": "{count} bước",
   "chat.now.searchedWeb": "Đã tìm kiếm trên web",
   "chat.now.searchedWebFor": "Đã tìm “{target}” trên web",
   "chat.now.stateDone": "xong",

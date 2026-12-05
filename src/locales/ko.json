@@ -1645,6 +1645,8 @@
   "chat.now.readPage": "페이지 읽음",
   "chat.now.readSite": "{target} 읽음",
   "chat.now.searchedFiles": "파일 검색함",
+  "chat.activity.stepsOne": "1단계",
+  "chat.activity.stepsMany": "{count}단계",
   "chat.now.searchedWeb": "웹 검색함",
   "chat.now.searchedWebFor": "웹에서 “{target}” 검색함",
   "chat.now.stateDone": "완료",

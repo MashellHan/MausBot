@@ -1029,6 +1029,8 @@
   "chat.now.readPage": "Bir sayfa okudu",
   "chat.now.readSite": "{target} sayfasını okudu",
   "chat.now.searchedFiles": "Dosyalarda arama yaptı",
+  "chat.activity.stepsOne": "1 adım",
+  "chat.activity.stepsMany": "{count} adım",
   "chat.now.searchedWeb": "Web'de arama yaptı",
   "chat.now.searchedWebFor": "Web'de “{target}” aradı",
   "chat.now.stateDone": "tamamlandı",

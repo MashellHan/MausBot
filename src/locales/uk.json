@@ -565,6 +565,8 @@
   "chat.now.readPage": "Прочитав сторінку",
   "chat.now.readSite": "Прочитав {target}",
   "chat.now.searchedFiles": "Шукав у файлах",
+  "chat.activity.stepsOne": "1 крок",
+  "chat.activity.stepsMany": "{count} кроків",
   "chat.now.searchedWeb": "Шукав в інтернеті",
   "chat.now.searchedWebFor": "Шукав в інтернеті «{target}»",
   "chat.now.stateDone": "готово",

@@ -526,6 +526,8 @@
   "chat.now.readPage": "एक पेज पढ़ा",
   "chat.now.readSite": "{target} पढ़ा",
   "chat.now.searchedFiles": "फ़ाइलें खोजीं",
+  "chat.activity.stepsOne": "1 चरण",
+  "chat.activity.stepsMany": "{count} चरण",
   "chat.now.searchedWeb": "वेब पर खोजा",
   "chat.now.searchedWebFor": "वेब पर “{target}” खोजा",
   "chat.now.stateDone": "पूरा",
