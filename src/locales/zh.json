@@ -12757,5 +12757,18 @@
   "server.teamMemory.forget": "忘记",
   "server.teamMemory.keep": "保留",
   "server.teamMemory.forgetWhy": "{entry} · 原因：{why}",
-  "approval.applied.teamMemoryForgotten": "{name} 已从部门记忆中移除：{title}"
+  "approval.applied.teamMemoryForgotten": "{name} 已从部门记忆中移除：{title}",
+  "native.sshLaunch.connecting": "正在连接 {name}…",
+  "native.sshLaunch.fellBack": "{reason} 现在先切换到这台电脑。{name} 再次响应后，应用会自动切回去。",
+  "native.sshLaunch.stay": "留在这台电脑",
+  "native.sshLaunch.back": "{name} 已恢复",
+  "native.sshLaunch.switchBack": "切换过去",
+  "native.sshLaunch.notNow": "以后再说",
+  "native.sshLaunch.dropped": "{name} 又停止响应了，所以应用会留在这台电脑。{name} 恢复后会再次询问。",
+  "native.sshLaunch.reason.down": "这台电脑现在无法通过 SSH 连接到它。",
+  "native.sshLaunch.reason.noServer": "机器有响应，但上面的服务器没有运行。",
+  "native.sshLaunch.reason.slow": "它没有及时响应。",
+  "native.sshLaunch.pickPlace": "在左侧选择其他位置，或在它恢复后从“服务器”菜单中再次选择。",
+  "servers.makeHomeConfirm": "搬移我的机器人",
+  "servers.makeHomeAfter": "之后这台电脑会离开左侧的地点列表。若要改回来，请从该列表移除 {name}：这台电脑搬移前的那份会再次打开。"
 }

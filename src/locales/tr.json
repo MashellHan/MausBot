@@ -6629,5 +6629,18 @@
   "server.teamMemory.forget": "Unut",
   "server.teamMemory.keep": "Sakla",
   "server.teamMemory.forgetWhy": "{entry} · Neden: {why}",
-  "approval.applied.teamMemoryForgotten": "{name}, departman belleğinden kaldırdı: {title}"
+  "approval.applied.teamMemoryForgotten": "{name}, departman belleğinden kaldırdı: {title}",
+  "native.sshLaunch.connecting": "{name} ile bağlantı kuruluyor…",
+  "native.sshLaunch.fellBack": "{reason} Şimdilik Bu bilgisayar'dasınız. {name} yeniden yanıt verdiğinde uygulama ona geri döner.",
+  "native.sshLaunch.stay": "Bu bilgisayarda kal",
+  "native.sshLaunch.back": "{name} geri döndü",
+  "native.sshLaunch.switchBack": "Ona geç",
+  "native.sshLaunch.notNow": "Şimdi değil",
+  "native.sshLaunch.dropped": "{name} yine yanıt vermiyor, bu yüzden uygulama Bu bilgisayar'da kalıyor. {name} geri geldiğinde yeniden sorar.",
+  "native.sshLaunch.reason.down": "Bu bilgisayar şu anda ona SSH üzerinden ulaşamıyor.",
+  "native.sshLaunch.reason.noServer": "Makine yanıt veriyor ama üzerindeki sunucu çalışmıyor.",
+  "native.sshLaunch.reason.slow": "Zamanında yanıt vermedi.",
+  "native.sshLaunch.pickPlace": "Soldan başka bir yer seçin ya da geri geldiğinde Sunucu menüsünden yeniden seçin.",
+  "servers.makeHomeConfirm": "Botlarımı taşı",
+  "servers.makeHomeAfter": "Bu bilgisayar sonra soldaki yerler listesinden çıkar. Geri dönmek için {name} öğesini o listeden kaldırın: bu bilgisayarın taşımadan önceki kendi kopyası yeniden açılır."
 }
