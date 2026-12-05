@@ -111,7 +111,7 @@ import { createDataRoutes } from "./data/routes.ts";
 import { DataSheetRegistry } from "./data/sheet.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, teamComputerPrompt, type TeamComputerRecord } from "./team-computers.ts";
-import { isEffortLevel, type AuthPairResponse, type CardAnswerer, type LoopbackSessionResponse, type SignedInSessionResponse, type PairResponse, type ResolvedSender, type ServerFrame, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
+import { isEffortLevel, type AuthPairResponse, type CardAnswerer, type LoopbackSessionResponse, type SignedInSessionResponse, type PairResponse, type ResolvedSender, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
 import { modelEffortLevels } from "../shared/model-selection.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard } from "../shared/ask-question.ts";
 import { parseToolScope } from "../shared/tool-scope.ts";
@@ -603,6 +603,7 @@ import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { create
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts"; import { createBotDocumentRoutes } from "./routes/bot-documents.ts"; import { createBotLibraryRoutes } from "./routes/bot-library.ts";
 import { createCalendarCallRoutes } from "./routes/calendar-calls.ts";
 import { createRoutineRoutes } from "./routes/routines.ts";
+import { createTeamMapEventsRoutes } from "./routes/team-map-events.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts"; import { privateUntilShared } from "./new-bot-sharing.ts"; import { createShareNotice } from "./host/share-notice.ts"; import { memberDeleteRefusal } from "./host/member-bots.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -12132,6 +12133,22 @@ ROUTES.push(createRoutineRoutes({
   phoneRoutineAuthors: phones.routineAuthors, phoneRoutineEdited: phones.routineEdited,
   moveFrozen: () => moveFreeze.frozen(), ownerStartedRoutineRuns,
 }));
+ROUTES.push(createTeamMapEventsRoutes({
+  store, viewerFor, visibleTo, lastRowAt,
+  liveEdges: () => coordinator.liveEdges(),
+  phoneKey, focusKeyForAuth, openEventFeed,
+  buildClient: ({ writer, auth, viewer, pushKey, focusKey, sessionId, screens, threadFrames, appWindow }) => ({
+    ...writer, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}), ...(focusKey ? { focusKey } : {}),
+    sessionId, screens, threadFrames, appWindow,
+  }),
+  streamId: STREAM_ID,
+  lastSeq: () => lastSeq,
+  audienceChangedAt: () => audienceChangedAt,
+  cursorSeq, replayBuffer,
+  botFramesResumable: (since, client) => botFrames.resumable(since, threadFramesFor(client)),
+  streamJson, sseClients,
+  clearFocusedThread: (focusKey) => webPush.setFocusedThread(focusKey, null),
+}));
 ROUTES.push(createBotMessageRoutes({
   store, registry, handoffs, liveTurn: (threadId) => liveTurns.running(threadId), phoneSecretSubmissions, directTurnDispatchClaims, groupSpeakers,
   routines: () => routines,
@@ -14647,63 +14664,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         return json(res, answer.status, answer.body);
       }
       return json(res, 404, { error: "unknown internal endpoint" });
-    }
-
-    // Prompts and replies never leave their transcripts: this projection carries only ids, relationships, labels and timestamps.
-    if (method === "GET" && path === "/api/team-map") {
-      const mapped = new Set(store.bots.filter((bot) => !bot.hidden && visible.bot(bot.id)).map((bot) => bot.id));
-      const collaborations = store.groups
-        .filter(
-          (group) =>
-            group.dm === true &&
-            group.memberIds.length === 2 &&
-            group.memberIds.every((botId) => mapped.has(botId)),
-        )
-        .map((group) => ({
-          groupId: group.id,
-          botIds: [group.memberIds[0], group.memberIds[1]] as [string, string],
-          lastAt: lastRowAt(group.threadId) ?? group.createdAt,
-        }))
-        .sort((a, b) => b.lastAt - a.lastAt);
-      const handoffs = coordinator.liveEdges()
-        .filter((edge) =>
-          mapped.has(edge.sourceBotId)
-          && mapped.has(edge.targetBotId)
-          && (!edge.groupId || visible.group(edge.groupId)));
-      const links = (state: "queued" | "running") =>
-        handoffs.flatMap(({ state: edgeState, ...link }) => edgeState === state ? [link] : []);
-      return json(res, 200, {
-        collaborations,
-        queued: links("queued"),
-        running: links("running"),
-      });
-    }
-
-    if (method === "GET" && path === "/api/events") {
-      const pushKey = phoneKey(auth);
-      const focusKey = focusKeyForAuth(auth);
-      let active: SseClient | undefined;
-      return openEventFeed(req, res, auth, writer => {
-        const client: SseClient = {
-          ...writer, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}), ...(focusKey ? { focusKey } : {}),
-          sessionId: auth.kind === "session" ? auth.session.id : undefined,
-          screens: url.searchParams.get("screens") !== "off", threadFrames: url.searchParams.get("frames") === "thread", appWindow: url.searchParams.get("window") === "1",
-        };
-        active = client;
-        const since = cursorSeq(req.headers["last-event-id"]) ?? cursorSeq(url.searchParams.get("since") ?? undefined);
-        const resumed = since !== null && since <= lastSeq && replayBuffer.covers(since, lastSeq)
-          && botFrames.resumable(since, threadFramesFor(client))
-          && !(viewer.kind === "member" && audienceChangedAt > 0 && since <= audienceChangedAt);
-        if (!client.send("hello", JSON.stringify({ kind: "hello", cursor: `${STREAM_ID}:${lastSeq}`, resumed } satisfies ServerFrame))) return;
-        if (resumed) {
-          for (const buffered of replayBuffer) {
-            if (buffered.seq <= since) continue;
-            const json = streamJson(client, buffered);
-            if (json !== null && !client.send(buffered.kind, json, `${STREAM_ID}:${buffered.seq}`)) return;
-          }
-        }
-        sseClients.add(client);
-      }, () => { if (active) { sseClients.delete(active); if (active.focusKey && ![...sseClients].some((other) => other.focusKey === active!.focusKey)) webPush.setFocusedThread(active.focusKey, null); } });
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/cards\/([\w-]+)$/);
