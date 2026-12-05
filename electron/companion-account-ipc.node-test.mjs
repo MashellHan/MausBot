@@ -9,8 +9,9 @@ import localOrigin from "./local-origin.cjs";
 const source = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const slice = (from, to) => {
   const start = source.indexOf(from);
-  const end = source.indexOf(to, start);
-  assert.ok(start >= 0 && end > start, `main.mjs no longer has ${from}`);
+  const end = start >= 0 ? source.indexOf(to, start) : -1;
+  assert.ok(start >= 0, `main.mjs no longer has ${from}`);
+  assert.ok(end > start, `main.mjs no longer has ${to} after ${from}`);
   return source.slice(start, end);
 };
 
@@ -48,7 +49,7 @@ test("the desktop holds its address on demand, read from the running companion",
     managedEndpointNeed,
     companionE2E: { prime: async () => { primed.push(1); } },
   });
-  vm.runInContext(`${slice("function ensureCompanionAccountService()", "// Everything the bug-report bundle needs")}
+  vm.runInContext(`${slice("function ensureCompanionAccountService()", "\nfunction gatherDiagnostics()")}
     globalThis.ensure = ensureCompanionAccountService;`, context);
   context.ensure();
 

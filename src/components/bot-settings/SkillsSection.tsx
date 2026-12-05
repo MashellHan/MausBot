@@ -272,7 +272,7 @@ export function SkillReviewDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="skill-review-title"
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-6"
+      className="ui-scrim fixed inset-0 z-[90] flex items-center justify-center p-6"
     >
       <div className="flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col rounded-2xl bg-card p-5 shadow-2xl">
         <div id="skill-review-title" className="text-[16px] font-semibold text-ink">
@@ -571,7 +571,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                     <div className="truncate font-mono text-[13px] text-ink">{skill.name}</div>
                     {(libraryOn || onAllBots(skill) || skill.origin === "imported" || inFolder(skill)) && (
                       <span
-                        className="ml-1.5 rounded bg-control px-1 py-px font-mono text-[10px] uppercase tracking-wide text-ink-secondary"
+                        className="ms-1.5 rounded bg-control px-1 py-px font-mono text-[11px] uppercase tracking-wide text-ink-secondary"
                         title={onAllBots(skill) ? t("skills.allBots.tagHint") : skill.origin === "imported" ? t("skills.origin.importedHint") : skill.origin === "native" ? t("skills.origin.nativeHint") : skill.origin === "project" ? t("skills.origin.projectHint") : undefined}
                       >
                         {onAllBots(skill) ? t("skills.allBots.tag") : skill.origin === "imported" ? t("skills.origin.imported") : skill.origin === "native" ? t("skills.origin.native") : skill.origin === "project" ? t("skills.origin.project") : skill.origin === "library" ? t("skills.origin.library") : t("skills.origin.private")}
@@ -652,7 +652,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="skill-view-title"
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-6"
+          className="ui-scrim fixed inset-0 z-[90] flex items-center justify-center p-6"
         >
           <div className="flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col rounded-2xl bg-card p-5 shadow-2xl">
             <div className="flex items-center justify-between gap-3">

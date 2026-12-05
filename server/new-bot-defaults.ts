@@ -5,6 +5,7 @@ import { MAUS_COLOR_NAMES } from "../shared/wire.ts";
 import { botDefaultModelSchema } from "./model-selection-schema.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
 import { parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
+import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
 
 const strings = (max: number, length: number) => z.array(z.string().max(length)).max(max);
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -36,7 +37,7 @@ export const botDefaultsProfileSchema = profilePatchSchema.extend({
   composio: z.boolean().optional(),
   browser: z.boolean().optional(),
   browserProfile: z.string().max(100).nullable().optional(),
-  mcpServers: strings(100, 100).nullable().optional(),
+  mcpServers: strings(MAX_MCP_SERVERS_TOTAL, 100).nullable().optional(),
   toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
     .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).nullable().optional(),
   parkDirectMessages: z.boolean().optional(),
