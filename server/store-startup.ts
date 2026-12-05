@@ -9,13 +9,12 @@ import * as mdb from "./message-db.ts";
 import { BOTS_FILE, type RegistryStore } from "./registry-store.ts";
 import { normalizeLoadedBotTasks, normalizeLoadedBots, normalizeLoadedGroups } from "./store-bootstrap.ts";
 import { titleFromMessage } from "./thread-title.ts";
-import {
-  isProjectEmoji,
-  type BotRecord,
-  type GroupRecord,
-  type Message,
-  type TaskClosedBy,
-  type TaskOpenedBy,
+import type {
+  BotRecord,
+  GroupRecord,
+  Message,
+  TaskClosedBy,
+  TaskOpenedBy,
 } from "./store.ts";
 
 const THREAD_MODEL_COPIES_CLEARED = join(DATA_DIR, "thread-model-copies-cleared");
@@ -47,6 +46,7 @@ export interface StoreStartupHost {
   readonly bot: (id: string) => BotRecord | null;
   readonly messagesFor: (threadId: string) => Message[];
   readonly messagesFile: (threadId: string) => string;
+  readonly isProjectEmoji: (value: unknown) => value is string;
   readonly rememberSections: (names: (string | undefined)[]) => void;
   readonly saveBots: (bots?: BotRecord[], registerSections?: boolean) => void;
   readonly saveGroups: (groups?: GroupRecord[], registerSections?: boolean) => void;
@@ -105,7 +105,7 @@ export function bootstrapStore(host: StoreStartupHost, deps: StoreStartupDeps = 
   const fillAskedAts = !fileExists(askedAtFilledFile) && (botsLoaded || !fileExists(botsFile));
   if (normalizeLoadedBotTasks(bots, {
     clearModelCopies,
-    isProjectEmoji,
+    isProjectEmoji: host.isProjectEmoji,
     firstUserLine: (threadId) => firstStoreUserLine(host, threadId),
   })) botsMigrated = true;
   if (botsMigrated) host.saveBots();

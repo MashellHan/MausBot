@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BotRecord, GroupRecord, Message, TaskRecord } from "./store.ts";
+import { isProjectEmoji, type BotRecord, type GroupRecord, type Message, type TaskRecord } from "./store.ts";
 import {
   bootstrapStore,
   fillStoreTaskAskedAts,
@@ -91,6 +91,7 @@ function makeHost(opts: {
     bot: (id) => bots.find((b) => b.id === id) ?? null,
     messagesFor: (threadId) => messages[threadId] ?? [],
     messagesFile: (threadId) => `/data/messages-${threadId}.json`,
+    isProjectEmoji,
     rememberSections,
     saveBots,
     saveGroups,

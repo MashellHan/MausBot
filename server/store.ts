@@ -224,6 +224,7 @@ export class Store {
       bot: (id) => this.bot(id),
       messagesFor: (threadId) => this.messagesFor(threadId),
       messagesFile,
+      isProjectEmoji,
       rememberSections: (names) => this.rememberSections(names),
       saveBots: (bots, registerSections) => this.saveBots(bots, registerSections),
       saveGroups: (groups, registerSections) => this.saveGroups(groups, registerSections),
