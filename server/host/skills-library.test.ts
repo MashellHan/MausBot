@@ -293,6 +293,7 @@ describe("createSkillsLibraryHost", () => {
       from: { botId: author.id, name: author.name, color: author.color },
       card: {
         title: "Saved skill",
+        subtitle: "",
         options: [],
         requestId: "req-create-1",
         autoApplied: true,
@@ -316,11 +317,11 @@ describe("createSkillsLibraryHost", () => {
     });
 
     // Pending settlement stays private until settled.
-    const pendingResult = host.afterOwnApply(author.id, author.threadId, { id: staged.id, name: "team-cut" }, { ok: true, settlementPending: true });
+    const pendingResult = host.afterOwnApply(author.id, author.threadId, { id: staged.id, name: "team-cut" }, { settlementPending: true });
     expect(pendingResult.shared).toBeUndefined();
 
     // Settled auto-mode shares with Editorial teammates and patches the receipt card.
-    const autoShared = host.afterOwnApply(author.id, author.threadId, { id: staged.id, name: "team-cut" }, { ok: true });
+    const autoShared = host.afterOwnApply(author.id, author.threadId, { id: staged.id, name: "team-cut" }, { settlementPending: false });
     expect(autoShared.shared).toContain("Shared with Cutter, Colorist.");
     expect(store.bot(author.id)?.assignedSkills).toContain("team-cut");
     expect(store.bot(mate.id)?.assignedSkills).toContain("team-cut");
@@ -430,6 +431,7 @@ describe("createSkillsLibraryHost", () => {
       from: { botId: author.id, name: author.name, color: author.color },
       card: {
         title: "Switch skill",
+        subtitle: "Turn off doc-style",
         options: [],
         requestId: "req-switch",
         autoApplied: true,
@@ -461,6 +463,7 @@ describe("createSkillsLibraryHost", () => {
       from: { botId: other.id, name: other.name, color: other.color },
       card: {
         title: "Saved skill",
+        subtitle: "Style guide",
         options: [],
         requestId: "req-wrong-bot",
         autoApplied: true,
@@ -493,6 +496,7 @@ describe("createSkillsLibraryHost", () => {
       from: { botId: author.id, name: author.name, color: author.color },
       card: {
         title: "Saved skill",
+        subtitle: "Style guide",
         options: [],
         requestId: "req-valid",
         autoApplied: true,
