@@ -78,6 +78,8 @@ export interface OverviewFacts {
   cloudHome?: boolean;
   connectedApps: { configured: boolean; authoritative: boolean; services: string[] };
   sectionPeers: number;
+  /** Set while a department rule limits this bot: the bots it still reaches in other departments, and who it goes through. */
+  departmentRule?: { reach: "chiefs" | "closed"; across: string[]; through: string | null };
   timeZone: string;
   recent: Array<{ at: number; summary: string }>;
 }
@@ -245,10 +247,18 @@ function reachesLines(facts: OverviewFacts): string[] {
   }
   if (facts.browserEnabled && facts.engine?.browserMcp && facts.bot.browser !== false && facts.bot.computer !== "off") lines.push("Has the built-in browser.");
   const peers = facts.sectionPeers;
+  const rule = facts.departmentRule;
   if (facts.engine?.agentsMcp && peers > 0 && facts.bot.peers?.length !== 0) {
-    lines.push(Array.isArray(facts.bot.peers)
-      ? "Talks only to the bots chosen for it."
-      : peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots, in any department.`);
+    if (Array.isArray(facts.bot.peers)) lines.push("Talks only to the bots chosen for it.");
+    else if (rule) {
+      if (rule.across.length > 0) lines.push(`Works with its department, and across departments with: ${rule.across.join(", ")}.`);
+      else if (rule.reach === "chiefs" && rule.through) lines.push(`Works with its department; other departments through ${rule.through}.`);
+      else lines.push("Works only with its department.");
+    } else lines.push(peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots, in any department.`);
+  } else if (facts.engine?.agentsMcp && rule && facts.bot.peers?.length !== 0) {
+    if (rule.across.length > 0) lines.push(`Works with its department, and across departments with: ${rule.across.join(", ")}.`);
+    else if (rule.reach === "chiefs" && rule.through) lines.push(`Works with its department; other departments through ${rule.through}.`);
+    else lines.push("Works only with its department.");
   }
   if (facts.bot.chiefOfStaff) lines.push("Coordinates its department as Chief of Staff.");
   if (facts.bot.chiefOfStaff && facts.bot.managedSections?.length) {

@@ -13,9 +13,11 @@ import { isMcpSignInCard } from "../host/mcp-sign-in-cards.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Message, Store } from "../store.ts";
 import { userError } from "../user-errors.ts";
+import type { createSettingsApps } from "./settings-own-apps.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 type CardReply = { status: number; body: Record<string, unknown> };
+type SettingsApps = ReturnType<typeof createSettingsApps>;
 
 export interface ConnectorRouteDeps {
   cfg(): AppConfig;
@@ -31,6 +33,7 @@ export interface ConnectorRouteDeps {
     | "removeService"
     | "normalizeAccountAlias"
   >;
+  settingsApps?: Pick<SettingsApps, "status" | "authorize" | "remove">;
   nativeToolListing(): Record<string, unknown>;
   managedPolicy: { appRefusal(slug: string): string | null | undefined };
   routineHolds(): { connections(change: "added" | "removed"): unknown } | null | undefined;
@@ -65,6 +68,7 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
   const {
     store,
     composio,
+    settingsApps,
     managedPolicy,
     connectionHealth,
     connectCardSettle,
@@ -103,7 +107,7 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       }
       const status = await composio.connectionStatus(cfg, services.length ? services : composio.CURATED_SLUGS);
       if (services.length) connectCardSettle.services(status); // Settings polls these after Connect: older open cards stop waiting.
-      return json(res, 200, { configured: true, services: status });
+      return json(res, 200, { configured: true, ...(settingsApps ? await settingsApps.status(auth, status) : { services: status }) });
     }
 
     let m = path.match(/^\/api\/connectors\/([\w-]+)\/authorize$/);
@@ -111,6 +115,8 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       const body = await readBody(req);
       const refused = managedPolicy.appRefusal(m[1]!);
       if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
+      const own = await settingsApps?.authorize(auth, m[1]!, body.alias as string | undefined);
+      if (own) return json(res, own.status, own.body);
       const started = await composio.authorizeService(cfg, m[1]!, body.alias as string | undefined);
       void deps.routineHolds()?.connections("added");
       connectionHealth.added("app", m[1]!, auth.kind === "session" ? auth.session.email ?? null : null);
@@ -119,6 +125,8 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
 
     m = path.match(/^\/api\/connectors\/([\w-]+)\/accounts\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})$/);
     if (m && method === "DELETE") {
+      const own = await settingsApps?.remove(auth, m[1]!);
+      if (own) return json(res, own.status, own.body);
       const removed = await composio.removeAccount(cfg, m[1]!, m[2]!);
       void deps.routineHolds()?.connections("removed");
       return json(res, 200, removed);
@@ -126,6 +134,8 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
 
     m = path.match(/^\/api\/connectors\/([\w-]+)$/);
     if (m && method === "DELETE") {
+      const own = await settingsApps?.remove(auth, m[1]!);
+      if (own) return json(res, own.status, own.body);
       const removed = await composio.removeService(cfg, m[1]!);
       void deps.routineHolds()?.connections("removed");
       connectionHealth.removed("app", m[1]!);

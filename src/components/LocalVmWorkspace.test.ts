@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import type { AppState, Bot } from "@/state/store";
+import { pickOption, selectBehind } from "@/testing/select";
 
 const fixture = vi.hoisted(() => ({
   api: vi.fn(),
@@ -135,7 +136,7 @@ function paneSections(): HTMLElement[] {
 }
 
 function paneSelect(index: 0 | 1): HTMLSelectElement {
-  return container.querySelector<HTMLSelectElement>(`#local-vm-slot-${index}`)!;
+  return selectBehind(container.querySelector(`#local-vm-slot-${index}`))!;
 }
 
 function paneButton(pane: HTMLElement, label: string): HTMLButtonElement | undefined {
@@ -563,11 +564,7 @@ describe("LocalVmWorkspace", () => {
       expect(leftPane!.textContent).toContain(t("vm.workspace.youHaveControl"));
     });
 
-    await act(async () => {
-      const select = paneSelect(0);
-      select.value = "vm-c";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickOption("#local-vm-slot-0", "vm-c", container);
     await vi.waitFor(() => {
       expect(paneSelect(0).value).toBe("vm-c");
       expect(paneSelect(1).value).toBe("vm-b");

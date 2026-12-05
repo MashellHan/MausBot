@@ -24,6 +24,7 @@ function makeCardMessage(overrides: Partial<ConnectorCardData> = {}, id = "msg-1
 
 function setup(overrides: {
   composio?: Partial<ConnectorRouteDeps["composio"]>;
+  settingsApps?: ConnectorRouteDeps["settingsApps"];
   nativeToolListing?: () => Record<string, unknown>;
   appRefusal?: (slug: string) => string | null;
   connectorMessage?: ConnectorRouteDeps["connectorMessage"];
@@ -57,6 +58,7 @@ function setup(overrides: {
     cfg: () => ({}),
     store: { patchMessage },
     composio,
+    ...(overrides.settingsApps ? { settingsApps: overrides.settingsApps } : {}),
     nativeToolListing: overrides.nativeToolListing ?? (() => ({ email: { tools: ["read_mail"] } })),
     managedPolicy: { appRefusal: vi.fn(overrides.appRefusal ?? (() => null)) },
     routineHolds: () => ({ connections }),
@@ -186,6 +188,30 @@ describe("createConnectorRoutes", () => {
       403,
       { error: "Blocked by policy", code: "managed_policy" },
     ]);
+  });
+
+  it("delegates status, authorize, and remove to settingsApps when provided", async () => {
+    const status = vi.fn(async () => ({ services: { gmail: { connected: true, pending: false, status: "ACTIVE", own: true as const } }, ownApps: true as const }));
+    const authorize = vi.fn(async () => ({ status: 200, body: { url: "https://own.example/auth" } }));
+    const remove = vi.fn(async () => ({ status: 200, body: { ok: true, own: true } }));
+    const { call, composio } = setup({ settingsApps: { status, authorize, remove } });
+
+    expect((await call("GET", "/api/connectors")).answer?.slice(1)).toEqual([
+      200,
+      { configured: true, services: { gmail: { connected: true, pending: false, status: "ACTIVE", own: true } }, ownApps: true },
+    ]);
+    expect(status).toHaveBeenCalledTimes(1);
+
+    expect((await call("POST", "/api/connectors/gmail/authorize", { body: { alias: "me" } })).answer?.slice(1)).toEqual([
+      200,
+      { url: "https://own.example/auth" },
+    ]);
+    expect(composio.authorizeService).not.toHaveBeenCalled();
+
+    expect((await call("DELETE", "/api/connectors/gmail/accounts/acc_1")).answer?.slice(1)).toEqual([200, { ok: true, own: true }]);
+    expect((await call("DELETE", "/api/connectors/gmail")).answer?.slice(1)).toEqual([200, { ok: true, own: true }]);
+    expect(composio.removeAccount).not.toHaveBeenCalled();
+    expect(composio.removeService).not.toHaveBeenCalled();
   });
 
   it("routes github and mcp sign-in cards with Cache-Control: no-store and handles 404 for missing cards", async () => {
