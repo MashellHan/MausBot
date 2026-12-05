@@ -1,8 +1,9 @@
 // Loopback requests (Host and Origin both loopback) or paired sessions (bearer, cookie, stream ticket); a session swaps the loopback rule for same-origin (CSRF) and a scope check.
 // Browsers never get loopback trust: a page a bot opens is a browser on this machine too.
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
+import { normalizeClientPlatform, type SessionClientPlatform } from "../shared/session-device.ts";
 
 import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
@@ -275,6 +276,18 @@ export function labelFromUserAgent(userAgent: string | undefined): string {
   return os ? `${browser} on ${os}` : browser;
 }
 
+export function userAgentHeader(header: IncomingHttpHeaders["user-agent"]): string | undefined {
+  return typeof header === "string" ? header : header?.[0];
+}
+
+/** Fields every pairing exchange reads from the HTTP request, plus the OS a companion app names in its body (only a known
+ * one is kept; it only picks the device's icon and group in the device list). */
+export function pairingWireFromRequest(req: IncomingMessage, platform?: unknown): { source: string; userAgent: string | undefined; fallbackLabel: string; platform?: SessionClientPlatform } {
+  const userAgent = userAgentHeader(req.headers["user-agent"]);
+  const known = normalizeClientPlatform(platform);
+  return { source: requestSource(req), userAgent, fallbackLabel: labelFromUserAgent(userAgent), ...(known ? { platform: known } : {}) };
+}
+
 export function parseCookies(header: string | undefined): Map<string, string> {
   const out = new Map<string, string>();
   if (!header) return out;
@@ -536,10 +549,11 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
   { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
   { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
-  // Paired PWA Mini App viewer, query, state, KV, action, and media routes; routes/mini-apps.ts keeps other clients out.
+  // Paired PWA Mini App viewer, query, state, KV, action, media, and owner-update routes; routes/mini-apps.ts keeps other clients out.
   { methods: ["GET"], path: /^\/api\/mini-apps$/ },
   { methods: ["PUT"], path: /^\/api\/mini-apps\/order$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}(?:\/state)?$/ },
+  { methods: ["GET", "POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/update$/ },
   { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/(?:query|query-batch|dashboard|action)$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/kv$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/github-activity\/media$/ },

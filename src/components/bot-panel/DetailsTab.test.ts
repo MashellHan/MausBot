@@ -14,8 +14,13 @@ describe("Details tab item row", () => {
     const [, label, trailing] = spans(markup);
     expect(label).toContain("truncate");
     expect(label).not.toContain("flex-1");
-    expect(trailing).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "justify-end", "text-right"]));
+    expect(trailing).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "justify-end", "text-end"]));
     expect(trailing).not.toContain("shrink-0");
+    expect(markup).toContain("rounded-lg");
+    expect(markup).toContain("text-start");
+    expect(markup).not.toContain("rounded-[8px]");
+    expect(markup).not.toContain("text-left");
+    expect(markup).not.toContain("text-right");
   });
 
   it("keeps a shortcut at its full width and lets the label truncate instead", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots } from "./room-parallel.ts";
+import { GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots, shouldRunParallelRoomRound } from "./room-parallel.ts";
 import type { RoomSpeaker } from "./room-speaker.ts";
 
 describe("ParallelRoomSlots", () => {
@@ -76,5 +76,16 @@ describe("ParallelRoomSlots", () => {
 
     guest.unmark("room-t1", "gen-b");
     expect(guest.has("room-t1")).toBe(false);
+  });
+
+  it("falls back to sequential room rounds when a spend budget or pointed page pick is active", () => {
+    const base = { dm: false, responderCount: 2, turnsPerMember: 1, parallelEnabled: true, hasSpendBudget: false, hasPointedPick: false };
+    expect(shouldRunParallelRoomRound(base)).toBe(true);
+    expect(shouldRunParallelRoomRound({ ...base, hasSpendBudget: true })).toBe(false);
+    expect(shouldRunParallelRoomRound({ ...base, hasPointedPick: true })).toBe(false);
+    expect(shouldRunParallelRoomRound({ ...base, dm: true })).toBe(false);
+    expect(shouldRunParallelRoomRound({ ...base, responderCount: 1 })).toBe(false);
+    expect(shouldRunParallelRoomRound({ ...base, turnsPerMember: 2 })).toBe(false);
+    expect(shouldRunParallelRoomRound({ ...base, parallelEnabled: false })).toBe(false);
   });
 });
