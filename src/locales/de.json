@@ -4842,5 +4842,18 @@
   "server.teamMemory.forget": "Vergessen",
   "server.teamMemory.keep": "Behalten",
   "server.teamMemory.forgetWhy": "{entry} · Grund: {why}",
-  "approval.applied.teamMemoryForgotten": "{name} hat aus dem Abteilungsspeicher entfernt: {title}"
+  "approval.applied.teamMemoryForgotten": "{name} hat aus dem Abteilungsspeicher entfernt: {title}",
+  "native.sshLaunch.connecting": "Verbindung zu {name} wird hergestellt…",
+  "native.sshLaunch.fellBack": "{reason} Du bist vorerst auf „Dieser Computer“. Sobald {name} wieder antwortet, wechselt die App zurück.",
+  "native.sshLaunch.stay": "Auf „Dieser Computer“ bleiben",
+  "native.sshLaunch.back": "{name} ist wieder da",
+  "native.sshLaunch.switchBack": "Dorthin wechseln",
+  "native.sshLaunch.notNow": "Nicht jetzt",
+  "native.sshLaunch.dropped": "{name} antwortet schon wieder nicht, die App bleibt also auf „Dieser Computer“. Sie fragt erneut, sobald {name} wieder da ist.",
+  "native.sshLaunch.reason.down": "Dieser Computer erreicht ihn gerade nicht über SSH.",
+  "native.sshLaunch.reason.noServer": "Der Rechner antwortet, aber der Server darauf läuft nicht.",
+  "native.sshLaunch.reason.slow": "Er hat nicht rechtzeitig geantwortet.",
+  "native.sshLaunch.pickPlace": "Wähle links einen anderen Ort oder wähle ihn erneut im Menü „Server“, sobald er wieder da ist.",
+  "servers.makeHomeConfirm": "Meine Bots umziehen",
+  "servers.makeHomeAfter": "Dieser Computer verschwindet dann aus der Liste der Orte links. Um zurückzukehren, entferne {name} aus dieser Liste: Die eigene Kopie dieses Computers, wie sie vor dem Umzug war, öffnet sich wieder."
 }
