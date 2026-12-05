@@ -3177,6 +3177,7 @@
   "settings.browser.onShort": "Увімкнено тут. Кожен бот також має власний перемикач браузера.",
   "settings.browser.rowTitle": "Вбудований браузер",
   "settings.chatWidth.line": "Наскільки широкими можуть бути бульбашки повідомлень на цьому пристрої.",
+  "settings.chatTextSize.line": "Збільшує або зменшує розмір тексту повідомлень на цьому пристрої.",
   "settings.close": "Закрити налаштування",
   "settings.connections.ready": "Сервіс підключених застосунків готовий",
   "settings.connections.selfHost": "Самохостинг підключених застосунків",
@@ -3819,6 +3820,7 @@
   "task.empty": "Гілок ще немає",
   "task.expandNamed": "Розгорнути гілки {name}",
   "task.helperGroup": "Відкриті ботами",
+  "task.archivedGroup": "Архів",
   "task.list": "Гілки",
   "task.matching": "{count} відповідних гілок",
   "task.namedList": "Гілки {name}",
@@ -4761,5 +4763,11 @@
   "settings.notificationStatus.openSettings": "Відкрити Параметри",
   "settings.notificationStatus.testTitle": "{app} може надсилати вам сповіщення",
   "settings.notificationStatus.testBody": "Ви побачите таке сповіщення, коли бот завершить роботу або ви йому знадобитеся.",
-  "helperIntro.chip.notify": "Увімкнути сповіщення"
+  "helperIntro.chip.notify": "Увімкнути сповіщення",
+  "table.searchShort": "Пошук…",
+  "settings.chatTextSize.title": "Розмір тексту в чаті",
+  "settings.chatTextSize.aria": "Розмір тексту в чаті",
+  "settings.chatTextSize.small": "Дрібний",
+  "settings.chatTextSize.medium": "Середній",
+  "settings.chatTextSize.large": "Великий"
 }

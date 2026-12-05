@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { AboutDialog } from "../../AboutDialog";
 import { AnalyticsRow } from "../../AnalyticsRow";
-import { ChatWidthRow, FontRow, PhoneHomeLayoutRow, SidebarToolsLayoutRow, UsageIndicatorRow } from "../../AppearanceSelectRows";
+import { ChatTextSizeRow, ChatWidthRow, FontRow, PhoneHomeLayoutRow, SidebarToolsLayoutRow, UsageIndicatorRow } from "../../AppearanceSelectRows";
 import {
   ColorUserBubblesRow, FollowUpRow, LanguageRow, PinnedCirclesRow, ReplayTourRow, RunCardRow, SendKeyRow, ShowThreadsRow,
   ToolCallsRow, UniversalPinsRow, UpdatesRow,
@@ -214,6 +214,7 @@ export function AppearancePage() {
     <SettingsGroup label={t("settings.appearance.chat")} block="chat">
       <SettingsRows>
         {!ctx.client && <ToolCallsRow />}
+        <ChatTextSizeRow />
         <AdvancedSection anchor="chat">
           <RunCardRow />
           <ChatWidthRow />
@@ -222,7 +223,7 @@ export function AppearancePage() {
         </AdvancedSection>
       </SettingsRows>
     </SettingsGroup>
-    {/* Simple keeps the Look card and Tool calls; the window's layout is Advanced. */}
+    {/* The window's layout controls are Advanced. */}
     <AdvancedSection anchor="appearance" also={["pinned-panels"]}>
       <SettingsGroup label={t("settings.appearance.layout")} block="appearance">
         <SettingsRows>

@@ -4797,7 +4797,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -11889,7 +11897,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16381,7 +16397,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20726,7 +20750,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -32748,7 +32780,15 @@
       "settings.notificationStatus.testBody": "b87cd39fe92fbe87b2fd34501b40659bd07777dd4d28a261b7b5d8b5c10a6a98",
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -44865,7 +44905,15 @@
       "settings.notificationStatus.testBody": "b87cd39fe92fbe87b2fd34501b40659bd07777dd4d28a261b7b5d8b5c10a6a98",
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -53188,7 +53236,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -60979,7 +61035,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73122,7 +73186,15 @@
       "settings.notificationStatus.testBody": "b87cd39fe92fbe87b2fd34501b40659bd07777dd4d28a261b7b5d8b5c10a6a98",
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -80967,7 +81039,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -87553,7 +87633,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -92318,7 +92406,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99067,7 +99163,15 @@
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
       "pair.deviceLabel": "d052579c6a317b1b81f020a5ba300deafc57dc64ef56cb04e755a1d3fbe884ce",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -111783,7 +111887,15 @@
       "settings.notificationStatus.testBody": "b87cd39fe92fbe87b2fd34501b40659bd07777dd4d28a261b7b5d8b5c10a6a98",
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -123819,7 +123931,15 @@
       "settings.notificationStatus.testBody": "b87cd39fe92fbe87b2fd34501b40659bd07777dd4d28a261b7b5d8b5c10a6a98",
       "helperIntro.chip.notify": "92dfd3632baeb6d4f116758b2c1a354134a00006071df2866fda8eeb6fe3429c",
       "grokMove.warning.mergedFields": "91c684e0b52857eab37aed4eee74bec0baed5eaa4e230f1f3995c51d1844c8b8",
-      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684"
+      "shortcuts.focus-composer": "a003fa911657ccfeda75686e7aaa3fe3fffcba669ec18925b8d45af37770f684",
+      "settings.chatTextSize.title": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.aria": "dff7935fe2d19f62884571c9469c111b3756827aeb8fe019be79c25ad79fbfc2",
+      "settings.chatTextSize.small": "5263293fc202649bdc8135573ac9cd3b0bcea4355e0d8f0a59f1ddeea8eefc15",
+      "settings.chatTextSize.medium": "8e588cd187741f1cd76f5fab77b7208782a8c21d764ce7d7a4cf3ac4e0968873",
+      "settings.chatTextSize.large": "ab80540d98d274565e355f59f0683df6fb23ff86f735a6f8da60020d3ce05d7b",
+      "settings.chatTextSize.line": "bb734010439cf51f8bc4bc29f5db62afaa15e299b9e74779a331d17daa1a64ce",
+      "table.searchShort": "7336265a0467a2551d6a88f1661d8c4397c71e6bd68e77882973e0eb52fb2de8",
+      "task.archivedGroup": "bdb86505f8062d15f152cef71dd4ca89609d5bf8e98771dcd2c9f70d247403da"
     }
   }
 }
