@@ -4858,7 +4858,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12010,7 +12013,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16563,7 +16569,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -20974,7 +20983,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -33054,7 +33066,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45230,7 +45245,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -53612,7 +53630,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -61462,7 +61483,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -73663,7 +73687,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -81567,7 +81594,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -88213,7 +88243,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -93043,7 +93076,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99852,7 +99888,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -112626,7 +112665,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -124720,7 +124762,10 @@
       "native.sshLaunch.reason.slow": "9f1f94189b7e11d43861266df950caad4b04152b3b4b764eb351a99bdbe4cf42",
       "native.sshLaunch.pickPlace": "6323bbbbe0654b329c37b882ff2182a41a3ea079c1a6e18984e72d3436695ae8",
       "servers.makeHomeConfirm": "cdf15b006447ff2e4bfe7a7f68b34f8613eb3c9193854ad57daa44c277d1dc83",
-      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314"
+      "servers.makeHomeAfter": "9e1289e591869beddb55e01ae10142d9e37d0b8de8aa170f9c0d43cf56d09314",
+      "botPanel.backups.incompatible": "6d13a088eebcd88fd41b85986d85486586eceaa25a4220b113b568de2d243fa0",
+      "botPanel.backups.incompatibleWorkspace": "e64127fb94f184e9dde2feed5cebbd19945b85eececdacd42a7c880fb436c860",
+      "botPanel.backups.incompatibleTools": "ba372d5351da4667213de4bd6d9ac27c85534b1330577f4cd21be8db69c47e3b"
     }
   }
 }
