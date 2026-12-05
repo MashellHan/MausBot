@@ -631,7 +631,7 @@ describe("createBotLinkHost", () => {
       emitChange({ type: "bot" } as StoreChange);
       emitChange({ type: "bot.deleted" } as StoreChange);
       emitChange({ type: "bots.order" } as StoreChange);
-      emitChange({ type: "settings" } as StoreChange);
+      emitChange({ type: "group.deleted", groupId: "g-1" } as StoreChange);
       expect(botsChangedSpy).toHaveBeenCalledTimes(3);
 
       const tidySpy = vi.spyOn(host.link, "tidy");
