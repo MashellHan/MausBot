@@ -13,13 +13,12 @@ import type { BotProfilePatch } from "./bot-profile.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
-import { runCommand, type Command } from "./commands.ts";
+import type { Command } from "./commands.ts";
 import { workspaceDir } from "./workspace.ts"; import { taskIn } from "./thread-lookup.ts";
 import type { Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { pickBotName } from "./names.ts";
 import { rotationColor } from "./bot-look.ts";
-import { redactBotAuthored } from "./message-redaction.ts";
 import { approvalModeFor, botLevelOnItsEngine, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import type { ComputerEngineMove } from "./computer-engine-removal.ts";
@@ -34,13 +33,13 @@ import type {
   TaskClosedBy, TaskOpenedBy, TaskUsage, WireBot, WireGroup,
   WireMessage, WireTask, BotProject as BotProjectRecord,
 } from "../shared/wire.ts";
-import { movesThreadToTop, nextOpenThread } from "../shared/wire.ts";
+import { nextOpenThread } from "../shared/wire.ts";
 import { parseConnectorTools } from "./connector-tools.ts"; import { recoverThreadGrantsOnce, rewriteGrantLists, type GrantRewrite } from "./always-allow.ts";
 import { sameModelSelection } from "../shared/thread-model.ts";
 import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts"; import { newBotOwner, sharedAsMaker, sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
-import { lastMessageId, messagesBefore, newestMessageId } from "./thread-history.ts";
+import { messagesBefore, newestMessageId } from "./thread-history.ts";
 import { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 import { buildTask, threadTitleFrom, UNTITLED_THREAD, type NewThreadLevel } from "./task-record.ts";
 import { repairLegacyWorkThreads } from "./legacy-work-threads.ts";
@@ -65,6 +64,21 @@ import {
   type GroupPatch,
   type GroupStoreHost,
 } from "./store-groups.ts";
+import {
+  appendStoreMessage,
+  branchStoreMessage,
+  dismissStoreOnboardingCard,
+  importStoreTranscript,
+  insertStoreMessageAfter,
+  loadStoreThread,
+  markStoreTerminalAssistantMessage,
+  patchStoreMessage,
+  setStoreActiveLeaf,
+  setStoreReaction,
+  storeActivePath,
+  storeMessagesTail,
+  type MessageStoreHost,
+} from "./store-messages.ts";
 import {
   changeEmptyStoreSection,
   deleteStoreSection,
@@ -569,15 +583,21 @@ export class Store {
     return deleteStoreGroupTasks(this.groupHost(), groupId, threadIds);
   }
 
+  private messageHost(): MessageStoreHost {
+    return {
+      threads: this.threads,
+      messagesFile,
+      noteThreadActivity: (threadId, at, forOrder, orderAt) => this.noteThreadActivity(threadId, at, forOrder, orderAt),
+      emit: (change) => this.emit(change),
+    };
+  }
+
   setReaction(threadId: string, messageId: string, by: string, reaction: Omit<NonNullable<Message["reactions"]>[number], "by"> | null): Message | null {
-    const existing = this.messagesFor(threadId).find((m) => m.id === messageId);
-    if (!existing) return null;
-    const next = [...(existing.reactions ?? []).filter((r) => r.by !== by), ...(reaction ? [{ ...reaction, by }] : [])];
-    return this.patchMessage(threadId, messageId, { reactions: next.length ? next : undefined });
+    return setStoreReaction(this.messageHost(), threadId, messageId, by, reaction);
   }
 
   private thread(threadId: string): ThreadState {
-    return this.threads.get(threadId) ?? this.threads.load(threadId, mdb.readThread(threadId, messagesFile(threadId)));
+    return loadStoreThread(this.messageHost(), threadId);
   }
 
   private busyThreadIds(): Set<string> {
@@ -595,20 +615,8 @@ export class Store {
   messagesFor(threadId: string): Message[] { return this.thread(threadId).messages; }
   newestMessageId(threadId: string): string | undefined { return newestMessageId(threadId, this.threads.get(threadId)); }
 
-  /** Legacy rows without a parentId chain only on a full load, so a bounded page missing that context falls back to one. */
   messagesTail(threadId: string, limit: number): { messages: Message[]; hasMore: boolean; activeLeafId: string | null } {
-    let state = this.threads.get(threadId);
-    if (!state) {
-      const tail = mdb.readThreadTail(threadId, messagesFile(threadId), limit);
-      const legacyRows = tail.hasMore !== undefined && tail.messages.some((m) => m.parentId === undefined);
-      if (tail.hasMore === true && !legacyRows) {
-        return { messages: tail.messages, hasMore: true, activeLeafId: tail.activeLeafId || (tail.messages.at(-1)?.id ?? lastMessageId(threadId)) };
-      }
-      state = this.threads.load(threadId, legacyRows ? mdb.readThread(threadId, messagesFile(threadId)) : tail);
-    }
-    const { messages, activeLeafId } = state;
-    const start = Math.max(0, messages.length - limit);
-    return { messages: messages.slice(start), hasMore: start > 0, activeLeafId };
+    return storeMessagesTail(this.messageHost(), threadId, limit);
   }
 
   messagesBefore(threadId: string, before: string, limit: number): { messages: Message[]; hasMore: boolean; activeLeafId: string | null } | null {
@@ -616,12 +624,7 @@ export class Store {
   }
 
   importTranscript(threadId: string, messages: Message[], activeLeafId: string | null, relinked?: ReadonlyArray<{ id: string; parentId: string | null }>): void {
-    if (!relinked && this.messagesFor(threadId).length) throw new Error("Cannot import over an existing conversation");
-    mdb.importThread(threadId, messages, activeLeafId, relinked);
-    this.threads.delete(threadId);
-    const newest = messages.reduce((max, message) => Math.max(max, message.at), Number.NEGATIVE_INFINITY);
-    const newestOrder = messages.reduce((max, message) => movesThreadToTop(message) ? Math.max(max, message.turnCompletedAt ?? message.at) : max, Number.NEGATIVE_INFINITY);
-    if (Number.isFinite(newest)) this.noteThreadActivity(threadId, newest, Number.isFinite(newestOrder), newestOrder);
+    importStoreTranscript(this.messageHost(), threadId, messages, activeLeafId, relinked);
   }
 
   activeLeaf(threadId: string): string | null {
@@ -629,156 +632,35 @@ export class Store {
   }
 
   activePath(threadId: string): Message[] {
-    const t = this.thread(threadId);
-    const byId = new Map(t.messages.map((m) => [m.id, m]));
-    const path: Message[] = [];
-    let cur = t.activeLeafId ? byId.get(t.activeLeafId) : undefined;
-    while (cur) {
-      path.push(cur);
-      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-    }
-    return path.reverse();
+    return storeActivePath(this.messageHost(), threadId);
   }
 
   markTerminalAssistantMessage(threadId: string, turnId: string): Message | null {
-    const path = this.activePath(threadId);
-    for (let i = path.length - 1; i >= 0; i -= 1) {
-      const message = path[i];
-      if (message.role === "bot" && message.kind === "text" && message.turnId === turnId) {
-        if (message.turnTerminal) return message;
-        return this.patchMessage(threadId, message.id, { turnTerminal: true, turnCompletedAt: Date.now() });
-      }
-    }
-    return null;
+    return markStoreTerminalAssistantMessage(this.messageHost(), threadId, turnId);
   }
 
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command): Message {
-    const t = this.thread(threadId);
-    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) };
-    const persist = () => { mdb.appendMessage(threadId, full); return full; };
-    const committed = command ? runCommand(command, persist) : persist();
-    if (committed.id !== full.id) return committed;
-    t.messages.push(full); this.threads.grew(threadId, full);
-    t.activeLeafId = full.id;
-    if (full.kind === "screen") {
-      for (const pruned of this.pruneScreenFrames(t, threadId)) {
-        mdb.updateMessage(threadId, pruned);
-        this.emit({ type: "message.patch", threadId, message: pruned });
-      }
-    }
-    this.noteThreadActivity(threadId, full.at, movesThreadToTop(full), full.turnCompletedAt ?? full.at);
-    this.emit({ type: "message", threadId, message: full });
-    if (full.role === "user" && full.kind === "text") this.dismissOnboardingCard(threadId);
-    return full;
+    return appendStoreMessage(this.messageHost(), threadId, message, command);
   }
 
   insertMessageAfter(threadId: string, anchorId: string | undefined, message: Omit<Message, "id" | "at">): Message {
-    const t = this.thread(threadId);
-    const anchorExists = anchorId !== undefined && t.messages.some((m) => m.id === anchorId);
-    if (!anchorExists || t.activeLeafId === anchorId) return this.appendMessage(threadId, message);
-    const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId };
-    const children = t.messages.filter((m) => m.parentId === anchorId);
-    t.messages.push(full); this.threads.grew(threadId, full);
-    mdb.insertMessage(threadId, full);
-    if (full.kind === "screen") {
-      for (const pruned of this.pruneScreenFrames(t, threadId)) {
-        mdb.updateMessage(threadId, pruned);
-        this.emit({ type: "message.patch", threadId, message: pruned });
-      }
-    }
-    this.noteThreadActivity(threadId, full.at, movesThreadToTop(full), full.turnCompletedAt ?? full.at);
-    this.emit({ type: "message", threadId, message: full });
-    // After the insert, so no client ever sees two siblings claiming the same parent.
-    for (const child of children) this.patchMessage(threadId, child.id, { parentId: full.id });
-    return full;
+    return insertStoreMessageAfter(this.messageHost(), threadId, anchorId, message);
   }
 
   dismissOnboardingCard(threadId: string): Message | null {
-    const t = this.thread(threadId);
-    const card = t.messages.find(
-      (message) => message.kind === "options" && message.card && !message.card.requestId && !message.card.dismissed,
-    );
-    if (!card?.card) return null;
-    return this.patchMessage(threadId, card.id, { card: { ...card.card, dismissed: true } });
-  }
-
-  private pruneScreenFrames(t: { messages: Message[] }, threadId: string, keep = 4): Message[] {
-    const pruned: Message[] = [];
-    let seen = 0;
-    for (let i = t.messages.length - 1; i >= 0 && seen < t.messages.length; i--) {
-      const m = t.messages[i];
-      if (m.kind !== "screen" || !m.png) continue;
-      seen += 1;
-      if (seen > keep) {
-        this.threads.grew(threadId, { ...m, png: undefined }, m); m.png = undefined;
-        pruned.push(m);
-      }
-    }
-    return pruned;
+    return dismissStoreOnboardingCard(this.messageHost(), threadId);
   }
 
   branchMessage(threadId: string, sourceId: string, text: string, sendId?: string, sender?: Message["sender"], dataContext?: Message["dataContext"], from?: Pick<Message, "via" | "apiAsOwner" | "attachments">): Message | null {
-    const t = this.thread(threadId);
-    const source = t.messages.find((m) => m.id === sourceId);
-    if (!source) return null;
-    const full: Message = {
-      id: newId(),
-      at: Date.now(),
-      role: "user",
-      kind: "text",
-      text,
-      parentId: source.parentId ?? null,
-      replyToId: source.replyToId,
-      ...(source.reaction && source.text === text ? { reaction: source.reaction } : {}),
-      ...(sendId ? { sendId } : {}),
-      ...(sender ? { sender } : {}),
-      ...(dataContext ? { dataContext } : {}), ...from,
-    };
-    t.messages.push(full); this.threads.grew(threadId, full);
-    t.activeLeafId = full.id;
-    mdb.appendMessage(threadId, full);
-    this.noteThreadActivity(threadId, full.at, true);
-    this.emit({ type: "message", threadId, message: full });
-    // A client adopts a new message as its leaf only when it chains onto its leaf; a sibling needs this pointer.
-    this.emit({ type: "thread", threadId, activeLeafId: full.id });
-    return full;
+    return branchStoreMessage(this.messageHost(), threadId, sourceId, text, sendId, sender, dataContext, from);
   }
 
   setActiveLeaf(threadId: string, messageId: string): string | null {
-    const t = this.thread(threadId);
-    if (!t.messages.some((m) => m.id === messageId)) return null;
-    const newestChild = new Map<string, Message>();
-    for (const message of t.messages) {
-      if (typeof message.parentId !== "string") continue;
-      const previous = newestChild.get(message.parentId);
-      if (!previous || message.at >= previous.at) newestChild.set(message.parentId, message);
-    }
-    let cur = messageId;
-    for (;;) {
-      const child = newestChild.get(cur);
-      if (!child) break;
-      cur = child.id;
-    }
-    t.activeLeafId = cur;
-    mdb.setActiveLeaf(threadId, cur);
-    this.emit({ type: "thread", threadId, activeLeafId: cur });
-    return cur;
+    return setStoreActiveLeaf(this.messageHost(), threadId, messageId);
   }
 
   patchMessage(threadId: string, messageId: string, patch: Partial<Message>, command?: Command): Message | null {
-    const t = this.thread(threadId);
-    const idx = t.messages.findIndex((m) => m.id === messageId);
-    if (idx === -1) return null;
-    const next = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
-    // Persist before memory: a failed write must not mark a card answered that a restart shows pending.
-    let applied = false;
-    const persist = () => { mdb.updateMessage(threadId, next); applied = true; return next; };
-    const committed = command ? runCommand(command, persist) : persist();
-    if (!applied) return committed;
-    if (!movesThreadToTop(t.messages[idx]) && movesThreadToTop(next)) this.noteThreadActivity(threadId, next.at, true, next.turnCompletedAt ?? next.at);
-    this.threads.grew(threadId, next, t.messages[idx]); t.messages[idx] = next;
-    this.emit({ type: "message.patch", threadId, message: next });
-    return next;
+    return patchStoreMessage(this.messageHost(), threadId, messageId, patch, command);
   }
 
   bot(id: string) {
