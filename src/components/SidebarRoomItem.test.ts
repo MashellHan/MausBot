@@ -64,7 +64,7 @@ const setInputValue = (el: HTMLInputElement, value: string) => {
 beforeEach(() => {
   document.documentElement.dataset.reducedMotion = "true";
   fixture.advanced = false;
-  fixture.state = { bots: [atlas], groups: [], activeView: "chat", selectedId: null };
+  fixture.state = { bots: [atlas], groups: [], activeView: "chat", selectedId: undefined };
   fixture.dispatch.mockReset();
   fixture.copyText.mockReset();
   host = document.createElement("div");
@@ -83,7 +83,7 @@ describe("GroupListItem", () => {
   it("selects the room on click, starts a new thread, and opens the context menu", () => {
     const group = makeGroup();
     const onMenu = vi.fn();
-    fixture.state = { bots: [atlas], groups: [group], activeView: "chat", selectedId: null };
+    fixture.state = { bots: [atlas], groups: [group], activeView: "chat", selectedId: undefined };
 
     render(createElement(GroupListItem, { group, density: "comfortable", onMenu }));
 
@@ -108,7 +108,7 @@ describe("GroupListItem", () => {
     const group = makeGroup();
     const onMenu = vi.fn();
     const onOpen = vi.fn();
-    fixture.state = { bots: [atlas], groups: [group], activeView: "chat", selectedId: null };
+    fixture.state = { bots: [atlas], groups: [group], activeView: "chat", selectedId: undefined };
 
     render(createElement(GroupListItem, { group, density: "comfortable", onMenu, onOpen }));
 
