@@ -14,11 +14,6 @@ export function computerPanelMaxWidth(viewportWidth: number): number {
     viewportWidth >= PANEL_INLINE_BREAKPOINT ? viewportWidth - PANEL_INLINE_GUTTER : viewportWidth));
 }
 
-export function clampComputerPanelWidth(width: number, viewportWidth: number): number {
-  const maxWidth = computerPanelMaxWidth(viewportWidth);
-  return Math.min(maxWidth, Math.max(Math.min(PANEL_MIN_WIDTH, maxWidth), width));
-}
-
 type ComputerPanelResizeOptions = {
   defaultWidth?: number;
   width?: number;
