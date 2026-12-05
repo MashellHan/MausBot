@@ -4836,5 +4836,11 @@
   "voice.builtInPlatforms": "Integrierte Stimmen sind nur unter macOS und Windows verfügbar",
   "call.live.verbatim": "Antworten des Bots Wort für Wort vorlesen",
   "call.live.verbatimHint": "Gemini hört nur zu. Alles, was du sagst, geht an das eigene Modell des Bots, und seine Antworten werden mit der Vorlesestimme des Bots vorgelesen. Deaktiviere dies, damit Gemini selbst antwortet.",
-  "call.live.verbatimNeedsVoice": "Gemini antwortet in diesem Anruf selbst. Richte eine Vorlesestimme für diesen Bot ein, um seine eigenen Antworten Wort für Wort zu hören."
+  "call.live.verbatimNeedsVoice": "Gemini antwortet in diesem Anruf selbst. Richte eine Vorlesestimme für diesen Bot ein, um seine eigenen Antworten Wort für Wort zu hören.",
+  "server.teamMemory.forgottenTitle": "Für das Team vergessen",
+  "server.teamMemory.forgetTitle": "Das für das Team vergessen?",
+  "server.teamMemory.forget": "Vergessen",
+  "server.teamMemory.keep": "Behalten",
+  "server.teamMemory.forgetWhy": "{entry} · Grund: {why}",
+  "approval.applied.teamMemoryForgotten": "{name} hat aus dem Abteilungsspeicher entfernt: {title}"
 }

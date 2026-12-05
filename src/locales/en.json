@@ -13006,5 +13006,11 @@
   "voice.builtInPlatforms": "Built-in voices are available only on macOS and Windows",
   "call.live.verbatim": "Read the bot's replies word for word",
   "call.live.verbatimHint": "Gemini only listens. Everything you say goes to the bot's own model, and its replies are read aloud in the bot's read-aloud voice. Turn this off to let Gemini answer by itself.",
-  "call.live.verbatimNeedsVoice": "Gemini answers by itself on this call. Set up a read-aloud voice for this bot to hear its own replies word for word."
+  "call.live.verbatimNeedsVoice": "Gemini answers by itself on this call. Set up a read-aloud voice for this bot to hear its own replies word for word.",
+  "server.teamMemory.forgottenTitle": "Forgotten for the team",
+  "server.teamMemory.forgetTitle": "Forget this for the team?",
+  "server.teamMemory.forget": "Forget",
+  "server.teamMemory.keep": "Keep",
+  "server.teamMemory.forgetWhy": "{entry} · Why: {why}",
+  "approval.applied.teamMemoryForgotten": "{name} removed from department memory: {title}"
 }

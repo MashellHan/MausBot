@@ -12153,5 +12153,11 @@
   "voice.builtInPlatforms": "内蔵音声は macOS と Windows でのみ利用できます",
   "call.live.verbatim": "ボットの返信をそのまま読み上げる",
   "call.live.verbatimHint": "Gemini は聞き取るだけです。あなたが話したことはすべてボット自身のモデルに送られ、その返信はボットの読み上げ用の音声で読み上げられます。オフにすると、Gemini が自分で答えます。",
-  "call.live.verbatimNeedsVoice": "この通話では Gemini が自分で答えます。ボット自身の返信をそのまま聞くには、このボットに読み上げ用の音声を設定してください。"
+  "call.live.verbatimNeedsVoice": "この通話では Gemini が自分で答えます。ボット自身の返信をそのまま聞くには、このボットに読み上げ用の音声を設定してください。",
+  "server.teamMemory.forgottenTitle": "チームから削除済み",
+  "server.teamMemory.forgetTitle": "チームからこれを削除しますか？",
+  "server.teamMemory.forget": "削除する",
+  "server.teamMemory.keep": "残す",
+  "server.teamMemory.forgetWhy": "{entry} · 理由：{why}",
+  "approval.applied.teamMemoryForgotten": "{name}が部署メモリーから削除しました：{title}"
 }

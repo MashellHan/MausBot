@@ -6623,5 +6623,11 @@
   "voice.builtInPlatforms": "Yerleşik sesler yalnızca macOS ve Windows'ta kullanılabilir",
   "call.live.verbatim": "Botun yanıtlarını kelimesi kelimesine oku",
   "call.live.verbatimHint": "Gemini yalnızca dinler. Söylediğiniz her şey botun kendi modeline gönderilir ve yanıtları botun sesli okuma sesiyle okunur. Gemini'nin kendisinin yanıtlaması için bunu kapatın.",
-  "call.live.verbatimNeedsVoice": "Bu aramada Gemini kendisi yanıt veriyor. Kendi yanıtlarını kelimesi kelimesine duymak için bu bota bir sesli okuma sesi ayarlayın."
+  "call.live.verbatimNeedsVoice": "Bu aramada Gemini kendisi yanıt veriyor. Kendi yanıtlarını kelimesi kelimesine duymak için bu bota bir sesli okuma sesi ayarlayın.",
+  "server.teamMemory.forgottenTitle": "Ekip için unutuldu",
+  "server.teamMemory.forgetTitle": "Ekip için bunu unutulsun mu?",
+  "server.teamMemory.forget": "Unut",
+  "server.teamMemory.keep": "Sakla",
+  "server.teamMemory.forgetWhy": "{entry} · Neden: {why}",
+  "approval.applied.teamMemoryForgotten": "{name}, departman belleğinden kaldırdı: {title}"
 }
