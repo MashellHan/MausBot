@@ -1,4 +1,4 @@
-import type { SkinChoice, SkinId } from "./skins";
+import type { SkinId } from "./skins";
 
 /** Canvas background (`--color-app`) for every skin in `src/styles.css`, used for `<meta name="theme-color">` and the
  * pre-React boot shell so standalone PWAs paint with zero dark/light flash. */
@@ -60,10 +60,6 @@ export function resolveBootMetaThemeColor(
   prefersDark: boolean,
 ): string {
   return resolveBootTheme(storedChoice, prefersDark).themeColor;
-}
-
-export function resolveThemeColorForSkin(skin: SkinId | SkinChoice, prefersDark = true): string {
-  return resolveBootTheme(skin, prefersDark).themeColor;
 }
 
 export function syncDocumentThemeColor(skin: SkinId): void {
