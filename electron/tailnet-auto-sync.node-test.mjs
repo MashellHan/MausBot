@@ -286,3 +286,83 @@ test("restricts tailnet-sync IPC, offered check, change events, and desktop-noti
   });
   assert.throws(() => bareHandlers.get("tailnet-sync:state")({ senderFrame: { url: "https://evil.example.com/" } }), /verified Tailscale peers/);
 });
+
+test("Windows desktop auto-syncs with a same-account peer over Tailnet and opens its bots", async () => {
+  const registered = [];
+  const opened = [];
+  const sent = [];
+  let shown = "http://127.0.0.1:8799";
+  let authed = false;
+
+  const sync = createTailnetAutoSync({
+    discoverPeers: async () => ({
+      tailnetReady: true,
+      scannedAt: 2_000,
+      peers: [
+        {
+          status: "ready",
+          sameAccount: true,
+          environmentId: "env-win-peer",
+          label: "SURFACE-WIN11",
+          origin: "https://surface-win11.tail2fae13.ts.net",
+          dnsName: "surface-win11.tail2fae13.ts.net",
+          hostName: "SURFACE-WIN11",
+          os: "windows",
+          https: true,
+          online: true,
+        },
+      ],
+    }),
+    localRequest: async () => new Response(JSON.stringify({
+      bots: [{ id: "win-local", threadId: "t-win-local", name: "Desktop Local", title: "Windows Desktop" }],
+    }), { status: 200, headers: { "content-type": "application/json" } }),
+    localHostName: () => "DESKTOP-WIN11",
+    accountEmail: () => "alice@example.com",
+    registerPeer: (peer) => {
+      const entry = { id: "peer-surface", name: peer.name, origin: peer.origin };
+      registered.push(entry);
+      return entry;
+    },
+    localOrigin: () => "http://127.0.0.1:8799",
+    savedPeers: () => registered,
+    shownOrigin: () => shown,
+    openOrigin: async (peer) => {
+      opened.push(peer);
+      shown = peer.origin;
+    },
+    sendToShown: (channel, value, expectedOrigin) => sent.push([channel, value, expectedOrigin]),
+    fetch: async (url, init = {}) => {
+      if (url === "https://surface-win11.tail2fae13.ts.net/api/auth/tailnet-peer") {
+        assert.equal(init.method, "POST");
+        assert.deepEqual(JSON.parse(String(init.body)), {
+          cookie: true,
+          label: "DESKTOP-WIN11",
+          email: "alice@example.com",
+        });
+        authed = true;
+        return new Response(JSON.stringify({ session: { id: "win-s1" } }), { status: 200 });
+      }
+      if (url === "https://surface-win11.tail2fae13.ts.net/api/auth/session") {
+        return new Response(JSON.stringify({ kind: "session" }), { status: 200 });
+      }
+      if (url === "https://surface-win11.tail2fae13.ts.net/api/bots?messages=0") {
+        if (!authed) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+        return new Response(JSON.stringify({
+          bots: [{ id: "surface-bot", threadId: "t-surface", name: "Surface Helper", title: "Windows Laptop" }],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    },
+  });
+
+  const snapshot = await sync.sync({ force: true });
+  assert.deepEqual(snapshot.here, { id: "local", name: "DESKTOP-WIN11", local: true });
+  assert.equal(snapshot.peers.length, 1);
+  assert.equal(snapshot.peers[0].name, "SURFACE-WIN11");
+  assert.equal(snapshot.peers[0].bots[0].name, "Surface Helper");
+
+  assert.equal(await sync.openBot("peer-surface", "surface-bot"), true);
+  assert.equal(opened[0].origin, "https://surface-win11.tail2fae13.ts.net");
+  sync.arrived("https://surface-win11.tail2fae13.ts.net/");
+  assert.deepEqual(sent, [["desktop-notifications:open", { botId: "surface-bot", threadId: "t-surface" }, "https://surface-win11.tail2fae13.ts.net"]]);
+});
