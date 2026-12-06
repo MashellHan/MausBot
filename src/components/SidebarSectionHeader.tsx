@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Folder, FolderOpen, GripVertical, MoreHorizontal, Share2, Trash2 } from "lucide-react";
+import { ChevronRight, Folder, FolderOpen, GripVertical, MoreHorizontal, Share2, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
@@ -56,7 +56,6 @@ export function SidebarSectionHeader({
   department?: boolean;
 }) {
   const reorderable = canReorder && !naming;
-  const Chevron = collapsed ? ChevronRight : ChevronDown;
   const Mark = collapsed ? Folder : FolderOpen;
   const nameType = department ? "text-[15px] leading-5 font-semibold text-ink" : "text-[13px] leading-[18px] text-ink-secondary";
   const attentionLabel = attention ? sidebarAttentionLabel(attention) : "";
@@ -84,9 +83,7 @@ export function SidebarSectionHeader({
     const mark = department && (
       <span data-section-mark-icon="" className="me-1 flex w-9 shrink-0 justify-center text-ink-secondary"><Mark size={18} aria-hidden="true" /></span>
     );
-    const tail = onToggle && (
-      <Chevron size={14} aria-hidden="true" className="shrink-0 text-ink-secondary opacity-0 transition-opacity group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100 max-md:opacity-70" />
-    );
+    const chevron = onToggle && <SectionChevron open={!collapsed} className="text-ink-tertiary group-hover/section:text-ink-secondary" />;
     return (
       <div
         data-section={name}
@@ -114,16 +111,17 @@ export function SidebarSectionHeader({
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
           >
             {mark}
-            <span className={cn("min-w-0 flex-1 truncate max-md:flex-initial", nameType)}>{name}</span>
-            {collapsed && <SectionAttention attention={attention} label={attentionLabel} alert={alert} />}
-            {tail}
+            <span className={cn("min-w-0 truncate", nameType)}>{name}</span>
+            {chevron}
+            <span data-section-trail="" className="ms-auto flex min-w-10 shrink-0 items-center justify-end gap-1.5">
+              {collapsed && <SectionAttention attention={attention} label={attentionLabel} alert={alert} />}
+            </span>
           </button>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {mark}
-            <span className={cn("min-w-0 flex-1 truncate", nameType)}>{name}</span>
+            <span className={cn("min-w-0 truncate", nameType)}>{name}</span>
             {attentionLabel && <span className="sr-only">{attentionLabel}</span>}
-            {tail}
           </div>
         )}
         {onMenu && !naming && (
@@ -161,7 +159,7 @@ export function SidebarSectionHeader({
           <span className={cn("truncate", nameType)}>
             {name}
           </span>
-          <Chevron size={13} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+          <SectionChevron open={!collapsed} className="text-ink-secondary" />
           <SectionAttention attention={attention} label={attentionLabel} alert={alert} />
         </button>
       ) : (
@@ -211,6 +209,18 @@ export function SidebarSectionHeader({
         </span>
       )}
     </div>
+  );
+}
+
+/** One chevron that turns: it points at the name while folded and down while open, and never trades places. */
+function SectionChevron({ open, className }: { open: boolean; className: string }) {
+  return (
+    <ChevronRight
+      size={12}
+      aria-hidden="true"
+      data-section-chevron={open ? "open" : "closed"}
+      className={cn("chevron-turn shrink-0 motion-reduce:transition-none", open ? "rotate-90" : "rtl:-scale-x-100", className)}
+    />
   );
 }
 

@@ -181,7 +181,7 @@ describe("message actions row", () => {
 
     expect(menu()).toBeNull();
     expect(shown()).toBe(false);
-    expect(tray().className).toContain("max-md:hidden");
+    expect(tray().className).toContain("pointer-events-none");
     expect(tray().className).toContain("opacity-0");
     expect(row().getAttribute(SELECTING_TEXT_ATTR)).toBe("true");
     expect(selectBar()).not.toBeNull();

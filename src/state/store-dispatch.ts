@@ -27,6 +27,7 @@ import { enqueuePwaBotSend, enqueuePwaGroupSend } from "./pwa-outbox";
 import { roomAnswers } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { cardMessages, currentTaskBot, openOnboardingCard, pinBotThreadAction } from "./store-reducer";
+import { focusSwitchedWait } from "./thread-navigation";
 import type { Action, AppState, Bot, BotAnnouncement, Group, Message, OptionCardData, TaskUpdatePatch } from "./store";
 
 /** Messages per snapshot thread and per scrollback page: the server's own page maximum. */
@@ -770,6 +771,8 @@ export function createStoreDispatch({
             if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
             wrapped({ type: "taskSwitched", bot: r.bot });
             if (selectsAfterCreation) rawDispatch({ type: "select", id: action.botId });
+            else if (action.type === "switchTask" && action.focusWait && selectionRevision.current === selectedAtStart)
+              focusSwitchedWait(rawDispatch, store.getState(), action.botId, action.threadId, action.whole ? undefined : wrapped);
           })
           .catch((error) => {
             if (action.type === "switchTask" && navigation.get(action.botId) === revision) {

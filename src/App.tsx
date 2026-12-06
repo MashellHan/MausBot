@@ -91,6 +91,7 @@ import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useMobileDrawerSwipe } from "@/hooks/use-mobile-drawer-swipe";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
+import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { useSwNotificationOpens, useDesktopNotificationOpens, useExternalChatLinks } from "@/hooks/use-external-chat-links";
 import { useNewBotFromOtherPlace } from "@/lib/places-together";
@@ -197,7 +198,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   });
   useFilePreviewScope(bot?.id, chatBot?.threadId ?? bot?.threadId, state.computerOpen);
   // A switch to a conversation still being read keeps the chat on screen until it lands (hooks/use-switch-hold).
-  const shownChat = useSwitchHold(state.activeView === "chat" ? chatBot : undefined, (id) => state.bots.find((held) => held.id === id)) ?? chatBot;
+  const drawnChat = usePrefetchedSwitch(chatBot);
+  useReadAhead(state);
+  const shownChat = useSwitchHold(state.activeView === "chat" ? drawnChat : undefined, (id) => state.bots.find((held) => held.id === id)) ?? drawnChat;
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId: state.selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });
   useSwNotificationOpens(state, dispatch, hideDrawer);

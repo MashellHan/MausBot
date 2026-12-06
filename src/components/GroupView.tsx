@@ -497,6 +497,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
       <div
         ref={scrollRef}
         className="glass-scroller h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-5 max-md:px-3 [overflow-anchor:none]"
+        style={{ scrollPaddingBottom: composerDock.pad }}
         {...scrollHandlers}
       >
         {setupPending ? (
@@ -628,7 +629,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
 
       {showJumpToLatest && (
-        <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height }} />
+        <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height + 8 }} />
       )}
 
       <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">

@@ -7,6 +7,7 @@ import { InboxSender } from "../InboxLine";
 import { threadUpdatedLabel } from "../SidebarThreadRow";
 import { choicesLine, headlineOf, snippetOf } from "./inbox-answer";
 import { placeOf, quickActions, senderLabel, subjectOf, textOf, type QuickAction } from "./inbox-view";
+import { askContextIntent } from "./use-ask-context";
 
 const ACTION_LOOK: Record<QuickAction, { Icon: LucideIcon; label: LocaleKey }> = {
   allow: { Icon: Check, label: "approval.action.allowOnce" },
@@ -39,7 +40,7 @@ export function InboxRowItem({ row, now, onOpen, onAction, inCard = false }: {
     <div data-inbox-row={row.id} data-tab={row.tab} data-unread={row.unread ? "" : undefined}
       className={cn("group relative flex min-w-0 items-center gap-2 pr-1.5 focus-within:bg-raised/70 hover:bg-raised/70",
         inCard ? (row.unread ? "bg-raised/45" : "bg-transparent") : "rounded-lg")}>
-      <button type="button" onClick={() => onOpen(row)} title={[sender, inCard ? subject : headline, place].filter(Boolean).join(" · ")}
+      <button type="button" onClick={() => onOpen(row)} {...askContextIntent(row)} title={[sender, inCard ? subject : headline, place].filter(Boolean).join(" · ")}
         className={cn("flex min-w-0 flex-1 gap-2 pl-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60", inCard ? "items-center py-1.5" : "items-start py-2",
           row.unread ? "font-semibold text-ink" : "font-normal text-ink-secondary")}>
         {row.tab === "needs-you" ? <span data-inbox-waits className={cn("size-1.5 shrink-0 rounded-full", inCard ? "bg-warning" : "mt-[7px] bg-accent")} role="img" aria-label={t("inbox.waitsOnYou")} />
