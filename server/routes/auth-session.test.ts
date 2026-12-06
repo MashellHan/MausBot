@@ -97,6 +97,7 @@ function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
     isCloudGuest: () => false,
     openedGuestThreads: () => [],
     reactorBy: () => "user",
+    speakerFor: () => null,
     publicUrl: () => "https://maus.example.com",
     pairingLinkBase: (pub) => pub,
     serverName: () => "My Mac",

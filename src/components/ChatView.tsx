@@ -122,7 +122,7 @@ import { localDay, transcriptLookups, type TranscriptLookups } from "@/lib/trans
 import { splitTranscriptCitations } from "@/lib/citations";
 import { EmptyChat } from "./ChatEmptyState";
 import { PinnedMessagesMenu, pinnedPreview } from "./PinnedMessagesMenu";
-import { useCanWriteIn, useReactor } from "@/lib/cloud-guest";
+import { useCanWriteIn, useSpeakerViewer } from "@/lib/cloud-guest";
 import { useMayAct, useSharedRun } from "./SharedQueueLine";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer"; import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { pendingApprovals } from "./PendingApproval";
@@ -535,8 +535,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const colorMine = useColorUserBubbles();
   const bubbleStyle = useMemo(() => raw ? rawUserBubbleStyle(bot.color, Boolean(bot.defaultBot)) : colorMine ? userBubbleStyle(bot.color, { flat: !advanced }) : undefined, [colorMine, bot.color, bot.defaultBot, advanced, raw]);
   const hasMore = Boolean(bot.hasMore);
-  const reactor = useReactor();
-  const speakerViewer = reactor !== "user" ? reactor : null;
+  const speakerViewer = useSpeakerViewer();
   const rows = useMemo<ChatRows>(
     () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, voiceId: bot.voice, tts, localVoice, playbackRate: bot.voicePlaybackRate ?? tts?.playbackRate ?? 1, hasMore, bots, mentionPeers, mentionPerson: { profileName: state.config?.profile?.name }, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, conversational: isConversational(bot.replyStyle), simple: !advanced, raw, canReact: mayWrite, openedAt, speakerViewer, phone }),
     [bot.id, bot.threadId, bot.name, bot.color, bot.voice, bot.voicePlaybackRate, tts, localVoice, hasMore, bots, mentionPeers, state.config?.profile?.name, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, bot.replyStyle, advanced, raw, mayWrite, openedAt, speakerViewer, phone],
