@@ -56,6 +56,11 @@ const SERVER_ENV_NAMES = new Set([
   "OMB_CONVERSATION_FOLDER_CLEANUP",
   // The orphan sweep's switch (server/host/orphan-sweep.ts): off, report or remove, set per home by the Admin.
   "OMB_ORPHAN_SWEEP", "OMB_ORPHAN_SWEEP_MAX_SHARE",
+  // Memory limits the Admin may tune per plan, each unset by default (the box's own size decides): browsers at once, idle
+  // engines, one-off helper engines and the transcript cache. Operator switches only.
+  "OMB_BROWSER_MAX_RUNNING", "OMB_IDLE_ENGINES_MAX", "OMB_BACKGROUND_TEXT_MAX", "OMB_THREAD_CACHE_MB",
+  // The per-bot memory cap: watch only unless the Admin sets a number of MB for a home.
+  "OMB_BOT_MEMORY_MAX_MB",
 ]);
 export function serverEnvironmentAllowed(name: string): boolean {
   return SERVER_ENV_NAMES.has(name) || name.startsWith("LC_");
