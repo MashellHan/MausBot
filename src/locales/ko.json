@@ -4221,6 +4221,11 @@
   "model.section.effort": "사고 수준",
   "model.section.effortHelp": "그룹과 이 봇의 모델을 쓰는 모든 스레드에서 이 봇이 얼마나 깊이 생각할지 정해요.",
   "model.section.effortHelpDefault": "그룹과 이 봇의 모델을 쓰는 모든 스레드에서 이 봇이 얼마나 깊이 생각할지 정해요. 기본적으로는 수준을 보내지 않아요.",
+  "model.imageRoute.title": "이미지 모델",
+  "model.imageRoute.help": "이미지가 포함된 턴은 이 모델을 사용하고, 텍스트 턴은 기본 모델을 유지해요.",
+  "model.imageRoute.same": "기본 모델과 동일",
+  "model.imageRoute.unavailable": "{model} (사용 불가)",
+  "model.imageRoute.none": "이미지를 받을 수 있는 연결된 AI가 아직 없어요.",
   "model.section.starting": "새 봇과 그 스레드가 처음 쓸 모델이에요.",
   "model.section.startingReasoning": "새 봇이 처음 쓸 추론 변형이에요.",
   "model.section.threads": "그룹과 봇의 모델을 쓰는 모든 스레드에 적용돼요. 스레드에서 직접 모델을 고른 경우에만 그 스레드의 모델이 유지돼요.",
@@ -6872,6 +6877,10 @@
   "skills.library.enable": "{skill} 켜기",
   "skills.library.everyBot": "모든 봇",
   "skills.library.everyBotHint": "지금 있는 봇과 앞으로 만들 모든 봇이 이 스킬을 쓸 수 있게 해요.",
+  "skills.library.usedOnce": "1회 사용, 마지막 사용 {date}",
+  "skills.library.usedTimes": "{count}회 사용, 마지막 사용 {date}",
+  "skills.library.notUsed": "아직 사용되지 않음",
+  "skills.library.usedBy": "({bot})",
   "skills.library.importButton": "스킬 가져오기",
   "skills.library.importHint": "SKILL.md 파일을 디스크에 있는 그대로 붙여 넣으세요. 로컬 가져오기만 되며, URL은 가져오지 않아요.",
   "skills.library.importPlaceholder": "---\nname: my-skill\ndescription: 하는 일\n---\n\n지침…",
@@ -8381,5 +8390,6 @@
   "native.sshLaunch.reason.slow": "제때 응답하지 않았어요.",
   "native.sshLaunch.pickPlace": "왼쪽에서 다른 곳을 고르거나, 돌아오면 서버 메뉴에서 다시 고르세요.",
   "servers.makeHomeConfirm": "내 봇 옮기기",
-  "servers.makeHomeAfter": "그러면 이 컴퓨터는 왼쪽 장소 목록에서 빠져요. 되돌리려면 그 목록에서 {name}을(를) 삭제하세요. 옮기기 전 이 컴퓨터의 사본이 다시 열려요."
+  "servers.makeHomeAfter": "그러면 이 컴퓨터는 왼쪽 장소 목록에서 빠져요. 되돌리려면 그 목록에서 {name}을(를) 삭제하세요. 옮기기 전 이 컴퓨터의 사본이 다시 열려요.",
+  "chat.notice.imageRouteFallback": "이미지 모델을 사용할 수 없어 이번 턴에는 기본 모델을 사용했어요."
 }

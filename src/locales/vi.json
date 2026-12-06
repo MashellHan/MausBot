@@ -5367,6 +5367,10 @@
   "skills.library.enable": "Bật {skill}",
   "skills.library.everyBot": "Mọi bot",
   "skills.library.everyBotHint": "Cho mọi bot hiện có và bot tạo sau này dùng kỹ năng này.",
+  "skills.library.usedOnce": "Đã dùng 1 lần, gần nhất {date}",
+  "skills.library.usedTimes": "Đã dùng {count} lần, gần nhất {date}",
+  "skills.library.notUsed": "Chưa dùng lần nào",
+  "skills.library.usedBy": "bởi {bot}",
   "skills.library.importButton": "Nhập kỹ năng",
   "skills.library.importHint": "Dán nội dung tệp SKILL.md đúng như trên ổ đĩa. Chỉ nhập cục bộ — không tải về từ URL.",
   "skills.library.importPlaceholder": "---\nname: my-skill\ndescription: Mô tả hoạt động\n---\n\nHướng dẫn…",
@@ -6179,6 +6183,7 @@
   "chat.setupCard.data": "Dữ liệu, bảng tính và báo cáo",
   "chat.notice.restartInterrupted": "lượt bị gián đoạn — OpenMausBot đã khởi động lại",
   "chat.notice.resumingAfterRestart": "Đang tiếp tục sau khi khởi động lại",
+  "chat.notice.imageRouteFallback": "Mô hình hình ảnh không khả dụng nên lượt này đã dùng mô hình chính.",
   "chat.notice.cutOffByRestart": "{name} bị ngắt khi OpenMausBot khởi động lại; đang tiếp tục",
   "chat.notice.stalled": "không có hoạt động trong {minutes} phút — lượt đã bị dừng",
   "chat.notice.stalledCommand": "lệnh `{command}` chạy {minutes} phút mà không xong và có vẻ bị kẹt — lượt đã bị dừng",
@@ -6808,5 +6813,10 @@
   "native.sshLaunch.reason.slow": "Nó không phản hồi kịp.",
   "native.sshLaunch.pickPlace": "Chọn nơi khác ở bên trái, hoặc chọn lại từ menu Máy chủ khi nó trở lại.",
   "servers.makeHomeConfirm": "Chuyển bot của tôi",
-  "servers.makeHomeAfter": "Sau đó máy tính này rời khỏi danh sách địa điểm bên trái. Để quay lại, hãy xoá {name} khỏi danh sách đó: bản riêng của máy tính này, như trước khi chuyển, sẽ mở lại."
+  "servers.makeHomeAfter": "Sau đó máy tính này rời khỏi danh sách địa điểm bên trái. Để quay lại, hãy xoá {name} khỏi danh sách đó: bản riêng của máy tính này, như trước khi chuyển, sẽ mở lại.",
+  "model.imageRoute.title": "Mô hình hình ảnh",
+  "model.imageRoute.help": "Các lượt có hình ảnh dùng mô hình này; lượt văn bản giữ nguyên mô hình mặc định.",
+  "model.imageRoute.same": "Giống mô hình mặc định",
+  "model.imageRoute.unavailable": "{model} (không khả dụng)",
+  "model.imageRoute.none": "Chưa có AI đã kết nối nào hỗ trợ nhận hình ảnh."
 }
