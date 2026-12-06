@@ -20,7 +20,7 @@ export interface MessageDbOps {
 export interface MessageStoreHost {
   readonly threads: Pick<ThreadCache, "get" | "load" | "grew" | "delete">;
   readonly messagesFile: (threadId: string) => string;
-  readonly botByThread?: (threadId: string) => { id: string } | undefined;
+  readonly botByThread?: (threadId: string) => { id: string } | null | undefined;
   readonly noteThreadActivity: (threadId: string, at: number, forOrder?: boolean, orderAt?: number) => void;
   readonly emit: (change: StoreChange) => void;
   readonly db?: MessageDbOps;
