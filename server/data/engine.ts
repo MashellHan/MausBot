@@ -119,7 +119,7 @@ export function bindingFilesFound(directory: string | null): boolean {
   }
 }
 
-export { instanceSettings } from "./duckdb-settings.ts";
+export { instanceSettings, SMALL_BOX_DUCKDB_MIB } from "./duckdb-settings.ts";
 
 export { quoteIdentifier } from "./sql-identifiers.ts";
 

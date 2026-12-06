@@ -1,4 +1,4 @@
-import { availableMemory, boxMemory, type BoxMemory } from "../box-memory.ts";
+import { availableMemory, boxMemory, SMALL_BOX_BYTES, type BoxMemory } from "../box-memory.ts";
 import { ENGINE_MAX_BYTES, engineMemory, memoryFloor, type EngineMemory } from "../engine-memory.ts";
 import { onThreadSeen, seenWithin } from "../thread-presence.ts";
 
@@ -30,9 +30,8 @@ export function roomBesideIdle(factor: number, boxBytes: number): boolean {
 }
 
 const DEFAULT_IDLE_MS = 10 * 60_000;
-/** One warm engine and its MCP servers take 250 to 450 MB: on a box this small an idle one is soon given back, and the
- * next turn resumes its session by id. */
-export const SMALL_BOX_BYTES = 1.5 * 1024 ** 3;
+/** On a small box an idle engine is soon given back, and the next turn resumes its session by id. */
+export { SMALL_BOX_BYTES };
 export const SMALL_BOX_IDLE_MS = 150_000;
 const MINIMUM_IDLE_MS = 10_000;
 /** setTimeout treats anything above 2^31-1 ms as 1 ms. */
@@ -88,12 +87,12 @@ export interface WarmEngine {
 }
 
 const GB = 1024 ** 3;
-export const SMALL_BOX_IDLE_ENGINES = 2;
+export const SMALL_BOX_IDLE_ENGINES = 1;
 const IDLE_ENGINES_FEWEST = 4, IDLE_ENGINES_MOST = 8;
 
 /** How many engines may stay idle at once across every driver and conversation, whatever the idle times allow:
- * OMB_IDLE_ENGINES_MAX (1 or more), else one per 2 GB of the box between four and eight, and two on a box of 1.5 GB or
- * less. Each holds 250 to 450 MB with its MCP servers. */
+ * OMB_IDLE_ENGINES_MAX (1 or more), else one per 2 GB of the box between four and eight, and one on a small box (2.5 GB
+ * or less), which the room's shortage then closes too. Each holds 250 to 450 MB with its MCP servers. */
 export function idleEngineCap(env: Record<string, string | undefined> = process.env, boxBytes: number = boxMemory().bytes): number {
   const configured = Number(env.OMB_IDLE_ENGINES_MAX);
   if (env.OMB_IDLE_ENGINES_MAX && Number.isInteger(configured) && configured >= 1) return configured;
