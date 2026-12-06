@@ -54,7 +54,7 @@ export const GroupListItem = memo(function GroupListItem({
   const members = group.memberIds
     .map((id) => bots.find((b) => b.id === id))
     .filter((b): b is Bot => Boolean(b));
-  const last = group.messages.at(-1);
+  const last = group.messages.at(-1), preview = group.description || groupPreview(group, bots, instances, advanced);
   return (
     <>
     <MobileSwipeReadRow enabled={phone && density !== "icons"} unread={Boolean(group.unread)} onToggleUnread={() => toggleGroupUnread(group, Boolean(group.unread), dispatch)}>
@@ -92,8 +92,8 @@ export const GroupListItem = memo(function GroupListItem({
           {!simpleRow && expanded && group.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} />}
           {simpleRow && !expanded && group.unread && <RowDot />}
         </div>
-        {!expanded && <div className="flex items-center justify-between gap-2">
-          <span className={cn("truncate text-ink-secondary", simpleRow ? "text-[13px] leading-[18px]" : "text-[11px]", "max-md:text-[14px] max-md:leading-[20px]")}>{group.description || groupPreview(group, bots, instances, advanced)}</span>
+        {!expanded && (preview || group.unread) && <div className="flex items-center justify-between gap-2">
+          <span className={cn("truncate text-ink-secondary", simpleRow ? "text-[13px] leading-[18px]" : "text-[11px]", "max-md:text-[14px] max-md:leading-[20px]")}>{preview}</span>
           {!simpleRow && group.unread && <span className="size-2 shrink-0 rounded-full bg-accent" />}
         </div>}
         {simpleRow && <RowStatusText unread={group.unread} />}

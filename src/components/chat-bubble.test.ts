@@ -46,7 +46,7 @@ describe("style helpers and shouldCollapseUserMessage", () => {
     expect(plainBotBubble(true)).toContain(SIMPLE_BUBBLE_MAX);
     expect(plainBotBubble(true)).toContain(SIMPLE_BOT_BUBBLE);
     expect(plainBotBubble(false)).toContain("rounded-2xl");
-    expect(plainBotBubble(false)).not.toContain("--chat-bubble-edge");
+    expect(plainBotBubble(false)).not.toContain("--chat-bubble-inset");
   });
 
   it("collapses unexpanded user messages past 600 chars or 8 lines", () => {
@@ -276,5 +276,9 @@ describe("simpleRowLayout", () => {
       { above: false, below: false },
     ]);
     expect(layout.tucks).toEqual([false, false]);
+  });
+
+  it("caps Simple bubbles through the --chat-bubble-inset token so phone widths can tighten the end gutter", () => {
+    expect(SIMPLE_BUBBLE_MAX).toBe("max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct),calc(100%-var(--chat-bubble-inset,82px)))]");
   });
 });

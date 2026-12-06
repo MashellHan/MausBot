@@ -123,7 +123,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Q1 + Q5 sidebar convergence", () => {
-  it("Q1: hides virtual Everyone and department DefaultGroupRow in Simple mode, shows them in Advanced", () => {
+  it("Q1: hides virtual Everyone in Simple mode, shows it in Advanced, and keeps unused department DefaultGroupRow out of the list", () => {
     fixture.advanced = false;
     const simpleTree = renderSidebar();
     expect(simpleTree.some((node) => node.type === TeamHubDefaultRow || node.type === DefaultGroupRow)).toBe(false);
@@ -132,7 +132,7 @@ describe("Q1 + Q5 sidebar convergence", () => {
     fixture.advanced = true;
     const advTree = renderSidebar();
     expect(advTree.some((node) => node.type === TeamHubDefaultRow)).toBe(true);
-    expect(advTree.some((node) => node.type === DefaultGroupRow && node.props.kind === "department" && node.props.section === "Ops")).toBe(true);
+    expect(advTree.some((node) => node.type === DefaultGroupRow && node.props.kind === "department" && node.props.section === "Ops")).toBe(false);
   });
 
   it("Q5: hides SidebarPeople, virtual default rows, and empty departments under Just me", () => {
