@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { openExternalLink } from "@/lib/app-links";
+import { openExternalLink, ownerPageFrameUrl, ownerPageId } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
-import { showable, SITE_FRAME_ALLOW, SITE_FRAME_SANDBOX, SITE_THUMB_SANDBOX } from "@/lib/published-apps";
+import { OWNER_PAGE_FRAME_SANDBOX, showable, SITE_FRAME_ALLOW, SITE_FRAME_SANDBOX, SITE_THUMB_SANDBOX } from "@/lib/published-apps";
 import { useFramingBlock } from "./use-framing";
 
 const LOAD_TIMEOUT_MS = 10_000;
@@ -12,8 +12,10 @@ const LOAD_TIMEOUT_MS = 10_000;
 export function SiteFrame({ url, title, loginOnly = false, attempt, sandbox, frameName }: {
   url: string; title: string; loginOnly?: boolean; attempt: number; sandbox?: typeof SITE_THUMB_SANDBOX; frameName?: string;
 }) {
-  const canFrame = showable(url, window.location.origin) && !loginOnly;
-  const block = useFramingBlock(canFrame ? url : null, attempt);
+  const ownerPage = ownerPageId(url) !== undefined;
+  const ownerSrc = useOwnerPageFrame(ownerPage && !loginOnly ? url : null, attempt);
+  const canFrame = !loginOnly && (ownerPage ? ownerSrc !== null : showable(url, window.location.origin));
+  const block = useFramingBlock(canFrame && !ownerPage ? url : null, attempt);
   const [timedOut, setTimedOut] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -22,7 +24,7 @@ export function SiteFrame({ url, title, loginOnly = false, attempt, sandbox, fra
     setLoaded(false);
     const timer = setTimeout(() => setTimedOut(true), LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [url, attempt]);
+  }, [url, attempt, ownerSrc]);
 
   if (!canFrame || block || (timedOut && !loaded)) {
     return (
@@ -33,18 +35,33 @@ export function SiteFrame({ url, title, loginOnly = false, attempt, sandbox, fra
       </div>
     );
   }
+  if (ownerPage && ownerSrc === undefined) return <div className="min-h-0 flex-1" />;
   return (
     <iframe
       key={`${url}:${attempt}`}
       data-app-preview-frame=""
-      src={url}
+      src={ownerSrc ?? url}
       name={frameName}
       title={title}
-      sandbox={sandbox ?? SITE_FRAME_SANDBOX}
+      sandbox={ownerPage ? OWNER_PAGE_FRAME_SANDBOX : (sandbox ?? SITE_FRAME_SANDBOX)}
       allow={SITE_FRAME_ALLOW}
       referrerPolicy="no-referrer"
       onLoad={() => setLoaded(true)}
       className="min-h-0 w-full flex-1 border-0 bg-white"
     />
   );
+}
+
+/** An owner-only page's frame address, with a fresh one-time code for each try: undefined while it is asked for, null
+ * when the server refuses. */
+function useOwnerPageFrame(url: string | null, attempt: number): string | null | undefined {
+  const [seen, setSeen] = useState<{ key: string; src: string | null } | null>(null);
+  const key = `${url}:${attempt}`;
+  useEffect(() => {
+    if (!url) return;
+    let current = true;
+    void ownerPageFrameUrl(url).then((src) => { if (current) setSeen({ key, src }); });
+    return () => { current = false; };
+  }, [url, key]);
+  return url !== null && seen?.key === key ? seen.src : undefined;
 }
