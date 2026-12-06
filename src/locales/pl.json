@@ -3897,6 +3897,11 @@
   "model.section.effort": "Wysiłek",
   "model.section.effortHelp": "Jak intensywnie ten bot myśli w grupach i każdym wątku korzystającym z jego modelu.",
   "model.section.effortHelpDefault": "Jak intensywnie ten bot myśli w grupach i każdym wątku korzystającym z jego modelu. Domyślnie nie jest wysyłany żaden poziom.",
+  "model.imageRoute.title": "Model obrazów",
+  "model.imageRoute.help": "Tury z obrazami korzystają z tego modelu; tury tekstowe używają modelu domyślnego.",
+  "model.imageRoute.same": "Taki sam jak model domyślny",
+  "model.imageRoute.unavailable": "{model} (niedostępny)",
+  "model.imageRoute.none": "Żadne połączone AI nie obsługuje jeszcze obrazów.",
   "model.section.starting": "Model początkowy dla nowego bota i jego wątków.",
   "model.section.startingReasoning": "Początkowy wariant rozumowania dla nowego bota.",
   "model.section.threads": "Dla grup i każdego wątku korzystającego z modelu bota. Wątek zachowuje własny model tylko wtedy, gdy wybierzesz go w tym wątku.",
@@ -6427,6 +6432,10 @@
   "skills.library.enable": "Włącz umiejętność {skill}",
   "skills.library.everyBot": "Każdy bot",
   "skills.library.everyBotHint": "Udostępnij tę umiejętność każdemu obecnemu i przyszłemu botowi.",
+  "skills.library.usedOnce": "Użyta raz, ostatnio {date}",
+  "skills.library.usedTimes": "Użyta {count} razy, ostatnio {date}",
+  "skills.library.notUsed": "Jeszcze nieużywana",
+  "skills.library.usedBy": "przez {bot}",
   "skills.library.importButton": "Importuj umiejętność",
   "skills.library.importHint": "Wklej plik SKILL.md dokładnie tak, jak istnieje na dysku. Tylko import lokalny — żaden URL nie jest pobierany.",
   "skills.library.importPlaceholder": "---\nname: my-skill\ndescription: Co robi\n---\n\nInstrukcje…",
@@ -7849,5 +7858,6 @@
   "native.sshLaunch.reason.slow": "Nie odpowiedział na czas.",
   "native.sshLaunch.pickPlace": "Wybierz inne miejsce po lewej albo wybierz je ponownie z menu Serwer, gdy wróci.",
   "servers.makeHomeConfirm": "Przenieś moje boty",
-  "servers.makeHomeAfter": "Ten komputer zniknie wtedy z listy miejsc po lewej. Aby wrócić, usuń {name} z tej listy: znów otworzy się kopia tego komputera sprzed przeniesienia."
+  "servers.makeHomeAfter": "Ten komputer zniknie wtedy z listy miejsc po lewej. Aby wrócić, usuń {name} z tej listy: znów otworzy się kopia tego komputera sprzed przeniesienia.",
+  "chat.notice.imageRouteFallback": "Model obrazów jest niedostępny, więc ta tura użyła modelu głównego."
 }

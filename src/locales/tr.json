@@ -5367,6 +5367,10 @@
   "skills.library.enable": "{skill} etkinleştir",
   "skills.library.everyBot": "Her bot",
   "skills.library.everyBotHint": "Bu beceriyi şimdiki ve gelecekteki her bota açın.",
+  "skills.library.usedOnce": "1 kez kullanıldı, son kullanım: {date}",
+  "skills.library.usedTimes": "{count} kez kullanıldı, son kullanım: {date}",
+  "skills.library.notUsed": "Henüz kullanılmadı",
+  "skills.library.usedBy": "{bot} tarafından",
   "skills.library.importButton": "Beceriyi içe aktar",
   "skills.library.importHint": "Bir SKILL.md dosyasını diskte bulunduğu şekliyle aynen yapıştırın. Yalnızca yerel içe aktarma — hiçbir URL getirilmez.",
   "skills.library.importPlaceholder": "---\nname: my-skill\ndescription: What it does\n---\n\nInstructions…",
@@ -6645,5 +6649,11 @@
   "native.sshLaunch.reason.slow": "Zamanında yanıt vermedi.",
   "native.sshLaunch.pickPlace": "Soldan başka bir yer seçin ya da geri geldiğinde Sunucu menüsünden yeniden seçin.",
   "servers.makeHomeConfirm": "Botlarımı taşı",
-  "servers.makeHomeAfter": "Bu bilgisayar sonra soldaki yerler listesinden çıkar. Geri dönmek için {name} öğesini o listeden kaldırın: bu bilgisayarın taşımadan önceki kendi kopyası yeniden açılır."
+  "servers.makeHomeAfter": "Bu bilgisayar sonra soldaki yerler listesinden çıkar. Geri dönmek için {name} öğesini o listeden kaldırın: bu bilgisayarın taşımadan önceki kendi kopyası yeniden açılır.",
+  "chat.notice.imageRouteFallback": "Görsel modeli kullanılamadığı için bu turda ana model kullanıldı.",
+  "model.imageRoute.title": "Görsel modeli",
+  "model.imageRoute.help": "Görsel içeren turlar bu modeli kullanır; metin turları varsayılan modelde kalır.",
+  "model.imageRoute.same": "Varsayılan modelle aynı",
+  "model.imageRoute.unavailable": "{model} (kullanılamıyor)",
+  "model.imageRoute.none": "Henüz görsel alabilen bağlı bir yapay zekâ yok."
 }
