@@ -3541,6 +3541,10 @@
   "skills.library.renaming": "Renommage…",
   "skills.library.everyBot": "Tous les bots",
   "skills.library.everyBotHint": "Rendre cette compétence disponible pour tous les bots, actuels et futurs.",
+  "skills.library.usedOnce": "Utilisée une fois, dernière le {date}",
+  "skills.library.usedTimes": "Utilisée {count} fois, dernière le {date}",
+  "skills.library.notUsed": "Pas encore utilisée",
+  "skills.library.usedBy": "par {bot}",
   "star.body": "Une étoile sur GitHub aide plus de gens à le découvrir.",
   "star.button": "Mettre une étoile sur GitHub",
   "star.title": "Vous aimez {app} ?",
@@ -4552,5 +4556,11 @@
   "native.sshLaunch.reason.slow": "Il n'a pas répondu à temps.",
   "native.sshLaunch.pickPlace": "Choisissez un autre endroit à gauche, ou choisissez-le de nouveau dans le menu Serveur quand il sera de retour.",
   "servers.makeHomeConfirm": "Déménager mes bots",
-  "servers.makeHomeAfter": "Cet ordinateur quitte alors la liste des lieux à gauche. Pour revenir en arrière, retirez {name} de cette liste : la copie propre à cet ordinateur, telle qu'elle était avant le déménagement, se rouvre."
+  "servers.makeHomeAfter": "Cet ordinateur quitte alors la liste des lieux à gauche. Pour revenir en arrière, retirez {name} de cette liste : la copie propre à cet ordinateur, telle qu'elle était avant le déménagement, se rouvre.",
+  "chat.notice.imageRouteFallback": "Le modèle d'images est indisponible ; ce tour a donc utilisé le modèle principal.",
+  "model.imageRoute.title": "Modèle d'images",
+  "model.imageRoute.help": "Les tours contenant des images utilisent ce modèle ; les tours de texte gardent le modèle par défaut.",
+  "model.imageRoute.same": "Identique au modèle par défaut",
+  "model.imageRoute.unavailable": "{model} (indisponible)",
+  "model.imageRoute.none": "Aucune IA connectée ne peut encore recevoir d'images."
 }

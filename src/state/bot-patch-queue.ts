@@ -49,12 +49,12 @@ export type BotUpdatePatch = Partial<
     | "checkWork"
     | "mcpServers"
     | "modelSelection"
-    | "imageModelSelection"
   >
 > & {
   computer?: Bot["computer"] | null;
   sharedComputerId?: string | null;
   sharedComputerName?: string | null;
+  imageModelSelection?: Bot["imageModelSelection"] | null;
   connectorTools?: Bot["connectorTools"] | null;
   connectorScopes?: Bot["connectorScopes"] | null;
   phoneApps?: Bot["phoneApps"] | null;
@@ -75,13 +75,14 @@ export type BotUpdatePatch = Partial<
 
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "sharedComputerId" | "sharedComputerName" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
+  "computer" | "sharedComputerId" | "sharedComputerName" | "imageModelSelection" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
 > & {
   mainThreadId?: string;
   peers?: string[];
   computer?: Bot["computer"];
   sharedComputerId?: Bot["sharedComputerId"];
   sharedComputerName?: Bot["sharedComputerName"];
+  imageModelSelection?: Bot["imageModelSelection"];
   connectorTools?: Bot["connectorTools"];
   connectorScopes?: Bot["connectorScopes"];
   phoneApps?: Bot["phoneApps"];
@@ -144,6 +145,7 @@ export function stateOverlay(patch: BotUpdatePatch): BotStatePatch {
     computer,
     sharedComputerId,
     sharedComputerName,
+    imageModelSelection,
     connectorTools,
     connectorScopes,
     phoneApps,
@@ -167,6 +169,8 @@ export function stateOverlay(patch: BotUpdatePatch): BotStatePatch {
   }
   if (sharedComputerName === null) normalized.sharedComputerName = undefined;
   else if (sharedComputerName !== undefined) normalized.sharedComputerName = sharedComputerName;
+  if (imageModelSelection === null) normalized.imageModelSelection = undefined;
+  else if (imageModelSelection !== undefined) normalized.imageModelSelection = imageModelSelection;
   if (connectorTools === null) normalized.connectorTools = undefined;
   else if (connectorTools !== undefined) normalized.connectorTools = connectorTools;
   if (connectorScopes === null) normalized.connectorScopes = undefined;
