@@ -44,6 +44,7 @@ vi.mock("@/state/live-reply", () => ({
 
 vi.mock("@/lib/cloud-guest", () => ({
   useReactor: () => fixture.reactor,
+  useSpeakerViewer: () => (fixture.reactor !== "user" ? fixture.reactor : null),
 }));
 
 vi.mock("@/lib/interface-mode", () => ({

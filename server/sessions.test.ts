@@ -944,3 +944,25 @@ describe("PWA-bound pairing invites", () => {
     expect(crossReplay).toMatchObject({ ok: false, status: 401 });
   });
 });
+
+describe("whether someone other than the server's own person has signed in", () => {
+  const pair = (input: Parameters<SessionRegistry["openPairing"]>[0]) => {
+    const { credential } = registry.openPairing(input);
+    expect(registry.exchange({ code: credential, label: input?.label ?? "", source: "10.0.0.7" }).ok).toBe(true);
+  };
+
+  it("counts nobody for a code or link that is only open", () => {
+    registry.openPairing({ scopes: ["client"], label: "Kitchen phone" });
+    expect(registry.hasOtherPeople()).toBe(false);
+  });
+
+  it("counts nobody for the person's own admin device", () => {
+    pair({ scopes: ["admin", "client"], label: "Ada's laptop" });
+    expect(registry.hasOtherPeople()).toBe(false);
+  });
+
+  it("counts a device paired to chat only once it has signed in", () => {
+    pair({ scopes: ["client"], label: "Kitchen phone" });
+    expect(registry.hasOtherPeople()).toBe(true);
+  });
+});

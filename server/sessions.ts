@@ -435,6 +435,13 @@ export class SessionRegistry {
     return this.pairings.map((p) => ({ id: p.id, label: p.label, scopes: [...p.scopes], createdAt: p.createdAt, expiresAt: p.expiresAt }));
   }
 
+  /** Someone other than the server's own person has signed in: a device paired to chat only (non-admin).
+   * An open code or link counts for nobody until it is redeemed. */
+  hasOtherPeople(): boolean {
+    this.prune();
+    return this.sessions.some((session) => !session.scopes.includes("admin"));
+  }
+
   /** Only a browser sign-in's 256-bit credential matches, so this consumes nothing and counts toward no lockout. */
   previewBrowserSignIn(credential: string): { owner: string | null; expiresAt: number } | null {
     this.prune();

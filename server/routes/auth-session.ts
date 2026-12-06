@@ -26,6 +26,7 @@ export interface AuthSessionRouteDeps {
   isCloudGuest(auth: RequestAuth): boolean;
   openedGuestThreads(auth: Extract<RequestAuth, { kind: "session" }>): string[];
   reactorBy(auth: RequestAuth): string;
+  speakerFor(auth: RequestAuth): string | null;
   publicUrl(): string | null;
   pairingLinkBase(publicOrigin: string | null, req: IncomingMessage, auth: RequestAuth): string | null;
   serverName(): string;
@@ -41,15 +42,18 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (method === "GET" && path === "/api/auth/session") {
       if (auth.kind === "loopback") {
+        const speaker = deps.speakerFor(auth);
         return json(res, 200, {
           kind: "loopback",
           scopes: auth.scopes,
           environmentId: deps.environmentId,
           ...(auth.trust ? { trust: auth.trust } : {}),
+          ...(speaker ? { speaker } : {}),
         } satisfies LoopbackSessionResponse);
       }
       const teamInfo = deps.teamSessionInfo(auth.session);
       const reactor = deps.reactorBy(auth);
+      const speaker = deps.speakerFor(auth);
       return json(res, 200, {
         kind: "session",
         id: auth.session.id,
@@ -67,6 +71,7 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
         ...(teamInfo ? { team: teamInfo, openedThreads: deps.openedTeamThreads(auth) } : {}),
         ...(deps.cloudPersonal && deps.isCloudGuest(auth) ? { cloudGuest: true, openedThreads: deps.openedGuestThreads(auth) } : {}),
         ...(reactor !== "user" ? { reactor } : {}),
+        ...(speaker ? { speaker } : {}),
       } satisfies SignedInSessionResponse);
     }
 
