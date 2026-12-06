@@ -5868,6 +5868,10 @@
   "skills.library.enable": "Activar {skill}",
   "skills.library.everyBot": "Todos los bots",
   "skills.library.everyBotHint": "Pon esta habilidad a disposición de todos los bots, actuales y futuros.",
+  "skills.library.usedOnce": "Usada una vez, última el {date}",
+  "skills.library.usedTimes": "Usada {count} veces, última el {date}",
+  "skills.library.notUsed": "Aún no se ha usado",
+  "skills.library.usedBy": "por {bot}",
   "skills.library.importButton": "Importar habilidad",
   "skills.library.importHint": "Pega un archivo SKILL.md tal como está en el disco. Solo importación local: no se descarga ninguna URL.",
   "skills.library.importPlaceholder": "---\nname: mi-habilidad\ndescription: Qué hace\n---\n\nInstrucciones…",
@@ -7151,5 +7155,11 @@
   "native.sshLaunch.reason.slow": "No respondió a tiempo.",
   "native.sshLaunch.pickPlace": "Elige otro lugar a la izquierda, o vuelve a elegirlo en el menú Servidor cuando vuelva.",
   "servers.makeHomeConfirm": "Mover mis bots",
-  "servers.makeHomeAfter": "Este ordenador sale entonces de la lista de lugares de la izquierda. Para volver, quita {name} de esa lista: se vuelve a abrir la copia propia de este ordenador, tal como estaba antes del traslado."
+  "servers.makeHomeAfter": "Este ordenador sale entonces de la lista de lugares de la izquierda. Para volver, quita {name} de esa lista: se vuelve a abrir la copia propia de este ordenador, tal como estaba antes del traslado.",
+  "chat.notice.imageRouteFallback": "El modelo de imágenes no está disponible, así que este turno usó el modelo principal.",
+  "model.imageRoute.title": "Modelo de imágenes",
+  "model.imageRoute.help": "Los turnos con imágenes usan este modelo; los turnos de texto mantienen el modelo predeterminado.",
+  "model.imageRoute.same": "Igual que el modelo predeterminado",
+  "model.imageRoute.unavailable": "{model} (no disponible)",
+  "model.imageRoute.none": "Ninguna IA conectada puede recibir imágenes todavía."
 }
