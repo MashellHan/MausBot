@@ -408,8 +408,10 @@ describe("list_threads on a bot with many threads (server/routes/internal-thread
     const route = createInternalThreadRoutes({
       store: { bot: () => lead, bots: [lead], tasks: () => many } as never,
       coordinator: { awaitingAnswer: () => false, activeDirect: () => false, releaseParkedIn: () => {}, threadActivity: () => ({ awaitingAnswer: new Set(), activeDirect: new Set(), queued: new Map() }) } as never,
-      from: lead, fromThreadId: "t-own", ownsThread: () => true, mainThreadTasks: () => [], ...deps,
-      threadBusy: () => false, queuedThreadPosition: () => null, queuedReason: () => "", readBody: async () => ({}),
+      from: lead, fromThreadId: "t-own", ownsThread: () => true, ...deps,
+      threadBusy: () => false, queuedThreadPosition: () => null, queuedReason: () => "",
+      personRequestedWithdrawal: () => false, samePerson: () => false, waitingForPerson: () => false, stopWaiting: async () => {},
+      readBody: async () => ({}),
     });
     let body: { threads: Array<{ threadId: string }> } | undefined;
     await route({ res: {}, url: new URL("http://x/api/internal/threads"), path: "/api/internal/threads", method: "GET", json: (_res: unknown, _status: number, value: never) => { body = value; } } as never);

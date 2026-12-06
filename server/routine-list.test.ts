@@ -412,11 +412,13 @@ describe("places that want one routine or one run no longer ask for the whole li
       store: { bot: () => lead, bots: [lead], tasks: () => tasks } as never,
       coordinator: { awaitingAnswer: () => false, activeDirect: () => false, releaseParkedIn: () => {},
         threadActivity: () => ({ awaitingAnswer: new Set(), activeDirect: new Set(), queued: new Map(tasks.map((task) => [task.threadId, new Map([[lead.id, node(task.threadId)]])])) }) } as never,
-      from: lead, fromThreadId: "t-0", ownsThread: () => true, mainThreadTasks: () => [],
+      from: lead, fromThreadId: "t-0", ownsThread: () => true,
       shown: () => { throw new Error("asked one thread at a time"); },
       shownIn: () => { passes += 1; return (id) => id !== "t-3"; },
       threadBusy: () => false, queuedThreadPosition: () => 1,
-      queuedReason: (_node, showTitle) => { named.push(...["t-3", "t-4"].map((id) => showTitle!(id))); return "waiting"; }, readBody: async () => ({}),
+      queuedReason: (_node, showTitle) => { named.push(...["t-3", "t-4"].map((id) => showTitle!(id))); return "waiting"; },
+      personRequestedWithdrawal: () => false, samePerson: () => false, waitingForPerson: () => false, stopWaiting: async () => {},
+      readBody: async () => ({}),
     });
     let body: { threads: Array<{ threadId: string; waiting?: string }> } | undefined;
     await route({ res: {}, url: new URL("http://x/api/internal/threads"), path: "/api/internal/threads", method: "GET", json: (_res: unknown, _status: number, value: never) => { body = value; } } as never);
