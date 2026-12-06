@@ -3808,6 +3808,10 @@
   "skills.library.renaming": "Wird umbenannt…",
   "skills.library.everyBot": "Jeder Bot",
   "skills.library.everyBotHint": "Diesen Skill jedem jetzigen und künftigen Bot geben.",
+  "skills.library.usedOnce": "1-mal genutzt, zuletzt am {date}",
+  "skills.library.usedTimes": "{count}-mal genutzt, zuletzt am {date}",
+  "skills.library.notUsed": "Noch nicht genutzt",
+  "skills.library.usedBy": "von {bot}",
   "star.body": "Ein Stern auf GitHub hilft mehr Menschen, es zu finden.",
   "star.button": "Stern auf GitHub geben",
   "star.title": "Gefällt dir {app}?",
@@ -4858,5 +4862,11 @@
   "native.sshLaunch.reason.slow": "Er hat nicht rechtzeitig geantwortet.",
   "native.sshLaunch.pickPlace": "Wähle links einen anderen Ort oder wähle ihn erneut im Menü „Server“, sobald er wieder da ist.",
   "servers.makeHomeConfirm": "Meine Bots umziehen",
-  "servers.makeHomeAfter": "Dieser Computer verschwindet dann aus der Liste der Orte links. Um zurückzukehren, entferne {name} aus dieser Liste: Die eigene Kopie dieses Computers, wie sie vor dem Umzug war, öffnet sich wieder."
+  "servers.makeHomeAfter": "Dieser Computer verschwindet dann aus der Liste der Orte links. Um zurückzukehren, entferne {name} aus dieser Liste: Die eigene Kopie dieses Computers, wie sie vor dem Umzug war, öffnet sich wieder.",
+  "chat.notice.imageRouteFallback": "Das Bildmodell ist nicht verfügbar, daher wurde für diesen Zug das Hauptmodell verwendet.",
+  "model.imageRoute.title": "Bildmodell",
+  "model.imageRoute.help": "Züge mit Bildern nutzen dieses Modell; reine Textzüge bleiben beim Standardmodell.",
+  "model.imageRoute.same": "Wie das Standardmodell",
+  "model.imageRoute.unavailable": "{model} (nicht verfügbar)",
+  "model.imageRoute.none": "Noch keine verbundene KI kann Bilder empfangen."
 }

@@ -3465,6 +3465,10 @@
   "skills.library.renaming": "नाम बदला जा रहा है…",
   "skills.library.everyBot": "हर बॉट",
   "skills.library.everyBotHint": "यह कौशल अभी के और आगे बनने वाले हर बॉट को दें।",
+  "skills.library.usedOnce": "1 बार उपयोग किया गया, अंतिम बार {date}",
+  "skills.library.usedTimes": "{count} बार उपयोग किया गया, अंतिम बार {date}",
+  "skills.library.notUsed": "अभी तक उपयोग नहीं किया गया",
+  "skills.library.usedBy": "{bot} द्वारा",
   "star.body": "GitHub पर एक स्टार से ज़्यादा लोग इसे ढूँढ पाते हैं।",
   "star.button": "GitHub पर स्टार दें",
   "star.title": "{app} पसंद आ रहा है?",
@@ -4410,5 +4414,11 @@
   "native.sshLaunch.reason.slow": "उसने समय पर जवाब नहीं दिया।",
   "native.sshLaunch.pickPlace": "बाईं ओर कोई दूसरी जगह चुनें, या वापस आने पर उसे सर्वर मेन्यू से फिर से चुनें।",
   "servers.makeHomeConfirm": "मेरे बॉट ले जाएँ",
-  "servers.makeHomeAfter": "इसके बाद यह कंप्यूटर बाईं ओर की जगहों की सूची से हट जाता है। वापस जाने के लिए, उस सूची से {name} हटाएँ: इस कंप्यूटर की अपनी कॉपी, जैसी वह जाने से पहले थी, फिर से खुल जाती है।"
+  "servers.makeHomeAfter": "इसके बाद यह कंप्यूटर बाईं ओर की जगहों की सूची से हट जाता है। वापस जाने के लिए, उस सूची से {name} हटाएँ: इस कंप्यूटर की अपनी कॉपी, जैसी वह जाने से पहले थी, फिर से खुल जाती है।",
+  "chat.notice.imageRouteFallback": "इमेज मॉडल उपलब्ध नहीं है, इसलिए इस बारी में मुख्य मॉडल का उपयोग किया गया।",
+  "model.imageRoute.title": "इमेज मॉडल",
+  "model.imageRoute.help": "इमेज वाली बारी इस मॉडल का उपयोग करती है; टेक्स्ट बारी डिफ़ॉल्ट मॉडल पर ही रहती है।",
+  "model.imageRoute.same": "डिफ़ॉल्ट मॉडल जैसा ही",
+  "model.imageRoute.unavailable": "{model} (उपलब्ध नहीं)",
+  "model.imageRoute.none": "अभी कोई भी जुड़ा हुआ AI इमेज प्राप्त नहीं कर सकता।"
 }

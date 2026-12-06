@@ -60,6 +60,12 @@ text and extra work can increase token usage.
 | `savedSteps` | On | Allows saving and repeating computer tasks from their steps on a supported host. | Currently requires a Mac server. Enabling it does not add host support. |
 | `usbPhoneTakeover` | Off | Shows the server's USB Android phone live in the Screen panel and lets a person take it over from the bots. | Not offered on a Cloud home or a hosted workspace. The first use downloads the scrcpy server (734 KB) from GitHub. |
 
+With `skillsLibrary` on, every time a bot loads a library skill (a `Skill` call
+naming it, a read of its `SKILL.md` by its full path, or a saved workflow it
+starts with `run_workflow`, in a chat, a routine or a hand-off) its use count,
+time and bot are written to `<data>/skills-library/usage.json`, once per bot per
+turn; Settings shows them on each skill. Renaming a skill keeps its count.
+
 With `skillsLibrary` on, the every-bot skills a bot was taken off live in
 `<data>/skill-state/<bot id>/library-opt-out.json`. If that file is there but
 can't be read or isn't a list of names, the bot keeps every every-bot skill and
