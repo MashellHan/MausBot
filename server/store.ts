@@ -444,6 +444,7 @@ export class Store {
     return {
       threads: this.threads,
       messagesFile,
+      botByThread: (threadId) => this.botByThread(threadId),
       noteThreadActivity: (threadId, at, forOrder, orderAt) => this.noteThreadActivity(threadId, at, forOrder, orderAt),
       emit: (change) => this.emit(change),
     };

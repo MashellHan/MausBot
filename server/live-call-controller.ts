@@ -887,7 +887,7 @@ export class LiveCallController {
     if (kind === "thinking" && call.endpoint.provider === "codex") {
       if (call.state.status === "live") this.deps.codexProgress?.({
         kind: "live.codex.progress", callId: call.state.callId,
-        text: clampAppend(`For progress questions only. ${scrubHeldSecrets(content)}`),
+        text: clampAppend(`For progress questions only. ${scrubHeldSecrets(content, call.state.botId)}`),
       });
       return;
     }

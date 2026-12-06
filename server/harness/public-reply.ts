@@ -7,13 +7,13 @@ import { stripThoughtTags } from "../../shared/thought-tags.ts";
 import { visibleCoordinatorText } from "../group-goal-run.ts";
 
 /** A finished reply as its saved message holds it. */
-export function savedReplyText(text: string): string {
+export function savedReplyText(text: string, botId?: string): string {
   const visible = text.includes("openmaus-goal>") ? visibleCoordinatorText(text) : text;
-  return redactSecretsInText(stripThoughtTags(visible));
+  return redactSecretsInText(stripThoughtTags(visible), botId);
 }
 
-export function publicReplyEvent(event: RuntimeEvent, speakerId?: string): RuntimeEvent {
-  if (event.type === "item.completed" && event.itemType === "assistant_text") return { ...event, text: savedReplyText(event.text) };
+export function publicReplyEvent(event: RuntimeEvent, speakerId?: string, botId?: string): RuntimeEvent {
+  if (event.type === "item.completed" && event.itemType === "assistant_text") return { ...event, text: savedReplyText(event.text, botId) };
   if (event.type === "content.delta" && event.streamKind === "assistant_text" && speakerId) return { ...event, botId: speakerId };
   return event;
 }
