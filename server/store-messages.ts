@@ -20,6 +20,7 @@ export interface MessageDbOps {
 export interface MessageStoreHost {
   readonly threads: Pick<ThreadCache, "get" | "load" | "grew" | "delete">;
   readonly messagesFile: (threadId: string) => string;
+  readonly botByThread?: (threadId: string) => { id: string } | undefined;
   readonly noteThreadActivity: (threadId: string, at: number, forOrder?: boolean, orderAt?: number) => void;
   readonly emit: (change: StoreChange) => void;
   readonly db?: MessageDbOps;
@@ -142,7 +143,7 @@ export function appendStoreMessage(
 ): Message {
   const db = dbOf(host);
   const t = loadStoreThread(host, threadId);
-  const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) };
+  const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message, message.role === "bot" ? message.from?.botId ?? host.botByThread?.(threadId)?.id : undefined) };
   const persist = () => {
     db.appendMessage(threadId, full);
     return full;
@@ -174,7 +175,7 @@ export function insertStoreMessageAfter(
   const t = loadStoreThread(host, threadId);
   const anchorExists = anchorId !== undefined && t.messages.some((m) => m.id === anchorId);
   if (!anchorExists || t.activeLeafId === anchorId) return appendStoreMessage(host, threadId, message);
-  const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId };
+  const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message, message.role === "bot" ? message.from?.botId ?? host.botByThread?.(threadId)?.id : undefined), parentId: anchorId };
   const children = t.messages.filter((m) => m.parentId === anchorId);
   t.messages.push(full);
   host.threads.grew(threadId, full);
