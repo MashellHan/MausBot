@@ -11,6 +11,9 @@ import { api, type Action, type AppState } from "@/state/store";
 const ACTIVITY = ["focus", "pointerdown", "keydown"] as const;
 const FOCUS_HEARTBEAT_MS = 2 * 60_000;
 
+type PresenceSource = AppState | { hydrated?: boolean; language?: string; read: () => AppState };
+const readState = (source: PresenceSource): AppState => ("read" in source ? source.read() : source);
+
 function selection(state: AppState): string {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   const threadId = bot ? bot.switchingTo ?? bot.threadId : state.groups.find((group) => group.id === state.selectedId)?.threadId;
@@ -34,27 +37,28 @@ export function focusedThreadsOf(state: AppState, attended: boolean): string[] {
 
 /** Tells the server the person is here and which chat they have open, and opens the chat the answer names: the brief the
  * Chief posted for this arrival. */
-export function usePresence(state: AppState, dispatch: (action: Action) => void): void {
+export function usePresence(source: PresenceSource, dispatch: (action: Action) => void): void {
   const showThreads = useShowThreads();
   const lastPing = useRef<number | null>(null);
   const lastTyping = useRef<{ threadId: string; at: number } | null>(null);
   const lastFocusSig = useRef<string | null>(null);
-  const wasConnected = useRef(state.connected);
-  const language = shownLanguage(state.config?.language, useLanguageChoice());
-  const latest = useRef({ state, dispatch, showThreads, language });
-  latest.current = { state, dispatch, showThreads, language };
+  const language = shownLanguage("read" in source ? source.language : source.config?.language, useLanguageChoice());
+  const latest = useRef({ source, dispatch, showThreads, language });
+  latest.current = { source, dispatch, showThreads, language };
   const sentLanguage = useRef(language);
   const pingNow = useRef<() => void>(() => {});
   const syncFocusNow = useRef<(attended?: boolean, keepalive?: boolean, force?: boolean) => void>(() => {});
-  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
-  const primaryThread = bot ? bot.switchingTo ?? bot.threadId : state.groups.find((group) => group.id === state.selectedId)?.threadId ?? "";
-  const forkThread = state.forkPanel?.ownerId === state.selectedId ? state.forkPanel.threadId : "";
-  const viewKey = `${state.activeView}\n${state.selectedId}\n${primaryThread}\n${forkThread}`;
+  const initialState = readState(source);
+  const wasConnected = useRef(initialState.hydrated ? initialState.connected : false);
+  const bot = initialState.bots.find((candidate) => candidate.id === initialState.selectedId);
+  const primaryThread = bot ? bot.switchingTo ?? bot.threadId : initialState.groups.find((group) => group.id === initialState.selectedId)?.threadId ?? "";
+  const forkThread = initialState.forkPanel?.ownerId === initialState.selectedId ? initialState.forkPanel.threadId : "";
+  const viewKey = `${initialState.activeView}\n${initialState.selectedId}\n${primaryThread}\n${forkThread}`;
 
   useEffect(() => {
-    if (!state.hydrated) return;
+    if (!source.hydrated) return;
     const syncFocus = (attended = isPageAttended(), keepalive = false, force = false) => {
-      const threads = focusedThreadsOf(latest.current.state, attended);
+      const threads = focusedThreadsOf(readState(latest.current.source), attended);
       const sig = threads.join(",");
       if (!force && lastFocusSig.current === sig) return;
       lastFocusSig.current = sig;
@@ -67,11 +71,12 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       const now = Date.now();
       if (!force && !duePing(lastPing.current, now)) return;
       lastPing.current = now;
-      const sentFrom = selection(latest.current.state);
+      const current = readState(latest.current.source);
+      const sentFrom = selection(current);
       sentLanguage.current = latest.current.language;
-      const chat = openChat(latest.current.state);
+      const chat = openChat(current);
       if (typing && chat) lastTyping.current = { threadId: chat, at: now };
-      const focused = focusedThreadsOf(latest.current.state, isPageAttended());
+      const focused = focusedThreadsOf(current, isPageAttended());
       lastFocusSig.current = focused.join(",");
       const body = presenceBody(
         Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -82,12 +87,13 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       );
       void api("/api/presence/active", { method: "POST", body: JSON.stringify(body) }).then((answer) => {
         const live = latest.current;
-        const target = existingThreadTarget(openTarget(answer), live.state);
-        if (target && !live.state.newChat && selection(live.state) === sentFrom) openThread(live.dispatch, target, live.state, live.showThreads);
+        const liveState = readState(live.source);
+        const target = existingThreadTarget(openTarget(answer), liveState);
+        if (target && !liveState.newChat && selection(liveState) === sentFrom) openThread(live.dispatch, target, liveState, live.showThreads);
       }, () => {});
     };
     const onActivity = (event: Event) => {
-      const chat = composerKey(event) ? openChat(latest.current.state) : undefined;
+      const chat = composerKey(event) ? openChat(readState(latest.current.source)) : undefined;
       if (chat && dueTyping(lastTyping.current, chat, Date.now())) ping(true, true);
       else ping();
       syncFocus(event?.type === "focus" ? true : isPageAttended(), false);
@@ -109,8 +115,9 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
     syncFocusNow.current = syncFocus;
     onVisible();
     const heartbeat = setInterval(() => {
-      if (!latest.current.state.connected || !isPageAttended()) return;
-      if (focusedThreadsOf(latest.current.state, true).length === 0) return;
+      const liveState = readState(latest.current.source);
+      if (!liveState.connected || !isPageAttended()) return;
+      if (focusedThreadsOf(liveState, true).length === 0) return;
       syncFocus(true, false, true);
     }, FOCUS_HEARTBEAT_MS);
     for (const name of ACTIVITY) window.addEventListener(name, onActivity, { passive: true });
@@ -126,21 +133,22 @@ export function usePresence(state: AppState, dispatch: (action: Action) => void)
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [state.hydrated]);
+  }, [source.hydrated]);
   useEffect(() => {
     if (language !== sentLanguage.current) pingNow.current();
   }, [language]);
   useEffect(() => {
-    if (!state.hydrated) return;
+    if (!source.hydrated) return;
     if (lastFocusSig.current === null && document.visibilityState === "hidden") return;
     syncFocusNow.current();
-  }, [state.hydrated, viewKey]);
+  }, [source.hydrated, viewKey]);
   useEffect(() => {
-    const reconnected = !wasConnected.current && state.connected;
-    wasConnected.current = state.connected;
-    if (!reconnected || !state.hydrated) return;
+    const liveState = readState(source);
+    const reconnected = !wasConnected.current && liveState.connected;
+    wasConnected.current = liveState.connected;
+    if (!reconnected || !source.hydrated) return;
     if (document.visibilityState === "hidden") return;
     lastFocusSig.current = null;
     syncFocusNow.current(isPageAttended(), false, true);
-  }, [state.hydrated, state.connected]);
+  }, [source.hydrated, initialState.connected]);
 }

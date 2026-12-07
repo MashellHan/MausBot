@@ -1,15 +1,26 @@
 import { X } from "lucide-react";
-import { currentTaskBot, useStore } from "@/state/store";
+import { currentTaskBot } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { ChatView } from "./ChatView";
 import { GroupView } from "./GroupView";
 
 export function ForkPanel() {
-  const { state, dispatch } = useStore();
-  const panel = state.forkPanel;
+  const dispatch = useStoreDispatch();
+  const { panel, bot, group } = useStoreSelector((state) => {
+    const forkPanel = state.forkPanel;
+    if (!forkPanel) {
+      return { panel: null, bot: undefined, group: undefined };
+    }
+    const panelBot = forkPanel.kind === "bot" ? state.bots.find((candidate) => candidate.id === forkPanel.ownerId) : undefined;
+    const panelGroup = forkPanel.kind === "group" ? state.groups.find((candidate) => candidate.id === forkPanel.ownerId) : undefined;
+    return {
+      panel: forkPanel,
+      bot: panelBot,
+      group: panelGroup,
+    };
+  }, sameFields);
   if (!panel) return null;
-  const bot = panel.kind === "bot" ? state.bots.find((candidate) => candidate.id === panel.ownerId) : undefined;
-  const group = panel.kind === "group" ? state.groups.find((candidate) => candidate.id === panel.ownerId) : undefined;
   const botTask = bot?.tasks?.find((candidate) => candidate.threadId === panel.threadId);
   const groupTask = group?.tasks?.find((candidate) => candidate.threadId === panel.threadId);
   const task = botTask ?? groupTask;

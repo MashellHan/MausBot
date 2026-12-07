@@ -89,22 +89,40 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && (!window
 // The full bridge goes only to the local server's UI; a remote page gets the safe subset, and main enforces the same rule.
 const localOrigin = process.argv.find((arg) => arg.startsWith("--omb-local-origin="))?.slice("--omb-local-origin=".length) ?? null;
 const isLocalPage = !localOrigin || location.origin === localOrigin;
+// The look of the page beside the window's rail, kept for the rail's page if it listens after main told it.
+const railLookOf = (look) => (look && typeof look === "object" && typeof look.skin === "string" ? look : null);
+let railLook = null;
+if (isLocalPage) ipcRenderer.on("rail:look", (_event, look) => { railLook = railLookOf(look) ?? railLook; });
+function hearRailLook(cb) {
+  const handler = (_event, look) => { const told = railLookOf(look); if (told) cb(told); };
+  ipcRenderer.on("rail:look", handler);
+  // Main tells the look once the page loads, which can be before the page listens.
+  if (railLook) cb(railLook);
+  return () => ipcRenderer.removeListener("rail:look", handler);
+}
 
 // The window's own rail of places stands at its left edge (electron/chrome-rail.mjs): main says how wide, and every page
 // beside it, whatever server it comes from, moves over by that much, at any zoom (a zoom change resizes the page). The
-// page reads how far in `--rail-beside`, which changes with the move itself.
-let railBeside = 0, railRoom = null;
+// page reads how far in `--rail-beside`, which changes with the move itself. The room it leaves shows the page's own
+// frame colour (its sidebar's while it draws no frame), so the rail, which paints nothing of its own, is one surface
+// with that page: an inset shadow, which leaves the page's own background as it was.
+let railBeside = 0, railFramed = true, railRoom = null;
 function leaveRailRoom() {
   if (typeof document === "undefined" || !document.documentElement) return;
   const zoom = Number(webFrame?.getZoomFactor?.()) || 1;
   if (!railBeside) { railRoom?.remove(); railRoom = null; return; }
   railRoom ??= document.createElement("style");
   const room = `${Math.round((railBeside / zoom) * 100) / 100}px`;
-  railRoom.textContent = `html { box-sizing: border-box !important; padding-left: ${room} !important; --rail-beside: ${room}; }`;
+  const ground = railFramed ? "var(--color-frame, var(--color-panel))" : "var(--color-panel)";
+  railRoom.textContent = `html { box-sizing: border-box !important; padding-left: ${room} !important; --rail-beside: ${room}; box-shadow: inset ${room} 0 0 0 ${ground} !important; }`;
   if (!railRoom.isConnected) (document.head ?? document.documentElement).append(railRoom);
 }
 const railState = (state) => ({ available: state?.available === true, hidden: state?.hidden === true });
-ipcRenderer.on("rail:beside", (_event, width) => { railBeside = Math.max(0, Math.min(200, Number(width) || 0)); leaveRailRoom(); });
+ipcRenderer.on("rail:beside", (_event, width, framed) => {
+  railBeside = Math.max(0, Math.min(200, Number(width) || 0));
+  railFramed = framed !== false;
+  leaveRailRoom();
+});
 // The rail's own page keeps its size whatever the zoom of this app's page: Chromium gives every page of a host the same
 // zoom, the rail's included, so the rail takes it back out and stays as wide as its strip.
 function railKeepsItsSize() {
@@ -247,7 +265,7 @@ const bridge = {
     },
   },
   // The window's own rail (this app's page at /rail, beside every place's page): while a sheet of its own is open it
-  // covers the window; the skin of the page beside it comes from main, and whether that page draws the window's frame.
+  // covers the window; the look of the page beside it comes from main, and whether that page draws the window's frame.
   // The page beside it, from whichever server, offers the button that hides and shows it, and learns only whether there
   // is one to hide, never its places; it says when it draws the frame, so main puts the traffic lights in its top bar.
   rail: {
@@ -264,13 +282,12 @@ const bridge = {
     openComputer: (page) => navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("rail:open-computer", typeof page === "string" && /^[a-z-]{1,32}$/.test(page) ? page : "")
       : Promise.reject(new Error("Choose Switch to This computer.")),
+    showLook: (look) => ipcRenderer.send("rail:look", look),
     ...(isLocalPage ? {
       expand: (on) => ipcRenderer.invoke("rail:expand", on === true),
-      onSkin: (cb) => {
-        const handler = (_event, skin) => cb(String(skin));
-        ipcRenderer.on("rail:skin", handler);
-        return () => ipcRenderer.removeListener("rail:skin", handler);
-      },
+      onLook: hearRailLook,
+      // The older name, for a rail page of an earlier release: the skin of that look alone.
+      onSkin: (cb) => hearRailLook((look) => cb(look.skin)),
       onFramed: (cb) => {
         const handler = (_event, framed) => cb(framed === true);
         ipcRenderer.on("rail:framed", handler);

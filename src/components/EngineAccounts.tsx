@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, MoreHorizontal, Plus } from "lucide-react";
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowInstances } from "@/state/use-show-instances";
 import { t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
@@ -71,7 +72,7 @@ function summaryFor(group: AccountGroup, accounts: InstanceInfo[]): EngineCardSu
 }
 
 function AccountMenu({ group, instance, onRename }: { group: AccountGroup; instance: InstanceInfo; onRename: () => void }) {
-  const { state } = useStore();
+  const usedBy = useStoreSelector((state) => state.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId || bot.fallback?.some((backup) => backup.instanceId === instance.instanceId)).length);
   const showInstances = useShowInstances();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<"signOut" | "remove" | null>(null);
@@ -79,7 +80,6 @@ function AccountMenu({ group, instance, onRename }: { group: AccountGroup; insta
   const [error, setError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const { signOut: canSignOut, remove: canRemove, hide: canHide } = accountActions(group, instance);
-  const usedBy = state.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId || bot.fallback?.some((backup) => backup.instanceId === instance.instanceId)).length;
 
   useEffect(() => {
     if (!open) return;
@@ -155,7 +155,7 @@ function AccountMenu({ group, instance, onRename }: { group: AccountGroup; insta
 }
 
 function RenameForm({ instance, onDone }: { instance: InstanceInfo; onDone: () => void }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [name, setName] = useState(engineDisplayName(instance));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +269,7 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
   describedBy?: string;
   onAdded: (instanceId: string) => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");

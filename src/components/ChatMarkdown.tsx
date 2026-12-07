@@ -11,11 +11,11 @@ import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { remarkMentions, sameMentionPerson, type MentionPeer, type MentionPerson } from "@/lib/mentions";
 import { createMarkdownRenderCache } from "@/lib/markdown-render-cache";
-import { closedFence, mayHoldMath, openFence, splitMarkdownBlocks, splitStreamPieces, type StreamPieces } from "@/lib/markdown-stream-blocks";
+import { closedFence, mayHoldMath, openFence, splitMarkdownBlocks, splitStreamPieces, type MarkdownPart } from "@/lib/markdown-stream-blocks";
 import { drawStreamPieces, type ItemScope, type ParsePiece } from "@/lib/markdown-stream-pieces";
-import { StreamingReplyContext } from "@/state/live-reply";
+import { streamedReply, StreamingReplyContext } from "@/state/live-reply";
 
-import { parseFenceInfo, startsWrapped } from "../lib/code-block";
+import { downloadSnippetFile, parseFenceInfo, startsWrapped } from "../lib/code-block";
 import { markdownImageName, markdownImageOpenUrl } from "../lib/markdown-image";
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { TRANSCRIPT_WINDOW_SIZE } from "../lib/transcript-window";
@@ -205,12 +205,19 @@ export interface MermaidDiagramProps {
 const MERMAID_FONT = '"Inter", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
 
 /** Security: the only HTML injected is the SVG mermaid.render() returns under securityLevel "strict". */
+/** A diagram can be saved only when the SVG on screen was rendered from the source on screen: a new render replaces it,
+ * and a render that fails leaves the previous one in place. */
+export function diagramIsSaveable(svg: string | null, svgCode: string | null, code: string): boolean {
+  return Boolean(svg) && svgCode === code;
+}
+
 export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const frame = useRef<HTMLDivElement | null>(null);
   const [skinEpoch, setSkinEpoch] = useState(0);
   const [svg, setSvg] = useState<string | null>(() =>
     mermaidCache.get(mermaidKey(mermaidScheme(typeof document === "undefined" ? null : document.documentElement), code)) ?? null);
   const markup = useMemo(() => (svg ? { __html: svg } : null), [svg]);
+  const [svgCode, setSvgCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -230,6 +237,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     const cached = mermaidCache.get(key);
     if (cached) {
       setSvg(cached);
+      setSvgCode(code);
       setError(null);
       return;
     }
@@ -254,6 +262,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
         }
         mermaidCache.set(key, out.svg);
         setSvg(out.svg);
+        setSvgCode(code);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -266,6 +275,8 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     };
   }, [code, skinEpoch]);
 
+  const canSave = diagramIsSaveable(svg, svgCode, code);
+  const saveDiagram = () => { if (canSave && svg) downloadSnippetFile("diagram.svg", svg); };
   const diagram = <>
     {error && (
       <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
@@ -337,6 +348,12 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           >
             <WrapText size={12} aria-hidden="true" />
             <span className="hidden sm:inline">{t(showSource ? "chat.mermaid.hideSource" : "chat.mermaid.showSource")}</span>
+          </button>
+          <button type="button" onClick={saveDiagram} disabled={!canSave}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
+            title={t("code.saveAsFile")} aria-label={t("code.saveAsFile")}>
+            <Download size={12} aria-hidden="true" />
+            <span className="hidden sm:inline">{t("code.saveAsFile")}</span>
           </button>
           <button
             type="button"
@@ -784,8 +801,8 @@ const MARKDOWN_COMPONENTS: Components = {
   ul({ node, children }: BlockProps) {
     return <ul dir={blockDirection(node)} className="list-disc space-y-1 ps-5">{children}</ul>;
   },
-  ol({ node, children }: BlockProps) {
-    return <ol dir={blockDirection(node)} className="list-decimal space-y-1 ps-5">{children}</ol>;
+  ol({ node, children, start }: BlockProps & { start?: number }) {
+    return <ol dir={blockDirection(node)} className="list-decimal space-y-1 ps-5" start={start}>{children}</ol>;
   },
   h1({ node, children }: BlockProps) {
     return <div dir={blockDirection(node)} className="md-heading mt-3 text-[20px] font-semibold leading-[26px] tracking-[-0.01em]">{children}</div>;
@@ -857,20 +874,6 @@ export function clearChatMarkdownCache(): void {
   markdownCache.clear();
 }
 
-interface MarkdownPart {
-  text: string;
-  source: string;
-  imageOffsets?: Map<number, number>;
-  /** Finished text, whose drawing is kept for the next render. */
-  finished: boolean;
-  /** A code fence still being written, drawn without parsing. */
-  fence?: { lang: string; wrap: boolean; code: string };
-  /** A list or table still being written, of which only the last piece is parsed again. */
-  pieces?: StreamPieces;
-  /** Whether the message repairs tables. */
-  repair?: boolean;
-}
-
 function remarkLooseList() {
   return (tree: { children: { type: string; spread?: boolean }[] }) => {
     if (tree.children[0]?.type === "list") tree.children[0].spread = true;
@@ -879,10 +882,14 @@ function remarkLooseList() {
 
 /** A finished message is one part. A streaming one is its blocks: the finished ones are parsed once and kept, and only
  * the last is parsed again as text arrives. */
-function markdownParts(text: string, streaming: boolean): MarkdownPart[] {
-  if (!streaming) return [{ text, ...normalizeMessageMarkdown(text), finished: true }];
-  const blocks = splitMarkdownBlocks(text) ?? [text];
+function markdownParts(text: string, streaming: boolean, streamed: boolean): MarkdownPart[] {
   const repair = !text.includes(MARKDOWN_IMAGE);
+  if (!streaming) {
+    const blocks = streamed && repair ? splitMarkdownBlocks(text) : null;
+    if (!blocks || blocks.length < 2) return [{ text, ...normalizeMessageMarkdown(text), finished: true }];
+    return blocks.map((block): MarkdownPart => ({ text: block, ...normalizeMessageMarkdown(block, repair), finished: true, repair }));
+  }
+  const blocks = splitMarkdownBlocks(text) ?? [text];
   return blocks.map((block, index): MarkdownPart => {
     if (index < blocks.length - 1) return { text: block, ...normalizeMessageMarkdown(block, repair), finished: true, repair };
     const fence = openFence(block);
@@ -903,7 +910,10 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
   // use() may be called conditionally: only a message that can hold a thread link subscribes to the thread list.
   const { threads, currentBotId } = MAY_LINK_THREAD.test(text) ? use(ThreadRefsContext) : NO_THREAD_REFS;
   const streaming = use(StreamingReplyContext);
-  const parts = useMemo(() => markdownParts(text, streaming), [text, streaming]);
+  const wasStreaming = useRef(streaming);
+  if (streaming) wasStreaming.current = true;
+  const fromStream = !streaming && (wasStreaming.current || (message !== undefined && streamedReply(message.messageId)));
+  const parts = useMemo(() => markdownParts(text, streaming, fromStream), [text, streaming, fromStream]);
   // One answer for the whole text, as a finished message gets: a block alone may hold half of a pair.
   const needsMath = useMemo(() => normalizedSourceHasMath(parts.length === 1 ? parts[0]!.source : parts.map((part) => part.source).join("")), [parts]);
   const [katexReady, setKatexReady] = useState(() => katexPlugin !== null);
@@ -940,17 +950,11 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
   };
   const piece: ParsePiece = (source, cacheKey, loose) => parse(source, cacheKey, loose);
   const itemScope: ItemScope = (nodes, index, open) => <StreamSourceContext key={index} value={open}>{nodes}</StreamSourceContext>;
+  // A block keeps one tree shape from its first words to its end, so its elements stay the same ones on the page.
   const draw = ({ text: partText, source, finished, pieces, repair }: MarkdownPart): ReactNode => {
-    if (!streaming) return parse(source, partText);
-    if (finished) {
-      return parse(source, `\u0004block\u0004${source}`, false, () => {
-        const split = splitStreamPieces(partText);
-        const joined = split && drawStreamPieces(split, false, piece, itemScope);
-        return joined ? <>{joined}</> : null;
-      });
-    }
+    if (finished) return <StreamSourceContext value={null}>{parse(source, partText, false, repair ? () => { const split = splitStreamPieces(partText); const joined = split && drawStreamPieces(split, false, piece, itemScope); return joined ? <>{joined}</> : null; } : undefined)}</StreamSourceContext>;
     const joined = pieces && drawStreamPieces(pieces, true, piece, itemScope);
-    if (joined) return joined;
+    if (joined) return <StreamSourceContext value={null}><>{joined}</></StreamSourceContext>;
     const whole = pieces ? normalizeMarkdown(partText, repair).source : source;
     return <StreamSourceContext value={whole}>{parse(whole, null)}</StreamSourceContext>;
   };

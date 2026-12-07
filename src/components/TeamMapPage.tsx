@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, BookOpen, Box, Loader2, Monitor, Network, Plus, Save, Users, UsersRound, X } from "lucide-react";
 
-import { api, formatTime, openBot, openThread, useStore, type Bot } from "@/state/store";
+import { api, formatTime, openBot, openThread, type Bot } from "@/state/store";
+import { useStoreRef } from "@/state/store-ref";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import {
   EMPTY_TEAM_MAP_SNAPSHOT,
   buildTeamMapEdges,
@@ -33,7 +35,7 @@ import { writeComputerPanelView } from "@/lib/computer-panel-view";
 import type { TeamComputer } from "../../shared/team-computer";
 
 export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
-  const { state, dispatch } = useStore();
+  const store = useStoreRef();
   const showThreads = useShowThreads();
   const source = bots.find((bot) => bot.id === edge.sourceBotId);
   const target = bots.find((bot) => bot.id === edge.targetBotId);
@@ -42,9 +44,9 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
   return (
     <button
       onClick={() => {
-        if (!edge.groupId && edge.threadId) openThread(dispatch, { botId: target.id, threadId: edge.threadId }, state, showThreads);
-        else if (edge.groupId) dispatch({ type: "select", id: edge.groupId });
-        else openBot(dispatch, target, showThreads);
+        if (!edge.groupId && edge.threadId) openThread(store.dispatch, { botId: target.id, threadId: edge.threadId }, store.state(), showThreads);
+        else if (edge.groupId) store.dispatch({ type: "select", id: edge.groupId });
+        else openBot(store.dispatch, target, showThreads);
       }}
       className="flex w-full items-center gap-3 rounded-xl border border-hairline/40 bg-card px-3 py-2.5 text-left transition hover:bg-raised/50"
     >
@@ -272,7 +274,16 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
 const SENT_HIGHLIGHT_MS = 1_400;
 
 export function TeamMapPage() {
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
+  const state = useStoreSelector((store) => ({
+    departmentMeta: store.departmentMeta,
+    config: store.config,
+    bots: store.bots,
+    sections: store.sections,
+    groups: store.groups,
+    selectedId: store.selectedId,
+    settingsOpen: store.settingsOpen,
+  }), sameFields);
   const { dragProps } = useCaptionChrome();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const admin = useOwnerOrAdmin();

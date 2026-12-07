@@ -86,7 +86,7 @@ export function NotificationBell({ bar, badgeClassName, iconSize }: { bar?: stri
     >
       <Bell size={iconSize ?? (bar ? 15 : 17)} strokeWidth={bar ? 1.75 : undefined} aria-hidden="true" />
       {unread > 0 && (
-        <span className={cn("absolute flex items-center justify-center rounded-full bg-accent font-semibold tabular-nums text-accent-ink", badgeClassName ?? (bar ? "-right-1 -top-0.5 h-[13px] min-w-[13px] px-0.5 text-[9px]" : "-right-0.5 -top-0.5 h-[15px] min-w-[15px] px-1 text-[10px]"))}>
+        <span className={cn("absolute flex items-center justify-center whitespace-nowrap rounded-full bg-accent font-semibold tabular-nums text-accent-ink", badgeClassName ?? (bar ? "-right-1 -top-0.5 h-[13px] min-w-[13px] px-0.5 text-[9px]" : "-right-0.5 -top-0.5 h-[15px] min-w-[15px] px-1 text-[10px]"))}>
           {unread > 99 ? "99+" : unread}
         </span>
       )}

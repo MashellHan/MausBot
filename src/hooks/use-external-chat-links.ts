@@ -80,44 +80,52 @@ export function openPwaNotificationTarget(
   }
 }
 
-export function useExternalChatLinks(state: AppState, dispatch: (action: Action) => void): void {
+type ExternalLinkSource = AppState | { hydrated?: boolean; read: () => AppState };
+const readState = (source: ExternalLinkSource): AppState => ("read" in source ? source.read() : source);
+
+export function useExternalChatLinks(source: ExternalLinkSource, dispatch: (action: Action) => void): void {
   const [link, setLink] = useState<string | null>(null);
   const showThreads = useShowThreads();
+  const hydrated = source.hydrated === true;
   useEffect(() => {
     const fromAddress = isRemotePwaMode() ? null : takeThreadLinkFromLocation();
     if (fromAddress) setLink(fromAddress);
     return window.ogb?.onChatLink?.(setLink);
   }, []);
   useEffect(() => {
-    if (!link || !state.hydrated) return;
+    if (!link || !hydrated) return;
+    const state = readState(source);
     setLink(null);
     if (state.appSettingsOpen) dispatch({ type: "toggleAppSettings", open: false });
     if (state.shortcutsOpen) dispatch({ type: "toggleShortcuts", open: false });
     openChatLink(dispatch, link, state, showThreads);
-  }, [link, state, showThreads, dispatch]);
+  }, [link, hydrated, source, showThreads, dispatch]);
 }
 
 /** A click on a notification main showed brought this page up, maybe a page just loaded for it. */
-export function useDesktopNotificationOpens(state: AppState, dispatch: (action: Action) => void): void {
+export function useDesktopNotificationOpens(source: ExternalLinkSource, dispatch: (action: Action) => void): void {
   const [target, setTarget] = useState<ThreadTarget | null>(null);
   const showThreads = useShowThreads();
+  const hydrated = source.hydrated === true;
   useEffect(() => window.ogb?.desktopNotifications?.onOpen(setTarget), []);
   useEffect(() => {
-    if (!target || !state.hydrated) return;
+    if (!target || !hydrated) return;
+    const state = readState(source);
     setTarget(null);
     openThread(dispatch, target, state, showThreads);
-  }, [target, state, showThreads, dispatch]);
+  }, [target, hydrated, source, showThreads, dispatch]);
 }
 
 /** Deep links opened from a PWA Web Push notification (URL query params at launch or SW `postMessage` while open). */
 export function useSwNotificationOpens(
-  state: AppState,
+  source: AppState | { hydrated?: boolean; read: () => AppState },
   dispatch: (action: Action) => void,
   onAfterOpen?: () => void,
 ): void {
   const [target, setTarget] = useState<PwaNotificationTarget | null>(null);
   const showThreads = useShowThreads();
   const remotePwa = isRemotePwaMode();
+  const hydrated = source.hydrated;
 
   useEffect(() => {
     if (!remotePwa) return;
@@ -135,8 +143,9 @@ export function useSwNotificationOpens(
   }, [remotePwa]);
 
   useEffect(() => {
-    if (!target || !state.hydrated) return;
+    if (!target || !hydrated) return;
+    const state = readState(source);
     setTarget(null);
     openPwaNotificationTarget(dispatch, target, state, showThreads, onAfterOpen);
-  }, [target, state, showThreads, dispatch, onAfterOpen]);
+  }, [target, hydrated, source, showThreads, dispatch, onAfterOpen]);
 }

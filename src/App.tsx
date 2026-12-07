@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Loader2, Menu } from "lucide-react";
-import { CLOUD_LINK_SETTINGS, openBot, StoreProvider, useStore } from "@/state/store";
+import { CLOUD_LINK_SETTINGS, openBot, StoreProvider } from "@/state/store";
+import { useStoreRef } from "@/state/store-ref";
+import { sameFields, useStoreSelector } from "@/state/store-select";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer } from "@/components/onboarding/WelcomeGate";
@@ -115,28 +117,61 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   usePwaViewportVars();
   const remoteClient = isRemoteClientSession();
   const remotePwa = isRemotePwaMode();
-  const { state, dispatch } = useStore();
-  useTeamChats(state.config);
-  const needsYou = needsYouVersion(state.bots, state.groups, state.notifications);
-  useTeamPeopleLoader(state.config, needsYou);
-  useInboxLoader(`${inboxVersion(state.bots) ?? ""}|${needsYou}`);
+  const store = useStoreRef();
+  const dispatch = store.dispatch;
+  const {
+    config, bots, groups, notifications, forkPanel, hydrated, connected, cachedHydrated, cloudAdd,
+    activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
+    computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
+    shortcutsOpen, webPanelId, appSettingsOpen, notice, requestedMiniAppId,
+  } = useStoreSelector((s) => ({
+    config: s.config,
+    bots: s.bots,
+    groups: s.groups,
+    notifications: s.notifications,
+    forkPanel: s.forkPanel,
+    hydrated: s.hydrated,
+    connected: s.connected,
+    cachedHydrated: s.cachedHydrated,
+    cloudAdd: s.cloudAdd,
+    activeView: s.activeView,
+    selectedId: s.selectedId,
+    newChat: s.newChat,
+    pluginsOpen: s.pluginsOpen,
+    settingsOpen: s.settingsOpen,
+    notificationsOpen: s.notificationsOpen,
+    computerOpen: s.computerOpen,
+    inspectorOpen: s.inspectorOpen,
+    activityOpen: s.activityOpen,
+    routinesFocus: s.routinesFocus,
+    instances: s.instances,
+    shortcutsOpen: s.shortcutsOpen,
+    webPanelId: s.webPanelId,
+    appSettingsOpen: s.appSettingsOpen,
+    notice: s.notice,
+    requestedMiniAppId: s.requestedMiniAppId,
+  }), sameFields);
+  useTeamChats(config);
+  const needsYou = needsYouVersion(bots, groups, notifications);
+  useTeamPeopleLoader(config, needsYou);
+  useInboxLoader(`${inboxVersion(bots) ?? ""}|${needsYou}`);
   useEffect(() => { if (!remoteClient) refreshPublishedApps(); }, [remoteClient]);
   const inboxReady = useInboxReady();
   // A Switch AI pick lands once its stopped turn's chat is idle, wherever the person is by then.
-  useAiSwitchKeeper({ bots: state.bots, dispatch });
+  useAiSwitchKeeper({ bots, dispatch });
   const showThreads = useShowThreads();
   const { capabilities } = useDesktopCapabilities();
   const captionChrome = useCaptionChrome();
   const unreadCount =
-    state.bots.filter((bot) => !bot.hidden).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
-    state.groups.filter((group) => group.unread).length;
+    bots.filter((bot) => !bot.hidden).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
+    groups.filter((group) => group.unread).length;
   const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
   const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
   useEffect(() => {
-    if (!sidebarInline && state.forkPanel) dispatch({ type: "closeForkPanel" });
-  }, [sidebarInline, state.forkPanel, dispatch]);
-  useRememberedSidePanel(state, dispatch, { enabled: sidebarInline, inspector: !remoteClient });
+    if (!sidebarInline && forkPanel) dispatch({ type: "closeForkPanel" });
+  }, [sidebarInline, forkPanel, dispatch]);
+  useRememberedSidePanel({ activeView, computerOpen, inspectorOpen, appSettingsOpen }, dispatch, { enabled: sidebarInline, inspector: !remoteClient });
   useEffect(() => {
     if (!window.ogb?.environments) return;
     const open = (computerId?: string | null) => {
@@ -168,82 +203,85 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     window.history.replaceState(null, "", rest);
     dispatch(phonePairingSettingsAction());
   }, [dispatch]);
-  useConnectLink(dispatch, Boolean(state.config?.team));
-  useExternalChatLinks(state, dispatch); useDesktopNotificationOpens(state, dispatch); useNewBotFromOtherPlace(state.hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
-  usePresence(state, dispatch); useTeamPresence(state);
-  usePageLanguage(effectiveLanguage(useLanguageChoice(), state.config?.language), true);
+  useConnectLink(dispatch, Boolean(config?.team));
+  useExternalChatLinks({ hydrated, read: store.state }, dispatch);
+  useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
+  useNewBotFromOtherPlace(hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
+  usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);
+  useTeamPresence({ activeView, selectedId, bots, groups });
+  usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language), true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Stays mounted once opened: a Cloud bought in it can arrive after the sheet is closed.
   const cloudAddOpened = useRef(false);
-  cloudAddOpened.current ||= Boolean(state.cloudAdd);
+  cloudAddOpened.current ||= Boolean(cloudAdd);
   const [localVmWorkspaceBotId, setLocalVmWorkspaceBotId] = useState<string | null>(null);
   const [computerPanelWidth, setComputerPanelWidth] = useState(COMPUTER_PANEL_DEFAULT_WIDTH);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const previousViewRef = useRef(state.activeView);
+  const previousViewRef = useRef(activeView);
   const freshPending = useRef(new Set<string>());
   const calendarOriginRef = useRef<"chat" | "web-panel">("chat");
-  const loading = loadingLine({ connected: state.connected, hydrated: state.hydrated === true, developer: import.meta.env.DEV });
-  const group = state.groups.find((g) => g.id === state.selectedId);
+  const loading = loadingLine({ connected, hydrated: hydrated === true, developer: import.meta.env.DEV });
+  const group = groups.find((g) => g.id === selectedId);
   const chiefStep = useChiefStepOpen();
-  const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
-  const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
+  const bot = group || chiefStep ? undefined : (bots.find((b) => b.id === selectedId) ?? bots[0]);
+  const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
   useAutoOpenPinnedMiniApp({
     botId: bot?.id,
-    activeView: state.activeView,
-    hydrated: state.hydrated === true,
+    activeView,
+    hydrated: hydrated === true,
     enabled: sidebarInline && !remotePwa && !remoteClient,
-    blocked: Boolean(state.appSettingsOpen || state.pluginsOpen || state.settingsOpen || state.forkPanel || localVmWorkspaceBotId),
-    computerOpen: state.computerOpen,
+    blocked: Boolean(appSettingsOpen || pluginsOpen || settingsOpen || forkPanel || localVmWorkspaceBotId),
+    computerOpen,
     dispatch,
   });
-  useFilePreviewScope(bot?.id, chatBot?.threadId ?? bot?.threadId, state.computerOpen);
+  useFilePreviewScope(bot?.id, chatBot?.threadId ?? bot?.threadId, computerOpen);
   // A switch to a conversation still being read keeps the chat on screen until it lands (hooks/use-switch-hold).
   const drawnChat = usePrefetchedSwitch(chatBot);
-  useReadAhead(state);
-  const shownChat = useSwitchHold(state.activeView === "chat" ? drawnChat : undefined, (id) => state.bots.find((held) => held.id === id)) ?? drawnChat;
-  const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId: state.selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
-    view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });
-  useSwNotificationOpens(state, dispatch, hideDrawer);
+  useReadAhead(store.state);
+  const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
+  const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
+    view: activeView, pluginsOpen, settingsOpen });
+  useSwNotificationOpens({ hydrated, read: store.state }, dispatch, hideDrawer);
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeedPref = useNotificationFeed();
   const notificationFeed = remotePwa || (notificationFeedPref && !remoteClient);
   const interfaceMode = useInterfaceMode();
   const advanced = interfaceMode === "advanced";
   const inboxShown = useInboxPanel().open && inboxReady && interfaceMode !== "raw";
-  const roomPanelOpen = useRoomPanelShown({ group, state, simple: !advanced && !remoteClient });
-  const sidePanelOpen = (Boolean(bot) && (state.settingsOpen || (!remotePwa && state.computerOpen) || (!remoteClient && state.inspectorOpen) || ((remotePwa || !remoteClient) && state.activityOpen))) || (Boolean(group) && !remoteClient && state.computerOpen) || Boolean(state.forkPanel) || roomPanelOpen || (notificationFeed && state.notificationsOpen) || inboxShown;
+  const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen, computerOpen }, simple: !advanced && !remoteClient });
+  const sidePanelOpen = (Boolean(bot) && (settingsOpen || (!remotePwa && computerOpen) || (!remoteClient && inspectorOpen) || ((remotePwa || !remoteClient) && activityOpen))) || (Boolean(group) && !remoteClient && computerOpen) || Boolean(forkPanel) || roomPanelOpen || (notificationFeed && notificationsOpen) || inboxShown;
   const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
-  const calendarFocus = state.activeView === "routines" && state.routinesFocus.view === "calendar";
-  const miniAppRunnerFocus = state.activeView === "mini-apps" && Boolean(state.requestedMiniAppId);
+  const calendarFocus = activeView === "routines" && routinesFocus.view === "calendar";
+  const miniAppRunnerFocus = activeView === "mini-apps" && Boolean(requestedMiniAppId);
   const notificationTray = notificationFeed && !calendarFocus;
 
   // Only engines truly absent, never status checks that could not finish on a busy machine (onboarding.ts).
-  const noEngines = noEnginesDue(state);
-  const cloudSignIn = cloudSignInDue(viewer, state, (instance) => engineReady(instance) || instance.snapshot.busy === true || (workedEarlier(instance) && instance.snapshot.authenticated !== false));
+  const noEngines = noEnginesDue({ connected, instances });
+  const cloudSignIn = cloudSignInDue(viewer, { connected, instances }, (instance) => engineReady(instance) || instance.snapshot.busy === true || (workedEarlier(instance) && instance.snapshot.authenticated !== false));
   const cloudIntent = useCloudIntent();
   const cloudAsk = cloudIntentShown(cloudIntentDue({
-    viewer, connected: state.connected, enginesKnown: state.instances.length > 0,
-    onboarding: state.config?.onboarding, reopened: false,
+    viewer, connected, enginesKnown: instances.length > 0,
+    onboarding: config?.onboarding, reopened: false,
   }), cloudIntent);
   const cloudJobWaiting = Boolean(viewer?.cloudHome && viewer.canSave && cloudIntent.pending);
   const welcome = useCloudWelcome();
-  const welcomeOnScreen = cloudWelcomeVisible({ viewer, connected: state.connected, enginesKnown: state.instances.length > 0, onboarding: state.config?.onboarding }, welcome)
-    && state.activeView === "chat" && !(!remoteClient && localVmWorkspaceBotId);
+  const welcomeOnScreen = cloudWelcomeVisible({ viewer, connected, enginesKnown: instances.length > 0, onboarding: config?.onboarding }, welcome)
+    && activeView === "chat" && !(!remoteClient && localVmWorkspaceBotId);
   const firstRun = cloudFirstRun({ welcome: welcomeOnScreen, intent: cloudAsk, signIn: cloudSignIn || cloudJobWaiting });
-  const team = state.config?.team ?? null;
+  const team = config?.team ?? null;
   const invited = invitedToTeam(viewer);
   const teamWelcomeRecord = useTeamWelcomeRecord(team && invited ? team.id : null);
-  const teamWelcomeOn = teamWelcomeDue({ team, invited, record: teamWelcomeRecord }) && state.activeView === "chat";
+  const teamWelcomeOn = teamWelcomeDue({ team, invited, record: teamWelcomeRecord }) && activeView === "chat";
   useSystemPermissionsPrompt({
-    enabled: Boolean(state.connected && state.hydrated && !remoteClient && !firstRun && !teamWelcomeOn),
+    enabled: Boolean(connected && hydrated && !remoteClient && !firstRun && !teamWelcomeOn),
     bot: chatBot ?? bot,
-    config: state.config,
-    activeView: state.activeView,
+    config,
+    activeView,
   });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || state.shortcutsOpen) return;
+      if (e.defaultPrevented || e.isComposing || shortcutsOpen) return;
       if (shouldOpenKeyboardShortcuts(e)) {
         e.preventDefault();
         dispatch({ type: "toggleShortcuts", open: true });
@@ -258,12 +296,12 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
-      const bots = shortcutBots(state.bots.filter((b) => !b.hidden), shownBotIds(document.querySelector("[data-sidebar-root]")));
+      const visibleBots = shortcutBots(bots.filter((b) => !b.hidden), shownBotIds(document.querySelector("[data-sidebar-root]")));
       const step = e.shiftKey ? botCycleStep(e) : null;
       if (isStartFreshShortcut(e)) {
-        const selected = state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden);
+        const selected = bots.find((candidate) => candidate.id === selectedId && !candidate.hidden);
         if (
-          !e.repeat && selected && chatBot && state.activeView === "chat"
+          !e.repeat && selected && chatBot && activeView === "chat"
           && selected.yourAccess !== "view" && !chatBot.switchingTo && startFreshRefusal(chatBot) === null
           && !freshPending.current.has(selected.id)
         ) {
@@ -281,30 +319,30 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       if (e.key.toLowerCase() === "n" && !e.altKey) {
         e.preventDefault();
         if (e.shiftKey) {
-          const selected = state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden);
+          const selected = bots.find((candidate) => candidate.id === selectedId && !candidate.hidden);
           if (!e.repeat && selected && selected.yourAccess !== "view") dispatch({ type: "newTask", botId: selected.id });
         } else {
           dispatch({ type: "newBot" });
         }
       } else if (isNewThreadShortcut(e)) {
-        const selected = state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden);
-        const supported = state.activeView === "chat"
+        const selected = bots.find((candidate) => candidate.id === selectedId && !candidate.hidden);
+        const supported = activeView === "chat"
           && !group && !chiefStep && !firstRun && !(teamWelcomeOn && team)
           && !(!remoteClient && localVmWorkspaceBotId)
-          && !state.appSettingsOpen && !state.pluginsOpen && !state.cloudAdd && !paletteOpen
+          && !appSettingsOpen && !pluginsOpen && !cloudAdd && !paletteOpen
           && selected && selected.yourAccess !== "view";
         if (supported) {
           e.preventDefault();
           if (!e.repeat) dispatch({ type: "newTask", botId: selected.id });
         }
       } else if (/^[1-9]$/.test(e.key)) {
-        const target = bots[Number(e.key) - 1];
+        const target = visibleBots[Number(e.key) - 1];
         if (target) {
           e.preventDefault();
           openBot(dispatch, target, showThreads);
         }
       } else if (step !== null) {
-        const next = nextShortcutBot(bots, state.selectedId, step);
+        const next = nextShortcutBot(visibleBots, selectedId, step);
         if (next) {
           e.preventDefault();
           openBot(dispatch, next, showThreads);
@@ -313,7 +351,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.bots, state.selectedId, state.shortcutsOpen, state.activeView, state.appSettingsOpen, state.pluginsOpen, state.cloudAdd, group, chiefStep, firstRun, teamWelcomeOn, team, remoteClient, localVmWorkspaceBotId, paletteOpen, chatBot, showThreads, dispatch]);
+  }, [bots, selectedId, shortcutsOpen, activeView, appSettingsOpen, pluginsOpen, cloudAdd, group, chiefStep, firstRun, teamWelcomeOn, team, remoteClient, localVmWorkspaceBotId, paletteOpen, chatBot, showThreads, dispatch]);
 
   useReadShownChatOnFocus();
   useEffect(() => {
@@ -348,28 +386,28 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   }, [remotePwa]);
 
   useEffect(() => {
-    if (!state.connected || remotePwa) return;
+    if (!connected || remotePwa) return;
     void preloadConnectedApps(false, true).catch(() => {}); // a background read: a reconnect is nobody using a Cloud home
-  }, [state.connected, remotePwa]);
+  }, [connected, remotePwa]);
   useUsageSnapshot();
 
   useEffect(() => preloadScreens(), []);
 
   useEffect(() => {
-    if (state.activeView === "routines" && previousViewRef.current !== "routines") {
+    if (activeView === "routines" && previousViewRef.current !== "routines") {
       calendarOriginRef.current = previousViewRef.current === "web-panel" ? "web-panel" : "chat";
     }
-    previousViewRef.current = state.activeView;
-  }, [state.activeView]);
+    previousViewRef.current = activeView;
+  }, [activeView]);
 
   useEffect(() => {
     if (
       localVmWorkspaceBotId &&
-      (state.activeView !== "chat" || state.selectedId !== localVmWorkspaceBotId)
+      (activeView !== "chat" || selectedId !== localVmWorkspaceBotId)
     ) {
       setLocalVmWorkspaceBotId(null);
     }
-  }, [localVmWorkspaceBotId, state.activeView, state.selectedId]);
+  }, [localVmWorkspaceBotId, activeView, selectedId]);
 
   const openLocalVmWorkspace = (botId: string) => {
     dispatch({ type: "toggleComputer", open: false });
@@ -384,24 +422,24 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   };
 
   const closeCalendar = useCallback(() => {
-    if (calendarOriginRef.current === "web-panel" && state.webPanelId) {
-      dispatch({ type: "showWebPanel", id: state.webPanelId });
+    if (calendarOriginRef.current === "web-panel" && webPanelId) {
+      dispatch({ type: "showWebPanel", id: webPanelId });
       return;
     }
-    dispatch({ type: "select", id: state.selectedId });
-  }, [dispatch, state.selectedId, state.webPanelId]);
+    dispatch({ type: "select", id: selectedId });
+  }, [dispatch, selectedId, webPanelId]);
   const openCalendarRoom = useCallback((id: string) => {
     dispatch({ type: "select", id });
   }, [dispatch]);
 
   const blockingModalOpen =
     paletteOpen ||
-    state.settingsOpen ||
-    state.computerOpen ||
-    state.inspectorOpen ||
-    state.activityOpen ||
-    state.appSettingsOpen ||
-    state.pluginsOpen;
+    settingsOpen ||
+    computerOpen ||
+    inspectorOpen ||
+    activityOpen ||
+    appSettingsOpen ||
+    pluginsOpen;
   const nativeViewOverlayOpen = drawerOpen || blockingModalOpen;
   const drawerSwipe = useMobileDrawerSwipe({
     enabled: !sidebarInline && !calendarFocus && !blockingModalOpen,
@@ -449,8 +487,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
     <CloudAsleepStrip />
-    <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} cachedHydrated={state.cachedHydrated === true} />
-    <CloudSendStrip cloudHome={state.config?.cloudHome === true} />
+    <LiveConnectionStrip connected={connected} hydrated={hydrated === true} cachedHydrated={cachedHydrated === true} />
+    <CloudSendStrip cloudHome={config?.cloudHome === true} />
     <HomeLine />
     <AppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
   </>;
@@ -500,24 +538,24 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         dragProgress={drawerSwipe.dragProgress}
       />}
       <div
-        key={state.activeView !== "chat" ? state.activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? `bot:${bot.id}` : noEngines ? "no-engines" : "loading"}
+        key={activeView !== "chat" ? activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? `bot:${bot.id}` : noEngines ? "no-engines" : "loading"}
         className="flex h-full min-h-0 min-w-0 flex-1 animate-view-enter"
       >
-      {state.activeView === "team-map" ? (
+      {activeView === "team-map" ? (
         <TeamMapPage />
-      ) : state.activeView === "mini-apps" ? (
+      ) : activeView === "mini-apps" ? (
         <PwaMiniAppsView />
-      ) : state.activeView === "files" ? (
+      ) : activeView === "files" ? (
         <FilesView />
-      ) : state.activeView === "web-panel" ? (
+      ) : activeView === "web-panel" ? (
         <LazyWebPanelPage />
-      ) : !remoteClient && state.activeView === "published-apps" ? (
+      ) : !remoteClient && activeView === "published-apps" ? (
         <PublishedAppsPage />
-      ) : state.activeView === "announcements" ? (
+      ) : activeView === "announcements" ? (
         <AnnouncementsPage />
-      ) : state.activeView === "team-files" && state.config?.team ? (
+      ) : activeView === "team-files" && config?.team ? (
         <TeamFilesPage />
-      ) : state.activeView === "routines" ? (
+      ) : activeView === "routines" ? (
         <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
       ) : !remoteClient && localVmWorkspaceBotId ? (
         <LocalVmWorkspace
@@ -547,7 +585,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : (
         <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
           <WindowDragStrip />
-          <div className="w-full max-w-md"><ChatNotice notice={state.notice} /></div>
+          <div className="w-full max-w-md"><ChatNotice notice={notice} /></div>
           {loading.busy && <Loader2 size={20} className="animate-spin" />}
           <div className="text-[14px]">{t(loading.text)}</div>
           {loading.command && (
@@ -559,12 +597,12 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       )}
       </div>
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
-      {state.settingsOpen && bot && (
+      {settingsOpen && bot && (
         remoteClient
-          ? <RemoteAgentSettingsPanel bot={bot} overlay={state.computerOpen && !twoSidePanelsFit} />
-          : <BotSettingsDialog key="settings" bot={bot} overlay={(state.inspectorOpen || state.computerOpen || (notificationFeed && state.notificationsOpen)) && !twoSidePanelsFit} />
+          ? <RemoteAgentSettingsPanel bot={bot} overlay={computerOpen && !twoSidePanelsFit} />
+          : <BotSettingsDialog key="settings" bot={bot} overlay={(inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit} />
       )}
-      {state.computerOpen && bot && !remotePwa && (
+      {computerOpen && bot && !remotePwa && (
         remoteClient ? (
           <RemoteDesktopPanel key={`computer:${bot.id}`} bot={bot} />
         ) : (
@@ -577,7 +615,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           />
         )
       )}
-      {state.computerOpen && group && !remoteClient && (
+      {computerOpen && group && !remoteClient && (
         <GroupComputerPanel
           key={`computer:group:${group.id}`}
           groupId={group.id}
@@ -587,16 +625,16 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         />
       )}
       {shouldMountAppPreviewPanel({ remoteClient, remotePwa }) && <LazyAppPreviewPanel />}
-      {desktopCloudChrome && state.forkPanel && sidebarInline && <LazyForkPanel />}
-      {!state.forkPanel && roomPanelOpen && group && (
-        <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && state.notificationsOpen && !twoSidePanelsFit} />
+      {desktopCloudChrome && forkPanel && sidebarInline && <LazyForkPanel />}
+      {!forkPanel && roomPanelOpen && group && (
+        <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && notificationsOpen && !twoSidePanelsFit} />
       )}
-      {!remoteClient && !state.forkPanel && state.inspectorOpen && bot && <InspectorPanel key={bot.threadId} bot={bot} />}
-      {(remotePwa || !remoteClient) && state.activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
+      {!remoteClient && !forkPanel && inspectorOpen && bot && <InspectorPanel key={bot.threadId} bot={bot} />}
+      {(remotePwa || !remoteClient) && activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
       {inboxShown && <InboxPanel />}
-      {notificationTray && state.notificationsOpen && <NotificationsPanel />}
+      {notificationTray && notificationsOpen && <NotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}
-      {remotePwa && !calendarFocus && state.activeView !== "chat" && state.activeView !== "mini-apps" && (
+      {remotePwa && !calendarFocus && activeView !== "chat" && activeView !== "mini-apps" && (
         <div className="hidden max-md:block absolute right-3 top-3 z-30">
           <NotificationBell
             bar={PHONE_TOP_BUTTON}
@@ -607,7 +645,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       )}
       {remotePwa && (
         <PwaNotificationBanner
-          activeView={state.activeView}
+          activeView={activeView}
           activeThreadId={bot?.threadId ?? group?.threadId ?? null}
           drawerOpen={drawerOpen}
           onJump={hideDrawer}
@@ -615,17 +653,17 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       )}
       </div>
       </div>
-      {state.appSettingsOpen && <SettingsModal />}
+      {appSettingsOpen && <SettingsModal />}
       {cloudAddOpened.current && <CloudAddDialog />}
       {desktopCloudChrome && <LazyCloudHowTo />}
       {desktopCloudChrome && <LazyCloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />}
       {desktopCloudChrome && <LazyWelcomeKeeper viewer={viewer} />}
-      {state.pluginsOpen && (team && viewer?.canSave === false ? <MemberApps /> : <PluginsPanel />)}
+      {pluginsOpen && (team && viewer?.canSave === false ? <MemberApps /> : <PluginsPanel />)}
       <AppGrantNotice />
       <SystemPermissionsModal />
-      {state.shortcutsOpen && (
+      {shortcutsOpen && (
         <KeyboardShortcutsModal
-          open={state.shortcutsOpen}
+          open={shortcutsOpen}
           onClose={() => dispatch({ type: "toggleShortcuts", open: false })}
         />
       )}
@@ -650,7 +688,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   return (
     <RawPresentation value={interfaceMode === "raw"}>
     {desktopCloudChrome ? (
-      <DeferredMiniAppsHost enabled={state.computerOpen && (!!bot || !!group) && !remoteClient}>
+      <DeferredMiniAppsHost enabled={computerOpen && (!!bot || !!group) && !remoteClient}>
         {shellBody}
       </DeferredMiniAppsHost>
     ) : (
