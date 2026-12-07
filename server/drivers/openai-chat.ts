@@ -909,13 +909,11 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         const asked = request ? messages.indexOf(request) : -1;
         if (ok && record && asked >= 0) conversations.keepTurn(record, model, messages.slice(asked + 1), replies);
         if (!ok && (unread.length || turnEntry.asides.length)) emit({ ...base(turn.threadId, turnId), type: "runtime.notice", ...noticeFailure("chat.notice.unreadMessage") });
-        if (failure && (!abort.signal.aborted || cleanupFailed)) {
-          // "upstream" (an OpenAI-compatible URL) names no provider, and the Cloud trial credit reads its raw line.
-          const words = options.httpErrorLabel === "upstream" ? { message: failure } : plainFailure(options.httpErrorLabel, failure);
-          const toolError = stopReason === "tool_error";
-          const refusedFirst = toolError && refusedAfterReply && unrefused === 0;
-          emit({ ...base(turn.threadId, turnId), type: "runtime.error", ...words, ...(!cleanupFailed && failureText ? { text: failureText } : {}), terminal: !abort.signal.aborted, ...(toolError ? { partial: true } : {}), ...(refusedFirst ? { refusedAfterReply: true } : {}) });
-        }
+          if (failure && (!abort.signal.aborted || cleanupFailed)) {
+            const words = options.httpErrorLabel === "upstream" ? { message: failure } : plainFailure(options.httpErrorLabel, failure); // "upstream" (an OpenAI-compatible URL) names no provider, and the Cloud trial credit reads its raw line.
+            const toolError = stopReason === "tool_error", refusedFirst = toolError && refusedAfterReply && unrefused === 0;
+            emit({ ...base(turn.threadId, turnId), type: "runtime.error", ...words, ...(!cleanupFailed && failureText ? { text: failureText } : {}), terminal: !abort.signal.aborted, ...(toolError ? { partial: true } : {}), ...(refusedFirst ? { refusedAfterReply: true } : {}) });
+          }
         if (!ok && !abort.signal.aborted) {
           const continuable = classifyContinuable(stopReason, failure);
           if (continuable) {

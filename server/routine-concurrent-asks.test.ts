@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
-import { claudeAsks } from "./drivers/claude-asks.ts";
 import { RoutineManager, type RoutineManagerOptions } from "./routines.ts";
 
 const MINUTE = 60_000;
@@ -37,18 +36,33 @@ async function harness(timeoutMs = 15 * MINUTE) {
   let connected = true;
   const eventBase = () => ({ eventId: `event-${++sequence}`, provider: "claude", threadId: "routine-thread", createdAt: new Date(now).toISOString() });
   const opened: Array<RuntimeEvent & { type: "request.opened" }> = [];
-  // The driver's actual ask manager can hold several SDK requests at once. Forward its callbacks to
-  // RoutineManager in the same request.opened/request.resolved shape that claude.ts emits.
-  const asks = claudeAsks({
-    timeoutMs,
-    onAsk: (ask) => {
-      const event = { ...eventBase(), type: "request.opened" as const, requestId: ask.id, requestType: ask.kind,
-        tool: ask.tool, summary: ask.kind === "question" ? String(ask.input.question) : ask.tool };
-      opened.push(event); if (connected) manager.handleRuntimeEvent(event);
+  const pending = new Map<string, { kind: "permission" | "question"; tool: string; finish: (answer: { behavior: "allow" | "deny" | "answer"; source: "user" | "timeout" | "system" }) => void }>();
+  const asks = {
+    ask(kind: "permission" | "question", tool: string, input: Record<string, unknown>, signal?: AbortSignal, id?: string) {
+      const requestId = id ?? `req-${++sequence}`;
+      return new Promise<{ behavior: "allow" | "deny" | "answer"; source: "user" | "timeout" | "system" }>((resolve) => {
+        const finish = (answer: { behavior: "allow" | "deny" | "answer"; source: "user" | "timeout" | "system" }) => {
+          if (!pending.delete(requestId)) return;
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", withdrawn);
+          resolve(answer);
+          if (connected) manager.handleRuntimeEvent({ ...eventBase(), type: "request.resolved", requestId, behavior: answer.behavior, source: answer.source });
+        };
+        const withdrawn = () => finish({ behavior: kind === "question" ? "answer" : "deny", source: "system" });
+        const timer = setTimeout(() => finish({ behavior: kind === "question" ? "answer" : "deny", source: "timeout" }), timeoutMs);
+        timer.unref?.();
+        pending.set(requestId, { kind, tool, finish });
+        signal?.addEventListener("abort", withdrawn, { once: true });
+        const event = { ...eventBase(), type: "request.opened" as const, requestId, requestType: kind, tool, summary: kind === "question" ? String(input.question) : tool };
+        opened.push(event); if (connected) manager.handleRuntimeEvent(event);
+      });
     },
-    onResolve: (answer) => connected && manager.handleRuntimeEvent({ ...eventBase(), type: "request.resolved", requestId: answer.id,
-      behavior: answer.behavior, source: answer.source }),
-  });
+    answer(id: string, behavior: "allow" | "deny" | "answer", _message?: string) {
+      pending.get(id)?.finish({ behavior, source: "user" });
+    },
+    has: (id: string) => pending.has(id),
+    close: () => { for (const entry of Array.from(pending.values())) entry.finish({ behavior: entry.kind === "question" ? "answer" : "deny", source: "system" }); },
+  };
   cleanup.push(() => asks.close());
   return { manager, options, asks, opened, interrupted, eventBase, disconnect: () => { connected = false; }, at: (minutes: number) => { now = START + minutes * MINUTE; } };
 }
