@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, type Dirent } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
@@ -298,7 +298,7 @@ function resolveContainedPath(vaultRoot: string, relPath: string): { fullPath: s
 
 function walkMarkdownFiles(rootDir: string, currentDir = rootDir, acc: string[] = []): string[] {
   if (!existsSync(currentDir)) return acc;
-  let entries: ReturnType<typeof readdirSync>;
+  let entries: Dirent<string>[];
   try {
     entries = readdirSync(currentDir, { withFileTypes: true });
   } catch (err) {
