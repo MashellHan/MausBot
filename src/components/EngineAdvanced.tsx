@@ -5,6 +5,8 @@ import { api, useStore, type InstanceInfo } from "@/state/store";
 import { useShowInstances } from "@/state/use-show-instances";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
+import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
+import type { EngineCliReason } from "../../shared/engine-cli-reason";
 import { t } from "@/lib/i18n";
 import { Select } from "./Select";
 
@@ -12,6 +14,7 @@ interface ProbeResult {
   ok: boolean;
   version?: string;
   message?: string;
+  messageCode?: EngineCliReason;
 }
 
 export function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
@@ -122,7 +125,7 @@ export function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
       {probe && !probe.ok && probe.message && (
         <div role="alert" className="flex gap-1.5 rounded-lg border border-warning/25 bg-warning/10 px-2.5 py-2 text-[12px] leading-relaxed text-warning">
           <TriangleAlert size={13} className="mt-0.5 shrink-0" />
-          <span>{t("engines.testFailed", { message: probe.message })}</span>
+          <span>{t("engines.testFailed", { message: localizedEngineCliReason(probe.message, probe.messageCode) })}</span>
         </div>
       )}
       {probe?.ok && probe.version && (
