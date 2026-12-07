@@ -78,7 +78,7 @@ import { useThreadRefs } from "./ThreadRefs";
 import { QueuedComposerMessages, doubleEnterSteersQueue } from "./ComposerQueuedMessages";
 import { useComposerQueuedMessages } from "./use-composer-queued-messages";
 import { handleComposerPaste } from "./composer-paste";
-import { skillAuthoringEnabled, supportsAgents } from "@/lib/feature-flags";
+import { skillAuthoringEnabled, skillReviewEnabled, supportsAgents } from "@/lib/feature-flags";
 import { departmentChoices, mentionChoicesForQuery, mentionQueryAt, teamDepartmentChoices } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
 import { serializeThreadRefs } from "@/lib/thread-refs";
 import {
@@ -300,9 +300,10 @@ export function Composer({
   const canLearn = skillAuthoringEnabled(state.config) &&
     (group ? (members ?? []).some((member) => supportsAgents(state.instances, member)) : supportsAgents(state.instances, bot));
   const canAgentCommands = !group && supportsAgents(state.instances, bot);
+  const canRefine = !group && skillReviewEnabled(state.config);
   const commandCandidates = useMemo(() => composerSlashCandidates({
-    slash, dismissedSlashAt, group, canLearn, canAgentCommands, sideAvailable: side.available, threadCommandAvailable, slashSkills,
-  }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, side.available, threadCommandAvailable, locale, slashSkills]);
+    slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, sideAvailable: side.available, threadCommandAvailable, slashSkills,
+  }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, side.available, threadCommandAvailable, locale, slashSkills]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail();

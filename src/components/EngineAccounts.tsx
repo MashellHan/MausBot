@@ -4,6 +4,7 @@ import { api, type InstanceInfo } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowInstances } from "@/state/use-show-instances";
 import { t } from "@/lib/i18n";
+import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { engineDisplayName } from "@/lib/engine-name";
 import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
@@ -210,7 +211,20 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
     ? account?.method === "api-key" ? t("accounts.apiKey") : [account?.email, account?.organization].filter(Boolean).join(" · ") || t("accounts.signedIn")
     : state === "signedOut" ? t("accounts.notSignedIn")
     : state === "unknown" ? t("accounts.unknown")
-    : instance.snapshot.reason ?? t("onboarding.engines.needsSetup");
+    : group === "antigravity" ? t("onboarding.engines.needsSetup")
+    : instance.snapshot.reason
+      ? localizedEngineCliReason(instance.snapshot.reason, instance.snapshot.reasonCode)
+      : t("onboarding.engines.needsSetup");
+  const signedIn = state === "signedIn";
+  useEffect(() => {
+    if (group === "antigravity" && signingIn && signedIn) onSignInDone();
+  }, [group, signingIn, signedIn, onSignInDone]);
+  useEffect(() => {
+    const opened = signingIn && !wasSigningIn.current, closed = !signingIn && wasSigningIn.current;
+    wasSigningIn.current = signingIn;
+    if (closed && focusWasInPanel.current) signInButton.current?.focus();
+    if (opened) requestAnimationFrame(() => signInPanel.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
+  }, [signingIn]);
 
   return (
     <li data-account={instance.instanceId} data-account-state={state} className="px-3 py-2.5">

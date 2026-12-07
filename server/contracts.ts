@@ -10,6 +10,7 @@ import type { LocalModelFacts, OllamaProblem } from "../shared/local-model.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelProviderRoute } from "../shared/model-provider-route.ts";
 import type { ModelListProblem } from "../shared/model-selection.ts";
+import type { EngineCliReason } from "../shared/engine-cli-reason.ts";
 import type { ContextBreakdown } from "../shared/context-breakdown.ts";
 import type { SignInOutcome } from "../shared/sign-in-outcome.ts";
 
@@ -413,6 +414,8 @@ export interface ProviderSnapshot {
   authenticationUnavailableReason?: string;
   state: "available" | "unavailable";
   reason?: string;
+  /** `reason` as a code the desktop app translates; the English `reason` stays for everyone else. */
+  reasonCode?: EngineCliReason;
   authenticated?: boolean;
   /** The CLI path runs another program: it answered --version as something other than this engine's own CLI. */
   notEngineCli?: true;

@@ -64,6 +64,7 @@ export function composerSlashCandidates({
   group,
   canLearn,
   canAgentCommands,
+  canRefine = false,
   sideAvailable = false,
   threadCommandAvailable,
   slashSkills,
@@ -73,6 +74,7 @@ export function composerSlashCandidates({
   group: Group | undefined;
   canLearn: boolean;
   canAgentCommands: boolean;
+  canRefine?: boolean;
   sideAvailable?: boolean;
   threadCommandAvailable: boolean;
   slashSkills: readonly SlashSkill[];
@@ -104,6 +106,9 @@ export function composerSlashCandidates({
   }
   if (builtIns && sideAvailable) {
     available.push({ kind: "command", id: "btw", label: "/btw", description: t("composer.command.btwDesc"), aliases: SIDE_QUESTION_ALIASES });
+  }
+  if (builtIns && canRefine) {
+    available.push({ kind: "command", id: "refine", label: "/refine", description: t("chat.reviewNow") });
   }
   if (builtIns && threadCommandAvailable) {
     available.push(

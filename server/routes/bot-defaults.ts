@@ -8,7 +8,7 @@ import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "../host/suggested-sel
 import { pickBotName } from "../names.ts";
 import { botSkillTemplateSchema, newBotDefaultsSchema } from "../new-bot-defaults.ts";
 import { fetchSkillFromSource, skillImportToken } from "../skill-fetch.ts";
-import { parseSkillMd, scanSkillText } from "../skills.ts";
+import { parseSkillMd, scanSkillTextWarnings } from "../skills.ts";
 import { githubAudience } from "./github-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -80,7 +80,7 @@ export function createBotDefaultsRoutes(deps: BotDefaultsRouteDeps): RouteHandle
           source: skill.source,
           text,
           enabled: false,
-          warnings: [...scanSkillText(text), ...skippedWarnings],
+          warnings: [...scanSkillTextWarnings(text), ...skippedWarnings],
         });
         if (!template.success) return json(res, 422, { error: template.error.message });
         skills.push(template.data);
