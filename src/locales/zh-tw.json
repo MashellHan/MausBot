@@ -8013,6 +8013,7 @@
   "serverError.routine.access": "請選擇讀取與草稿存取權，或不給予存取權",
   "serverError.routine.checks": "請從行事曆、郵件和執行中選擇檢查項目",
   "serverError.routine.checksRepeat": "檢查項目需要一個會重複的機器人例行工作",
+  "serverError.routine.severalBots": "只有依排程重複（而非在用量上限重設時）、且不含檢查項目、簡報、指定模型或沿用同一對話的 Bot 例行任務，才能同時為多個 Bot 執行",
   "serverError.routine.deliver": "只有機器人例行工作可以傳送到簡報",
   "serverError.secret.alreadySaved": "這個機密已經儲存",
   "serverError.secret.cloudOwnerOnly": "只有這個 Cloud 的擁有者可以輸入這個機密。",

@@ -11391,6 +11391,7 @@
   "serverError.routine.access": "「読み取りと下書き」のアクセスか、アクセスなしを選んでください",
   "serverError.routine.checks": "チェック項目は、カレンダー、メール、実行から選んでください",
   "serverError.routine.checksRepeat": "チェックには、繰り返し実行するボットのルーティンが必要です",
+  "serverError.routine.severalBots": "複数のボットで実行できるのは、チェック・ブリーフ・指定モデル・同じ会話の継続を使わず、スケジュールで繰り返すボットルーティンのみです（利用上限リセット時は不可）",
   "serverError.routine.deliver": "ブリーフィングに届けられるのは、ボットのルーティンだけです",
   "serverError.secret.alreadySaved": "このシークレットはすでに保存されています",
   "serverError.secret.cloudOwnerOnly": "このシークレットを入力できるのは、この Cloud のオーナーのみです。",

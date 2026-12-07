@@ -4562,5 +4562,6 @@
   "model.imageRoute.help": "Les tours contenant des images utilisent ce modèle ; les tours de texte gardent le modèle par défaut.",
   "model.imageRoute.same": "Identique au modèle par défaut",
   "model.imageRoute.unavailable": "{model} (indisponible)",
-  "model.imageRoute.none": "Aucune IA connectée ne peut encore recevoir d'images."
+  "model.imageRoute.none": "Aucune IA connectée ne peut encore recevoir d'images.",
+  "serverError.routine.severalBots": "Seule une routine de bot qui se répète selon un calendrier (et non lors de la réinitialisation d’une limite d’utilisation), sans vérifications, ni brief, ni modèle choisi, ni conversation conservée, peut s’exécuter pour plusieurs bots"
 }

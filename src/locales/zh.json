@@ -8499,6 +8499,7 @@
   "serverError.routine.access": "请选择“读取并起草”权限，或“无”",
   "serverError.routine.checks": "请从日历、邮件和运行记录中选择检查项",
   "serverError.routine.checksRepeat": "检查项需要配合一个会重复的机器人例行任务",
+  "serverError.routine.severalBots": "只有按计划重复（而非在用量限额重置时）、且不含检查项、简报、指定模型或沿用同一对话的 Bot 例行任务，才能同时为多个 Bot 运行",
   "serverError.routine.deliver": "只有机器人例行任务才能投递到简报",
   "serverError.secret.alreadySaved": "这项密钥已经保存过了",
   "serverError.secret.cloudOwnerOnly": "只有这个 Cloud 的所有者可以填写这项密钥。",

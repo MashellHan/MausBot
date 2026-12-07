@@ -8675,6 +8675,7 @@
   "serverError.routine.access": "Scegli l'accesso in lettura e bozze oppure nessuno",
   "serverError.routine.checks": "Scegli i controlli da calendario, posta ed esecuzioni",
   "serverError.routine.checksRepeat": "I controlli richiedono una routine del bot che si ripete",
+  "serverError.routine.severalBots": "Solo una routine di bot che si ripete secondo una pianificazione (non al ripristino di un limite di utilizzo), senza controlli, brief, modello scelto o una conversazione mantenuta, può essere eseguita per più bot",
   "serverError.routine.deliver": "Solo una routine del bot può inviare al riepilogo",
   "serverError.secret.alreadySaved": "questo segreto era già stato salvato",
   "serverError.secret.cloudOwnerOnly": "Solo il proprietario di questo Cloud può inserire questo segreto.",

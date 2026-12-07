@@ -7913,5 +7913,6 @@
   "skills.library.usedOnce": "Использован 1 раз, последний — {date}",
   "skills.library.usedTimes": "Использован {count} раз(а), последний — {date}",
   "skills.library.notUsed": "Ещё не использовался",
-  "skills.library.usedBy": "ботом {bot}"
+  "skills.library.usedBy": "ботом {bot}",
+  "serverError.routine.severalBots": "Только рутина бота, повторяющаяся по расписанию (а не при сбросе лимита использования), без проверок, сводки, выбранной модели и сохранённого диалога, может выполняться для нескольких ботов"
 }

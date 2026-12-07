@@ -8785,6 +8785,7 @@
   "serverError.routine.access": "Escolha acesso para ler e criar rascunhos ou nenhum acesso.",
   "serverError.routine.checks": "Escolha o que verificar: agenda, e-mail e execuções.",
   "serverError.routine.checksRepeat": "As verificações precisam de uma rotina de bot que se repita.",
+  "serverError.routine.severalBots": "Só uma rotina de bot que se repete numa agenda (não na renovação de um limite de uso), sem verificações, resumo, modelo escolhido ou conversa mantida, pode rodar para vários bots",
   "serverError.routine.deliver": "Só uma rotina de bot pode enviar para o Resumo.",
   "serverError.secret.alreadySaved": "Esta credencial já foi salva",
   "serverError.secret.cloudOwnerOnly": "Só o proprietário deste Cloud pode inserir esta credencial.",
