@@ -4,6 +4,7 @@ import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "luci
 
 import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget, isProviderCredentialTarget } from "../../shared/credential-request";
 import { credentialProvider } from "@/lib/analytics-allowlist";
+import { safeHttpUrl } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { keySaved, keySaveFailure, savedKeyResult } from "@/lib/product-events";
@@ -56,6 +57,7 @@ export function SecretRequestCard({
   const endpoint = `/api/bots/${encodeURIComponent(botId)}/secret-cards/${encodeURIComponent(message.id)}`;
   const error = localError ?? secret.error;
   const custom = secret.target === CUSTOM_SECRET_TARGET;
+  const helpUrl = safeHttpUrl(secret.helpUrl);
   // Remote PWA disallows secret writes over the bridge; only Electron desktop remote clients can submit server-stored keys.
   const onlyOnHost =
     isRemotePwaMode() ||
@@ -304,9 +306,9 @@ export function SecretRequestCard({
               <LockKeyhole size={11} />{" "}
               {!custom ? sessionOnly ? t("secretCard.sessionStorage") : t("chat.secret.storedHint", { app: productName() }) : email ? t("secretCard.email") : secret.delivery === "file" ? t("secretCard.file") : t("secretCard.ref")}
             </span>
-            {secret.helpUrl && (
+            {helpUrl && (
               <a
-                href={secret.helpUrl}
+                href={helpUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-accent-text hover:underline"

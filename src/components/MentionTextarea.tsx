@@ -5,6 +5,19 @@ import { MentionText } from "./MentionText";
 
 const TEXT_LAYOUT = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
   "letter-spacing", "word-spacing", "line-height", "text-indent", "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left"] as const;
+// A theme can bring its own font (data-theme with --font-sans on the root), so it counts too.
+const ROOT_TEXT_SETTINGS = ["data-skin", "data-theme", "data-font", "data-chat-text-size"];
+const MAX_LINES = 6;
+
+/** True when `after` is `before` with one run of text inserted and nothing removed, so the field cannot have lost a line. */
+export function onlyInserted(before: string, after: string): boolean {
+  if (after.length < before.length) return false;
+  let head = 0;
+  while (head < before.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  return head + tail === before.length;
+}
 
 export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClassName, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   wrapperClassName?: string;
@@ -13,85 +26,83 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   everyone?: boolean;
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null);
-  const layoutSigRef = useRef("");
-  const mirrorWidthRef = useRef(-1);
-  const heightRef = useRef<number | null>(null);
-  const sync = useCallback(() => {
+  const metrics = useRef({ line: 24, oneRow: 0 });
+  const fittedHeight = useRef<number | null>(null);
+  const fittedValue = useRef<string | null>(null);
+
+  const followScroll = useCallback(() => {
     const input = inputRef.current;
     const mirror = mirrorRef.current;
     if (!input || !mirror) return;
-    const style = getComputedStyle(input);
-    const sig = TEXT_LAYOUT.map((property) => style.getPropertyValue(property)).join("\u0001");
-    if (sig !== layoutSigRef.current) {
-      layoutSigRef.current = sig;
-      for (const property of TEXT_LAYOUT) mirror.style.setProperty(property, style.getPropertyValue(property));
-    }
-    const clientWidth = input.clientWidth;
-    if (clientWidth !== mirrorWidthRef.current) {
-      mirrorWidthRef.current = clientWidth;
-      mirror.style.width = `${clientWidth}px`;
-    }
-    if (mirror.scrollTop !== input.scrollTop) mirror.scrollTop = input.scrollTop;
-    if (mirror.scrollLeft !== input.scrollLeft) mirror.scrollLeft = input.scrollLeft;
+    mirror.scrollTop = input.scrollTop;
+    mirror.scrollLeft = input.scrollLeft;
   }, [inputRef]);
-  const resize = useCallback((canShrink = false) => {
+
+  const fitHeight = useCallback((mayShrink: boolean) => {
     const input = inputRef.current;
     if (!input) return;
-    const scrollTop = input.scrollTop;
-    const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
-    const maxHeight = Math.ceil(line * 6);
-    if (!input.value) {
-      const targetHeight = Math.min(Math.ceil(line + (parseFloat(getComputedStyle(input).paddingTop) || 0) + (parseFloat(getComputedStyle(input).paddingBottom) || 0)), maxHeight);
-      const previousHeight = heightRef.current;
-      // Only collapse back to auto when shrinking from a non-empty or resized height, avoiding redundant initial "auto" writes.
-      if (previousHeight !== null && canShrink) {
-        input.style.height = "auto";
+    const { line, oneRow } = metrics.current;
+    const tallest = line * MAX_LINES;
+    const content = input.scrollHeight;
+    if (content > input.clientHeight) {
+      const next = Math.min(content, tallest);
+      if (next !== fittedHeight.current) {
+        input.style.height = `${next}px`;
+        fittedHeight.current = next;
       }
-      const nextEmpty = Math.min(input.scrollHeight, maxHeight);
-      const finalHeight = nextEmpty > 0 ? nextEmpty : targetHeight;
-      if (finalHeight > 0 && (previousHeight !== finalHeight || input.style.height === "auto")) {
-        input.style.height = `${finalHeight}px`;
-        heightRef.current = finalHeight;
-      }
-      if (input.scrollTop !== scrollTop) input.scrollTop = scrollTop;
-      sync();
       return;
     }
-    // Collapse to "auto" only on initial pass, width changes, or shorter text so monotonic typing never flickers height.
-    const previousHeight = heightRef.current;
-    if (previousHeight === null || canShrink) {
-      input.style.height = "auto";
+    if (!mayShrink || (fittedHeight.current !== null && fittedHeight.current <= oneRow + 0.5)) return;
+    const scrollTop = input.scrollTop;
+    input.style.height = "auto";
+    const next = Math.min(input.scrollHeight, tallest);
+    input.style.height = `${next}px`;
+    fittedHeight.current = next;
+    input.scrollTop = scrollTop;
+  }, [inputRef]);
+
+  const relayout = useCallback(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const style = getComputedStyle(input);
+    const line = parseFloat(style.lineHeight) || 24;
+    metrics.current = { line, oneRow: line + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) };
+    const width = `${input.clientWidth}px`;
+    const mirror = mirrorRef.current;
+    if (mirror) {
+      for (const property of TEXT_LAYOUT) mirror.style.setProperty(property, style.getPropertyValue(property));
+      mirror.style.width = width;
     }
-    const nextHeight = Math.min(input.scrollHeight, maxHeight);
-    if (previousHeight !== nextHeight || input.style.height === "auto") {
-      input.style.height = `${nextHeight}px`;
-      heightRef.current = nextHeight;
-    }
-    if (input.scrollTop !== scrollTop) input.scrollTop = scrollTop;
-    sync();
-  }, [inputRef, sync]);
-  const prevValueRef = useRef<unknown>(props.value);
+    fittedHeight.current = null;
+    fitHeight(true);
+    followScroll();
+  }, [inputRef, fitHeight, followScroll]);
+
+  useLayoutEffect(relayout, [props.className, relayout]);
   useLayoutEffect(() => {
-    const valueText = String(props.value ?? "");
-    const prevText = String(prevValueRef.current ?? "");
-    prevValueRef.current = props.value;
-    resize(valueText.length < prevText.length || valueText.split("\n").length < prevText.split("\n").length);
-  }, [props.value, props.className, resize]);
+    const value = String(props.value ?? "");
+    const before = fittedValue.current;
+    fittedValue.current = value;
+    if (before === value) return;
+    fitHeight(before === null || !onlyInserted(before, value));
+    followScroll();
+  }, [props.value, fitHeight, followScroll]);
   useLayoutEffect(() => {
     let width = inputRef.current?.clientWidth;
     const observer = new ResizeObserver(() => {
       // Observe width only, so setting the measured height cannot create a resize loop.
       const nextWidth = inputRef.current?.clientWidth;
-      if (nextWidth !== width) { width = nextWidth; resize(true); }
-      else sync();
+      if (nextWidth !== width) { width = nextWidth; relayout(); }
     });
     if (inputRef.current) observer.observe(inputRef.current);
-    return () => observer.disconnect();
-  }, [inputRef, resize, sync]);
+    const settings = new MutationObserver(relayout);
+    settings.observe(document.documentElement, { attributes: true, attributeFilter: ROOT_TEXT_SETTINGS });
+    return () => { observer.disconnect(); settings.disconnect(); };
+  }, [inputRef, relayout]);
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
       <MentionText text={String(props.value ?? "")} peers={peers} everyone={everyone} />{"\n"}
     </div>
-    <textarea {...props} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
+    <textarea {...props} ref={inputRef} onScroll={(event) => { followScroll(); props.onScroll?.(event); }} />
   </div>;
 }
