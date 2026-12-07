@@ -34,6 +34,7 @@ describe("what the app may do", () => {
     ["PUT", "/api/push/device"],
     ["GET", "/api/push/device"],
     ["DELETE", "/api/push/device"],
+    ["PUT", "/api/push/presence"],
     ["PUT", "/api/push/activity"],
     ["GET", "/api/push/activity"],
     ["DELETE", "/api/push/activity"],
@@ -131,6 +132,8 @@ describe("what the app may do", () => {
     ["POST", "/api/routine-runs/run_1/seen"],
     // The stopped turn's "Continue when your limit resets" makes a one-time automation, like POST /api/routines.
     ["POST", "/api/limit-resets/continue"],
+    // Each engine's limit, read-only, for the phone's model chip.
+    ["GET", "/api/limit-resets"],
     ["GET", "/api/connectors/catalog"],
     ["GET", "/api/connectors/connected"],
     ["GET", "/api/connectors"],
@@ -363,7 +366,8 @@ describe("what it may not", () => {
     expect(allowed("GET", "/api/groups/room-1/threads")).toBe(false);
     expect(allowed("GET", "/api/limit-resets/continue")).toBe(false);
     expect(allowed("DELETE", "/api/limit-resets/continue")).toBe(false);
-    expect(allowed("GET", "/api/limit-resets")).toBe(false);
+    expect(allowed("POST", "/api/limit-resets")).toBe(false);
+    expect(allowed("POST", "/api/limit-resets/release")).toBe(false);
     expect(allowed("POST", "/api/limit-resets/after-reset")).toBe(false);
   });
 

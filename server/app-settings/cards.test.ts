@@ -9,7 +9,7 @@ import { APP_SETTINGS_TOOL_DEFINITION } from "../drivers/agents-app-settings-too
 import { transcriptText } from "../replies.ts";
 import type { BotRecord, Message } from "../store.ts";
 import { SETTINGS_CARDS } from "./cards.ts";
-import { createAppSettings, WRITE_BUDGET } from "./host.ts";
+import { createAppSettings, whyNotOwners, WRITE_BUDGET } from "./host.ts";
 
 const ADDRESS = "macmini.tail1234.ts.net";
 const SECRETS = [ADDRESS, "http://", "https://", "/pair#code=", "ABCD-EFGH-IJKL", "omb_pair_"];
@@ -18,7 +18,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; guest?: boolean; group?: boolean; here?: boolean; on?: true | null; cards?: false } = {}) {
+function fixture(options: { owner?: boolean; shared?: boolean; guest?: boolean; group?: boolean; here?: boolean; on?: true | null; cards?: false } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "settings-cards-"));
   dirs.push(dataDir);
   const messages: Array<Message & { threadId: string }> = [];
@@ -37,6 +37,7 @@ function fixture(options: { owner?: boolean; guest?: boolean; group?: boolean; h
     activeGroupTurnForBot: () => null, notify: () => {},
     turnOwner: () => (options.owner === false ? null : "owner"),
     guestDriven: () => options.guest === true,
+    ...(options.shared ? { ownerRefusal: () => "shared" as const } : {}),
     requestCredential: async () => ({ status: 500, body: {} }),
     connectorThread: () => (options.group ? { group: { id: "g", name: "Room" } as never } : null),
     language: () => "en",
@@ -122,6 +123,12 @@ describe("app_settings show_card", () => {
       expect((await show("other-computers")).status).toBe(403);
       expect(messages).toEqual([]);
     }
+  });
+
+  it("on a server several people share, whyNotOwners says no chat on it shows the card, not to ask in another one", async () => {
+    const error = whyNotOwners("shared", "Settings");
+    expect(error).not.toContain("owner's own conversation");
+    expect(error).toContain("Asking again in another chat won't help.");
   });
 
   it("counts against the turn's change budget, so one turn can't fill the chat with cards", async () => {
