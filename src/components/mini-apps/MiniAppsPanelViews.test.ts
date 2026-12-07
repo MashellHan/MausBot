@@ -28,7 +28,7 @@ const mocked = vi.hoisted(() => ({
   windowChrome: "native" as "mac-inset" | "win-caption" | "native",
 }));
 
-vi.mock("@/lib/desktop-capabilities", () => ({
+vi.mock("../DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({ capabilities: { windowChrome: mocked.windowChrome } }),
 }));
 
