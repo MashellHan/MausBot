@@ -255,6 +255,10 @@ export function mountMiniAppFrame(options: {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "kv-result", id, ...(error ? { error } : { result }) }, "*");
   };
+  const replyVault = (id: string, result?: unknown, error?: string) => {
+    if (!active) return;
+    host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "vault-result", id, ...(error ? { error } : { result }) }, "*");
+  };
   const replyAction = (id: string, result?: unknown, error?: string, code?: string, status?: number) => {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({
@@ -338,6 +342,42 @@ export function mountMiniAppFrame(options: {
         return;
       }
       return replyRpcError(rpcReq.id, "UNAVAILABLE", `Method '${rpcReq.method}' is not enabled for this Mini App.`);
+    }
+    if (record(event.data) && event.data.mausMiniApp === 1 && (event.data.type === "vault-read" || event.data.type === "vault-write" || event.data.type === "vault-delete")) {
+      const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
+      if (!id) return;
+      if (event.origin !== "null" || !canRunMiniAppFrame() || state.status !== "active" || document.app.status !== "active" || state.revision !== document.app.revision || document.app.slug !== "knowledge-base") {
+        return replyVault(id, undefined, "Knowledge-base vault is unavailable.");
+      }
+      const vaultUrl = `/api/mini-apps/${encodeURIComponent(document.app.id)}/vault`;
+      if (event.data.type === "vault-read") {
+        void api(vaultUrl, { method: "GET", timeoutMs: 15_000 })
+          .then((res) => replyVault(id, res))
+          .catch((err: unknown) => {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
+            replyVault(id, undefined, err instanceof Error ? err.message : "Failed to read knowledge-base vault.");
+          });
+        return;
+      }
+      if (event.data.type === "vault-write") {
+        const doc = record(event.data.doc) ? event.data.doc : null;
+        if (!doc) return replyVault(id, undefined, "Vault document payload must be an object.");
+        void api(vaultUrl, { method: "PUT", body: JSON.stringify(doc), timeoutMs: 15_000 })
+          .then((res) => replyVault(id, res))
+          .catch((err: unknown) => {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
+            replyVault(id, undefined, err instanceof Error ? err.message : "Failed to save knowledge-base document.");
+          });
+        return;
+      }
+      const filePath = typeof event.data.filePath === "string" ? event.data.filePath : "";
+      void api(vaultUrl, { method: "DELETE", body: JSON.stringify({ filePath }), timeoutMs: 15_000 })
+        .then((res) => replyVault(id, res))
+        .catch((err: unknown) => {
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
+          replyVault(id, undefined, err instanceof Error ? err.message : "Failed to delete knowledge-base document.");
+        });
+      return;
     }
     if (record(event.data) && event.data.mausMiniApp === 1 && (event.data.type === "kv-get" || event.data.type === "kv-set" || event.data.type === "kv-delete")) {
       const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
