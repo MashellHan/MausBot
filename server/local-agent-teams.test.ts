@@ -1469,4 +1469,102 @@ describe("local Agent Team provider", () => {
     expect(roster.teams[0]!.agents[0]!.id).toBe("w6:p1");
     expect(roster.teams[0]!.agents[0]!.occupantId).toMatch(/^o[0-9a-f]{16}$/);
   });
+
+  it("verifies and attributes token usage for unnamed Herdr agents (both agent_session and Agy argv fallback) and probes beyond 24 Agy panes", async () => {
+    const home = await mkdtemp(join(tmpdir(), "mausbot-unnamed-herdr-"));
+    folders.push(home);
+    const repo = join(home, "repo");
+    const sessA = "11111111-1111-4111-8111-111111111111";
+    const sessB = "22222222-2222-4222-8222-222222222222";
+    const sessLate = "33333333-3333-4333-8333-333333333333";
+    await mkdir(repo, { recursive: true });
+    await mkdir(join(home, ".gemini", "antigravity-cli"), { recursive: true });
+    const summaryDb = new DatabaseSync(join(home, ".gemini", "antigravity-cli", "conversation_summaries.db"));
+    summaryDb.exec("CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT)");
+    const writeAgySession = async (id: string, tokens: { input: number; output: number; cacheRead: number }) => {
+      const logs = join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs");
+      await mkdir(logs, { recursive: true });
+      summaryDb.prepare("INSERT INTO conversation_summaries (conversation_id, workspace_uris) VALUES (?, ?)").run(
+        id, JSON.stringify([`file://${repo}`]),
+      );
+      await writeFile(join(logs, "transcript.jsonl"), [
+        JSON.stringify({ type: "USER_INPUT", created_at: "2026-11-24T08:00:00Z", content: `Task ${id}` }),
+        JSON.stringify({
+          type: "PLANNER_RESPONSE", created_at: "2026-11-25T09:00:00Z", model: "gemini-4-neon-high",
+          input_tokens: tokens.input, output_tokens: tokens.output, cache_read_tokens: tokens.cacheRead, content: "Done",
+        }),
+      ].join("\n") + "\n");
+    };
+    await writeAgySession(sessA, { input: 1000, output: 200, cacheRead: 300 });
+    await writeAgySession(sessB, { input: 2000, output: 400, cacheRead: 600 });
+    await writeAgySession(sessLate, { input: 3000, output: 500, cacheRead: 500 });
+    summaryDb.close();
+
+    // 26 Agy panes: w6:p1 (unnamed, has agent_session), w6:p2 (unnamed, no agent_session -> argv fallback),
+    // 23 filler panes, and wB:p1 (26th pane, unnamed, no agent_session -> must still be probed beyond old 24 cap).
+    const fillerPanes = Array.from({ length: 23 }, (_, i) => ({
+      pane_id: `w6:p${i + 10}`, workspace_id: "w6", agent: "agy", agent_status: "idle", cwd: repo, terminal_id: `t-fill-${i}`,
+    }));
+    const allAgents = [
+      {
+        pane_id: "w6:p1", workspace_id: "w6", agent: "agy", agent_status: "done", cwd: repo, terminal_id: "t-a",
+        agent_session: { kind: "id", agent: "agy", source: "herdr:antigravity_cli", value: sessA },
+      },
+      {
+        pane_id: "w6:p2", workspace_id: "w6", agent: "agy", agent_status: "idle", cwd: repo, terminal_id: "t-b",
+      },
+      ...fillerPanes,
+      {
+        pane_id: "wB:p1", workspace_id: "wB", agent: "agy", agent_status: "idle", cwd: repo, terminal_id: "t-late",
+      },
+    ];
+    const provider = createLocalAgentTeamsProvider({
+      home,
+      bindingCachePath: join(home, "bindings.json"),
+      now: () => Date.UTC(2026, 10, 26, 3, 0),
+      run: async (args) => {
+        if (args.at(-2) === "workspace") {
+          return JSON.stringify({
+            result: {
+              workspaces: [
+                { workspace_id: "w6", label: "mymausbot" },
+                { workspace_id: "wB", label: "Upstream Merge" },
+              ],
+            },
+          });
+        }
+        if (args.includes("process-info")) {
+          const pane = args.at(-1)!;
+          const conv = pane === "w6:p2" ? sessB : pane === "wB:p1" ? sessLate : null;
+          return JSON.stringify({
+            result: {
+              process_info: {
+                pane_id: pane,
+                foreground_processes: conv
+                  ? [{ argv: ["/opt/homebrew/bin/antigravity", "--conversation", conv] }]
+                  : [{ argv: ["/opt/homebrew/bin/antigravity"] }],
+              },
+            },
+          });
+        }
+        return JSON.stringify({ result: { agents: allAgents } });
+      },
+    });
+    const res = await provider.get();
+    const w6 = res.teams.find((t) => t.id === "w6")!;
+    const wB = res.teams.find((t) => t.id === "wB")!;
+    const mA = w6.agents.find((a) => a.id === "w6:p1")!;
+    const mB = w6.agents.find((a) => a.id === "w6:p2")!;
+    const mLate = wB.agents.find((a) => a.id === "wB:p1")!;
+
+    expect(mA.name).toBe("w6:p1");
+    expect(mA.occupantId).toMatch(/^o[0-9a-f]{16}$/);
+    expect(mA.tokenUsage7d).toMatchObject({ coverage: "partial", knownTokens: 1500, outputTokens: 200 });
+    expect(mB.name).toBe("w6:p2");
+    expect(mB.tokenUsage7d).toMatchObject({ coverage: "partial", knownTokens: 3000, outputTokens: 400 });
+    expect(mLate.name).toBe("wB:p1");
+    expect(mLate.tokenUsage7d).toMatchObject({ coverage: "partial", knownTokens: 4000, outputTokens: 500 });
+    expect(w6.tokenUsage7d).toMatchObject({ coverage: "partial", knownTokens: 4500 });
+    expect(wB.tokenUsage7d).toMatchObject({ coverage: "partial", knownTokens: 4000 });
+  });
 });

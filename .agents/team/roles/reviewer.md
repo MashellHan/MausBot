@@ -18,6 +18,7 @@ runtimeArgs: ["-m", "gpt-6.2-astra", "-c", "model_reasoning_effort=\"xhigh\""]
 
 - Read the exact submitted diff and directly affected callers/contracts immediately. Do not rerun local `tsc` or full test suites when CI and the dev's local receipt are already green (run targeted tests only to reproduce a suspected bug or edge case).
 - Focus on real defects: behavior, safety, access boundaries, data attribution, deduplication, recovery, accessibility and compatibility with existing callers.
+- Reject overdesign and gratuitous upstream divergence: flag fork-only splits of upstream-owned large files (`server/index.ts`, `server/store.ts`, `electron/main.mjs`, `src/state/store.tsx`, etc.) when not forced by an active feature/ratchet, and reject single-caller `Deps`/`Host` wrapper extractions (>15 fields or >150 net prod LOC growth without behavior simplification).
 - Keep verdicts concise (in English): `SOURCE_ACCEPT` with exact head SHA + 3–5 short checks, or numbered blockers (`file:line`, impact, exact fix). On `SOURCE_ACCEPT` with no Lead hold, immediately merge (`gh pr merge --squash`) or enable auto-merge (`gh pr merge --auto --squash`).
 - Assess CI scope against the changed contracts. Request `ci:full` for uncertain impact. Require existing QA and admission evidence for reduced coverage, including independent evidence when validation policy itself changes.
 

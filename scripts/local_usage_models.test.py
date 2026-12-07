@@ -1137,6 +1137,28 @@ class AgentAttributionTests(unittest.TestCase):
         self.assertEqual(sample["panes"]["wA:p3"]["teamId"], "wA")
         self.assertEqual(sample["panes"]["wA:p3"]["name"], "fin-analyst")
 
+        # Unnamed Herdr panes (when Herdr omits `name` after restart) still verify uniquely by pane_id + session,
+        # while two panes sharing the same explicit name remain rejected.
+        unnamed_a = {
+            "pane_id": "w6:p1",
+            "workspace_id": "w6",
+            "agent": "agy",
+            "agent_session": {"kind": "id", "agent": "agy", "source": "herdr:antigravity_cli", "value": self.SID_A},
+        }
+        unnamed_b = {
+            "pane_id": "w6:p2",
+            "workspace_id": "w6",
+            "agent": "agy",
+            "agent_session": {"kind": "id", "agent": "agy", "source": "herdr:antigravity_cli", "value": self.SID_B},
+        }
+        unnamed_sample = models.sample_herdr(
+            at="2026-11-19T01:00:00Z",
+            herdr_runner=_herdr_payload(self.WORKSPACES, [unnamed_a, unnamed_b]),
+        )
+        self.assertEqual(sorted(unnamed_sample["panes"].keys()), ["w6:p1", "w6:p2"])
+        self.assertEqual(unnamed_sample["panes"]["w6:p1"]["name"], "w6:p1")
+        self.assertEqual(unnamed_sample["panes"]["w6:p2"]["name"], "w6:p2")
+
         # Same member name on two different panes (even across different workspaces or agents) drops ambiguity.
         dup_a = _agent_row("w6:p1", "w6", "shared-name", session_id=self.SID_A)
         dup_b = _agent_row("w7:p1", "w7", "shared-name", agent="opencode", session_id=None)

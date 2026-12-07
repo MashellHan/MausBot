@@ -25,7 +25,7 @@ export const runHerdr: HerdrRunner = async (args) => {
   const env = { ...process.env, PATH: augmentedPath() };
   const resolved = resolveCliSpawn("herdr", [...args], env);
   return (await execute(resolved.command, resolved.args, {
-    timeout: 4000, maxBuffer: 2 * 1024 * 1024, encoding: "utf8", windowsHide: true,
+    timeout: 8000, maxBuffer: 2 * 1024 * 1024, encoding: "utf8", windowsHide: true,
     env: resolved.env ? { ...env, ...resolved.env } : env,
   })).stdout;
 };
@@ -90,6 +90,8 @@ async function observePiContexts(agents: Record<string, unknown>[], sessions: Ma
 }
 
 const AGY_PROCESS_CACHE_TTL_MS = 30_000;
+const MAX_AGY_PROCESS_PROBES = 64;
+const AGY_PROCESS_PROBE_CONCURRENCY = 4;
 
 interface AgyProcessCacheEntry {
   key: string;
@@ -115,7 +117,7 @@ async function observeAgyProcesses(
   }
   const activePanes = new Set<string>();
   const toProbe: { pane: string; key: string }[] = [];
-  for (const entry of panes.slice(0, 24)) {
+  for (const entry of panes.slice(0, MAX_AGY_PROCESS_PROBES)) {
     activePanes.add(entry.pane);
     const cached = cache.get(entry.pane);
     if (cached && cached.key === entry.key && nowMs - cached.at < AGY_PROCESS_CACHE_TTL_MS) {
@@ -129,23 +131,28 @@ async function observeAgyProcesses(
     if (!activePanes.has(pane)) cache.delete(pane);
   }
   if (!toProbe.length) return { models, conversations };
-  await Promise.all(toProbe.map(async ({ pane, key }) => {
-    try {
-      const { result } = JSON.parse(await run(["--session", "default", "pane", "process-info", "--pane", pane]));
-      const info = result?.process_info;
-      const processes = info?.pane_id === pane ? info.foreground_processes : null;
-      if (!Array.isArray(processes)) return;
-      let model: string | null = null;
-      let conversation: string | null = null;
-      for (const proc of processes) {
-        if (!Array.isArray(proc?.argv)) continue;
-        if (!model) model = agyModelFromArgv(proc.argv);
-        if (!conversation) conversation = agyConversationFromArgv(proc.argv);
-      }
-      if (model) models.set(pane, model);
-      if (conversation) conversations.set(pane, conversation);
-      cache.set(pane, { key, at: nowMs, model, conversation });
-    } catch { /* fallback to settings.json default */ }
+  let cursor = 0;
+  const workerCount = Math.min(AGY_PROCESS_PROBE_CONCURRENCY, toProbe.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (cursor < toProbe.length) {
+      const { pane, key } = toProbe[cursor++]!;
+      try {
+        const { result } = JSON.parse(await run(["--session", "default", "pane", "process-info", "--pane", pane]));
+        const info = result?.process_info;
+        const processes = info?.pane_id === pane ? info.foreground_processes : null;
+        if (!Array.isArray(processes)) continue;
+        let model: string | null = null;
+        let conversation: string | null = null;
+        for (const proc of processes) {
+          if (!Array.isArray(proc?.argv)) continue;
+          if (!model) model = agyModelFromArgv(proc.argv);
+          if (!conversation) conversation = agyConversationFromArgv(proc.argv);
+        }
+        if (model) models.set(pane, model);
+        if (conversation) conversations.set(pane, conversation);
+        cache.set(pane, { key, at: nowMs, model, conversation });
+      } catch { /* fallback to settings.json default */ }
+    }
   }));
   return { models, conversations };
 }
@@ -401,7 +408,7 @@ export function createLocalAgentTeamsProvider({ run = runHerdr, home = homedir()
         if (memberLastActivity != null) team.lastActivityAt = Math.max(team.lastActivityAt ?? 0, memberLastActivity);
         const boundSession = verifiedCodexMember ? sessionId : openCodeSession ?? agySession;
         const rawSession = sessionId ?? openCodeSessionId(agent) ?? agySessionId(agent) ?? agyFallbackSession ?? null;
-        const effectiveOccupant = occupantId ?? (agyFallbackSession && typeof agent.name === "string" && agent.name
+        const effectiveOccupant = occupantId ?? (agyFallbackSession
           ? localAgentOccupantId({ ...agent, agent_session: { source: "herdr:antigravity_cli", value: agyFallbackSession } }, id) : null);
         const binding = boundSession && effectiveOccupant ? JSON.stringify([id, agent.agent, effectiveOccupant, boundSession, agent.terminal_id]) : null;
         const bindingKey = binding && typeof agent.terminal_id === "string" && agent.terminal_id

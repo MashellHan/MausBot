@@ -279,9 +279,10 @@ export function verifiedLocalAgentMembers(agents: Record<string, unknown>[]): Re
   return agents.filter((agent) => {
     const pane = agent.pane_id;
     const session = agent.agent_session as Record<string, unknown> | null;
+    const named = typeof agent.name === "string" && agent.name.length > 0;
     return typeof pane === "string" && PANE_ID.test(pane) && pane.startsWith(`${agent.workspace_id}:`) &&
       typeof agent.agent === "string" && verifiedSource(agent, session?.source) && localAgentOccupantId(agent, pane) &&
-      agents.filter((row) => row.pane_id === pane || row.name === agent.name || key(row) === key(agent)).length === 1;
+      agents.filter((row) => row.pane_id === pane || (named && row.name === agent.name) || key(row) === key(agent)).length === 1;
   });
 }
 
