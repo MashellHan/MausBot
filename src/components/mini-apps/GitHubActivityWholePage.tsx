@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { t } from "@/lib/i18n";
-import { SITE_FRAME_ALLOW } from "@/lib/published-apps";
+import { REPORT_SITE_FRAME_ALLOW } from "@/lib/published-apps";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
 import { MiniAppFrame } from "./MiniAppFrame";
 import { GITHUB_ACTIVITY_FRAME_NAME, GITHUB_ACTIVITY_URL, githubWebUrlForSelection,
@@ -115,7 +115,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
     </div>
   </div> : <div className="relative min-h-0 min-w-0 flex-1 bg-panel" data-testid="github-activity-web">
     <iframe key={attempt} ref={frame} data-github-activity-frame="" src={webUrl} name={GITHUB_ACTIVITY_FRAME_NAME}
-      title={t("computer.miniApps.report.githubTitle")} sandbox={GITHUB_ACTIVITY_SANDBOX} allow={SITE_FRAME_ALLOW}
+      title={t("computer.miniApps.report.githubTitle")} sandbox={GITHUB_ACTIVITY_SANDBOX} allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen
       referrerPolicy="no-referrer" onLoad={beginHandshake} onError={() => { challenge.current = null; setPhase("failed"); }}
       className="absolute inset-0 h-full w-full border-0 bg-white" />
     {phase === "loading" && <div role="status" className="absolute inset-0 flex items-center justify-center bg-panel p-6 text-[13px] text-ink-secondary">

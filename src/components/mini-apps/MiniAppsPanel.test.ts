@@ -2169,4 +2169,68 @@ describe("Mini App independent release updates", () => {
     await act(async () => { openAllApps.click(); });
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
   });
+
+  it("supports in-window maximize and whole-display fullscreen without remounting the frame, with mutual exclusion and Escape exit", async () => {
+    await render();
+    await vi.waitFor(() => expect(frame()).not.toBeNull());
+
+    const initialFrame = frame()!;
+    const initialMountCount = fixture.frameMounts;
+    const container = () => host.querySelector<HTMLElement>('[data-testid="mini-apps-panel"]')!;
+    const surface = () => container().parentElement!;
+    const maxBtn = () => host.querySelector<HTMLButtonElement>("button[data-mini-app-maximize]")!;
+    const fsBtn = () => host.querySelector<HTMLButtonElement>("button[data-mini-app-fullscreen]")!;
+
+    let fsElement: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fsElement });
+    const requestFullscreen = vi.fn(async () => {
+      fsElement = surface();
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    const exitFullscreen = vi.fn(async () => {
+      fsElement = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    surface().requestFullscreen = requestFullscreen;
+    document.exitFullscreen = exitFullscreen;
+
+    // 1. In-window maximize places fixed inset-0 z-50 on the outer wrapper (outside @container/mini-apps) without remounting
+    expect(container().className).toContain("@container/mini-apps");
+    expect(surface().className).not.toContain("fixed inset-0");
+    await act(async () => { maxBtn().click(); });
+    expect(surface().className).toContain("fixed inset-0 z-50");
+    expect(container().className).toContain("@container/mini-apps");
+    expect(maxBtn().getAttribute("aria-pressed")).toBe("true");
+    expect(frame()).toBe(initialFrame);
+    expect(fixture.frameLifecycleMounts).toHaveLength(1);
+
+    // 2. Switching from maximize to whole-display fullscreen exits maximize and calls requestFullscreen
+    await act(async () => { fsBtn().click(); });
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(surface().className).not.toContain("fixed inset-0");
+    expect(fsBtn().getAttribute("aria-pressed")).toBe("true");
+    expect(maxBtn().getAttribute("aria-pressed")).toBe("false");
+    expect(frame()).toBe(initialFrame);
+    expect(fixture.frameLifecycleMounts).toHaveLength(1);
+
+    // 3. Switching from whole-display fullscreen to maximize calls exitFullscreen and enters maximize
+    await act(async () => { maxBtn().click(); });
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(surface().className).toContain("fixed inset-0 z-50");
+    expect(maxBtn().getAttribute("aria-pressed")).toBe("true");
+    expect(fsBtn().getAttribute("aria-pressed")).toBe("false");
+    expect(frame()).toBe(initialFrame);
+    expect(fixture.frameLifecycleMounts).toHaveLength(1);
+
+    // 4. Escape exits maximize and prevents default/propagation so underlying dialogs are not closed
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    const stopProp = vi.spyOn(esc, "stopPropagation");
+    await act(async () => { window.dispatchEvent(esc); });
+    expect(esc.defaultPrevented).toBe(true);
+    expect(stopProp).toHaveBeenCalled();
+    expect(surface().className).not.toContain("fixed inset-0");
+    expect(frame()).toBe(initialFrame);
+    expect(fixture.frameLifecycleMounts).toHaveLength(1);
+    expect(initialMountCount).toBeGreaterThanOrEqual(1);
+  });
 });

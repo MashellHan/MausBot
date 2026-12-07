@@ -13,6 +13,8 @@ export const OWNER_PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups"
 export const SITE_THUMB_SANDBOX = "allow-scripts allow-same-origin";
 /** What neither frame may ask the browser for. */
 export const SITE_FRAME_ALLOW = "camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'; clipboard-read 'none'; autoplay 'none'";
+/** Controlled report web frames keep every sensor off while permitting fullscreen playback inside the frame's own origin. */
+export const REPORT_SITE_FRAME_ALLOW = `${SITE_FRAME_ALLOW}; fullscreen 'src'`;
 
 /** A plain web address that is not the app itself. */
 export function showable(url: string, appOrigin: string): boolean {
