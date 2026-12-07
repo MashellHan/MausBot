@@ -86,7 +86,7 @@ import { AutomationCaption, RoutineRunRow } from "./RoutineRunCard"; import { In
 import { CallRecordRow } from "./CallRecordRow";
 import { ScreenFrame } from "./ScreenFrame";
 import { CompactionChip, DigestChip } from "./DigestChip";
-import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole";
+import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole"; import { MemoryLimitMark, useMemoryLimitLabel } from "./MemoryLimitMark";
 import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "./ChatHeadPill"; import { HeaderShare } from "./bot-access/HeaderShare"; import { ThreadPresenceFaces } from "./TeamPresence"; import { useStoreRef } from "@/state/store-ref"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { ChatComputerButton } from "./ChatComputerButton"; import { HeaderMiniAppsButton } from "./HeaderMiniAppsButton"; import { NewThreadHeaderButton } from "./NewThreadHeaderButton";
@@ -461,6 +461,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const advanced = useAdvancedMode(), raw = useRawPresentation(), phone = useMediaQuery(PHONE_LAYOUT);
   const phoneMenu = phone && !remoteClient;
   const simpleHead = (!advanced && !remoteClient) || remotePwa;
+  const memoryAlert = useMemoryLimitLabel(bot.id, Boolean(bot.busy), state.settingsOpen);
   const canWrite = useCanWriteIn(bot.threadId, bot.yourAccess), mayWrite = canWrite !== false;
 
   const computerStarting = computerStartLine(state.computerStart, bot.name); useScreensWhile(Boolean(computerStarting));
@@ -660,10 +661,11 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           {simpleHead ? (
             <ChatHeadPill
               bot={bot}
+              memoryAlert={memoryAlert}
               avatar={{ state: stateForBot({ ...bot, messages }), motion: headerMotion, motionKey: mascotMotion?.nonce ?? 0, animated: headerAnimated }}
               privacy={privateChat ? { kind: "private" } : ownHelper ? { kind: "ownHelper" } : sharedChat && team ? { kind: "shared", team: team.name, onlyPeopleAdded: bot.onlyPeopleAdded, department: sharedDepartmentName(bot), sharedWith: currentTask?.sharedWith?.name } : null}
               remoteClient={remoteClient}
-              onToggle={remoteClient ? () => dispatch({ type: "toggleSettings", open: !state.settingsOpen }) : openBotOverview}
+              onToggle={remoteClient ? () => dispatch({ type: "toggleSettings", open: !state.settingsOpen, section: !state.settingsOpen && memoryAlert ? "memory" : undefined }) : openBotOverview}
             />
           ) : advanced ? (
             <div data-chathead-pill className={cn(CHATHEAD_PILL, "pr-1")}>
@@ -700,7 +702,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
                 editButtonClassName="size-6 rounded-full"
                 inputClassName="max-w-[220px] rounded-full bg-inset px-2 py-0.5 text-[14px] font-semibold"
               />
-              {chiefOfStaffBadge(bot)}
+              {memoryAlert && <MemoryLimitMark label={memoryAlert} onOpen={() => dispatch({ type: "toggleSettings", open: true, section: "memory" })} />}{chiefOfStaffBadge(bot)}
             </div>
           ) : (
             <button
@@ -714,7 +716,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               <BotAvatar bot={bot} state={stateForBot({ ...bot, messages })} size={24}
                 motion={headerMotion} motionKey={mascotMotion?.nonce ?? 0} animated={headerAnimated} />
               <span className="min-w-0 truncate whitespace-nowrap text-[14px] font-medium text-ink">{bot.name}</span>
-              {chiefOfStaffBadge(bot)}
+              {memoryAlert && <MemoryLimitMark label={memoryAlert} />}{chiefOfStaffBadge(bot)}
               <ChevronRight size={14} aria-hidden="true" className="-ml-2.5 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
             </button>
           )}

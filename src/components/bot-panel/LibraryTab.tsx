@@ -37,7 +37,8 @@ function ShowAll({ group, onClick }: { group: string; onClick: () => void }) {
   );
 }
 
-export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen: (page: SimplePageId) => void; embedded?: boolean }) {
+/** `onOpened`: shown inside every bot's Library (AllBotsLibrary), which closes once a page, app or chat is opened. */
+export function LibraryTab({ bot, onOpen, embedded = false, onOpened }: { bot: Bot; onOpen?: (page: SimplePageId) => void; embedded?: boolean; onOpened?: () => void }) {
   const dispatch = useStoreDispatch();
   const { capabilities } = useDesktopCapabilities();
   const openPage = usePageOpener();
@@ -54,9 +55,13 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
   const more = (group: string, items: readonly unknown[]): ReactNode => !open.has(group) && items.length > LIBRARY_SHOWN
     ? <ShowAll group={group} onClick={() => setOpen((groups) => new Set(groups).add(group))} /> : null;
   const showInChat = (threadId: string, messageId: string) => {
+    // The window over every bot's Library may belong to another bot: its own open chat only needs the bot selected,
+    // which keeps the loaded messages, so the focus below finds the item.
     if (threadId !== bot.threadId) openBotThread(dispatch, bot, threadId, showThreads);
+    else if (onOpened) dispatch({ type: "select", id: bot.id });
     dispatch({ type: "focusMessage", threadId, messageId });
     if (embedded ? computerOverlay : phone) dispatch({ type: embedded ? "toggleComputer" : "toggleSettings", open: false });
+    onOpened?.();
   };
   const skillsOn = skills.skills.filter(skillSwitchOn).length;
   const notes = memory.docs ? panelMemoryNotes(memory.docs).length : null;
@@ -68,13 +73,13 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
     : notes === 1 ? t("botPanel.memory.note") : t("botPanel.memory.notes", { count: notes });
   const keeps = (
     <Card anchor="keeps">
-      {!isRemotePwaMode() && <NavRow data-panel-page="memory" icon={Brain} title={t("botPanel.memoryRow")} value={memoryValue} onClick={() => onOpen("memory")} />}
+      {!isRemotePwaMode() && <NavRow data-panel-page="memory" icon={Brain} title={t("botPanel.memoryRow")} value={memoryValue} onClick={() => onOpen?.("memory")} />}
       <NavRow
         data-panel-page="skills"
         icon={Zap}
         title={t("botSettings.simple.skills")}
         value={skills.loading ? undefined : skillsOn > 0 ? skillsOn : t("botPanel.none")}
-        onClick={() => onOpen("skills")}
+        onClick={() => onOpen?.("skills")}
       />
       <NavRow
         data-panel-page="folder"
@@ -85,7 +90,7 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
           ? currentFolder ? shortPath(currentFolder, capabilities.host?.homeDir)
             : currentFolder === null ? t("computer.files.homeFolder") : t("computer.files.privateFolder", { name: bot.name })
           : bot.cwd ? shortPath(bot.cwd, capabilities.host?.homeDir) : t("botPanel.folder.private")}
-        onClick={() => onOpen("folder")}
+        onClick={() => onOpen?.("folder")}
       />
     </Card>
   );
@@ -96,7 +101,7 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
         <p data-panel-empty="library" className="px-3 py-7 text-center text-[13px] leading-[18px] text-ink-tertiary">
           {t("botPanel.library.empty")}
         </p>
-        {keeps}
+        {!onOpened && keeps}
       </div>
     );
   }
@@ -109,7 +114,7 @@ export function LibraryTab({ bot, onOpen, embedded = false }: { bot: Bot; onOpen
           <Card label={t("botPanel.library.pages")} anchor="pages">
             {shown("pages", pages).map((page) => (
               <NavRow key={page.url} data-panel-row="page" icon={Globe} title={<span className="block truncate">{page.title}</span>}
-                hint={<span className="block truncate">{threadLabel(bot, page.threadId, showThreads) ?? page.url}</span>} onClick={() => openPage(page.url)} />
+                hint={<span className="block truncate">{threadLabel(bot, page.threadId, showThreads) ?? page.url}</span>} onClick={() => { openPage(page.url); onOpened?.(); }} />
             ))}
           </Card>
           {more("pages", pages)}
