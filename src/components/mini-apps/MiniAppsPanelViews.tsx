@@ -1,8 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Pin, RotateCw } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Maximize, Minimize, Pin, RotateCw, Shrink } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { useDesktopCapabilities } from "../DesktopCapabilities";
 import type { DefaultMiniAppKind, MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import { revealSelectedTab, scrollTabsWithWheel } from "../computer-panel-tabs";
 import { InfoHint } from "../InfoHint";
@@ -103,7 +104,8 @@ function MiniAppPinButton({ pinBotName, pinnedToBot, onToggle }: {
 }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
-  canRestore, canReorder = false, pinBotName, pinnedToBot = false, libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder }: {
+  canRestore, canReorder = false, pinBotName, pinnedToBot = false, maximized = false, fullscreen = false,
+  libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder, onMaximize, onFullscreen }: {
   apps: MiniAppSummary[] | null;
   selected: MiniAppSummary | null;
   selectedId: string | null;
@@ -116,6 +118,8 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   canReorder?: boolean;
   pinBotName?: string | null;
   pinnedToBot?: boolean;
+  maximized?: boolean;
+  fullscreen?: boolean;
   libraryPopover: ReactNode;
   tabListRef: RefObject<HTMLDivElement | null>;
   choose(id: string): void;
@@ -125,7 +129,10 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   onRefresh(): void;
   onRestorePrevious(): void;
   onReorder?(appIds: string[]): void;
+  onMaximize?(): void;
+  onFullscreen?(): void;
 }) {
+  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const appIds = apps?.map((app) => app.id) ?? [];
   const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
     appIds,
@@ -163,7 +170,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   };
 
   return (
-    <header className={`shrink-0 border-b border-hairline/50 px-4 ${barCollapsed ? "py-2" : "pb-3 pt-2"}`}>
+    <header className={cn("shrink-0 border-b border-hairline/50 px-4", barCollapsed ? "py-2" : "pb-3 pt-2", maximized && macInset && "pl-[86px]")}>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="shrink-0 text-[15px] font-semibold text-ink">{t("computer.miniApps.heading")}</h2>
@@ -190,6 +197,32 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             <MiniAppPinButton pinBotName={pinBotName} pinnedToBot={pinnedToBot} onToggle={onTogglePinBot} />
           )}
           <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
+          {onMaximize && (
+            <button
+              type="button"
+              data-mini-app-maximize
+              aria-pressed={maximized}
+              aria-label={t(maximized ? "browser.panel.restore" : "browser.panel.maximize")}
+              title={t(maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")}
+              onClick={onMaximize}
+              className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {maximized ? <Shrink size={15} aria-hidden="true" /> : <AppWindow size={15} aria-hidden="true" />}
+            </button>
+          )}
+          {onFullscreen && (
+            <button
+              type="button"
+              data-mini-app-fullscreen
+              aria-pressed={fullscreen}
+              aria-label={t(fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")}
+              title={t(fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")}
+              onClick={onFullscreen}
+              className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {fullscreen ? <Minimize size={15} aria-hidden="true" /> : <Maximize size={15} aria-hidden="true" />}
+            </button>
+          )}
           {apps && <button type="button" data-mini-app-bar-toggle aria-expanded={!barCollapsed} aria-controls="mini-apps-bar"
             aria-label={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}
             title={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}

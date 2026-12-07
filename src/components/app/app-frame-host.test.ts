@@ -38,6 +38,7 @@ describe("the frame element", () => {
     expect(APP_FRAME_SANDBOX).toBe("allow-scripts allow-forms");
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     expect(iframe.hasAttribute("allow")).toBe(false);
+    expect(iframe.hasAttribute("allowfullscreen")).toBe(false);
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(iframe.getAttribute("title")).toBe("Coffee counter");
     expect(iframe.style.height).toBe("200px");
@@ -45,6 +46,13 @@ describe("the frame element", () => {
     for (const token of ["allow-same-origin", "allow-popups", "allow-top-navigation", "allow-modals"]) {
       expect(iframe.getAttribute("sandbox")).not.toContain(token);
     }
+  });
+
+  it("permits fullscreen only when allowFullscreen is explicitly enabled", () => {
+    const iframe = createAppIframe(document, "Report video", 200, "light", { allowFullscreen: true });
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(iframe.hasAttribute("allowfullscreen")).toBe(true);
+    expect(iframe.getAttribute("allow")).toBe("fullscreen");
   });
 
   it("gets the document's srcdoc verbatim, and only after the router listens", () => {

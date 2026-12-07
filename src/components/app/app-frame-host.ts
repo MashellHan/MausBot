@@ -173,6 +173,8 @@ export interface AppFrameHostOptions {
   log?(params: unknown): void;
   /** The frame fills its container and the page scrolls inside it: the size the View reports is ignored. */
   fill?: boolean;
+  /** Controlled Mini App host only: permits `<video>` fullscreen inside the sandboxed frame. */
+  allowFullscreen?: boolean;
   /** Text the person selected in a page that may message (never a room's), or null once it is gone: to cite it. */
   onSelection?(selection: AppSelection | null): void;
   /** Whether the page, as rendered, opens with a heading of its own; again whenever that changes. Null: still drawing. */
@@ -209,12 +211,23 @@ function parkingPlace(doc: Document): HTMLElement {
 type MovableParent = HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
 
 /** The caller sets its srcdoc, verbatim, only once the bridge listens. */
-export function createAppIframe(doc: Document, title: string, height: number, theme?: "light" | "dark"): HTMLIFrameElement {
+export function createAppIframe(
+  doc: Document,
+  title: string,
+  height: number,
+  theme?: "light" | "dark",
+  options?: { allowFullscreen?: boolean },
+): HTMLIFrameElement {
   const iframe = doc.createElement("iframe");
   iframe.setAttribute("sandbox", APP_FRAME_SANDBOX);
   iframe.setAttribute("referrerpolicy", "no-referrer");
   iframe.setAttribute("title", title);
   iframe.setAttribute("data-app-frame", "");
+  if (options?.allowFullscreen) {
+    iframe.allowFullscreen = true;
+    iframe.setAttribute("allowfullscreen", "");
+    iframe.setAttribute("allow", "fullscreen");
+  }
   const style = iframe.style;
   style.display = "block";
   style.width = "100%";
@@ -236,7 +249,9 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   const { container, doc } = options;
   const ownerDocument = container.ownerDocument;
   const win = ownerDocument.defaultView;
-  const iframe = createAppIframe(ownerDocument, options.title, options.height, options.hostContext.theme);
+  const iframe = createAppIframe(ownerDocument, options.title, options.height, options.hostContext.theme, {
+    allowFullscreen: options.allowFullscreen === true,
+  });
   if (options.frameName) iframe.name = options.frameName;
   if (options.fill) iframe.style.height = "100%";
   const engagement = trackAppEngagement(iframe);

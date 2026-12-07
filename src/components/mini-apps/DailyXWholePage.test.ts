@@ -59,6 +59,8 @@ it("keeps the public site in a bounded frame and requires its own positive ready
   expect(site.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-popups");
   expect(site.getAttribute("referrerpolicy")).toBe("no-referrer");
   expect(site.getAttribute("allow")).toContain("camera 'none'");
+  expect(site.getAttribute("allow")).toContain("fullscreen 'src'");
+  expect(site.hasAttribute("allowfullscreen")).toBe(true);
   expect(site.getAttribute("allow")).not.toContain("'self'");
   const post = watchPosts(site);
   message("ready", "/x/20261117/", "stale");

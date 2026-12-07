@@ -104,6 +104,8 @@ it("enforces githubDeepDive handshake and route validation", () => {
   expect(site.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-popups");
   expect(site.getAttribute("referrerpolicy")).toBe("no-referrer");
   expect(site.getAttribute("allow")).toContain("camera 'none'");
+  expect(site.getAttribute("allow")).toContain("fullscreen 'src'");
+  expect(site.hasAttribute("allowfullscreen")).toBe(true);
 
   const post = watchPosts(site);
   message("ready", "/github/20261120/", { nonce: "stale" });

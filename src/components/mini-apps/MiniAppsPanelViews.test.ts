@@ -25,6 +25,11 @@ const mocked = vi.hoisted(() => ({
     suppressClick: false,
     startPress: vi.fn(),
   },
+  windowChrome: "native" as "mac-inset" | "win-caption" | "native",
+}));
+
+vi.mock("../DesktopCapabilities", () => ({
+  useDesktopCapabilities: () => ({ capabilities: { windowChrome: mocked.windowChrome } }),
 }));
 
 vi.mock("./MiniAppFrame", () => ({
@@ -423,6 +428,7 @@ describe("MiniAppsPanelViews", () => {
       // Empty apps array renders bar container without tablist; null apps hides toggle and bar.
       mocked.reorderState.draggingId = null;
       mocked.reorderState.dropTarget = null;
+      mocked.windowChrome = "native";
       await render(createElement(MiniAppsHeader, {
         apps: [],
         selected: null,
@@ -738,6 +744,55 @@ describe("MiniAppsPanelViews", () => {
         appState: makeState({ appId: GITHUB_ACTIVITY_APP_ID }),
       })));
       expect(host.querySelector('[data-testid="mock-github-activity-whole-page"]')).not.toBeNull();
+    });
+  });
+
+  describe("MiniAppsHeader maximize and fullscreen controls", () => {
+    it("renders maximize/fullscreen buttons and adds mac-inset left padding when maximized", async () => {
+      mocked.windowChrome = "mac-inset";
+      const onMaximize = vi.fn();
+      const onFullscreen = vi.fn();
+      const tabListRef = createRef<HTMLDivElement>();
+      const baseProps = {
+        apps: [makeSummary()],
+        selected: makeSummary(),
+        selectedId: "app_one",
+        selectedUpdate: null,
+        barCollapsed: false,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        libraryPopover: null,
+        tabListRef,
+        choose: vi.fn(),
+        toggleBar: vi.fn(),
+        onAddArchived: vi.fn(),
+        onRefresh: vi.fn(),
+        onRestorePrevious: vi.fn(),
+        onMaximize,
+        onFullscreen,
+      };
+
+      await render(createElement(MiniAppsHeader, { ...baseProps, maximized: false, fullscreen: false }));
+      const header = host.querySelector("header")!;
+      expect(header.className).not.toContain("pl-[86px]");
+      const maxBtn = host.querySelector<HTMLButtonElement>("[data-mini-app-maximize]")!;
+      const fsBtn = host.querySelector<HTMLButtonElement>("[data-mini-app-fullscreen]")!;
+      expect(maxBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(maxBtn.getAttribute("aria-label")).toBe(t("browser.panel.maximize"));
+      expect(fsBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(fsBtn.getAttribute("aria-label")).toBe(t("browser.panel.fullscreen"));
+      await act(async () => { maxBtn.click(); fsBtn.click(); });
+      expect(onMaximize).toHaveBeenCalledTimes(1);
+      expect(onFullscreen).toHaveBeenCalledTimes(1);
+
+      await render(createElement(MiniAppsHeader, { ...baseProps, maximized: true, fullscreen: true }));
+      expect(host.querySelector("header")!.className).toContain("pl-[86px]");
+      expect(host.querySelector<HTMLButtonElement>("[data-mini-app-maximize]")!.getAttribute("aria-pressed")).toBe("true");
+      expect(host.querySelector<HTMLButtonElement>("[data-mini-app-maximize]")!.getAttribute("aria-label")).toBe(t("browser.panel.restore"));
+      expect(host.querySelector<HTMLButtonElement>("[data-mini-app-fullscreen]")!.getAttribute("aria-pressed")).toBe("true");
+      expect(host.querySelector<HTMLButtonElement>("[data-mini-app-fullscreen]")!.getAttribute("aria-label")).toBe(t("browser.panel.exitFullscreen"));
     });
   });
 });

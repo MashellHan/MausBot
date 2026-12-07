@@ -592,3 +592,68 @@ test("the active remote server's page may show notifications and go fullscreen, 
   assert.equal(ask(onRemote(), state.main, "fullscreen"), false, "no active remote: no fullscreen");
   for (const requesting of ["about:blank", "data:text/html,x", ""]) assert.equal(ask(onRemote({ requestingUrl: requesting })), false, `${requesting || "(empty)"}`);
 });
+
+test("main-window report web subframes and trusted sandboxed srcdoc frames may enter fullscreen only", () => {
+  const main = { getURL: () => LOCAL_PAGE };
+  const handlers = appPermissionHandlers({
+    rendererOrigin: () => LOCAL_ORIGIN,
+    mainContents: () => main,
+    cloudHomeOrigin: () => CLOUD,
+    homeOrigin: () => CLOUD,
+    activeRemoteOrigin: () => REMOTE,
+  });
+  const ask = (permission, requestingUrl, details = {}, contents = main) => {
+    let granted;
+    handlers.request(contents, permission, (value) => { granted = value; }, { requestingUrl, isMainFrame: false, ...details });
+    return granted;
+  };
+  const check = (permission, requestingOrigin, details = {}, contents = main) =>
+    handlers.check(contents, permission, requestingOrigin, { isMainFrame: false, ...details });
+
+  // Allowlisted report subframes (GitHub Trending & Daily X) in the main window
+  for (const url of [
+    "https://mxhan.com/github/",
+    "https://mxhan.com/github/20261120/dream-num/univer/",
+    "https://mxhan.com/x/",
+    "https://mxhan.com/x/20261117/2119569027937063405/",
+  ]) {
+    assert.equal(ask("fullscreen", url), true, url);
+    assert.equal(check("fullscreen", url), true, url);
+    for (const blocked of ["notifications", "media", "camera", "geolocation", "clipboard-read", "clipboard-sanitized-write", "display-capture"]) {
+      assert.equal(ask(blocked, url), false, `${url} ${blocked}`);
+      assert.equal(check(blocked, url), false, `${url} ${blocked}`);
+    }
+  }
+
+  // Sandboxed srcdoc Mini App subframes under trusted main-window origins (local, My Cloud home, active remote)
+  for (const mainUrl of [LOCAL_PAGE, `${CLOUD}/chat`, `${REMOTE}/chat`]) {
+    main.getURL = () => mainUrl;
+    assert.equal(ask("fullscreen", "about:srcdoc"), true, mainUrl);
+    assert.equal(check("fullscreen", "about:srcdoc"), true, mainUrl);
+    assert.equal(ask("notifications", "about:srcdoc"), false, mainUrl);
+    assert.equal(ask("media", "about:srcdoc", { mediaTypes: ["audio"] }), false, mainUrl);
+  }
+  main.getURL = () => LOCAL_PAGE;
+
+  // Reject untrusted paths/origins, non-main windows, and untrusted top pages
+  for (const url of [
+    "https://mxhan.com/other/",
+    "https://mxhan.com/github/media/20261120/demo.mp4",
+    "https://example.test/github/",
+    "about:blank",
+    "data:text/html,<video></video>",
+  ]) {
+    assert.equal(ask("fullscreen", url), false, `deny ${url}`);
+    assert.equal(check("fullscreen", url), false, `deny check ${url}`);
+  }
+  assert.equal(ask("fullscreen", ""), false, "deny empty requestingUrl");
+
+  const otherWindow = { getURL: () => LOCAL_PAGE };
+  assert.equal(ask("fullscreen", "https://mxhan.com/github/", {}, otherWindow), false);
+  assert.equal(ask("fullscreen", "about:srcdoc", {}, otherWindow), false);
+  assert.equal(ask("fullscreen", "https://mxhan.com/github/", { isMainFrame: true }), false);
+
+  main.getURL = () => "https://untrusted.example/chat";
+  assert.equal(ask("fullscreen", "https://mxhan.com/github/"), false);
+  assert.equal(ask("fullscreen", "about:srcdoc"), false);
+});

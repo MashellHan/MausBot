@@ -17,7 +17,7 @@ vi.mock("@/state/api", () => ({ api: fixture.api }));
 vi.mock("@/lib/app-links", async (actual) => ({ ...await actual<typeof import("@/lib/app-links")>(), openExternalLink: async (url: string) => { fixture.opened.push(url); } }));
 
 const { closeAppPreview, openAppPreview } = await import("@/lib/app-preview");
-const { OWNER_PAGE_FRAME_SANDBOX, SITE_FRAME_ALLOW, SITE_FRAME_SANDBOX, SITE_THUMB_SANDBOX, showable } = await import("@/lib/published-apps");
+const { OWNER_PAGE_FRAME_SANDBOX, REPORT_SITE_FRAME_ALLOW, SITE_FRAME_ALLOW, SITE_FRAME_SANDBOX, SITE_THUMB_SANDBOX, showable } = await import("@/lib/published-apps");
 const { AppPreviewPanel } = await import("./AppPreviewPanel");
 const { SiteFrame } = await import("./SiteFrame");
 const { SiteThumb } = await import("./SiteThumb");
@@ -58,6 +58,7 @@ describe("the sandbox a published site runs in", () => {
     expect(iframe.hasAttribute("name")).toBe(false);
     for (const feature of ["camera", "microphone", "geolocation", "display-capture", "clipboard-read"]) expect(iframe.getAttribute("allow")).toContain(`${feature} 'none'`);
     expect(SITE_FRAME_ALLOW).not.toMatch(/\*|'self'|'src'/);
+    expect(REPORT_SITE_FRAME_ALLOW).toBe(`${SITE_FRAME_ALLOW}; fullscreen 'src'`);
   });
 
   it("allows a caller to remove forms and popups without changing the default site sandbox", async () => {

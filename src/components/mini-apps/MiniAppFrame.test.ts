@@ -411,7 +411,8 @@ describe("persistent Mini App frame", () => {
     expect(doc.network).toEqual({ connect: [], resources: [] });
     const mount = mountMiniAppFrame({ container, document, state, onRevoked: vi.fn() });
     expect(mount.iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
-    expect(mount.iframe.hasAttribute("allow")).toBe(false);
+    expect(mount.iframe.hasAttribute("allowfullscreen")).toBe(true);
+    expect(mount.iframe.getAttribute("allow")).toBe("fullscreen");
     mount.retire();
   });
 

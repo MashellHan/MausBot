@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
-import { SITE_FRAME_ALLOW, SITE_THUMB_SANDBOX } from "@/lib/published-apps";
+import { REPORT_SITE_FRAME_ALLOW, SITE_THUMB_SANDBOX } from "@/lib/published-apps";
 import { SiteFrame } from "../published-apps/SiteFrame";
 import { dailyXPageAllowed } from "./daily-x-host";
 import { selectionFromGithubPath } from "./github-activity-host";
@@ -73,7 +73,7 @@ function ReportSiteFrame({ view, visible }: { view: MiniAppReportSiteView; visib
   }, [site, opening, attempt, signal, visible, origin, channel]);
 
   return <iframe key={attempt} ref={frame} data-mini-app-report-frame={site} src={url} name={name} title={t(title)}
-    sandbox="allow-scripts allow-same-origin allow-popups" allow={SITE_FRAME_ALLOW} referrerPolicy="no-referrer"
+    sandbox="allow-scripts allow-same-origin allow-popups" allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen referrerPolicy="no-referrer"
     className="min-h-0 w-full flex-1 border-0" />;
 }
 

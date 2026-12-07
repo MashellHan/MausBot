@@ -70,6 +70,8 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [frameEpochByApp, setFrameEpochByApp] = useState<Record<string, number>>({});
+  const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const documentRef = useRef(document);
   const stateRef = useRef(appState);
   const inventoryRef = useRef(inventory);
@@ -518,15 +520,92 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     setRefreshKey((current) => current + 1);
   }), []);
 
+  useEffect(() => {
+    const doc = window.document;
+    const syncFullscreen = () => setFullscreen(Boolean(panelRef.current) && doc.fullscreenElement === panelRef.current);
+    doc.addEventListener("fullscreenchange", syncFullscreen);
+    return () => doc.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  useEffect(() => {
+    if (visible) return;
+    setMaximized(false);
+    if (window.document.fullscreenElement === panelRef.current) {
+      void window.document.exitFullscreen?.().catch(() => {});
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    setMaximized(false);
+    if (window.document.fullscreenElement === panelRef.current) {
+      void window.document.exitFullscreen?.().catch(() => {});
+    }
+  }, [bot?.id]);
+
+  useEffect(() => () => {
+    if (window.document.fullscreenElement === panelRef.current) {
+      void window.document.exitFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!maximized) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (fullscreen && window.document.fullscreenElement === panelRef.current) {
+        void window.document.exitFullscreen?.().catch(() => {});
+      }
+      setMaximized(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [maximized, fullscreen]);
+
+  const toggleMaximize = () => {
+    if (fullscreen && window.document.fullscreenElement === panelRef.current) {
+      void window.document.exitFullscreen?.().catch(() => {});
+    }
+    setMaximized((value) => !value);
+  };
+
+  const toggleFullscreen = () => {
+    const doc = window.document;
+    const leaving = Boolean(panelRef.current) && doc.fullscreenElement === panelRef.current;
+    if (leaving) {
+      if (maximized) setMaximized(false);
+      void doc.exitFullscreen?.().catch(() => setError(t("browser.panel.exitFullscreenFailed")));
+      return;
+    }
+    if (maximized) setMaximized(false);
+    const req = panelRef.current?.requestFullscreen?.();
+    if (!req) {
+      setError(t("browser.panel.fullscreenUnavailable"));
+      return;
+    }
+    void req.catch(() => setError(t("browser.panel.fullscreenUnavailable")));
+  };
+
   return (
-    <div ref={panelRef} data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
+    <div
+      ref={panelRef}
+      data-mini-app-maximized={maximized ? "true" : undefined}
+      data-mini-app-fullscreen={fullscreen ? "true" : undefined}
+      className={maximized
+        ? "fixed inset-0 z-50 flex min-h-0 min-w-0 flex-col bg-panel text-ink"
+        : "flex min-h-0 min-w-0 flex-1 flex-col"}
+    >
+      <div data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
       <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
         archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
         canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
+        maximized={maximized} fullscreen={fullscreen}
         onTogglePinBot={bot && selected ? () => { togglePinnedMiniApp(bot.id, selected.id); } : undefined}
         libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
         onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
-        onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }} />
+        onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }}
+        onMaximize={toggleMaximize} onFullscreen={toggleFullscreen} />
       <>
         {defaultsError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{defaultsError}</p>}
         {stale && <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">{t("computer.miniApps.stale")}</p>}
@@ -544,6 +623,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
           refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} />}
       </>
+      </div>
     </div>
   );
 }

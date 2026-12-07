@@ -1,3 +1,6 @@
+import { dailyXPageAllowed } from "./daily-x-frame.mjs";
+import { githubActivityPageAllowed } from "./github-activity-frame.mjs";
+
 // Privileged capabilities (camera, geolocation, USB, HID, serial, MIDI, unguarded screen capture) stay off,
 // and the allow-list applies only to the verified renderer origin.
 
@@ -77,6 +80,17 @@ export function remoteClipboardWriteAllowed(permission, requestingUrlOrOrigin, a
  */
 export function appPermissionHandlers({ rendererOrigin, mainContents, cloudHomeOrigin, cloudHomeRestoring = () => null, activeRemoteOrigin = () => null,
   activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null, homeOrigin = () => null }) {
+  const trustedMainOrigin = (url) => {
+    const origin = webOrigin(url);
+    if (!origin) return false;
+    return origin === webOrigin(rendererOrigin()) || origin === webOrigin(homeOrigin()) || origin === webOrigin(activeRemoteOrigin());
+  };
+  const reportSubframeFullscreen = (contents, permission, requesting, details) => {
+    if (permission !== "fullscreen" || !contents || contents !== mainContents() || details?.isMainFrame !== false) return false;
+    if (!trustedMainOrigin(contents?.getURL?.() ?? "")) return false;
+    if (requesting === "about:srcdoc") return true;
+    return githubActivityPageAllowed(requesting) || dailyXPageAllowed(requesting);
+  };
   // Notifications for the main window's main frame on `origin`: My Cloud as home, or the remote server the person
   // switched to (Settings → Notifications there has no browser site settings to fall back on).
   // Fullscreen too, so a chat video's own fullscreen button works there (it still needs the person's click).
@@ -95,6 +109,7 @@ export function appPermissionHandlers({ rendererOrigin, mainContents, cloudHomeO
       remoteClipboardWriteAllowed(permission, requesting, cloudHomeOrigin(), details));
   const allowed = (contents, permission, requesting, details) =>
     appPermissionAllowed(permission, requesting, rendererOrigin(), details) ||
+    reportSubframeFullscreen(contents, permission, requesting, details) ||
     (asksAsCloud(contents, permission, requesting, details) && mainFrameMicrophoneAllowed(permission, requesting, cloudHomeOrigin(), details)) ||
     (asksAsRemote(contents, permission, requesting, details) && activeRemoteMicrophone() === true) ||
     clipboardWrite(contents, permission, requesting, details) ||

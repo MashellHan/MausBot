@@ -193,6 +193,9 @@ it("keeps Daily X inert until the allowlisted site answers the live opening chal
   expect(remote.element.getAttribute("name")).toBe(MINI_APP_REPORT_SITES["daily-x"].name);
   expect(remote.element.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-popups");
   expect(remote.element.getAttribute("allow")).toContain("camera 'none'");
+  expect(remote.element.getAttribute("allow")).toContain("fullscreen 'src'");
+  expect(remote.element.getAttribute("allow")).not.toContain("'self'");
+  expect(remote.element.hasAttribute("allowfullscreen")).toBe(true);
   expect(remote.element.getAttribute("referrerpolicy")).toBe("no-referrer");
   expect(overlay.style.width).toBe("360px");
   expect(overlay.inert).toBe(true);
