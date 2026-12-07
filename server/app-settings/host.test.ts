@@ -901,21 +901,37 @@ describe("confirm tier", () => {
     fx.savedStepsHere.value = true;
     fx.answer(String(fx.cards()[0]!.card.requestId), "allow");
     expect((await stale).body.error).toContain("changed while the card was waiting");
+  });
+
+  it("sends each decision timeout edit as its own config patch", async () => {
+    const { set, saved } = fixture();
+    expect((await set("ai.routing", JSON.stringify({ timeouts: { roomRoutingMs: 2_500 } }))).status).toBe(200);
+    expect((await set("ai.routing", JSON.stringify({ timeouts: { turnEffortMs: 1_000 } }))).status).toBe(200);
+    expect((await set("ai.routing", JSON.stringify({ timeouts: { turnEffortMs: 1_000.5 } }))).status).toBe(400);
+    expect(saved).toEqual([
+      { decider: { timeouts: { roomRoutingMs: 2_500 } } },
+      { decider: { timeouts: { turnEffortMs: 1_000 } } },
+    ]);
+  });
+
+  it("applies savedSteps transitions cleanly", async () => {
+    const fx = fixture({ savedStepsHere: true });
+    fx.cfg.features = { savedSteps: true, showToolCalls: true };
     expect(fx.saved).toEqual([]);
 
     fx.savedStepsHere.value = false;
     const disabling = fx.set("desktops.savedSteps", false);
-    await vi.waitFor(() => expect(fx.cards()).toHaveLength(2));
-    fx.answer(String(fx.cards()[1]!.card.requestId), "allow");
+    await vi.waitFor(() => expect(fx.cards()).toHaveLength(1));
+    fx.answer(String(fx.cards()[0]!.card.requestId), "allow");
     expect((await disabling).status).toBe(200);
     expect(fx.saved).toEqual([{ features: { savedSteps: false } }]);
     expect(fx.cfg.features).toEqual({ savedSteps: false, showToolCalls: true });
 
     fx.savedStepsHere.value = true;
     const enabling = fx.set("desktops.savedSteps", true);
-    await vi.waitFor(() => expect(fx.cards()).toHaveLength(3));
+    await vi.waitFor(() => expect(fx.cards()).toHaveLength(2));
     fx.savedStepsHere.value = false;
-    fx.answer(String(fx.cards()[2]!.card.requestId), "allow");
+    fx.answer(String(fx.cards()[1]!.card.requestId), "allow");
     expect((await enabling).body.error).toContain("cannot run on this computer");
     expect(fx.saved).toHaveLength(1);
   });

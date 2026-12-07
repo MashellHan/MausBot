@@ -1,6 +1,8 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bell, Bug, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, useStore, visibleMessages, type Bot } from "@/state/store";
+import { skillReviewEnabled } from "@/lib/feature-flags";
+import { api } from "@/state/api";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { requestChatFind, useChatFindOpen } from "@/lib/chat-find";
@@ -49,6 +51,15 @@ export function useChatMoreItems(
   const remotePwa = isRemotePwaMode();
   const pwaPrefs = usePwaPrefs();
   const pwaPinned = Boolean(pwaPrefs?.openPinnedOnLaunch && pwaPrefs.pinnedBotId === profile.id);
+  const reviewOn = skillReviewEnabled(state.config);
+  const [review, setReview] = useState<{ state: "running" | "applied" | "nothing" | "queued" | "failed"; count?: number } | null>(null);
+  const reviewNow = () => {
+    setReview({ state: "running" });
+    void api<{ state: string; applied: string[] }>(`/api/bots/${profile.id}/skill-review`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) })
+      .then((report) => setReview(report.state === "applied" ? { state: "applied", count: report.applied.length }
+        : report.state === "queued" || report.state === "deferred" ? { state: "queued" } : report.state === "nothing" ? { state: "nothing" } : { state: "failed" }))
+      .catch(() => setReview({ state: "failed" }));
+  };
   const usage = usageSummary(bot, state.instances);
   const hasMessages = messages.length > 0;
   const contextAction = useContextAction();
@@ -161,6 +172,16 @@ export function useChatMoreItems(
       trailing: <ShortcutHint id="start-fresh" />,
       onSelect: () => contextAction.run(`/api/bots/${profile.id}/start-fresh`, { threadId: bot.threadId }),
     },
+    ...(reviewOn ? [{
+      key: "review-now",
+      label: t("chat.reviewNow"),
+      icon: <GraduationCap size={16} />,
+      disabled: !hasMessages || review?.state === "running",
+      title: t("chat.reviewNow.hint"),
+      keepOpen: true,
+      trailing: review && <span role="status" className="text-[11px] text-ink-secondary">{t(`chat.reviewNow.${review.state}`, { count: review.count ?? 0 })}</span>,
+      onSelect: reviewNow,
+    } satisfies SidebarMenuItem] : []),
     ...shareItems,
     {
       key: "copy",
