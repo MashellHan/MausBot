@@ -32,12 +32,14 @@ export interface LocalVmStatus {
 
 export function instanceSupportsLocalComputer(
   instances: InstanceInfo[],
-  bot: Pick<Bot, "modelSelection">,
+  bot: Pick<Bot, "modelSelection" | "approvalMode">,
 ): boolean {
   const capabilities = instances.find(
     (instance) => instance.instanceId === bot.modelSelection.instanceId,
   )?.capabilities;
-  return capabilities?.localComputerMcp === true || capabilities?.computerMcp === true;
+  const local = capabilities?.localComputerMcp;
+  if (local !== undefined) return local === true || (local === "full-access" && bot.approvalMode === "full");
+  return capabilities?.computerMcp === true;
 }
 
 export function pageOnRemoteServer(capabilities: DesktopCapabilities): boolean {

@@ -28,6 +28,8 @@ export const WRITE_BUDGET = 10;
 const FIND_LIMIT = 8;
 const THEME_ACTIONS: readonly string[] = ["theme", "set_theme", "add_theme_asset", "theme_history", "undo_theme"];
 const NOT_RETRY = "Do not retry it; ask the user what they would like instead.";
+const ABOUT_SETTINGS = 4;
+const ABOUT_PLACES = 3;
 const NOT_SET = "not set";
 const text = (value: string) => value || NOT_SET;
 interface Shown { before?: string; after: string }
@@ -101,6 +103,8 @@ export interface AppSettingsDeps {
   pictures?: { take(turn: Turn, path: string): Promise<TakenPicture>; discard(avatarUrl: string): void };
   /** Settings cards: whether a card's control exists on this server's own computer, and whether its setting is known to be on (null when the server cannot tell). Absent: no cards here. */
   cards?: { here(id: SettingsCardId): boolean; on(id: SettingsCardId): true | null };
+  /** about (this version's docs and the built-in guide) and doctor (a read-only setup check). Absent: neither here. */
+  selfHelp?: { about(topic?: string, settings?: readonly string[]): string; doctor(turn: Turn): Promise<string> };
 }
 
 export function createAppSettings(deps: AppSettingsDeps) {
@@ -340,6 +344,12 @@ export function createAppSettings(deps: AppSettingsDeps) {
     return reply(200, { text: cardShownStatus(card, deps.cards.on(body.card)) });
   }
 
+  /** What the app itself says about a topic: each matching setting's help and where it is, then matching places. */
+  const shippedFor = (query: string): string[] => [
+    ...findSettings(entries, query, ABOUT_SETTINGS).map((entry) => `${entry.label} (${placePath(entry.where)}): ${entry.help}`),
+    ...findPlaces(query, ABOUT_PLACES),
+  ];
+
   return {
     async handle(body: Record<string, unknown>, turn: Turn, ended?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
       if (typeof body.action === "string" && THEME_ACTIONS.includes(body.action)) return theme(turn, body);
@@ -364,6 +374,15 @@ export function createAppSettings(deps: AppSettingsDeps) {
         return reply(200, { text: JSON.stringify({ ...describe(entry), help: entry.help, ...("allowed" in entry ? { allowed: entry.allowed } : {}),
           change: entry.tier === "owner-only" ? `only the ${entry.where === settingLocation(entry.where) ? "owner" : "person"}, in ${settingLocation(entry.where)}` : entry.tier === "secret" ? "set with no value opens a secure card" : entry.tier === "confirm" ? "set shows the user a Change/Cancel card and waits" : "set applies at once, with Undo on the card" }) });
       }
+      if (body.action === "set") return set(turn, body);
+      if (body.action === "show_card") return showCard(turn, body);
+      if (body.action === "about" || body.action === "doctor") {
+        if (!deps.selfHelp) return refuse(404, `${body.action} is not available on this server.`);
+        if (body.action === "doctor") return reply(200, { text: await deps.selfHelp.doctor(turn) });
+        const query = typeof body.query === "string" ? body.query : undefined;
+        return reply(200, { text: deps.selfHelp.about(query, query?.trim() ? shippedFor(query) : []) });
+      }
+      if (typeof body.action === "string" && THEME_ACTIONS.includes(body.action)) return theme(turn, body);
       return refuse(400, `action must be find, get, set, show_card, places, ${THEME_ACTIONS.join(", ")}.`);
     },
 
