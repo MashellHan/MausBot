@@ -197,11 +197,17 @@ describe("other ACP engines", () => {
   // Each runs against an agent that offers /steer: an engine whose own support is unproven still never steers.
   it.each([
     GeminiAgentDriver, KimiAgentDriver, DroidAgentDriver, CursorAgentDriver, QwenAgentDriver, ClineAgentDriver,
-    CopilotAgentDriver, CommandCodeAgentDriver, KiroAgentDriver, CustomAcpDriver, DeepSeekAgentDriver, GrokAgentDriver, AntigravityDriver,
+    CopilotAgentDriver, CommandCodeAgentDriver, KiroAgentDriver, CustomAcpDriver, DeepSeekAgentDriver, GrokAgentDriver,
   ] as AnyProviderDriver[])("$driverKind does not steer", async (driver) => {
     await start(driver);
     expect(instance!.adapter.capabilities.queueing).toBeUndefined();
     expect(instance!.adapter.steer).toBeUndefined();
+  });
+
+  // Antigravity steers with a second prompt from agy 1.5.0 on (antigravity-native-cli.test.ts), never with /steer.
+  it("Antigravity offers its own second-prompt steer, not the /steer command", async () => {
+    await start(AntigravityDriver);
+    expect(instance!.adapter.steer).toBeTypeOf("function");
   });
 
   it("a turn of another engine never receives /steer while the agent offers it", async () => {

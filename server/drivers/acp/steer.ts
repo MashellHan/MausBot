@@ -1,6 +1,6 @@
 // ACP has no steer method, so each agent takes a message into its running turn its own way: a slash command it
 // advertises (`available_commands_update`, Hermes), an extension request (`_session/steering`, OpenCode 2.3.0), or a
-// second session/prompt (Devin, 3000.13.4).
+// second session/prompt (Devin, 3000.13.4; Antigravity's CLI, 1.5.0).
 import type { SteerOutcome } from "../../contracts.ts";
 
 /** How an agent takes a person's message into its running turn. */
@@ -24,7 +24,12 @@ export interface AcpRequestSteer {
  * Both prompts end together; their replies carry the same usage and the same `run`. */
 export interface AcpPromptSteer {
   kind: "prompt";
-  capability: string;
+  capability?: string;
+  /** For an agent that does not announce the capability: whether this process's environment opts in. */
+  enabled?(env: Record<string, string | undefined>): boolean;
+  /** For an agent that steers from a release on, announcing nothing: whether this process's `initialize` result reports
+   * such a release (Antigravity's CLI, 1.5.0). Asked before `enabled` and `capability`. */
+  supported?(initializeResult: unknown): boolean;
   /** The run a prompt reply ends; replies of one run report their usage once. */
   run(response: unknown): string | undefined;
 }
@@ -163,6 +168,7 @@ export interface AcpSteerIo {
   open(): boolean;
   commands(): ReadonlySet<string> | undefined;
   initializeResult(): any;
+  env?: Record<string, string | undefined>;
   prompt(text: string): Promise<unknown>;
   extension(method: string, text: string): Promise<unknown>;
 }
@@ -173,7 +179,9 @@ export function turnSteering(support: AcpSteerSupport, io: AcpSteerIo): AcpTurnS
       (text) => io.extension(support.method, text));
   }
   if ("kind" in support && support.kind === "prompt") {
-    return acpPromptSteering(() => io.open() && io.initializeResult()?.agentCapabilities?._meta?.[support.capability] === true, io.prompt);
+    const steers = () => support.supported ? support.supported(io.initializeResult())
+      : support.enabled ? support.enabled(io.env ?? {}) : io.initializeResult()?.agentCapabilities?._meta?.[support.capability ?? ""] === true;
+    return acpPromptSteering(() => io.open() && steers(), io.prompt);
   }
   return acpTurnSteering(support, () => io.open() && io.commands()?.has(support.command) === true, io.prompt);
 }
