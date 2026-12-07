@@ -755,8 +755,12 @@ def sample_herdr(config=None, *, at=None, herdr_runner=None):
         else:
             continue
         raw_val = session.get("value")
-        name = _clean_label(raw_name)
-        if not name or name_counts[raw_name] != 1 or not isinstance(raw_val, str) or not UUID_RE.fullmatch(raw_val):
+        named = isinstance(raw_name, str) and bool(raw_name.strip())
+        if named and name_counts[raw_name] != 1:
+            continue
+        name = _clean_label(raw_name) or pane_id
+        seat_key = raw_name if isinstance(raw_name, str) and raw_name else pane_id
+        if not isinstance(raw_val, str) or not UUID_RE.fullmatch(raw_val):
             continue
         sid_lower = raw_val.lower()
         if key_counts[(sess_source, sid_lower)] != 1:
@@ -769,7 +773,7 @@ def sample_herdr(config=None, *, at=None, herdr_runner=None):
                 continue
         entry = {
             "paneId": pane_id,
-            "occupantId": _occupant_id(pane_id, raw_name, sess_source, raw_val),
+            "occupantId": _occupant_id(pane_id, seat_key, sess_source, raw_val),
             "sessionId": sid_lower,
             "name": name,
             "teamId": wid,
