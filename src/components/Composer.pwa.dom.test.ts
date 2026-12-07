@@ -309,11 +309,16 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
         return new Blob([new Uint8Array(512)], { type: opts?.type || "image/webp" });
       }
     });
-    fetchSpy.mockResolvedValue(new Response(JSON.stringify({
-      path: "/private/attachments/11111111-1111-4111-8111-111111111111.webp",
-      mime: "image/webp",
-      bytes: 512,
-    }), { status: 201, headers: { "content-type": "application/json" } }));
+    fetchSpy.mockImplementation(async (input) => {
+      if (String(input).includes("/api/attachments?uploadId=")) {
+        return new Response(JSON.stringify({
+          path: "/private/attachments/11111111-1111-4111-8111-111111111111.webp",
+          mime: "image/webp",
+          bytes: 512,
+        }), { status: 201, headers: { "content-type": "application/json" } });
+      }
+      return new Response(null, { status: 404 });
+    });
 
     flushSync(() => root.render(createElement(Composer, { bot })));
     const imageInput = container.querySelector<HTMLInputElement>("input[data-image-input]")!;
