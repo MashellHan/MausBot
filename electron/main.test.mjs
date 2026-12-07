@@ -13,9 +13,6 @@ import path from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createCompanionCoordinator, installationDisplayName } from "./companion-main.mjs";
-import { createCompanyBackupCoordinator } from "./company-backup-main.mjs";
-
 const LOCAL_ID = "local";
 const MAIN_SOURCE = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const tempDirs = [];
@@ -144,7 +141,7 @@ describe("electron/main.mjs data dir and utility server shutdown", () => {
       setTimeout,
       clearTimeout,
     });
-    const code = sliceMain("function desktopDataDir()", "\nlet companionE2E = null;");
+    const code = sliceMain("function desktopDataDir()", "\nlet phoneSecretIdentity = null;");
     vm.runInContext(code, context);
     return {
       desktopDataDir: vm.runInContext("desktopDataDir", context),
@@ -237,7 +234,7 @@ describe("electron/main.mjs credential storage, migration, and serialized update
     );
     const updateHook = sliceMain(
       "export async function updateSecureCredentialDocument(",
-      "\nconst companion = createCompanionCoordinator(",
+      "\nasync function ensurePhoneSecretIdentity()",
     ).replace("export async function updateSecureCredentialDocument(", "async function updateSecureCredentialDocument(");
 
     vm.runInContext(`${loadSaveAndMigrate}\n${updateHook}`, context);
@@ -355,30 +352,18 @@ describe("electron/main.mjs credential storage, migration, and serialized update
 
 describe("electron/main.mjs companion state and hostname display", () => {
   function loadStatusHelpers({ connectorStatus = null, persistedAccess = null, hostname = "MyMac" } = {}) {
-    const coordinator = createCompanionCoordinator({
-      app: { isPackaged: true, getAppPath: () => "/tmp", getPath: () => "/tmp", getVersion: () => "1.0.0" },
-      hostnameImpl: () => hostname,
-      powerSaveBlocker: { start: () => 1, isStarted: () => false, stop: () => {} },
-      getServerPort: () => 8799,
-      getServerProc: () => null,
-      getCompanionMutationToken: () => "mut",
-      readSecureCredentials: () => ({}),
-      getLatestSecureCredentials: () => ({}),
-      updateSecureCredentialDocument: async () => {},
-      getCompanionE2E: () => null,
-      getTailnetShare: () => ({ state: () => ({}), apply: async () => {} }),
-      getPhoneLinkRoutes: () => ({ touched: () => {} }),
-      managedRemoteAccessRefusal: () => null,
-      log: () => {},
+    const context = vm.createContext({
+      secureCredentials: {},
       managedCompanionTunnelAccess: () => persistedAccess,
-      resolveCloudflaredBinary: () => "/tmp/cloudflared",
-      resolveManagedCompanionGuardian: () => "/tmp/guardian.mjs",
-      createManagedCompanionTunnel: () => ({ getStatus: () => connectorStatus }),
+      managedCompanionConnector: connectorStatus ? { getStatus: () => connectorStatus } : null,
+      os: { hostname: () => hostname },
     });
-    if (connectorStatus) coordinator.ensureManagedConnector();
+    const companionCode = sliceMain("function publicManagedCompanionState()", "\nfunction decorateDesktopCompanionState(");
+    const hostCode = sliceMain("function installationDisplayName()", "\nfunction ensureCompanionAccountService(");
+    vm.runInContext(`${companionCode}\n${hostCode}`, context);
     return {
-      publicManagedCompanionState: coordinator.publicManagedState,
-      installationDisplayName: () => installationDisplayName(() => hostname),
+      publicManagedCompanionState: vm.runInContext("publicManagedCompanionState", context),
+      installationDisplayName: vm.runInContext("installationDisplayName", context),
     };
   }
 
@@ -438,45 +423,38 @@ describe("electron/main.mjs company backup IPC and loopback request guards", () 
     scope = { key: "k1", generation: 1 },
     fetchFn = vi.fn(async () => ({ ok: true })),
   } = {}) {
-    const context = {
+    const context = vm.createContext({
       serverProc,
       serverReady,
       desktopShutdownStarted,
       desktopRemoteAccess,
       mainWindow: null,
       environmentsState: { environments: [], activeId: LOCAL_ID },
-    };
-    const coordinator = createCompanyBackupCoordinator({
-      app: { getPath: () => "/tmp", getVersion: () => "0.0.0" },
-      fetchImpl: fetchFn,
-      desktopDataDir: () => "/tmp",
-      getManagedDesktop: () => ({
-        connection: () => (scope ? { portalOrigin: "https://company.test", organizationId: "org", email: "user@test", expiresAt: Date.now() + 60_000 } : null),
-        state: () => (scope ? { status: "connected", cloudBackups: true } : { status: "signed-out" }),
-        backupGeneration: () => scope?.generation ?? 0,
-      }),
-      ensureManagedDesktop: () => { throw new Error("unused"); },
-      getServerProc: () => context.serverProc,
-      isServerReady: () => context.serverReady,
-      getServerPort: () => 8799,
-      getDesktopRemoteAccess: () => context.desktopRemoteAccess,
-      isDesktopShutdownStarted: () => context.desktopShutdownStarted,
-      getMainWindow: () => context.mainWindow,
-      getEnvironmentsState: () => context.environmentsState,
       rendererOrigin: () => localOrigin,
-      activeEnvironment: () => null,
-      activeRemote: () => null,
       workspaceSenderAllowed: (event, contents, _state, origin) =>
         Boolean(contents && event?.sender === contents && event?.senderFrame === contents.mainFrame && String(event.senderFrame?.url ?? "").startsWith(`${origin}/`)),
-      desktopMutationHeader: "x-openmausbot-desktop-mutation",
+      companyBackupScope: () => scope,
+      companyBackupClientStateRequest: null,
+      SERVER_PORT: 8799,
+      DESKTOP_MUTATION_HEADER: "x-openmausbot-desktop-mutation",
       desktopMutationToken: "secret-desktop-token",
+      fetch: fetchFn,
+      Headers,
+      Buffer,
+      Object,
+      Array,
+      JSON,
+      Error,
     });
+    const deferredCode = sliceMain("function companyBackupDeferred()", "\nfunction collectCompanyBackupClientState(");
+    const receiveCode = sliceMain("function receiveCompanyBackupClientState(", "\nfunction publishCompanyBackupState(");
+    const requestCode = sliceMain("function localBackupRequest(", "\nasync function localBackupStatus(");
+    vm.runInContext(`${deferredCode}\n${receiveCode}\n${requestCode}`, context);
     return {
       context,
-      coordinator,
       fetchFn,
-      receiveCompanyBackupClientState: coordinator.receiveClientState,
-      localBackupRequest: coordinator.localRequest,
+      receiveCompanyBackupClientState: vm.runInContext("receiveCompanyBackupClientState", context),
+      localBackupRequest: vm.runInContext("localBackupRequest", context),
     };
   }
 
@@ -515,17 +493,16 @@ describe("electron/main.mjs company backup IPC and loopback request guards", () 
 
     const harness = loadBackupGuards({ serverProc: proc });
     harness.context.mainWindow = win;
-    const expectedScope = harness.coordinator.scope();
-    harness.coordinator.setClientStateRequestForTest({
+    harness.context.companyBackupClientStateRequest = {
       requestId: "req-1",
       win,
       contents,
       frame: mainFrame,
       url: mainFrame.url,
-      scope: expectedScope,
+      scope: { key: "k1", generation: 1 },
       proc,
       finish,
-    });
+    };
 
     // Wrong frame/sender is silently ignored without resolving pending request
     harness.receiveCompanyBackupClientState(

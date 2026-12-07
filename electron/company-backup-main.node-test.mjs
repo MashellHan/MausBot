@@ -7,7 +7,6 @@ import localOrigin from "./local-origin.cjs";
 import environments from "./environments.cjs";
 import { randomUUID } from "node:crypto";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
-import { createCompanyBackupCoordinator } from "./company-backup-main.mjs";
 
 // Production main functions without importing Electron main (which would start the app); all IO is synthetic.
 // Windows checkouts can have CRLF line endings; the source checks below match "\n".
@@ -18,7 +17,7 @@ function section(start, end) {
   assert.ok(from >= 0 && to > from, `Main-process test section moved: ${start}`);
   return mainSource.slice(from, to);
 }
-const functions = section("const companyBackups = createCompanyBackupCoordinator(", "function syncDesktopMutationToken(");
+const functions = section("function ensureManagedDesktop()", "function syncDesktopMutationToken(");
 const registrations = section("const workspaceOnly =", "const savedWorkspace =");
 const credentialStore = section("const credentialRecordStore =", "let activeSignIn =");
 const ORIGIN = "http://127.0.0.1:48799";
@@ -71,51 +70,30 @@ function fixture({ sessionOnly = false, privateFile = false } = {}) {
     managedDesktopRelay: { sendLibrary: async (proc, library) => { f.librarySent.push({ proc, library }); } },
     installCloudPlanIpc: () => {},
     registerMiniAppSurfaceIpc: () => {},
-    cloudMain: { installIpc: () => {} },
-    createCompanyBackupCoordinator: options => {
-      const coordinator = createCompanyBackupCoordinator({
-        ...options,
-        fetchImpl: async (url, init) => {
-          assert.equal(new URL(url).origin, ORIGIN, "No external network or live workspace is permitted");
-          requests.push({ url, options: init });
-          if (url.endsWith("/status")) return f.statusResponse ? f.statusResponse() : Response.json(f.status);
-          assert.equal(url, `${ORIGIN}/api/workspace-backup/restore`);
-          return f.restoreResponse();
-        },
-        randomUUID,
-        createCompanyBackups: () => ({ backup: (...args) => f.transfer(...args), prepareRestore: (...args) => f.transfer(...args) }),
-        createCompanyBackupSchedule: scheduleOptions => {
-          f.scheduleOptions = scheduleOptions;
-          return createCompanyBackupSchedule({
-            ...scheduleOptions,
-            now: () => f.now,
-            setTimer: callback => { f.scheduleTimer = callback; return 1; },
-            clearTimer: () => { f.scheduleTimer = null; },
-          });
-        },
-      });
-      f.coordinator = coordinator;
-      return coordinator;
+    createCompanyBackupSchedule: options => {
+      f.scheduleOptions = options;
+      return createCompanyBackupSchedule({ ...options, now: () => f.now,
+        setTimer: callback => { f.scheduleTimer = callback; return 1; }, clearTimer: () => { f.scheduleTimer = null; } });
     },
-    managedDesktop: null, desktopShutdownStarted: false,
+    createCompanyBackups: () => ({ backup: (...args) => f.transfer(...args), prepareRestore: (...args) => f.transfer(...args) }),
+    managedDesktop: null, companyBackupController: null, preparedCompanyRestore: null,
+    companyBackupSchedule: null, companyBackupClientStateRequest: null, companyRestoreCommitting: false, desktopShutdownStarted: false, companyBackupConfigurationRevision: 0,
     desktopDataDir: () => "/synthetic-fixture-workspace",
-    serverProc: {}, serverReady: true,
+    companyBackupState: { busy: false }, serverProc: {}, serverReady: true,
     desktopRemoteAccess: null, mainWindow: { webContents: contents, isDestroyed: () => false },
     rendererOrigin: () => ORIGIN, environmentsState: { environments: [], activeId: "local" },
     activeEnvironment: environments.activeEnvironment, activeRemote: environments.activeRemote, workspaceSenderAllowed: environments.workspaceSenderAllowed,
     localOnly: localOrigin.localOnly, ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), on: (channel, handler) => handlers.set(channel, handler) },
     SERVER_PORT: 48799, DESKTOP_MUTATION_HEADER: "x-fixture-desktop-mutation", desktopMutationToken: "synthetic-local-only",
+    fetch: async (url, options) => {
+      assert.equal(new URL(url).origin, ORIGIN, "No external network or live workspace is permitted");
+      requests.push({ url, options });
+      if (url.endsWith("/status")) return f.statusResponse ? f.statusResponse() : Response.json(f.status);
+      assert.equal(url, `${ORIGIN}/api/workspace-backup/restore`);
+      return f.restoreResponse();
+    },
   });
   vm.runInContext(`${credentialStore}\n${functions}\n${registrations}`, context, { filename: "main.mjs (company backup boundary fixture)" });
-  Object.defineProperties(context, {
-    companyBackupState: { get: () => f.coordinator.getState(), set: value => f.coordinator.setStateForTest(value) },
-    preparedCompanyRestore: { get: () => f.coordinator.getPreparedRestore(), set: value => f.coordinator.setPreparedRestoreForTest(value) },
-    companyBackupController: { get: () => f.coordinator.getController(), set: value => f.coordinator.setControllerForTest(value) },
-    companyBackupClientStateRequest: { get: () => f.coordinator.getClientStateRequest(), set: value => f.coordinator.setClientStateRequestForTest(value) },
-    companyRestoreCommitting: { get: () => f.coordinator.isRestoreCommitting(), set: value => f.coordinator.setRestoreCommittingForTest(value) },
-    companyBackupScope: { value: () => f.coordinator.scope() },
-    collectCompanyBackupClientState: { value: (...args) => f.coordinator.collectClientState(...args) },
-  });
   context.ensureManagedDesktop();
   return Object.assign(f, {
     context,
@@ -396,44 +374,4 @@ test("even a selected remote workspace main frame cannot use local backup IPC", 
   f.event.senderFrame.url = "https://workspace.example.test/";
   assert.throws(() => f.invoke("state"), /only available while using the local server/);
   assert.equal(f.requests.length, 0);
-});
-
-test("delete rejects active transfer, wrong confirmation, or invalid id, and dispatches valid DELETE", async () => {
-  const f = fixture();
-  const backupCalls = [];
-  f.context.ensureManagedDesktop().requestBackup = (...args) => {
-    backupCalls.push(args);
-    return Promise.resolve({ deleted: true });
-  };
-  assert.throws(() => f.invoke("delete", { id: STAGE, confirmation: "NOPE" }), /Confirm the exact backup/);
-  assert.throws(() => f.invoke("delete", { id: "../escape", confirmation: "DELETE" }), /Confirm the exact backup/);
-  f.context.companyBackupController = new AbortController();
-  assert.throws(() => f.invoke("delete", { id: STAGE, confirmation: "DELETE" }), /Confirm the exact backup/);
-  f.context.companyBackupController = null;
-
-  assert.deepEqual(await f.invoke("delete", { id: STAGE, confirmation: "DELETE" }), { deleted: true });
-  assert.deepEqual(backupCalls, [[`/api/desktop/backups/${STAGE}`, { method: "DELETE" }]]);
-});
-
-test("coordinator reports busy during active backup or restore commit and aborts on disconnect/license-expired", () => {
-  const f = fixture();
-  assert.equal(f.coordinator.isBusy(), false);
-  const active = new AbortController();
-  f.context.companyBackupController = active;
-  assert.equal(f.coordinator.isBusy(), true);
-  f.onState({ status: "license-expired" });
-  assert.equal(active.signal.aborted, true);
-
-  f.context.companyBackupController = null;
-  assert.equal(f.coordinator.isBusy(), false);
-  f.context.companyRestoreCommitting = true;
-  assert.equal(f.coordinator.isBusy(), true);
-  f.context.companyRestoreCommitting = false;
-
-  const active2 = new AbortController();
-  f.context.companyBackupController = active2;
-  f.prepare();
-  f.coordinator.cancelForDisconnect();
-  assert.equal(active2.signal.aborted, true);
-  assert.equal(f.context.preparedCompanyRestore, null);
 });
