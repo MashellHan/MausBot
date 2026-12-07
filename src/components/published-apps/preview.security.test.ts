@@ -11,10 +11,10 @@ const fixture = vi.hoisted(() => ({
   state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" },
   api: vi.fn(async (_path: string, _init?: unknown): Promise<unknown> => ({ framing: "allowed" })),
   opened: [] as string[],
-  windowChrome: "default" as "default" | "mac-inset" | "win-caption",
+  windowChrome: "native" as "native" | "mac-inset" | "win-caption",
 }));
 vi.mock("@/components/DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ windowChrome: fixture.windowChrome }),
+  useDesktopCapabilities: () => ({ capabilities: { windowChrome: fixture.windowChrome }, ready: true }),
   useCaptionChrome: () => ({ dragProps: {} }),
 }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: () => {} }) }));
@@ -35,7 +35,7 @@ beforeEach(() => {
   fixture.api.mockReset();
   fixture.api.mockResolvedValue({ framing: "allowed" });
   fixture.opened.length = 0;
-  fixture.windowChrome = "default";
+  fixture.windowChrome = "native";
   Object.assign(fixture.state, { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" });
   // happy-dom's observer never reports, so every card counts as on screen.
   vi.stubGlobal("IntersectionObserver", undefined);

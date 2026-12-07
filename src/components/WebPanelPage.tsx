@@ -35,7 +35,7 @@ export function WebPanelPage() {
   const [refusedUrl, setRefusedUrl] = useState<string>();
   const [fullscreenError, setFullscreenError] = useState("");
   const panelRef = useRef<HTMLElement>(null);
-  const macInset = useDesktopCapabilities().windowChrome === "mac-inset";
+  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const { maximized, fullscreen, toggleMaximize, toggleFullscreen } = useDualModeFullscreen({
     panelRef,
     resetKey: panel?.page ? null : panel?.id ?? null,
@@ -174,7 +174,7 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
   const [fullscreenError, setFullscreenError] = useState("");
   const handle = useRef<AppFrameHandle | null>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const macInset = useDesktopCapabilities().windowChrome === "mac-inset";
+  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const { maximized, fullscreen, toggleMaximize, toggleFullscreen } = useDualModeFullscreen({
     panelRef,
     resetKey: panel.id,

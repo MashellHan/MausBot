@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => ({
   fetchAppDocument: vi.fn(async (_threadId: string, _messageId: string, _signal?: AbortSignal): Promise<unknown> => ({ srcdoc: "<p>hi</p>", can: {} })),
   state: { webPanelId: "panel-1" } as { webPanelId?: string; bots?: unknown[] },
   dispatch: vi.fn(),
-  windowChrome: "default" as "default" | "mac-inset" | "win-caption",
+  windowChrome: "native" as "native" | "mac-inset" | "win-caption",
   /** Each document an AppFrame was shown with, in order: a frame shown twice with the same page appears twice. */
   framed: [] as string[],
   api: vi.fn(async (_path: string, _init?: unknown): Promise<unknown> => ({ framing: "allowed" })),
@@ -34,7 +34,7 @@ vi.mock("./app/AppFrame", async () => {
   };
 });
 vi.mock("@/components/DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ windowChrome: fixture.windowChrome }),
+  useDesktopCapabilities: () => ({ capabilities: { windowChrome: fixture.windowChrome }, ready: true }),
   useCaptionChrome: () => ({ dragProps: {} }),
 }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
@@ -46,7 +46,7 @@ let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
   fixture.dispatch.mockReset();
-  fixture.windowChrome = "default";
+  fixture.windowChrome = "native";
   fixture.state = { webPanelId: "panel-1" };
   host = document.createElement("div");
   document.body.append(host);

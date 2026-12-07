@@ -30,7 +30,7 @@ export function AppPreviewPanel() {
 
 function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; loginOnly: boolean }) {
   const { dragProps } = useCaptionChrome();
-  const macInset = useDesktopCapabilities().windowChrome === "mac-inset";
+  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const [attempt, setAttempt] = useState(0);
   const [dragging, setDragging] = useState(false);

@@ -57,6 +57,7 @@ export function useDualModeFullscreen<T extends HTMLElement>({
   }, [panelRef, maximized, fullscreen]);
 
   const toggleMaximize = useCallback(() => {
+    onErrorRef.current?.("");
     if (fullscreen && window.document.fullscreenElement === panelRef.current) {
       void window.document.exitFullscreen?.().catch(() => {});
     }
@@ -64,6 +65,7 @@ export function useDualModeFullscreen<T extends HTMLElement>({
   }, [panelRef, fullscreen]);
 
   const toggleFullscreen = useCallback(() => {
+    onErrorRef.current?.("");
     const doc = window.document;
     const leaving = Boolean(panelRef.current) && doc.fullscreenElement === panelRef.current;
     if (leaving) {
