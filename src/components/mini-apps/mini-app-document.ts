@@ -49,6 +49,7 @@ function buildMiniAppSdkSource(
   hongguo: boolean,
   roleEditor: boolean,
   actionsMeta: MiniAppSdkActionsMeta = DEFAULT_ACTIONS_META,
+  vault = false,
 ): string {
   return `(function () {
   "use strict";
@@ -232,7 +233,7 @@ function buildMiniAppSdkSource(
       pending.delete(message.id);
       if (message.error) actionAnswer.reject(makeAppError(message.error, message.code, message.status));
       else actionAnswer.resolve(message.result);
-    } else if ((message.type === "query-result" || message.type === "query-batch-result" || message.type === "dashboard-result" || message.type === "site-result" || message.type === "kv-result") && pending.has(message.id)) {
+    } else if ((message.type === "query-result" || message.type === "query-batch-result" || message.type === "dashboard-result" || message.type === "site-result" || message.type === "kv-result" || message.type === "vault-result") && pending.has(message.id)) {
       var answer = pending.get(message.id);
       pending.delete(message.id);
       if (message.error) answer.reject(new Error(String(message.error)));
@@ -321,6 +322,19 @@ function buildMiniAppSdkSource(
     },
     get openSource() { return canOpenSources ? openSource : undefined; }
   };
+  if (${vault ? "true" : "false"}) {
+    base.vault = Object.freeze({
+      read: function () {
+        return ready.then(function () { return request({ mausMiniApp: 1, type: "vault-read" }); });
+      },
+      write: function (doc) {
+        return ready.then(function () { return request({ mausMiniApp: 1, type: "vault-write", doc: doc || {} }); });
+      },
+      delete: function (filePath) {
+        return ready.then(function () { return request({ mausMiniApp: 1, type: "vault-delete", filePath: filePath }); });
+      }
+    });
+  }
   if (${githubActivity ? "true" : "false"}) {
     base.setSelection = function (selection) {
       return ready.then(function () {
@@ -422,7 +436,8 @@ export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAva
       table: binding.source.table,
     })),
   };
-  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, scope.site, scope.hongguo === true, scope.roleEditor === true, actionsMeta);
+  const vaultEnabled = document.app.status === "active" && document.app.slug === "knowledge-base";
+  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, scope.site, scope.hongguo === true, scope.roleEditor === true, actionsMeta, vaultEnabled);
   const uiStyle = hasMausUiOptIn(document.html) ? `<style>${MAUS_MINI_APP_UI_CSS}</style>` : "";
   const html = `<style>${APP_THEME_STYLE}</style>${uiStyle}<script>${sdk}</script>${stripDocumentPreamble(document.html)}`;
   return {
