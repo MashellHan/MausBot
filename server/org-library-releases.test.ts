@@ -267,7 +267,7 @@ function createHarness(v1Doc: PackageDocument) {
       },
     } as any,
     routines: {
-      packageStamps: () => (routineStamp ? [{ routineId: routineRecord.id, enabled: routineRecord.enabled, stamp: routineStamp }] : []),
+      packageStamps: () => (routineStamp ? [{ routineId: routineRecord.id, botId: botRecord.id, enabled: routineRecord.enabled, stamp: routineStamp }] : []),
       listRoutines: () => [routineRecord],
       update: (id: string, patch: Record<string, unknown>) => {
         routineUpdateCalls.push({ id, patch });
@@ -278,6 +278,7 @@ function createHarness(v1Doc: PackageDocument) {
       remove: () => false,
       stampInstalledPackage: (_id: string, nextStamp: any) => {
         routineStamp = nextStamp;
+        return true;
       },
     },
     skills: {
