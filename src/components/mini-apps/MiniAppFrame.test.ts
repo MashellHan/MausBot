@@ -1378,4 +1378,74 @@ describe("persistent Mini App frame", () => {
       await child.happyDOM.abort();
     }
   });
+
+  it("bridges mausApp.vault read, write, and delete only for active knowledge-base apps", async () => {
+    Object.defineProperties(container, { clientWidth: { value: 500 }, clientHeight: { value: 500 } });
+    vi.spyOn(window.document, "visibilityState", "get").mockReturnValue("visible");
+    const kbDocument: MiniAppDocument = {
+      ...document,
+      app: { ...app, id: "kb-app-id", slug: "knowledge-base", title: "Knowledge Base" },
+      bindings: [],
+    };
+    const kbState: MiniAppState = { ...state, appId: "kb-app-id", data: [] };
+
+    expect(miniAppFrameDocument(document, false).srcdoc).toContain("if (false) {\n    base.vault = Object.freeze(");
+    expect(miniAppFrameDocument(kbDocument, false).srcdoc).toContain("if (true) {\n    base.vault = Object.freeze(");
+
+    const onRevoked = vi.fn();
+    const mount = mountMiniAppFrame({ container, document: kbDocument, state: kbState, onRevoked });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage").mockImplementation(() => {});
+
+    try {
+      const dispatch = (data: unknown, origin = "null") =>
+        window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin, data }));
+
+      dispatch({ mausMiniApp: 1, type: "vault-read", id: "v-bad-origin" }, "https://evil.invalid");
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "v-bad-origin")).toBe(true));
+      expect(fixture.api).not.toHaveBeenCalled();
+
+      fixture.api.mockResolvedValueOnce({ docs: [{ file_path: "a.md" }], meta: { doc_count: 1 } });
+      dispatch({ mausMiniApp: 1, type: "vault-read", id: "v-read" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "v-read")).toBe(true));
+      expect(fixture.api).toHaveBeenCalledWith("/api/mini-apps/kb-app-id/vault", { method: "GET", timeoutMs: 15_000 });
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "v-read")?.[0]).toEqual({
+        mausMiniApp: 1,
+        type: "vault-result",
+        id: "v-read",
+        result: { docs: [{ file_path: "a.md" }], meta: { doc_count: 1 } },
+      });
+
+      fixture.api.mockResolvedValueOnce({ docs: [{ file_path: "b.md" }], meta: { doc_count: 1 } });
+      dispatch({ mausMiniApp: 1, type: "vault-write", id: "v-write", doc: { filePath: "b.md", content: "# B" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "v-write")).toBe(true));
+      expect(fixture.api).toHaveBeenCalledWith("/api/mini-apps/kb-app-id/vault", {
+        method: "PUT",
+        body: JSON.stringify({ filePath: "b.md", content: "# B" }),
+        timeoutMs: 15_000,
+      });
+
+      fixture.api.mockResolvedValueOnce({ docs: [], meta: { doc_count: 0 } });
+      dispatch({ mausMiniApp: 1, type: "vault-delete", id: "v-del", filePath: "b.md" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "v-del")).toBe(true));
+      expect(fixture.api).toHaveBeenCalledWith("/api/mini-apps/kb-app-id/vault", {
+        method: "DELETE",
+        body: JSON.stringify({ filePath: "b.md" }),
+        timeoutMs: 15_000,
+      });
+
+      fixture.api.mockRejectedValueOnce(new ApiError("Forbidden", 403));
+      dispatch({ mausMiniApp: 1, type: "vault-read", id: "v-denied" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "v-denied")).toBe(true));
+      expect(onRevoked).toHaveBeenCalledTimes(1);
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "v-denied")?.[0]).toEqual({
+        mausMiniApp: 1,
+        type: "vault-result",
+        id: "v-denied",
+        error: "Forbidden",
+      });
+    } finally {
+      mount.retire();
+    }
+  });
 });

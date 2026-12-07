@@ -1041,4 +1041,115 @@ describe("paired PWA bridge access on Mini App routes", () => {
     localEnabled = false;
     expect((await call("GET", "/api/mini-apps")).status).toBe(403);
   });
+
+  it("enforces owner-only access on /vault GET, PUT, and DELETE routes and performs vault CRUD", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    const vaultDir = mkdtempSync(join(tmpdir(), "omb-route-vault-"));
+    const { applicationDatabase } = await import("../message-db.ts");
+    const db = applicationDatabase();
+    ensureMiniApps(db);
+    db.prepare(`
+      INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at)
+      VALUES (?, ?, 'knowledge-base', 'Knowledge Base', 'Local vault', 'active', 1, 1, '[]', 1, 1)
+    `).run(id, MINI_APPS_OWNER);
+
+    try {
+      const route = createMiniAppRoutes({
+        localEnabled: () => true,
+        tailnetSharingEnabled: () => true,
+        tailnetServedOrigin: () => "https://macmini-2.tail2fae13.ts.net",
+        vaultDir,
+      } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
+
+      const call = async (
+        method: string,
+        path: string,
+        auth: RequestAuth,
+        body?: unknown,
+        peer = "127.0.0.1",
+      ) => {
+        const req = new IncomingMessage(new Socket());
+        req.method = method;
+        req.url = path;
+        Object.defineProperty(req.socket, "remoteAddress", { value: peer, configurable: true });
+        const res = new ServerResponse(req);
+        const json = vi.fn();
+        await route({
+          method,
+          path,
+          url: new URL(`http://127.0.0.1${path}`),
+          req,
+          res,
+          auth,
+          json,
+          readBody: async () => body ?? {},
+        });
+        return { status: json.mock.calls.at(-1)?.[1] as number | undefined, body: json.mock.calls.at(-1)?.[2] as Record<string, unknown> | undefined };
+      };
+
+      const ownerAuth: RequestAuth = { kind: "loopback", scopes: ["admin"] };
+      const tailnetAuth: RequestAuth = {
+        kind: "session",
+        via: "cookie",
+        scopes: ["admin", "client"],
+        session: {
+          id: "tailnet-viewer",
+          tokenHash: "0".repeat(64),
+          label: "Tailnet Peer",
+          cookieOnly: true,
+          tailnetPeer: true,
+          scopes: ["admin", "client"],
+          createdAt: 1,
+          lastSeenAt: 1,
+          expiresAt: Date.now() + 60_000,
+        },
+      };
+      const pwaAuth: RequestAuth = {
+        kind: "session",
+        via: "bearer",
+        scopes: ["client"],
+        session: {
+          id: "pwa-viewer",
+          tokenHash: "1".repeat(64),
+          label: "PWA Peer",
+          pwa: true,
+          scopes: ["client"],
+          createdAt: 1,
+          lastSeenAt: 1,
+          expiresAt: Date.now() + 60_000,
+        },
+      };
+
+      for (const method of ["GET", "PUT", "DELETE"] as const) {
+        const deniedTailnet = await call(method, `/api/mini-apps/${id}/vault`, tailnetAuth, { filePath: "a.md", content: "x" }, "100.66.4.35");
+        expect(deniedTailnet.status, `tailnet ${method}`).toBe(403);
+        const deniedPwa = await call(method, `/api/mini-apps/${id}/vault`, pwaAuth, { filePath: "a.md", content: "x" });
+        expect(deniedPwa.status, `pwa ${method}`).toBe(403);
+      }
+
+      const empty = await call("GET", `/api/mini-apps/${id}/vault`, ownerAuth);
+      expect(empty.status).toBe(200);
+      expect(empty.body?.docs).toEqual([]);
+
+      const putRes = await call("PUT", `/api/mini-apps/${id}/vault`, ownerAuth, {
+        filePath: "notes/hello.md",
+        title: "Hello",
+        tags: ["sec", "vault"],
+        content: "# Hello\n\nBody",
+      });
+      expect(putRes.status).toBe(200);
+      expect((putRes.body?.docs as Array<{ file_path: string }>)?.[0]?.file_path).toBe("notes/hello.md");
+
+      const readRes = await call("GET", `/api/mini-apps/${id}/vault`, ownerAuth);
+      expect(readRes.status).toBe(200);
+      expect(readRes.body?.docs).toHaveLength(1);
+
+      const delRes = await call("DELETE", `/api/mini-apps/${id}/vault`, ownerAuth, { filePath: "notes/hello.md" });
+      expect(delRes.status).toBe(200);
+      expect(delRes.body?.docs).toEqual([]);
+    } finally {
+      db.prepare("DELETE FROM mini_apps WHERE id = ?").run(id);
+      removeTempDir(vaultDir);
+    }
+  });
 });

@@ -406,9 +406,9 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         return await agentRoleEdit(ctx, id, owner, deps.apps, deps.roleConfiguration);
       }
       if (action === "vault") {
-        if (!vaultStore) throw appFailure(503, "Knowledge-base vault is unavailable.");
-        if (method === "GET") return json(res, 200, vaultStore.snapshot(actor, id));
         assertOwner();
+        if (!vaultStore) throw appFailure(503, "Knowledge-base vault is unavailable.");
+        if (method === "GET") return json(res, 200, vaultStore.snapshot(owner, id));
         if (method === "PUT") {
           const vaultBody = await readBody(req, 2_200_000) as Record<string, unknown>;
           if (!vaultBody || typeof vaultBody.filePath !== "string" || typeof vaultBody.content !== "string") {

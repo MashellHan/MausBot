@@ -1,10 +1,10 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureMiniApps, MINI_APPS_OWNER, type MiniAppActor } from "./registry.ts";
-import { KnowledgeBaseVaultStore, scanKnowledgeBaseVault } from "./knowledge-base-vault.ts";
+import { KnowledgeBaseVaultStore, parseFrontmatter, scanKnowledgeBaseVault } from "./knowledge-base-vault.ts";
 
 const tempDirs: string[] = [];
 
@@ -101,5 +101,119 @@ describe("KnowledgeBaseVaultStore", () => {
     const snap = scanKnowledgeBaseVault(missing);
     expect(snap.docs).toEqual([]);
     expect(snap.meta.doc_count).toBe(0);
+  });
+
+  it("rejects symlink leaf files and symlinked directories on write and delete", () => {
+    const { vaultDir, appId, store, owner } = createStore();
+    const outsideDir = createTempDir("omb-kb-outside-");
+    const outsideFile = join(outsideDir, "secret.md");
+    writeFileSync(outsideFile, "# Secret outside", "utf8");
+
+    const leafLink = join(vaultDir, "linked-note.md");
+    symlinkSync(outsideFile, leafLink);
+    expect(() => store.writeDoc(owner, appId, { filePath: "linked-note.md", content: "overwrite" })).toThrow(/symlink/i);
+    expect(() => store.deleteDoc(owner, appId, "linked-note.md")).toThrow(/symlink/i);
+    expect(readFileSync(outsideFile, "utf8")).toBe("# Secret outside");
+    expect(lstatSync(leafLink).isSymbolicLink()).toBe(true);
+
+    const dirLink = join(vaultDir, "linked-dir");
+    symlinkSync(outsideDir, dirLink);
+    expect(() => store.writeDoc(owner, appId, { filePath: "linked-dir/new.md", content: "escape" })).toThrow(/symlink/i);
+    expect(() => store.deleteDoc(owner, appId, "linked-dir/secret.md")).toThrow(/symlink/i);
+    expect(existsSync(join(outsideDir, "new.md"))).toBe(false);
+  });
+
+  it("enforces MAX_DOC_BYTES across serialized frontmatter+body, bounds metadata, and leaves no temp files", () => {
+    const { vaultDir, appId, store, owner } = createStore();
+    const nearLimitBody = "a".repeat(2 * 1024 * 1024 - 10);
+    expect(() =>
+      store.writeDoc(owner, appId, {
+        filePath: "too-big.md",
+        title: "Oversized With Frontmatter",
+        content: nearLimitBody,
+      }),
+    ).toThrow(/2 MB/i);
+    expect(readdirSync(vaultDir)).toEqual([]);
+
+    expect(() =>
+      store.writeDoc(owner, appId, {
+        filePath: "meta.md",
+        title: "t".repeat(301),
+        content: "ok",
+      }),
+    ).toThrow(/title/i);
+    expect(() =>
+      store.writeDoc(owner, appId, {
+        filePath: "meta.md",
+        tags: Array.from({ length: 51 }, (_, i) => `tag-${i}`),
+        content: "ok",
+      }),
+    ).toThrow(/tags/i);
+    expect(() =>
+      store.writeDoc(owner, appId, {
+        filePath: "meta.md",
+        tags: ["x".repeat(65)],
+        content: "ok",
+      }),
+    ).toThrow(/tags/i);
+
+    store.writeDoc(owner, appId, {
+      filePath: "atomic.md",
+      title: "Atomic Write",
+      content: "hello",
+    });
+    expect(readdirSync(vaultDir)).toEqual(["atomic.md"]);
+  });
+
+  it("round-trips quoted tags containing commas and JSON escapes without corruption", () => {
+    const { appId, store, owner } = createStore();
+    const tags = ['a,b', 'quote"tag', 'slash\\tag'];
+    const snap = store.writeDoc(owner, appId, {
+      filePath: "escaped-tags.md",
+      title: 'Title with "quotes" and \\ slash',
+      tags,
+      content: "# Escaped",
+    });
+    expect(snap.docs).toHaveLength(1);
+    expect(snap.docs[0]!.tags).toEqual(tags);
+    expect(snap.docs[0]!.title).toBe('Title with "quotes" and \\ slash');
+
+    const parsed = parseFrontmatter(
+      '---\ntitle: "Hello \\"World\\""\ntags: ["alpha,beta", "two\\"words", "plain"]\n---\n\nBody\n',
+    );
+    expect(parsed.meta.title).toBe('Hello "World"');
+    expect(parsed.meta.tags).toEqual(["alpha,beta", 'two"words', "plain"]);
+  });
+
+  it("ignores ENOENT races during scanKnowledgeBaseVault", async () => {
+    vi.resetModules();
+    const vaultDir = createTempDir("omb-kb-race-");
+    writeFileSync(join(vaultDir, "keep.md"), "# Keep\n\nContent stays.", "utf8");
+    const vanishPath = join(vaultDir, "vanish.md");
+    writeFileSync(vanishPath, "# Vanish", "utf8");
+
+    vi.doMock("node:fs", async () => {
+      const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+      return {
+        ...actual,
+        readFileSync: (pathArg: Parameters<typeof actual.readFileSync>[0], options?: Parameters<typeof actual.readFileSync>[1]) => {
+          if (String(pathArg) === vanishPath) {
+            const err = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+            throw err;
+          }
+          return actual.readFileSync(pathArg, options as never);
+        },
+      };
+    });
+
+    try {
+      const { scanKnowledgeBaseVault: mockedScan } = await import("./knowledge-base-vault.ts");
+      const snap = mockedScan(vaultDir);
+      expect(snap.docs).toHaveLength(1);
+      expect(snap.docs[0]!.file_path).toBe("keep.md");
+    } finally {
+      vi.doUnmock("node:fs");
+      vi.resetModules();
+    }
   });
 });
