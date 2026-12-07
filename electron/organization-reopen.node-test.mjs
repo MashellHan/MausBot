@@ -39,7 +39,7 @@ function section(start, end) {
   assert.ok(from >= 0 && to > from, `Main-process test section moved: ${start}`);
   return mainSource.slice(from, to);
 }
-const registrations = section("const workspaceOnly =", "companyBackups.installIpc({ ipcMain, localWorkspaceOnly });");
+const registrations = section("const workspaceOnly =", 'ipcMain.on("company-backups:client-state"');
 
 function main() {
   const handlers = new Map(), calls = [];
@@ -50,7 +50,7 @@ function main() {
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), on: (channel, handler) => handlers.set(channel, handler) },
     localOnly: localOrigin.localOnly, workspaceSenderAllowed: environments.workspaceSenderAllowed,
     mainWindow: { webContents: contents }, rendererOrigin: () => ORIGIN, environmentsState: { environments: [], activeId: "local" },
-    ensureManagedDesktop: () => client, organizationEntry: {}, cloudMain: { installIpc: () => {} },
+    ensureManagedDesktop: () => client, organizationEntry: {},
   });
   vm.runInContext(registrations, context, { filename: "main.mjs (organization IPC fixture)" });
   return { handlers, calls, context, event: { sender: contents, senderFrame: frame } };

@@ -16,10 +16,12 @@ import { contextMenuTemplate, createMediaDownloads, isSubframeReloadInput, regis
 import { attachUpdaterWindow, startUpdater, registerUpdaterIpc, sendUpdaterState, reopenedOutOfSight, quietSignals } from "./updater.mjs";
 import {
   appendDesktopCrashRecord,
+  buildDiagnosticsReport,
+  diagnosticsFileName,
   formatDesktopCrashRecord,
   installDesktopCrashListeners,
+  readSafeLogTail,
 } from "./diagnostics.mjs";
-import { gatherDesktopDiagnostics, installDiagnosticsExportIpc } from "./diagnostics-export.mjs";
 import { migrateWorkspaceConfigFile, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
@@ -44,8 +46,7 @@ let startupScreen = null;
 let desktopTray = null, linuxTray = null; // Linux: an Open/Quit icon the window never hides into, since not every desktop shows it.
 import { collisionFreeDownloadPath, defaultSaveName, openFolder, openHtmlCopy, openLogsFolder, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 import { installFolderPickers } from "./folder-pickers.mjs";
-import { createDesktopViewerController } from "./desktop-viewer-window.mjs";
-import { createScreenWorkspaceController } from "./screen-workspace-main.mjs";
+import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameBlinkSettings, createAppFrameFallback } from "./app-frame-guard.mjs";
 import { installDailyXFrameGuards } from "./daily-x-frame.mjs";
@@ -57,11 +58,20 @@ import {
   managedComposioChildEnvironment,
   registerManagedComposio,
 } from "./managed-composio.mjs";
-import * as managedCompanionTunnel from "./managed-companion-tunnel.mjs";
+import {
+  createManagedCompanionTunnel,
+  managedCompanionTunnelAccess,
+  resolveCloudflaredBinary,
+  resolveManagedCompanionGuardian,
+} from "./managed-companion-tunnel.mjs";
 import { createSecureCredentialState } from "./secure-credential-state.mjs";
 import {
   createPhoneSecretSaveCoordinator,
+  createPhoneSecretIdentity,
   decodePhoneSecretSaveRequest,
+  phoneSecretPrivateKeyMessage,
+  readPhoneSecretIdentity,
+  withPhoneSecretIdentity,
 } from "./phone-secret-identity.mjs";
 import {
   desktopCompanionAccess,
@@ -74,11 +84,13 @@ import {
 import { isKnownSkin, skinChrome } from "./skin-overlay.cjs";
 import { installCredentialStoreIpc, readSecureCredentials } from "./secure-credentials.mjs";
 import { configureDesktopCredentialMode } from "./private-credential-store.mjs";
+import { createControlPlaneClient } from "./control-plane-client.mjs";
 import {
-  companionTunnelRetired,
+  companionAccountCleanupPending, companionTunnelRetired,
+  createCompanionAccountService,
+  managedEndpointNeed,
   resolveCompanionControlPlaneURL,
 } from "./companion-account-service.mjs";
-import { createCompanionCoordinator, installationDisplayName } from "./companion-main.mjs";
 import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
 import { pairingPageUrl, vouchForPlainHttpServers } from "./server-address.mjs"; import { createServerConnect } from "./server-probe.mjs"; import { createTailnetShare, remotePolicyAllows } from "./tailnet-share.mjs"; import { checkTailscale, listTailscalePeers } from "./tailscale-check.mjs"; import { createTailnetPeerDiscovery } from "./tailnet-peers.mjs"; import { DEFAULT_HTTPS_SERVE_PORTS, onTailnet } from "./tailnet.mjs"; import { checkServer, createServerStatus, installServerStatus } from "./server-status.mjs";
@@ -89,10 +101,9 @@ import { createHostScreenLease } from "./host-screen-lease.mjs";
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { reviveAfterFailedSwitch, switchLocalEnvironment } from "./environment-switch.mjs";
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore, managedRemoteAccessRefusal as remoteAccessRefusal } from "./managed-desktop.mjs";
-import { cloudTarget, createCloudAccountClient as cloudAccountClient } from "./cloud-account.mjs";
-import { createCloudMainCoordinator } from "./cloud-account-main.mjs";
+import { CHECKOUT_SOURCES, cloudMenuSublabel, cloudTarget, createCloudAccountClient as cloudAccountClient } from "./cloud-account.mjs";
 import { installCloudPlanIpc } from "./cloud-plan-ipc.mjs";
-import { createCloudLook, installCloudBuy, lookFile } from "./cloud-buy.mjs"; import { unreadBadgeIcon } from "./color-dot.mjs";
+import { cloudLinkOpensSheet, colorDotIcons, createCloudLook, createCloudReadyNotice, installCloudBuy, lookFile } from "./cloud-buy.mjs"; import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createTrialNotices } from "./cloud-trial-notice.mjs";
 import { createDesktopText, DESKTOP_PORTS, jsonFile, registerDesktopPrefs, relabelDesktop } from "./desktop-prefs.mjs"; import { CLOUD_FOCUS_WAKE_FILE, createCloudFocusWake } from "./cloud-focus-wake.mjs";
 import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs"; import { createPhoneLinkFact } from "./phone-link-fact.mjs"; import { createLinkCommandsFact } from "./link-commands-fact.mjs"; import { createPhonePushAccessSync } from "./phone-push-access.mjs";
@@ -108,7 +119,8 @@ import { createHomePlaces } from "./home-places.mjs"; import { openStartPlace } 
 import { createWindowStateFile } from "./window-state-file.mjs"; import { createSystemProxyCache } from "./system-proxy.mjs"; import { createBootHeadStart } from "./boot-head-start.mjs";
 import { createEnvironmentsFile, ENVIRONMENTS_SAVE_FAILED } from "./environments-file.mjs";
 import { createOrgLibrary } from "./org-library.mjs";
-import { createCompanyBackupCoordinator } from "./company-backup-main.mjs";
+import { createCompanyBackups } from "./company-backups.mjs";
+import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
 import { installTailscaleFunnelIpc } from "./tailscale-funnel.mjs"; import { createTailscaleSetup, installTailscaleSetupIpc } from "./tailscale-setup.mjs"; import { installDesktopTailnetAutoSync } from "./tailnet-auto-sync.mjs";
 import { configureProductIdentity } from "./product-identity.mjs";
@@ -119,7 +131,11 @@ configureProductIdentity(app);
 const { desktopCapabilities, nativeDesktopActions } = capabilitiesModule;
 const nativeActions = nativeDesktopActions(process.platform);
 const require = createRequire(import.meta.url);
+const { createDisplayMediaGuard, invokeDisplayMediaCallback, selectCaptureSource } = require(
+  "./screen-preview.cjs",
+);
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
+const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
 const { createTrustedApprovalModeCoordinator } = require("./approval-trusted-mode.cjs");
 const { DESKTOP_MUTATION_HEADER, desktopServerHeaders } = require("./desktop-server-auth.cjs");
@@ -130,6 +146,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
 const APP_ICON = path.join(__dirname, "resources/app-icon.png");
+let desktopViewerWindow = null;
+let desktopViewerOwner = null;
+let desktopViewerContextId = null;
+let desktopWorkspaceManager = null;
+let desktopWorkspaceOwner = null;
 let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
 function appWindows() {
   return BrowserWindow.getAllWindows().filter((win) => !isTalkPanel(win));
@@ -138,7 +159,7 @@ const cloudEntry = createCloudEntry({
   reveal: () => { if (!desktopTray?.show()) activateExistingWindow(appWindows()); },
   open: async () => {
     let delivered = false;
-    await workspaceMenuAction(async () => { delivered = await cloudMain.openEntry(); });
+    await workspaceMenuAction(async () => { delivered = await openCloudEntry(); });
     return delivered;
   },
 });
@@ -268,6 +289,13 @@ function cloudAccountRestored() {
   return Promise.race([cloudAccountStarted, new Promise(resolve => setTimeout(resolve, 5_000).unref?.())]);
 }
 let orgLibrary = null;
+let companyBackupController = null;
+let companyBackupState = { busy: false };
+let preparedCompanyRestore = null;
+let companyBackupSchedule = null;
+let companyBackupClientStateRequest = null;
+let companyRestoreCommitting = false;
+let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
 const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog }), linkCommandsFact = createLinkCommandsFact({ server: () => (serverReady ? serverProc : null), log: slog }), phoneLinkFact = createPhoneLinkFact({ retired: () => companionTunnelRetired(secureCredentialState?.read() ?? secureCredentials), server: () => (serverReady ? serverProc : null), log: slog }), phonePushAccess = createPhonePushAccessSync({ server: () => (serverReady ? serverProc : null), credentials: () => secureCredentialState?.read() ?? secureCredentials, controlPlane: () => resolveCompanionControlPlaneURL({ isPackaged: app.isPackaged, environment: process.env }), log: slog });
 const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? null, wanted: () => Boolean(cloudSync?.running() || computerSharing?.lendingToCloud()) }); const focusWakeFile = () => jsonFile(path.join(app.getPath("userData"), CLOUD_FOCUS_WAKE_FILE)), cloudFocusWake = createCloudFocusWake({ account: () => cloudAccount, pref: { read: () => focusWakeFile().read(), write: (value) => focusWakeFile().write(value) }, log: slog });
@@ -285,7 +313,7 @@ const serverSupervisor = createServerSupervisor({
     serverReady = true;
     serverStartConflictOnly = false;
     slog(`server ready pid=${proc.pid} port=${SERVER_PORT}`); launchRecord.serverReady();
-    void cloudMain.readOfferBrand();
+    void readCloudOfferBrand();
     syncManagedComposioCredentials(); includedX.serverStarted(); includedPages.serverStarted(); phoneLinkFact.serverStarted(); linkCommandsFact.serverStarted(); phonePushAccess.serverStarted(); railChanged(); void systemProxy.refresh();
     reportOwnListeners(proc);
     orgLibrary?.runtimeReady();
@@ -303,7 +331,7 @@ const serverSupervisor = createServerSupervisor({
   onUnavailable() {
     serverReady = false;
     serverProc = null;
-    companyBackups.reconcileSchedule();
+    companyBackupSchedule?.reconcile();
     routineWake.stop(); pwaBridgeWake.stop();
   },
   onExhausted() {
@@ -338,6 +366,7 @@ async function stopUtilityServer(proc, timeoutMs = UTILITY_SERVER_STOP_TIMEOUT_M
     }),
   ]).finally(() => clearTimeout(timer));
 }
+let phoneSecretIdentity = null;
 let companionE2E = null;
 let desktopRemoteAccess = null;
 let desktopCompanionRelay = null;
@@ -443,11 +472,11 @@ const DESKTOP_CRASH_LOG = path.join(LOG_DIR, "desktop-crashes.log");
 const DESKTOP_CRASH_LOG_MAX_BYTES = 512 * 1024;
 let logStream = null;
 let desktopShutdownStarted = false;
-import * as companionModule from "./companion.mjs";
-const { companionEnabledAtRest, companionStartsAtLaunch, companionRouteOn, dismissCompanionNotice, rememberCompanionRoute, companionRunning, companionSettings } = companionModule;
-import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs";
+import { companionAdvertisedHostedUrl, companionEnabledAtRest, companionOriginTarget, companionPairing, companionPairingRenew, companionDeviceRoutes, companionStartsAtLaunch, companionCloudDesktopAccess, companionRouteOn, dismissCompanionNotice, rememberCompanionRoute, setCompanionMigrationFacts,
+  companionBrowserControlAccess, companionRevoke, companionRunning, companionSettings, companionState, rememberCompanionKeepAwake, setCompanionHostedUrl, setCompanionLifecycleListener, startCompanion, stopCompanion } from "./companion.mjs";
+import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
 import { autoStartCompanion } from "./companion-autostart.mjs";
-import { createPhoneLinkRoutes } from "./phone-link-routes.mjs";
+import { createPhoneLinkRoutes } from "./phone-link-routes.mjs"; import { reachableForKeepAwake } from "./keep-awake.mjs";
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { createMainPwaBridgeWake } from "./pwa-bridge-wake.mjs";
 import { createWorkspaceCredentialSaver } from "./workspace-credential-saver.mjs";
@@ -457,6 +486,18 @@ import { createWorkspaceCredentialSaver } from "./workspace-credential-saver.mjs
 const { isLocalSender: senderIsLocal, localOnly, localOnlySync, setLocalOrigin } = localOriginModule;
 /** This computer's page, or My Cloud's own page once it is home (home-window.mjs). */
 const localOrHome = (channel, handler) => (event, ...args) => (homeWindow.homePage(event) ? handler : localOnly(channel, handler))(event, ...args);
+
+let companionPowerBlocker = null;
+
+function syncCompanionKeepAwake(companionEnabled, keepAwake) {
+  const shouldBlock = companionEnabled && keepAwake;
+  if (shouldBlock && companionPowerBlocker === null) {
+    companionPowerBlocker = powerSaveBlocker.start("prevent-app-suspension");
+  } else if (!shouldBlock && companionPowerBlocker !== null) {
+    if (powerSaveBlocker.isStarted(companionPowerBlocker)) powerSaveBlocker.stop(companionPowerBlocker);
+    companionPowerBlocker = null;
+  }
+}
 
 const routineWake = createRoutineWakeHold({
   fetchStatus: () => (serverReady
@@ -498,6 +539,12 @@ installDesktopCrashListeners({
   mainWebContents: () => mainWindow?.webContents ?? null,
 });
 
+let managedCompanionConnector = null;
+let companionAccountService = null;
+let companionDesiredThisLaunch = false;
+let companionLaunchGeneration = 0;
+let advertisementTransition = Promise.resolve();
+
 /** Every credential writer goes through this one serialized hook, so concurrent saves never overwrite each other. */
 export async function updateSecureCredentialDocument(derive, afterPersist) {
   if (!secureCredentialState) throw new Error("Secure credentials are not ready");
@@ -508,36 +555,245 @@ export async function updateSecureCredentialDocument(derive, afterPersist) {
   }
 }
 
-const companion = createCompanionCoordinator({
-  ...managedCompanionTunnel,
-  ...companionModule,
-  deviceCounts,
-  app,
-  powerSaveBlocker,
-  getServerPort: () => SERVER_PORT,
-  getServerProc: () => serverProc,
-  getCompanionMutationToken: () => companionMutationToken,
-  readSecureCredentials: () => secureCredentials,
-  getLatestSecureCredentials: () => secureCredentialState?.read() ?? secureCredentials,
-  updateSecureCredentialDocument,
-  getCompanionE2E: () => companionE2E,
-  getTailnetShare: () => tailnetShare,
-  getPhoneLinkRoutes: () => phoneLinkRoutes,
-  managedRemoteAccessRefusal: () => managedRemoteAccessRefusal(),
-  log: slog,
+async function ensurePhoneSecretIdentity() {
+  const existing = readPhoneSecretIdentity(secureCredentialState?.read() ?? secureCredentials);
+  if (existing) {
+    phoneSecretIdentity = existing;
+    return existing;
+  }
+  try {
+    const created = await createPhoneSecretIdentity();
+    await updateSecureCredentialDocument((credentials) =>
+      withPhoneSecretIdentity(credentials, created),
+    );
+    phoneSecretIdentity = created;
+    return created;
+  } catch (error) {
+    phoneSecretIdentity = null;
+    slog(`phone credential key unavailable: ${error?.message ?? error}`);
+    return null;
+  }
+}
+
+function publicManagedCompanionState() {
+  const access = managedCompanionTunnelAccess(secureCredentials);
+  const status = managedCompanionConnector?.getStatus();
+  if (status) {
+    const publicState = {
+      status: status.status,
+      configured: status.configured,
+      ready: status.ready,
+    };
+    if (status.endpoint) publicState.url = status.endpoint;
+    if (status.retryInMs) publicState.retryInMs = status.retryInMs;
+    if (status.error) publicState.error = status.error;
+    return publicState;
+  }
+  return access
+    ? { status: "stopped", configured: true, ready: false, url: access.endpoint }
+    : { status: "unconfigured", configured: false, ready: false };
+}
+
+function decorateDesktopCompanionState(state) {
+  syncCompanionKeepAwake(reachableForKeepAwake(state, tailnetShare.state()), state.keepAwake === true);
+  return { ...state, managedConnection: publicManagedCompanionState(), tailnetShare: tailnetShare.state(), relayToken: companionE2E?.relayToken ?? null };
+}
+
+async function desktopCompanionState() {
+  return decorateDesktopCompanionState(await companionState());
+}
+
+function companionLaunchOptions(hostedUrl = null) {
+  return {
+    resourcesPath: process.resourcesPath,
+    harnessPort: SERVER_PORT,
+    mutationToken: companionMutationToken,
+    hostedUrl,
+    // Only an embedded server receives the private half; a dev server must not advertise the public key.
+    secretPublicKey: app.isPackaged && serverProc ? phoneSecretIdentity?.publicKey ?? null : null,
+    log: slog,
+  };
+}
+
+function ensureManagedCompanionConnector() {
+  if (managedCompanionConnector) return managedCompanionConnector;
+  managedCompanionConnector = createManagedCompanionTunnel({
+    binaryPath: resolveCloudflaredBinary({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    }),
+    guardianEntry: resolveManagedCompanionGuardian({ appPath: app.getAppPath() }),
+    runtimeExecutable: process.execPath,
+    runtimeRoot: path.join(app.getPath("userData"), "managed-companion-tunnel"),
+    onChange: (status) => {
+      slog(`managed companion connection ${status.status}`); companionAccountService?.connectorChanged(status);
+      if (!companionDesiredThisLaunch) return;
+      void reconcileCompanionAdvertisement(status.ready ? status.endpoint : null);
+    },
+    log: slog,
+  });
+  return managedCompanionConnector;
+}
+
+function reconcileCompanionAdvertisement(
+  endpoint,
+  ownedGeneration = companionLaunchGeneration,
+) {
+  const normalizedEndpoint = endpoint || null;
+  const work = advertisementTransition.then(async () => {
+    if (
+      ownedGeneration !== companionLaunchGeneration ||
+      !companionDesiredThisLaunch ||
+      !companionRunning() ||
+      companionAdvertisedHostedUrl() === normalizedEndpoint
+    ) {
+      return desktopCompanionState();
+    }
+    const updated = await setCompanionHostedUrl(normalizedEndpoint);
+    return { ...updated, managedConnection: publicManagedCompanionState() };
+  });
+  advertisementTransition = work.then(
+    () => {},
+    () => {},
+  );
+  return work;
+}
+
+async function startManagedCompanionConnection({ waitForVerification = true } = {}) {
+  if (companionAccountCleanupPending(secureCredentials)) {
+    return publicManagedCompanionState();
+  }
+  const access = companionRouteOn("https") ? managedCompanionTunnelAccess(secureCredentials) : null;
+  if (!access) return publicManagedCompanionState();
+  const target = companionOriginTarget();
+  if (!target) return publicManagedCompanionState();
+  const operation = ensureManagedCompanionConnector().start({ ...access, originTarget: target });
+  if (!waitForVerification) {
+    void operation.catch(() => {});
+    return publicManagedCompanionState();
+  }
+  const status = await operation;
+  await reconcileCompanionAdvertisement(status.ready ? status.endpoint : null);
+  return publicManagedCompanionState();
+}
+
+async function startDesktopCompanion({ waitForHosted = true, remember = true, routes = ["wifi", "relay"] } = {}) {
+  const refusal = managedRemoteAccessRefusal();
+  if (refusal) throw new Error(refusal);
+  companionDesiredThisLaunch = true;
+  companionLaunchGeneration += 1;
+  const localState = await startCompanion(companionLaunchOptions());
+  if (!localState.enabled || localState.error) {
+    companionDesiredThisLaunch = false;
+    return desktopCompanionState();
+  }
+  if (remember) for (const route of routes.filter((name) => ["wifi", "relay"].includes(name))) await rememberCompanionRoute(route, true);
+  phoneLinkRoutes.touched();
+  await startCheckedManagedConnection({ check: () => (companionRouteOn("https") && managedCompanionTunnelAccess(secureCredentials) ? companionAccountService?.checkStoredAddress() : null), start: startManagedCompanionConnection, wait: waitForHosted && routes.length > 0 && !companionRouteOn("relay"), desired: () => companionDesiredThisLaunch });
+  return desktopCompanionState();
+}
+
+async function stopDesktopCompanion({ remember = true } = {}) {
+  companionDesiredThisLaunch = false;
+  companionLaunchGeneration += 1;
+  if (remember) { for (const route of ["wifi", "relay", "tailscale", "https"]) await rememberCompanionRoute(route, false); await tailnetShare.apply(companionSettings().routes.tailscale); }
+  syncCompanionKeepAwake(false, false);
+  await managedCompanionConnector?.stop();
+  await stopCompanion();
+  return desktopCompanionState();
+}
+
+const tailnetShare = createTailnetShare({ check: checkTailscale, allowed: () => remotePolicyAllows({ managed: app.isPackaged && !desktopRemoteAccess, client: managedDesktop }), markerFile: () => path.join(app.getPath("userData"), "tailnet-serve.marker"), httpsPorts: DEFAULT_HTTPS_SERVE_PORTS, log: slog }); const phoneLinkRoutes = createPhoneLinkRoutes({ shareChanged: () => tailnetShare.apply(companionSettings().routes.tailscale), rememberRoute: rememberCompanionRoute, routeOn: companionRouteOn, tailscaleRoute: () => companionSettings().routes.tailscale, dismissNotice: dismissCompanionNotice, state: () => desktopCompanionState(), running: companionRunning, log: slog, changed: (route, on) => (route !== "https" ? companionE2E?.reconcile() : on ? startManagedCompanionConnection({ waitForVerification: false }) : stopManagedCompanionEndpointLocally()),
+  wake: () => (!companionRunning() && companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady }) ? startDesktopCompanion({ waitForHosted: false, remember: false }) : null), sleep: () => stopDesktopCompanion({ remember: false }) });
+setCompanionMigrationFacts(() => ({ managedAddress: Boolean(managedCompanionTunnelAccess(secureCredentials)) }));
+
+setCompanionLifecycleListener(({ expected, pid }) => {
+  if (expected) return;
+  slog(`owned companion exited unexpectedly pid=${pid ?? "unknown"}`);
+  companionDesiredThisLaunch = false;
+  companionLaunchGeneration += 1;
+  syncCompanionKeepAwake(false, false);
+  void managedCompanionConnector?.stop().catch(() => {});
 });
 
-const tailnetShare = createTailnetShare({ check: checkTailscale, allowed: () => remotePolicyAllows({ managed: app.isPackaged && !desktopRemoteAccess, client: managedDesktop }), markerFile: () => path.join(app.getPath("userData"), "tailnet-serve.marker"), httpsPorts: DEFAULT_HTTPS_SERVE_PORTS, log: slog });
-const phoneLinkRoutes = createPhoneLinkRoutes({ shareChanged: () => tailnetShare.apply(companionSettings().routes.tailscale), rememberRoute: rememberCompanionRoute, routeOn: companionRouteOn, tailscaleRoute: () => companionSettings().routes.tailscale, dismissNotice: dismissCompanionNotice, state: () => companion.desktopState(), running: companionRunning, log: slog, changed: (route, on) => (route !== "https" ? companionE2E?.reconcile() : on ? companion.startManagedConnection({ waitForVerification: false }) : companion.stopManagedEndpointLocally()),
-  wake: () => (!companionRunning() && companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady }) ? companion.startDesktop({ waitForHosted: false, remember: false }) : null), sleep: () => companion.stopDesktop({ remember: false }) });
-companion.registerCompanionHooks();
+/** Stops advertising the hosted route but keeps the retry credentials until remote cleanup is scheduled. */
+async function stopManagedCompanionEndpointLocally() {
+  await managedCompanionConnector?.stop();
+  if (companionDesiredThisLaunch) await reconcileCompanionAdvertisement(null);
+  return publicManagedCompanionState();
+}
 
-function gatherDiagnostics() {
-  return gatherDesktopDiagnostics({
-    serverPort: () => SERVER_PORT,
-    logDir: LOG_DIR,
-    crashLogPath: DESKTOP_CRASH_LOG,
-    appInfo: () => ({
+async function activatePersistedManagedCompanionEndpoint() {
+  if (companionDesiredThisLaunch) {
+    return startManagedCompanionConnection({ waitForVerification: true });
+  }
+  return publicManagedCompanionState();
+}
+
+function installationDisplayName() {
+  const hostname = [...os.hostname()]
+    .filter((character) => character.codePointAt(0) >= 32 && character.codePointAt(0) !== 127)
+    .join("")
+    .trim();
+  return hostname.slice(0, 80) || "This computer";
+}
+
+function ensureCompanionAccountService() {
+  if (companionAccountService) return companionAccountService;
+  const baseURL = resolveCompanionControlPlaneURL({
+    isPackaged: app.isPackaged,
+    environment: process.env,
+  });
+  let client = null;
+  if (baseURL) {
+    try {
+      client = createControlPlaneClient({ baseURL });
+    } catch {
+    }
+  }
+  companionAccountService = createCompanionAccountService({
+    client,
+    readCredentials: () => secureCredentialState?.read() ?? secureCredentials,
+    updateCredentials: updateSecureCredentialDocument,
+    identity: {
+      name: installationDisplayName(),
+      platform:
+        process.platform === "win32"
+          ? "windows"
+          : process.platform === "darwin"
+            ? "darwin"
+            : "linux",
+      appVersion: app.getVersion().slice(0, 64),
+    },
+    newClientInstanceId: randomUUID,
+    activatePersistedEndpoint: activatePersistedManagedCompanionEndpoint,
+    stopManagedEndpoint: stopManagedCompanionEndpointLocally,
+    managedConnectionState: publicManagedCompanionState,
+    companionIsOn: () => companionDesiredThisLaunch,
+    autoRecover: true,
+    onDemand: true,
+    managedEndpointNeeded: async () =>
+      companionRunning() ? managedEndpointNeed(await companionState().catch(() => null)) : null,
+    relay: { capable: () => companionE2E?.enabled === true, legacyDevices: async () => (companionRunning() ? deviceCounts(await companionState().catch(() => null)).legacy : null) }, installationChanged: () => void companionE2E?.prime(),
+    log: (line) => slog(line),
+  });
+  return companionAccountService;
+}
+
+// Everything the bug-report bundle needs: config is booleans only and the log is redacted, since it is pasted into public issues.
+async function gatherDiagnostics() {
+  const serverStatus = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/config`, {
+    signal: AbortSignal.timeout(3_000),
+  })
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null);
+  const performance = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/diagnostics/performance`, { signal: AbortSignal.timeout(3_000) }).then((res) => (res.ok ? res.json() : null)).then((body) => (typeof body?.text === "string" ? body.text : "")).catch(() => "");
+  const log = readSafeLogTail(path.join(LOG_DIR, "server.log"));
+  const desktopLog = readSafeLogTail(DESKTOP_CRASH_LOG);
+  const updaterLog = readSafeLogTail(path.join(LOG_DIR, "updater.log"));
+  return buildDiagnosticsReport({
+    appInfo: {
       version: app.getVersion(),
       platform: process.platform,
       arch: process.arch,
@@ -545,11 +801,25 @@ function gatherDiagnostics() {
       node: process.versions.node,
       packaged: app.isPackaged,
       uptimeSeconds: Math.round(process.uptime()),
-    }),
+    },
+    configSummary: serverStatus ?? {}, performance,
+    desktopLogTail: desktopLog?.tail ?? "",
+    updaterLogTail: updaterLog?.tail ?? "",
+    logTail: log?.tail ?? "",
   });
 }
 
 let serverStartConflictOnly = false;
+
+function syncPhoneSecretKey(proc) {
+  const message = phoneSecretPrivateKeyMessage(phoneSecretIdentity);
+  if (!message) return;
+  try {
+    proc.postMessage(message);
+  } catch (error) {
+    slog(`phone credential key sync failed: ${error?.message ?? error}`);
+  }
+}
 
 const cloudEncryption = { available: async () => (await safeStorage.isAsyncEncryptionAvailable()) && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text"), encrypt: value => safeStorage.encryptStringAsync(value), decrypt: value => safeStorage.decryptStringAsync(value) };
 const credentialRecordStore = (name, encryption) => PRIVATE_FILE_CREDENTIALS
@@ -571,8 +841,8 @@ function ensureCloudAccount() {
       sendUpdaterState();
       cloudPower.changed(); computerSharing?.cloudChanged(); try { placesTogether.scopeChanged(); } catch {} try { void botLink?.look(); } catch {} try { void oneHome.kick(); void homeWindow.changed(); announceAddedCloud(state); railChanged(); } catch {}
       void includedX.onState(state); void includedPages.onState(state); updatesConsent?.accountChanged(state); accounts.tell();
-      cloudMain.refreshMenus();
-      cloudMain.announceReady(state);
+      refreshCloudMenus();
+      announceCloudReady(state);
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
         !activeRemote(environmentsState) && !desktopRemoteAccess) mainWindow.webContents.send("cloud-account:state-changed", state);
     },
@@ -586,60 +856,57 @@ function cloudTrialNotices() {
   return trialNotices ??= createTrialNotices(jsonFile(path.join(app.getPath("userData"), "cloud-trial-notices.json")));
 }
 
-const cloudMain = createCloudMainCoordinator({
-  app,
-  nativeImage,
-  Notification,
-  getServerPort: () => SERVER_PORT,
-  isServerReady: () => serverReady,
-  getDesktopRemoteAccess: () => desktopRemoteAccess,
-  getCloudAccount: () => cloudAccount,
-  ensureCloudAccount,
-  cloudAccountRestored,
-  getAccounts: () => accounts,
-  getEnvironmentsState: () => environmentsState,
-  getRememberedHome: () => rememberedHome,
-  getMainWindow: () => mainWindow,
-  createWindow,
-  getDesktopTray: () => desktopTray,
-  appWindows,
-  activateExistingWindow,
-  activeRemote,
-  withActive,
-  persistEnvironments,
-  LOCAL_ID,
-  senderIsLocal,
-  rendererOrigin,
-  nativeText,
-  nativeT,
-  workspaceMenuAction,
-  refreshApplicationMenu,
-  getHomeWindow: () => homeWindow,
-  showHome,
-  connectCloudHome,
-  getCloudBuy: () => cloudBuy,
-  getCloudLook: () => cloudLook,
-});
-
-const companyBackups = createCompanyBackupCoordinator({
-  app,
-  desktopDataDir,
-  getManagedDesktop: () => managedDesktop,
-  ensureManagedDesktop,
-  getServerProc: () => serverProc,
-  isServerReady: () => serverReady,
-  getServerPort: () => SERVER_PORT,
-  getDesktopRemoteAccess: () => desktopRemoteAccess,
-  isDesktopShutdownStarted: () => desktopShutdownStarted,
-  getMainWindow: () => mainWindow,
-  getEnvironmentsState: () => environmentsState,
-  rendererOrigin,
-  activeEnvironment,
-  activeRemote,
-  workspaceSenderAllowed,
-  desktopMutationHeader: DESKTOP_MUTATION_HEADER,
-  desktopMutationToken,
-});
+let brandedBuild = null;
+async function readCloudOfferBrand() {
+  if (brandedBuild !== null || !app.isPackaged || desktopRemoteAccess) return;
+  const status = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/brand`, { signal: AbortSignal.timeout(3_000) })
+    .then(res => (res.ok ? res.json() : null)).catch(() => null);
+  if (!status || brandedBuild !== null) return;
+  brandedBuild = status.source === "file";
+  refreshApplicationMenu();
+}
+function cloudOffersAllowed() {
+  return app.isPackaged && !desktopRemoteAccess && brandedBuild === false;
+}
+async function cloudOffersReady() {
+  if (brandedBuild === null && serverReady) await readCloudOfferBrand();
+  return cloudOffersAllowed();
+}
+const menuDate = value => new Intl.DateTimeFormat(nativeText.intlTag(), { day: "numeric", month: "short" }).format(new Date(value));
+function cloudHomeEntry() {
+  const homeOrigin = cloudAccount?.homeTarget()?.origin ?? null;
+  return environmentsState.environments.find(candidate => isCloudHomeEntry(candidate, { homeOrigin, remembered: rememberedHome })) ?? null;
+}
+function cloudMenuSublabels() {
+  const entry = cloudHomeEntry();
+  const line = entry ? cloudMenuSublabel(cloudAccount?.state(), menuDate, nativeT) : null;
+  return entry && line ? { [entry.id]: line } : {};
+}
+const cloudColorDot = colorDotIcons(nativeImage);
+function cloudMenuOptions(source = "app_menu") {
+  return { sublabels: cloudMenuSublabels(), iconFor: cloudColorDot, ...(cloudOffersAllowed() ? { onAddCloud: () => void workspaceMenuAction(() => openCloudAdd(source)) } : {}) };
+}
+let cloudMenuKey = "";
+function refreshCloudMenus() {
+  const key = JSON.stringify([cloudOffersAllowed(), cloudMenuSublabels()]);
+  if (key === cloudMenuKey) return;
+  cloudMenuKey = key;
+  refreshApplicationMenu();
+}
+/** Add a Cloud… is always the sheet on this computer's page, which says what is true now (setting up, one Cloud for now). */
+async function openCloudAdd(source) {
+  if (!cloudOffersAllowed() || !serverReady) return;
+  await cloudAccountRestored();
+  if (activeRemote(environmentsState)) persistEnvironments(withActive(environmentsState, LOCAL_ID));
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow({ deferNavigation: true });
+  if (!desktopTray?.show()) activateExistingWindow(appWindows());
+  const action = source === "app_howto" ? "cloud-add-howto" : "cloud-add";
+  if (!win.webContents.isLoadingMainFrame() && senderIsLocal({ sender: win.webContents })) win.webContents.send("app:open-settings", action);
+  else await win.loadURL(`${rendererOrigin()}/?desktop-settings=${action}`);
+}
+const announceCloudReady = createCloudReadyNotice({ Notification, focused: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()),
+  sheetOpen: () => cloudBuy.sheetOpen(), name: () => cloudLook.current().name, shown: () => cloudAccount?.checkoutDone(), t: nativeT,
+  open: () => { if (!desktopTray?.show()) activateExistingWindow(appWindows()); void workspaceMenuAction(() => (homeWindow.cloudOrigin() ? showHome({ place: "cloud" }) : connectCloudHome())); } });
 
 function ensureManagedDesktop() {
   if (managedDesktop) return managedDesktop;
@@ -668,8 +935,16 @@ function ensureManagedDesktop() {
     appVersion: app.getVersion(),
     openBrowser: url => shell.openExternal(url),
     onState: state => {
-      companyBackups.handleManagedDesktopState(state);
-      void tailnetShare.recheck();
+      if (state.status === "license-expired") companyBackupController?.abort(); void tailnetShare.recheck();
+      const lost = ["signed-out", "reauth-required"].includes(state.status), withoutStorage = state.status === "connected" && !state.cloudBackups;
+      if (lost || withoutStorage) {
+        companyBackupConfigurationRevision++;
+        companyBackupController?.abort();
+        preparedCompanyRestore = null;
+        if (withoutStorage) void companyBackupSchedule?.forget().catch(() => {});
+        publishCompanyBackupState({ busy: Boolean(companyBackupController) });
+      }
+      companyBackupSchedule?.reconcile();
       // Remote pages never receive local identity events, even in a window that once subscribed locally.
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
           !activeRemote(environmentsState) && !desktopRemoteAccess) {
@@ -677,8 +952,158 @@ function ensureManagedDesktop() {
       }
     },
   });
-  companyBackups.createSchedule(credentialRecordStore("company-backup-schedule.bin", encryption));
+  companyBackupSchedule = createCompanyBackupSchedule({
+    store: credentialRecordStore("company-backup-schedule.bin", encryption),
+    scope: companyBackupScope,
+    run: async (signal, scope) => {
+      if (companyBackupController || preparedCompanyRestore || companyRestoreCommitting || desktopShutdownStarted) throw companyBackupDeferred();
+      const proc = serverProc;
+      const status = await localBackupStatus(proc);
+      if (status.busy || status.pendingRestore) throw companyBackupDeferred();
+      const clientState = await collectCompanyBackupClientState(signal, scope, proc);
+      signal.throwIfAborted();
+      const current = companyBackupScope();
+      if (!current || current.key !== scope.key || current.generation !== scope.generation || proc !== serverProc || preparedCompanyRestore || companyRestoreCommitting) throw companyBackupDeferred();
+      return runCompanyBackup("backup", { clientState }, { signal, scope });
+    },
+    onState: schedule => publishCompanyBackupState({ ...companyBackupState, schedule }),
+  });
   return managedDesktop;
+}
+
+function companyBackupScope() {
+  if (desktopShutdownStarted || desktopRemoteAccess || !serverReady || !serverProc || activeEnvironment(environmentsState)) return null;
+  const client = managedDesktop, connection = client?.connection(), state = client?.state();
+  if (!connection || state?.status !== "connected" || !state.cloudBackups || connection.expiresAt <= Date.now()) return null;
+  const dataDir = path.resolve(desktopDataDir());
+  return { key: JSON.stringify([connection.portalOrigin, connection.organizationId, connection.email, dataDir]),
+    adopts: saved => {
+      try {
+        const value = JSON.parse(saved);
+        return Array.isArray(value) && value.length === 5 && typeof value[3] === "string" && value[0] === connection.portalOrigin &&
+          value[1] === connection.organizationId && value[2] === connection.email && value[4] === dataDir;
+      } catch { return false; }
+    },
+    generation: client.backupGeneration() };
+}
+
+function companyBackupDeferred() {
+  return Object.assign(new Error("Wait for this installation to be available for its daily backup."), { code: "workspace_busy" });
+}
+
+function collectCompanyBackupClientState(signal, scope, proc) {
+  const win = mainWindow, contents = win?.webContents, frame = contents?.mainFrame;
+  if (companyBackupClientStateRequest || !win || win.isDestroyed() || desktopRemoteAccess || activeEnvironment(environmentsState) ||
+      !frame?.url.startsWith(`${rendererOrigin()}/`)) return Promise.reject(companyBackupDeferred());
+  return new Promise((resolve, reject) => {
+    const requestId = randomUUID();
+    const finish = (error, value) => {
+      if (companyBackupClientStateRequest?.requestId !== requestId) return;
+      companyBackupClientStateRequest = null;
+      clearTimeout(timer); signal.removeEventListener("abort", abort);
+      if (error) reject(error); else resolve(value);
+    };
+    const abort = () => finish(companyBackupDeferred());
+    const timer = setTimeout(abort, 10_000); timer.unref?.();
+    companyBackupClientStateRequest = { requestId, win, contents, frame, url: frame.url, scope, proc, finish };
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) { abort(); return; }
+    try { contents.send("company-backups:collect-client-state", { requestId }); }
+    catch { abort(); }
+  });
+}
+
+function receiveCompanyBackupClientState(event, input) {
+  const pending = companyBackupClientStateRequest;
+  if (!pending || input?.requestId !== pending.requestId || event.sender !== pending.contents || event.senderFrame !== pending.frame) return;
+  const scope = companyBackupScope();
+  if (pending.win !== mainWindow || mainWindow.isDestroyed() || pending.url !== pending.frame.url ||
+      !workspaceSenderAllowed(event, mainWindow.webContents, environmentsState, rendererOrigin()) ||
+      procUnavailable() || !scope || scope.key !== pending.scope.key || scope.generation !== pending.scope.generation) {
+    pending.finish(companyBackupDeferred()); return;
+  }
+  function procUnavailable() { return pending.proc !== serverProc || !serverReady || desktopRemoteAccess || desktopShutdownStarted; }
+  const value = input.clientState;
+  if (input.unavailable || !value || typeof value !== "object" || Array.isArray(value) ||
+      Object.values(value).some(entry => typeof entry !== "string") || Buffer.byteLength(JSON.stringify(value)) > 2 * 1024 ** 2) {
+    pending.finish(companyBackupDeferred()); return;
+  }
+  pending.finish(null, Object.fromEntries(Object.entries(value)));
+}
+
+function publishCompanyBackupState(value) {
+  companyBackupState = { ...value, ...(companyBackupSchedule ? { schedule: companyBackupSchedule.state() } : {}) };
+  if (mainWindow && !mainWindow.isDestroyed() && !activeRemote(environmentsState) && !desktopRemoteAccess &&
+      mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`)) mainWindow.webContents.send("company-backups:state-changed", companyBackupState);
+}
+
+function localBackupRequest(proc, route, init = {}) {
+  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
+    throw new Error("This installation changed. Start this backup operation again.");
+  }
+  return fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit",
+    headers: { ...Object.fromEntries(new Headers(init.headers)), [DESKTOP_MUTATION_HEADER]: desktopMutationToken } });
+}
+
+async function localBackupStatus(proc) {
+  const response = await localBackupRequest(proc, "/api/workspace-backup/status", { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error("Local backup status is unavailable. Try again when this installation is ready.");
+  const status = await response.json();
+  if (proc !== serverProc || typeof status.busy !== "boolean" || typeof status.pendingRestore !== "boolean") throw new Error("This installation changed. Check backup status again.");
+  return status;
+}
+
+async function runCompanyBackup(kind, input, scheduled = null) {
+  if (companyBackupController || companyRestoreCommitting || desktopShutdownStarted || (scheduled && preparedCompanyRestore)) throw companyBackupDeferred();
+  const client = ensureManagedDesktop(), connection = client.connection();
+  if (!connection || !client.state().cloudBackups) throw new Error("Connect your organization and ask its administrator to enable cloud backups first.");
+  const generation = client.backupGeneration();
+  if (scheduled) {
+    scheduled.signal.throwIfAborted();
+    const scope = companyBackupScope();
+    if (!scope || scope.key !== scheduled.scope.key || scope.generation !== scheduled.scope.generation) throw companyBackupDeferred();
+  }
+  const proc = serverProc, controller = new AbortController();
+  const cancelScheduled = () => controller.abort();
+  scheduled?.signal.addEventListener("abort", cancelScheduled, { once: true });
+  const deadline = setTimeout(() => controller.abort(), 2 * 60 * 60_000); deadline.unref?.();
+  companyBackupController = controller;
+  preparedCompanyRestore = null;
+  publishCompanyBackupState({ busy: true, kind });
+  const progress = progress => publishCompanyBackupState({ busy: true, kind, progress });
+  try {
+    const status = await localBackupStatus(proc);
+    if (status.pendingRestore) {
+      publishCompanyBackupState({ busy: false, pendingRestore: true });
+      throw new Error("Restart MausBot to finish the pending restore before starting another backup operation.");
+    }
+    if (status.busy) throw companyBackupDeferred();
+    const transfers = createCompanyBackups({
+      tempRoot: path.join(app.getPath("temp"), "openmaus-company-backups"),
+      localRequest: (route, init) => localBackupRequest(proc, route, init),
+      portalRequest: (route, options) => client.requestBackup(route, { ...options, generation }),
+      availableBytes: async temporary => {
+        const volumes = await Promise.all([fs.promises.statfs(temporary), fs.promises.statfs(desktopDataDir())]);
+        return Math.min(...volumes.map(volume => volume.bavail * volume.bsize));
+      },
+    });
+    const result = kind === "backup" ? await transfers.backup({ ...input, appVersion: app.getVersion() }, controller.signal, progress)
+      : await transfers.prepareRestore(input, controller.signal, progress);
+    controller.signal.throwIfAborted();
+    if (proc !== serverProc || client.backupGeneration() !== generation || client.connection()?.deviceId !== connection.deviceId) throw new Error("This installation or its organization connection changed.");
+    if (kind === "restore") preparedCompanyRestore = { id: result.id, proc, deviceId: connection.deviceId };
+    publishCompanyBackupState({ busy: false, ...(kind === "backup" ? { lastBackupAt: Date.now() } : {}) });
+    return result;
+  } catch (error) {
+    const message = controller.signal.aborted ? "Cloud backup cancelled. This installation has not been replaced."
+      : error?.name === "CompanyBackupError" ? error.message : "Cloud backup could not complete. Check your organization connection and available disk space, then try again.";
+    publishCompanyBackupState({ busy: false, pendingRestore: companyBackupState.pendingRestore, message });
+    throw Object.assign(new Error(message), error?.code === "workspace_busy" ? { code: "workspace_busy" } : {});
+  } finally {
+    clearTimeout(deadline);
+    scheduled?.signal.removeEventListener("abort", cancelScheduled);
+    if (companyBackupController === controller) companyBackupController = null;
+  }
 }
 
 function syncDesktopMutationToken(proc) {
@@ -765,7 +1190,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     slog(`spawned pid=${proc.pid}`); launchRecord.mark("serverSpawned");
     if (!serverSupervisor.isCurrent(proc)) return;
     syncDesktopMutationToken(proc); void tailnetShare.attach(proc, port, companionSettings().routes.tailscale);
-    companion.syncPhoneSecretKey(proc); grantLocalComputer(proc, (child) => serverSupervisor.isCurrent(child)); browserPanes.attach(proc);
+    syncPhoneSecretKey(proc); grantLocalComputer(proc, (child) => serverSupervisor.isCurrent(child)); browserPanes.attach(proc);
   });
   let exited = false;
   proc.once("exit", (code) => {
@@ -840,32 +1265,180 @@ function syncManagedComposioCredentials() {
 
 let cuaReady = Promise.resolve({ mode: "unavailable", reason: "not-started" });
 const androidDevice = createAndroidDeviceController({ resourcesPath: process.resourcesPath });
+const displayMediaGuard = createDisplayMediaGuard();
+let displayMediaRequestCount = 0;
 
 function rendererOrigin() {
   return new URL(app.isPackaged || desktopRemoteAccess ? `http://127.0.0.1:${SERVER_PORT}` : DEV_URL).origin;
 }
 
-const desktopViewer = createDesktopViewerController({
-  createWindow: (options) => new BrowserWindow(options),
-  icon: APP_ICON,
-  backgroundColor: () => windowBackground(nativeTheme.shouldUseDarkColors),
-  shell,
-  errorPage: (message, retryUrl) => desktopViewerErrorPage(message, retryUrl, nativeText),
-  nativeT,
-});
+function respondToDisplayMediaRequest(callback, response) {
+  const error = invokeDisplayMediaCallback(callback, response);
+  if (error && response.video) {
+    console.error("[screen-preview] failed to deliver selected source:", error);
+  }
+}
 
-const screenWorkspace = createScreenWorkspaceController({
-  desktopCapabilities,
-  createDesktopWorkspaceManager,
-  createView: (options) => new WebContentsView(options),
-  randomUUID,
-  isPackaged: () => app.isPackaged,
-  rendererOrigin,
-  mainWindow: () => mainWindow,
-  desktopCapturer,
-  screen,
-});
-screenWorkspace.installIpc({ ipcMain, localOnly, localOnlySync });
+function notifyDesktopViewer(open) {
+  if (!desktopViewerOwner?.isDestroyed()) {
+    desktopViewerOwner.send("desktop-viewer:state", {
+      open,
+      contextId: desktopViewerContextId,
+    });
+  }
+}
+
+function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
+  if (!owner || owner.isDestroyed()) throw new Error("The MausBot window is unavailable");
+  const url = desktopViewerUrl(rawUrl);
+  const titleCandidate = Object.prototype.toString.call(rawTitle) === "[object String]" ? rawTitle.trim() : "";
+  const title = titleCandidate ? titleCandidate.slice(0, 80) : nativeT("native.viewer.fallbackTitle");
+
+  const nextContextId =
+    Object.prototype.toString.call(contextId) === "[object String]" ? contextId.slice(0, 120) : null;
+
+  // Clear the ref first so the stale window's close handler no-ops; a token-bearing URL is never retained.
+  if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) {
+    const previous = desktopViewerWindow;
+    const previousOwner = desktopViewerOwner;
+    const previousContextId = desktopViewerContextId;
+    desktopViewerWindow = null;
+    previous.close();
+    if (previousContextId !== nextContextId && previousOwner && !previousOwner.isDestroyed()) {
+      previousOwner.send("desktop-viewer:state", { open: false, contextId: previousContextId });
+    }
+  }
+  desktopViewerOwner = owner.webContents;
+  desktopViewerContextId = nextContextId;
+
+  const viewer = new BrowserWindow({
+    width: 1220,
+    height: 820,
+    minWidth: 760,
+    minHeight: 520,
+    parent: owner,
+    modal: false,
+    show: false,
+    title,
+    icon: APP_ICON,
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      // Non-persistent partition: provider cookies stay out of the app renderer and die on exit.
+      partition: "openmausbot-desktop-viewer",
+    },
+  });
+  desktopViewerWindow = viewer;
+  const viewerOrigin = url.origin;
+
+  viewer.webContents.session.setPermissionCheckHandler((_webContents, permission, requestingOrigin) =>
+    desktopViewerPermissionAllowed(permission, requestingOrigin, viewerOrigin),
+  );
+  viewer.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) =>
+    callback(desktopViewerPermissionAllowed(permission, details?.requestingUrl || webContents.getURL(), viewerOrigin)),
+  );
+
+  // A child window gets keystrokes only once focused; unfocused, typing lands in the app's composer.
+  viewer.once("ready-to-show", () => {
+    if (viewer.isDestroyed()) return;
+    viewer.show();
+    viewer.focus();
+    viewer.webContents.focus();
+  });
+  viewer.on("closed", () => {
+    if (desktopViewerWindow !== viewer) return;
+    desktopViewerWindow = null;
+    notifyDesktopViewer(false);
+    desktopViewerOwner = null;
+    desktopViewerContextId = null;
+  });
+  viewer.on("page-title-updated", (event) => {
+    event.preventDefault();
+    viewer.setTitle(title);
+  });
+  viewer.webContents.setWindowOpenHandler(({ url: target }) => {
+    try {
+      const external = desktopViewerUrl(target);
+      void shell.openExternal(external.toString());
+    } catch {
+    }
+    return { action: "deny" };
+  });
+  viewer.webContents.on("will-navigate", (event, target) => {
+    if (sameDesktopViewerOrigin(target, viewerOrigin)) return;
+    event.preventDefault();
+    try {
+      void shell.openExternal(desktopViewerUrl(target).toString());
+    } catch {
+    }
+  });
+  viewer.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => {
+    if (!isMainFrame || code === -3 || viewer.isDestroyed() || failedUrl.startsWith("data:")) return;
+    void viewer.loadURL(desktopViewerErrorPage(description || nativeT("native.viewer.noResponse"), url.toString(), nativeText));
+  });
+
+  notifyDesktopViewer(true);
+  void viewer.loadURL(url.toString()).catch((error) => {
+    if (viewer.isDestroyed()) return;
+    void viewer.loadURL(desktopViewerErrorPage(error?.message ?? nativeT("native.viewer.noResponse"), url.toString(), nativeText));
+  });
+  return true;
+}
+
+function ensureDesktopWorkspace(owner) {
+  if (!owner || owner.isDestroyed()) throw new Error("The MausBot window is unavailable");
+  if (desktopWorkspaceManager) {
+    if (desktopWorkspaceOwner !== owner) {
+      throw new Error("The two-desktop view belongs to another app window");
+    }
+    return desktopWorkspaceManager;
+  }
+
+  desktopWorkspaceOwner = owner;
+  const manager = createDesktopWorkspaceManager({
+    owner,
+    createView: (options) => new WebContentsView(options),
+    partitionPrefix: `openmausbot-desktop-workspace-${randomUUID()}`,
+    notify: (state) => {
+      if (!owner.isDestroyed() && !owner.webContents.isDestroyed()) {
+        owner.webContents.send("desktop-workspace:state", state);
+      }
+    },
+  });
+  desktopWorkspaceManager = manager;
+
+  // Native child views outlive the renderer DOM; close both panes so no secret-bearing noVNC URL survives.
+  owner.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) manager.closeAll();
+  });
+  owner.webContents.on("render-process-gone", () => manager.closeAll());
+  owner.once("closed", () => {
+    manager.closeAll();
+    if (desktopWorkspaceManager === manager) {
+      desktopWorkspaceManager = null;
+      desktopWorkspaceOwner = null;
+    }
+  });
+  return manager;
+}
+
+function desktopWorkspaceForEvent(event, create = false) {
+  const owner = mainWindow;
+  if (!owner || owner.isDestroyed() || event.sender !== owner.webContents) {
+    throw new Error("The two-desktop view is available only to the main app window");
+  }
+  if (desktopWorkspaceManager && desktopWorkspaceOwner !== owner) {
+    throw new Error("The two-desktop view belongs to another app window");
+  }
+  return create ? ensureDesktopWorkspace(owner) : desktopWorkspaceManager;
+}
+
+ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
+  event.returnValue = displayMediaGuard.begin(event.senderFrame);
+}));
 
 ipcMain.on("desktop:unread-count", (event, value) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
@@ -917,6 +1490,21 @@ const loginItem = createOpenAtLogin({ app, file: path.join(app.getPath("userData
 installOpenAtLogin({ ipcMain, guard: localOrHome, loginItem, changed: refreshApplicationMenu });
 let hiddenStart = false;
 
+async function openCloudSettings() {
+  if (!app.isPackaged || desktopRemoteAccess || !serverReady) return;
+  if (homeWindow.cloudOrigin()) {
+    await showHome({ place: "cloud" });
+    if (!desktopTray?.show()) activateExistingWindow(appWindows());
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("app:open-settings", "cloud-settings");
+    return;
+  }
+  if (activeRemote(environmentsState)) persistEnvironments(withActive(environmentsState, LOCAL_ID));
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow({ deferNavigation: true });
+  if (!desktopTray?.show()) activateExistingWindow(appWindows());
+  if (!win.webContents.isLoadingMainFrame() && senderIsLocal({ sender: win.webContents })) win.webContents.send("app:open-settings", "cloud-settings");
+  else await win.loadURL(`${rendererOrigin()}/?desktop-settings=cloud-settings`);
+}
+
 const lendingActivity = createActivityWindow({ BrowserWindow, icon: APP_ICON, background: () => windowBackground(nativeTheme.shouldUseDarkColors),
   entries: () => sharingController().activity(undefined, 200),
   locale: nativeText.intlTag });
@@ -955,7 +1543,7 @@ function refreshApplicationMenu() {
       onForget: (id) => void workspaceMenuAction(() => forgetEnvironment(id)), settingsFile: { enabled: settingsFile.available(), onOpen: () => void settingsFile.open(), onReload: () => void settingsFile.reload() },
       onOpenSettings: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("app:open-settings"); },
       openAtLogin: loginItem.available() ? { checked: loginItem.chosen(), onToggle: on => { loginItem.choose(on); refreshApplicationMenu(); } } : null,
-      ...cloudMain.menuOptions(),
+      ...cloudMenuOptions(),
       home: homeWindow.cloudOrigin() ? { origin: homeWindow.cloudOrigin(), onBack: () => void showHome({ place: "cloud" }) } : null, localPlace: !(ownHome?.origin()), t: nativeT,
     }),
   );
@@ -1100,7 +1688,7 @@ async function switchEnvironment(id, stale = () => false) {
   if (entry && cloudAccount && isCloudHomeEntry(entry, { homeOrigin: cloudAccount.homeTarget()?.origin ?? cloudAccount.state().machine?.origin, remembered: rememberedHome })) {
     try { await connectCloudHome(); return; } catch (error) {
       slog(`cloud home: could not connect from the Server menu (${error?.message ?? error})`);
-      if (!(await cloudHomeSignedIn(entry.origin))) { await cloudMain.openSettings(); return; }
+      if (!(await cloudHomeSignedIn(entry.origin))) { await openCloudSettings(); return; }
     }
   }
   if ((entry && handSaved(entry) && !(await serverOpens(entry, { t: nativeT, fetch: (...args) => browserSession().fetch(...args), dialog, forget: (gone) => forgetEnvironment(gone, false, true), tailnet: () => onTailnet(os.networkInterfaces()), onRetry: (targetId) => { savedServerStatus.sync(); savedServerStatus.retry(targetId); } }))) || stale()) return;
@@ -1188,6 +1776,27 @@ async function deliverOrganizationEntry() {
   let delivered = false;
   await workspaceMenuAction(async () => { delivered = await organizationEntry.request(); });
   return delivered;
+}
+
+async function openCloudEntry() {
+  if (!app.isPackaged) throw new Error("MausBot Cloud requires the installed desktop app.");
+  if (desktopRemoteAccess) throw new Error("This app is connected to another computer. Disconnect it to use MausBot Cloud on this computer.");
+  if (!serverReady) throw new Error("This installation is unavailable. Restart the app and open My Cloud again.");
+  await cloudAccountRestored();
+  if ((await homeWindow.refresh()).kind !== "computer") { await showHome({ place: "cloud" }); return true; }
+  const active = activeRemote(environmentsState);
+  const showingCloud = Boolean(active) && active.origin === cloudAccount?.homeTarget()?.origin;
+  if (active && !showingCloud) persistEnvironments(withActive(environmentsState, LOCAL_ID));
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow({ deferNavigation: !showingCloud });
+  if (showingCloud) return true;
+  const action = cloudLinkOpensSheet(cloudAccount?.state()) ? "cloud-add" : "cloud";
+  void cloudAccount?.refresh().catch(() => {});
+  if (!win.webContents.isLoadingMainFrame() && senderIsLocal({ sender: win.webContents })) {
+    win.webContents.send("app:open-settings", action);
+  } else {
+    await win.loadURL(`${rendererOrigin()}/?desktop-settings=${action}`);
+  }
+  return true;
 }
 
 function openWorkspaceSettings(computerId) {
@@ -1473,7 +2082,7 @@ function createWindow({ deferNavigation = false } = {}) {
     serverPort: () => SERVER_PORT,
     cuaReady: () => cuaReady,
     isHardwareAccelerationEnabled: () => app.isHardwareAccelerationEnabled(),
-    getDisplayMediaRequestCount: () => screenWorkspace.getDisplayMediaRequestCount(),
+    getDisplayMediaRequestCount: () => displayMediaRequestCount,
   });
 
   const remote = activeRemote(environmentsState);
@@ -1491,6 +2100,16 @@ function createWindow({ deferNavigation = false } = {}) {
   return win;
 }
 
+// From main so macOS attributes the Screen Recording prompt to the app, not the server.
+ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
+  if (process.platform !== "darwin" && process.platform !== "win32") return null;
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: 1280, height: 800 },
+  });
+  return sources[0]?.thumbnail.toDataURL() ?? null;
+}));
+
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.
 ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (_event, command) => {
   if (typeof command !== "string" || !command.trim()) return false;
@@ -1502,7 +2121,30 @@ ipcMain.handle("clipboard:write-text", localOnly("clipboard:write-text", (_event
 
 installFolderPickers({ ipcMain, dialog, windowFor: (sender) => BrowserWindow.fromWebContents(sender), mainWindow: () => mainWindow, remote: () => Boolean(desktopRemoteAccess), t: nativeT });
 
-installDiagnosticsExportIpc({ ipcMain, guard: localOrHome, windowFor: (sender) => BrowserWindow.fromWebContents(sender), dialog, t: nativeT, gather: gatherDiagnostics });
+// Secrets are never read, and the report is redacted again on the way out.
+ipcMain.handle("desktop:export-diagnostics", localOrHome("desktop:export-diagnostics", async (event) => {
+  const owner = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+  const report = await gatherDiagnostics();
+  const result = await dialog.showSaveDialog(owner, {
+    title: nativeT("native.picker.diagnostics"),
+    defaultPath: diagnosticsFileName(),
+    filters: [{ name: nativeT("native.picker.textFilter"), extensions: ["txt"] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  if (process.platform === "win32") {
+    fs.writeFileSync(result.filePath, report, { mode: 0o600 });
+  } else {
+    const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
+    const handle = fs.openSync(result.filePath, flags, 0o600);
+    try {
+      fs.fchmodSync(handle, 0o600);
+      fs.writeFileSync(handle, report, "utf8");
+    } finally {
+      fs.closeSync(handle);
+    }
+  }
+  return result.filePath;
+}));
 
 // The path is renderer-controlled: it must resolve inside ~/.openmausbot to a regular file, never a symlink escape.
 ipcMain.handle("desktop:save-file", localOnly("desktop:save-file", async (event, rawPath) => {
@@ -1566,19 +2208,41 @@ ipcMain.handle("desktop:open-external", localOnly("desktop:open-external", async
 // The Boat VNC viewer must be a top-level page for its token exchange.
 ipcMain.handle("desktop-viewer:open", localOnly("desktop-viewer:open", (event, rawUrl, title, contextId) => {
   const owner = BrowserWindow.fromWebContents(event.sender);
-  return desktopViewer.open(owner, rawUrl, title, contextId);
+  return openDesktopViewer(owner, rawUrl, title, contextId);
 }));
 
-ipcMain.handle("browser-pane:show", localOnly("browser-pane:show", (event, input) => { if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("The browser pane belongs to the main app window"); return browserPanes.show(input); })); ipcMain.handle("browser-cookies:sources", localOnly("browser-cookies:sources", (event) => { fromAppWindow(event, mainWindow); return browserPanes.cookieSources(); })); ipcMain.handle("browser-cookies:offer", localOnly("browser-cookies:offer", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.cookieOffer(input); })); ipcMain.handle("browser-cookies:import", localOnly("browser-cookies:import", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.importCookies(input); }));
+// URL validation, sandboxing, session isolation and the one-interactive-pane rule stay here, not in the renderer.
+ipcMain.handle("desktop-workspace:open", localOnly("desktop-workspace:open", (event, input) =>
+  desktopWorkspaceForEvent(event, true).open(input),
+));
+ipcMain.handle("desktop-workspace:layout", localOnly("desktop-workspace:layout", (event, items) => {
+  const manager = desktopWorkspaceForEvent(event);
+  if (!manager) return false;
+  return manager.layout(items);
+})); ipcMain.handle("browser-pane:show", localOnly("browser-pane:show", (event, input) => { if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("The browser pane belongs to the main app window"); return browserPanes.show(input); })); ipcMain.handle("browser-cookies:sources", localOnly("browser-cookies:sources", (event) => { fromAppWindow(event, mainWindow); return browserPanes.cookieSources(); })); ipcMain.handle("browser-cookies:offer", localOnly("browser-cookies:offer", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.cookieOffer(input); })); ipcMain.handle("browser-cookies:import", localOnly("browser-cookies:import", (event, input) => { fromAppWindow(event, mainWindow); return browserPanes.importCookies(input); }));
+ipcMain.handle("desktop-workspace:set-interactive", localOnly("desktop-workspace:set-interactive", (event, contextId) => {
+  const manager = desktopWorkspaceForEvent(event);
+  if (!manager) return contextId == null;
+  return manager.setInteractive(contextId);
+}));
+ipcMain.handle("desktop-workspace:close", localOnly("desktop-workspace:close", (event, contextId) => {
+  const manager = desktopWorkspaceForEvent(event);
+  if (!manager) return true;
+  return manager.close(contextId);
+}));
 
 // Only the owner of the current viewer may close it.
-ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (_event, contextId) =>
-  desktopViewer.close(contextId),
-));
+ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (_event, contextId) => {
+  const scoped = Object.prototype.toString.call(contextId) === "[object String]" ? contextId : null;
+  if (scoped !== desktopViewerContextId) return false;
+  if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) desktopViewerWindow.close();
+  return true;
+}));
 
-ipcMain.handle("desktop-viewer:state-now", localOnly("desktop-viewer:state-now", () =>
-  desktopViewer.stateNow(),
-));
+ipcMain.handle("desktop-viewer:state-now", localOnly("desktop-viewer:state-now", () => ({
+  open: Boolean(desktopViewerWindow && !desktopViewerWindow.isDestroyed()),
+  contextId: desktopViewerContextId,
+})));
 
 // No Screen Recording request path: on macOS 15+ preflight caches per process, a helper is TCC-attributed
 // to itself on macOS 26, and Sequoia re-prompts anyway. The first real in-process capture prompts correctly.
@@ -1603,16 +2267,41 @@ ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
 const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, browserSession, t: nativeT, appleSpeech: nativeActions.appleSpeech,
   speech: { start: startSpeech, stop: stopSpeech, finish: finishSpeech, busy: speechBusy }, packaged: app.isPackaged, devUrl: DEV_URL, nativeImage, iconPath: APP_ICON, openLink: queueChatLink, reveal: revealForLink, log: slog });
 
+ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
 const managedRemoteAccessRefusal = () => remoteAccessRefusal(managedDesktop?.policy?.());
 const tailscaleSetup = createTailscaleSetup({ check: checkTailscale, openExternal: (url) => shell.openExternal(url), openPath: (target) => shell.openPath(target), log: slog });
 installTailscaleFunnelIpc({ ipcMain, localOnly, port: () => SERVER_PORT, allowed: () => !desktopRemoteAccess && !managedRemoteAccessRefusal() }); installTailscaleSetupIpc({ ipcMain, guard: handler => (event, ...args) => (chromeRail?.owns(event) ? handler(event, ...args) : localOnly("tailscale-setup", handler)(event, ...args)), setup: tailscaleSetup });
-companion.installCompanionIpc({ ipcMain, localOnly });
+ipcMain.handle("companion:start", localOnly("companion:start", (_event, routes) => startDesktopCompanion({ routes: Array.isArray(routes) ? routes : undefined })));
+ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion()));
+ipcMain.handle("companion:keep-awake", localOnly("companion:keep-awake", async (_event, enabled) => {
+  rememberCompanionKeepAwake(Boolean(enabled));
+  return desktopCompanionState();
+}));
 ipcMain.handle("routines:wake-state", localOnly("routines:wake-state", () => routineWake.poll()));
 ipcMain.handle("routines:keep-awake", localOnly("routines:keep-awake", async (_event, enabled) => {
   rememberRoutineWake(app.getPath("userData"), Boolean(enabled));
   return routineWake.poll();
 }));
 phoneLinkRoutes.install(ipcMain, localOnly);
+ipcMain.handle("companion:pairing", localOnly("companion:pairing", (_event, open, expectedToken) => {
+  const refusal = open ? managedRemoteAccessRefusal() : null;
+  if (refusal) throw new Error(refusal);
+  phoneLinkRoutes.touched();
+  return companionPairing(Boolean(open), expectedToken).then(decorateDesktopCompanionState);
+}));
+ipcMain.handle("companion:cloud-desktop", localOnly("companion:cloud-desktop", (_event, deviceId, allowed) =>
+  companionCloudDesktopAccess(deviceId, Boolean(allowed)).then(() => desktopCompanionState()),
+));
+ipcMain.handle("companion:browser-control", localOnly("companion:browser-control", (_event, deviceId, allowed) =>
+  companionBrowserControlAccess(deviceId, Boolean(allowed)).then(() => desktopCompanionState()),
+));
+ipcMain.handle("companion:revoke", localOnly("companion:revoke", (_event, deviceId) =>
+  companionRevoke(deviceId).then(() => desktopCompanionState()),
+));
+ipcMain.handle("companion:pairing-renew", localOnly("companion:pairing-renew", (_event, expectedToken) => companionPairingRenew(expectedToken).then(decorateDesktopCompanionState)));
+ipcMain.handle("companion:routes", localOnly("companion:routes", (_event, deviceId, routes) =>
+  companionDeviceRoutes(deviceId, routes === "local" ? "local" : "any").then(() => desktopCompanionState()),
+));
 
 function publicDesktopRemoteState() {
   return desktopRemoteAccess
@@ -1665,14 +2354,53 @@ ipcMain.handle("desktop-remote:disconnect", localOnly("desktop-remote:disconnect
   return { active: false };
 }));
 
-companion.installAccountIpc({ ipcMain, localOnly });
+// Auth and connector credentials never cross this boundary.
+ipcMain.handle("companion-account:state", localOnly("companion-account:state", () => ensureCompanionAccountService().state()));
+ipcMain.handle("companion-account:request-code", localOnly("companion-account:request-code", (_event, email) =>
+  ensureCompanionAccountService().requestCode(email),
+));
+ipcMain.handle("companion-account:verify-code", localOnly("companion-account:verify-code", (_event, email, code) =>
+  ensureCompanionAccountService().verifyCode(email, code),
+));
+ipcMain.handle("companion-account:retry", localOnly("companion-account:retry", () => ensureCompanionAccountService().retry()));
+ipcMain.handle("companion-account:prepare", localOnly("companion-account:prepare", () => {
+  const refusal = managedRemoteAccessRefusal(); if (refusal) throw new Error(refusal);
+  void companionE2E?.prime(); // a person is pairing: with Anywhere on, the encrypted connection starts before a code opens
+  return rememberCompanionRoute("https", true).then(() => ensureCompanionAccountService().prepare());
+}));
+ipcMain.handle("companion-account:sign-out", localOnly("companion-account:sign-out", () => ensureCompanionAccountService().signOut()));
 
 const workspaceOnly = (handler) => (event, ...args) => {
   if (!workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin())) throw new Error("These controls are only available in the main desktop window");
   return handler(event, ...args);
 };
 const localWorkspaceOnly = (channel, handler) => localOnly(channel, workspaceOnly(handler));
-cloudMain.installIpc({ ipcMain, localWorkspaceOnly });
+// No renderer-supplied address, token, paid flag or callback can choose an account or activate Pro.
+for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refresh", "signOut", "openDashboard", "offer", "resetSaved"]) {
+  ipcMain.handle(`cloud-account:${method}`, localWorkspaceOnly(`cloud-account:${method}`, () => (method === "signOut" ? accounts.signOutActive() : ensureCloudAccount()[method]())));
+}
+ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {
+  if (!(await cloudOffersReady())) throw new Error("MausBot Cloud isn't offered in this app.");
+  const client = ensureCloudAccount();
+  if (typeof plan !== "string" || !CHECKOUT_SOURCES.includes(source)) throw new Error("Choose a plan to continue.");
+  const offer = await client.offer();
+  if (!offer?.plans.some(entry => entry.tier === plan)) throw new Error("Choose a plan to continue.");
+  return client.checkout(plan, source);
+}));
+// The machine and its code come from the verified session in main, never from the renderer.
+ipcMain.handle("cloud-account:connectHome", localWorkspaceOnly("cloud-account:connectHome", () => connectCloudHome()));
+ipcMain.handle("cloud-account:connectHomeForPhone", localWorkspaceOnly("cloud-account:connectHomeForPhone", () => connectCloudHome("phone")));
+// The page names a team only; the team and its Cloud come from the verified session, opened as the switcher opens it.
+ipcMain.handle("cloud-account:openTeam", localWorkspaceOnly("cloud-account:openTeam", async (_event, teamId) => {
+  const current = ensureCloudAccount().state();
+  const team = current.status === "connected" ? current.teams?.find(entry => entry.id === teamId) ?? null : null;
+  if (!team) throw new Error("You're not in that team.");
+  homeWindow.cancel();
+  await showHome({ place: { team: team.id, name: team.name } });
+}));
+// Cancel trial / Cancel plan and Keep my plan: the page sends the survey's words only; the Cloud is the verified session's own.
+ipcMain.handle("cloud-account:cancelPlan", localWorkspaceOnly("cloud-account:cancelPlan", (_event, survey) => ensureCloudAccount().cancelPlan(survey)));
+ipcMain.handle("cloud-account:keepPlan", localWorkspaceOnly("cloud-account:keepPlan", () => ensureCloudAccount().keepPlan()));
 ipcMain.handle("organization:settings-opened", localWorkspaceOnly("organization:settings-opened", () => organizationEntry.settingsOpened()));
 ipcMain.handle("organization:state", localWorkspaceOnly("organization:state", () => ensureManagedDesktop().state()));
 ipcMain.handle("organization:begin", localWorkspaceOnly("organization:begin", (_event, input) => ensureManagedDesktop().begin(input)));
@@ -1680,11 +2408,52 @@ ipcMain.handle("organization:reopen", localWorkspaceOnly("organization:reopen", 
 ipcMain.handle("organization:cancel", localWorkspaceOnly("organization:cancel", () => ensureManagedDesktop().cancelEnrollment()));
 ipcMain.handle("organization:refresh", localWorkspaceOnly("organization:refresh", () => ensureManagedDesktop().refresh()));
 ipcMain.handle("organization:disconnect", localWorkspaceOnly("organization:disconnect", () => {
-  companyBackups.cancelForDisconnect();
+  companyBackupConfigurationRevision++;
+  companyBackupController?.abort(); preparedCompanyRestore = null;
   const client = ensureManagedDesktop();
   return client.disconnect();
 }));
-companyBackups.installIpc({ ipcMain, localWorkspaceOnly });
+ipcMain.on("company-backups:client-state", receiveCompanyBackupClientState);
+ipcMain.handle("company-backups:configure-schedule", localWorkspaceOnly("company-backups:configure-schedule", async (_event, input) => {
+  ensureManagedDesktop();
+  const revision = ++companyBackupConfigurationRevision;
+  if (input?.enabled === true) {
+    const scope = companyBackupScope(), proc = serverProc;
+    if (!scope || companyBackupController || preparedCompanyRestore || companyRestoreCommitting) throw companyBackupDeferred();
+    const status = await localBackupStatus(proc), current = companyBackupScope();
+    if (revision !== companyBackupConfigurationRevision || status.busy || status.pendingRestore || !current || scope.key !== current.key || scope.generation !== current.generation ||
+        companyBackupController || preparedCompanyRestore || companyRestoreCommitting) throw companyBackupDeferred();
+  }
+  await companyBackupSchedule.configure(input);
+  return { ...companyBackupState, schedule: companyBackupSchedule.state() };
+}));
+ipcMain.handle("company-backups:state", localWorkspaceOnly("company-backups:state", async () => {
+  const status = await localBackupStatus(serverProc);
+  return { ...companyBackupState, pendingRestore: status.pendingRestore };
+}));
+ipcMain.handle("company-backups:list", localWorkspaceOnly("company-backups:list", () => ensureManagedDesktop().requestBackup("/api/desktop/backups")));
+ipcMain.handle("company-backups:create", localWorkspaceOnly("company-backups:create", (_event, input) => runCompanyBackup("backup", input)));
+ipcMain.handle("company-backups:preview", localWorkspaceOnly("company-backups:preview", (_event, input) => runCompanyBackup("restore", input)));
+ipcMain.handle("company-backups:cancel", localWorkspaceOnly("company-backups:cancel", () => { companyBackupController?.abort(); }));
+ipcMain.handle("company-backups:delete", localWorkspaceOnly("company-backups:delete", (_event, input) => {
+  if (companyBackupController || input?.confirmation !== "DELETE" || !/^[a-f0-9-]{36}$/.test(input?.id)) throw new Error("Confirm the exact backup to delete when no transfer is running.");
+  return ensureManagedDesktop().requestBackup(`/api/desktop/backups/${input.id}`, { method: "DELETE" });
+}));
+ipcMain.handle("company-backups:restore", localWorkspaceOnly("company-backups:restore", async (_event, input) => {
+  const client = ensureManagedDesktop(), connection = client.connection();
+  if (companyBackupController || companyRestoreCommitting || !preparedCompanyRestore || preparedCompanyRestore.id !== input?.id || input?.confirmation !== "REPLACE" ||
+      !connection || client.state().status !== "connected" || !client.state().cloudBackups || connection.expiresAt <= Date.now() ||
+      preparedCompanyRestore.proc !== serverProc || preparedCompanyRestore.deviceId !== connection.deviceId) throw new Error("Preview this backup again and type REPLACE to confirm.");
+  // Consume the preview before yielding, so duplicate IPC cannot commit it twice.
+  preparedCompanyRestore = null;
+  companyRestoreCommitting = true;
+  try {
+    const response = await localBackupRequest(serverProc, "/api/workspace-backup/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: input.id, confirmation: "REPLACE" }) });
+    if (!response.ok) throw new Error("This installation could not be replaced. Check local backup status before trying again.");
+    publishCompanyBackupState({ busy: false, pendingRestore: true });
+    return await response.json();
+  } finally { companyRestoreCommitting = false; }
+}));
 
 function myCloud() {
   return myCloudOrigin({ account: cloudAccount, remembered: rememberedHome, remoteAccess: desktopRemoteAccess });
@@ -1726,12 +2495,12 @@ const savedWorkspace = id => {
 };
 // The buying sheet (cloud-buy.mjs): its channels, and the Cloud's name and colour (Servers entry once listed).
 const cloudLook = createCloudLook({ store: lookFile(() => path.join(app.getPath("userData"), cloudTarget(process.env).look), fs), accountId: () => cloudAccount?.state().account?.id ?? null,
-  homeEntry: () => cloudMain.homeEntry(), saveEntry: (origin, look) => persistEnvironments(withEnvironmentLook(environmentsState, origin, look)), listedName: () => homeLook(cloudAccount?.state())?.name ?? null });
-const cloudBuy = installCloudBuy({ ipcMain, guard: localWorkspaceOnly, client: ensureCloudAccount, offersReady: () => cloudMain.offersReady(), clipboard, look: cloudLook });
+  homeEntry: cloudHomeEntry, saveEntry: (origin, look) => persistEnvironments(withEnvironmentLook(environmentsState, origin, look)), listedName: () => homeLook(cloudAccount?.state())?.name ?? null });
+const cloudBuy = installCloudBuy({ ipcMain, guard: localWorkspaceOnly, client: ensureCloudAccount, offersReady: cloudOffersReady, clipboard, look: cloudLook });
 const settingsFile = createSettingsFile({ here: () => localPageShown({ remoteAccess: Boolean(desktopRemoteAccess), pageUrl: mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : "", localOrigin: rendererOrigin(), homePath: HOME_SCREEN_PATH }), dataDir: () => runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()), request: (...args) => localServerRequest(...args), shell, dialog, fs, t: nativeT, log: slog });
 const localServerRequest = (route, init = {}) => (serverProc && serverReady ? fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, [DESKTOP_MUTATION_HEADER]: desktopMutationToken } }) : Promise.reject(new Error("not running"))); launchRecord.deliverWith((part) => localServerRequest("/api/diagnostics/launch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(part), signal: AbortSignal.timeout(5_000) }).then((res) => res.json()));
 const teamProfileSeeds = createTeamProfileSeeds({ teamFetch: (...args) => browserSession().fetch(...args), localRequest: localServerRequest, log: slog });
-const oneHome = installOneHome({ ipcMain, clean: cleanWorkspace, cloudPage: cloudPageAsking, pageOrigin: activePageOrigin, confirmMove: confirmTeamMove, server: () => serverProc, cookieFetch: (...args) => browserSession().fetch(...args), home: () => (myCloud() && cloudAccount ? { origin: myCloud(), grant: () => cloudAccount.pairHome() } : null), power: cloudPower, file: () => path.join(app.getPath("userData"), "cloud-send.json"), localRequest: localServerRequest, space: { disk: () => cloudPlanDisk(ensureCloudAccount().state()), grow: sizeGb => ensureCloudAccount().growDisk(sizeGb) }, reconnect: origin => signInCloudSession({ origin, mine: myCloud(), pair: () => ensureCloudAccount().pairHome(), fetch: (...args) => browserSession().fetch(...args) }), window: () => (desktopRemoteAccess ? null : mainWindow), localOrigin: rendererOrigin, account: () => cloudAccount, journalFile: () => path.join(app.getPath("userData"), "one-home.json"), tempRoot: () => path.join(app.getPath("temp"), "openmaus-one-home"), lend: projects => sharingController().lendProjects(projects), phone: { paired: () => companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady }), start: () => companion.startDesktop({ waitForHosted: false, remember: false }).then(() => {}) }, openHome: () => void showHome({ place: "cloud" }), openTeam: team => void showHome({ place: { team: team.id, name: team.name } }), openLocal: () => void showHome(), restart: () => relaunchAfterDesktopRemoteChange(), version: app.getVersion(), log: slog, other: () => ownHome, accountsHere: () => accountRing()?.count() ?? 1, chooses: true, t: nativeT }); ownHome = installOwnHome({ t: nativeT, localRequest: localServerRequest, fetch: (...args) => browserSession().fetch(...args), environments: () => environmentsState.environments, handoff: what => oneHome.handoff(what), cloudJournal: () => oneHome.journal(), journal: jsonFile(path.join(app.getPath("userData"), "own-home.json")), choice: jsonFile(path.join(app.getPath("userData"), "own-home-choice.json")), sendState: jsonFile(path.join(app.getPath("userData"), "own-home-send.json")), lend: (projects, place) => sharingController().lendProjects(projects, place), phone: { paired: () => companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady }), start: () => companion.startDesktop({ waitForHosted: false, remember: false }).then(() => {}) }, openHome: place => void workspaceMenuAction(() => switchEnvironment(place.id)), lastInput: oneHome.lastInput, version: app.getVersion(), log: slog, onChange: () => { oneHome.publish(); computerSharing?.cloudChanged(); railChanged(); } }); botLink = createBotLinkMain({ wanted: () => placesTogether.on(), pref: jsonFile(path.join(app.getPath("userData"), PLACES_TOGETHER_FILE)), localRequest: localServerRequest, fetch: (...args) => browserSession().fetch(...args), cloud: () => ({ origin: myCloud(), account: cloudAccount?.state().account?.id ?? null, asleep: cloudPower.asleep(), signedOut: cloudAccount?.state().status === "signed-out" }), cloudName: () => nativeT("cloudSetup.myCloud"), changed: () => placesTogether.linkChanged(), log: slog }); twoPlaces = installTwoPlacesMain({ t: nativeT, ipcMain, guard: localWorkspaceOnly, localRequest: localServerRequest, fetch: (...args) => browserSession().fetch(...args), environments: () => environmentsState.environments, cloud: () => ({ origin: myCloud(), asleep: cloudPower.asleep() }), oneHome, ownHome, dismissed: jsonFile(path.join(app.getPath("userData"), "two-places.json")), account: () => cloudAccount, teamsRemembered: jsonFile(path.join(app.getPath("userData"), "team-places.json")), log: slog, tell: () => { if (mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("two-places:changed"); } });
+const oneHome = installOneHome({ ipcMain, clean: cleanWorkspace, cloudPage: cloudPageAsking, pageOrigin: activePageOrigin, confirmMove: confirmTeamMove, server: () => serverProc, cookieFetch: (...args) => browserSession().fetch(...args), home: () => (myCloud() && cloudAccount ? { origin: myCloud(), grant: () => cloudAccount.pairHome() } : null), power: cloudPower, file: () => path.join(app.getPath("userData"), "cloud-send.json"), localRequest: localServerRequest, space: { disk: () => cloudPlanDisk(ensureCloudAccount().state()), grow: sizeGb => ensureCloudAccount().growDisk(sizeGb) }, reconnect: origin => signInCloudSession({ origin, mine: myCloud(), pair: () => ensureCloudAccount().pairHome(), fetch: (...args) => browserSession().fetch(...args) }), window: () => (desktopRemoteAccess ? null : mainWindow), localOrigin: rendererOrigin, account: () => cloudAccount, journalFile: () => path.join(app.getPath("userData"), "one-home.json"), tempRoot: () => path.join(app.getPath("temp"), "openmaus-one-home"), lend: projects => sharingController().lendProjects(projects), phone: { paired: () => companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady }), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }).then(() => {}) }, openHome: () => void showHome({ place: "cloud" }), openTeam: team => void showHome({ place: { team: team.id, name: team.name } }), openLocal: () => void showHome(), restart: () => relaunchAfterDesktopRemoteChange(), version: app.getVersion(), log: slog, other: () => ownHome, accountsHere: () => accountRing()?.count() ?? 1, chooses: true, t: nativeT }); ownHome = installOwnHome({ t: nativeT, localRequest: localServerRequest, fetch: (...args) => browserSession().fetch(...args), environments: () => environmentsState.environments, handoff: what => oneHome.handoff(what), cloudJournal: () => oneHome.journal(), journal: jsonFile(path.join(app.getPath("userData"), "own-home.json")), choice: jsonFile(path.join(app.getPath("userData"), "own-home-choice.json")), sendState: jsonFile(path.join(app.getPath("userData"), "own-home-send.json")), lend: (projects, place) => sharingController().lendProjects(projects, place), phone: { paired: () => companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady }), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }).then(() => {}) }, openHome: place => void workspaceMenuAction(() => switchEnvironment(place.id)), lastInput: oneHome.lastInput, version: app.getVersion(), log: slog, onChange: () => { oneHome.publish(); computerSharing?.cloudChanged(); railChanged(); } }); botLink = createBotLinkMain({ wanted: () => placesTogether.on(), pref: jsonFile(path.join(app.getPath("userData"), PLACES_TOGETHER_FILE)), localRequest: localServerRequest, fetch: (...args) => browserSession().fetch(...args), cloud: () => ({ origin: myCloud(), account: cloudAccount?.state().account?.id ?? null, asleep: cloudPower.asleep(), signedOut: cloudAccount?.state().status === "signed-out" }), cloudName: () => nativeT("cloudSetup.myCloud"), changed: () => placesTogether.linkChanged(), log: slog }); twoPlaces = installTwoPlacesMain({ t: nativeT, ipcMain, guard: localWorkspaceOnly, localRequest: localServerRequest, fetch: (...args) => browserSession().fetch(...args), environments: () => environmentsState.environments, cloud: () => ({ origin: myCloud(), asleep: cloudPower.asleep() }), oneHome, ownHome, dismissed: jsonFile(path.join(app.getPath("userData"), "two-places.json")), account: () => cloudAccount, teamsRemembered: jsonFile(path.join(app.getPath("userData"), "team-places.json")), log: slog, tell: () => { if (mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("two-places:changed"); } });
 // Teams from the verified session as places this window shows (home-places.mjs): the one to open next time, and its lines.
 const homePlaces = createHomePlaces({ store: jsonFile(path.join(app.getPath("userData"), "home-place.json")), environments: () => environmentsState, persist: persistEnvironments, makeId: randomUUID, homeOrigin: myCloud, homeName: name => cloudLook.homeName(name), synced: state => teamLinks.changed(state), log: slog });
 const homeWindow = createHomeWindow({ clean: cleanWorkspace, journal: oneHome.journal, frozen: oneHome.marker, account: () => (app.isPackaged && !desktopRemoteAccess ? cloudAccount : null), restored: cloudAccountRestored,
@@ -1759,13 +2528,13 @@ chromeRail.install(ipcMain);
 function railChanged() { chromeRail.refresh(); rail.changed(); }
 const accountPages = [() => (mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents }) ? mainWindow.webContents : null), () => ({ send: channel => chromeRail.send(channel) })];
 const accountRing = createDesktopRing({ allowed: () => app.isPackaged && !desktopRemoteAccess, active: cloudAccountStore, savedStore: () => credentialRecordStore(cloudTarget(process.env).saved, cloudEncryption), stash: () => SESSION_CREDENTIALS ? sessionAccountPlaceStore : jsonFile(path.join(app.getPath("userData"), cloudTarget(process.env).places)), client: ensureCloudAccount, origin: cloudTarget(process.env).origin, makeClient: ({ store, onState }) => createCloudAccountClient({ store, onState, platform: process.platform, deviceName: os.hostname().slice(0, 100) || nativeT("native.accounts.myComputer"), appVersion: app.getVersion(), origin: cloudTarget(process.env).origin, openBrowser: url => shell.openExternal(url) }), saved: () => environmentsState, persist: persistEnvironments, session: () => browserSession(), mine: () => myCloud(), leaveWindow: () => (mainWindow && !mainWindow.isDestroyed() && !senderIsLocal({ sender: mainWindow.webContents }) ? navigateMainWindow(rendererOrigin()) : null), rows: () => railList(), holding: () => oneHome.holding(), letGo: id => { homeWindow.accountLeaving(); homePlaces.remember(null); computerSharing?.leaveAccount(id); }, lendingDone: () => computerSharing?.goodbyesDone(), settled: () => showHome(), forgetLending: env => sharingController().forget(env), tell: () => { accounts.tell(); railChanged(); }, log: slog }); const accounts = installAccounts({ ipcMain, ownPage: event => chromeRail.owns(event) || cloudPageAsking(event) === "local", placePage: event => cloudPageAsking(event) !== null || ownCloudPage(event) !== null || homeWindow.homePage(event) || (Boolean(ownHome?.home()) && activeEnvironment(environmentsState)?.origin === ownHome.home().origin && workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin())), ownServerPage: event => Boolean(ownHome?.owns(activeEnvironment(environmentsState) ?? {})) && workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin()), account: () => (app.isPackaged && !desktopRemoteAccess ? cloudAccount : null), client: ensureCloudAccount, ring: accountRing, t: nativeT, holdSheet: open => chromeRail.holdOpen(open), tellSheet: () => chromeRail.send("accounts:open-sheet"), tell: () => { for (const page of accountPages) page()?.send("accounts:changed"); } });
-const tailnetAutoSync = installDesktopTailnetAutoSync({ ipcMain, guard: workspaceOnly, tailnetPeers, phoneLinkRoutes, companionSettings, remoteClient: () => Boolean(desktopRemoteAccess), serverReady: () => serverReady, policyAllowed: () => remotePolicyAllows({ managed: app.isPackaged && !desktopRemoteAccess, client: managedDesktop }), onTailnet: () => onTailnet(os.networkInterfaces()), fetch: (...args) => browserSession().fetch(...args), localRequest: localServerRequest, localHostName: () => os.hostname().replace(/\.local$/i, "").slice(0, 60) || nativeT("place.local"), accountEmail: () => cloudAccount?.state?.()?.account?.email ?? companion.getAccountService()?.state?.()?.email ?? null, environments: () => environmentsState, withEnvironment, withActive, persistEnvironments, randomUUID, localOrigin: rendererOrigin, window: () => mainWindow, focused: () => powerMonitor.getSystemIdleState(60) !== "locked" && Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()), switchToLocal: () => workspaceMenuAction(() => switchEnvironment(LOCAL_ID)), switchToId: (id) => workspaceMenuAction(() => switchEnvironment(id)), navigateMainWindow, log: slog }); const rail = installCloudRail({ t: nativeT, ipcMain, clipboard, openCloud: openOwnCloud, switchAccount: id => accountRing().switchTo(id), account: () => (app.isPackaged && !desktopRemoteAccess ? cloudAccount : null),
+const tailnetAutoSync = installDesktopTailnetAutoSync({ ipcMain, guard: workspaceOnly, tailnetPeers, phoneLinkRoutes, companionSettings, remoteClient: () => Boolean(desktopRemoteAccess), serverReady: () => serverReady, policyAllowed: () => remotePolicyAllows({ managed: app.isPackaged && !desktopRemoteAccess, client: managedDesktop }), onTailnet: () => onTailnet(os.networkInterfaces()), fetch: (...args) => browserSession().fetch(...args), localRequest: localServerRequest, localHostName: () => os.hostname().replace(/\.local$/i, "").slice(0, 60) || nativeT("place.local"), accountEmail: () => cloudAccount?.state?.()?.account?.email ?? companionAccountService?.state?.()?.email ?? null, environments: () => environmentsState, withEnvironment, withActive, persistEnvironments, randomUUID, localOrigin: rendererOrigin, window: () => mainWindow, focused: () => powerMonitor.getSystemIdleState(60) !== "locked" && Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()), switchToLocal: () => workspaceMenuAction(() => switchEnvironment(LOCAL_ID)), switchToId: (id) => workspaceMenuAction(() => switchEnvironment(id)), navigateMainWindow, log: slog }); const rail = installCloudRail({ t: nativeT, ipcMain, clipboard, openCloud: openOwnCloud, switchAccount: id => accountRing().switchTo(id), account: () => (app.isPackaged && !desktopRemoteAccess ? cloudAccount : null),
   guard: handler => (event, ...args) => (chromeRail.owns(event) ? handler(event, ...args) : workspaceOnly(handler)(event, ...args)),
   lists: event => chromeRail.owns(event), trusted: event => chromeRail.owns(event) || senderIsLocal(event), beside: () => chromeRail.shown(),
   targets: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null, { send: channel => chromeRail.send(channel), isDestroyed: () => false }],
   places: railList, ask: placeSwitch.ask, switching: placeSwitch.target, open: openPlace, makeHome: id => ownHome.start(id), forget: id => forgetEnvironment(id, false, true), rename: (id, name) => { const next = withPlaceName(environmentsState, id, name); if (next) persistEnvironments(next); return Boolean(next); }, openProfile: (id, stale = () => false) => workspaceMenuAction(async () => { await cleanWorkspace.settled(); if (stale()) return; const opened = await localProfiles.open(id); railChanged(); if (opened === false) throw new Error(nativeT("native.places.profileFailed")); }), local: localProfiles,
-  add: { choices: () => ({ cloud: cloudMain.offersAllowed(), link: !desktopRemoteAccess, address: !desktopRemoteAccess && !homeWindow.cloudOrigin(), account: !desktopRemoteAccess && Boolean(accounts.view().active) }),
-    probe: serverConnect.probe, tailnetPeers: (force) => tailnetPeers.scan({ force: force === true }), run: (choice, link, code) => (choice === "link" ? (link ? (code === null ? connectHostedWorkspace(link) : serverConnect.connect(link, code)) : addServerFromClipboard()) : choice === "address" ? openWorkspaceSettings() : homeWindow.cloudOrigin() ? undefined : cloudMain.openAdd("app_menu")) } });
+  add: { choices: () => ({ cloud: cloudOffersAllowed(), link: !desktopRemoteAccess, address: !desktopRemoteAccess && !homeWindow.cloudOrigin(), account: !desktopRemoteAccess && Boolean(accounts.view().active) }),
+    probe: serverConnect.probe, tailnetPeers: (force) => tailnetPeers.scan({ force: force === true }), run: (choice, link, code) => (choice === "link" ? (link ? (code === null ? connectHostedWorkspace(link) : serverConnect.connect(link, code)) : addServerFromClipboard()) : choice === "address" ? openWorkspaceSettings() : homeWindow.cloudOrigin() ? undefined : openCloudAdd("app_menu")) } });
 const announceAddedCloud = createAddedCloudNotice({ t: nativeT, Notification, focused: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()), sheetOpen: rail.sheetOpen,
   open: id => { if (!desktopTray?.show()) activateExistingWindow(appWindows()); void openOwnCloud(id); }, shown: () => cloudAccount?.addDone() }); const desktopNotifications = installDesktopNotifications({ ipcMain, Notification, nativeImage, fetch: (...args) => browserSession().fetch(...args), window: () => mainWindow, mayNotify: (contents, url) => appPermissions?.check(contents, "notifications", url, { isMainFrame: true }) === true, reveal: revealForLink, openPlace: origin => (origin === homeWindow.cloudOrigin() ? showHome({ place: "cloud" }) : workspaceMenuAction(() => switchEnvironment(origin === rendererOrigin() ? LOCAL_ID : environmentsState.environments.find(entry => entry.origin === origin)?.id))), openExternal: url => shell.openExternal(url), stateFile: () => path.join(app.getPath("userData"), "desktop-notifications.json") });
 // A place's colour (place-look.mjs): the Admin's for a Cloud, this app's for This computer and a server connected by
@@ -1834,13 +2603,13 @@ ipcMain.handle("workspaces:menu", workspaceOnly(async (event, from) => {
   if (workspaceMenuOpen || homeAlone()) return;
   workspaceMenuOpen = true;
   try {
-    await cloudMain.offersReady();
+    await cloudOffersReady();
     const menu = Menu.buildFromTemplate(workspaceMenuTemplate(environmentsState, {
       onSwitch: (id) => void workspaceMenuAction(() => switchEnvironment(id)),
       onConnect: () => void workspaceMenuAction(openWorkspaceSettings),
       onForget: (id) => void workspaceMenuAction(() => forgetEnvironment(id)),
-      ...cloudMain.menuOptions(from === "howto" ? "app_howto" : "app_menu"),
-      ...(await placesMenuOptions({ homeOrigin: homeWindow.cloudOrigin(), cloud: cloudMain.homeEntry(), home: oneHome.away() || ownHome?.away() === true, platform: process.platform, port: SERVER_PORT, text: nativeText })), localPlace: !(ownHome?.origin()), text: nativeText, locals: localProfiles.places({ activeLocal: environmentsState.activeId === LOCAL_ID }).map(local => ({ id: local.id, label: local.name ?? nativeT(process.platform === "darwin" ? "rail.thisMac" : "rail.thisPc"), shown: local.active === true })), onLocal: id => void workspaceMenuAction(async () => { if ((await localProfiles.open(id)) === false) throw new Error(nativeT("native.places.profileFailed")); }), ...(localProfiles.creatable() && senderIsLocal(event) ? { onNewLocal: () => event.sender.send("workspaces:new-local") } : {}),
+      ...cloudMenuOptions(from === "howto" ? "app_howto" : "app_menu"),
+      ...(await placesMenuOptions({ homeOrigin: homeWindow.cloudOrigin(), cloud: cloudHomeEntry(), home: oneHome.away() || ownHome?.away() === true, platform: process.platform, port: SERVER_PORT, text: nativeText })), localPlace: !(ownHome?.origin()), text: nativeText, locals: localProfiles.places({ activeLocal: environmentsState.activeId === LOCAL_ID }).map(local => ({ id: local.id, label: local.name ?? nativeT(process.platform === "darwin" ? "rail.thisMac" : "rail.thisPc"), shown: local.active === true })), onLocal: id => void workspaceMenuAction(async () => { if ((await localProfiles.open(id)) === false) throw new Error(nativeT("native.places.profileFailed")); }), ...(localProfiles.creatable() && senderIsLocal(event) ? { onNewLocal: () => event.sender.send("workspaces:new-local") } : {}),
     }));
     await new Promise((resolve) => menu.popup({ window: mainWindow, callback: resolve }));
   } finally {
@@ -2000,17 +2769,64 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     writable: !credentialStoreUnavailable,
   });
   secureCredentials = secureCredentialState.read();
-  if (app.isPackaged) await companion.ensurePhoneSecretIdentity();
+  if (app.isPackaged) await ensurePhoneSecretIdentity();
   companionE2E = createDesktopCompanionE2E({ isPackaged: app.isPackaged, appVersion: app.getVersion(), readCredentials: () => secureCredentialState?.read() ?? secureCredentials, updateCredentials: updateSecureCredentialDocument, powerMonitor, log: slog, onState: phoneLinkFact.observe });
   void companionE2E.start();
   desktopRemoteAccess = desktopCompanionAccess(secureCredentials);
-  const hostedAccount = desktopRemoteAccess ? null : companion.ensureAccountService();
-  screenWorkspace.installDisplayMediaHandler(browserSession());
+  const hostedAccount = desktopRemoteAccess ? null : ensureCompanionAccountService();
+  // Display capture needs a one-shot renderer intent from the same frame/origin, no audio, and a user gesture.
+  if (process.platform === "darwin" || process.platform === "linux") {
+    browserSession().setDisplayMediaRequestHandler(
+      (request, callback) => {
+        displayMediaRequestCount += 1;
+        if (!displayMediaGuard.consume(request, rendererOrigin())) {
+          respondToDisplayMediaRequest(callback, {});
+          return;
+        }
+
+        const capabilities = desktopCapabilities({
+          platform: process.platform,
+          env: process.env,
+          packaged: app.isPackaged,
+        });
+        const captureHost =
+          process.platform === "darwin" ? "darwin" : capabilities.host.session;
+        if (!capabilities.screenPreview.available) {
+          respondToDisplayMediaRequest(callback, {});
+          return;
+        }
+
+        desktopCapturer
+          .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
+          .then((sources) => {
+            const source = selectCaptureSource({
+              sources,
+              host: captureHost,
+              primaryDisplayId:
+                process.platform === "linux" && captureHost === "x11"
+                  ? screen.getPrimaryDisplay().id
+                  : null,
+            });
+            if (!source) {
+              console.warn(
+                `[screen-preview] rejected ${captureHost} source set (${sources.length} candidates)`,
+              );
+            }
+            respondToDisplayMediaRequest(callback, source ? { video: source } : {});
+          })
+          .catch((error) => {
+            console.warn("[screen-preview] source discovery failed:", error);
+            respondToDisplayMediaRequest(callback, {});
+          });
+      },
+      { useSystemPicker: false },
+    );
+  }
   registerCuaIpc(); setMacPrivacySettingsOpener(privacySettings);
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: async (version, server) => Boolean(mainWindow && !mainWindow.isDestroyed()) && (await dialog.showMessageBox(mainWindow, { type: "question", message: nativeT("native.update.forServer", { version, server }), detail: nativeT("native.update.forServerDetail"), buttons: [nativeT("native.update.restartNow"), nativeT("native.update.notNow")], defaultId: 0, cancelId: 1, noLink: true })).response === 0 });
   desktopPrefs = nativeText.prefs;
-  updatesConsent = registerDesktopPrefs({ ipcMain, cloudAccount: () => cloudAccount, prefs: desktopPrefs, localConfig: jsonFile(path.join(desktopDataDir(), "config.json")).read, cloudOffered: () => cloudAccountRestored().then(() => cloudMain.offersReady()),
+  updatesConsent = registerDesktopPrefs({ ipcMain, cloudAccount: () => cloudAccount, prefs: desktopPrefs, localConfig: jsonFile(path.join(desktopDataDir(), "config.json")).read, cloudOffered: () => cloudAccountRestored().then(cloudOffersReady),
     frame: { made: () => windowFrameMade, restarts: process.platform === "win32", changed: () => void broadcastDesktopCapabilities() },
     languageChanged: (language, sender) => {
       for (const win of appWindows()) if (!win.isDestroyed() && win.webContents !== sender) win.webContents.send("desktop-language:changed", language);
@@ -2081,7 +2897,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     }
   }
   if (desktopShutdownStarted) return;
-  if (app.isPackaged && !desktopRemoteAccess) { void ensureManagedDesktop().start().then(() => companyBackups.startSchedule()).catch(() => {}); void managedDesktop.whenRestored().then(() => tailnetShare.recheck()); }
+  if (app.isPackaged && !desktopRemoteAccess) { void ensureManagedDesktop().start().then(() => companyBackupSchedule.start()).catch(() => {}); void managedDesktop.whenRestored().then(() => tailnetShare.recheck()); }
   // Fresh local use never makes a Cloud request; start only restores an existing grant.
   if (app.isPackaged && !desktopRemoteAccess) {
     cloudAccountRestoring = true;
@@ -2091,7 +2907,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
   if (companionStartsAtLaunch({ remoteClient: Boolean(desktopRemoteAccess), serverReady })) {
     // Retries stop once the person turns the phone off, starts it by hand or quits.
     const wanted = () => !desktopShutdownStarted && companionEnabledAtRest() && !companionRunning();
-    void autoStartCompanion({ restored: managedDesktop?.whenRestored(), start: () => companion.startDesktop({ waitForHosted: false, remember: false }), wanted, log: slog });
+    void autoStartCompanion({ restored: managedDesktop?.whenRestored(), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }), wanted, log: slog });
   }
   phoneLinkRoutes.start();
   setLocalOrigin(rendererOrigin());
@@ -2128,7 +2944,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     slog(`skipping connected-apps auto-registration: ${SESSION_CREDENTIALS ? "saved credentials are intentionally not read in session mode" : "the credential store was unreadable this launch"}`);
   }
   checkInManagedComposio();
-  startUpdater(quietSignals({ powerMonitor, window: () => mainWindow, lastInput: oneHome.lastInput, local: localServerRequest, place: () => homeWindow.placeOrigin(), cloudFetch: (...args) => browserSession().fetch(...args), asleep: origin => homeWindow.asleepAt(origin), busy: () => ((oneHome.oneHome.busy() || ownHome?.busy()) && "move") || (computerSharing?.busy() && "lending") || (talk.busy() && "talk") || (companyBackups.isBusy() ? "backup" : null) }));
+  startUpdater(quietSignals({ powerMonitor, window: () => mainWindow, lastInput: oneHome.lastInput, local: localServerRequest, place: () => homeWindow.placeOrigin(), cloudFetch: (...args) => browserSession().fetch(...args), asleep: origin => homeWindow.asleepAt(origin), busy: () => ((oneHome.oneHome.busy() || ownHome?.busy()) && "move") || (computerSharing?.busy() && "lending") || (talk.busy() && "talk") || (companyBackupController || companyRestoreCommitting ? "backup" : null) }));
   refreshApplicationMenu();
   openWindowForLink = () => {
     if (!mainWindow || mainWindow.isDestroyed()) createWindow({ deferNavigation: homeWindow.current().kind !== "computer" });
@@ -2164,11 +2980,11 @@ app.on("before-quit", (e) => {
   talk.close();
   desktopShutdownStarted = true;
   startupScreen?.dispose();
-  companyBackups.closeSchedule();
+  companyBackupSchedule?.close();
   orgLibrary?.close();
   managedDesktop?.close();
   accountRing.close(); cloudAccount?.close(); oneHome.close(); ownHome?.close(); twoPlaces?.close(); homeWindow.close(); placesTogether.close(); botLink?.close(); savedServerStatus.stop();
-  companyBackups.abortActive();
+  companyBackupController?.abort();
   computerSharing?.close();
   cloudSync.close();
   lendingTray?.destroy();
@@ -2176,7 +2992,7 @@ app.on("before-quit", (e) => {
   e.preventDefault();
   // Cancel a scheduled recovery before yielding.
   const stoppingServer = serverSupervisor.shutdown();
-  companion.syncKeepAwake(false, false);
+  syncCompanionKeepAwake(false, false);
   routineWake.stop(); pwaBridgeWake.stop();
   try {
     desktopCompanionRelay?.close?.();
@@ -2185,7 +3001,7 @@ app.on("before-quit", (e) => {
   const ownedHelperCleanup = Promise.race([
     Promise.all([
       stopCua().catch(() => {}),
-      companion.stopDesktop({ remember: false }).catch(() => {}),
+      stopDesktopCompanion({ remember: false }).catch(() => {}),
     ]),
     new Promise((resolve) => setTimeout(resolve, CUA_STOP_TIMEOUT_MS).unref()),
   ]);

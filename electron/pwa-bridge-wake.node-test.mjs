@@ -193,20 +193,19 @@ test("watchPwaBridgeConfig triggers on pwa-bridge.json changes", async () => {
 
 test("main.mjs decouples PWA bridge keep-awake from companion stops and clears it on server loss or quit", async () => {
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
-  const companionMain = readFileSync(new URL("./companion-main.mjs", import.meta.url), "utf8");
 
-  const stopCompanionSlice = companionMain.slice(
-    companionMain.indexOf("async function stopDesktop("),
-    companionMain.indexOf("async function stopManagedEndpointLocally("),
+  const stopCompanionSlice = main.slice(
+    main.indexOf("async function stopDesktopCompanion"),
+    main.indexOf("const tailnetShare ="),
   );
-  assert.match(stopCompanionSlice, /syncKeepAwake\(false, false\)/);
+  assert.match(stopCompanionSlice, /syncCompanionKeepAwake\(false, false\)/);
   assert.doesNotMatch(stopCompanionSlice, /pwaBridgeWake/);
 
-  const crashCompanionSlice = companionMain.slice(
-    companionMain.indexOf("setCompanionLifecycleListener("),
-    companionMain.indexOf("function installCompanionIpc("),
+  const crashCompanionSlice = main.slice(
+    main.indexOf("setCompanionLifecycleListener("),
+    main.indexOf("async function stopManagedCompanionEndpointLocally"),
   );
-  assert.match(crashCompanionSlice, /syncKeepAwake\(false, false\)/);
+  assert.match(crashCompanionSlice, /syncCompanionKeepAwake\(false, false\)/);
   assert.doesNotMatch(crashCompanionSlice, /pwaBridgeWake/);
 
   const supervisorSlice = main.slice(
