@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
 import { appFailure } from "./validation.ts";
@@ -7,6 +8,12 @@ import { appFailure } from "./validation.ts";
 const IGNORED_DIRS = new Set([".git", ".obsidian", ".trash", ".kb", "node_modules", "__pycache__"]);
 const MAX_DOC_BYTES = 2 * 1024 * 1024;
 const MAX_DOCS = 2000;
+const MAX_TITLE_CHARS = 300;
+const MAX_AUTHOR_CHARS = 120;
+const MAX_SOURCE_CHARS = 200;
+const MAX_SUMMARY_CHARS = 500;
+const MAX_TAGS = 50;
+const MAX_TAG_CHARS = 64;
 const ALLOWED_SLUGS = new Set(["knowledge-base"]);
 
 export interface KnowledgeBaseDoc {
@@ -58,12 +65,58 @@ export interface KnowledgeBaseWriteInput {
 function parseScalarValue(raw: string): string | boolean {
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed === "string") return parsed;
+    } catch {
+      // Fall back to unquoting for non-JSON double-quoted YAML scalars.
+    }
     return trimmed.slice(1, -1);
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
   }
   if (trimmed === "true") return true;
   if (trimmed === "false") return false;
   return trimmed;
+}
+
+function splitFlowList(rawList: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let quote: '"' | "'" | null = null;
+  let escaped = false;
+  for (const ch of rawList) {
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (quote === '"' && ch === "\\") {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      current += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === ",") {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim() || parts.length > 0) parts.push(current);
+  return parts;
 }
 
 export function parseFrontmatter(markdown: string): { meta: Record<string, string | boolean | string[]>; body: string } {
@@ -100,9 +153,16 @@ export function parseFrontmatter(markdown: string): { meta: Record<string, strin
     }
     activeListKey = null;
     if (rawVal.startsWith("[") && rawVal.endsWith("]")) {
-      meta[key] = rawVal
-        .slice(1, -1)
-        .split(",")
+      let parsedList: string[] | null = null;
+      try {
+        const parsedJson = JSON.parse(rawVal);
+        if (Array.isArray(parsedJson)) {
+          parsedList = parsedJson.map((item) => String(item).replace(/^#/, "").trim()).filter(Boolean);
+        }
+      } catch {
+        // Fall back to quote-aware flow list parsing for unquoted or single-quoted YAML lists.
+      }
+      meta[key] = parsedList ?? splitFlowList(rawVal.slice(1, -1))
         .map((part) => String(parseScalarValue(part)).replace(/^#/, "").trim())
         .filter(Boolean);
     } else {
@@ -195,31 +255,57 @@ function normalizeRelativeMdPath(rawPath: string): string {
   return normalized;
 }
 
-function resolveContainedPath(vaultRoot: string, relPath: string): string {
+function resolveContainedPath(vaultRoot: string, relPath: string): { fullPath: string; exists: boolean } {
   mkdirSync(vaultRoot, { recursive: true });
   const realRoot = realpathSync(vaultRoot);
   const full = resolve(realRoot, relPath);
   if (full !== realRoot && !full.startsWith(`${realRoot}${sep}`)) {
     throw appFailure(403, "Path escapes the knowledge-base vault.", "vault_path_escape");
   }
-  let ancestor = dirname(full);
-  while (ancestor !== realRoot && !existsSync(ancestor)) {
-    const next = dirname(ancestor);
-    if (next === ancestor) break;
-    ancestor = next;
-  }
-  if (existsSync(ancestor)) {
-    const realAncestor = realpathSync(ancestor);
-    if (realAncestor !== realRoot && !realAncestor.startsWith(`${realRoot}${sep}`)) {
+  const segments = relPath.split("/");
+  let current = realRoot;
+  for (let i = 0; i < segments.length - 1; i++) {
+    current = join(current, segments[i]!);
+    let dirStat: ReturnType<typeof lstatSync>;
+    try {
+      dirStat = lstatSync(current);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { fullPath: full, exists: false };
+      throw err;
+    }
+    if (dirStat.isSymbolicLink()) {
       throw appFailure(403, "Path symlink escapes the knowledge-base vault.", "vault_path_escape");
     }
+    if (!dirStat.isDirectory()) {
+      throw appFailure(400, "Invalid knowledge-base document path.", "invalid_vault_path");
+    }
   }
-  return full;
+  let leafStat: ReturnType<typeof lstatSync>;
+  try {
+    leafStat = lstatSync(full);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { fullPath: full, exists: false };
+    throw err;
+  }
+  if (leafStat.isSymbolicLink()) {
+    throw appFailure(403, "Path symlink escapes the knowledge-base vault.", "vault_path_escape");
+  }
+  if (!leafStat.isFile()) {
+    throw appFailure(400, "Invalid knowledge-base document path.", "invalid_vault_path");
+  }
+  return { fullPath: full, exists: true };
 }
 
 function walkMarkdownFiles(rootDir: string, currentDir = rootDir, acc: string[] = []): string[] {
   if (!existsSync(currentDir)) return acc;
-  for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+  let entries: ReturnType<typeof readdirSync>;
+  try {
+    entries = readdirSync(currentDir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return acc;
+    throw err;
+  }
+  for (const entry of entries) {
     if (acc.length >= MAX_DOCS) break;
     if (entry.name.startsWith(".") || IGNORED_DIRS.has(entry.name)) continue;
     const full = join(currentDir, entry.name);
@@ -271,14 +357,21 @@ export function scanKnowledgeBaseVault(vaultDir: string): KnowledgeBaseSnapshot 
   let totalLinks = 0;
 
   for (const file of files) {
-    const stat = statSync(file);
-    if (stat.size > MAX_DOC_BYTES) continue;
+    let stat: ReturnType<typeof statSync>;
+    let raw: string;
+    try {
+      stat = statSync(file);
+      if (stat.size > MAX_DOC_BYTES) continue;
+      raw = readFileSync(file, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") continue;
+      throw err;
+    }
     const relPath = relative(vaultDir, file).split(sep).join("/");
     const withoutExt = relPath.replace(/\.md$/i, "");
     const parts = withoutExt.split("/");
     const slug = parts[parts.length - 1] ?? withoutExt;
     const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "根目录";
-    const raw = readFileSync(file, "utf8");
     const { meta, body } = parseFrontmatter(raw);
     const title = meta.title ? String(meta.title) : inferTitle(body, slug);
     const tags = extractTags(body, meta.tags);
@@ -352,37 +445,69 @@ export class KnowledgeBaseVaultStore {
 
     const relPath = normalizeRelativeMdPath(input.filePath);
     const body = String(input.content ?? "").replace(/\r\n/g, "\n");
-    if (Buffer.byteLength(body, "utf8") > MAX_DOC_BYTES) {
-      throw appFailure(413, "Document exceeds the 2 MB vault limit.", "vault_doc_too_large");
+    const title = input.title?.trim() || undefined;
+    const authorInput = input.author?.trim() || undefined;
+    const sourceInput = input.source?.trim() || undefined;
+    const summary = input.summary?.trim() || undefined;
+    if (title && title.length > MAX_TITLE_CHARS) {
+      throw appFailure(400, `Document title exceeds ${MAX_TITLE_CHARS} characters.`, "vault_metadata_invalid");
+    }
+    if (authorInput && authorInput.length > MAX_AUTHOR_CHARS) {
+      throw appFailure(400, `Document author exceeds ${MAX_AUTHOR_CHARS} characters.`, "vault_metadata_invalid");
+    }
+    if (sourceInput && sourceInput.length > MAX_SOURCE_CHARS) {
+      throw appFailure(400, `Document source exceeds ${MAX_SOURCE_CHARS} characters.`, "vault_metadata_invalid");
+    }
+    if (summary && summary.length > MAX_SUMMARY_CHARS) {
+      throw appFailure(400, `Document summary exceeds ${MAX_SUMMARY_CHARS} characters.`, "vault_metadata_invalid");
+    }
+    const tags = uniqueStrings(Array.isArray(input.tags) ? input.tags.map((t) => String(t).replace(/^#/, "")) : []);
+    if (tags.length > MAX_TAGS || tags.some((tag) => tag.length > MAX_TAG_CHARS)) {
+      throw appFailure(400, `Document tags exceed limits (max ${MAX_TAGS} tags, ${MAX_TAG_CHARS} chars each).`, "vault_metadata_invalid");
     }
 
-    const fullPath = resolveContainedPath(this.vaultDir, relPath);
+    const { fullPath, exists } = resolveContainedPath(this.vaultDir, relPath);
     const now = formatTimestamp(Date.now());
     let existingCreatedAt: string | undefined;
     let existingAuthor: string | undefined;
     let existingSource: string | undefined;
-    if (existsSync(fullPath)) {
+    if (exists) {
       const parsed = parseFrontmatter(readFileSync(fullPath, "utf8"));
       if (parsed.meta.created_at) existingCreatedAt = String(parsed.meta.created_at);
       if (parsed.meta.author) existingAuthor = String(parsed.meta.author);
       if (parsed.meta.source) existingSource = String(parsed.meta.source);
     }
 
-    const tags = uniqueStrings(Array.isArray(input.tags) ? input.tags.map((t) => String(t).replace(/^#/, "")) : []);
     const pinned = input.pinned === true || input.pinned === 1 ? 1 : 0;
     const header = serializeFrontmatter({
-      title: input.title?.trim() || undefined,
+      title,
       tags,
-      author: input.author?.trim() || existingAuthor || "Owner",
-      source: input.source?.trim() || existingSource || "local-vault",
-      summary: input.summary?.trim() || undefined,
+      author: authorInput || existingAuthor || "Owner",
+      source: sourceInput || existingSource || "local-vault",
+      summary,
       pinned,
       created_at: existingCreatedAt ?? now,
       updated_at: now,
     });
+    const serialized = `${header}${body.replace(/^\n+/, "")}`;
+    if (Buffer.byteLength(serialized, "utf8") > MAX_DOC_BYTES) {
+      throw appFailure(413, "Document exceeds the 2 MB vault limit.", "vault_doc_too_large");
+    }
 
-    mkdirSync(dirname(fullPath), { recursive: true });
-    writeFileSync(fullPath, `${header}${body.replace(/^\n+/, "")}`, "utf8");
+    const dir = dirname(fullPath);
+    mkdirSync(dir, { recursive: true });
+    const tempPath = join(dir, `.${basename(fullPath)}.${randomUUID()}.tmp`);
+    try {
+      writeFileSync(tempPath, serialized, { encoding: "utf8", flag: "wx" });
+      renameSync(tempPath, fullPath);
+    } catch (err) {
+      try {
+        unlinkSync(tempPath);
+      } catch {
+        // Ignore cleanup failure if temp file was not created or already moved.
+      }
+      throw err;
+    }
     return scanKnowledgeBaseVault(this.vaultDir);
   }
 
@@ -393,8 +518,8 @@ export class KnowledgeBaseVaultStore {
     assertKnowledgeBaseApp(db, actor, appId);
 
     const relPath = normalizeRelativeMdPath(filePath);
-    const fullPath = resolveContainedPath(this.vaultDir, relPath);
-    if (!existsSync(fullPath)) throw appFailure(404, "Document not found in vault.", "vault_doc_not_found");
+    const { fullPath, exists } = resolveContainedPath(this.vaultDir, relPath);
+    if (!exists) throw appFailure(404, "Document not found in vault.", "vault_doc_not_found");
     unlinkSync(fullPath);
     return scanKnowledgeBaseVault(this.vaultDir);
   }
