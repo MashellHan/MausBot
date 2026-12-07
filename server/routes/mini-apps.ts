@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
-import { extname } from "node:path";
+import { extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
@@ -18,6 +18,7 @@ import { MINI_APP_TOOL_ROUTES } from "../drivers/agents-mini-app-tools.ts";
 import { MiniApps, MINI_APPS_OWNER, miniAppDocRefs, type MiniAppActor, type MiniAppChangedEvent } from "../mini-apps/registry.ts";
 import { MiniAppAutoUpdater } from "../mini-apps/auto-updater.ts";
 import { MiniAppKvStore } from "../mini-apps/kv.ts";
+import { KnowledgeBaseVaultStore } from "../mini-apps/knowledge-base-vault.ts";
 import { MiniAppActionBridge, type MiniAppActionHandlers } from "../mini-apps/actions.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import type { MiniAppReleaseSource } from "../mini-apps/release-source.ts";
@@ -44,7 +45,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
 const REPORT_SOURCE = `${ROOT}/report-source`;
-const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|agent-md|kv|action))?$/;
+const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|agent-md|kv|action|vault))?$/;
 const HONGGUO_ACTION = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/(catalog|series|playback|history|preferences)$/;
 const HONGGUO_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/media\/([A-Za-z0-9_-]{1,256})$/;
 const HONGGUO_COVER = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/cover$/;
@@ -70,6 +71,7 @@ interface MiniAppRouteDeps {
   hongguoProvider?: HongguoProvider;
   roleConfiguration?: LocalDashboardProviders["configuration"];
   actionHandlers?: MiniAppActionHandlers;
+  vaultDir?: string;
 }
 
 export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" | "reports"> & {
@@ -89,7 +91,8 @@ export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" 
     dashboardProviders: dashboardProviders ?? localDashboardProviders, releaseSource, onChanged });
   apps.initialize();
   const deps = { ...shared, apps, roleConfiguration: (dashboardProviders ?? localDashboardProviders).configuration, suggestions: new MiniAppSuggestions({ apps, store,
-    writer: suggestionWriter ?? (() => null) }), reports: new ReportStore(shared.data, createReportTemplate) };
+    writer: suggestionWriter ?? (() => null) }), reports: new ReportStore(shared.data, createReportTemplate),
+    vaultDir: join(dataDir, "knowledge-base") };
   const autoUpdater = new MiniAppAutoUpdater({
     apps,
     enabled: () => shared.localEnabled() && !(paused?.() ?? false),
@@ -129,6 +132,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
   const defaults = new DefaultMiniApps(deps);
   const covers = new HongguoCovers();
   const kvStore = new MiniAppKvStore({ database: () => applicationDatabase(), write: withApplicationWrite });
+  const vaultStore = deps.vaultDir ? new KnowledgeBaseVaultStore(deps.vaultDir, { database: () => applicationDatabase() }) : null;
   const actionBridge = new MiniAppActionBridge(
     { database: () => applicationDatabase(), write: withApplicationWrite },
     deps.actionHandlers ?? {},
@@ -400,6 +404,36 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       if (action === "agent-md") {
         assertOwner();
         return await agentRoleEdit(ctx, id, owner, deps.apps, deps.roleConfiguration);
+      }
+      if (action === "vault") {
+        if (!vaultStore) throw appFailure(503, "Knowledge-base vault is unavailable.");
+        if (method === "GET") return json(res, 200, vaultStore.snapshot(actor, id));
+        assertOwner();
+        if (method === "PUT") {
+          const vaultBody = await readBody(req, 2_200_000) as Record<string, unknown>;
+          if (!vaultBody || typeof vaultBody.filePath !== "string" || typeof vaultBody.content !== "string") {
+            throw appFailure(400, "Pass filePath and content to save a knowledge-base document.");
+          }
+          return json(res, 200, vaultStore.writeDoc(owner, id, {
+            filePath: vaultBody.filePath,
+            title: typeof vaultBody.title === "string" ? vaultBody.title : undefined,
+            folder: typeof vaultBody.folder === "string" ? vaultBody.folder : undefined,
+            tags: Array.isArray(vaultBody.tags) ? vaultBody.tags.map(String) : undefined,
+            author: typeof vaultBody.author === "string" ? vaultBody.author : undefined,
+            source: typeof vaultBody.source === "string" ? vaultBody.source : undefined,
+            summary: typeof vaultBody.summary === "string" ? vaultBody.summary : undefined,
+            pinned: vaultBody.pinned === true || vaultBody.pinned === 1 ? 1 : 0,
+            content: vaultBody.content,
+          }));
+        }
+        if (method === "DELETE") {
+          const vaultBody = await readBody(req, 8_192) as Record<string, unknown>;
+          if (!vaultBody || typeof vaultBody.filePath !== "string") {
+            throw appFailure(400, "Pass filePath to delete a knowledge-base document.");
+          }
+          return json(res, 200, vaultStore.deleteDoc(owner, id, vaultBody.filePath));
+        }
+        throw appFailure(405, "Method not allowed.");
       }
       if (action === "kv") {
         if (method === "GET") {
