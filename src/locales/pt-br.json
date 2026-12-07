@@ -12255,10 +12255,10 @@
   "engineCliReason.cliNotEngine": "`{cli}` não é a CLI de {engineName}: respondeu a --version como outro programa.",
   "engineCliReason.cliTestOutputLimit": "`{cli}` produziu mais de {kilobytes} KiB de saída durante a verificação de versão. Rode-o com --version no servidor e tente de novo.",
   "engineCliReason.cliTestExitError": "`{cli}` encerrou com o erro {exitCode} durante a verificação de versão. Detalhes: {detail}",
-  "skills.request.scanWarningsTitle": "Safety scan warnings",
-  "skills.scanWarning.base64Blob": "Contains a long base64-looking blob — a common wrapper for hidden instructions or payloads",
-  "skills.scanWarning.curlPipeSh": "Pipes a download straight into a shell (curl|sh) — never enable without understanding why",
-  "skills.scanWarning.invisibleUnicode": "Contains invisible Unicode characters (zero-width or bidi controls) — text you cannot see",
+  "skills.request.scanWarningsTitle": "Avisos da verificação de segurança",
+  "skills.scanWarning.base64Blob": "Contém um bloco longo parecido com base64 — um invólucro comum para instruções ou cargas ocultas",
+  "skills.scanWarning.curlPipeSh": "Encaminha um download diretamente para um shell (curl|sh) — nunca ative sem entender o motivo",
+  "skills.scanWarning.invisibleUnicode": "Contém caracteres Unicode invisíveis (largura zero ou controles bidirecionais) — texto que você não consegue ver",
   "decider.jobs.turnEffortWait": "Para bots com esforço em Auto, escolhe o quanto a IA pensa em cada mensagem. Usa a sua própria chave e pode atrasar o início da resposta. No Claude, um nível novo reinicia a sessão.",
   "decider.test.overRoutingBudget": "A resposta demorou mais que o limite de {ms} ms para decisões nos grupos. Nesse caso, o líder responderia no lugar. Tente um modelo mais rápido."
 }
