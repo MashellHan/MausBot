@@ -13,6 +13,8 @@ function settings(selfHelp?: AppSettingsDeps["selfHelp"]) {
     guestDriven: () => false,
     requestCredential: async () => { throw new Error("no card"); },
     connectorThread: () => null,
+    activeGroupTurnForBot: () => null,
+    notify: () => {},
     language: () => undefined,
     ...(selfHelp ? { selfHelp } : {}),
   });

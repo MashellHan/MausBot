@@ -92,15 +92,17 @@ const REASON_MAX = 200;
 export interface DoctorCheckResult {
   id: string;
   title: string;
+  looksAt?: string;
   status: "ok" | "problem" | "fixed" | "failed";
   summary: string;
   fixable?: boolean;
+  blocking?: boolean;
   instruction?: string;
 }
 
 export interface DoctorReport {
   checks: DoctorCheckResult[];
-  counts: { checked: number };
+  counts: { checked: number; problems?: number; fixed?: number; blocking?: number };
 }
 
 export type CheckResult = DoctorCheckResult;
