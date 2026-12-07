@@ -12136,7 +12136,7 @@ ROUTES.push(createTeamMapEventsRoutes({
   liveEdges: () => coordinator.liveEdges(),
   phoneKey, focusKeyForAuth, openEventFeed,
   buildClient: ({ writer, auth, viewer, pushKey, focusKey, sessionId, screens, threadFrames, appWindow }) => ({
-    ...writer, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}), ...(focusKey ? { focusKey } : {}),
+    ...writer, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}), ...(focusKey ? { focusKey } : {}), away: false,
     sessionId, screens, threadFrames, appWindow,
   }),
   streamId: STREAM_ID,
