@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
   fetchAppDocument: vi.fn(async (_threadId: string, _messageId: string, _signal?: AbortSignal): Promise<unknown> => ({ srcdoc: "<p>hi</p>", can: {} })),
   state: { webPanelId: "panel-1" } as { webPanelId?: string; bots?: unknown[] },
   dispatch: vi.fn(),
+  windowChrome: "native" as "native" | "mac-inset" | "win-caption",
   /** Each document an AppFrame was shown with, in order: a frame shown twice with the same page appears twice. */
   framed: [] as string[],
   api: vi.fn(async (_path: string, _init?: unknown): Promise<unknown> => ({ framing: "allowed" })),
@@ -32,6 +33,10 @@ vi.mock("./app/AppFrame", async () => {
     },
   };
 });
+vi.mock("@/components/DesktopCapabilities", () => ({
+  useDesktopCapabilities: () => ({ capabilities: { windowChrome: fixture.windowChrome }, ready: true }),
+  useCaptionChrome: () => ({ dragProps: {} }),
+}));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
 vi.mock("@/state/api", () => ({ api: fixture.api }));
 
@@ -41,6 +46,8 @@ let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
   fixture.dispatch.mockReset();
+  fixture.windowChrome = "native";
+  fixture.state = { webPanelId: "panel-1" };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -185,5 +192,95 @@ describe("a pinned chat page whose row the app does not hold", () => {
     await act(async () => noteAppPagePatch("t1", { id: "m1", app: { title: "Sales", source: "html", doc: "d1", rev: 2 } } as never));
     expect(fixture.fetchAppDocument).toHaveBeenCalledTimes(2);
     fixture.state = { webPanelId: "panel-1" };
+  });
+});
+
+describe("web panel dual-mode fullscreen", () => {
+  const setupFullscreenMock = (target: () => HTMLElement | null) => {
+    let fsEl: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fsEl });
+    const requestFullscreen = vi.fn(async () => {
+      fsEl = target();
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    const exitFullscreen = vi.fn(async () => {
+      fsEl = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: exitFullscreen });
+    return { requestFullscreen, exitFullscreen, getFsEl: () => fsEl };
+  };
+
+  it("supports maximize, fullscreen, mutual exclusion, Escape exit, mac-inset clearance, and keeps the iframe mounted", async () => {
+    fixture.windowChrome = "mac-inset";
+    fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
+    await act(async () => root.render(createElement(WebPanelPage)));
+    const main = () => host.querySelector("main")!;
+    const { requestFullscreen, exitFullscreen } = setupFullscreenMock(() => main());
+    Object.defineProperty(main(), "requestFullscreen", { configurable: true, value: requestFullscreen });
+
+    const initialFrame = host.querySelector("iframe")!;
+    const maxBtn = () => host.querySelector<HTMLButtonElement>("[data-web-panel-maximize]")!;
+    const fsBtn = () => host.querySelector<HTMLButtonElement>("[data-web-panel-fullscreen]")!;
+    expect(maxBtn()).not.toBeNull();
+    expect(fsBtn()).not.toBeNull();
+
+    // Enter in-window maximize
+    act(() => { maxBtn().click(); });
+    expect(main().getAttribute("data-web-panel-maximized")).toBe("true");
+    expect(main().className).toContain("fixed inset-0 z-50");
+    expect(main().querySelector("header")?.className).toContain("pl-[86px]");
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Entering fullscreen clears maximize
+    await act(async () => { fsBtn().click(); });
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(main().getAttribute("data-web-panel-maximized")).toBeNull();
+    expect(main().getAttribute("data-web-panel-fullscreen")).toBe("true");
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Entering maximize exits fullscreen
+    await act(async () => { maxBtn().click(); });
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(main().getAttribute("data-web-panel-fullscreen")).toBeNull();
+    expect(main().getAttribute("data-web-panel-maximized")).toBe("true");
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Escape exits maximize in capture phase
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+    expect(main().getAttribute("data-web-panel-maximized")).toBeNull();
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+  });
+
+  it("supports dual-mode fullscreen on pinned chat pages without remounting AppFrame and resets on panel switch", async () => {
+    fixture.windowChrome = "mac-inset";
+    fixture.panels = [
+      { id: "panel-1", name: "Sales", page: { botId: "b1", threadId: "t1", messageId: "m1" } },
+      { id: "panel-2", name: "Ops", page: { botId: "b2", threadId: "t2", messageId: "m2" } },
+    ];
+    fixture.framed = [];
+    await act(async () => root.render(createElement(WebPanelPage)));
+    const main = () => host.querySelector("main")!;
+    const { requestFullscreen, exitFullscreen } = setupFullscreenMock(() => main());
+    Object.defineProperty(main(), "requestFullscreen", { configurable: true, value: requestFullscreen });
+    expect(fixture.framed).toHaveLength(1);
+
+    act(() => { host.querySelector<HTMLButtonElement>("[data-web-panel-maximize]")!.click(); });
+    expect(main().getAttribute("data-web-panel-maximized")).toBe("true");
+    expect(main().querySelector("header")?.className).toContain("pl-[86px]");
+    expect(fixture.framed).toHaveLength(1);
+
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-web-panel-fullscreen]")!.click(); });
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(main().getAttribute("data-web-panel-fullscreen")).toBe("true");
+    expect(fixture.framed).toHaveLength(1);
+
+    // Switching panel.id resets fullscreen
+    const oldMain = main();
+    fixture.state = { webPanelId: "panel-2" };
+    await act(async () => root.render(createElement(WebPanelPage)));
+    expect(exitFullscreen).toHaveBeenCalled();
+    expect(oldMain.isConnected).toBe(false);
+    expect(main().getAttribute("data-web-panel-fullscreen")).toBeNull();
   });
 });

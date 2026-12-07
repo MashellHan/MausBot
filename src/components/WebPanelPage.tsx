@@ -3,10 +3,12 @@
 // never loads) falls back to a button that opens it in the browser.
 // A pinned chat page (a bot's show_html page) is fetched from the server and
 // framed exactly as the chat frames it.
-import { AppWindow, ExternalLink, Globe, PinOff, RotateCw } from "lucide-react";
+import { AppWindow, ExternalLink, Globe, Maximize, Minimize, PinOff, RotateCw, Shrink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { openExternalLink } from "@/lib/app-links";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { SITE_FRAME_SANDBOX } from "@/lib/published-apps";
 import { setWebPanels, useWebPanels } from "@/lib/web-panel-preferences";
@@ -19,6 +21,7 @@ import type { AppDocument } from "../../shared/app";
 import { AppDocumentError, fetchAppDocument } from "./app/app-api";
 import { AppFrame, type AppFrameHandle } from "./app/AppFrame";
 import { AppPlaceholder } from "./app/AppChrome";
+import { useDualModeFullscreen } from "./use-dual-mode-fullscreen";
 
 const LOAD_TIMEOUT_MS = 10_000;
 
@@ -30,6 +33,18 @@ export function WebPanelPage() {
   const [reloads, setReloads] = useState(0);
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
   const [refusedUrl, setRefusedUrl] = useState<string>();
+  const [fullscreenError, setFullscreenError] = useState("");
+  const panelRef = useRef<HTMLElement>(null);
+  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
+  const { maximized, fullscreen, toggleMaximize, toggleFullscreen } = useDualModeFullscreen({
+    panelRef,
+    resetKey: panel?.page ? null : panel?.id ?? null,
+    onError: setFullscreenError,
+  });
+
+  useEffect(() => {
+    setFullscreenError("");
+  }, [panel?.id]);
 
   // A removed panel leaves nothing to show: go back to the conversation.
   useEffect(() => {
@@ -58,8 +73,16 @@ export function WebPanelPage() {
   const openInBrowser = () => void openExternalLink(panel.url).catch(() => undefined);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-app" aria-label={panel.name}>
-      <header className="flex items-center gap-2 border-b border-hairline/40 px-4 py-2.5">
+    <main
+      ref={panelRef}
+      data-web-panel-maximized={maximized ? "true" : undefined}
+      data-web-panel-fullscreen={fullscreen ? "true" : undefined}
+      className={maximized
+        ? "fixed inset-0 z-50 flex min-h-0 min-w-0 flex-col bg-app text-ink"
+        : "flex min-w-0 flex-1 flex-col bg-app"}
+      aria-label={panel.name}
+    >
+      <header className={cn("flex items-center gap-2 border-b border-hairline/40 px-4 py-2.5", maximized && macInset && "pl-[86px]")}>
         <Globe size={16} className="shrink-0 text-ink-secondary" />
         <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink" title={panel.url}>{panel.name}</h1>
         <button
@@ -71,11 +94,38 @@ export function WebPanelPage() {
         >
           <RotateCw size={16} />
         </button>
+        <button
+          type="button"
+          data-web-panel-maximize
+          aria-pressed={maximized}
+          aria-label={t(maximized ? "browser.panel.restore" : "browser.panel.maximize")}
+          title={t(maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")}
+          onClick={toggleMaximize}
+          className="ui-icon-button shrink-0"
+        >
+          {maximized ? <Shrink size={16} aria-hidden="true" /> : <AppWindow size={16} aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
+          data-web-panel-fullscreen
+          aria-pressed={fullscreen}
+          aria-label={t(fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")}
+          title={t(fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")}
+          onClick={toggleFullscreen}
+          className="ui-icon-button shrink-0"
+        >
+          {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+        </button>
         <button type="button" className="ui-button" onClick={openInBrowser}>
           <ExternalLink size={14} />
           {t("webPanels.page.openInBrowser")}
         </button>
       </header>
+      {fullscreenError && (
+        <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+          {fullscreenError}
+        </p>
+      )}
       {refused || status === "failed" || isAppOrigin(panel.url, window.location.origin) ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="text-[14px] font-medium text-ink">{t("webPanels.page.cantEmbed")}</p>
@@ -121,7 +171,15 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
   if (stored && stored !== version) setVersion(stored);
   const [reloads, setReloads] = useState(0);
   const [load, setLoad] = useState<PageLoad | null>(null);
+  const [fullscreenError, setFullscreenError] = useState("");
   const handle = useRef<AppFrameHandle | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
+  const { maximized, fullscreen, toggleMaximize, toggleFullscreen } = useDualModeFullscreen({
+    panelRef,
+    resetKey: panel.id,
+    onError: setFullscreenError,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -139,8 +197,17 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
   const unpin = () => setWebPanels(panels.filter((entry) => entry.id !== panel.id));
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-app" aria-label={panel.name} data-pinned-page={page.messageId}>
-      <header className="flex items-center gap-2 border-b border-hairline/40 px-4 py-2.5">
+    <main
+      ref={panelRef}
+      data-web-panel-maximized={maximized ? "true" : undefined}
+      data-web-panel-fullscreen={fullscreen ? "true" : undefined}
+      className={maximized
+        ? "fixed inset-0 z-50 flex min-h-0 min-w-0 flex-col bg-app text-ink"
+        : "flex min-w-0 flex-1 flex-col bg-app"}
+      aria-label={panel.name}
+      data-pinned-page={page.messageId}
+    >
+      <header className={cn("flex items-center gap-2 border-b border-hairline/40 px-4 py-2.5", maximized && macInset && "pl-[86px]")}>
         <AppWindow size={16} className="shrink-0 text-ink-secondary" />
         <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{panel.name}</h1>
         <button
@@ -152,11 +219,38 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
         >
           <RotateCw size={16} />
         </button>
+        <button
+          type="button"
+          data-web-panel-maximize
+          aria-pressed={maximized}
+          aria-label={t(maximized ? "browser.panel.restore" : "browser.panel.maximize")}
+          title={t(maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")}
+          onClick={toggleMaximize}
+          className="ui-icon-button shrink-0"
+        >
+          {maximized ? <Shrink size={16} aria-hidden="true" /> : <AppWindow size={16} aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
+          data-web-panel-fullscreen
+          aria-pressed={fullscreen}
+          aria-label={t(fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")}
+          title={t(fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")}
+          onClick={toggleFullscreen}
+          className="ui-icon-button shrink-0"
+        >
+          {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+        </button>
         <button type="button" className="ui-button" onClick={unpin}>
           <PinOff size={14} />
           {t("chat.preview.unpin")}
         </button>
       </header>
+      {fullscreenError && (
+        <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+          {fullscreenError}
+        </p>
+      )}
       {load && "doc" in load ? (
         <div className="relative min-h-0 flex-1">
           <AppFrame

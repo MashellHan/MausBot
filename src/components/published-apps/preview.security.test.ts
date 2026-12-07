@@ -11,6 +11,11 @@ const fixture = vi.hoisted(() => ({
   state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" },
   api: vi.fn(async (_path: string, _init?: unknown): Promise<unknown> => ({ framing: "allowed" })),
   opened: [] as string[],
+  windowChrome: "native" as "native" | "mac-inset" | "win-caption",
+}));
+vi.mock("@/components/DesktopCapabilities", () => ({
+  useDesktopCapabilities: () => ({ capabilities: { windowChrome: fixture.windowChrome }, ready: true }),
+  useCaptionChrome: () => ({ dragProps: {} }),
 }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: () => {} }) }));
 vi.mock("@/state/api", () => ({ api: fixture.api }));
@@ -30,6 +35,7 @@ beforeEach(() => {
   fixture.api.mockReset();
   fixture.api.mockResolvedValue({ framing: "allowed" });
   fixture.opened.length = 0;
+  fixture.windowChrome = "native";
   Object.assign(fixture.state, { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" });
   // happy-dom's observer never reports, so every card counts as on screen.
   vi.stubGlobal("IntersectionObserver", undefined);
@@ -254,5 +260,64 @@ describe("the preview beside the chat", () => {
     fixture.state.computerOpen = false;
     await panel();
     expect(host.querySelector("aside")).toBeNull();
+  });
+
+  it("supports maximize, fullscreen, mutual exclusion, Escape exit, mac-inset clearance, error fallback, and keeps the iframe mounted", async () => {
+    fixture.windowChrome = "mac-inset";
+    act(() => openAppPreview({ url: SITE, title: "Bakery" }));
+    await panel();
+
+    const aside = () => host.querySelector("aside")!;
+    const initialFrame = host.querySelector("iframe")!;
+    let fsEl: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fsEl });
+    const requestFullscreen = vi.fn(async () => {
+      fsEl = aside();
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    const exitFullscreen = vi.fn(async () => {
+      fsEl = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: exitFullscreen });
+    Object.defineProperty(aside(), "requestFullscreen", { configurable: true, value: requestFullscreen });
+
+    const maxBtn = () => host.querySelector<HTMLButtonElement>("[data-app-preview-maximize]")!;
+    const fsBtn = () => host.querySelector<HTMLButtonElement>("[data-app-preview-fullscreen]")!;
+    expect(maxBtn()).not.toBeNull();
+    expect(fsBtn()).not.toBeNull();
+    expect(aside().querySelector('[role="separator"]')).not.toBeNull();
+
+    // Maximize hides resize separator, applies fixed inset-0 z-50 + mac-inset padding, keeps iframe
+    act(() => { maxBtn().click(); });
+    expect(aside().getAttribute("data-app-preview-maximized")).toBe("true");
+    expect(aside().className).toContain("fixed inset-0 z-50");
+    expect(aside().querySelector("header")?.className).toContain("pl-[86px]");
+    expect(aside().querySelector('[role="separator"]')).toBeNull();
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Fullscreen exits maximize, keeps iframe
+    await act(async () => { fsBtn().click(); });
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(aside().getAttribute("data-app-preview-maximized")).toBeNull();
+    expect(aside().getAttribute("data-app-preview-fullscreen")).toBe("true");
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Maximize exits fullscreen
+    await act(async () => { maxBtn().click(); });
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(aside().getAttribute("data-app-preview-fullscreen")).toBeNull();
+    expect(aside().getAttribute("data-app-preview-maximized")).toBe("true");
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Escape exits maximize
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+    expect(aside().getAttribute("data-app-preview-maximized")).toBeNull();
+    expect(host.querySelector("iframe")).toBe(initialFrame);
+
+    // Failed requestFullscreen shows fullscreenUnavailable alert
+    requestFullscreen.mockRejectedValueOnce(new Error("denied"));
+    await act(async () => { fsBtn().click(); });
+    expect(aside().querySelector('[role="alert"]')?.textContent).toContain("Full screen is unavailable");
   });
 });
