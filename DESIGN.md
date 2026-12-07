@@ -267,7 +267,14 @@ Motion explains a change. It never decorates.
 - **Use the tokens:** `animate-pop-in` / `pop-out` (menus, 200ms),
   `animate-panel-in` (240ms), `animate-msg-in` (180ms), `animate-fade-in`.
   Movement eases with `cubic-bezier(0.22, 1, 0.36, 1)`; fades use `ease-out`.
-- **300ms ceiling.** Only first-run onboarding may run longer.
+- **Panes keep their width while they move.** A side panel slides in and out
+  over the window's edge at its full width (`animate-panel-beside-in`, 240ms)
+  while the room it takes grows or shrinks, so the chat glides and nothing in
+  the panel rewraps. Words leaving a control fade, drift a few pixels and soften
+  rather than being cut off; they never wrap mid-way.
+- **300ms ceiling.** Only first-run onboarding may run longer. A streaming
+  reply's first words show the frame they arrive; each block after them fades
+  in over 180ms, `ease-out`, once.
 - **Nothing scales in from zero.** Things grow from about 96% and fade.
 - **Hover and press transitions are 120ms** on colour and opacity only. Don't
   animate layout.

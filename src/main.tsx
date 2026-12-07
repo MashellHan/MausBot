@@ -27,6 +27,7 @@ import { registerPwaServiceWorker } from "./lib/pwa-sw";
 import { installStaleModuleRecovery } from "./lib/stale-module-recovery";
 import { endedBeforeReload, forgetEndedSession, tryTailnetPeerReauth, verifyActiveSession } from "./lib/session-ended";
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
+import { startStaleChunkGuard } from "./lib/stale-chunk";
 import "./styles.css";
 
 bootstrapPwaPerf();
@@ -49,6 +50,8 @@ const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
 // read, instead of after it. A failed fetch renders as a throw, so PageBoundary offers a reload.
 const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
+// A chunk the server no longer serves (a redeploy mid-session) reloads the tab instead of leaving it on the error page.
+startStaleChunkGuard();
 const loadApp = () => import("./App").catch((error: unknown) => ({ default: (): never => { throw error; } }));
 const appPage = PAGES_WITHOUT_THE_APP.has(location.pathname) ? null : loadApp();
 if (appPage) startDesktopLaunchMarks();
