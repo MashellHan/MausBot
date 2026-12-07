@@ -231,12 +231,12 @@ describe("reads", () => {
     const ownerFixture = fixture();
     const where = (JSON.parse(String((await ownerFixture.host.handle({ action: "get", id: "bots.settings" }, ownerFixture.turn)).body.text)) as { where: string }).where;
     const error = whyNotOwners("shared", where, true);
-    expect(error).toContain("Several people share this server, so bots never change settings here, not even a bot's own.");
+    expect(error).toContain("Several people share this server, so bots never change settings in any chat on it, a room or a 1:1 chat, not even a bot's own. Asking again in another chat won't help.");
     expect(error).toContain(`The person can change it themselves in ${where}.`);
     expect(error).toContain("It is set for each bot on its own, so they change it on every bot they want it for.");
     // A server-wide setting keeps the plain words.
     const serverWide = whyNotOwners("shared", "Settings → General");
-    expect(serverWide).toContain("Several people share this server, so bots never change its settings.");
+    expect(serverWide).toContain("Several people share this server, so bots never change its settings in any chat on it. Asking again in another chat won't help.");
     expect(serverWide).not.toContain("for each bot on its own");
   });
 

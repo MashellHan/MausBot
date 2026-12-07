@@ -111,6 +111,21 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const providerInUse = (instanceId: string): boolean => engineChosen(store, cfg, instanceId) ||
     busyProviderSelections().some((selection) => selection.instanceId === instanceId);
+  /** Why providerInUse refuses. A conversation keeps its own model after its bot's changes: name those, since Settings
+   * counts only the bots. */
+  const inUseRefusal = (instanceId: string, action: "removing" | "hiding"): string => {
+    const threads = store.bots.flatMap((bot) => store.tasks(bot.id)
+      .filter((task) => task.modelSelection?.instanceId === instanceId).map((task) => `"${task.title}" (${bot.name})`));
+    const byBots = cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
+      bot.modelSelection.instanceId === instanceId || bot.fallback?.some((candidate) => candidate.instanceId === instanceId));
+    if (byBots || !threads.length) {
+      return action === "removing"
+        ? "Choose another account for the bots and default model using this account before removing it."
+        : "Choose another model for the bots and default model using this provider before hiding it.";
+    }
+    const more = threads.length > 5 ? ` and ${threads.length - 5} more` : "";
+    return `These conversations are set to this ${action === "removing" ? "account" : "provider"}: ${threads.slice(0, 5).join(", ")}${more}. Pick another model in them first, then try ${action} it again.`;
+  };
   const busyProviderSelections = () => store.bots.flatMap((bot) => {
     const busyTasks = store.tasks(bot.id).filter((task) => threadBusy(bot.id, task.threadId));
     const selections = busyTasks.map((task) => botForThread(bot.id, task.threadId)!.modelSelection);
@@ -544,7 +559,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           return json(res, 400, { error: "Account settings are available for Claude and ChatGPT accounts only." });
         }
         if (body.hidden === true && providerInUse(instanceId)) {
-          return json(res, 409, { error: "Choose another model for the bots and default model using this provider before hiding it." });
+          return json(res, 409, { error: inUseRefusal(instanceId, "hiding") });
         }
         if (body.hidden !== undefined) {
           if (body.hidden) entry.hidden = true;
@@ -638,7 +653,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
         }
         if (providerInUse(instanceId)) {
-          return json(res, 409, { error: "Choose another account for the bots and default model using this account before removing it." });
+          return json(res, 409, { error: inUseRefusal(instanceId, "removing") });
         }
         // OpenMausBot keeps a ChatGPT account's sign-in in its own data folder: removing the account clears it. An added
         // Antigravity account's sign-in, on either runtime, is in its profile, which is removed below.
