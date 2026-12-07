@@ -138,8 +138,7 @@ describe("glass surface", () => {
     const mobileTopFadeAt = css.indexOf("@media (max-width: 767.98px)", baseTopFadeAt);
     expect(mobileTopFadeAt).toBeGreaterThan(baseTopFadeAt);
     const mobileTopFade = rule(".glass-scroller[data-top-fade]", mobileTopFadeAt);
-    expect(mobileTopFade).toContain("-webkit-mask-image: none");
-    expect(mobileTopFade).toContain("mask-image: none");
+    expect(mobileTopFade).toContain("--top-fade: 12px");
     expect(css).toContain("@keyframes view-enter");
   });
 });
