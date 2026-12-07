@@ -20,7 +20,7 @@ import { display, findSettings, personOnly, settingLocation, type SettingEntry, 
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardElsewhere, cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
 import type { TakenPicture } from "./picture-file.ts";
-import { advancedOnlyPlace, findPlaces, placesList } from "./places.ts";
+import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 
 export const TOOL = "app_settings";
 export const APP_SETTINGS_HOLD_MS = 9 * 60_000;
