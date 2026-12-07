@@ -127,4 +127,14 @@ describe("teammate setup recovery", () => {
     recovery.completed(bot.id, { ...moved, ok: true }, engineTurn);
     expect(activity()).toBe("dead");
   });
+
+  it("clears a marked waiting-on-you setup failure the same way as dead", () => {
+    const { store, bot, failed, recovery, turn, mark, complete, activity } = setup();
+    mark();
+    store.setTaskActivity(bot.id, failed.threadId, "waiting-on-you", true);
+    expect(activity()).toBe("waiting-on-you");
+    recovery.started(turn);
+    complete();
+    expect(activity()).toBe("idle");
+  });
 });
