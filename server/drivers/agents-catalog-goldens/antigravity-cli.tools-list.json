@@ -1849,6 +1849,8 @@
               "set",
               "show_card",
               "places",
+              "about",
+              "doctor",
               "theme",
               "set_theme",
               "add_theme_asset",

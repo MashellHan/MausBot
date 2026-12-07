@@ -471,7 +471,7 @@ import { browserEngineStatus } from "./browser-engine.ts";
 import { chromeLauncher } from "./browser/chrome/launcher.ts";
 import { botThreadLimitText, botThreadsHost, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts"; import { createBrowserSeats } from "./host/browser-seats.ts"; import { createBrowserHost } from "./host/browser.ts"; import { createCloudPlanTier } from "./host/cloud-plan-tier.ts";
 import { createScreenFrameSource, rememberTurnFrame, type ScreenCapture } from "./screen-frame-source.ts";
-import { screenFrameHash, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
+import { screenFrameHash, screenPictureTool, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
 import { asSchedule, RoutineRequestService } from "./routine-requests.ts"; import { ownerSpokeOnly } from "./cloud-routine-level.ts"; import { routineRunCard, routineRunFallbackText } from "./routine-run-card.ts";
 import { activeRoutinesContext } from "./active-routines-context.ts";
 import { createRefusedHandoffs } from "./host/refused-handoffs.ts"; import { createRefusedLending } from "./host/refused-lending.ts"; import { automationContextText, createAutomationReports, newestAutomationLines, routineRunNeedsReview } from "./automation-reports.ts"; import { createAutomationDestinations } from "./automation-destinations.ts"; import { createTeamRoutines } from "./host/team-routines.ts"; import { botOwner } from "../shared/bot-owner.ts"; import { forgetMember } from "./bot-owners.ts"; import { createProactive } from "./host/proactive.ts"; import { createFirstHourHooks, startFirstHour, welcomeDonePatch } from "./host/first-hour-host.ts"; import { greetingMessage } from "./host/first-hour.ts"; import { READ_AND_DRAFT_PARTS, READ_AND_DRAFT_REFUSAL, READ_AND_DRAFT_TOOLS, recordsAnswer } from "./read-and-draft.ts"; import { createPresenceRoutes } from "./routes/presence.ts"; import { needsYouNow } from "./today.ts"; import { createTeamPresenceHost } from "./host/team-presence-host.ts";
@@ -519,7 +519,7 @@ import { readPlaybook, selectPlaybookRulesForTurn } from "./memory-playbook.ts";
 import type { PackageImportDeps } from "./package-import.ts";
 import { createPresetStore } from "./presets.ts"; import { createShareWiring } from "./host/share.ts";
 import { OrgLibrary } from "./org-library.ts";
-import { newBotWorksOn, shouldMountLocalComputer } from "./local-routing.ts";
+import { localComputerAllowed, newBotWorksOn, shouldMountLocalComputer, stickyLocalBlockedByApproval } from "./local-routing.ts";
 import { autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, lazyClaimFailedText, lazyClaimRetryText, settledWithin, startAutoVmClaim, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
@@ -539,7 +539,7 @@ import {
 import { createGracefulShutdown } from "./graceful-shutdown.ts";
 import { acquireDataDirLeaseForProcess, releaseOnceAtExit } from "./data-dir-lease.ts"; import { markEngineRunClean, startEngineRecords } from "./engine-records.ts";
 import { createWorkspaceAccess, describeEdition, editionForSettings, editionStatus, entitled, hostedWorkspaceConfiguration, hostedWorkspaceConfigured, licenseWarning, sharedWorkspaceFullAccessConfigured, loadEnterpriseLayer, workspaceMembership, type WorkspaceAccess } from "./enterprise.ts";
-import { environmentDescriptor, loadEnvironmentId, OWNER_LENDING, serverVersion } from "./environment.ts"; import { dataFormatAtStart } from "./data-format.ts";
+import { environmentDescriptor, loadEnvironmentId, OWNER_LENDING, serverVersion } from "./environment.ts"; import { dataFormatAtStart } from "./data-format.ts"; import { createSelfHelpHost } from "./host/self-help-host.ts"; import { aboutDocsDir } from "./self-help.ts"; import { serverUpdateChecker } from "./routes/update-check.ts";
 import { WorkspaceBackupMaintenance } from "./workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl, releaseDataForBackup } from "./workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
@@ -6477,7 +6477,7 @@ bus.subscribe((event: RuntimeEvent) => {
         if (bot) { // Only computer tools change the screen, and each capture competes with the agent for the Boat's command endpoint.
           const touches = screenTouchingTool(toolName);
           if (touches || /computer|screenshot|click|type_text|press_key|scroll|open_url|wait_for|browser_/i.test(toolName)) {
-            pokeScreenPoller(event.threadId, touches, screenSurfaceForTool(toolName));
+            pokeScreenPoller(event.threadId, touches, screenSurfaceForTool(toolName), screenPictureTool(toolName));
           }
         }
       }
@@ -7402,11 +7402,11 @@ function startScreenPoller(
   screenPollers.set(threadId, entry);
 }
 
-function pokeScreenPoller(threadId: string, touches: boolean, surface?: "browser" | "computer") {
+function pokeScreenPoller(threadId: string, touches: boolean, surface: "browser" | "computer", pictured: boolean) {
   const entry = screenPollers.get(threadId);
   if (!entry) return;
-  // Every completed computer tool refreshes; only one that acted on or looked at the screen marks the turn touched (under Claude every computer tool is mcp__computer__*).
-  if (touches) entry.touched = true;
+  // Every completed computer tool refreshes; only one that acted on the screen or asked for a picture of it marks the turn touched (under Claude every computer tool is mcp__computer__*).
+  if (pictured) entry.touched = true;
   // Only a touching tool moves the picture: a status read must not redirect it from the page still shown.
   if (touches && surface) entry.surface = surface;
   void entry.capture();
@@ -8104,16 +8104,16 @@ async function beginTurn(
       try {
         if (wants === "vm") {
           if (await attachLocalVm(true)) computerKind = "vm";
-        } else if (wants === "local") {
+        } else if (wants === "local" && !stickyLocalBlockedByApproval(instance.adapter.capabilities.localComputerMcp, approvalModeForTurn(bot, commsDepth > 0, threadId), placeSource)) {
           const host = await mountHostComputer(resourceOwner, bot.id, mountsLocalComputer, surfaceLazyClaimRejection("this computer"), () => placeSource === "auto-pin" && liveApprovalMode(bot, threadId, commsDepth > 0) !== "full", savedSteps.journals(directRequestOwners.get(threadId)));
           if (host) {
             integrations.localComputer = host;
             computerKind = "local";
           } else hostUnavailableNote = hostComputerUnavailableNote();
-        }
+        } else if (wants === "local") wants = undefined;
 
           // Auto stays read-only on the VPS unless the person opted this bot into remote lifecycle actions.
-        if ((wants === "cloud" || (wants === undefined && managedPolicy.computerAllowed("vps"))) && cloudBackend === "vps" &&
+        if ((wants === "cloud" || (wants === undefined && managedPolicy.computerAllowed("vps") && !computerProviderConfigTransitions.has("vps") && !computerToolsRefusal(toolScope, "works-on", bot.name))) && cloudBackend === "vps" &&
             canWorkOnCloud(cloudEngine(instance))) {
           vpsThreadStarted(bot.id, threadId);
           const mounted = await mountBotVps(bot, resourceOwner, {
@@ -8196,6 +8196,7 @@ async function beginTurn(
         wants === undefined &&
         !hostBarred &&
         !computerPlaceRefusal("thisComputer") &&
+        !computerToolsRefusal(toolScope, "works-on", bot.name) &&
         shouldMountLocalComputer({
           requested: undefined,
           hostPlatform: process.platform,
@@ -9981,9 +9982,9 @@ async function runClaimedGroupMemberTurn(
   };
   try {
     if (roomTeamComputer) integrations.localComputer = mountTeamBoat(roomTeamComputer, readyBot.id, resourceOwner, canWorkOnCloud(cloudEngine(instance)), { onClaimed: showClaimedScreen, onRejected: failRoomClaim });
-    if (!roomTeamComputer && roomPlan.computer === "local") {
+    if (!roomTeamComputer && roomPlan.computer === "local" && !stickyLocalBlockedByApproval(instance.adapter.capabilities.localComputerMcp, preparedApprovalMode)) {
       const host = await mountHostComputer(
-        resourceOwner, readyBot.id, instance.adapter.capabilities.localComputerMcp === true, failRoomClaim);
+        resourceOwner, readyBot.id, localComputerAllowed(instance.adapter.capabilities.localComputerMcp, preparedApprovalMode), failRoomClaim);
       if (!roomSetupIsCurrent()) return false;
       if (host) {
         integrations.localComputer = host;
@@ -12543,7 +12544,7 @@ const instanceRoutes = createInstanceRoutes({
   providerInstancesChanging, describeInstances, persistProviderInstance, configStatus, broadcast, testCliBinary,
   effectiveProviderConfigs: providerConfigs,
   cliProbeEnvironment, threadBusy, botForThread, activeGroupTurnForBot, checkInstance: testedAi.check,
-}); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, CLOUD_TEAM ? { person } : { adminOnly: true }); const themeAccess = createThemeAccess({ cloudTeam: CLOUD_TEAM !== null, attachmentsDir: ATTACHMENTS_DIR, fenced: (threadId) => proactive.fence.confines(threadId) || botApiThread(threadId) || outsideDrivenThread(threadId) || cloudGuestDriven(threadId), turnOwner: (turn) => phones.turnOwner(turn), actingRequester: (threadId, generation) => actingPeople.requester(threadId, generation), isShareKey: (person) => conversationShares.isShareKey(person), peopleList: () => teamOwners.people?.list() ?? [], personGone: (email) => teamOwners.people?.gone(email) ?? false, liveSessions: () => sessions.list(), visibleTo, threadOwner, roomBots: (groupId) => store.group(groupId)?.memberIds ?? [], subjectVisible, messageFileRootsForThread, activeBranch: (threadId) => store.activePath(threadId) }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (CLOUD_TEAM ? (auth.kind === "session" ? personKey(auth.session) : null) : ownerOrAdmin(auth) ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: themeAccess.person, sources: themeAccess.sources }); const appSettings = createAppSettings({ activeGroupTurnForBot, notify, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, starterAwake: starterAwakeRoutes, skills: skillsRoutes }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs, savedStepsHere: () => savedSteps.here(), paused: () => starterAwake.paused() }), turnOwner: (turn) => phones.turnOwner(turn), ownerRefusal: (turn) => phones.turnOwnerRefusal(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
+}); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, CLOUD_TEAM ? { person } : { adminOnly: true }); const themeAccess = createThemeAccess({ cloudTeam: CLOUD_TEAM !== null, attachmentsDir: ATTACHMENTS_DIR, fenced: (threadId) => proactive.fence.confines(threadId) || botApiThread(threadId) || outsideDrivenThread(threadId) || cloudGuestDriven(threadId), turnOwner: (turn) => phones.turnOwner(turn), actingRequester: (threadId, generation) => actingPeople.requester(threadId, generation), isShareKey: (person) => conversationShares.isShareKey(person), peopleList: () => teamOwners.people?.list() ?? [], personGone: (email) => teamOwners.people?.gone(email) ?? false, liveSessions: () => sessions.list(), visibleTo, threadOwner, roomBots: (groupId) => store.group(groupId)?.memberIds ?? [], subjectVisible, messageFileRootsForThread, activeBranch: (threadId) => store.activePath(threadId) }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (CLOUD_TEAM ? (auth.kind === "session" ? personKey(auth.session) : null) : ownerOrAdmin(auth) ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: themeAccess.person, sources: themeAccess.sources }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: Boolean(CLOUD_HOME || HOSTED_WORKSPACE) }), guide: () => availableSkills().find((skill) => skill.manifest.id === "openmausbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => !cloudGuestDriven(turn.threadId) && phones.turnOwner(turn) !== null, places: () => placesElsewhere.read()?.places ?? [], computers: (turn) => sharedComputers.known(CLOUD_HOME ? (cloudLendingRefusal(turn) === null ? CLOUD_HOME_LENDER : null) : sharedComputerPrincipal(turn)) }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, activeGroupTurnForBot, notify, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, starterAwake: starterAwakeRoutes, skills: skillsRoutes }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs, savedStepsHere: () => savedSteps.here(), paused: () => starterAwake.paused() }), turnOwner: (turn) => phones.turnOwner(turn), ownerRefusal: (turn) => phones.turnOwnerRefusal(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
 ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   cloudHome: CLOUD_HOME,

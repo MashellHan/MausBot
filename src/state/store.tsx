@@ -454,7 +454,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
     modelVariants?: boolean;
     configurableContextWindow?: boolean;
     queueing?: boolean;
-    localComputerMcp?: boolean;
+    localComputerMcp?: boolean | "full-access";
     approvalReview?: boolean;
     backgroundText?: boolean;
   };
