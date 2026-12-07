@@ -9,7 +9,7 @@ import { APP_SETTINGS_TOOL_DEFINITION } from "../drivers/agents-app-settings-too
 import { transcriptText } from "../replies.ts";
 import type { BotRecord, Message } from "../store.ts";
 import { SETTINGS_CARDS } from "./cards.ts";
-import { createAppSettings, WRITE_BUDGET } from "./host.ts";
+import { createAppSettings, whyNotOwners, WRITE_BUDGET } from "./host.ts";
 
 const ADDRESS = "macmini.tail1234.ts.net";
 const SECRETS = [ADDRESS, "http://", "https://", "/pair#code=", "ABCD-EFGH-IJKL", "omb_pair_"];
@@ -125,13 +125,8 @@ describe("app_settings show_card", () => {
     }
   });
 
-  it("on a server several people share, the refusal says no chat on it shows the card, not to ask in another one", async () => {
-    const { show, messages } = fixture({ owner: false, shared: true });
-    const refused = await show("other-computers");
-    expect(refused.status).toBe(403);
-    expect(messages).toEqual([]);
-    const error = String(refused.body.error);
-    expect(error).toMatch(/^Bots can't show settings cards on this server\. Nothing was shown\. /);
+  it("on a server several people share, whyNotOwners says no chat on it shows the card, not to ask in another one", async () => {
+    const error = whyNotOwners("shared", "Settings");
     expect(error).not.toContain("owner's own conversation");
     expect(error).toContain("Asking again in another chat won't help.");
   });

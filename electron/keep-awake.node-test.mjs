@@ -15,14 +15,14 @@ test("Keep this computer awake applies while the phone link runs or the person's
   assert.equal(reachableForKeepAwake({ enabled: false }, undefined), false);
 });
 
-test("desktop keep-awake routes all three owners through the platform blocker", () => {
+test("desktop keep-awake routes all active owners through the platform blocker", () => {
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
   assert.deepEqual(main.match(/\b(?:powerSaveBlocker\s*\.\s*start\s*\(|blocker\s*:\s*powerSaveBlocker\b)/g) ?? [], []);
   assert.match(main, /const keepAwakeBlocker = createKeepAwakeBlocker\(/);
   assert.match(main, /createCompanionKeepAwake\(keepAwakeBlocker\)/);
   const routineOptions = main.match(/^const routineWake = createRoutineWakeHold\(\{([\s\S]*?)^\}\);/m)?.[1] ?? "";
   assert.match(routineOptions, /\bblocker: keepAwakeBlocker\b/);
-  assert.match(main, /installAlwaysOnHome\(\{[^\n]*\bblocker: keepAwakeBlocker\b/);
+  assert.match(main, /createMainPwaBridgeWake\(\{[^\n]*\bblocker: keepAwakeBlocker\b/);
 });
 
 const blockerType = "prevent-app-suspension";
