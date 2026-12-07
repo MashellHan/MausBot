@@ -140,7 +140,7 @@ describe("server/data/engine-helpers", () => {
       },
     });
 
-    const passthrough = new DataFailure({ code: "forbidden", message: "blocked", sql: "DROP TABLE x" });
+    const passthrough = new DataFailure({ code: "write_refused", message: "blocked", sql: "DROP TABLE x" });
     await expect(
       lane.run("DROP TABLE x", {}, async () => {
         throw passthrough;
