@@ -672,7 +672,7 @@ export function loadConfig(): AppConfig {
   let cfg: AppConfig = {};
   try {
     const disk = structuredClone(storedConfig.read());
-    cfg = sessionBase ? parseStoredConfig(withSessionSecrets(disk as JsonObject, sessionBase)) : disk;
+    cfg = sessionBase ? parseStoredConfig(withSessionSecrets(disk as unknown as JsonObject, sessionBase)) : disk;
     lastIgnoredConfigWarning = "";
   } catch (error) {
     forgetRecoveredConfigWarning();
