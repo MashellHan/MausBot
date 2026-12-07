@@ -4868,5 +4868,6 @@
   "model.imageRoute.help": "Züge mit Bildern nutzen dieses Modell; reine Textzüge bleiben beim Standardmodell.",
   "model.imageRoute.same": "Wie das Standardmodell",
   "model.imageRoute.unavailable": "{model} (nicht verfügbar)",
-  "model.imageRoute.none": "Noch keine verbundene KI kann Bilder empfangen."
+  "model.imageRoute.none": "Noch keine verbundene KI kann Bilder empfangen.",
+  "serverError.routine.severalBots": "Nur eine Bot-Routine, die sich nach einem Zeitplan wiederholt (nicht bei Erreichen eines Nutzungslimits), ohne Prüfungen, Brief, gewähltes Modell oder eine beibehaltene Unterhaltung, kann für mehrere Bots ausgeführt werden"
 }

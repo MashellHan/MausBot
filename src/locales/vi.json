@@ -6818,5 +6818,6 @@
   "model.imageRoute.help": "Các lượt có hình ảnh dùng mô hình này; lượt văn bản giữ nguyên mô hình mặc định.",
   "model.imageRoute.same": "Giống mô hình mặc định",
   "model.imageRoute.unavailable": "{model} (không khả dụng)",
-  "model.imageRoute.none": "Chưa có AI đã kết nối nào hỗ trợ nhận hình ảnh."
+  "model.imageRoute.none": "Chưa có AI đã kết nối nào hỗ trợ nhận hình ảnh.",
+  "serverError.routine.severalBots": "Chỉ quy trình của bot lặp lại theo lịch trình (không phải khi đặt lại giới hạn sử dụng), không có kiểm tra, bản tóm tắt, mô hình được chọn hoặc một cuộc trò chuyện được giữ lại, mới có thể chạy cho nhiều bot"
 }

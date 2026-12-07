@@ -7161,5 +7161,6 @@
   "model.imageRoute.help": "Los turnos con imágenes usan este modelo; los turnos de texto mantienen el modelo predeterminado.",
   "model.imageRoute.same": "Igual que el modelo predeterminado",
   "model.imageRoute.unavailable": "{model} (no disponible)",
-  "model.imageRoute.none": "Ninguna IA conectada puede recibir imágenes todavía."
+  "model.imageRoute.none": "Ninguna IA conectada puede recibir imágenes todavía.",
+  "serverError.routine.severalBots": "Solo una rutina de bot que se repite según un horario (no al restablecerse un límite de uso), sin comprobaciones, resumen, modelo elegido ni una conversación mantenida, puede ejecutarse para varios bots"
 }

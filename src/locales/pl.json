@@ -7859,5 +7859,6 @@
   "native.sshLaunch.pickPlace": "Wybierz inne miejsce po lewej albo wybierz je ponownie z menu Serwer, gdy wróci.",
   "servers.makeHomeConfirm": "Przenieś moje boty",
   "servers.makeHomeAfter": "Ten komputer zniknie wtedy z listy miejsc po lewej. Aby wrócić, usuń {name} z tej listy: znów otworzy się kopia tego komputera sprzed przeniesienia.",
-  "chat.notice.imageRouteFallback": "Model obrazów jest niedostępny, więc ta tura użyła modelu głównego."
+  "chat.notice.imageRouteFallback": "Model obrazów jest niedostępny, więc ta tura użyła modelu głównego.",
+  "serverError.routine.severalBots": "Tylko procedura bota powtarzana według harmonogramu (nie przy resecie limitu użycia), bez sprawdzeń, briefu, wybranego modelu ani utrzymywanej jednej rozmowy, może działać dla kilku botów"
 }

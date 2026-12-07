@@ -6655,5 +6655,6 @@
   "model.imageRoute.help": "Görsel içeren turlar bu modeli kullanır; metin turları varsayılan modelde kalır.",
   "model.imageRoute.same": "Varsayılan modelle aynı",
   "model.imageRoute.unavailable": "{model} (kullanılamıyor)",
-  "model.imageRoute.none": "Henüz görsel alabilen bağlı bir yapay zekâ yok."
+  "model.imageRoute.none": "Henüz görsel alabilen bağlı bir yapay zekâ yok.",
+  "serverError.routine.severalBots": "Yalnızca bir kullanım sınırı sıfırlamasında değil, bir takvime göre yinelenen; denetimler, brifing, seçilmiş bir model veya tek bir sürdürülen konuşma içermeyen bir bot rutini birden fazla bot için çalışabilir"
 }
