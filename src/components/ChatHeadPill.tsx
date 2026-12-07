@@ -16,6 +16,7 @@ import { sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { COMPUTER_PANEL_ID } from "@/lib/computer-panel-focus";
 import { BOT_PANEL_ID } from "./bot-panel/side-panel";
 import { sharedChatAudience } from "./TeamPrivateChatsLine";
+import { MemoryLimitMark } from "./MemoryLimitMark";
 
 /** The factory title a new conversation starts with. */
 const UNTITLED = "New thread";
@@ -35,12 +36,15 @@ function privacyLabelOf(privacy: ChatHeadPrivacy): string | null {
   }
 }
 
-export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onToggle }: {
+/** Simple mode's whole chat header: the bot's face and name in one pill, which opens and closes the bot panel.
+ * A dot says another of the bot's conversations needs a look; a red mark says its memory is past the limit it loads. */
+export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onToggle, memoryAlert = null }: {
   bot: Bot;
   avatar: Pick<ComponentProps<typeof BotAvatar>, "state" | "motion" | "motionKey" | "animated">;
   privacy: ChatHeadPrivacy;
   remoteClient?: boolean;
   onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
+  memoryAlert?: string | null;
 }) {
   const open = useStoreSelector((state) => remoteClient ? state.settingsOpen : state.computerOpen), pendingQueued = useStoreSelector((state) => state.pendingQueued);
   const remotePwa = isRemotePwaMode();
@@ -62,6 +66,8 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
   const conversation = !awayFromMainThread(bot, false) ? (privacy?.kind === "shared" ? t("task.sharedChat") : null)
     : !title || title === UNTITLED ? t("task.untitledChat") : localizedTaskTitle(title);
   const label = t("chat.openProfileAria", { name: bot.name });
+  const spoken = [label, conversation, privacyLabel, memoryAlert].filter(Boolean).join(", ");
+  const limitMark = memoryAlert ? <MemoryLimitMark label={memoryAlert} /> : null;
   // Over a network the idle sweep starts 5 s after load, and a chip tap before it reaches the panel froze while the
   // chunk came. The chip is the panel's main way in, so its chunk comes as soon as the chip shows.
   useEffect(() => preloadOverNetwork(BotSettingsDialog), []);
@@ -71,14 +77,15 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
       data-chathead-pill
       data-tour="bot-pill"
       onClick={onToggle}
-      title={t("chat.openBotPanel")}
-      aria-label={[label, conversation, privacyLabel].filter(Boolean).join(", ")}
+      title={memoryAlert ?? t("chat.openBotPanel")}
+      aria-label={spoken}
       aria-expanded={open}
       aria-controls={open ? remoteClient ? BOT_PANEL_ID : COMPUTER_PANEL_ID : undefined}
       className={cn("group flex min-w-0 max-w-full items-center gap-2 rounded-full py-[5.5px] pl-[5.5px] pr-[13.5px] text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
     >
       <BotAvatar bot={bot} size={28} {...avatar} glance={glance} />
       <span dir="auto" className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
+      {limitMark}
       {pwaStatus.tone !== "none" && (
         <span
           role="img"
