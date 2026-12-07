@@ -476,7 +476,7 @@ import { companionAdvertisedHostedUrl, companionEnabledAtRest, companionOriginTa
   companionBrowserControlAccess, companionRevoke, companionRunning, companionSettings, companionState, rememberCompanionKeepAwake, setCompanionHostedUrl, setCompanionLifecycleListener, startCompanion, stopCompanion } from "./companion.mjs";
 import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
 import { autoStartCompanion } from "./companion-autostart.mjs";
-import { createPhoneLinkRoutes } from "./phone-link-routes.mjs"; import { reachableForKeepAwake } from "./keep-awake.mjs";
+import { createPhoneLinkRoutes } from "./phone-link-routes.mjs"; import { createCompanionKeepAwake, createKeepAwakeBlocker, reachableForKeepAwake } from "./keep-awake.mjs";
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { createMainPwaBridgeWake } from "./pwa-bridge-wake.mjs";
 import { createWorkspaceCredentialSaver } from "./workspace-credential-saver.mjs";
@@ -487,20 +487,11 @@ const { isLocalSender: senderIsLocal, localOnly, localOnlySync, setLocalOrigin }
 /** This computer's page, or My Cloud's own page once it is home (home-window.mjs). */
 const localOrHome = (channel, handler) => (event, ...args) => (homeWindow.homePage(event) ? handler : localOnly(channel, handler))(event, ...args);
 
-let companionPowerBlocker = null;
-
-function syncCompanionKeepAwake(companionEnabled, keepAwake) {
-  const shouldBlock = companionEnabled && keepAwake;
-  if (shouldBlock && companionPowerBlocker === null) {
-    companionPowerBlocker = powerSaveBlocker.start("prevent-app-suspension");
-  } else if (!shouldBlock && companionPowerBlocker !== null) {
-    if (powerSaveBlocker.isStarted(companionPowerBlocker)) powerSaveBlocker.stop(companionPowerBlocker);
-    companionPowerBlocker = null;
-  }
-}
+const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker, log: slog });
+const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
 const routineWake = createRoutineWakeHold({
-  fetchStatus: () => (serverReady
+  fetchStatus: () => (serverReady && !desktopShutdownStarted
     ? fetch(`http://127.0.0.1:${SERVER_PORT}/api/routines/wake`, { signal: AbortSignal.timeout(5_000), redirect: "error", credentials: "omit" })
       .then((response) => (response.ok ? response.json() : null))
     : Promise.resolve(null)),
@@ -511,12 +502,12 @@ const routineWake = createRoutineWakeHold({
       return false;
     }
   },
-  blocker: powerSaveBlocker,
+  blocker: keepAwakeBlocker,
   settings: () => routineWakeSettings(app.getPath("userData")),
   log: (line) => slog(line),
 });
 
-const pwaBridgeWake = createMainPwaBridgeWake({ port: () => SERVER_PORT, isServerReady: () => serverReady, blocker: powerSaveBlocker, dataDir: () => runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()), log: (line) => slog(line) });
+const pwaBridgeWake = createMainPwaBridgeWake({ port: () => SERVER_PORT, isServerReady: () => serverReady, blocker: keepAwakeBlocker, dataDir: () => runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()), log: (line) => slog(line) });
 
 function slog(line) {
   try {
@@ -595,7 +586,7 @@ function publicManagedCompanionState() {
 }
 
 function decorateDesktopCompanionState(state) {
-  syncCompanionKeepAwake(reachableForKeepAwake(state, tailnetShare.state()), state.keepAwake === true);
+  syncCompanionKeepAwake(!desktopShutdownStarted && reachableForKeepAwake(state, tailnetShare.state()), state.keepAwake === true);
   return { ...state, managedConnection: publicManagedCompanionState(), tailnetShare: tailnetShare.state(), relayToken: companionE2E?.relayToken ?? null };
 }
 
