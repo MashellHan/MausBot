@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "8f7eff719d7753a7eecd8a811a6c83d01615212a",
-  "lastSyncedUpstreamTag": "v0.1.198+20",
-  "lastSyncedAt": "2026-12-07",
+  "lastSyncedUpstreamSha": "22bae0819326e56cf92807c98d97dc1aefe1eb4d",
+  "lastSyncedUpstreamTag": "v0.1.198-156-g22bae08193",
+  "lastSyncedAt": "2026-12-08",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -27,430 +27,1166 @@
     "#2190",
     "#2191",
     "#2192",
-    "#2193"
+    "#2193",
+    "#2229",
+    "#2230",
+    "#2231",
+    "#2232",
+    "#2233",
+    "#2234",
+    "#2235",
+    "#2236",
+    "#2237"
   ],
   "explicitDispositions": [
     {
-      "upstreamPrs": ["#8335"],
+      "upstreamPrs": [
+        "#8335"
+      ],
       "upstreamSha": "387da34075",
       "decision": "PARTIAL_SKIPPED",
-      "forkPrs": ["#1782"],
+      "forkPrs": [
+        "#1782"
+      ],
       "reason": "Q10-b (Conservative Split, user ruling 2026-12-04): items 4-5 already ported in #1782; items 1-3 explicitly SKIPPED to retain fork's antigravity-local.ts (local Raven proxy / local-cli path), antigravity-usage-limits.ts (Usage limits UI), multi-Google backup failover, and Classic compatibility."
     },
     {
-      "upstreamPrs": ["#8336"],
+      "upstreamPrs": [
+        "#8336"
+      ],
       "upstreamSha": "c08ab31bbb",
       "decision": "PARTIAL_DEFERRED",
-      "forkPrs": ["#1724", "#1725", "#1726", "#1784"],
+      "forkPrs": [
+        "#1724",
+        "#1725",
+        "#1726",
+        "#1784"
+      ],
       "reason": "Q8: features.continueAfterLimit ported default-OFF in #1784; automatic desktop updater default-ON explicitly DEFERRED to protect local self-signed /Applications/MausBot.app."
     },
     {
-      "upstreamPrs": ["#8333", "#8366"],
+      "upstreamPrs": [
+        "#8333",
+        "#8366"
+      ],
       "upstreamSha": "fae1b3d895,b958c9e6bc",
       "decision": "PARTIAL_SKIPPED",
-      "forkPrs": ["#1725", "#1726", "#1733"],
+      "forkPrs": [
+        "#1725",
+        "#1726",
+        "#1733"
+      ],
       "reason": "Q6: core fixes ported in #1725/#1726/#1733; shared/app-frame/app-host.html and Bot Pages citations explicitly SKIPPED to protect the fork Mini Apps sandbox."
     },
     {
-      "upstreamPrs": ["#8384", "#8435"],
+      "upstreamPrs": [
+        "#8384",
+        "#8435"
+      ],
       "upstreamSha": "74cbcc3421,ef1145d404",
       "decision": "PORTED_LEAST_PRIVILEGE",
-      "forkPrs": ["#1803"],
+      "forkPrs": [
+        "#1803"
+      ],
       "reason": "Q3/Q5: ported in #1803 with strict least-privilege enforcement (no #8339 server/department-access.ts, admin-only /api/sidebar-sections/defaults)."
     },
     {
-      "upstreamPrs": ["#8399"],
+      "upstreamPrs": [
+        "#8399"
+      ],
       "upstreamSha": "d79804b0dd",
       "decision": "SKIPPED",
       "reason": "Upstream Cloud Pro commercial upsell popup (CloudOfferPopup.tsx)."
     },
     {
-      "upstreamPrs": ["#8374"],
+      "upstreamPrs": [
+        "#8374"
+      ],
       "upstreamSha": "682a4aa060",
       "decision": "SKIPPED",
       "reason": "Upstream commercial Server plan licence signing key."
     },
     {
-      "upstreamPrs": ["#8451"],
+      "upstreamPrs": [
+        "#8451"
+      ],
       "upstreamSha": "eb9059671a",
       "decision": "SKIPPED",
       "reason": "Upstream v0.1.193 release version bump."
     },
     {
-      "upstreamPrs": ["#8484"],
+      "upstreamPrs": [
+        "#8484"
+      ],
       "upstreamSha": "1837218444",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#1809"],
+      "forkPrs": [
+        "#1809"
+      ],
       "reason": "Train A11 ported in #1809; D3-a src/components/room-feed/* (3 files) and src/locales/th.json explicitly excluded per D3-a and 16-locale policy."
     },
     {
-      "upstreamPrs": ["#7349", "#7248"],
+      "upstreamPrs": [
+        "#7349",
+        "#7248"
+      ],
       "upstreamSha": "3d2d2043df,2f4d2eb0e7",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#1736", "#1806", "#1796"],
+      "forkPrs": [
+        "#1736",
+        "#1806",
+        "#1796"
+      ],
       "reason": "server/perf/disk-categories.ts and server/skill-burger/* excluded because those modules are not present in this fork; aa155b8c13 far-side skill_manage refusal assertion carried in #1796."
     },
     {
-      "upstreamPrs": ["#8641", "#8643", "#8644"],
+      "upstreamPrs": [
+        "#8641",
+        "#8643",
+        "#8644"
+      ],
       "upstreamSha": "d6ff0d20b5,6e08c8894f,7e8bea17fd",
       "decision": "PENDING_USER_DECISION",
       "reason": "Q11 (Batch 7, decisions-2026-12-05.md): Claude Agent SDK migration (126 files with desktop packaging impact); held for user ruling."
     },
     {
-      "upstreamPrs": ["#8553"],
+      "upstreamPrs": [
+        "#8553"
+      ],
       "upstreamSha": "8cb875b29d",
       "decision": "PARTIAL_PENDING_USER_DECISION",
-      "forkPrs": ["#2006", "#1997", "#2019"],
+      "forkPrs": [
+        "#2006",
+        "#1997",
+        "#2019"
+      ],
       "reason": "Q12 (Batch 7, decisions-2026-12-05.md): Sub-W2 (#8485 -> #2006), Sub-Z2 (#8368 -> #1997), and Sub-O1 (#8522 -> #2019) all ported; Sub-4 (#8504 Grok Build @cursor/sdk removing Cursor ACP and Grok CLI) held for user ruling."
     },
     {
-      "upstreamPrs": ["#8563", "#8613", "#8614"],
+      "upstreamPrs": [
+        "#8563",
+        "#8613",
+        "#8614"
+      ],
       "upstreamSha": "430f49b319,9f911a590d,68cc9fe93e",
       "decision": "PENDING_USER_DECISION",
       "reason": "Q13 (Batch 7, decisions-2026-12-05.md): Privacy switches, daily check-in (upstream defaults ON), and Off-the-grid mode; held for user ruling."
     },
     {
-      "upstreamPrs": ["#8556", "#8567"],
+      "upstreamPrs": [
+        "#8556",
+        "#8567"
+      ],
       "upstreamSha": "f3a36d67fe,f2648af335",
       "decision": "PENDING_USER_DECISION",
       "reason": "Q14 (Batch 7, decisions-2026-12-05.md): Train RAIL permanent left PlacesRail with commercial Plan and billing ring; held for user ruling."
     },
     {
-      "upstreamPrs": ["#8523"],
+      "upstreamPrs": [
+        "#8523"
+      ],
       "upstreamSha": "82d8301596",
       "decision": "PARTIAL_PENDING_USER_DECISION",
-      "forkPrs": ["#2015"],
+      "forkPrs": [
+        "#2015"
+      ],
       "reason": "Q15 (Batch 7, decisions-2026-12-05.md): Train O2 core UI (chat text size, RichTable search, VM fullscreen, folder headings, per-bot ArchivedThreadGroup) ported in #2015; flat window frame held for user ruling; fa.json and D3-a RoomFeedRow excluded."
     },
     {
-      "upstreamPrs": ["#8436"],
+      "upstreamPrs": [
+        "#8436"
+      ],
       "upstreamSha": "f7c2fa4c20",
       "decision": "PENDING_USER_DECISION",
       "reason": "Q16 (Batch 7, decisions-2026-12-05.md): Onboarding rewrite deleting MeetScreen/ChiefIntro (conflicts with fork #1850 DeviceSyncScreen); held for user ruling."
     },
     {
-      "upstreamPrs": ["#8250", "#8565", "#8577", "#8609", "#8618", "#8620", "#8625"],
+      "upstreamPrs": [
+        "#8250",
+        "#8565",
+        "#8577",
+        "#8609",
+        "#8618",
+        "#8620",
+        "#8625"
+      ],
       "upstreamSha": "680813cc4b,7f492baf24,1cd841ae0e,0f1f051311,4b38d30a29,e96f2c2dfd,eab2d62ee5",
       "decision": "PENDING_USER_DECISION",
       "reason": "Q17 (Batch 7, decisions-2026-12-05.md): Team Cloud enterprise Admin Portal, Office Network Connector, Role Tiers, and per-person Claude subscription isolation; held for user ruling."
     },
     {
-      "upstreamPrs": ["#8430", "#8439"],
+      "upstreamPrs": [
+        "#8430",
+        "#8439"
+      ],
       "upstreamSha": "f14e7def1e,d1e73fb29f",
       "decision": "PARTIAL_SKIPPED",
-      "forkPrs": ["#2030"],
+      "forkPrs": [
+        "#2030"
+      ],
       "reason": "Everyone (earlier) non-widening guard and clean Team UI (@ picker, RoomAudienceMark, Save as template) ported in #2030; department-access.ts, Team Board, and app-host.html excluded per Q3/Q5/D1/D2."
     },
     {
-      "upstreamPrs": ["#8519", "#8376"],
+      "upstreamPrs": [
+        "#8519",
+        "#8376"
+      ],
       "upstreamSha": "44a070fd18,2db17bb347",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#1979", "#2014"],
+      "forkPrs": [
+        "#1979",
+        "#2014"
+      ],
       "reason": "Train W4 and Server Plan docs ported in #1979 and #2014; Indonesian id.json excluded per 16-locale policy."
     },
     {
-      "upstreamPrs": ["#8559"],
+      "upstreamPrs": [
+        "#8559"
+      ],
       "upstreamSha": "f949674fa0",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2024"],
+      "forkPrs": [
+        "#2024"
+      ],
       "reason": "Train POLISH (department headings, dismissible CallNote, live tool-step count) ported in #2024; UnreadContextCard and fa.json excluded."
     },
     {
-      "upstreamPrs": ["#8569"],
+      "upstreamPrs": [
+        "#8569"
+      ],
       "upstreamSha": "5b4ddefcad",
       "decision": "PARTIAL_SKIPPED",
-      "forkPrs": ["#2039"],
+      "forkPrs": [
+        "#2039"
+      ],
       "reason": "Simple mode Diagnostics export and aligned Docs Settings paths ported in #2039; unported Devices-page wording and locale rewrites skipped to match live fork UI."
     },
     {
-      "upstreamPrs": ["#8623"],
+      "upstreamPrs": [
+        "#8623"
+      ],
       "upstreamSha": "3a4bf5061d",
       "decision": "PARTIAL_DEFERRED",
-      "forkPrs": ["#2033"],
+      "forkPrs": [
+        "#2033"
+      ],
       "reason": "Sub-2 (6cab428ae3 Antigravity CLI discovery, install progress, and remote sign-in UX, preserving Q10-b resolveLocalAntigravityCli priority) ported in #2033; Sub-1/3/4/5 (SSH server install, share-this-computer, settings-place-switch, new-bot-on-place) deferred pending fork Devices/Tailscale UX alignment."
     },
     {
-      "upstreamPrs": ["#8175", "#8418", "#8407"],
+      "upstreamPrs": [
+        "#8175",
+        "#8418",
+        "#8407"
+      ],
       "upstreamSha": "b4ec7b5db1,40d92c8e76,a4f3367465",
       "decision": "ADAPTED",
-      "forkPrs": ["#1992", "#1988", "#2041"],
+      "forkPrs": [
+        "#1992",
+        "#1988",
+        "#2041"
+      ],
       "reason": "#8175 Japanese safe-intersection (#1992), #8418 multi-tailnet routing/HTTPS fallback/Headscale/layer guardrails preserving fork's 14 Tailscale PRs (#1988), and #8407+#8617 Train IMG omitting unported higgsfield (#2041)."
     },
     {
-      "upstreamPrs": ["#8600", "#8604"],
+      "upstreamPrs": [
+        "#8600",
+        "#8604"
+      ],
       "upstreamSha": "1c68b23155,799411de9d",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "#8600 depends on unported #7566/#7660 (away.ts, link-state.ts, both-places.ts); #8604 depends on unported server/places/place-proxy.ts and shared/place-ids.ts."
     },
     {
-      "upstreamPrs": ["#8487", "#8561", "#8603", "#8648"],
+      "upstreamPrs": [
+        "#8487",
+        "#8561",
+        "#8603",
+        "#8648"
+      ],
       "upstreamSha": "897684ee79,0d06ee694d,325c5c843e,636e69cdbd",
       "decision": "DEFERRED",
       "reason": "CI import-graph and draft preflight workflow rewrite deferred to preserve fork's 00:00-08:00 CST QA, pwa-relay, and 45m CI contracts (#8648 also depends on #8625)."
     },
     {
-      "upstreamPrs": ["#8627"],
+      "upstreamPrs": [
+        "#8627"
+      ],
       "upstreamSha": "705d949471",
       "decision": "DEFERRED",
       "reason": "What's new Server setup video and assets depend on 5 missing prerequisite files and are coupled to deferred #8623 sub-trains."
     },
     {
-      "upstreamPrs": ["#8585", "#8599", "#8646", "#8647"],
+      "upstreamPrs": [
+        "#8585",
+        "#8599",
+        "#8646",
+        "#8647"
+      ],
       "upstreamSha": "3e72ebf792,d860cd7ece,cfea3ac242,7a003176a6",
       "decision": "SKIPPED",
       "reason": "#8585/#8647 upstream v0.1.194/v0.1.195 release version bumps and source-hashes churn; #8599 upstream driver line-count micro-squeeze and excluded id.json hashes; #8646 Team Cloud marketing promo popup (New in Team mode + 6 webp assets)."
     },
     {
-      "upstreamPrs": ["#8688"],
+      "upstreamPrs": [
+        "#8688"
+      ],
       "upstreamSha": "ceb6cebb62",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2076"],
+      "forkPrs": [
+        "#2076"
+      ],
       "reason": "Applicable post-0.1.195 CI retry list and cloud-send fixture auth parity ported in #2076; Office network Settings place/locale pack changes (depends on Q17 Team Cloud #8625), fake-claude-cli interrupt turn-drop (depends on Q11 Claude Agent SDK #8641), and server/drivers/claude.test.ts POSIX mode assertion (depends on Q11 #8641) explicitly excluded."
     },
     {
-      "upstreamPrs": ["#8656"],
+      "upstreamPrs": [
+        "#8656"
+      ],
       "upstreamSha": "174386be62",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "SSH server setup install hardening (electron/server-install-plan.mjs, electron/server-install.mjs, shared/server-setup.ts, src/components/devices/ServerSetup.tsx) depends on deferred #8623 Sub-1 SSH server install infrastructure not present in this fork."
     },
     {
-      "upstreamPrs": ["#8649"],
+      "upstreamPrs": [
+        "#8649"
+      ],
       "upstreamSha": "195b34604c",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Places own-places listing behind features.allPlaces (electron/own-places.mjs, electron/places-together.mjs) depends on deferred #8623 (electron/server-install-main.mjs) and Q14 Train RAIL places-together wiring not present in this fork."
     },
     {
-      "upstreamPrs": ["#8659"],
+      "upstreamPrs": [
+        "#8659"
+      ],
       "upstreamSha": "31a2ba8653",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2105"],
+      "forkPrs": [
+        "#2105"
+      ],
       "reason": "Applicable parts ported in #2105 (merged to main at 55ee394d2e): ConfirmDialog modal Layer, MakeHomeLine/MakeHomeConfirm + PlacesRail + one-home-preview (omitting useHomeOffers/window.ogb.workspaces.homeOffers), electron/server-status.mjs (started/recheck/saved), electron/ssh-launch.mjs + node tests, and 13 active keys across 16 locales + source-hashes.json. SSH server setup install files (electron/server-install-plan.mjs, electron/server-install.mjs, electron/server-install-main.mjs, shared/server-setup.ts, src/components/devices/ServerSetup.tsx, and related locale/test entries) explicitly excluded because they depend on deferred #8623 Sub-1 and #8656 infrastructure not present in this fork."
     },
     {
-      "upstreamPrs": ["#8725", "#8684", "#8720", "#8729", "#8694", "#8721"],
+      "upstreamPrs": [
+        "#8725",
+        "#8684",
+        "#8720",
+        "#8729",
+        "#8694",
+        "#8721"
+      ],
       "upstreamSha": "09d26a85ef,b0c9994f74,51c49e37a7,744cd23460,216b1bfee8,73be9573ad",
       "decision": "PORTED",
-      "forkPrs": ["#2132", "#2135", "#2136", "#2137", "#2139", "#2140"],
+      "forkPrs": [
+        "#2132",
+        "#2135",
+        "#2136",
+        "#2137",
+        "#2139",
+        "#2140"
+      ],
       "reason": "Batch 8 Group A all 6 zero-gap commits merged to origin/main: #8725 (09d26a85ef -> #2132 at cb1eb6423b, tailnet :8799 listener alongside 8443 serve), #8684 (b0c9994f74 -> #2135 at 5d7eb01fe8, room thread panel newest-page first), #8720 (51c49e37a7 -> #2136 at 73514bdde0, assignment_status full hand-off result), #8729 (744cd23460 -> #2137 at a1da04a0a5, workspace backup restore compatibility for later release's registry.db), #8694 (216b1bfee8 -> #2139 at a1a20fd063, seed self-hosted person display name from pairing label), and #8721 (73be9573ad -> #2140 at dd2fe296b5, team-cloud admin guide)."
     },
     {
-      "upstreamPrs": ["#8652"],
+      "upstreamPrs": [
+        "#8652"
+      ],
       "upstreamSha": "9165ea9c54",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Multi-link server-side Bot Link support depends on unported server/bot-link/{link-files,link-peers,link-state}.ts from deferred #7566/#7660/#8600 prerequisite chain."
     },
     {
-      "upstreamPrs": ["#8726"],
+      "upstreamPrs": [
+        "#8726"
+      ],
       "upstreamSha": "b1eed9b1cb",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Grok Build full-access-only computer control depends on server/drivers/grok-build/{driver,grok-build.test}.ts from Q12 Sub-4 (#8504 @cursor/sdk), currently held PENDING_USER_DECISION."
     },
     {
-      "upstreamPrs": ["#8728"],
+      "upstreamPrs": [
+        "#8728"
+      ],
       "upstreamSha": "eedc095d87",
       "decision": "DEFERRED",
       "reason": "Threads in SQLite stage (a) (21 files, +4462/-137 touching server/store.ts, registry-store.ts, registry-save.ts) deferred for dedicated architectural review once ongoing server/store.ts refactoring stabilizes."
     },
     {
-      "upstreamPrs": ["#8731", "#8738", "#8751", "#8732", "#8741", "#8683", "#8677", "#8717", "#8756", "#8743", "#8657"],
+      "upstreamPrs": [
+        "#8731",
+        "#8738",
+        "#8751",
+        "#8732",
+        "#8741",
+        "#8683",
+        "#8677",
+        "#8717",
+        "#8756",
+        "#8743",
+        "#8657"
+      ],
       "upstreamSha": "5f0a5df70d,5ccd26e9ad,4e724ee4a5,0b70f49488,9dcbc4ac10,d127b14d0d,9f2894e7fb,cb418fb010,e504dafb80,31714c80fa,43859390f0",
       "decision": "PORTED",
-      "forkPrs": ["#2160", "#2161", "#2162", "#2163"],
+      "forkPrs": [
+        "#2160",
+        "#2161",
+        "#2162",
+        "#2163"
+      ],
       "reason": "Batch 8 Group B 11 zero-gap commits merged to origin/main across 4 PRs: #2160 (784f5f2476: #8657 backup compatibility check + 16 maintained locales); #2161 (c24b9771d2: #8683/#8677/#8717 Antigravity protected tools, custom ACP versionCommand, OpenCode model refresh preserving Q10-b and fork startup-model-catalog checks); #2162 (63d88adec3: #8756/#8743 tailnet 8443 listener/log dedup and Connect your phone account menu preserving #2157/#2132 Tailscale behavior); #2163 (d2fa7e94f8: #8731/#8738/#8751/#8732/#8741 worker-thread lending memory scans, thread scaling, fixture port reservations, and Devin turn-effort decider omitting upstream ratchet table edits)."
     },
     {
-      "upstreamPrs": ["#8747"],
+      "upstreamPrs": [
+        "#8747"
+      ],
       "upstreamSha": "a5f0d2ba21",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2163"],
+      "forkPrs": [
+        "#2163"
+      ],
       "reason": "scripts/ci-scope.mjs and scripts/ci-scope.test.ts ported in #2163 (d2fa7e94f8); src/locales/fa.json and source-hashes.json churn explicitly excluded per 16-locale policy."
     },
     {
-      "upstreamPrs": ["#8668"],
+      "upstreamPrs": [
+        "#8668"
+      ],
       "upstreamSha": "f655fd89e6",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2162"],
+      "forkPrs": [
+        "#2162"
+      ],
       "reason": "WireBot.imageModelSelection (net +0 lines in shared/wire.ts), bot-patch, store-instances, bot-patch-queue, and store.tsx ported in #2162 (63d88adec3); shared/app-frame/app-host.html explicitly excluded per D2/Q6 Mini Apps sandbox boundary."
     },
     {
-      "upstreamPrs": ["#8750"],
+      "upstreamPrs": [
+        "#8750"
+      ],
       "upstreamSha": "f72c0581f2",
       "decision": "SKIPPED",
       "reason": "Whitelisted upstream v0.1.196 release version bump, data-format-released.json, and source-hashes.json churn."
     },
     {
-      "upstreamPrs": ["#8736"],
+      "upstreamPrs": [
+        "#8736"
+      ],
       "upstreamSha": "8dc33b5f14",
       "decision": "SKIPPED",
       "reason": "Explicitly excluded upstream-only Script Skill Burgers (server/skill-burger/ and psychoscript dependency, absent from fork)."
     },
     {
-      "upstreamPrs": ["#8746"],
+      "upstreamPrs": [
+        "#8746"
+      ],
       "upstreamSha": "9364a21d41",
       "decision": "DEFERRED",
       "reason": "Grok (SuperGrok) CLI restoration next to Grok Build: fork never removed Grok CLI (server/drivers/acp/grok*.ts, GROK_AUTH_BLIP, and grokModelNotOffered remain intact on origin/main because Q12 held #8504 Grok Build @cursor/sdk), and the non-restoration delta depends on Grok Build coexistence (docs/grok-build.md, light-model.ts, th.json) and unported server/drivers/acp/background-work.ts."
     },
     {
-      "upstreamPrs": ["#8685"],
+      "upstreamPrs": [
+        "#8685"
+      ],
       "upstreamSha": "3d5fd40849",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Bot moves server-side holding/receiving depends on unported server/move-back.ts (5f3f5d141a), shared/place-ids.ts (551141570c), and server/bot-move-size.ts, all absent on origin/main."
     },
     {
-      "upstreamPrs": ["#8679", "#8742", "#8680", "#8699", "#8790", "#8663", "#8783", "#8830", "#8844", "#8642", "#8621", "#8676", "#8597", "#8531", "#8605", "#8682", "#8799", "#8706", "#8554", "#8768", "#8804", "#8823", "#8805", "#8806", "#8814", "#8602", "#8737", "#8708", "#8669", "#8671"],
+      "upstreamPrs": [
+        "#8679",
+        "#8742",
+        "#8680",
+        "#8699",
+        "#8790",
+        "#8663",
+        "#8783",
+        "#8830",
+        "#8844",
+        "#8642",
+        "#8621",
+        "#8676",
+        "#8597",
+        "#8531",
+        "#8605",
+        "#8682",
+        "#8799",
+        "#8706",
+        "#8554",
+        "#8768",
+        "#8804",
+        "#8823",
+        "#8805",
+        "#8806",
+        "#8814",
+        "#8602",
+        "#8737",
+        "#8708",
+        "#8669",
+        "#8671"
+      ],
       "upstreamSha": "ccd80cfe6c,37803d6690,46467d4799,f8beda2f39,667c235a2c,6b81c5e87f,9aadb989f8,3886cd751e,c54a6a986b,c0950703a3,8f7eff719d,6e6253f2f3,848c392abe,2dbe06e48f,def1d05541,7450bcd8f2,db2815004f,ac9d63cf90,8a08cc1cba,3296fa3833,7ca767b28b,34ac12529f,4f8ee4ec0d,84b22a70e8,464a8dcacc,bb49abefd7,ff96b03457,442707e6ad,b376a3cea9,53ef772f5a",
       "decision": "PORTED",
-      "forkPrs": ["#2186", "#2187", "#2188", "#2189", "#2190", "#2191", "#2192", "#2193"],
+      "forkPrs": [
+        "#2186",
+        "#2187",
+        "#2188",
+        "#2189",
+        "#2190",
+        "#2191",
+        "#2192",
+        "#2193"
+      ],
       "reason": "Batch 9 30 zero-gap commits merged to origin/main across 8 PRs: #2189 (4e0a4b56e9, Wave 9A: #8679/#8742/#8680/#8699/#8790/#8663/#8783/#8830/#8844/#8642/#8621); #2187 (c6c61aa6d3, Wave 9B: #8676/#8597/#8531/#8605); #2186 (2b3d1d0dad, Wave 9C: #8682/#8799/#8706/#8554); #2188 (458a73511b, Wave 9D: #8768/#8804/#8823); #2192 (1878b43d30, Wave 9E: #8805/#8806/#8814/#8602); #2193 (68f5174284, Wave 9F: #8737); #2191 (6593548a01, Wave 9G: #8708 tool cues + rebuilt goldens); #2190 (097b615697, Wave 9H: #8669/#8671 image model routing & settings UI + 16 maintained locales)."
     },
     {
-      "upstreamPrs": ["#8753"],
+      "upstreamPrs": [
+        "#8753"
+      ],
       "upstreamSha": "ec89817a87",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2189"],
+      "forkPrs": [
+        "#2189"
+      ],
       "reason": "Ported in #2189 (4e0a4b56e9, Wave 9A); omitted absent scripts/testing/department-access-ui.e2e.test.ts per Q3/Q5."
     },
     {
-      "upstreamPrs": ["#8761"],
+      "upstreamPrs": [
+        "#8761"
+      ],
       "upstreamSha": "4da6c5a5c9",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2189"],
+      "forkPrs": [
+        "#2189"
+      ],
       "reason": "Verified in #2189 (4e0a4b56e9, Wave 9A): fork SidebarProfileMenu.tsx already shows Team map unconditionally across all places; omitted absent RailFoot and rail:act desktop rail wiring."
     },
     {
-      "upstreamPrs": ["#8658"],
+      "upstreamPrs": [
+        "#8658"
+      ],
       "upstreamSha": "17e0feaa32",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2187"],
+      "forkPrs": [
+        "#2187"
+      ],
       "reason": "Ported in #2187 (c6c61aa6d3, Wave 9B) preserving fork Name=MausBot; omitted absent electron/always-on-login.node-test.mjs."
     },
     {
-      "upstreamPrs": ["#8767"],
+      "upstreamPrs": [
+        "#8767"
+      ],
       "upstreamSha": "46b2ffbdcd",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2187"],
+      "forkPrs": [
+        "#2187"
+      ],
       "reason": "Added @anthropic-ai/claude-agent-sdk to scripts/build-npm-package.mjs in #2187 (c6c61aa6d3, Wave 9B); explicitly excluded @cursor/sdk per Q12 (#8504 held)."
     },
     {
-      "upstreamPrs": ["#8718"],
+      "upstreamPrs": [
+        "#8718"
+      ],
       "upstreamSha": "6a5d8a1370",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2186"],
+      "forkPrs": [
+        "#2186"
+      ],
       "reason": "Ported per-bot scoped vault masking with fork server/store-messages.ts adaptation in #2186 (2b3d1d0dad, Wave 9C); omitted absent server/thread-notes.ts per D3-c."
     },
     {
-      "upstreamPrs": ["#8815"],
+      "upstreamPrs": [
+        "#8815"
+      ],
       "upstreamSha": "64dcf13646",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2186"],
+      "forkPrs": [
+        "#2186"
+      ],
       "reason": "Upgraded agent-browser to 0.45.0 and blocked agent_browser_flow_* egress bypass in #2186 (2b3d1d0dad, Wave 9C); omitted absent scripts/testing/browser-input.e2e.test.ts."
     },
     {
-      "upstreamPrs": ["#8794"],
+      "upstreamPrs": [
+        "#8794"
+      ],
       "upstreamSha": "b2881446e3",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2188"],
+      "forkPrs": [
+        "#2188"
+      ],
       "reason": "Ported OwnedFile.write error-recovery fix in server/atomic.ts and standalone server/owned-file.test.ts in #2188 (458a73511b, Wave 9D); omitted absent server/testing/goldens/registry-bytes.json and registry-faults.ts (deferred #8728)."
     },
     {
-      "upstreamPrs": ["#8793"],
+      "upstreamPrs": [
+        "#8793"
+      ],
       "upstreamSha": "8520873f20",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2188"],
+      "forkPrs": [
+        "#2188"
+      ],
       "reason": "Ported small-box sizing, caches, DuckDB split, and startup model catalog refresh (preserving fork schemaVersion/source) in #2188 (458a73511b, Wave 9D); omitted absent server/drivers/claude-sign-in.ts and server/drivers/claude-account-read.test.ts."
     },
     {
-      "upstreamPrs": ["#8752"],
+      "upstreamPrs": [
+        "#8752"
+      ],
       "upstreamSha": "c84d30bc90",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2192"],
+      "forkPrs": [
+        "#2192"
+      ],
       "reason": "Ported non-doctor Cloud wake performance improvements (liveAppRows, lazy DuckDB, incremental room-usage.json, loop.boot, sliced attachment-name index) in #2192 (1878b43d30, Wave 9E); omitted absent server/doctor/* and doctor-quick-check.worker.ts."
     },
     {
-      "upstreamPrs": ["#8711"],
+      "upstreamPrs": [
+        "#8711"
+      ],
       "upstreamSha": "00fe3defab",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2190"],
+      "forkPrs": [
+        "#2190"
+      ],
       "reason": "Ported skills library usage counts, UI, evals, and all 16 maintained locales in #2190 (097b615697, Wave 9H); explicitly excluded server/skill-burger/runs.ts (upstream-only Skill Burgers absent from fork)."
     },
     {
-      "upstreamPrs": ["#8693"],
+      "upstreamPrs": [
+        "#8693"
+      ],
       "upstreamSha": "b560c267e2",
       "decision": "PORTED_WITH_EXCLUSIONS",
-      "forkPrs": ["#2193"],
+      "forkPrs": [
+        "#2193"
+      ],
       "reason": "Ported multi-person self-hosted speaker labels with fork routes/auth-session.ts adaptation in #2193 (68f5174284, Wave 9F); omitted absent src/components/ChatView.exchange-visibility.test.ts."
     },
     {
-      "upstreamPrs": ["#8780", "#8808", "#8837"],
+      "upstreamPrs": [
+        "#8780",
+        "#8808",
+        "#8837"
+      ],
       "upstreamSha": "4dd22cbbb6,29501fc6a8,68e42e6e61",
       "decision": "PENDING_USER_DECISION",
       "reason": "Q18 (Batch 9, decisions-2026-12-07.md): Sign in with Composio CLI browser-login and Composio For You personal-key (uak_) scope (58 files, OAuth/PKCE flow, Settings/Apps Signed-out redesign) plus its two direct follow-ups; held for user ruling."
     },
     {
-      "upstreamPrs": ["#8591"],
+      "upstreamPrs": [
+        "#8591"
+      ],
       "upstreamSha": "c5eb851efb",
       "decision": "SKIPPED",
       "reason": "Q19 (Batch 9, decisions-2026-12-07.md): Desktop app icon matte 3D finish skipped to preserve fork custom SupaMaus brand icon (#172)."
     },
     {
-      "upstreamPrs": ["#8754"],
+      "upstreamPrs": [
+        "#8754"
+      ],
       "upstreamSha": "9c201caf8e",
       "decision": "SKIPPED",
       "reason": "Explicitly excluded upstream-only Script Skill Burgers vm.job (server/skill-burger/, absent from fork)."
     },
     {
-      "upstreamPrs": ["#8834"],
+      "upstreamPrs": [
+        "#8834"
+      ],
       "upstreamSha": "7621e9c134",
       "decision": "SKIPPED",
       "reason": "Whitelisted upstream v0.1.198 release version bump, data-format-released.json, and source-hashes.json churn."
     },
     {
-      "upstreamPrs": ["#8840"],
+      "upstreamPrs": [
+        "#8840"
+      ],
       "upstreamSha": "a3aaaa548d",
       "decision": "SKIPPED",
       "reason": "Whitelisted commercial Team and Business self-hosted $12/seat pricing copy and TeamsPopup announcement."
     },
     {
-      "upstreamPrs": ["#8810"],
+      "upstreamPrs": [
+        "#8810"
+      ],
       "upstreamSha": "37ad3184ba",
       "decision": "DEFERRED",
       "reason": "Threads in SQLite stage (b): direct follow-up to deferred #8728 stage (a), held pending dedicated architectural review."
     },
     {
-      "upstreamPrs": ["#8769"],
+      "upstreamPrs": [
+        "#8769"
+      ],
       "upstreamSha": "2bd1249da9",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Bot link arriving work permissions by source depends on deferred #8652 multi-link (peerKey/PlaceKind) and #8685 (server/move-back.ts)."
     },
     {
-      "upstreamPrs": ["#8807", "#8551"],
+      "upstreamPrs": [
+        "#8807",
+        "#8551"
+      ],
       "upstreamSha": "c05a8e7ee7,f8d9a1a2b8",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Engine-drawn mascot finishes and cursor mascot materials depend on absent open-bot-avatar, ObjectAvatar.tsx, object-bodies.ts, and MascotMaterialPicker.tsx."
     },
     {
-      "upstreamPrs": ["#8734", "#8745"],
+      "upstreamPrs": [
+        "#8734",
+        "#8745"
+      ],
       "upstreamSha": "7acf9dcdef,339aad71f2",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Move one bot to own server and change My Cloud bot's model from this computer depend on deferred #8685 (move-back.ts), shared/place-ids.ts, server/places/place-proxy.ts, LivesOn.tsx, and PlacedBotMenu.tsx."
     },
     {
-      "upstreamPrs": ["#8809", "#8811", "#8813"],
+      "upstreamPrs": [
+        "#8809",
+        "#8811",
+        "#8813"
+      ],
       "upstreamSha": "08c295280e,6cd9fd92ae,bdcacab067",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Cloud browser sandbox runner chain depends on absent server/cloud-browser/{index,remote,testing/fake-computer}.ts."
     },
     {
-      "upstreamPrs": ["#8715"],
+      "upstreamPrs": [
+        "#8715"
+      ],
       "upstreamSha": "5cb1bf1b0d",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Update all waits for active chats before restarting depends on absent electron/update-all*, DevicesPage.update-all, room-feed/start-thread, and Q8 auto-updater boundary."
     },
     {
-      "upstreamPrs": ["#8733", "#8777"],
+      "upstreamPrs": [
+        "#8733",
+        "#8777"
+      ],
       "upstreamSha": "2f31579d17,e67019b0e6",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Sidebar one-list places and Advanced per-place switches depend on deferred #8623/#8649 own-places stack and absent one-list-sidebar.ts and place-rows.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8547",
+        "#8548",
+        "#8543",
+        "#8594",
+        "#8595",
+        "#8539",
+        "#8849",
+        "#8852",
+        "#8578",
+        "#8954",
+        "#8960",
+        "#8938",
+        "#8952",
+        "#8959",
+        "#8955"
+      ],
+      "upstreamSha": "5d3c56774d,38e3426094,45bae9b8af,4ff873bdc5,3a0ece2193,f3d952b8d1,1796a926ac,db4cb9d9ba,3a4334f7eb,3da2f0278f,3ecad1cabe,c726416471,f9f4821643,0d91419069,3ac7ae16e9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2229"
+      ],
+      "reason": "Batch 10 Wave 10A (#2229, 53e58bad29): ported 15 security, bot-box, sentinel, webhook, relay, phone-protocol, release data-format & CI workflow pin-check commits."
+    },
+    {
+      "upstreamPrs": [
+        "#8537"
+      ],
+      "upstreamSha": "235ac17c1a",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2229"
+      ],
+      "reason": "Ported malformed path segment not-found guards in server/routes/phones.{ts,test.ts} and server/routes/team-connections.{ts,test.ts} in #2229 (Wave 10A); excluded absent server/skill-burger/routes*."
+    },
+    {
+      "upstreamPrs": [
+        "#8961"
+      ],
+      "upstreamSha": "e46ad1b918",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2229"
+      ],
+      "reason": "Ported server/bot-box/egress-gate.{ts,test.ts}, electron/device-link-protocol.mjs, and electron/device-link.node-test.mjs in #2229 (Wave 10A); excluded absent scripts/network-connector*, server/network-connectors.e2e.test.ts, and shared/network-sites*."
+    },
+    {
+      "upstreamPrs": [
+        "#8635",
+        "#8778",
+        "#8836",
+        "#8863",
+        "#8638",
+        "#8636",
+        "#8630",
+        "#8826",
+        "#8764",
+        "#8906",
+        "#8895",
+        "#8904",
+        "#8521",
+        "#8850",
+        "#8860",
+        "#8910",
+        "#8911",
+        "#8909",
+        "#8908",
+        "#8897",
+        "#8905",
+        "#8903",
+        "#8352",
+        "#8898",
+        "#8900",
+        "#8899",
+        "#8920",
+        "#8907",
+        "#8538",
+        "#8765",
+        "#8831",
+        "#8819",
+        "#8619",
+        "#8516",
+        "#8773"
+      ],
+      "upstreamSha": "eff5af5beb,e3b905d9cc,6f0b98ce58,3cb7826dba,38138f8d0e,71bd4757c1,da5d00b65c,33d60c78b6,6e4b15e01c,c35180ff2f,e6141606fd,cc7ee66a61,066cf68d62,6d20303b69,066e487773,33902d9563,7eb96f177e,3c67e759f5,2fcfc4ec9a,a0a5de52d4,bb53d681c4,609d0572b8,9432e777e5,d03fa2bfc6,3e98032cd6,5255935c18,18dfea1b26,7be20aa86f,bbec754195,8ca8c84cb8,46c0940a3c,900da38195,f5983d4a0b,adbf675dcf,6655208abd",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2232"
+      ],
+      "reason": "Batch 10 Wave 10B (#2232, 4746e60850): ported 35 drivers (Antigravity MCP tool search preserving Q10-b antigravity-local.ts/antigravity-usage-limits.ts, Grok, Claude, MiniMax, Droid, Hermes, OpenAI/DeepSeek), store O(1) index, checkpoints, data, pages & runtime fixes; #8857 split out as Q21."
+    },
+    {
+      "upstreamPrs": [
+        "#8634",
+        "#8514",
+        "#8650",
+        "#8560",
+        "#8628",
+        "#8839",
+        "#8654",
+        "#8760",
+        "#8934",
+        "#8864",
+        "#8536",
+        "#8902",
+        "#8791",
+        "#8915"
+      ],
+      "upstreamSha": "c678d30066,73f80c29d0,a45456b805,7724310fa8,e0c9e88c80,7b94f66a10,cfb53c5be4,b2ddb416d0,81a5674fea,00ad8bb789,5f6808f49b,4ba7aecd66,a73a522d85,758b92a859",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2230"
+      ],
+      "reason": "Batch 10 Wave 10C (#2230, 20636d6b76): ported 14 server core, keep-warm, phone push/usage, widget queue, attach_file & backup fixes."
+    },
+    {
+      "upstreamPrs": [
+        "#8586",
+        "#8820"
+      ],
+      "upstreamSha": "4632e41b01,90d2f0256e",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2230"
+      ],
+      "reason": "Ported SIGHUP config.json reload and Linux logind sleep inhibitor in #2230 (Wave 10C); omitted absent server/config-reload.e2e.test.ts and electron/always-on-home*."
+    },
+    {
+      "upstreamPrs": [
+        "#8550",
+        "#8542",
+        "#8552",
+        "#8763",
+        "#8744",
+        "#8772",
+        "#8637",
+        "#8513",
+        "#8800",
+        "#8848",
+        "#8624",
+        "#8462",
+        "#8926",
+        "#8925",
+        "#8930",
+        "#8929",
+        "#8923",
+        "#8976",
+        "#8928",
+        "#8922"
+      ],
+      "upstreamSha": "994039a9d4,29eaab7bc6,a7b4a51c4c,cacc845ed9,c5cb1140af,8d723000e4,d5923bb9bf,beea810585,4b7e7be9a1,c983ae9873,6ac39cd91c,0bcf8adfe8,0b23f7426d,4c437c4428,240939def2,ac64973403,627ce1e9b1,65054a5558,7224ec07ce,73ede035d6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2233"
+      ],
+      "reason": "Batch 10 Wave 10D (#2233, ed00734d2f): ported 20 frontend UI, compositor motion, typing perf, composer & chat fixes."
+    },
+    {
+      "upstreamPrs": [
+        "#8607",
+        "#8549",
+        "#8829",
+        "#8927",
+        "#8950",
+        "#8757"
+      ],
+      "upstreamSha": "c333b68755,2ba1f5b310,3141d2472b,31b1bb2e6e,026a769c0c,d3f558aedf",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2233"
+      ],
+      "reason": "Ported sidebar folder collapse, SVG diagram save, chat-only image attach, streaming fade, useStore selectors & rail theming in #2233 (Wave 10D); omitted absent Sidebar.folder-archived*.dom.test.ts, Composer.advanced.test.ts, ChatMarkdown.stream-fade.test.ts, store-read-ratchet.test.ts, skill-burger/feature-gate.test.ts, ChromeRail.skin.test.ts, rail.theme.test.ts & upstream ratchet edit."
+    },
+    {
+      "upstreamPrs": [
+        "#8842",
+        "#8530",
+        "#8709"
+      ],
+      "upstreamSha": "941cbffb64,0d72f9bb76,7d66156ff2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2234"
+      ],
+      "reason": "Batch 10 Wave 10E (#2234, 1131c3c557): ported browser closing-picture gate, sudo PATH libraries hint & small-tool chat cues with regenerated fork agents-catalog-goldens."
+    },
+    {
+      "upstreamPrs": [
+        "#8792",
+        "#8781"
+      ],
+      "upstreamSha": "93a473ee5d,2c91b4e170",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2234"
+      ],
+      "reason": "Ported sticky This computer Full-access routing and self-help docs/doctor in #2234 (Wave 10E); stubbed absent server/doctor/* in self-help-host.ts/self-doctor.ts and mapped page:devices/page:storage to fork page:phone/page:data."
+    },
+    {
+      "upstreamPrs": [
+        "#8470",
+        "#8942",
+        "#8901",
+        "#8918",
+        "#8465"
+      ],
+      "upstreamSha": "f412c1eb48,81c06e53db,933a6414a6,ee16de6edc,9ad7c8677e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2235"
+      ],
+      "reason": "Batch 10 Wave 10F (#2235, 8644525692): ported multi-bot routines, Starter wake/health per bot, Brief model, overlapping wait retention & partial-completion handling across 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#8534",
+        "#8587",
+        "#8936",
+        "#8529",
+        "#8944",
+        "#8933"
+      ],
+      "upstreamSha": "41bc5d6e63,ae6bcd3537,31c6bde7a0,c03c158aeb,b2425ca601,22bae08193",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2236"
+      ],
+      "reason": "Batch 10 Wave 10G-1 (#2236, a2aa725359): ported AllBotsLibrary, Fish Audio s3-pro-free, voice provider samples, re-imported skill skipped reason, per-bot Vault section & model-picker signed-in filter across 16 maintained locales (excluding fa/id/th)."
+    },
+    {
+      "upstreamPrs": [
+        "#8749"
+      ],
+      "upstreamSha": "3c4f348ba8",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2236"
+      ],
+      "reason": "Ported memory-limit red indicator in #2236 (Wave 10G-1) across 16 maintained locales; omitted absent ThreadSwitcherPill.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#8696",
+        "#8782",
+        "#8511",
+        "#8787"
+      ],
+      "upstreamSha": "5ecb9efc12,482be8c488,3541e318b8,d7ece5d3b3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2237"
+      ],
+      "reason": "Batch 10 Wave 10G-2 (#2237, eaf83be2fd): ported compaction stop re-folding, /refine skill review, localized legacy skill scan warnings & configurable room routing / Auto effort timeouts across 16 maintained locales (excluding fa/id/th)."
+    },
+    {
+      "upstreamPrs": [
+        "#8803"
+      ],
+      "upstreamSha": "2d13d4193d",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2237"
+      ],
+      "reason": "Ported department skills in #2237 (Wave 10G-2) keeping wire.ts <= 1001 and 16 maintained locales; excluded absent server/skill-burger/*."
+    },
+    {
+      "upstreamPrs": [
+        "#8664"
+      ],
+      "upstreamSha": "1257c5152e",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2237"
+      ],
+      "reason": "Ported localized engine CLI unavailability reasons in #2237 (Wave 10G-2) across 16 maintained locales (excluding fa/id/th) while preserving Q10-b antigravity-local.ts / antigravity-usage-limits.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8758",
+        "#8862",
+        "#8966"
+      ],
+      "upstreamSha": "80a088049a,6f4d34321f,3fb2c2e050",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2231"
+      ],
+      "reason": "Batch 10 Wave 10H (#2231, 2a95fc4f48): merged Italian style guide/catalog and Traditional Chinese Taiwan-wording/missing-strings updates strictly by origin/main en.json keys (preserving all fork-only keys and omitting unported Q20 PDF/file-comment keys); 16 maintained locales only."
+    },
+    {
+      "upstreamPrs": [
+        "#8785",
+        "#8786"
+      ],
+      "upstreamSha": "ed6b3c9b14,3f823c0fb7",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q20 (Batch 10, decisions-2026-12-08.md): Side-by-side Office/PDF/Code viewers and file selection comments add mammoth, pdfjs-dist, and external tarball xlsx (https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz); held per #1943 external dependency governance."
+    },
+    {
+      "upstreamPrs": [
+        "#8857"
+      ],
+      "upstreamSha": "a4962d2749",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Q21 (Batch 10, decisions-2026-12-08.md): Browser multi-step script tool imports psychoscript@0.12.0 introduced by excluded #8736 (Skill Burgers); held for user ruling on standalone psychoscript."
+    },
+    {
+      "upstreamPrs": [
+        "#8956"
+      ],
+      "upstreamSha": "258bb4dfda",
+      "decision": "SKIPPED",
+      "reason": "Skill Burger request-auth.ts scope fix; server/skill-burger/ and /api/skill-burgers routes are explicitly excluded from this fork."
+    },
+    {
+      "upstreamPrs": [
+        "#8851",
+        "#8856",
+        "#8939",
+        "#8943"
+      ],
+      "upstreamSha": "c8c97580a9,2987e6967c,aa5a77820f,c4ec7ec5c6",
+      "decision": "DEFERRED",
+      "reason": "SQLite threads stage (c1) schema v2, fences, materialized readers, and registry test routing/docs; follows deferred #8728/#8810."
+    },
+    {
+      "upstreamPrs": [
+        "#8802"
+      ],
+      "upstreamSha": "8da3d5f4e1",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Mascot look via bot settings channel depends on absent MASCOT_MATERIALS / #8551 / #8807."
+    },
+    {
+      "upstreamPrs": [
+        "#8835"
+      ],
+      "upstreamSha": "5fba4afc6a",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Archive standing work thread depends on absent server/host/finished-work.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8774"
+      ],
+      "upstreamSha": "c39e2af3fd",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Places own-server bot opens in place depends on 15 absent place-chat/place-proxy/own-places files (#8623/#8649/#8745)."
+    },
+    {
+      "upstreamPrs": [
+        "#8913"
+      ],
+      "upstreamSha": "3d5bddac84",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Cloud browser downloads retry depends on absent server/cloud-browser/companion.ts (#8809)."
+    },
+    {
+      "upstreamPrs": [
+        "#8912"
+      ],
+      "upstreamSha": "de4de383cc",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Workspace retention recheck depends on absent server/task-workspace-retention.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8935"
+      ],
+      "upstreamSha": "6e6417413f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Grok Build SDK box egress proxy depends on Q12-held #8504 (@cursor/sdk / grokBuild)."
+    },
+    {
+      "upstreamPrs": [
+        "#8916"
+      ],
+      "upstreamSha": "b31aa2c54f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Claude SDK cancelled asks depends on absent server/drivers/claude-asks.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8924"
+      ],
+      "upstreamSha": "8bf8ae2788",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Simple mode pill thread open depends on absent src/components/ThreadSwitcherPill.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#8937"
+      ],
+      "upstreamSha": "8b86feb987",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Move bot back to this computer depends on 13 absent place-move/move-back files (#8685/#8734)."
+    },
+    {
+      "upstreamPrs": [
+        "#8953"
+      ],
+      "upstreamSha": "acc5b71bd6",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Doctor secret-modes check depends on absent server/doctor/checks/secret-modes.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8660"
+      ],
+      "upstreamSha": "c432fe4df9",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Grok Build paid plan notice depends on Q12-held #8504 (server/drivers/grok-build/*)."
+    },
+    {
+      "upstreamPrs": [
+        "#8965"
+      ],
+      "upstreamSha": "741b0e8684",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Composer Tab suggestion lead-in depends on absent shared/suggested-reply.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8931"
+      ],
+      "upstreamSha": "34057b388f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Bot link own-server links depends on absent electron/own-places.mjs and deferred #8623/#8652/#8769."
     }
   ],
   "historicalGapBackfill": {
@@ -458,277 +1194,429 @@
     "reason": "Watermark jumped between #1133 (ending 2026-11-23) and T16 (starting 2026-11-26 v0.1.182), skipping 142 first-parent upstream commits.",
     "priorityCarried": [
       {
-        "upstreamPrs": ["#7341", "#7578", "#7715", "#8086"],
+        "upstreamPrs": [
+          "#7341",
+          "#7578",
+          "#7715",
+          "#8086"
+        ],
         "topic": "Antigravity CLI session MCP tool budget & Gemini list budget",
         "forkPr": "#1667",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7499", "#7561", "#7620"],
+        "upstreamPrs": [
+          "#7499",
+          "#7561",
+          "#7620"
+        ],
         "topic": "Asleep phone revoke, agent-browser 0.39.0, and D3-b dead suggestedReplies flag cleanup",
         "forkPr": "#1673",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7132", "#7258", "#7310", "#7562", "#7564"],
+        "upstreamPrs": [
+          "#7132",
+          "#7258",
+          "#7310",
+          "#7562",
+          "#7564"
+        ],
         "topic": "Zero-overlap P0 security, safety-floor, tool-summary redaction, stdio-lines start, and Bitwarden CA fixes",
         "forkPr": "#1676",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7202", "#7310", "#7561", "#7562", "#7563"],
+        "upstreamPrs": [
+          "#7202",
+          "#7310",
+          "#7561",
+          "#7562",
+          "#7563"
+        ],
         "topic": "Standalone driver fixes (Pi promptSize/result, Kiro, Antigravity skill chmod, Windows DIP, MCP HTTP)",
         "forkPr": "#1678",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7135", "#7225", "#7541", "#7607"],
+        "upstreamPrs": [
+          "#7135",
+          "#7225",
+          "#7541",
+          "#7607"
+        ],
         "topic": "Cloud backup consistent DB staging & publish privacy scrubbing",
         "forkPr": "#1679",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7130", "#7565"],
+        "upstreamPrs": [
+          "#7130",
+          "#7565"
+        ],
         "topic": "Obsidian note-link hardening, Composer/TeamMemoryDialog IME, CSS :has() guard, and ChatView stability",
         "forkPr": "#1714",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7128", "#7145", "#7654"],
+        "upstreamPrs": [
+          "#7128",
+          "#7145",
+          "#7654"
+        ],
         "topic": "macOS 15 CUA floor across 16 locales & app-settings stability fixes",
         "forkPr": "#1715",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7226", "#7228"],
+        "upstreamPrs": [
+          "#7226",
+          "#7228"
+        ],
         "topic": "Browser memory ceiling and freeze-restart loop protection",
         "forkPr": "#1716",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7575"],
+        "upstreamPrs": [
+          "#7575"
+        ],
         "topic": "Quiet thumbs-down reaction notes across turns and rooms",
         "forkPr": "#1717",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7206", "#7258", "#7562"],
+        "upstreamPrs": [
+          "#7206",
+          "#7258",
+          "#7562"
+        ],
         "topic": "readStdioLines closeout, Local VM cp safety, connector-account-hint, chat-mcp-tools, ultra/fastTiers, and bot-library SQL",
         "forkPr": "#1718",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7255"],
+        "upstreamPrs": [
+          "#7255"
+        ],
         "topic": "Full paged conversation export and discarding removed pending uploads",
         "forkPr": "#1719",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7132", "#7133", "#7476"],
+        "upstreamPrs": [
+          "#7132",
+          "#7133",
+          "#7476"
+        ],
         "topic": "Room sleep-aware timeout, signed-in sites filtering, and Bot Link fixes",
         "forkPr": "#1720",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7128", "#7564"],
+        "upstreamPrs": [
+          "#7128",
+          "#7564"
+        ],
         "topic": "Claude session fork usage billing and DuckDB temp-table connection scoping",
         "forkPr": "#1721",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7148"],
+        "upstreamPrs": [
+          "#7148"
+        ],
         "topic": "Antigravity turn-start speedups, stall detection, and opt-in native CLI (Wave A2-1)",
         "forkPr": "#1722",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7563", "#8336"],
+        "upstreamPrs": [
+          "#7563",
+          "#8336"
+        ],
         "topic": "Malformed data table name 400 handling and backup model reasoning preservation",
         "forkPr": "#1724",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8291", "#8333", "#8336", "#8375"],
+        "upstreamPrs": [
+          "#8291",
+          "#8333",
+          "#8336",
+          "#8375"
+        ],
         "topic": "Zero-overlap P0 security, crash, SSR, and source guardrail fixes (Wave Y-P0)",
         "forkPr": "#1725",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8333", "#8336", "#8366"],
+        "upstreamPrs": [
+          "#8333",
+          "#8336",
+          "#8366"
+        ],
         "topic": "Citation stripping, recall, VoiceSettings IME, AskCard, and task-record fixes (Wave Y-Prompt-Chat)",
         "forkPr": "#1726",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7136", "#7138"],
+        "upstreamPrs": [
+          "#7136",
+          "#7138"
+        ],
         "topic": "Conversation folder deletion cleanup and orphan sweep (Wave A1-bis)",
         "forkPr": "#1727",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7140", "#7271", "#7406"],
+        "upstreamPrs": [
+          "#7140",
+          "#7271",
+          "#7406"
+        ],
         "topic": "Antigravity native CLI end-to-end, file token storage, and bot-box sign-in masks (Wave A2-2)",
         "forkPr": "#1729",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7130", "#8367"],
+        "upstreamPrs": [
+          "#7130",
+          "#8367"
+        ],
         "topic": "Train Z4 UI fixes, Linux tray icon borrowing, and iPhone chrome bar skin sync",
         "forkPr": "#1730",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7531", "#8333", "#8414"],
+        "upstreamPrs": [
+          "#7531",
+          "#8333",
+          "#8414"
+        ],
         "topic": "MCP tool guards, Team Cloud Live Activities privacy & per-phone limits, and live call updates",
         "forkPr": "#1733",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7180", "#7253", "#7255"],
+        "upstreamPrs": [
+          "#7180",
+          "#7253",
+          "#7255"
+        ],
         "topic": "Handoff single-stop, routine env run limits, and same-turn handoff semantics (#7352 excluded; superseded by #1243/#1320)",
         "forkPr": "#1735",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7248"],
+        "upstreamPrs": [
+          "#7248"
+        ],
         "topic": "GitHub sign-in server foundation, routes, vault, and docs",
         "forkPr": "#1736",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8291"],
+        "upstreamPrs": [
+          "#8291"
+        ],
         "topic": "useStore selector migrations and visibility-gated pollers (Wave Q7-Perf1)",
         "forkPr": "#1740",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8385"],
+        "upstreamPrs": [
+          "#8385"
+        ],
         "topic": "Train Z1 core subset: Undici bundle, message-db rollback reset, engine-memory takeover, and MCP aggregate budget",
         "forkPr": "#1741",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8375"],
+        "upstreamPrs": [
+          "#8375"
+        ],
         "topic": "useStore selector migrations across 29 isolated UI components (Wave Q7-Perf2)",
         "forkPr": "#1742",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8379"],
+        "upstreamPrs": [
+          "#8379"
+        ],
         "topic": "useStore selector migrations Batches 23-25 and vendor chunk splits (Wave Q7-Perf3)",
         "forkPr": "#1743",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8337"],
+        "upstreamPrs": [
+          "#8337"
+        ],
         "topic": "Train A9 zero-overlap backend fixes: MCP OAuth Entra/redirect, Anthropic spend limit failover, OpenRouter/llama.cpp/decider",
         "forkPr": "#1744",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7229"],
+        "upstreamPrs": [
+          "#7229"
+        ],
         "topic": "Linux Cloud Chrome cgroup v2 memory limit and real-kernel CI test",
         "forkPr": "#1745",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#8337", "#8369"],
+        "upstreamPrs": [
+          "#8337",
+          "#8369"
+        ],
         "topic": "Wave A9-A10-ChatUI: attachment FileTypeIcon, bubble reply-quote contrast, Cite upload race/Cmd+Enter, MessageActions column bounds",
         "forkPr": "#1746",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#5367"],
+        "upstreamPrs": [
+          "#5367"
+        ],
         "topic": "MCP elicitation forms and #1726/#1746 store/draft wiring",
         "forkPr": "#1752",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7265", "#7340", "#7447", "#8385"],
+        "upstreamPrs": [
+          "#7265",
+          "#7340",
+          "#7447",
+          "#8385"
+        ],
         "topic": "GitHub credential broker, git-push-guard, skill-fetch token wiring, and Z1 backup/MCP security fixes",
         "forkPr": "#1754",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7130", "#8421"],
+        "upstreamPrs": [
+          "#7130",
+          "#8421"
+        ],
         "topic": "Take-turns call defaults, Windows voices, and context-menu spellcheck toggle",
         "forkPr": "#1756",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7492", "#8337", "#8385"],
+        "upstreamPrs": [
+          "#7492",
+          "#8337",
+          "#8385"
+        ],
         "topic": "Phone MCP cross-turn mount stability, Chrome browserPageUrl, and check-work round metadata",
         "forkPr": "#1780",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7304", "#7427", "#7488", "#7494", "#8335"],
+        "upstreamPrs": [
+          "#7304",
+          "#7427",
+          "#7488",
+          "#7494",
+          "#8335"
+        ],
         "topic": "Wave A2-3 ACP runtime improvements (connector-proxy 3s budget, ownMcpOverHttp, Windows orphan cleanup, stderr quota failover, Hermes/Cursor/Grok/DSH, #8335 items 4-5)",
         "forkPr": "#1782",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7374", "#7391"],
+        "upstreamPrs": [
+          "#7374",
+          "#7391"
+        ],
         "topic": "Linked Chief Roster and Electron/Server launch probe deferrals & compile cache (#7484 subset)",
         "forkPr": "#1786",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7342", "#8334"],
+        "upstreamPrs": [
+          "#7342",
+          "#8334"
+        ],
         "topic": "Codex multi-account CODEX_HOME isolation and ChatGPT plan sign-in",
         "forkPr": "#1787",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7134", "#7394"],
+        "upstreamPrs": [
+          "#7134",
+          "#7394"
+        ],
         "topic": "Cloud tool caches in bot-box and opened-chat engine prestart (#7484 subset)",
         "forkPr": "#1789",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7492", "#8385"],
+        "upstreamPrs": [
+          "#7492",
+          "#8385"
+        ],
         "topic": "Train Z1 closeout and check-rounds folding",
         "forkPr": "#1791",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7409", "#7545"],
+        "upstreamPrs": [
+          "#7409",
+          "#7545"
+        ],
         "topic": "Busy-Cloud engine probe hold and health start-failure telemetry (#7484 subset)",
         "forkPr": "#1793",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7375", "#7349"],
+        "upstreamPrs": [
+          "#7375",
+          "#7349"
+        ],
         "topic": "Far-side commands grant, route fencing, and #7349x#7375 aa155b8c13 skill_manage refusal guard (#7484 10/10 closeout)",
         "forkPr": "#1796",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7278", "#8383"],
+        "upstreamPrs": [
+          "#7278",
+          "#8383"
+        ],
         "topic": "GitHub sign-in card UI, chat Connect GitHub card, and connector version floor",
         "forkPr": "#1798",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7520"],
+        "upstreamPrs": [
+          "#7520"
+        ],
         "topic": "Sign-in resume for turns interrupted by sign-out",
         "forkPr": "#1802",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7344", "#7391", "#7409"],
+        "upstreamPrs": [
+          "#7344",
+          "#7391",
+          "#7409"
+        ],
         "topic": "list_models engine unavailability hints and #7391x#7409 probe cache closure",
         "forkPr": "#1804",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#7349"],
+        "upstreamPrs": [
+          "#7349"
+        ],
         "topic": "Skills on all of a person's bots (managed per-bot copy model + Train T2 2f4d2eb0e7 409 guard)",
         "forkPr": "#1806",
         "status": "ported"
       },
       {
-        "upstreamPrs": ["#6886", "#8413"],
+        "upstreamPrs": [
+          "#6886",
+          "#8413"
+        ],
         "topic": "Browser sign-in cookie import and import-flow test flake fix",
         "forkPr": "#1810",
         "status": "ported"
