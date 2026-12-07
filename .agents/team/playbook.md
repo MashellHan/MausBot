@@ -23,6 +23,11 @@ Every team member must optimize for fast, clean, merged PRs without ceremony ove
    - Open a ready (non-draft) PR as soon as the first coherent slice passes focused checks, then ping an idle Reviewer directly with 3 lines (PR #, exact head SHA, scope + test count).
    - Reviewer inspects the exact diff + affected callers directly (no redundant local `tsc` or full-suite reruns when CI is green), posts a concise English verdict (`SOURCE_ACCEPT` or numbered `file:line` blockers), and immediately merges (`gh pr merge --squash` / `--auto --squash`) on `SOURCE_ACCEPT` when no Lead hold applies.
 5. **Health monitoring**: Run `pnpm team:health` (read-only) to audit team latency, `manage_task()` poll loops, unauthorized dev `tsc`/build runs, CPU saturation, stale worktree bloat, and delivery backup caps.
+6. **No overdesign & upstream-first file boundaries**:
+   - **Do not proactively split upstream-owned large files** (`server/index.ts`, `server/store.ts`, `electron/main.mjs`, `src/state/store.tsx`, `src/components/ChatView.tsx`, `src/components/Sidebar.tsx`, etc.) solely to reduce line counts or satisfy file-coverage checklists. Structural splits in upstream-owned files follow upstream's cadence; only extract small pure helpers when an active feature/fix would otherwise breach `file-size-ratchet.test.ts`.
+   - **Scope refactors to fork-owned surfaces** (e.g., `mini-apps`, local dashboard, fork-specific hosts/routes) where changes genuinely simplify code.
+   - **Anti-boilerplate gate**: Reject any extraction that introduces a single-caller `Deps`/`Host` bag with >15 fields or increases net production LOC by >150 lines purely for indirection/mocking.
+   - **High-signal tests only**: Do not batch-author 300–900 line mock-heavy glue tests for untouched upstream internals. Focus new tests on pure logic, state machines, security boundaries, and real bug regressions.
 
 ## Roles and launch defaults
 
