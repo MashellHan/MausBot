@@ -3967,7 +3967,7 @@ const titleHandedThread = createHandedThreadTitle({ store, gate: threadTitleGate
       (parent && !ownThreads.own(parent, node) && store.bot(parent.botId)?.approvePeerComms && !fullAccessForSource(parent.botId, parent.threadId) && !node.approvalGranted ? "Sender now requires peer approval; submit a new approved request" : undefined),
     busy: n => {
       if (parkedSeatTaken(n.id)) return true;
-      if (n.groupId) return Boolean(store.bot(n.botId)?.busy || groupThreadIsWorking(n.groupId, n.threadId));
+      if (n.groupId) return roomTurnBlocked(n.botId, n.threadId) || groupThreadIsWorking(n.groupId, n.threadId);
       if (canAdmitDirectTurn(n.botId, n.threadId)) return false;
       noteQueuedBehindPerson(n); queuedNotes(n);
       return true;
