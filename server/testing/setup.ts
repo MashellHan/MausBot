@@ -8,6 +8,9 @@ import { afterAll, afterEach } from "vitest";
 import { removeTempDir } from "./cleanup.ts";
 import { noHostContainerEnv } from "./container-env.ts";
 
+// Every server and fake CLI a test starts compiles the same TypeScript again; a cache shared by all of a run's workers
+// keeps the compiled code (keyed by its source, so a changed file or a clock hook's rewrite compiles afresh).
+process.env.NODE_COMPILE_CACHE ??= join(tmpdir(), "omb-node-compile-cache");
 // Hosted Linux runners may expose working bwrap. Cloud fixtures exercise fake engines without a box;
 // mask its probe through PATH so their child servers get the same test environment on every runner image.
 if (process.platform === "linux" && process.env.GITHUB_ACTIONS === "true" &&
