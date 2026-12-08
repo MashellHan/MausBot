@@ -136,7 +136,7 @@ describe("prepareMiniAppDevContext", () => {
 });
 
 describe("POST /api/bots/:id/messages with miniAppContext", () => {
-  it("attaches safe miniAppContext + pointed refs and rejects invalid combinations", async () => {
+  async function createMessageFixture(opts: { canViewMiniApp?: () => boolean; findMiniApp?: (id: string) => MiniAppSummary | null } = {}) {
     const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
     const bot = store.createBot({ name: "Finance Bot" });
     const accepted: Array<Parameters<BotMessageRouteDeps["acceptDirectSend"]>[0]> = [];
@@ -157,7 +157,7 @@ describe("POST /api/bots/:id/messages with miniAppContext", () => {
       desktopManaged: true,
       cloudHome: false,
       DirectSendRefused,
-      acceptDirectSend: async (input) => {
+      acceptDirectSend: async (input: Parameters<BotMessageRouteDeps["acceptDirectSend"]>[0]) => {
         accepted.push(input);
         const message = store.appendMessage(input.threadId, {
           role: "user",
@@ -183,7 +183,8 @@ describe("POST /api/bots/:id/messages with miniAppContext", () => {
       phoneSecretSubmissions: { hasThread: () => false },
       fromPhone: () => false,
       notePhoneSend: () => {},
-      findMiniApp: (id: string) => (id === "app-budget" ? sampleSummary() : null),
+      canViewMiniApp: opts.canViewMiniApp ?? (() => true),
+      findMiniApp: opts.findMiniApp ?? ((id: string) => (id === "app-budget" ? sampleSummary() : id === "app-archived" ? sampleSummary({ id: "app-archived", status: "archived" }) : null)),
     } as unknown as BotMessageRouteDeps;
 
     const routes = [createBotMessageRoutes(deps)];
@@ -206,6 +207,11 @@ describe("POST /api/bots/:id/messages with miniAppContext", () => {
       });
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
+    return { bot, accepted, post };
+  }
+
+  it("attaches safe miniAppContext + pointed refs and rejects invalid combinations", async () => {
+    const { bot, accepted, post } = await createMessageFixture();
 
     const validContext = {
       appId: "app-budget",
@@ -225,7 +231,27 @@ describe("POST /api/bots/:id/messages with miniAppContext", () => {
     expect(accepted[0]!.app?.pointed).toEqual([{ appId: "app-budget", label: "“Add”" }]);
 
     expect((await post({ text: "Hi", miniAppContext: { ...validContext, appId: "unknown" } })).status).toBe(404);
+    expect((await post({ text: "Hi", miniAppContext: { ...validContext, appId: "app-archived" } })).status).toBe(409);
     expect((await post({ text: "Hi", mode: "goal", miniAppContext: validContext })).status).toBe(400);
+    expect((await post({ text: "Hi", pointed: [{ appId: "m1", rev: 0, tag: "div", role: "", text: "x", selector: "div", html: "<div>x</div>" }], miniAppContext: validContext })).status).toBe(400);
     expect((await post({ text: "Hi", expectedActiveLeafId: null, sendId: "send-miniapp-dev-0002", miniAppContext: validContext }, "/guarded")).status).toBe(400);
+  });
+
+  it("rejects unauthorized Mini App viewers with 403 before probing findMiniApp", async () => {
+    let lookups = 0;
+    const { bot, accepted, post } = await createMessageFixture({
+      canViewMiniApp: () => false,
+      findMiniApp: () => { lookups += 1; return sampleSummary(); },
+    });
+
+    const denied = await post({
+      text: "Check app",
+      threadId: bot.threadId,
+      sendId: "send-miniapp-dev-0003",
+      miniAppContext: { appId: "app-budget", revision: 5, templateVersion: 3 },
+    });
+    expect(denied.status).toBe(403);
+    expect(lookups).toBe(0);
+    expect(accepted).toHaveLength(0);
   });
 });

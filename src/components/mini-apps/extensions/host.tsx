@@ -89,8 +89,28 @@ export function MiniAppExtensionsProvider({
   }), []);
 
   const snapshot = useMemo<MiniAppHostExtensionSnapshot>(
-    () => ({ ...host, supportsPointing: frameCount > 0 }),
-    [host, frameCount],
+    () => ({
+      app: host.app,
+      document: host.document,
+      appState: host.appState,
+      bot: host.bot,
+      storageKey: host.storageKey,
+      canRestore: host.canRestore,
+      onRestorePrevious: host.onRestorePrevious,
+      onRefresh: host.onRefresh,
+      supportsPointing: frameCount > 0,
+    }),
+    [
+      host.app,
+      host.document,
+      host.appState,
+      host.bot,
+      host.storageKey,
+      host.canRestore,
+      host.onRestorePrevious,
+      host.onRefresh,
+      frameCount,
+    ],
   );
 
   const value = useMemo<ExtensionsContextValue>(

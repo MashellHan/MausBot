@@ -58,6 +58,7 @@ export function DevModeDrawer({ host }: { host: MiniAppHostExtensionSnapshot }) 
     setTargetBotId,
     threadMode,
     setThreadMode,
+    effectiveThreadId,
     previewMessages,
     localSent,
     botActivity,
@@ -76,7 +77,10 @@ export function DevModeDrawer({ host }: { host: MiniAppHostExtensionSnapshot }) 
   const seenSendIds = new Set(
     previewMessages.map((msg) => msg.sendId).filter((id): id is string => Boolean(id)),
   );
-  const pendingLocal = localSent.filter((item) => !seenSendIds.has(item.sendId));
+  const currentThreadId = effectiveThreadId ?? targetBot?.threadId ?? null;
+  const pendingLocal = localSent.filter(
+    (item) => targetBot && item.botId === targetBot.id && item.threadId === currentThreadId && !seenSendIds.has(item.sendId),
+  );
   const recentMessages = previewMessages.slice(-8);
 
   const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

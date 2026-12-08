@@ -31,7 +31,7 @@ export const MINI_APP_CONTEXT_BAD = "miniAppContext must name a Mini App and bou
 
 export type MiniAppDevContextResult =
   | { ok: true; block: string; refs?: AppPointedRef[] }
-  | { ok: false; status: 400 | 404; error: string };
+  | { ok: false; status: 400 | 404 | 409; error: string };
 
 /** Security invariant: untrusted Mini App metadata (`title`, `slug`) and DOM fields (`tag`, `role`, `text`,
  * `selector`, `html`) reach the model strictly inside `recordsBlock`; user-typed `note`s stay outside. */
@@ -47,6 +47,9 @@ export function prepareMiniAppDevContext(
   const hostApp = findMiniApp ? findMiniApp(data.appId) : null;
   if (findMiniApp && !hostApp) {
     return { ok: false, status: 404, error: "Mini App not found." };
+  }
+  if (hostApp && hostApp.status !== "active") {
+    return { ok: false, status: 409, error: "This Mini App is archived." };
   }
 
   const currentRevision = hostApp ? hostApp.revision : data.revision;

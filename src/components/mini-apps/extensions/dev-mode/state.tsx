@@ -45,6 +45,8 @@ export type DevModeThreadMode = "active" | "dedicated";
 
 export interface DevModeSentPreview {
   sendId: string;
+  botId: string;
+  threadId: string;
   text: string;
   at: number;
   pointedCount: number;
@@ -391,14 +393,13 @@ export function DevModeProvider({
     if (!targetBot || !effectiveThreadId) return "idle";
     const isActiveThread = effectiveThreadId === targetBot.threadId;
     const busy = isActiveThread ? Boolean(targetBot.busy) : Boolean(activeTask?.busy);
-    const activity = isActiveThread ? targetBot.activity : activeTask?.activity;
     if (busy) {
-      return activity === "thinking" ? "thinking" : "working";
+      return previewMessages.at(-1)?.role === "user" ? "thinking" : "working";
     }
     const last = previewMessages.at(-1);
     if (last?.role === "bot" && last.kind === "text") return "done";
     return "idle";
-  }, [sending, targetBot, effectiveThreadId, activeTask?.busy, activeTask?.activity, previewMessages]);
+  }, [sending, targetBot, effectiveThreadId, activeTask?.busy, previewMessages]);
 
   const setText = useCallback((next: string) => {
     if (!appId) return;
@@ -522,7 +523,7 @@ export function DevModeProvider({
         editingChipId: null,
         localSent: [
           ...prev.localSent.slice(-9),
-          { sendId, text: trimmed, at: Date.now(), pointedCount: draft.chips.length },
+          { sendId, botId: targetBot.id, threadId, text: trimmed, at: Date.now(), pointedCount: draft.chips.length },
         ],
       }));
     } catch (error) {

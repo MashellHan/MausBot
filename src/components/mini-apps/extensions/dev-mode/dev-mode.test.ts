@@ -153,7 +153,7 @@ describe("DevModeDrawer & Pointing interactions", () => {
     withFrame?: boolean;
     canRestore?: boolean;
   } = {}) {
-    return createElement(
+    return createElement<Parameters<typeof MiniAppExtensionsProvider>[0]>(
       MiniAppExtensionsProvider,
       {
         host: {
@@ -164,20 +164,20 @@ describe("DevModeDrawer & Pointing interactions", () => {
           onRestorePrevious: vi.fn(),
           onRefresh: vi.fn(),
         },
-      },
-      createElement(
-        "div",
-        { className: "@container/mini-apps" },
-        createElement("header", null, createElement(MiniAppHeaderActionsSlot)),
-        createElement(
+        children: createElement(
           "div",
-          null,
-          withFrame
-            ? createElement(MiniAppFrame, { document: doc, state: appState, onRevoked: vi.fn() })
-            : createElement("div", { "data-testid": "native-hongguo-placeholder" }, "Native view"),
-          createElement(MiniAppFrameDrawerSlot),
+          { className: "@container/mini-apps" },
+          createElement("header", null, createElement(MiniAppHeaderActionsSlot)),
+          createElement(
+            "div",
+            null,
+            withFrame
+              ? createElement(MiniAppFrame, { document: doc, state: appState, onRevoked: vi.fn() })
+              : createElement("div", { "data-testid": "native-hongguo-placeholder" }, "Native view"),
+            createElement(MiniAppFrameDrawerSlot),
+          ),
         ),
-      ),
+      },
     );
   }
 
@@ -333,6 +333,11 @@ describe("DevModeDrawer & Pointing interactions", () => {
     });
     expect(drawer.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(0);
     expect(textarea.value).toBe("");
+
+    // Switch back to active thread or another bot -> localSent from t-dedicated is scoped and not leaked
+    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-mini-app-dev-thread-mode="active"]')!.click());
+    expect(drawer.querySelectorAll('[data-mini-app-dev-msg="user"]')).toHaveLength(0);
+    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-mini-app-dev-thread-mode="dedicated"]')!.click());
 
     // Jump to chat opens that exact bot + thread
     await act(async () => drawer.querySelector<HTMLButtonElement>("[data-mini-app-dev-jump-chat]")!.click());

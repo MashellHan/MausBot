@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2, Pin, RotateCw } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -334,6 +334,18 @@ export function PwaMiniAppsView() {
 
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
+  const onExtensionRefresh = useCallback(() => {
+    refreshRef.current();
+  }, []);
+  const currentRunnerApp = selected ?? documentData?.app ?? null;
+  const extensionHost = useMemo(() => ({
+    app: currentRunnerApp,
+    document: documentData,
+    appState,
+    storageKey,
+    canRestore: false,
+    onRefresh: onExtensionRefresh,
+  }), [currentRunnerApp, documentData, appState, storageKey, onExtensionRefresh]);
 
   useEffect(() => window.ogb?.onMiniAppReload?.(() => {
     if (!visibleRef.current || !viewRef.current || viewRef.current.closest("[hidden]")) return;
@@ -423,16 +435,7 @@ export function PwaMiniAppsView() {
     ];
 
     return (
-      <MiniAppExtensionsProvider
-        host={{
-          app: currentSummary,
-          document: documentData,
-          appState,
-          storageKey,
-          canRestore: false,
-          onRefresh: refresh,
-        }}
-      >
+      <MiniAppExtensionsProvider host={extensionHost}>
         <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" data-mini-app-surface="true" className="@container/mini-apps flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
           <header className={RUNNER_HEADER_CLASS}>
             <button

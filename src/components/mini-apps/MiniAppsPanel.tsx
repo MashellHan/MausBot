@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -588,6 +588,28 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     void req.catch(() => setError(t("browser.panel.fullscreenUnavailable")));
   };
 
+  const restorePreviousRef = useRef(restorePreviousRelease);
+  restorePreviousRef.current = restorePreviousRelease;
+  const onExtensionRestorePrevious = useCallback(() => {
+    void restorePreviousRef.current();
+  }, []);
+  const onExtensionRefresh = useCallback(() => {
+    manualRefreshRef.current = true;
+    setRollbackNotice(null);
+    setRefreshKey((current) => current + 1);
+  }, []);
+  const canRestoreRelease = Boolean(previousReleaseTemplate);
+  const extensionHost = useMemo(() => ({
+    app: selected,
+    document,
+    appState,
+    bot,
+    storageKey,
+    canRestore: canRestoreRelease,
+    onRestorePrevious: onExtensionRestorePrevious,
+    onRefresh: onExtensionRefresh,
+  }), [selected, document, appState, bot, storageKey, canRestoreRelease, onExtensionRestorePrevious, onExtensionRefresh]);
+
   return (
     <div
       ref={panelRef}
@@ -597,22 +619,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         ? "fixed inset-0 z-50 flex min-h-0 min-w-0 flex-col bg-panel text-ink"
         : "flex min-h-0 min-w-0 flex-1 flex-col"}
     >
-      <MiniAppExtensionsProvider
-        host={{
-          app: selected,
-          document,
-          appState,
-          bot,
-          storageKey,
-          canRestore: Boolean(previousReleaseTemplate),
-          onRestorePrevious: () => void restorePreviousRelease(),
-          onRefresh: () => {
-            manualRefreshRef.current = true;
-            setRollbackNotice(null);
-            setRefreshKey((current) => current + 1);
-          },
-        }}
-      >
+      <MiniAppExtensionsProvider host={extensionHost}>
         <div data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
         <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
           archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
