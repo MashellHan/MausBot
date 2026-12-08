@@ -12268,5 +12268,16 @@
   "skills.library.addDepartment": "Aggiungi un reparto",
   "skills.library.removeDepartment": "Smetti di assegnarla a {department}",
   "decider.jobs.turnEffortWait": "Per i bot con impegno su Auto, sceglie quanto a fondo l’IA riflette su ciascun messaggio. Usa la tua chiave e può ritardare l’inizio di una risposta. Su Claude, un nuovo livello riavvia la sessione.",
-  "decider.test.overRoutingBudget": "È più lento del timeout di {ms} ms per il routing delle stanze, quindi le stanze ripiegherebbero sul lead. Prova un modello più veloce."
+  "decider.test.overRoutingBudget": "È più lento del timeout di {ms} ms per il routing delle stanze, quindi le stanze ripiegherebbero sul lead. Prova un modello più veloce.",
+  "chat.newChatUnsent": "Impossibile avviare questa conversazione.",
+  "chat.activity.connecting": "Connessione degli strumenti…",
+  "engineSetup.cliUpdate.available": "Aggiornamento disponibile",
+  "engineSetup.cliUpdate.versions": "La versione {latest} è disponibile. Hai la {current}.",
+  "engineSetup.cliUpdate.update": "Aggiorna",
+  "engineSetup.cliUpdate.updateAria": "Aggiorna {name} alla {version}",
+  "engineSetup.cliUpdate.updating": "Aggiornamento di {name} alla {version}…",
+  "engineSetup.cliUpdate.manual": "Esegui questo comando per aggiornare {name}:",
+  "engineSetup.cliUpdate.failed": "Impossibile aggiornare {name}. Esegui invece questo comando:",
+  "engineSetup.cliUpdate.waitingShort": "In attesa…",
+  "engineSetup.cliUpdate.waitingFor": "In attesa che {bot} finisca…"
 }

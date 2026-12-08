@@ -2294,6 +2294,7 @@
   "chat.activity.sizeKb": "{count} KB",
   "chat.activity.sizeMb": "{count} MB",
   "chat.activity.thinking": "Thinking",
+  "chat.activity.connecting": "Connecting tools…",
   "chat.activity.updatingAutomation": "Updating automation",
   "chat.activity.usingTool": "Using a tool",
   "chat.activity.waitingForResource": "Waiting for computer access",
@@ -2861,6 +2862,7 @@
   "chat.rescue.switchAiHint": "Stop waiting and pick another AI for {bot}",
   "chat.rescue.waiting": "{bot} hasn't heard back from {ai} yet.",
   "chat.retry": "Retry",
+  "chat.newChatUnsent": "Couldn’t start this conversation.",
   "chat.run.more": "+{count} more",
   "chat.run.showSteps": "Show every step",
   "chat.run.steps": "{count} steps · {tools}",
@@ -13149,5 +13151,14 @@
   "skills.scanWarning.curlPipeSh": "Pipes a download straight into a shell (curl|sh) — never enable without understanding why",
   "skills.scanWarning.invisibleUnicode": "Contains invisible Unicode characters (zero-width or bidi controls) — text you cannot see",
   "decider.jobs.turnEffortWait": "For bots whose effort is Auto, picks how hard the AI thinks about each message. Uses your own key and can delay the start of a reply. On Claude, a new level restarts its session.",
-  "decider.test.overRoutingBudget": "That is slower than the {ms} ms room routing timeout, so rooms would fall back to the lead. Try a faster model."
+  "decider.test.overRoutingBudget": "That is slower than the {ms} ms room routing timeout, so rooms would fall back to the lead. Try a faster model.",
+  "engineSetup.cliUpdate.available": "Update available",
+  "engineSetup.cliUpdate.versions": "Version {latest} is out. You have {current}.",
+  "engineSetup.cliUpdate.update": "Update",
+  "engineSetup.cliUpdate.updateAria": "Update {name} to {version}",
+  "engineSetup.cliUpdate.updating": "Updating {name} to {version}…",
+  "engineSetup.cliUpdate.manual": "Run this to update {name}:",
+  "engineSetup.cliUpdate.failed": "Couldn't update {name}. Run this instead:",
+  "engineSetup.cliUpdate.waitingShort": "Waiting…",
+  "engineSetup.cliUpdate.waitingFor": "Waiting for {bot} to finish…"
 }

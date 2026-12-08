@@ -4930,7 +4930,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12154,7 +12165,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16779,7 +16801,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21262,7 +21295,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -33534,7 +33578,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45782,7 +45837,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54236,7 +54302,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -62158,7 +62235,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74431,7 +74519,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82407,7 +82506,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89125,7 +89235,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -94027,7 +94148,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -100908,7 +101040,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -113806,7 +113949,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -126098,7 +126252,18 @@
       "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
       "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
       "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
-      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333",
+      "chat.activity.connecting": "7713ca31139b8c83d53c1889e34188ceac0adf2a8261181dfbc22387beffb5ce",
+      "chat.newChatUnsent": "12ddde6f010060b08af6dbc8272dfe549f8a59993b9a63b996f8793491f15d0e",
+      "engineSetup.cliUpdate.available": "ff8b555d818f0b25bbdd1bec8b479660bac7fc276acbe993e759bf67fed32c34",
+      "engineSetup.cliUpdate.versions": "01346c8c576353f8ac4cb66b2097f1e08ac3e61d8e4f929e5794053e74c1130a",
+      "engineSetup.cliUpdate.update": "c1c1009d3f37ec058070a62e22caf9ac9dae2169d452487c5c271a8bcf57a291",
+      "engineSetup.cliUpdate.updateAria": "4ea4787c1bcef5fd1cc62b522d08626e7d6c5eb7b319bd5ffcbc4164ae299056",
+      "engineSetup.cliUpdate.updating": "b0b13ca99eb4d9ab08c2bb9ef2f0435182ee53600fafe029717eae55e9654790",
+      "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
+      "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
+      "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
     }
   }
 }

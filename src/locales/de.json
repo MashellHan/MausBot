@@ -4927,5 +4927,16 @@
   "routines.accounts.calendar": "Kalenderkonto",
   "routines.accounts.automatic": "Automatisch",
   "routines.accounts.unavailable": "{account} (nicht verfügbar)",
-  "routines.accounts.help": "Das verbundene Konto, das diese Routine liest und in dem sie Entwürfe schreibt. Automatisch bleibt bei dem Konto, das sie zuerst gelesen hat."
+  "routines.accounts.help": "Das verbundene Konto, das diese Routine liest und in dem sie Entwürfe schreibt. Automatisch bleibt bei dem Konto, das sie zuerst gelesen hat.",
+  "chat.newChatUnsent": "Diese Unterhaltung konnte nicht gestartet werden.",
+  "chat.activity.connecting": "Werkzeuge werden verbunden…",
+  "engineSetup.cliUpdate.available": "Update verfügbar",
+  "engineSetup.cliUpdate.versions": "Version {latest} ist erschienen. Du hast {current}.",
+  "engineSetup.cliUpdate.update": "Aktualisieren",
+  "engineSetup.cliUpdate.updateAria": "{name} auf {version} aktualisieren",
+  "engineSetup.cliUpdate.updating": "{name} wird auf {version} aktualisiert…",
+  "engineSetup.cliUpdate.manual": "Führe dies aus, um {name} zu aktualisieren:",
+  "engineSetup.cliUpdate.failed": "{name} konnte nicht aktualisiert werden. Führe stattdessen dies aus:",
+  "engineSetup.cliUpdate.waitingShort": "Wartet…",
+  "engineSetup.cliUpdate.waitingFor": "Wartet, bis {bot} fertig ist…"
 }

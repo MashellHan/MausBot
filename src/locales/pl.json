@@ -7918,5 +7918,16 @@
   "decider.test.overRoutingBudget": "To jest wolniejsze niż limit czasu routingu pokoju ({ms} ms), więc pokoje wracałyby do lidera. Wypróbuj szybszy model.",
   "server.skillBatch.title": "Zastosować {count} zmian umiejętności?",
   "server.skillBatch.body": "{count} nabytych umiejętności. Sprawdź każdą pozycję; zatwierdzone są stosowane osobno, a odrzucone pozostają bez zmian.",
-  "server.skillBatch.progress": "Pakiet umiejętności: {applied} zastosowano, {rejected} odrzucono, {failed} niepowodzeń"
+  "server.skillBatch.progress": "Pakiet umiejętności: {applied} zastosowano, {rejected} odrzucono, {failed} niepowodzeń",
+  "chat.newChatUnsent": "Nie udało się rozpocząć tej rozmowy.",
+  "chat.activity.connecting": "Łączenie narzędzi…",
+  "engineSetup.cliUpdate.available": "Dostępna aktualizacja",
+  "engineSetup.cliUpdate.versions": "Wersja {latest} jest już dostępna. Masz wersję {current}.",
+  "engineSetup.cliUpdate.update": "Aktualizuj",
+  "engineSetup.cliUpdate.updateAria": "Zaktualizuj {name} do wersji {version}",
+  "engineSetup.cliUpdate.updating": "Aktualizowanie {name} do wersji {version}…",
+  "engineSetup.cliUpdate.manual": "Uruchom to, aby zaktualizować {name}:",
+  "engineSetup.cliUpdate.failed": "Nie udało się zaktualizować {name}. Zamiast tego uruchom:",
+  "engineSetup.cliUpdate.waitingShort": "Oczekiwanie…",
+  "engineSetup.cliUpdate.waitingFor": "Oczekiwanie na zakończenie pracy przez {bot}…"
 }

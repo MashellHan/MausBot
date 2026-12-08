@@ -7972,5 +7972,16 @@
   "decider.test.overRoutingBudget": "Это медленнее лимита времени маршрутизации комнаты ({ms} ms), поэтому комнаты будут переключаться на руководителя. Попробуйте более быструю модель.",
   "server.skillBatch.title": "Применить изменения для {count} навыков?",
   "server.skillBatch.body": "Изученных навыков: {count}. Проверьте каждый пункт: одобренные применяются по отдельности, а отклонённые остаются без изменений.",
-  "server.skillBatch.progress": "Пакет навыков: применено {applied}, отклонено {rejected}, с ошибкой {failed}"
+  "server.skillBatch.progress": "Пакет навыков: применено {applied}, отклонено {rejected}, с ошибкой {failed}",
+  "chat.newChatUnsent": "Не удалось начать этот разговор.",
+  "chat.activity.connecting": "Подключение инструментов…",
+  "engineSetup.cliUpdate.available": "Доступно обновление",
+  "engineSetup.cliUpdate.versions": "Вышла версия {latest}. У вас установлена {current}.",
+  "engineSetup.cliUpdate.update": "Обновить",
+  "engineSetup.cliUpdate.updateAria": "Обновить {name} до {version}",
+  "engineSetup.cliUpdate.updating": "Обновление {name} до {version}…",
+  "engineSetup.cliUpdate.manual": "Выполните эту команду, чтобы обновить {name}:",
+  "engineSetup.cliUpdate.failed": "Не удалось обновить {name}. Выполните вместо этого:",
+  "engineSetup.cliUpdate.waitingShort": "Ожидание…",
+  "engineSetup.cliUpdate.waitingFor": "Ожидание завершения работы {bot}…"
 }

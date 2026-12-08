@@ -8450,5 +8450,16 @@
   "decider.test.overRoutingBudget": "룸 라우팅 제한 시간({ms} ms)보다 느려서 룸이 리드로 폴백됩니다. 더 빠른 모델을 사용해 보세요.",
   "server.skillBatch.title": "스킬 변경 {count}개를 적용할까요?",
   "server.skillBatch.body": "학습한 스킬 {count}개입니다. 각 항목을 검토하세요. 승인된 스킬은 개별 적용되고 거부된 항목은 그대로 유지됩니다.",
-  "server.skillBatch.progress": "스킬 일괄 처리: {applied}개 적용, {rejected}개 거부, {failed}개 실패"
+  "server.skillBatch.progress": "스킬 일괄 처리: {applied}개 적용, {rejected}개 거부, {failed}개 실패",
+  "chat.newChatUnsent": "이 대화를 시작할 수 없습니다.",
+  "chat.activity.connecting": "도구 연결 중…",
+  "engineSetup.cliUpdate.available": "업데이트 가능",
+  "engineSetup.cliUpdate.versions": "{latest} 버전이 출시되었습니다. 현재 버전은 {current}입니다.",
+  "engineSetup.cliUpdate.update": "업데이트",
+  "engineSetup.cliUpdate.updateAria": "{name}을(를) {version}(으)로 업데이트",
+  "engineSetup.cliUpdate.updating": "{name}을(를) {version}(으)로 업데이트하는 중…",
+  "engineSetup.cliUpdate.manual": "{name}을(를) 업데이트하려면 다음을 실행하세요:",
+  "engineSetup.cliUpdate.failed": "{name}을(를) 업데이트할 수 없습니다. 대신 다음을 실행하세요:",
+  "engineSetup.cliUpdate.waitingShort": "대기 중…",
+  "engineSetup.cliUpdate.waitingFor": "{bot} 완료 대기 중…"
 }

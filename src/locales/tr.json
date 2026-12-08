@@ -6714,5 +6714,16 @@
   "decider.test.overRoutingBudget": "Bu, {ms} ms oda yönlendirme zaman aşımından daha yavaştır; bu nedenle odalar lidere geri düşer. Daha hızlı bir model deneyin.",
   "server.skillBatch.title": "{count} beceri değişikliği uygulansın mı?",
   "server.skillBatch.body": "{count} öğrenilen beceri. Her öğeyi gözden geçirin; onaylananlar tek tek uygulanır, reddedilenlere dokunulmaz.",
-  "server.skillBatch.progress": "Beceri toplu işlemi: {applied} uygulandı, {rejected} reddedildi, {failed} başarısız"
+  "server.skillBatch.progress": "Beceri toplu işlemi: {applied} uygulandı, {rejected} reddedildi, {failed} başarısız",
+  "chat.newChatUnsent": "Bu konuşma başlatılamadı.",
+  "chat.activity.connecting": "Araçlara bağlanılıyor…",
+  "engineSetup.cliUpdate.available": "Güncelleme mevcut",
+  "engineSetup.cliUpdate.versions": "Sürüm {latest} çıktı. Sizdeki sürüm {current}.",
+  "engineSetup.cliUpdate.update": "Güncelle",
+  "engineSetup.cliUpdate.updateAria": "{name} uygulamasını {version} sürümüne güncelle",
+  "engineSetup.cliUpdate.updating": "{name}, {version} sürümüne güncelleniyor…",
+  "engineSetup.cliUpdate.manual": "{name} uygulamasını güncellemek için bunu çalıştırın:",
+  "engineSetup.cliUpdate.failed": "{name} güncellenemedi. Bunun yerine şunu çalıştırın:",
+  "engineSetup.cliUpdate.waitingShort": "Bekleniyor…",
+  "engineSetup.cliUpdate.waitingFor": "{bot} bitirmesi bekleniyor…"
 }

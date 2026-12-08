@@ -9,8 +9,11 @@
 // written at launch is therefore answered, whatever the answer, exactly when the process is ready for a message; a turn
 // that comes before that answer is quicker with a process of its own than waiting to ask this one twice.
 
-/** The tool servers whose `tools/list` the harness answers. */
-const LISTED_BY_HARNESS = new Set(["browser", "computer", "data", "email", "device"]);
+import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
+
+/** The tool servers whose `tools/list` the harness answers: connected apps list through it too. Started ahead, those
+ * answer from their last listing (mcp-list-front.ts) and list for real once connected again. */
+const LISTED_BY_HARNESS = new Set(["browser", "computer", "data", "email", "device", "composio", OWN_APPS_SERVER]);
 const ID_PREFIX = "prestart-tools-", READY_ID = "prestart-ready";
 const RECONNECT_WAIT_MS = 3_000;
 

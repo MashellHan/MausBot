@@ -8,7 +8,7 @@ import { isTurnAutomationAction, planKey, progressKey, type TurnAutomationAction
 
 export type LiveStatus =
   | ({ activity: TurnProgressActivity } & Omit<TurnProgressFields, "type" | "activity" | "automation" | "plan">)
-  | { activity: "thinking" | "reply"; itemId?: undefined };
+  | { activity: "thinking" | "reply" | "connecting"; itemId?: undefined };
 
 type StartedTool = { id: string; activity: TurnProgressActivity; name?: string };
 function startTool(tools: readonly StartedTool[] | undefined, id: string, activity: TurnProgressActivity, name?: string): readonly StartedTool[] {
@@ -18,6 +18,7 @@ function startTool(tools: readonly StartedTool[] | undefined, id: string, activi
   if (existing?.activity === activity && existing.name === resolvedName) return active;
   return [...active.filter((tool) => tool.id !== id), { id, activity, ...(resolvedName ? { name: resolvedName } : {}) }];
 }
+
 
 export interface TurnLive {
   turnId?: string;
@@ -114,8 +115,13 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       clearToolSeen(threadId, previousStarted === turnId ? undefined : previousStarted);
       if (turnId) lastStartedTurn.set(threadId, turnId);
       else lastStartedTurn.delete(threadId);
-      return put(threadId, { turnId, requestMessageId: event.requestMessageId, ended: false, status: null, toolSteps: 0 });
+      // A process started for this turn connects its tool servers before the model is asked.
+      return put(threadId, { turnId, requestMessageId: event.requestMessageId, ended: false, status: event.engineStart === "cold" ? { activity: "connecting" } : null, toolSteps: 0 });
     }
+    case "session.started":
+      // The engine is up and the model has the message: thinking until it says something.
+      if (!sameTurn || live.ended || (live.status && live.status.activity !== "connecting")) return;
+      return put(threadId, { ...live, turnId, status: { activity: "thinking" } });
     case "turn.completed":
     case "cap.exhausted":
     case "session.exited":

@@ -2233,6 +2233,7 @@
   "chat.activity.sizeKb": "{count} KB",
   "chat.activity.sizeMb": "{count} MB",
   "chat.activity.thinking": "Pensando",
+  "chat.activity.connecting": "Conectando ferramentas…",
   "chat.activity.updatingAutomation": "Atualizando automação",
   "chat.activity.whosAround": "Vendo quem está por perto",
   "chat.activity.working": "Trabalhando",
@@ -2783,6 +2784,7 @@
   "chat.rescue.switchAiHint": "Parar de esperar e escolher outra IA para {bot}",
   "chat.rescue.waiting": "{bot} ainda não recebeu uma resposta de {ai}.",
   "chat.retry": "Tentar novamente",
+  "chat.newChatUnsent": "Não foi possível iniciar esta conversa.",
   "chat.run.more": "+{count}",
   "chat.run.showSteps": "Ver todos os passos",
   "chat.run.steps": "Passos: {count} · {tools}",
@@ -12269,5 +12271,14 @@
   "skills.scanWarning.curlPipeSh": "Encaminha um download diretamente para um shell (curl|sh) — nunca ative sem entender o motivo",
   "skills.scanWarning.invisibleUnicode": "Contém caracteres Unicode invisíveis (largura zero ou controles bidirecionais) — texto que você não consegue ver",
   "decider.jobs.turnEffortWait": "Para bots com esforço em Auto, escolhe o quanto a IA pensa em cada mensagem. Usa a sua própria chave e pode atrasar o início da resposta. No Claude, um nível novo reinicia a sessão.",
-  "decider.test.overRoutingBudget": "A resposta demorou mais que o limite de {ms} ms para decisões nos grupos. Nesse caso, o líder responderia no lugar. Tente um modelo mais rápido."
+  "decider.test.overRoutingBudget": "A resposta demorou mais que o limite de {ms} ms para decisões nos grupos. Nesse caso, o líder responderia no lugar. Tente um modelo mais rápido.",
+  "engineSetup.cliUpdate.available": "Atualização disponível",
+  "engineSetup.cliUpdate.versions": "A versão {latest} já saiu. Você tem a {current}.",
+  "engineSetup.cliUpdate.update": "Atualizar",
+  "engineSetup.cliUpdate.updateAria": "Atualizar o {name} para a {version}",
+  "engineSetup.cliUpdate.updating": "Atualizando o {name} para a {version}…",
+  "engineSetup.cliUpdate.manual": "Execute isto para atualizar o {name}:",
+  "engineSetup.cliUpdate.failed": "Não foi possível atualizar o {name}. Execute isto no lugar:",
+  "engineSetup.cliUpdate.waitingShort": "Aguardando…",
+  "engineSetup.cliUpdate.waitingFor": "Aguardando {bot} terminar…"
 }

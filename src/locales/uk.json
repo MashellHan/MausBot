@@ -4898,5 +4898,16 @@
   "routines.accounts.help": "Підключений обліковий запис, який читає ця рутина і в якому пише чернетки. Автоматично — і далі читати той, що був прочитаний першим.",
   "server.skillBatch.title": "Застосувати {count} змін навичок?",
   "server.skillBatch.body": "{count} вивчених навичок. Перегляньте кожен пункт: схвалені застосовуються окремо, а відхилені залишаються без змін.",
-  "server.skillBatch.progress": "Пакет навичок: застосовано {applied}, відхилено {rejected}, не вдалося {failed}"
+  "server.skillBatch.progress": "Пакет навичок: застосовано {applied}, відхилено {rejected}, не вдалося {failed}",
+  "chat.newChatUnsent": "Не вдалося почати цю розмову.",
+  "chat.activity.connecting": "Підключення інструментів…",
+  "engineSetup.cliUpdate.available": "Доступне оновлення",
+  "engineSetup.cliUpdate.versions": "Вийшла версія {latest}. У вас встановлено {current}.",
+  "engineSetup.cliUpdate.update": "Оновити",
+  "engineSetup.cliUpdate.updateAria": "Оновити {name} до {version}",
+  "engineSetup.cliUpdate.updating": "Оновлення {name} до {version}…",
+  "engineSetup.cliUpdate.manual": "Виконайте цю команду, щоб оновити {name}:",
+  "engineSetup.cliUpdate.failed": "Не вдалося оновити {name}. Виконайте натомість:",
+  "engineSetup.cliUpdate.waitingShort": "Очікування…",
+  "engineSetup.cliUpdate.waitingFor": "Очікування завершення роботи {bot}…"
 }
