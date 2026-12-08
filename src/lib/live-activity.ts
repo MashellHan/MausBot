@@ -140,6 +140,8 @@ function liveStatusPhrases(status: LiveStatus): LiveActivityPhrases | null {
       return phaseOf("chat.activity.thinking");
     case "reply":
       return phaseOf("chat.activity.reply");
+    case "connecting":
+      return phaseOf("chat.activity.connecting");
     case "write":
     case "edit": {
       const file = status.file ?? status.target;

@@ -20,10 +20,15 @@ function selection(state: AppState): string {
   return `${state.selectedId}\n${threadId ?? ""}\n${state.newChat?.session ?? ""}`;
 }
 
-/** The bot conversation open in front of the person, if one is. */
-function openChat(state: AppState): string | undefined {
+/** The bot conversation open in front of the person, if one is: none while the bot's blank chat covers it. */
+export function openChat(state: Pick<AppState, "bots" | "selectedId" | "newChat">): string | undefined {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
-  return bot ? bot.switchingTo ?? bot.threadId : undefined;
+  return bot && state.newChat?.botId !== bot.id ? bot.switchingTo ?? bot.threadId : undefined;
+}
+
+/** The bot whose blank chat is open in front of the person, if one is. */
+export function openBlankChat(state: Pick<AppState, "selectedId" | "newChat">): string | undefined {
+  return state.newChat && state.newChat.botId === state.selectedId ? state.newChat.botId : undefined;
 }
 
 /** Threads visibly open on screen when the app is attended (main bot/group thread plus any attached fork panel). */
@@ -93,7 +98,10 @@ export function usePresence(source: PresenceSource, dispatch: (action: Action) =
       }, () => {});
     };
     const onActivity = (event: Event) => {
-      const chat = composerKey(event) ? openChat(readState(latest.current.source)) : undefined;
+      const current = composerKey(event) ? readState(latest.current.source) : undefined;
+      const blank = current ? openBlankChat(current) : undefined;
+      if (blank) latest.current.dispatch({ type: "prepareNewChat", botId: blank });
+      const chat = current ? openChat(current) : undefined;
       if (chat && dueTyping(lastTyping.current, chat, Date.now())) ping(true, true);
       else ping();
       syncFocus(event?.type === "focus" ? true : isPageAttended(), false);

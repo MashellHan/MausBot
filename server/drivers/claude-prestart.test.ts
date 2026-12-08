@@ -13,6 +13,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { ClaudeDriver } from "./claude.ts";
 import { claudePrestartTools } from "./claude-prestart.ts";
 import { PRESTART_IDLE_MS, armedIdleCount } from "./session-idle.ts";
+import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-claude-cli.ts");
 
@@ -40,6 +41,8 @@ describe("asking a started process to list its tools again", () => {
     for (const frame of sent) expect(tools.frame({ type: "control_response", response: { subtype: "success", request_id: frame.request_id } })).toBe(true);
     expect(await done).toBe(true);
     expect(await tools.relist(["agents", "ogb"])).toBe(true);
+    expect(await tools.relist(["agents", "composio", OWN_APPS_SERVER, "ogb"])).toBe(true);
+    expect(asked.slice(2)).toEqual(["composio", OWN_APPS_SERVER]);
   });
 
   it("is not usable after a failure, a frame that never left, a close, or a CLI that does not know the request", async () => {

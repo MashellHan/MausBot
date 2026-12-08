@@ -94,6 +94,7 @@ import { ChatStopButton } from "./ChatStopButton";
 import { ModelPicker } from "./ModelPicker";
 import { useFailedTurnFix } from "./FailedTurnFix";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu"; import type { SidebarMenuItem } from "./SidebarPopoverMenu"; import { sharedDepartmentName, TeamOwnHelperHeader, TeamPrivateFirstLine, TeamPrivateHeader, TeamSharedHeader } from "./TeamPrivateChatsLine"; import { ownChatStarted } from "@/state/team-chats"; import { isNewChatThread } from "@/state/new-chat";
+import { NewChatUnsent } from "./NewChatUnsent";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { useThreadNeedsInputStop } from "@/lib/thread-needs-input";
 import { CitationSelectionToolbar } from "./CitationUI";
@@ -858,7 +859,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
             seed={`${bot.id}:${bot.threadId ?? ""}:${busySince ?? ""}`}
             answering={popping !== null}
             since={busySince} reserve={windowedMessages.length > 0}
-          />{presenceVisible && sharedRun.line}
+          />{presenceVisible && sharedRun.line}{isNewChatThread(bot.threadId) && <NewChatUnsent botId={bot.id} />}
         </div>
       </div>
 
