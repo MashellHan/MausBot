@@ -234,4 +234,47 @@ describe("UsageTeamPanel", () => {
     await act(async () => tabs[2]!.click());
     expect(section.textContent).toContain("No agent team usage recorded in this period.");
   });
+
+  it("renders partial estimatedCost coverage with lower-bound cost share", async () => {
+    const partialWindow = makeWindow(1, "2026-11-03", "2026-11-03", {
+      totalTokens: 200,
+      tokenCoverage: "ready",
+      tokenDetails: {
+        input: 100,
+        output: 50,
+        estimatedCost: { coverage: "partial", usd: 1.0 },
+        models: { coverage: "ready", rows: [] },
+        teams: {
+          coverage: "partial",
+          rows: [
+            {
+              teamId: "w1",
+              teamName: "Research",
+              totalTokens: 150,
+              input: 80,
+              output: 40,
+              cacheRead: 30,
+              estimatedCost: { coverage: "partial", usd: 0.75 },
+              members: [],
+            },
+          ],
+          unattributed: {
+            totalTokens: 50,
+            input: 20,
+            output: 10,
+            cacheRead: 20,
+            estimatedCost: { coverage: "ready", usd: 0.25 },
+          },
+        },
+      },
+    });
+    const windows = { "1": partialWindow, "7": partialWindow, "30": partialWindow };
+
+    await act(async () => root.render(createElement(UsageTeamPanel, { windows })));
+    const section = host.querySelector('[data-usage-period="teams"]')!;
+    const teamRow = section.querySelector<HTMLTableRowElement>('[data-usage-team-row="w1"]')!;
+    const costCell = teamRow.cells[5]!;
+    expect(costCell.querySelector("[data-usage-cost-amount]")?.getAttribute("title")).toBe("Partial coverage");
+    expect(costCell.querySelector("[data-usage-cost-share]")?.getAttribute("title")).toBe("75% of recorded estimated cost");
+  });
 });
