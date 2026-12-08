@@ -25,6 +25,7 @@ import { readAppReleaseMeta, shortCommit, type MiniAppUpdateInfo } from "./mini-
 import { mojoHostEligible } from "./mojo-host";
 import { reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
 import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage } from "./native-frame-guard";
+import { MiniAppHeaderActionsSlot } from "./extensions/host";
 
 function stamp(value: number): string {
   return Number.isFinite(value) && value > 0 ? new Date(value).toLocaleString(activeLocale()) : t("computer.miniApps.timeUnavailable");
@@ -196,6 +197,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
           {pinBotName && selected && onTogglePinBot && (
             <MiniAppPinButton pinBotName={pinBotName} pinnedToBot={pinnedToBot} onToggle={onTogglePinBot} />
           )}
+          <MiniAppHeaderActionsSlot />
           <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
           {onMaximize && (
             <button

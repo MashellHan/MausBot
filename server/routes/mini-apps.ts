@@ -99,7 +99,7 @@ export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" 
     onError: (appId, error) => console.warn(`mini-apps: auto-update failed for ${appId}:`, error),
   });
   return { chatApps, owner: createMiniAppRoutes(deps), internal: createMiniAppsInternalRoutes(deps),
-    reportAppsForBot: (botId: string) => reportAppsForBot(deps, botId), autoUpdater };
+    reportAppsForBot: (botId: string) => reportAppsForBot(deps, botId), autoUpdater, findApp: (id: string) => apps.find(id) };
 }
 
 export function miniAppError(error: unknown): { status: number; error: string; code?: string } {

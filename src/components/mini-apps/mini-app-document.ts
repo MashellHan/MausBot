@@ -4,6 +4,8 @@ import { buildSrcdoc, stripDocumentPreamble } from "../../../shared/app-frame/do
 import { APP_THEME_STYLE } from "../../../shared/app-frame/helper";
 import { hasMausUiOptIn, MAUS_MINI_APP_UI_CSS, MAUS_UI_SDK_HELPERS_SOURCE } from "../../../shared/mini-app-ui-kit";
 import type { MiniAppDocument } from "../../../shared/mini-apps";
+import { miniAppExtensionRegistry } from "./extensions/registry";
+import "./extensions/bridge-builtin";
 import { isEligibleGithubActivityDocument } from "./github-activity-host";
 import { HONGGUO_FRAME_SDK_SOURCE } from "./hongguo-frame-sdk";
 import type { MiniAppSite } from "./mini-app-site";
@@ -456,8 +458,11 @@ export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAva
   };
   const vaultEnabled = document.app.status === "active" && document.app.slug === "knowledge-base";
   const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, scope.site, scope.hongguo === true, scope.roleEditor === true, actionsMeta, vaultEnabled);
+  const bridgeScripts = miniAppExtensionRegistry.documentScripts({ document })
+    .map((script) => `<script>${script}</script>`)
+    .join("");
   const uiStyle = hasMausUiOptIn(document.html) ? `<style>${MAUS_MINI_APP_UI_CSS}</style>` : "";
-  const html = `<style>${APP_THEME_STYLE}</style>${uiStyle}<script>${sdk}</script>${stripDocumentPreamble(document.html)}`;
+  const html = `<style>${APP_THEME_STYLE}</style>${uiStyle}<script>${sdk}</script>${bridgeScripts}${stripDocumentPreamble(document.html)}`;
   return {
     v: 1,
     messageId: document.app.id,
