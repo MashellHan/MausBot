@@ -67,7 +67,8 @@ async function measured(): Promise<Record<string, number>> {
  * rewording (when the two rode the note, about 3,800 more bytes per conversation), 8,391 + 2,048 after. */
 const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   // +137 on purpose: a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
-  "reply-habits": 2935,
+  // +179 on purpose: list parallel subagent tasks clearly in the plan (e.g., marking each parallel branch as in_progress).
+  "reply-habits": 3114,
   "tool-bridge": 593,
   "sign-in": 2552,
   "chief-of-staff": 4856,
