@@ -4918,5 +4918,11 @@
   "skills.library.addDepartment": "Abteilung hinzufügen",
   "skills.library.removeDepartment": "Nicht mehr für {department} bereitstellen",
   "decider.jobs.turnEffortWait": "Wählt bei Bots mit Aufwand „Auto“, wie intensiv die KI über jede Nachricht nachdenkt. Nutzt deinen eigenen Schlüssel und kann den Start einer Antwort verzögern. Bei Claude startet ein neues Niveau die Sitzung neu.",
-  "decider.test.overRoutingBudget": "Das ist langsamer als das Zeitlimit von {ms} ms für das Raum-Routing, sodass Räume auf den Lead zurückfallen würden. Probiere ein schnelleres Modell."
+  "decider.test.overRoutingBudget": "Das ist langsamer als das Zeitlimit von {ms} ms für das Raum-Routing, sodass Räume auf den Lead zurückfallen würden. Probiere ein schnelleres Modell.",
+  "routines.accounts.mail": "E-Mail-Konto",
+  "routines.accounts.outlook": "Outlook-Konto",
+  "routines.accounts.calendar": "Kalenderkonto",
+  "routines.accounts.automatic": "Automatisch",
+  "routines.accounts.unavailable": "{account} (nicht verfügbar)",
+  "routines.accounts.help": "Das verbundene Konto, das diese Routine liest und in dem sie Entwürfe schreibt. Automatisch bleibt bei dem Konto, das sie zuerst gelesen hat."
 }
