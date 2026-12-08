@@ -1,4 +1,5 @@
 import { api, snapshotArrays } from "./api";
+import { chatSnapshotPath, takeFirstSnapshot } from "./first-snapshot";
 import { noteSnapshotTails } from "./held-tails";
 import { activeMessagePageSize, PWA_MESSAGE_PAGE_SIZE, shortHeld } from "./message-history";
 import { hydratedSelectedId } from "./snapshot-navigation";
@@ -6,13 +7,10 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { DepartmentMetaSnapshot } from "../../shared/departments";
 import type { Action, AppState, Bot, Group, Message } from "./store";
 
-/** The fewest rows the first snapshot carries of a conversation nobody has open; the server reaches back further when
- * the sidebar, the unread divider or the team map reads an older line. */
-export const SNAPSHOT_TAIL = 20;
+export { SNAPSHOT_TAIL } from "./first-snapshot";
 /** Smaller initial page for Remote PWA phones to keep WebKit memory low during hydration. */
 export const PWA_SNAPSHOT_PAGE_SIZE = PWA_MESSAGE_PAGE_SIZE;
-/** Smaller tail for unopened conversations on Remote PWA phones. */
-export const PWA_SNAPSHOT_TAIL = 8;
+export const PWA_SNAPSHOT_TAIL = 10;
 
 type ThreadPage = { messages: Message[]; hasMore?: boolean; activeLeafId?: string | null };
 type Hydrate = Extract<Action, { type: "hydrate" }>;
@@ -29,7 +27,9 @@ export async function readChatSnapshot(current: () => Pick<AppState, "selectedId
   const pageLimit = activeMessagePageSize();
   const tailLimit = remotePwa ? PWA_SNAPSHOT_TAIL : SNAPSHOT_TAIL;
   const open = [...new Set([current().selectedId, resumeId ?? ""].filter(Boolean))].map(encodeURIComponent).join(",");
-  const snapshot = snapshotArrays(await read<ChatSnapshot>(`/api/bots?messages=${pageLimit}&tail=${tailLimit}${open ? `&open=${open}` : ""}${remotePwa ? "&compact=1" : ""}`), "bots");
+  const path = remotePwa ? `/api/bots?messages=${pageLimit}&tail=${tailLimit}${open ? `&open=${open}` : ""}&compact=1` : chatSnapshotPath([current().selectedId, resumeId]);
+  const started = remotePwa ? null : await takeFirstSnapshot(path);
+  const snapshot = snapshotArrays(started ? started as ChatSnapshot : await read<ChatSnapshot>(path), "bots");
   const filled = new Set<string>();
   for (;;) {
     const id = hydratedSelectedId(current().selectedId, snapshot.bots, snapshot.groups ?? [], resumeId);
@@ -44,4 +44,25 @@ export async function readChatSnapshot(current: () => Pick<AppState, "selectedId
   }
   noteSnapshotTails(snapshot.bots.filter((bot) => shortHeld(bot)));
   return snapshot;
+}
+
+export interface PeripheralSnapshotLoad<Key extends string = string> {
+  key: Key;
+  load: () => Promise<void>;
+}
+
+export function normalizeSnapshotFailure(cause: unknown): Error {
+  return cause instanceof Error ? cause : new Error(String(cause));
+}
+
+export async function loadSnapshotBoundary<Key extends string>(
+  loadChat: () => Promise<void>,
+  peripherals: readonly PeripheralSnapshotLoad<Key>[],
+  onPeripheralFailure: (part: PeripheralSnapshotLoad<Key>, error: Error) => void,
+): Promise<boolean> {
+  const chat = Promise.resolve().then(loadChat);
+  for (const part of peripherals) {
+    void Promise.resolve().then(part.load).catch((error) => onPeripheralFailure(part, normalizeSnapshotFailure(error)));
+  }
+  return chat.then(() => true, () => false);
 }

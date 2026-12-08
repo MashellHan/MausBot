@@ -1,7 +1,8 @@
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api";
 import { capHeldInBackground, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history"; import { EMPTY_DEPARTMENT_META, type DepartmentMetaSnapshot } from "../../shared/departments";
-import { readChatSnapshot } from "./chat-snapshot";
+import { loadSnapshotBoundary, normalizeSnapshotFailure, readChatSnapshot } from "./chat-snapshot";
+import { openAfterFirstSnapshot } from "./first-snapshot";
 import { appendPeripheralUpdate, peripheralUpdate } from "./peripheral-snapshot";
 import { followHeldTails, noteAppPagePatch } from "./held-tails";
 export { MESSAGE_PAGE_SIZE } from "./message-history";
@@ -1845,26 +1846,7 @@ export async function requestConfirmedBotDeletion<Answer>(
   }
 }
 
-export interface PeripheralSnapshotLoad<Key extends string = string> {
-  key: Key;
-  load: () => Promise<void>;
-}
-
-function normalizeSnapshotFailure(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause));
-}
-
-export async function loadSnapshotBoundary<Key extends string>(
-  loadChat: () => Promise<void>,
-  peripherals: readonly PeripheralSnapshotLoad<Key>[],
-  onPeripheralFailure: (part: PeripheralSnapshotLoad<Key>, error: Error) => void,
-): Promise<boolean> {
-  const chat = Promise.resolve().then(loadChat);
-  for (const part of peripherals) {
-    void Promise.resolve().then(part.load).catch((error) => onPeripheralFailure(part, normalizeSnapshotFailure(error)));
-  }
-  return chat.then(() => true, () => false);
-}
+export { loadSnapshotBoundary, type PeripheralSnapshotLoad } from "./chat-snapshot";
 
 export function runtimeFrameAction(event: RuntimeEvent): Action | null {
   noteRuntimeTurn(event);
@@ -2885,7 +2867,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return hydrationPromise;
     };
-    const hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
+    let hydrationFallback: ReturnType<typeof setTimeout> | undefined;
 
     // One read per conversation at a time, covering its newest message (the task's updatedAt). An unread frame meanwhile
     // with a newer message asks for exactly one more once it finishes; one re-announcing what the read covers does not.
@@ -3033,25 +3015,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
       }
     };
-    const stopLive = openLiveEvents({
-      onOpen: () => { forgetSharedSession(); setMacOffline(false); rawDispatch({ type: "connected", value: true }); reportWindowPrefs(); },
-      onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
-      onUnauthenticated: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); noteRefusedRequest(); },
-      onSnapshotRequired: () => {
-        forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
-        clearTimeout(hydrationFallback);
-        publishMissedFrames();
-        // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
-        pendingFrames.splice(0);
-        forgetLiveTurns();
-        return hydrate();
-      },
-      onFrame: (frame) => {
-        publishLiveFrame(frame as ServerFrame);
-        const queued = withoutScreenPixels(frame as ServerFrame); // the store reads only a screen frame's botId
-        if (hydrated) store.enqueueFrame(queued, frame.kind === "live.call"); else pendingFrames.push(queued);
-      },
-    });
+    let stopLive = () => {};
+    const openLive = (since: string | null) => {
+      if (!alive) return;
+      if (since === null) hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
+      stopLive = openLiveEvents({
+        ...(since === null ? {} : { since }),
+        onOpen: () => { forgetSharedSession(); setMacOffline(false); rawDispatch({ type: "connected", value: true }); reportWindowPrefs(); },
+        onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
+        onUnauthenticated: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); noteRefusedRequest(); },
+        onSnapshotRequired: () => {
+          forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
+          clearTimeout(hydrationFallback);
+          publishMissedFrames();
+          // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
+          pendingFrames.splice(0);
+          forgetLiveTurns();
+          return hydrate();
+        },
+        onFrame: (frame) => {
+          publishLiveFrame(frame as ServerFrame);
+          const queued = withoutScreenPixels(frame as ServerFrame); // the store reads only a screen frame's botId
+          if (hydrated) store.enqueueFrame(queued, frame.kind === "live.call"); else pendingFrames.push(queued);
+        },
+      });
+    };
+    openAfterFirstSnapshot(() => alive, hydrate, openLive);
     return () => {
       alive = false;
       clearTimeout(hydrationFallback);
