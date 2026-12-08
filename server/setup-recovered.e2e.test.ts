@@ -48,8 +48,8 @@ it("clears a teammate's setup failure after a different conversation succeeds on
 
     writeFileSync(signedOut, "");
     await send(mainThreadId, "Sign-in lapsed");
-    await expect.poll(async () => (await bot())?.activity, { timeout: 15_000 }).toBe("dead");
-    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("dead");
+    await expect.poll(async () => (await bot())?.activity, { timeout: 15_000 }).toBe("waiting-on-you");
+    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("waiting-on-you");
 
     rmSync(signedOut);
     await send(later, "Sign-in restored");
@@ -125,8 +125,8 @@ it("keeps a teammate's setup mark after an unsolicited provider-side ACP cancell
       const laterTask = current?.tasks.find((task) => task.threadId === later);
       return laterTask && !laterTask.busy ? laterTask.activity : undefined;
     }, { timeout: 15_000 }).toBe("idle");
-    expect((await bot())?.activity).toBe("dead");
-    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("dead");
+    expect((await bot())?.activity).toBe("waiting-on-you");
+    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("waiting-on-you");
 
     rmSync(stopReason);
     await send(later, "Provider completes normally");
@@ -195,7 +195,7 @@ itDarwin("keeps a setup mark on pure saved-steps replay and clears it when saved
 
     writeFileSync(signedOut, "");
     await send(mainThreadId, "Sign-in lapsed");
-    await expect.poll(async () => (await bot())?.activity, { timeout: 15_000 }).toBe("dead");
+    await expect.poll(async () => (await bot())?.activity, { timeout: 15_000 }).toBe("waiting-on-you");
 
     rmSync(signedOut);
     const requestText = "Open TextEdit and type hello world";

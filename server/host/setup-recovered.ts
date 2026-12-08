@@ -30,7 +30,7 @@ export function createSetupRecovery(store: Pick<Store, "bot" | "tasks" | "setTas
         const mark = marks.get(task.threadId);
         // Also clear a conversation that follows the bot's default once that default moved to the engine that answered.
         const nextEngine = (task.modelSelection ?? bot?.modelSelection)?.instanceId;
-        if (task.activity !== "dead" || !mark || (mark.instanceId !== started.instanceId && nextEngine !== started.instanceId) || mark.order >= started.order) continue;
+        if ((task.activity !== "dead" && task.activity !== "waiting-on-you") || !mark || (mark.instanceId !== started.instanceId && nextEngine !== started.instanceId) || mark.order >= started.order) continue;
         marks.delete(task.threadId);
         store.setTaskActivity(botId, task.threadId, "idle");
       }

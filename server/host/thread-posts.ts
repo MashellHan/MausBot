@@ -80,7 +80,9 @@ const pending = new Map<string, string>();
 
 /** POST /api/internal/post-to-thread: checks the call and sends it through coordinate_bots as a post, so its reach rules hold. */
 export async function postToThread(body: unknown, deps: { senderId: string; fromThreadId: string; waitsOn: (threadId: string) => boolean;
-  store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor">; coordinateBots: (call: CoordinateBotsCall) => Promise<Reply> }): Promise<Reply> {
+  store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor">; coordinateBots: (call: CoordinateBotsCall) => Promise<Reply>;
+  /** Made ahead of a blank chat's first message and still empty: no bot sees it, so none posts there. */
+  prepared?: (threadId: string) => boolean }): Promise<Reply> {
   const refuse = (status: number, error: string): Reply => ({ status, body: { error } });
   const parsed = PostBody.safeParse(body);
   if (!parsed.success) return refuse(400, `Give thread_id (from list_threads) and a message of 1-${THREAD_POST_MAX_CHARS} characters; wake is true or false.`);
@@ -89,7 +91,7 @@ export async function postToThread(body: unknown, deps: { senderId: string; from
   const badId = deliveryIdProblem(deliveryId);
   if (badId) return refuse(400, badId);
   const owner = deps.store.botByThread(threadId);
-  if (!owner || deps.store.groupByThread(threadId)) return refuse(404, "No open thread with that id: use a thread id list_threads shows. Rooms take post_to_room.");
+  if (!owner || deps.store.groupByThread(threadId) || deps.prepared?.(threadId)) return refuse(404, "No open thread with that id: use a thread id list_threads shows. Rooms take post_to_room.");
   if (threadId === deps.fromThreadId) return refuse(409, "That is this conversation: say it in your reply instead.");
   if (deps.waitsOn(threadId)) return refuse(403, "That thread is waiting on this one: end your turn and your reply reaches it.");
   const key = `${deps.senderId}\u0000${deliveryId}`, sentTo = deliveries.get(key), sending = pending.get(key), usedFor = sentTo ?? sending;
