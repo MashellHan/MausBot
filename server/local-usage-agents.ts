@@ -164,11 +164,11 @@ export function buildTeamBreakdown(
     const agentRows = recentAgentRows.get(dayRow.day);
     if (!agentRows || agentRows.length === 0) {
       if (dayRow.totalTokens > 0) {
-        allDaysWithTokensQualified = false;
         if (dayObs && sameTokenAmounts(sumModelAmounts(dayObs.models), dayObs)) {
           unattributedModels.push(...dayObs.models);
         } else {
           unattributedModelsComplete = false;
+          allDaysWithTokensQualified = false;
         }
       }
       continue;
@@ -342,25 +342,48 @@ export function buildTeamBreakdown(
     .sort((a, b) => b.totalTokens - a.totalTokens || a.teamName.localeCompare(b.teamName) || a.teamId.localeCompare(b.teamId));
 
   let unattributed: LocalUsageTeamUnattributed | undefined;
+  let unattributedComplete = true;
   const windowTotal = window.totalTokens ?? 0;
   if (window.totalTokens !== null && windowTotal > attributedTotal) {
+    const unattributedTotal = windowTotal - attributedTotal;
+    const resInput = windowObsInput - attributedInput;
+    const resOutput = windowObsOutput - attributedOutput;
+    const resCacheRead = windowObsCacheRead - attributedCacheRead;
     const canComputeResidualSplit =
       windowSplitsComplete &&
       allAttributedHaveSplits &&
-      windowObsInput >= attributedInput &&
-      windowObsOutput >= attributedOutput &&
-      windowObsCacheRead >= attributedCacheRead;
+      resInput >= 0 &&
+      resOutput >= 0 &&
+      resCacheRead >= 0 &&
+      resInput + resOutput + resCacheRead === unattributedTotal;
+    const unattributedModelSum = sumModelAmounts(unattributedModels);
+    const unattributedModelsSumTokens =
+      unattributedModelSum.input + unattributedModelSum.output + unattributedModelSum.cacheRead;
+    unattributedComplete =
+      unattributedModelsComplete &&
+      unattributedModels.length > 0 &&
+      unattributedModelsSumTokens === unattributedTotal &&
+      (!canComputeResidualSplit ||
+        sameTokenAmounts(unattributedModelSum, {
+          input: resInput,
+          output: resOutput,
+          cacheRead: resCacheRead,
+        }));
     unattributed = {
-      totalTokens: windowTotal - attributedTotal,
-      input: canComputeResidualSplit ? windowObsInput - attributedInput : null,
-      output: canComputeResidualSplit ? windowObsOutput - attributedOutput : null,
-      cacheRead: canComputeResidualSplit ? windowObsCacheRead - attributedCacheRead : null,
-      estimatedCost: projectTokens.estimateModels(unattributedModels, windowReady && unattributedModelsComplete),
+      totalTokens: unattributedTotal,
+      input: canComputeResidualSplit ? resInput : null,
+      output: canComputeResidualSplit ? resOutput : null,
+      cacheRead: canComputeResidualSplit ? resCacheRead : null,
+      estimatedCost: projectTokens.estimateModels(unattributedModels, windowReady && unattributedComplete),
     };
   }
 
   const coverage: LocalUsageCoverage =
-    windowReady && (windowTotal === 0 || (windowSplitsComplete && allDaysWithTokensQualified))
+    windowReady &&
+    (windowTotal === 0 ||
+      (windowSplitsComplete &&
+        allDaysWithTokensQualified &&
+        (unattributed === undefined || (unattributedComplete && unattributed.input !== null))))
       ? "ready"
       : rows.length > 0 || unattributed !== undefined
         ? "partial"

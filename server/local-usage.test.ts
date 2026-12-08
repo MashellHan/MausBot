@@ -1389,4 +1389,97 @@ describe("daily model attribution and Activities list estimates", () => {
       estimatedCost: { coverage: "ready" },
     });
   });
+
+  it("keeps teams.coverage ready on unattributed-only days with complete models, and partial when unattributed models are incomplete", async () => {
+    const { file, snapshot } = await fixture(asOf);
+
+    // Case 1: unattributed-only day with complete day models -> coverage is "ready", not "partial".
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...snapshot,
+        trendHistory: {
+          version: 1,
+          daily: [
+            {
+              day: endDay,
+              tokenStatus: "ready",
+              input: 10,
+              output: 4,
+              cacheRead: 50,
+              newTokens: 14,
+              cacheWrite: 0,
+              totalTokens: 64,
+              models: [model("gpt-6.2-sol", 10, 4, 50)],
+            },
+          ],
+        },
+      }),
+    );
+    const unattributedReady = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    expect(unattributedReady.windows!["1"].tokenDetails!.teams).toMatchObject({
+      coverage: "ready",
+      rows: [],
+      unattributed: {
+        totalTokens: 64,
+        input: 10,
+        output: 4,
+        cacheRead: 50,
+        estimatedCost: { coverage: "ready" },
+      },
+    });
+    expect(unattributedReady.windows!["1"].tokenDetails!.teams!.unattributed!.estimatedCost.usd).toBeCloseTo(
+      unattributedReady.windows!["1"].tokenDetails!.estimatedCost.usd!,
+      12,
+    );
+
+    // Case 2: attributed day with unattributed remainder but incomplete day models -> teams.coverage is "partial" and unattributed cost is NOT ready/0.
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...snapshot,
+        trendHistory: {
+          version: 1,
+          daily: [
+            {
+              day: endDay,
+              tokenStatus: "ready",
+              input: 10,
+              output: 4,
+              cacheRead: 50,
+              newTokens: 14,
+              cacheWrite: 0,
+              totalTokens: 64,
+              // Incomplete day models (only 50/64 tokens) -> residual unattributed models are incomplete.
+              models: [model("gpt-6.2-sol", 6, 4, 40)],
+              agentTokens: [
+                {
+                  id: "w6:p1",
+                  name: "mausbot-back",
+                  teamId: "w6",
+                  teamName: "MausBot",
+                  totalTokens: 50,
+                  input: 6,
+                  output: 4,
+                  cacheRead: 40,
+                  models: [model("gpt-6.2-sol", 6, 4, 40)],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const incompleteUnattributed = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    expect(incompleteUnattributed.windows!["1"].tokenDetails!.teams).toMatchObject({
+      coverage: "partial",
+      unattributed: {
+        totalTokens: 14,
+        input: 4,
+        output: 0,
+        cacheRead: 10,
+        estimatedCost: { coverage: "unavailable", usd: null },
+      },
+    });
+  });
 });
