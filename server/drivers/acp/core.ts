@@ -793,10 +793,6 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               break;
             }
             case "tool_call": {
-              if (current.state.failedChunk) {
-                current.state.text += current.state.failedChunk.chunk;
-                current.state.failedChunk = null;
-              }
               current.flushAssistantText();
               trackRunningTool(current, u, "pending"); current.toolDetails.record(u, true);
               // ACP can send a tool_call already marked completed or failed (e.g. on a denied permission) with no
