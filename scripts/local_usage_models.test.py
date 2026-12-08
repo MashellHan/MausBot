@@ -1894,5 +1894,146 @@ class AgentAttributionTests(unittest.TestCase):
         self.assertEqual(models.validate_agents([reuse_old, reuse_new], 15, {"input": 10, "output": 2, "cacheRead": 3}), [reuse_old, reuse_new])
 
 
+class FreehandEventsTests(unittest.TestCase):
+    start = dt.datetime.fromisoformat("2026-11-18T16:00:00+00:00")
+    end = AT
+
+    def write_session(self, home, session_dir, lines, *, cwd=None):
+        session_path = home / ".freehand/sessions" / session_dir
+        log_dir = session_path / "log"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        if cwd is not None:
+            (session_path / "session.json").write_text(json.dumps({"id": session_dir, "cwd": cwd}), encoding="utf-8")
+        journal = log_dir / "journal.jsonl"
+        journal.write_text("\n".join(line if isinstance(line, str) else json.dumps(line) for line in lines) + "\n", encoding="utf-8")
+        return journal
+
+    def test_valid_model_call_window_bounds_token_split_and_classification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            t_before = (self.start - dt.timedelta(seconds=1)).timestamp()
+            t_start = self.start.timestamp()
+            t_mid = (self.start + dt.timedelta(seconds=30)).timestamp()
+            t_end = self.end.timestamp()
+            self.write_session(
+                home,
+                "20261119-000001-aaaa11",
+                [
+                    {"kind": "user", "ts": t_start, "text": "Synthetic prompt"},
+                    {"kind": "model_call", "ts": t_before, "turn": 1, "model": "gemini-4-neon",
+                     "input_tokens": 50, "cached_tokens": 0, "output_tokens": 10},
+                    {"kind": "model_call", "ts": t_start, "turn": 1, "model": "gemini-4-neon",
+                     "input_tokens": 1000, "cached_tokens": 600, "cache_write_tokens": 150,
+                     "output_tokens": 80, "reasoning_tokens": 30},
+                    {"kind": "model_call", "ts": int(t_mid), "turn": 2, "request_model": "gemini-4-hydrogen",
+                     "cwd": "/fixture/work",
+                     "input_tokens": 200, "cached_tokens": 50, "cache_write_tokens": 0,
+                     "output_tokens": 40, "reasoning_tokens": 10},
+                    {"kind": "model_call", "ts": t_mid, "turn": 3, "model": "sk-" + "a" * 24,
+                     "input_tokens": 10, "cached_tokens": 0, "output_tokens": 5},
+                    {"kind": "model_call", "ts": t_end, "turn": 4, "model": "gemini-4-neon",
+                     "input_tokens": 999, "cached_tokens": 0, "output_tokens": 1},
+                ],
+                cwd="/fixture/personal",
+            )
+            self.write_session(
+                home,
+                "20261119-000002-bbbb22",
+                [
+                    {"kind": "model_call", "ts": t_mid, "turn": 1, "model": "claude-sonnet-5",
+                     "input_tokens": 300, "cached_tokens": 100, "cache_write_tokens": 50,
+                     "output_tokens": 20, "reasoning_tokens": 0},
+                ],
+            )
+            classify = {"/fixture/personal": "personal", "/fixture/work": "work"}.get
+            events, error = models.freehand_events(home, classify, self.start, self.end)
+            self.assertIsNone(error)
+            self.assertEqual(len(events), 4)
+            by_key = {ev["key"]: ev for ev in events}
+
+            expected_key_1 = hashlib.sha256(f"freehand\0 20261119-000001-aaaa11\0 3\0 1\0{t_start}".replace(" ", "").encode()).hexdigest()
+            self.assertIn(expected_key_1, by_key)
+            # input = (1000 - 600 - 150) + 150 = 400 (includes cacheWrite, excludes cached_tokens)
+            # output = 80 (already includes 30 reasoning_tokens)
+            self.assertEqual(by_key[expected_key_1], {
+                "key": expected_key_1,
+                "at": "2026-11-18T16:00:00Z",
+                "provider": "freehand",
+                "category": "personal",
+                "model": "gemini-4-neon",
+                "input": 400,
+                "output": 80,
+                "cacheRead": 600,
+                "cacheWrite": 150,
+                "reasoning": 30,
+            })
+
+            expected_key_2 = hashlib.sha256(f"freehand\0 20261119-000001-aaaa11\0 4\0 2\0{int(t_mid)}".replace(" ", "").encode()).hexdigest()
+            self.assertEqual(by_key[expected_key_2]["model"], "gemini-4-hydrogen")
+            self.assertEqual(by_key[expected_key_2]["category"], "work")
+            self.assertEqual(by_key[expected_key_2]["input"], 150)
+            self.assertEqual(by_key[expected_key_2]["output"], 40)
+            self.assertEqual(by_key[expected_key_2]["cacheRead"], 50)
+
+            expected_key_3 = hashlib.sha256(f"freehand\0 20261119-000001-aaaa11\0 5\0 3\0{t_mid}".replace(" ", "").encode()).hexdigest()
+            self.assertEqual(by_key[expected_key_3]["model"], "unknown")
+
+            expected_key_4 = hashlib.sha256(f"freehand\0 20261119-000002-bbbb22\0 1\0 1\0{t_mid}".replace(" ", "").encode()).hexdigest()
+            self.assertEqual(by_key[expected_key_4]["category"], "unclassified")
+            self.assertEqual(by_key[expected_key_4]["model"], "claude-sonnet-5")
+            self.assertEqual(by_key[expected_key_4]["input"], 200)
+            self.assertEqual(by_key[expected_key_4]["cacheRead"], 100)
+
+            snap = snapshot([daily(TODAY, input=760, output=145, cache=750)])
+            projected = models.daily_models(collector_fixture(), [{"tokens": events}], snap)
+            self.assertEqual(projected[TODAY], [
+                {"provider": "freehand", "model": "gemini-4-neon", "input": 400, "output": 80, "cacheRead": 600},
+                {"provider": "freehand", "model": "claude-sonnet-5", "input": 200, "output": 20, "cacheRead": 100},
+                {"provider": "freehand", "model": "gemini-4-hydrogen", "input": 150, "output": 40, "cacheRead": 50},
+            ])
+            self.assertNotIn("Synthetic prompt", json.dumps(events))
+
+    def test_missing_symlinks_malformed_lines_and_bounds(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            home.mkdir()
+            self.assertEqual(models.freehand_events(home, lambda _cwd: "unclassified", self.start, self.end), ([], None))
+
+            t_start = self.start.timestamp()
+            self.write_session(
+                home,
+                "20261119-000003-cccc33",
+                [
+                    "{bad json",
+                    {"kind": "model_call", "ts": "not-a-timestamp", "turn": 1, "model": "gemini-4-neon", "input_tokens": 10, "output_tokens": 1},
+                    {"kind": "model_call", "ts": t_start, "turn": 2, "model": "gemini-4-neon", "input_tokens": -5, "output_tokens": 1},
+                    {"kind": "model_call", "ts": t_start, "turn": 3, "model": "gemini-4-neon", "input_tokens": 100, "cached_tokens": 40, "output_tokens": 20},
+                ],
+            )
+            events, error = models.freehand_events(home, lambda _cwd: "unclassified", self.start, self.end)
+            self.assertEqual(error, "MalformedUsage")
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["input"], 60)
+            self.assertEqual(events[0]["cacheRead"], 40)
+            self.assertEqual(events[0]["output"], 20)
+
+            bad_home = root / "symlinked-freehand"
+            bad_home.mkdir()
+            os.symlink(home / ".freehand", bad_home / ".freehand")
+            self.assertEqual(models.freehand_events(bad_home, lambda _cwd: "unclassified", self.start, self.end), ([], "InvalidLogPath"))
+
+            bad_journal_home = root / "symlinked-journal"
+            bad_log = bad_journal_home / ".freehand/sessions/s1/log"
+            bad_log.mkdir(parents=True)
+            os.symlink(home / ".freehand/sessions/20261119-000003-cccc33/log/journal.jsonl", bad_log / "journal.jsonl")
+            self.assertEqual(models.freehand_events(bad_journal_home, lambda _cwd: "unclassified", self.start, self.end), ([], "InvalidLogPath"))
+
+            with patch.object(models, "MAX_FREEHAND_FILES", 0):
+                limited, lim_err = models.freehand_events(home, lambda _cwd: "unclassified", self.start, self.end)
+                self.assertEqual(limited, [])
+                self.assertEqual(lim_err, "ReadLimit")
+
+
 if __name__ == "__main__":
     unittest.main()

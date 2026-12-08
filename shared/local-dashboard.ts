@@ -252,6 +252,15 @@ export interface LocalUsageModelRow {
   estimatedCost: LocalUsageEstimatedCost;
 }
 
+export interface LocalUsageAgentTypeRow {
+  agentType: string;
+  totalTokens: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  estimatedCost: LocalUsageEstimatedCost;
+}
+
 export interface LocalUsageTeamMemberRow {
   id: string;
   name: string;
@@ -293,6 +302,8 @@ export interface LocalUsageTokenDetails {
   output: number | null;
   estimatedCost: LocalUsageEstimatedCost;
   models: { coverage: LocalUsageCoverage; rows: LocalUsageModelRow[] };
+  /** Token and estimated cost breakdown grouped by runtime provider (e.g. codex, agy, opencode, freehand). */
+  agentTypes?: { coverage: LocalUsageCoverage; rows: LocalUsageAgentTypeRow[] };
   teams?: LocalUsageTeamBreakdown;
 }
 

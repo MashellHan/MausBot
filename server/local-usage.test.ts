@@ -1132,7 +1132,8 @@ describe("daily model attribution and Activities list estimates", () => {
     expect(response.windows?.["1"].tokenDetails?.estimatedCost.usd).toBeCloseTo(5.5 / 1e6, 12);
     for (const row of response.trend.slice(-5, -1)) {
       expect(row.tokenDetails).toEqual({ input: 10, output: 4, cacheRead: 50,
-        estimatedCost: { coverage: "unavailable", usd: null }, models: { coverage: "unavailable", rows: [] } });
+        estimatedCost: { coverage: "unavailable", usd: null }, models: { coverage: "unavailable", rows: [] },
+        agentTypes: { coverage: "unavailable", rows: [] } });
     }
     expect(JSON.stringify(response)).not.toContain(unsafe);
   });
@@ -1145,12 +1146,14 @@ describe("daily model attribution and Activities list estimates", () => {
     await writeFile(file, JSON.stringify(snapshot));
     expect((await usage.get()).windows?.["1"].tokenDetails).toEqual({
       input: 0, output: 0, estimatedCost: { coverage: "ready", usd: 0 }, models: { coverage: "ready", rows: [] },
+      agentTypes: { coverage: "ready", rows: [] },
       teams: { coverage: "ready", rows: [] },
     });
     today.tokenStatus = "unavailable";
     await writeFile(file, JSON.stringify(snapshot));
     expect((await usage.get()).windows?.["1"].tokenDetails).toEqual({
       input: null, output: null, estimatedCost: { coverage: "unavailable", usd: null }, models: { coverage: "unavailable", rows: [] },
+      agentTypes: { coverage: "unavailable", rows: [] },
       teams: { coverage: "unavailable", rows: [] },
     });
   });
@@ -1480,6 +1483,85 @@ describe("daily model attribution and Activities list estimates", () => {
         cacheRead: 10,
         estimatedCost: { coverage: "unavailable", usd: null },
       },
+    });
+  });
+
+  it("projects multi-provider agentTypes breakdown in windows and trends with per-model pricing and partial/unavailable isolation", async () => {
+    const { file, snapshot } = await fixture(asOf);
+    // Custom daily totals for endDay (100 input, 20 output, 200 cacheRead) and yesterday (20 input, 4 output, 40 cacheRead).
+    const setDayTotals = (date: string, input: number, output: number, cacheRead: number) => {
+      const row = snapshot.daily.find((item) => item.day === date)!;
+      Object.assign(row.categories.work, { input, output, cacheRead, cacheWrite: 0, reasoning: 0, newTokens: input + output });
+    };
+    setDayTotals(endDay, 100, 20, 200);
+    setDayTotals(day(endDay, -1), 20, 4, 40);
+    // 2 days ago has no retained models (backward compatibility).
+    const legacyDay = day(endDay, -2);
+
+    const todayModels = [
+      model("gemini-4-neon", 40, 10, 100, "freehand"),          // 150 tokens: 40*2 + 100*0.1 + 10*10 = 190 / 1e6
+      model("gemini-4-hydrogen", 10, 2, 20, "opencode"),        // 32 tokens: 10*1.5 + 20*0.075 + 2*7.5 = 31.5 / 1e6
+      model("gemini-4-neon", 20, 4, 40, "agy"),                 // 64 tokens: 20*2 + 40*0.1 + 4*10 = 84 / 1e6
+      model("gpt-6.2-sol", 10, 2, 20, "codex"),                 // 32 tokens: 10*2 + 20*0.1 + 2*10 = 42 / 1e6
+      model("gpt-6.2-sol", 10, 1, 10, "pi"),                    // 21 tokens: 10*2 + 10*0.1 + 1*10 = 31 / 1e6
+      model("activities-unpriced-fixture", 10, 1, 10, "pi"),    // 21 tokens (unpriced -> pi becomes partial 42 tokens)
+    ];
+    const yesterdayModels = [
+      model("gemini-4-hydrogen", 15, 4, 30, "freehand"),        // 49 tokens: 15*1.5 + 30*0.075 + 4*7.5 = 54.75 / 1e6
+      model("claude-fixture-unpriced", 5, 0, 10, "claude"),     // 15 tokens (unpriced -> claude is unavailable)
+    ];
+
+    await writeFile(file, JSON.stringify({
+      ...snapshot,
+      trendHistory: {
+        version: 1,
+        daily: [
+          { day: legacyDay, tokenStatus: "ready", input: 10, output: 4, cacheRead: 50, newTokens: 14, totalTokens: 64 },
+          { day: day(endDay, -1), tokenStatus: "ready", input: 20, output: 4, cacheRead: 40, newTokens: 24, totalTokens: 64, models: yesterdayModels },
+          { day: endDay, tokenStatus: "ready", input: 100, output: 20, cacheRead: 200, newTokens: 120, totalTokens: 320, models: todayModels },
+        ],
+      },
+    }));
+
+    const response = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    const day1 = response.windows!["1"].tokenDetails!.agentTypes!;
+    expect(day1.coverage).toBe("ready");
+    expect(day1.rows.map((r) => [r.agentType, r.totalTokens])).toEqual([
+      ["freehand", 150],
+      ["agy", 64],
+      ["pi", 42],
+      ["codex", 32],
+      ["opencode", 32],
+    ]);
+    expect(day1.rows[0]).toMatchObject({ agentType: "freehand", input: 40, output: 10, cacheRead: 100, estimatedCost: { coverage: "ready" } });
+    expect(day1.rows[0]!.estimatedCost.usd).toBeCloseTo(190 / 1e6, 12);
+    expect(day1.rows[1]).toMatchObject({ agentType: "agy", input: 20, output: 4, cacheRead: 40, estimatedCost: { coverage: "ready" } });
+    expect(day1.rows[1]!.estimatedCost.usd).toBeCloseTo(84 / 1e6, 12);
+    // pi has one priced model (gpt-6.2-sol = 31/1e6) and one unpriced model -> partial lower bound without affecting others.
+    expect(day1.rows[2]).toMatchObject({ agentType: "pi", input: 20, output: 2, cacheRead: 20, estimatedCost: { coverage: "partial" } });
+    expect(day1.rows[2]!.estimatedCost.usd).toBeCloseTo(31 / 1e6, 12);
+    expect(day1.rows[3]).toMatchObject({ agentType: "codex", estimatedCost: { coverage: "ready" } });
+    expect(day1.rows[3]!.estimatedCost.usd).toBeCloseTo(42 / 1e6, 12);
+    expect(day1.rows[4]).toMatchObject({ agentType: "opencode", estimatedCost: { coverage: "ready" } });
+    expect(day1.rows[4]!.estimatedCost.usd).toBeCloseTo(31.5 / 1e6, 12);
+
+    // Daily trend row matches window 1 agentTypes.
+    expect(response.trend.at(-1)!.tokenDetails!.agentTypes).toEqual(day1);
+
+    // Legacy day without models produces unavailable/empty agentTypes cleanly.
+    const legacyTrendRow = response.trend.find((row) => row.day === legacyDay)!;
+    expect(legacyTrendRow.tokenDetails!.agentTypes).toEqual({ coverage: "unavailable", rows: [] });
+
+    // 7d window combines freehand across today (150) + yesterday (49) = 199 tokens, exact sum of both models' costs.
+    const week = response.windows!["7"].tokenDetails!.agentTypes!;
+    expect(week.coverage).toBe("partial");
+    const freehand7 = week.rows.find((row) => row.agentType === "freehand")!;
+    expect(freehand7).toMatchObject({ totalTokens: 199, input: 55, output: 14, cacheRead: 130, estimatedCost: { coverage: "partial" } });
+    expect(freehand7.estimatedCost.usd).toBeCloseTo((190 + 54.75) / 1e6, 12);
+    const claude7 = week.rows.find((row) => row.agentType === "claude")!;
+    expect(claude7).toEqual({
+      agentType: "claude", totalTokens: 15, input: 5, output: 0, cacheRead: 10,
+      estimatedCost: { coverage: "unavailable", usd: null },
     });
   });
 });
