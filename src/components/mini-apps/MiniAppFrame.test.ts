@@ -1470,7 +1470,10 @@ describe("persistent Mini App frame", () => {
     }));
     await Promise.resolve();
 
-    const makeClick = (target: Element, overrides: Partial<{ isTrusted: boolean; button: number; altKey: boolean }> = {}) => {
+    const makeClick = (
+      target: { dispatchEvent: (event: InstanceType<typeof child.MouseEvent>) => boolean },
+      overrides: Partial<{ isTrusted: boolean; button: number; altKey: boolean }> = {},
+    ) => {
       const event = new child.MouseEvent("click", { bubbles: true, cancelable: true, button: overrides.button ?? 0, altKey: overrides.altKey ?? false });
       Object.defineProperty(event, "isTrusted", { value: overrides.isTrusted ?? true });
       target.dispatchEvent(event);

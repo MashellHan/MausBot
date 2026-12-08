@@ -176,7 +176,9 @@ function buildMiniAppSdkSource(
       }
     });
     createdBlobUrls.clear();
-    document.removeEventListener("click", onExternalLinkClick);
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("click", onExternalLinkClick);
+    }
   }
   window.addEventListener("message", function (event) {
     if (event.source !== parent || !event.data || typeof event.data !== "object") return;
@@ -278,7 +280,9 @@ function buildMiniAppSdkSource(
     event.preventDefault();
     openSource(parsed.href).catch(function () {});
   }
-  document.addEventListener("click", onExternalLinkClick);
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("click", onExternalLinkClick);
+  }
   var base = {
     version: 2,
     sdkVersion: 2,
