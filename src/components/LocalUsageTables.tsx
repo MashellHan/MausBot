@@ -66,7 +66,7 @@ export const shortUsagePeriods = ["1", "7", "30"] as const;
 type Period = typeof shortUsagePeriods[number] | "60";
 
 export function UsagePeriodSection<P extends Period>({ kind, heading, hint, periods, period, onPeriodChange, window, open, onToggle, children }: {
-  kind: "models" | "repositories"; heading: string; hint: ReactNode;
+  kind: "models" | "teams" | "repositories"; heading: string; hint: ReactNode;
   periods: readonly P[]; period: P; onPeriodChange: (period: P) => void;
   window: Pick<UsageWindow, "startDay" | "endDay">; open?: boolean; onToggle?: () => void; children: ReactNode;
 }) {
@@ -82,10 +82,10 @@ export function UsagePeriodSection<P extends Period>({ kind, heading, hint, peri
             <span>{heading}</span>
           </button> : heading}
         </h3>
-        <span className="text-[13px] tabular-nums text-ink-secondary">{window.startDay === window.endDay && kind === "models" ? window.endDay : `${window.startDay} – ${window.endDay}`}</span>
+        <span className="text-[13px] tabular-nums text-ink-secondary">{window.startDay === window.endDay && (kind === "models" || kind === "teams") ? window.endDay : `${window.startDay} – ${window.endDay}`}</span>
         {open !== false && hint}
       </div>
-      {open !== false && <div role="tablist" aria-label={t(kind === "models" ? "computer.usage.modelPeriod" : "computer.usage.repositoryPeriod")} className="flex rounded-lg bg-inset p-1">
+      {open !== false && <div role="tablist" aria-label={t(kind === "models" ? "computer.usage.modelPeriod" : kind === "teams" ? "computer.usage.teamPeriod" : "computer.usage.repositoryPeriod")} className="flex rounded-lg bg-inset p-1">
         {periods.map((key, index) => <button key={key} type="button" role="tab" id={`${id}-tab-${key}`} aria-controls={panelId}
           aria-selected={period === key} tabIndex={period === key ? 0 : -1} onClick={() => onPeriodChange(key)}
           onKeyDown={(event) => {

@@ -404,7 +404,7 @@ describe("local Usage panel", () => {
     expect(calls.api).toHaveBeenCalledWith("/api/local-dashboard/usage", expect.objectContaining({ background: true }));
     const chart = host.querySelector('[data-usage-trend="totalTokens"]')!;
     const modes = [...chart.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
-    expect(modes.map((mode) => mode.textContent)).toEqual(["Token types", "Models", "Agents"]);
+    expect(modes.map((mode) => mode.textContent)).toEqual(["Token types", "Models", "By team", "Agents"]);
     expect(modes.find((mode) => mode.getAttribute("aria-pressed") === "true")?.textContent).toBe("Models");
     const dates = () => [...chart.querySelectorAll<HTMLButtonElement>("[data-usage-day]")];
     const initialDates = dates();
@@ -414,8 +414,13 @@ describe("local Usage panel", () => {
       [...row.cells].map((cell) => cell.textContent));
     await act(async () => bar.focus());
     await act(async () => modes[2]!.click());
-    expect(dates()).toEqual(initialDates);
     expect(modes[2]!.getAttribute("aria-pressed")).toBe("true");
+    expect(tableRows("[data-usage-token-row]").map(([name, count]) => [name, count])).toEqual([
+      ["Research", "55"], ["Unattributed", "40"], ["Operations", "15"],
+    ]);
+    await act(async () => modes[3]!.click());
+    expect(dates()).toEqual(initialDates);
+    expect(modes[3]!.getAttribute("aria-pressed")).toBe("true");
     expect(tooltip()?.querySelector("time")?.textContent).toBe(`${last} · Tue`);
     expect(bar.getAttribute("aria-describedby")).toBe(tooltip()?.id);
     expect(tableRows("[data-usage-token-total]")).toEqual([["Total tokens", "110", ""]]);
