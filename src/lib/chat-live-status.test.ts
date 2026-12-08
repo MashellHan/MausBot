@@ -157,12 +157,12 @@ describe("activeSubagentSummary", () => {
       turnId: "t1",
       tool: { name: "Run invoke_subagent", itemId: "sub-1" },
     });
-    const pendingSub = makeMessage({
-      id: "m-sub-pending",
+    const rescueSub = makeMessage({
+      id: "m-sub-rescue",
       role: "bot",
       kind: "activity",
       turnId: "t1",
-      tool: { name: "Run invoke_subagent", itemId: "sub-pending", toolState: "pending", step: { activity: "tool", target: "Pending Role" } },
+      tool: { name: "Run invoke_subagent", itemId: "sub-rescue", rescue: true, step: { activity: "tool", target: "Rescue Role" } },
     });
     const manageTool = makeMessage({
       id: "m-manage",
@@ -181,8 +181,8 @@ describe("activeSubagentSummary", () => {
 
     expect(activeSubagentSummary(makeLive({ ended: true }), [userAsk, subA], "t1")).toBeNull();
     expect(activeSubagentSummary(makeLive({ waiting: "retry" }), [userAsk, subA], "t1")).toBeNull();
-    // When live.startedTools is cleared (e.g. during permission wait), stale persisted rows do not leak.
-    expect(activeSubagentSummary(makeLive({ startedTools: [] }), [userAsk, subA, pendingSub, manageTool, otherTurn], "t1")).toBeNull();
+    // When live.startedTools is cleared (e.g. during permission wait or pending tool), stale persisted rows do not leak.
+    expect(activeSubagentSummary(makeLive({ startedTools: [] }), [userAsk, subA, rescueSub, manageTool, otherTurn], "t1")).toBeNull();
     // Live progress target fills in when the persisted row had no step target yet.
     expect(
       activeSubagentSummary(
@@ -190,7 +190,7 @@ describe("activeSubagentSummary", () => {
           startedTools: [{ id: "sub-1", activity: "tool", name: "Run invoke_subagent" }],
           status: { itemId: "sub-1", activity: "tool", target: "Repo Researcher" },
         }),
-        [userAsk, subA, pendingSub, manageTool, otherTurn],
+        [userAsk, subA, rescueSub, manageTool, otherTurn],
         "t1",
       ),
     ).toEqual({

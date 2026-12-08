@@ -97,7 +97,6 @@ export function activeSubagentSummary(
   const recent = messages.slice(asked + 1);
   for (const message of recent) {
     if (message.kind !== "activity" || !message.tool?.itemId || message.tool.ok !== undefined || message.comm || message.tool.rescue) continue;
-    if (message.tool.toolState === "pending") continue;
     if (turnId && message.turnId !== turnId) continue;
     if (!isSubagentToolName(message.tool.name)) continue;
     if (liveIds && !liveIds.has(message.tool.itemId)) continue;
