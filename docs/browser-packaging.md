@@ -121,7 +121,9 @@ Cloud, sites that use the person's approved home connection keep that route.
 My Chrome keeps using the person's own Chrome settings. The built-in browser
 also follows the app's language setting for its Chrome locale and
 `Accept-Language`; an explicit
-`OMB_BROWSER_LANG` environment value takes precedence.
+`OMB_BROWSER_LANG` environment value takes precedence. With no app language
+set it uses the server's `LANG`, and in the desktop app on a Mac or Windows,
+which starts without `LANG`, the computer's system language.
 
 | Destination | Desktop | Self-hosted server | MausBot Cloud |
 |---|---|---|---|
