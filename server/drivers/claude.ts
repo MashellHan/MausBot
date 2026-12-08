@@ -14,7 +14,7 @@ import { boxAudienceKey, brokerSocketPath, describeSpawnFailure, killCliTree, sp
 import { execCliProbe } from "../cli-probe-cache.ts"; import { cliToLaunch, cliVersionProbe } from "../cli-version-probe.ts";
 import { claudeAuthStatus } from "./claude-auth-status.ts";
 import { projectMcpServers } from "./claude-project-mcp.ts";
-import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { claudeHookSettings, resolveClaudeConfigDir, withUserClaudeHooks } from "./claude-hooks.ts";
+import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { withoutSessionNaming } from "./claude-session-naming.ts"; import { claudeHookSettings, resolveClaudeConfigDir, withUserClaudeHooks } from "./claude-hooks.ts";
 import { claudeBilling, claudeCallUsage } from "./claude-billing.ts";
 import { claudeAuthFailure, claudeAuthRecovery, claudeOAuthExpired, readRefusalFrame, refusedSignedOut, type RefusalRead } from "./claude-auth-recovery.ts"; import { sumNativeTurnResults, type NativeTurnResult } from "./claude-turn-result.ts"; import { AWS_CREDENTIAL_ENV_KEYS, bedrockResultError, withBedrockCredentialError } from "./claude-bedrock-aws.ts";
 import { CLAUDE_MODEL_ID, STATIC_CLAUDE_MODELS, claudeModelExtras, currentEngineCatalog, endpointContextWindowsField, endpointModelCatalog, withCliVersionGate } from "./claude-model-extras.ts";
@@ -60,7 +60,7 @@ import {
 } from "./local-inject.ts";
 import { appendNative } from "./native.ts";
 import type { KeepWarmContract } from "./claude-keepwarm.ts"; import { claudeForks } from "./claude-warm-summary.ts";
-import { BACKGROUND_CALL_TIMEOUT_MS, backgroundCallArgs, backgroundIsolated, spawnBackgroundCall } from "./claude-background.ts"; import { botBox } from "../bot-box/box.ts"; import { withEndpointFolder } from "./claude-endpoint-folder.ts";
+import { BACKGROUND_CALL_TIMEOUT_MS, backgroundCallArgs, backgroundIsolated, spawnBackgroundCall } from "./claude-background.ts"; import { CLAUDE_BUNDLED_SKILL_LISTING } from "./claude-bundled-skills.ts"; import { botBox } from "../bot-box/box.ts"; import { withEndpointFolder } from "./claude-endpoint-folder.ts";
 import { permissionLaunchCwd, shellRequest } from "./permission-command.ts"; import { readToolPaths } from "../own-file-reads.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { isOwnScreenToolName, ownScreenMounts } from "../mcp-tool-images.ts"; import { claudeToolDraft } from "./tool-progress.ts"; import { redactSecretsInText } from "../../shared/redact.ts"; import { foldTranscriptImages, imageFoldTarget, transcriptImagesOver } from "./claude-transcript-images.ts"; import { claudeSubagentFrame, createClaudeSubagents, handleClaudeUserFrame } from "./claude-subagents.ts";
@@ -122,7 +122,7 @@ function claudeEnvironment(
     }
   }
   delete env.CLAUDECODE;
-  delete env.CLAUDE_CODE_ENTRYPOINT;
+  delete env.CLAUDE_CODE_ENTRYPOINT; withoutSessionNaming(env);
   stripWorkspaceCredentialEnv(env);
   const applied = applyClaudeInject(env, model);
   // An inherited ANTHROPIC_API_KEY would flip a subscription login to pay-as-you-go.
@@ -1045,7 +1045,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       // Every MCP server without alwaysLoad loads on demand behind ToolSearch (claude-tool-search.ts).
       const own: Record<string, unknown> = { ...authSettings, env: { ...authSettings.env, ENABLE_TOOL_SEARCH: toolSearch, ...(isolated ? CLAUDE_OWN_MEMORY_OFF : {}) } };
       // Project-only settings still find the personal memory and rules via ancestors when the bot lives under HOME.
-      if (isolated) own.claudeMdExcludes = [join(homedir(), ".claude", "CLAUDE.md"), join(homedir(), ".claude", "rules", "**")];
+      if (isolated) Object.assign(own, { claudeMdExcludes: [join(homedir(), ".claude", "CLAUDE.md"), join(homedir(), ".claude", "rules", "**")], skillOverrides: { ...CLAUDE_BUNDLED_SKILL_LISTING } });
       if (hooks) own.hooks = claudeHookSettings(HOOK_HELPER_PATH);
       // OMB_CLAUDE_USER_HOOKS=1: the user's own hooks reach a turn whose --setting-sources would exclude them. A hook is
       // a command, so only this process's own environment turns it on (never an engine's saved environment), a confined

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { NATIVE_DIR } from "../config.ts";
 import { type SendTurnInput } from "../contracts.ts";
 import { UNGATED_MCP_OUTPUT_TOKENS } from "../mcp-gate-config.ts";
+import { CLAUDE_BUNDLED_SKILL_LISTING } from "./claude-bundled-skills.ts";
 import { claudeHookSettings } from "./claude-hooks.ts";
 import { autoCompactWindow, hookTokenFile } from "./claude.ts";
 import { DEFER_TOOLS_ENV } from "./agents-claude-defer.ts";
@@ -502,6 +503,18 @@ describe("ClaudeDriver turns (fake CLI, part 2)", () => {
       return { bot, thread, file };
     };
 
+    it("lists Claude Code's bundled skills by name only, still loadable by name", async () => {
+      const dump = join(scratch, "bundled-skills.json");
+      process.env.FAKE_CLAUDE_DUMP = dump;
+      await create();
+      const { thread, file } = botFolders("skills", {});
+      await instance.adapter.sendTurn({ threadId: "t-bundled-skills", botId: "b-skills", text: "hi", cwd: thread, botSettingsFile: file });
+      await recorder.until((e) => e.type === "turn.completed");
+      const seen = JSON.parse(readFileSync(dump, "utf8"));
+      expect(seen.settings.skillOverrides).toEqual(CLAUDE_BUNDLED_SKILL_LISTING);
+      expect(Object.entries(seen.settings.skillOverrides).filter(([, listing]) => listing === "off")).toEqual([["workflow-authoring", "off"]]);
+    });
+
     it("reaches a turn in a thread's own folder, beside OpenMausBot's own settings", async () => {
       const dump = join(fx.scratch, "bot-settings.json");
       process.env.FAKE_CLAUDE_DUMP = dump;
@@ -780,7 +793,7 @@ describe("ClaudeDriver turns (fake CLI, part 2)", () => {
     await fx.instance.adapter.sendTurn({ threadId: "t-auth-settings", text: "hi" });
     await fx.recorder.until((e) => e.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.settings).toEqual({ claudeMdExcludes: personalMemory(), apiKeyHelper: settings.apiKeyHelper, env: { ANTHROPIC_BASE_URL: settings.env.ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN: "synthetic-token", ENABLE_TOOL_SEARCH: "true", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } });
+    expect(seen.settings).toEqual({ claudeMdExcludes: personalMemory(), apiKeyHelper: settings.apiKeyHelper, env: { ANTHROPIC_BASE_URL: settings.env.ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN: "synthetic-token", ENABLE_TOOL_SEARCH: "true", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }, skillOverrides: CLAUDE_BUNDLED_SKILL_LISTING });
     expect(seen.argv[seen.argv.indexOf("--setting-sources") + 1]).toBe("project");
     expect(JSON.stringify(seen.argv)).not.toContain("synthetic");
     const settingsPath = seen.argv[seen.argv.indexOf("--settings") + 1];

@@ -230,3 +230,35 @@ describe("Claude account configuration", () => {
     }
   });
 });
+
+describe("Claude Code's own session naming", () => {
+  it("is off for every process an instance starts, even when the parent turned it on", () => {
+    expect(claudeEnvironment(null, { PATH: "/usr/bin" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+    expect(claudeEnvironment("claude-haiku-5-5", { PATH: "/usr/bin", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "0" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+  });
+});
+
+describe("a Team Cloud never runs anyone's turn on a subscription token from outside their own sign-in", () => {
+  const token = { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-someone", CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "refresh" };
+
+  it("drops a token from the server's or the account's environment on a Team Cloud, and keeps it elsewhere", () => {
+    const onTeam = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, { ...token }, false, false, true);
+    expect(onTeam.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(onTeam.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined();
+    const own = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, {}, false, false, false);
+    expect(own.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-someone");
+  });
+
+  it("drops a token from the server's ~/.claude/settings.json env on a Team Cloud", () => {
+    const home = mkdtempSync(join(tmpdir(), "omb-team-oauth-"));
+    try {
+      mkdirSync(join(home, ".claude"), { recursive: true });
+      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { ...token, ANTHROPIC_BASE_URL: "https://gateway.example" } }));
+      const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude") };
+      expect(readClaudeAuthSettings(env, {}, true)).toEqual({ env: { ANTHROPIC_BASE_URL: "https://gateway.example" } });
+      expect(readClaudeAuthSettings(env, {}, false).env).toMatchObject(token);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
