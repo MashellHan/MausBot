@@ -47,8 +47,8 @@ export const EXCLUDED = new Set([ // exported so a test can add a name that a la
   "claude-user-skills",
   // The bot box's live sockets and seccomp filter (bot-box/box.ts), made again each time the server starts.
   "box",
-  // Stopped engine runs (engine-records.ts), deleted trees (.removing) and orphan-sweep.json.
-  "engine-runs", ".removing", "orphan-sweep.json",
+  // Stopped engine runs, deleted trees, orphan-sweep, prestart launches/threads and cached MCP tool lists.
+  "engine-runs", "engine-launches.json", "prepared-threads.json", "mcp-lists", ".removing", "orphan-sweep.json",
   // A Team Cloud's engine homes (engine-homes/layout.ts): CLI login homes, each audience's own transcripts and the held
   // folder, which no admin reads.
   "engine-homes",
