@@ -4621,5 +4621,16 @@
   "routines.accounts.help": "Le compte connecté que cette routine lit et dans lequel elle rédige des brouillons. Automatique continue de lire le premier compte lu.",
   "server.skillBatch.title": "Appliquer {count} modifications de compétences ?",
   "server.skillBatch.body": "{count} compétences apprises. Passez chaque élément en revue ; les compétences approuvées sont appliquées une par une et celles refusées restent inchangées.",
-  "server.skillBatch.progress": "Lot de compétences : {applied} appliquées, {rejected} refusées, {failed} en échec"
+  "server.skillBatch.progress": "Lot de compétences : {applied} appliquées, {rejected} refusées, {failed} en échec",
+  "chat.newChatUnsent": "Impossible de démarrer cette conversation.",
+  "chat.activity.connecting": "Connexion des outils…",
+  "engineSetup.cliUpdate.available": "Mise à jour disponible",
+  "engineSetup.cliUpdate.versions": "La version {latest} est disponible. Vous avez la {current}.",
+  "engineSetup.cliUpdate.update": "Mettre à jour",
+  "engineSetup.cliUpdate.updateAria": "Mettre à jour {name} vers {version}",
+  "engineSetup.cliUpdate.updating": "Mise à jour de {name} vers {version}…",
+  "engineSetup.cliUpdate.manual": "Exécutez ceci pour mettre à jour {name} :",
+  "engineSetup.cliUpdate.failed": "Impossible de mettre à jour {name}. Exécutez plutôt ceci :",
+  "engineSetup.cliUpdate.waitingShort": "En attente…",
+  "engineSetup.cliUpdate.waitingFor": "En attente de la fin de {bot}…"
 }

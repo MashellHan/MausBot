@@ -4479,5 +4479,16 @@
   "routines.accounts.help": "वह जुड़ा हुआ खाता जिसे यह रूटीन पढ़ता है और जिसमें ड्राफ़्ट लिखता है। स्वचालित पहले पढ़े गए खाते को ही पढ़ता रहता है।",
   "server.skillBatch.title": "क्या {count} कौशल बदलाव लागू करें?",
   "server.skillBatch.body": "{count} सीखे हुए कौशल। हर आइटम देखें; स्वीकृत कौशल अलग-अलग लागू होते हैं और अस्वीकृत ज्यों के त्यों रहते हैं।",
-  "server.skillBatch.progress": "कौशल बैच: {applied} लागू, {rejected} अस्वीकृत, {failed} विफल"
+  "server.skillBatch.progress": "कौशल बैच: {applied} लागू, {rejected} अस्वीकृत, {failed} विफल",
+  "chat.newChatUnsent": "यह बातचीत शुरू नहीं हो सकी।",
+  "chat.activity.connecting": "टूल जोड़े जा रहे हैं…",
+  "engineSetup.cliUpdate.available": "अपडेट उपलब्ध है",
+  "engineSetup.cliUpdate.versions": "संस्करण {latest} आ गया है। आपके पास {current} है।",
+  "engineSetup.cliUpdate.update": "अपडेट करें",
+  "engineSetup.cliUpdate.updateAria": "{name} को {version} पर अपडेट करें",
+  "engineSetup.cliUpdate.updating": "{name} को {version} पर अपडेट किया जा रहा है…",
+  "engineSetup.cliUpdate.manual": "{name} को अपडेट करने के लिए यह चलाएँ:",
+  "engineSetup.cliUpdate.failed": "{name} को अपडेट नहीं किया जा सका। इसके बजाय यह चलाएँ:",
+  "engineSetup.cliUpdate.waitingShort": "प्रतीक्षा में…",
+  "engineSetup.cliUpdate.waitingFor": "{bot} के पूरा होने की प्रतीक्षा…"
 }

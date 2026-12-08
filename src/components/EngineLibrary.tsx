@@ -6,6 +6,7 @@ import { useStore, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { InstanceProviderMark } from "./ProviderIcons";
+import { cliUpdateStatus, useCliUpdate } from "./CliUpdates";
 
 export function engineReady(instance: InstanceInfo): boolean {
   // Only found installed while its checks could not finish: its sign-in is not known yet.
@@ -43,6 +44,9 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
   // Some CLIs return their executable name rather than a version.
   const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
   const updatedTo = useUpdatedOnce(instance);
+  const cli = useCliUpdate(instance);
+  const cliStatus = ready && cli ? cliUpdateStatus(cli.row) : null;
+  const cliOffered = cli?.row.state === "available";
   return (
     <details data-engine-card={instance.instanceId} className="group/engine min-w-0 rounded-2xl border border-hairline/40 bg-card transition-colors open:col-span-full open:border-hairline/70 hover:border-hairline/70">
       <summary className="cursor-pointer list-none rounded-2xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
@@ -62,7 +66,9 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
             {summary?.status ?? (ready ? t("onboarding.engines.ready") : instance.snapshot.state === "available" && instance.snapshot.authenticated === false
               ? t("model.signInRequired") : t("onboarding.engines.needsSetup"))}
           </span>
-          {summary ? (
+          {cliStatus ? (
+            <span data-cli-update-status="" className={cn("text-[11px] font-medium tabular-nums", cliOffered ? "text-accent-text" : "text-ink-secondary")}>{cliStatus}</span>
+          ) : summary ? (
             <span className={cn("text-[11px] font-medium", ready ? "text-ink-secondary" : "text-accent-text")}>{summary.action}</span>
           ) : ready ? (
             <span className="text-[11px] tabular-nums text-ink-secondary">{updatedTo ? t("engines.updatedTo", { version: updatedTo }) : version ? `v${version}` : t("engines.library.manage")}</span>

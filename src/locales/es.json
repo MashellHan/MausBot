@@ -7220,5 +7220,16 @@
   "decider.test.overRoutingBudget": "Eso es más lento que el tiempo de espera de {ms} ms para el enrutamiento de salas, por lo que las salas volverían al líder. Prueba un modelo más rápido.",
   "server.skillBatch.title": "¿Aplicar {count} cambios de habilidades?",
   "server.skillBatch.body": "{count} habilidades aprendidas. Revisa cada una: las aprobadas se aplican por separado y las rechazadas quedan intactas.",
-  "server.skillBatch.progress": "Lote de habilidades: {applied} aplicadas, {rejected} rechazadas, {failed} con error"
+  "server.skillBatch.progress": "Lote de habilidades: {applied} aplicadas, {rejected} rechazadas, {failed} con error",
+  "chat.newChatUnsent": "No se pudo iniciar esta conversación.",
+  "chat.activity.connecting": "Conectando herramientas…",
+  "engineSetup.cliUpdate.available": "Actualización disponible",
+  "engineSetup.cliUpdate.versions": "La versión {latest} ya salió. Tienes la {current}.",
+  "engineSetup.cliUpdate.update": "Actualizar",
+  "engineSetup.cliUpdate.updateAria": "Actualizar {name} a {version}",
+  "engineSetup.cliUpdate.updating": "Actualizando {name} a {version}…",
+  "engineSetup.cliUpdate.manual": "Ejecuta esto para actualizar {name}:",
+  "engineSetup.cliUpdate.failed": "No se pudo actualizar {name}. Ejecuta esto en su lugar:",
+  "engineSetup.cliUpdate.waitingShort": "Esperando…",
+  "engineSetup.cliUpdate.waitingFor": "Esperando a que {bot} termine…"
 }

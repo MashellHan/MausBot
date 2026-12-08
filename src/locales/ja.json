@@ -12244,5 +12244,16 @@
   "skills.library.addDepartment": "部署を追加",
   "skills.library.removeDepartment": "{department} への付与を停止",
   "decider.jobs.turnEffortWait": "思考量が「自動」のボットで、各メッセージに対して AI がどれだけ深く考えるかを決めます。独自のキーを使用し、返信の開始が遅れる場合があります。Claude では新しいレベルでセッションが再起動されます。",
-  "decider.test.overRoutingBudget": "ルームルーティングのタイムアウト（{ms} ms）より遅いため、ルームはリードにフォールバックします。より高速なモデルをお試しください。"
+  "decider.test.overRoutingBudget": "ルームルーティングのタイムアウト（{ms} ms）より遅いため、ルームはリードにフォールバックします。より高速なモデルをお試しください。",
+  "chat.newChatUnsent": "この会話を開始できませんでした。",
+  "chat.activity.connecting": "ツールに接続中…",
+  "engineSetup.cliUpdate.available": "アップデートがあります",
+  "engineSetup.cliUpdate.versions": "バージョン {latest} が公開されました。現在のバージョンは {current} です。",
+  "engineSetup.cliUpdate.update": "アップデート",
+  "engineSetup.cliUpdate.updateAria": "{name} を {version} にアップデート",
+  "engineSetup.cliUpdate.updating": "{name} を {version} にアップデート中…",
+  "engineSetup.cliUpdate.manual": "{name} をアップデートするには次を実行してください:",
+  "engineSetup.cliUpdate.failed": "{name} をアップデートできませんでした。代わりに次を実行してください:",
+  "engineSetup.cliUpdate.waitingShort": "待機中…",
+  "engineSetup.cliUpdate.waitingFor": "{bot} の完了を待っています…"
 }

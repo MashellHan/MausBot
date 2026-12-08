@@ -6877,5 +6877,16 @@
   "decider.test.overRoutingBudget": "Tốc độ này chậm hơn thời gian chờ định tuyến phòng {ms} ms, nên các phòng sẽ quay về trưởng nhóm. Hãy thử mô hình nhanh hơn.",
   "server.skillBatch.title": "Áp dụng {count} thay đổi kỹ năng?",
   "server.skillBatch.body": "{count} kỹ năng đã học. Hãy xem lại từng mục; kỹ năng được duyệt sẽ áp dụng riêng lẻ và mục bị từ chối được giữ nguyên.",
-  "server.skillBatch.progress": "Lô kỹ năng: {applied} đã áp dụng, {rejected} đã từ chối, {failed} thất bại"
+  "server.skillBatch.progress": "Lô kỹ năng: {applied} đã áp dụng, {rejected} đã từ chối, {failed} thất bại",
+  "chat.newChatUnsent": "Không thể bắt đầu cuộc trò chuyện này.",
+  "chat.activity.connecting": "Đang kết nối công cụ…",
+  "engineSetup.cliUpdate.available": "Có bản cập nhật",
+  "engineSetup.cliUpdate.versions": "Đã có phiên bản {latest}. Bạn đang dùng {current}.",
+  "engineSetup.cliUpdate.update": "Cập nhật",
+  "engineSetup.cliUpdate.updateAria": "Cập nhật {name} lên {version}",
+  "engineSetup.cliUpdate.updating": "Đang cập nhật {name} lên {version}…",
+  "engineSetup.cliUpdate.manual": "Chạy lệnh này để cập nhật {name}:",
+  "engineSetup.cliUpdate.failed": "Không thể cập nhật {name}. Hãy chạy lệnh này thay thế:",
+  "engineSetup.cliUpdate.waitingShort": "Đang chờ…",
+  "engineSetup.cliUpdate.waitingFor": "Đang chờ {bot} hoàn tất…"
 }

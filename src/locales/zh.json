@@ -12894,5 +12894,16 @@
   "skills.library.addDepartment": "添加部门",
   "skills.library.removeDepartment": "停止分配给 {department}",
   "decider.jobs.turnEffortWait": "对于思考力度设为“自动”的机器人，决定 AI 对每条消息的思考深度。这会使用你自己的密钥，并可能延迟回复开始。在 Claude 上，切换力度级别会重启其会话。",
-  "decider.test.overRoutingBudget": "这比房间路由超时（{ms} ms）更慢，房间会回退给主管机器人。请尝试更快的模型。"
+  "decider.test.overRoutingBudget": "这比房间路由超时（{ms} ms）更慢，房间会回退给主管机器人。请尝试更快的模型。",
+  "chat.newChatUnsent": "无法开始此对话。",
+  "chat.activity.connecting": "正在连接工具…",
+  "engineSetup.cliUpdate.available": "有可用更新",
+  "engineSetup.cliUpdate.versions": "版本 {latest} 已发布。当前版本为 {current}。",
+  "engineSetup.cliUpdate.update": "更新",
+  "engineSetup.cliUpdate.updateAria": "将 {name} 更新到 {version}",
+  "engineSetup.cliUpdate.updating": "正在将 {name} 更新到 {version}…",
+  "engineSetup.cliUpdate.manual": "运行以下命令以更新 {name}：",
+  "engineSetup.cliUpdate.failed": "无法更新 {name}。请改用以下命令：",
+  "engineSetup.cliUpdate.waitingShort": "等待中…",
+  "engineSetup.cliUpdate.waitingFor": "正在等待 {bot} 完成…"
 }
