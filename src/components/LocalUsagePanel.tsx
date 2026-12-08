@@ -1,13 +1,13 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LocalTeamPrSnapshot, LocalUsageCategory, LocalUsageResponse } from "../../shared/local-dashboard";
 import { cn } from "@/lib/cn";
 import { localUsageView, retainUsageSnapshot, type UsageTrendDay, type UsageWindow } from "@/lib/local-usage-view";
-import { tokenTrendStacks, weeklyUsageTrend, type TokenTrendMode, type TokenTrendRow, type TokenTrendSeries, type UsageTrendBucket } from "@/lib/local-usage-trends";
+import { formatAgentTypeLabel, tokenTrendStacks, weeklyUsageTrend, type TokenTrendMode, type TokenTrendRow, type TokenTrendSeries, type UsageTrendBucket } from "@/lib/local-usage-trends";
 import { usageTrendRanges, type UsageTrendRange } from "../../shared/local-usage-range";
 import { compactMetricText, metricText, UsageCount, UsageChange, useUsageMetricHint, UsageSourceContext, usageMetrics as metrics, type UsageMetric as Metric } from "./LocalUsageValues";
 import { UsageDailyTable, UsageRepositoryTable, shortUsagePeriods } from "./LocalUsageTables";
-import { CostAmount, UsageModelPanel } from "./LocalUsageModels";
-import { UsageTeamPanel } from "./LocalUsageTeams";
+import { CostAmount } from "./LocalUsageModels";
+import { UsageBreakdownPanel } from "./LocalUsageBreakdown";
 import { LocalTeamPrTab } from "./LocalTeamPrTab";
 import { InfoHint } from "./InfoHint";
 import { Select } from "./Select";
@@ -133,14 +133,15 @@ function categoryValue(day: UsageTrendDay, metric: "prs" | "commits", category: 
 }
 
 const tokenTrendModes = ["types", "models", "teams", "agents"] as const;
-const tokenModeLabels = { types: "tokenTypes", models: "tokenModels", teams: "tokenTeams", agents: "tokenAgents" } as const;
+const tokenModeLabels = { types: "tokenTypes", models: "tokenModels", teams: "tokenTeams", agents: "tokenAgentTypes" } as const;
 const tokenLabels = { cacheRead: "cachedInput", input: "freshInput", output: "output" } as const;
 const seriesTones = ["bg-accent/80", "bg-success/75", "bg-warning/75", "bg-ink-secondary/75", "bg-accent/45"] as const;
 
 function tokenSeriesLabel(series: TokenTrendSeries, mode: TokenTrendMode) {
   if (series.kind === "type") return t(`computer.usage.${tokenLabels[series.key]}`);
   if (series.kind === "model") return series.key;
-  if (series.kind === "team" || series.kind === "agent") return series.name;
+  if (series.kind === "agentType") return formatAgentTypeLabel(series.key);
+  if (series.kind === "team") return series.name;
   if (mode === "agents" || mode === "teams") return t("computer.usage.tokenUnattributed");
   return t(series.kind === "other" ? "computer.usage.otherModels" : mode === "types" ? "computer.usage.breakdownUnavailable" : "computer.usage.unattributedTokens");
 }
@@ -183,7 +184,7 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
   const tokenRows: TokenTrendRow[] = stack?.modelTooltips?.[activeIndex] ?? ((mode === "agents" || mode === "teams") && stack && activePoints
     ? stack.series.flatMap((series, index) => {
       const amount = activePoints[index];
-      return amount || ((series.kind === "agent" || series.kind === "team") && amount === 0) ? [{ series, amount }] : [];
+      return amount || (series.kind === "team" && amount === 0) ? [{ series, amount }] : [];
     }).sort((a, b) => b.amount - a.amount) : []);
   const activeLayout = stackLayout(activeIndex);
   const hovered = hoveredSegment && hoveredSegment.day === active?.day && hoveredSegment.layout === activeLayout ? hoveredSegment.series : undefined;
@@ -193,22 +194,13 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
   const chartOther = stack?.series.findIndex((series) => series.kind === "other") ?? -1;
   const remainingChartOther = (activePoints?.[chartOther] ?? 0) - featuredFromOther.reduce((total, row) => total + row.amount, 0);
   const hoveredModelIsGrouped = hovered?.kind === "model" && !tokenRows.some(({ series }) => series.kind === "model" && series.key === hovered.key);
-  const teams = new Map<string, { name: string; total: number; members: typeof tokenRows }>();
-  for (const row of tokenRows) {
-    if (row.series.kind !== "agent") continue;
-    const team = teams.get(row.series.teamId) ?? { name: row.series.teamName, total: 0, members: [] };
-    team.total += row.amount;
-    team.members.push(row);
-    teams.set(row.series.teamId, team);
-  }
-  const partialTeamTotal = active?.tokenStatus !== "ready" || tokenRows.some(({ series }) => series.kind === "unknown");
   const tokenRow = ({ series, amount }: TokenTrendRow) => {
     const highlighted = series.kind === "other"
       ? hoveredModelIsGrouped || (hovered?.kind === "other" && remainingChartOther > 0)
       : (hovered?.kind === series.kind && hovered.key === series.key) || featuredFromOther.some((row) => row.series === series);
     return <tr key={`${series.kind}:${series.key}`} data-usage-token-row={series.key} data-usage-token-highlighted={highlighted || undefined}
       className={highlighted ? "bg-raised" : undefined}>
-      <th scope="row" dir="auto" className={cn("py-0.5 pe-3 text-start align-top font-normal [overflow-wrap:anywhere] text-ink-secondary", series.kind === "agent" && "ps-2")}>{tokenSeriesLabel(series, mode)}</th>
+      <th scope="row" dir="auto" className="py-0.5 pe-3 text-start align-top font-normal [overflow-wrap:anywhere] text-ink-secondary">{tokenSeriesLabel(series, mode)}</th>
       <td className="whitespace-nowrap py-0.5 pe-3 text-start align-top text-ink">{metricText(amount)}</td>
       <td className="whitespace-nowrap py-0.5 text-start align-top text-ink">
         {tokenTotal > 0 && (mode === "agents" || mode === "teams" || series.kind === "model" || series.kind === "other") ? percent.format(amount / tokenTotal) : "—"}
@@ -334,7 +326,7 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
           </dl>}
           {mode !== "types" && <table className="mt-1.5 w-full tabular-nums">
             <thead className="text-ink-secondary"><tr>
-              <th scope="col" className="w-full pb-1 pe-3 text-start font-normal">{t(mode === "agents" ? "computer.usage.tokenAgents" : mode === "teams" ? "computer.usage.teamName" : "usage.history.byModel")}</th>
+              <th scope="col" className="w-full pb-1 pe-3 text-start font-normal">{t(mode === "agents" ? "computer.usage.agentType" : mode === "teams" ? "computer.usage.teamName" : "usage.history.byModel")}</th>
               <th scope="col" className="whitespace-nowrap pb-1 pe-3 text-start font-normal">{t("computer.usage.metric.totalTokens")}</th>
               <th scope="col" className="whitespace-nowrap pb-1 text-start font-normal">{t("computer.usage.tokenShare")}</th>
             </tr></thead>
@@ -344,20 +336,7 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
                 <td className="whitespace-nowrap py-0.5 pe-3 text-start align-top font-medium">{metricText(active.totalTokens)}</td>
                 <td />
               </tr>
-              {[...teams].map(([id, team]) => <Fragment key={id}>
-                <tr data-usage-token-team={id} className="border-t border-hairline/50 font-medium">
-                  <th scope="row" className="py-0.5 pe-3 text-start align-top [overflow-wrap:anywhere]">
-                    {t("computer.usage.tokenTeamTotal")} · <bdi>{team.name}</bdi>
-                  </th>
-                  <td className="whitespace-nowrap py-0.5 pe-3 text-start align-top"
-                    aria-label={partialTeamTotal ? t("computer.usage.tokenTeamPartial", { count: metricText(team.total) }) : undefined}>
-                    {partialTeamTotal ? "≥ " : ""}{metricText(team.total)}
-                  </td>
-                  <td />
-                </tr>
-                {team.members.map(tokenRow)}
-              </Fragment>)}
-              {tokenRows.filter(({ series }) => series.kind !== "agent").map(tokenRow)}
+              {tokenRows.map(tokenRow)}
             </tbody>
           </table>}
         </> : <>
@@ -504,8 +483,7 @@ export function LocalUsageView({
               {metrics.map((metric) => <TrendChart key={metric} days={chartDays} metric={metric} weekly={range === "6m"} range={range} tokenDays={metric === "totalTokens" ? view.trend : undefined} />)}
             </div>
           </section>
-          <UsageModelPanel windows={windows} />
-          <UsageTeamPanel windows={windows} />
+          <UsageBreakdownPanel windows={windows} />
           <UsageRepositoryTable key={range} windows={windows} historyWindow={view.sixtyDayRepositories} defaultPeriod={range === "60" ? "60" : "1"} />
           <UsageDailyTable days={view.trend} />
         </>}

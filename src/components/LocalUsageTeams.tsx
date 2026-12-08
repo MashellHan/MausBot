@@ -24,11 +24,8 @@ function optionalCacheMetric(cacheRead: number | null, input: number | null, per
   return { text: compactMetricText(cacheRead), rate };
 }
 
-export function UsageTeamPanel({ windows }: { windows: Record<ShortPeriod, UsageWindow> }) {
-  const [period, setPeriod] = useState<ShortPeriod>("1");
-  const [open, setOpen] = useState(true);
+export function UsageTeamTable({ window }: { window: UsageWindow }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const window = windows[period];
   const teams = window.tokenDetails?.teams;
   const rows = teams?.coverage === "unavailable"
     ? []
@@ -107,9 +104,86 @@ export function UsageTeamPanel({ windows }: { windows: Record<ShortPeriod, Usage
     </>;
   };
 
+  if (rows.length === 0 && !unattributed) {
+    return <p className="text-[14px] text-ink-secondary">
+      {t(teams?.coverage === "ready" && window.totalTokens === 0 ? "computer.usage.teamsEmpty" : "computer.usage.teamsUnavailable")}
+    </p>;
+  }
+
+  return <div
+    role="region"
+    aria-label={title}
+    tabIndex={0}
+    data-usage-team-table-region
+    className="overflow-x-auto rounded-lg border border-hairline/60 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+  >
+    <table className="w-full text-[13px] tabular-nums" data-usage-team-table>
+      <caption className="sr-only">
+        {title}
+        {teams?.coverage === "partial" && ` · ${t("computer.usage.teamsPartial")}`}
+        {window.tokenCoverage === "partial" && ` · ${t("computer.usage.recordedShare")}`}
+      </caption>
+      <thead className="bg-inset text-ink-secondary"><tr>
+        {columns.map((label) => <th key={label} scope="col" className={cn(numericCell, "font-medium")}>{label}</th>)}
+      </tr></thead>
+      <tbody className="divide-y divide-hairline/60 text-ink">
+        {rows.map((row) => {
+          const isExpanded = Boolean(expanded[row.teamId]);
+          const sortedMembers = row.members.toSorted(
+            (a, b) => b.totalTokens - a.totalTokens || a.name.localeCompare(b.name, activeLocale()),
+          );
+          const hasMembers = sortedMembers.length > 0;
+          return <Fragment key={row.teamId}>
+            <tr data-usage-team-row={row.teamId}>
+              <th scope="row" dir="auto" className={cn(tableCell, "w-[22%] min-w-44 font-medium [overflow-wrap:anywhere]")}>
+                {hasMembers ? <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  data-usage-team-toggle={row.teamId}
+                  onClick={() => setExpanded((prev) => ({ ...prev, [row.teamId]: !prev[row.teamId] }))}
+                  className="inline-flex min-h-6 items-center gap-1 rounded text-start outline-none hover:text-ink-secondary focus-visible:ring-2 focus-visible:ring-accent/60"
+                >
+                  <ChevronRight
+                    size={14}
+                    aria-hidden="true"
+                    className={cn("shrink-0 transition-transform motion-reduce:transition-none", isExpanded && "rotate-90")}
+                  />
+                  <span>{row.teamName}</span>
+                </button> : row.teamName}
+              </th>
+              {renderMetrics(row)}
+            </tr>
+            {isExpanded && sortedMembers.map((member) => <tr
+              key={`${row.teamId}:${member.id}`}
+              data-usage-team-member={`${row.teamId}:${member.id}`}
+              className="bg-inset/40"
+            >
+              <th scope="row" dir="auto" className={cn(tableCell, "ps-7 font-normal text-ink-secondary [overflow-wrap:anywhere]")}>
+                {member.name}
+              </th>
+              {renderMetrics(member, { isMember: true })}
+            </tr>)}
+          </Fragment>;
+        })}
+        {unattributed && <tr data-usage-team-unattributed className="bg-inset/25">
+          <th scope="row" className={cn(tableCell, "w-[22%] min-w-44 font-medium text-ink-secondary")}>
+            <div>{t("computer.usage.tokenUnattributed")}</div>
+            <div className="mt-0.5 text-[12px] font-normal text-ink-tertiary">{t("computer.usage.teamUnattributedHint")}</div>
+          </th>
+          {renderMetrics(unattributed)}
+        </tr>}
+      </tbody>
+    </table>
+  </div>;
+}
+
+export function UsageTeamPanel({ windows }: { windows: Record<ShortPeriod, UsageWindow> }) {
+  const [period, setPeriod] = useState<ShortPeriod>("1");
+  const [open, setOpen] = useState(true);
+  const window = windows[period];
   return <UsagePeriodSection
     kind="teams"
-    heading={title}
+    heading={t("computer.usage.teamUsage")}
     periods={shortUsagePeriods}
     period={period}
     onPeriodChange={setPeriod}
@@ -118,72 +192,6 @@ export function UsageTeamPanel({ windows }: { windows: Record<ShortPeriod, Usage
     onToggle={() => setOpen((current) => !current)}
     hint={<InfoHint label={t("computer.usage.teamAttributionHelp")}>{t("computer.usage.teamAttributionHint")}</InfoHint>}
   >
-    {rows.length === 0 && !unattributed ? <p className="text-[14px] text-ink-secondary">
-      {t(teams?.coverage === "ready" && window.totalTokens === 0 ? "computer.usage.teamsEmpty" : "computer.usage.teamsUnavailable")}
-    </p> : <div
-      role="region"
-      aria-label={title}
-      tabIndex={0}
-      data-usage-team-table-region
-      className="overflow-x-auto rounded-lg border border-hairline/60 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
-    >
-      <table className="w-full text-[13px] tabular-nums" data-usage-team-table>
-        <caption className="sr-only">
-          {title}
-          {teams?.coverage === "partial" && ` · ${t("computer.usage.teamsPartial")}`}
-          {window.tokenCoverage === "partial" && ` · ${t("computer.usage.recordedShare")}`}
-        </caption>
-        <thead className="bg-inset text-ink-secondary"><tr>
-          {columns.map((label) => <th key={label} scope="col" className={cn(numericCell, "font-medium")}>{label}</th>)}
-        </tr></thead>
-        <tbody className="divide-y divide-hairline/60 text-ink">
-          {rows.map((row) => {
-            const isExpanded = Boolean(expanded[row.teamId]);
-            const sortedMembers = row.members.toSorted(
-              (a, b) => b.totalTokens - a.totalTokens || a.name.localeCompare(b.name, activeLocale()),
-            );
-            const hasMembers = sortedMembers.length > 0;
-            return <Fragment key={row.teamId}>
-              <tr data-usage-team-row={row.teamId}>
-                <th scope="row" dir="auto" className={cn(tableCell, "w-[22%] min-w-44 font-medium [overflow-wrap:anywhere]")}>
-                  {hasMembers ? <button
-                    type="button"
-                    aria-expanded={isExpanded}
-                    data-usage-team-toggle={row.teamId}
-                    onClick={() => setExpanded((prev) => ({ ...prev, [row.teamId]: !prev[row.teamId] }))}
-                    className="inline-flex min-h-6 items-center gap-1 rounded text-start outline-none hover:text-ink-secondary focus-visible:ring-2 focus-visible:ring-accent/60"
-                  >
-                    <ChevronRight
-                      size={14}
-                      aria-hidden="true"
-                      className={cn("shrink-0 transition-transform motion-reduce:transition-none", isExpanded && "rotate-90")}
-                    />
-                    <span>{row.teamName}</span>
-                  </button> : row.teamName}
-                </th>
-                {renderMetrics(row)}
-              </tr>
-              {isExpanded && sortedMembers.map((member) => <tr
-                key={`${row.teamId}:${member.id}`}
-                data-usage-team-member={`${row.teamId}:${member.id}`}
-                className="bg-inset/40"
-              >
-                <th scope="row" dir="auto" className={cn(tableCell, "ps-7 font-normal text-ink-secondary [overflow-wrap:anywhere]")}>
-                  {member.name}
-                </th>
-                {renderMetrics(member, { isMember: true })}
-              </tr>)}
-            </Fragment>;
-          })}
-          {unattributed && <tr data-usage-team-unattributed className="bg-inset/25">
-            <th scope="row" className={cn(tableCell, "w-[22%] min-w-44 font-medium text-ink-secondary")}>
-              <div>{t("computer.usage.tokenUnattributed")}</div>
-              <div className="mt-0.5 text-[12px] font-normal text-ink-tertiary">{t("computer.usage.teamUnattributedHint")}</div>
-            </th>
-            {renderMetrics(unattributed)}
-          </tr>}
-        </tbody>
-      </table>
-    </div>}
+    <UsageTeamTable window={window} />
   </UsagePeriodSection>;
 }
