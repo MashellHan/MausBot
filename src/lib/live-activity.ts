@@ -2,7 +2,7 @@ import type { Message } from "@/state/store";
 import type { LiveStatus } from "@/state/turn-status";
 import { activeLocale, t } from "./i18n";
 import type { LocaleKey } from "@/locales";
-import { progressSize, type LiveStep } from "../../shared/turn-progress";
+import { isSubagentToolName, progressSize, type LiveStep } from "../../shared/turn-progress";
 
 // Keys, not labels: this array is built at import time, and t() reads the active pack when called.
 const FALLBACK_LABELS: Array<[RegExp, LocaleKey]> = [
@@ -111,7 +111,8 @@ export function sidebarStatus(status: LiveStatus | null): LiveStatus | null {
 /** The same for a live tool call the sidebar reads from the chat. */
 export function sidebarMessage(message?: Message): Message | undefined {
   const tool = message?.kind === "activity" ? message.tool : undefined;
-  if (!tool?.step || !NAMED_STEPS.has(tool.step.activity)) return message;
+  if (!tool?.step) return message;
+  if (!NAMED_STEPS.has(tool.step.activity) && !(tool.step.activity === "tool" && tool.step.target)) return message;
   return { ...message!, tool: { ...tool, step: { activity: tool.step.activity, target: "" } } };
 }
 
@@ -170,11 +171,19 @@ function liveStatusPhrases(status: LiveStatus): LiveActivityPhrases | null {
 type ActivityTool = { name: string; spoken?: string; step?: LiveStep };
 
 export function toolActivityPhrases(tool: ActivityTool): LiveActivityPhrases {
+  if (tool.step?.activity === "tool" && tool.step.target && isSubagentToolName(tool.name)) {
+    return {
+      phase: `step:subagent:${tool.step.target}`,
+      phrases: [t("chat.activity.runningSubagentNamed", { target: tool.step.target })],
+      ...(tool.step.detail ? { hover: tool.step.detail } : {}),
+    };
+  }
   const step = tool.step ? liveStatusPhrases(stepStatus(tool.step)) : null;
   if (step) return step;
   const spoken = tool.spoken?.trim();
   if (spoken) return { phase: `spoken:${spoken}`, phrases: [sentenceCase(spoken)] };
 
+  if (isSubagentToolName(tool.name)) return phaseOf("chat.activity.runningSubagent");
   const toolName = tool.name.replace(/^mcp__[^_]+__/, "").split(":", 1)[0] ?? "";
   for (const [pattern, key] of FALLBACK_LABELS) {
     if (pattern.test(toolName)) return phaseOf(key);

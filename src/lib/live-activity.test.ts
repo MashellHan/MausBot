@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { activityStepLabel, formatProgressSize, liveActivityLabel, liveActivityPhrases, phraseAt, phraseHoldMs, turnNowPhrases } from "./live-activity";
+import { activityStepLabel, formatProgressSize, liveActivityLabel, liveActivityPhrases, phraseAt, phraseHoldMs, sidebarMessage, turnNowPhrases } from "./live-activity";
 import { friendlyNowPhrases } from "./friendly-activity";
+import { stepLabel } from "./now-steps";
+import { toolStepLabel } from "./tool-step-label";
 import type { Message } from "@/state/store";
 
 const activity = (name: string, extra: Partial<NonNullable<Message["tool"]>> = {}): Message => ({
@@ -177,5 +179,16 @@ describe("turnNowPhrases: what the status line says is happening now", () => {
     expect(formatProgressSize(1023)).toBeUndefined();
     expect(formatProgressSize(1024)).toBe("1 KB");
     expect(formatProgressSize(undefined)).toBeUndefined();
+  });
+
+  it("keeps subagent target names out of the calm sidebar, formats completed subagent steps, and labels prefixed subagent tools", () => {
+    const subagent = activity("Run invoke_subagent", { step: { activity: "tool", target: "Telemetry Researcher" } });
+    expect(turnNowPhrases(null, subagent)?.phrases).toEqual(["Running subagent: Telemetry Researcher"]);
+    expect(liveActivityLabel(sidebarMessage(subagent))).toBe("Running a subagent");
+    expect(stepLabel({ name: "Run invoke_subagent", step: { activity: "tool", target: "Telemetry Researcher" } }, "done"))
+      .toBe("Ran a subagent · Telemetry Researcher");
+    expect(stepLabel({ name: "Run invoke_subagent" }, "done")).toBe("Ran a subagent");
+    expect(toolStepLabel({ name: "Run invoke_subagent" })).toBe("Hand a task to a helper");
+    expect(toolStepLabel({ name: "kill_command_or_subagent" })).toBe("Kill command or subagent");
   });
 });

@@ -19,6 +19,7 @@ import type { TurnLive } from "@/state/turn-status";
 import type { TurnAutomationAction, TurnPlanStep } from "../../shared/turn-progress";
 import {
   activePlanSummary,
+  activeSubagentSummary,
   chatLiveStatusKey,
   hasPriorityLiveStatus,
   useChatLiveStatusKey,
@@ -107,6 +108,33 @@ describe("activePlanSummary", () => {
 
     expect(
       activePlanSummary([
+        { label: "Check repo A", status: "in_progress" },
+        { label: "Check repo B", status: "in_progress" },
+        { label: "Synthesize report", status: "pending" },
+      ]),
+    ).toEqual({
+      text: "Check repo A · Check repo B (1/3)",
+      stepIndex: 1,
+      total: 3,
+      phase: "plan:parallel:0,1/3:Check repo A · Check repo B",
+    });
+
+    expect(
+      activePlanSummary([
+        { label: "Check repo A", status: "in_progress" },
+        { label: "Check repo B", status: "in_progress" },
+        { label: "Check repo C", status: "in_progress" },
+        { label: "Synthesize report", status: "pending" },
+      ]),
+    ).toEqual({
+      text: "Check repo A · Check repo B +1 (1/4)",
+      stepIndex: 1,
+      total: 4,
+      phase: "plan:parallel:0,1,2/4:Check repo A · Check repo B +1",
+    });
+
+    expect(
+      activePlanSummary([
         { label: "First", status: "completed" },
         { label: "Final", status: "completed" },
       ]),
@@ -115,6 +143,65 @@ describe("activePlanSummary", () => {
       stepIndex: 2,
       total: 2,
       phase: "plan:2/2:Final",
+    });
+  });
+});
+
+describe("activeSubagentSummary", () => {
+  it("ignores ended/retry turns, pending/rescue/other-turn rows, and lifecycle tools while merging live progress targets", () => {
+    const userAsk = makeMessage({ id: "u1", role: "user", kind: "text", text: "Check repos" });
+    const subA = makeMessage({
+      id: "m-sub-a",
+      role: "bot",
+      kind: "activity",
+      turnId: "t1",
+      tool: { name: "Run invoke_subagent", itemId: "sub-1" },
+    });
+    const rescueSub = makeMessage({
+      id: "m-sub-rescue",
+      role: "bot",
+      kind: "activity",
+      turnId: "t1",
+      tool: {
+        name: "Run invoke_subagent",
+        itemId: "sub-rescue",
+        rescue: { botId: "b1", threadId: "th1", turnId: "t1", instanceId: "i1", ai: "Test" },
+        step: { activity: "tool", target: "Rescue Role" },
+      },
+    });
+    const manageTool = makeMessage({
+      id: "m-manage",
+      role: "bot",
+      kind: "activity",
+      turnId: "t1",
+      tool: { name: "kill_command_or_subagent", itemId: "kill-1", step: { activity: "tool", target: "Should Ignore" } },
+    });
+    const otherTurn = makeMessage({
+      id: "m-other",
+      role: "bot",
+      kind: "activity",
+      turnId: "t0",
+      tool: { name: "Task", itemId: "sub-old", step: { activity: "tool", target: "Old Turn" } },
+    });
+
+    expect(activeSubagentSummary(makeLive({ ended: true }), [userAsk, subA], "t1")).toBeNull();
+    expect(activeSubagentSummary(makeLive({ waiting: "retry" }), [userAsk, subA], "t1")).toBeNull();
+    // When live.startedTools is cleared (e.g. during permission wait or pending tool), stale persisted rows do not leak.
+    expect(activeSubagentSummary(makeLive({ startedTools: [] }), [userAsk, subA, rescueSub, manageTool, otherTurn], "t1")).toBeNull();
+    // Live progress target fills in when the persisted row had no step target yet.
+    expect(
+      activeSubagentSummary(
+        makeLive({
+          startedTools: [{ id: "sub-1", activity: "tool", name: "Run invoke_subagent" }],
+          status: { itemId: "sub-1", activity: "tool", target: "Repo Researcher" },
+        }),
+        [userAsk, subA, rescueSub, manageTool, otherTurn],
+        "t1",
+      ),
+    ).toEqual({
+      count: 1,
+      targets: ["Repo Researcher"],
+      phase: "subagent:1:Repo Researcher",
     });
   });
 });
@@ -223,6 +310,13 @@ describe("chatLiveStatusKey and useChatLiveStatusKey", () => {
       ["message_person", "chat.activity.messagePerson"],
       ["mini_app_publish", "chat.activity.publishPage"],
       ["delegate_bot", "chat.activity.askTeammate"],
+      ["Run invoke_subagent", "chat.activity.runningSubagent"],
+      ["run_workflow", "chat.activity.runningSubagent"],
+      ["Task", "chat.activity.runningSubagent"],
+      ["Run Create task", "chat.activity.usingTool"],
+      ["kill_command_or_subagent", "chat.activity.usingTool"],
+      ["manage_subagents", "chat.activity.usingTool"],
+      ["stop_subagent", "chat.activity.usingTool"],
       ["list_triggers", "chat.activity.checkingAutomations"],
       ["screen_capture", "chat.activity.screen"],
       ["browser_click", "chat.activity.computer"],

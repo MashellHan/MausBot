@@ -1,7 +1,7 @@
 // Security: every word here comes from the call's display summary and input preview, which are already redacted, and is
 // redacted again before it is cut. An environment assignment's value never leaves: the target skips assignments and the
 // detail masks their values.
-import { progressFile, type LiveStep } from "../shared/turn-progress.ts";
+import { isSubagentToolName, progressFile, type LiveStep } from "../shared/turn-progress.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { COMMAND_SUMMARY_MAX } from "./tool-summary.ts";
 
@@ -263,6 +263,13 @@ export function toolStep(call: { title?: string; summary?: string; input?: strin
     if (!site) return undefined;
     const { hostname, pathname } = new URL(url.trim());
     return withDetail({ activity: "fetch", target: cut(site, STEP_TARGET_MAX) }, `${hostname.replace(/^www\./i, "")}${pathname === "/" ? "" : pathname}`);
+  }
+  if (isSubagentToolName(title)) {
+    const role = inputField(parsed, ["Role", "role", "description", "Description", "objective", "subagent_type", "TypeName", "typeName"]);
+    if (!role) return undefined;
+    const target = cut(role, STEP_TARGET_MAX);
+    const prompt = inputField(parsed, ["Prompt", "prompt", "Description", "description", "objective"]);
+    return target ? withDetail({ activity: "tool", target }, prompt ?? role) : undefined;
   }
   const changed = title === "edit" ? firstChangedPath(parsed) : undefined;
   if (changed) {

@@ -5,7 +5,7 @@ import { useStoreDispatch } from "@/state/store-select";
 import type { TurnLive } from "@/state/turn-status";
 import { cn } from "@/lib/cn";
 import { focusActivityRun } from "@/lib/activity-focus";
-import { activePlanSummary, hasPriorityLiveStatus, useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
+import { activePlanSummary, activeSubagentSummary, hasPriorityLiveStatus, useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { currentTurnPlanFromMessages, nowSteps, type NowStep, type NowStepState } from "@/lib/now-steps";
@@ -113,6 +113,25 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
   const persistedPlan = useMemo(() => (live.ended || live.plan?.length ? undefined : currentTurnPlanFromMessages(messages, turnId)), [live.ended, live.plan, messages, turnId]);
   const plan = live.ended ? undefined : (live.plan?.length ? live.plan : persistedPlan);
   const planSummary = useMemo(() => (hasPriorityLiveStatus(live) ? null : activePlanSummary(plan)), [live, plan]);
+  const subagentSummary = useMemo(
+    () => (hasPriorityLiveStatus(live) ? null : activeSubagentSummary(live, messages, turnId)),
+    [live, messages, turnId],
+  );
+  const subagentPhrase = useMemo(() => {
+    if (!subagentSummary || !pack) return undefined;
+    if (subagentSummary.count > 1) {
+      if (subagentSummary.targets.length > 0) {
+        const shown = subagentSummary.targets.slice(0, 2);
+        const hidden = subagentSummary.count - shown.length;
+        const targets = hidden > 0 ? `${shown.join(" · ")} +${hidden}` : shown.join(" · ");
+        return t("chat.activity.runningSubagentsNamed", { count: subagentSummary.count, targets }, pack);
+      }
+      return t("chat.activity.runningSubagents", { count: subagentSummary.count }, pack);
+    }
+    return subagentSummary.targets[0]
+      ? t("chat.activity.runningSubagentNamed", { target: subagentSummary.targets[0] }, pack)
+      : t("chat.activity.runningSubagent", undefined, pack);
+  }, [subagentSummary, pack]);
   const status = live.status?.itemId && live.startedTools?.some((tool) => tool.id === live.status?.itemId) ? live.status : null;
   const steps = useMemo(() => nowSteps(messages, status), [messages, status]);
   const tail = status?.activity === "command" && "tail" in status ? status.tail : undefined;
@@ -121,10 +140,25 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
     focusActivityRun({ botId: bot.id, threadId: bot.threadId, ...(turnId ? { turnId } : {}) });
     dispatch({ type: "toggleActivity", open: true });
   };
-  const phrases = planSummary ? [planSummary.text] : phase && pack ? [t(phase, undefined, pack)] : undefined;
+  const planCoversSubagents = Boolean(
+    planSummary
+    && subagentSummary
+    && subagentSummary.targets.length >= subagentSummary.count
+    && subagentSummary.targets.every((target) => planSummary.text.includes(target)),
+  );
+  const showSubagentBesidePlan = Boolean(planSummary && subagentPhrase && !planCoversSubagents);
+  const phrases = planSummary
+    ? [showSubagentBesidePlan ? `${planSummary.text} · ${subagentPhrase}` : planSummary.text]
+    : subagentPhrase
+      ? [subagentPhrase]
+      : phase && pack
+        ? [t(phase, undefined, pack)]
+        : undefined;
   return {
     phrases,
-    phase: planSummary?.phase ?? phase,
+    phase: planSummary
+      ? (showSubagentBesidePlan && subagentSummary ? `${planSummary.phase}|${subagentSummary.phase}` : planSummary.phase)
+      : (subagentSummary?.phase ?? phase),
     lang: language,
     pack,
     stepCount: advanced ? live.toolSteps : undefined,

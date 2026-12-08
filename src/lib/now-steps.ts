@@ -32,6 +32,7 @@ const DONE_PLAIN: Partial<Record<string, LocaleKey>> = {
   "chat.activity.writeFile": "chat.now.wroteFile",
   "chat.activity.editFile": "chat.now.editedFile",
   "chat.activity.searching": "chat.now.searchedFiles",
+  "chat.activity.runningSubagent": "activity.tool.ranSubagent",
 };
 
 type StepTool = NonNullable<Message["tool"]>;
@@ -45,6 +46,9 @@ function stepWords(tool: StepTool, state: NowStepState): string {
   if (state === "now") return now.phrases[0]!;
   const named = tool.step && DONE_NAMED[tool.step.activity];
   if (named) return t(named, { target: tool.step!.target });
+  if (now.phase.startsWith("step:subagent:") && tool.step?.target) {
+    return `${t("activity.tool.ranSubagent")} · ${tool.step.target}`;
+  }
   const plain = DONE_PLAIN[now.phase];
   return plain ? t(plain) : now.phrases[0]!;
 }

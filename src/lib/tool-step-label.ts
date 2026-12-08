@@ -3,6 +3,7 @@ import { activityText, isNoticeCode } from "@/lib/activity-text";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Message } from "@/state/store";
+import { isSubagentToolName } from "../../shared/turn-progress";
 
 type StepTool = Pick<NonNullable<Message["tool"]>, "name" | "summary" | "nameCode" | "nameParams" | "whose" | "label">;
 
@@ -47,6 +48,9 @@ const STEP_KEYS: Record<string, LocaleKey> = {
   set_plan: "toolStep.updatePlan",
   task: "toolStep.askHelper",
   agent: "toolStep.askHelper",
+  invoke_subagent: "toolStep.askHelper",
+  spawn_subagent: "toolStep.askHelper",
+  run_workflow: "toolStep.askHelper",
   think: "toolStep.think",
   list_bots: "toolStep.checkTeam",
   trigger: "toolStep.manageAutomations",
@@ -76,6 +80,7 @@ function stepWords(tool: StepTool): string {
   // Codex and ACP title a command's chip with the command line; only a command carries a summary.
   if (tool.summary) return t("toolStep.runCommand");
   if (isNoticeCode(tool.nameCode)) return activityText(tool, name);
+  if (isSubagentToolName(name)) return t("toolStep.askHelper");
   if (/\s/.test(name)) return name;
   const bare = name.replace(/^mcp__.+?__(?=.)/, "");
   if (/(?:^|_)browser_/i.test(bare)) return t("toolStep.useBrowser");
