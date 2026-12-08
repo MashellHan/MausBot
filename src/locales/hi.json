@@ -4470,5 +4470,11 @@
   "skills.library.addDepartment": "विभाग जोड़ें",
   "skills.library.removeDepartment": "{department} को देना बंद करें",
   "decider.jobs.turnEffortWait": "जिन बॉट्स का प्रयास ऑटो पर है, उनके लिए यह तय करता है कि AI हर संदेश पर कितनी गहराई से सोचेगा। यह आपकी अपनी कुंजी का उपयोग करता है और जवाब शुरू होने में देरी कर सकता है। Claude पर नया स्तर उसका सत्र फिर से शुरू करता है।",
-  "decider.test.overRoutingBudget": "यह {ms} ms के रूम राउटिंग टाइमआउट से धीमा है, इसलिए रूम लीड पर वापस आ जाएँगे। कोई तेज़ मॉडल आज़माएँ।"
+  "decider.test.overRoutingBudget": "यह {ms} ms के रूम राउटिंग टाइमआउट से धीमा है, इसलिए रूम लीड पर वापस आ जाएँगे। कोई तेज़ मॉडल आज़माएँ।",
+  "routines.accounts.mail": "मेल खाता",
+  "routines.accounts.outlook": "Outlook खाता",
+  "routines.accounts.calendar": "कैलेंडर खाता",
+  "routines.accounts.automatic": "स्वचालित",
+  "routines.accounts.unavailable": "{account} (उपलब्ध नहीं)",
+  "routines.accounts.help": "वह जुड़ा हुआ खाता जिसे यह रूटीन पढ़ता है और जिसमें ड्राफ़्ट लिखता है। स्वचालित पहले पढ़े गए खाते को ही पढ़ता रहता है।"
 }

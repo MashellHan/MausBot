@@ -4612,5 +4612,11 @@
   "skills.library.addDepartment": "Ajouter un département",
   "skills.library.removeDepartment": "Ne plus l’attribuer à {department}",
   "decider.jobs.turnEffortWait": "Pour les bots dont l’effort est sur Auto, détermine l’intensité de réflexion de l’IA pour chaque message. Utilise votre propre clé et peut retarder le début d’une réponse. Sur Claude, un nouveau niveau redémarre sa session.",
-  "decider.test.overRoutingBudget": "C’est plus lent que le délai d’attente de {ms} ms pour le routage des salons, donc les salons se replieraient sur le responsable. Essayez un modèle plus rapide."
+  "decider.test.overRoutingBudget": "C’est plus lent que le délai d’attente de {ms} ms pour le routage des salons, donc les salons se replieraient sur le responsable. Essayez un modèle plus rapide.",
+  "routines.accounts.mail": "Compte e-mail",
+  "routines.accounts.outlook": "Compte Outlook",
+  "routines.accounts.calendar": "Compte d'agenda",
+  "routines.accounts.automatic": "Automatique",
+  "routines.accounts.unavailable": "{account} (indisponible)",
+  "routines.accounts.help": "Le compte connecté que cette routine lit et dans lequel elle rédige des brouillons. Automatique continue de lire le premier compte lu."
 }
