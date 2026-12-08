@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "22bae0819326e56cf92807c98d97dc1aefe1eb4d",
-  "lastSyncedUpstreamTag": "v0.1.198-156-g22bae08193",
-  "lastSyncedAt": "2026-12-08",
+  "lastSyncedUpstreamSha": "33b48293fd6df0345f57dc1361e303d6f6400562",
+  "lastSyncedUpstreamTag": "v0.1.199-34-g33b48293fd",
+  "lastSyncedAt": "2026-12-09",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -36,7 +36,13 @@
     "#2234",
     "#2235",
     "#2236",
-    "#2237"
+    "#2237",
+    "#2265",
+    "#2266",
+    "#2267",
+    "#2268",
+    "#2269",
+    "#2270"
   ],
   "explicitDispositions": [
     {
@@ -1187,6 +1193,320 @@
       "upstreamSha": "34057b388f",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Bot link own-server links depends on absent electron/own-places.mjs and deferred #8623/#8652/#8769."
+    },
+    {
+      "upstreamPrs": [
+        "#8626",
+        "#9032",
+        "#9023",
+        "#9046",
+        "#9014",
+        "#9063",
+        "#9035",
+        "#9042",
+        "#9052",
+        "#9034",
+        "#9039",
+        "#9045",
+        "#9043",
+        "#9040",
+        "#9038",
+        "#9051",
+        "#9037",
+        "#9041"
+      ],
+      "upstreamSha": "016ad5873d,66d931cf01,7d3f2bf407,96bbe8b7ef,68d1b50d7e,8754c90152,0db1c787b2,fb29060054,cb7552eca2,8a0971f7ff,c449571814,9d81037b0d,8c4f905aaa,2493e50be8,b590827622,4922931431,2685c3d1a9,f7a2b31d8e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2265"
+      ],
+      "reason": "Batch 11 Wave 11A (#2265, 56f0a5dd6f): ported 18 security, connector, companion, attachment streaming, broker rate-limit/idle, secret-vault, thread-retention, skill-ownership, local-vm, and cleanup commits (retaining fork renewPairing, per-botId vault scoping, and dompurify override)."
+    },
+    {
+      "upstreamPrs": [
+        "#8989"
+      ],
+      "upstreamSha": "bed4ea486b",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2265"
+      ],
+      "reason": "Ported allowHalfOpen fixes in electron/device-egress.mjs, electron/device-link-protocol.mjs, and electron/device-link.node-test.mjs in #2265 (Wave 11A); omitted absent scripts/network-connector*."
+    },
+    {
+      "upstreamPrs": [
+        "#9110"
+      ],
+      "upstreamSha": "affd470475",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2265"
+      ],
+      "reason": "Ported server/container-host-path.ts, OMB_LOCAL_VM_PATH_MAP in server/bot-box/env.test.ts, and engineHostPath wiring in server/container-computer.{ts,test.ts} in #2265 (Wave 11A); omitted absent deploy/podman/install.sh, deploy/e2e/podman.sh, scripts/testing/podman-installer.test.ts, and install.sh --local-vm docs."
+    },
+    {
+      "upstreamPrs": [
+        "#8941"
+      ],
+      "upstreamSha": "379ab3015c",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2266"
+      ],
+      "reason": "Batch 11 Wave 11E (#2266, 5235564979): ported routine mail/calendar single-account check across 16 maintained locales and source-hashes.json; explicitly excluded fa.json, id.json, and th.json per 16-locale policy."
+    },
+    {
+      "upstreamPrs": [
+        "#8985",
+        "#8996",
+        "#9022"
+      ],
+      "upstreamSha": "74723688cc,bfefcb28e6,d29f7bbd14",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2267"
+      ],
+      "reason": "Batch 11 Wave 11D (#2267, 01f3858f0e): ported engine prestart timing, prestart MCP/backup guards, and self-installed AI CLI updates across all 16 maintained locales (excluding unmaintained fa/id/th)."
+    },
+    {
+      "upstreamPrs": [
+        "#9115",
+        "#9116",
+        "#9109",
+        "#9055",
+        "#9011"
+      ],
+      "upstreamSha": "a681a46729,42ac0308cd,f4864ecb7d,61101eec16,7de634c521",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Batch 11 Wave 11C (#2268, 63c7526d3b): ported avatar photo-crop/expression labels, Mascot touch check, sidebar open-card waiting indicator, Cite card scroll preservation, and composer image preview arrow navigation."
+    },
+    {
+      "upstreamPrs": [
+        "#8974"
+      ],
+      "upstreamSha": "95ab9a0600",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Ported lazy-loaded SettingsModal pages in #2268 (Wave 11C); omitted 3 absent test files."
+    },
+    {
+      "upstreamPrs": [
+        "#9021"
+      ],
+      "upstreamSha": "3102bdff70",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Ported Simple sidebar Inbox beside Search/New, corner rail button, and Aurora composer layout in #2268 (Wave 11C); omitted D3-a src/components/room-feed/RoomFeedView.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9048"
+      ],
+      "upstreamSha": "6718feb1fb",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Ported account-menu import cycle removal in #2268 (Wave 11C); omitted absent devices/PhoneSections.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9059"
+      ],
+      "upstreamSha": "639576f910",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Ported star-only Main thread row indicator in #2268 (Wave 11C); omitted absent SidebarThreadLabels.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9117"
+      ],
+      "upstreamSha": "a2cb02f72d",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Ported MausBot Relay invite QR in ServerPairingCard.tsx in #2268 (Wave 11C); omitted absent devices/CodeCard.tsx and devices/PairCodePanel*."
+    },
+    {
+      "upstreamPrs": [
+        "#9053"
+      ],
+      "upstreamSha": "6aa62983ca",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2268"
+      ],
+      "reason": "Ported unreferenced renderer export removals across fork-present files in #2268 (Wave 11C); omitted 6 absent files while preserving all fork-only features."
+    },
+    {
+      "upstreamPrs": [
+        "#8590"
+      ],
+      "upstreamSha": "33b48293fd",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2269"
+      ],
+      "reason": "Batch 11 Wave 11F (#2269, 387b941747): ported batch skill installs behind one approval with fork-regenerated agents-catalog-goldens (UPDATE_AGENTS_CATALOG_GOLDENS=1), wire.ts/bot-messages.ts kept <= 1000 without modifying file-size-ratchet.test.ts, and all 16 maintained locales; explicitly excluded app-host.html and fa.json."
+    },
+    {
+      "upstreamPrs": [
+        "#8825",
+        "#8982",
+        "#8991",
+        "#8981",
+        "#8557",
+        "#8690",
+        "#9106",
+        "#9036",
+        "#8865"
+      ],
+      "upstreamSha": "8dfc8b0f8d,37e62952ef,db1507639c,2501e7f04d,6dc967dce3,a9229c37c4,4a7269dd54,116c494a4b,01a2d76d22",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2270"
+      ],
+      "reason": "Batch 11 Wave 11B (#2270, b6bfd20ea0): ported 9 harness, driver, server refactor, and test speed commits including Pi-style speedups, Antigravity steer/quota/Gemini enums (preserving Q10-b), server route extraction from index.ts, MCP Test refresh/listen-url port, Kiro models, room hand-off limit, and compile cache."
+    },
+    {
+      "upstreamPrs": [
+        "#9019"
+      ],
+      "upstreamSha": "e042fc2031",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2270"
+      ],
+      "reason": "Ported Antigravity comment rewording for comment-history in #2270 (Wave 11B); omitted absent electron/server-cloud-links.mjs."
+    },
+    {
+      "upstreamPrs": [
+        "#9079"
+      ],
+      "upstreamSha": "3da8392808",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2270"
+      ],
+      "reason": "Ported Claude CLI session naming perf fix in #2270 (Wave 11B); omitted Q11-held server/drivers/claude-sdk.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9027"
+      ],
+      "upstreamSha": "897e11112c",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2270"
+      ],
+      "reason": "Ported prepared folder conversation routing and bot hiding in #2270 (Wave 11B); omitted absent prepared-threads.e2e.test.ts and routes/bot-computers*."
+    },
+    {
+      "upstreamPrs": [
+        "#8853"
+      ],
+      "upstreamSha": "34d3316e67",
+      "decision": "PENDING_USER_DECISION",
+      "reason": "Q22 (Batch 11, decisions-2026-12-09.md): Standalone Rust omb-connector crate (connector/rust/*, 8 external crates, new .github/workflows/connector-rust.yml); held per #1943 external dependency and CI governance for user ruling."
+    },
+    {
+      "upstreamPrs": [
+        "#9094"
+      ],
+      "upstreamSha": "e096d48b4c",
+      "decision": "SKIPPED",
+      "reason": "Whitelisted upstream v0.1.199 release version bump and upstream ratchet table snapshot."
+    },
+    {
+      "upstreamPrs": [
+        "#9118"
+      ],
+      "upstreamSha": "b25a7d4e28",
+      "decision": "SKIPPED",
+      "reason": "Whitelisted upstream v0.1.199 release announcement (announcements/releases.json)."
+    },
+    {
+      "upstreamPrs": [
+        "#8987"
+      ],
+      "upstreamSha": "da215c747c",
+      "decision": "SKIPPED",
+      "reason": "Upstream Boat VM 8-lane Linux CI runner config (scripts/ci-linux-lanes* absent; Boat explicitly excluded)."
+    },
+    {
+      "upstreamPrs": [
+        "#8945"
+      ],
+      "upstreamSha": "13808e49bb",
+      "decision": "DEFERRED",
+      "reason": "SQLite threads stage (c1) load-compare at start, registry-history.json, and health telemetry (follows deferred #8728/#8810/#8939/#8943)."
+    },
+    {
+      "upstreamPrs": [
+        "#9058"
+      ],
+      "upstreamSha": "551b3a887f",
+      "decision": "DEFERRED",
+      "reason": "Rooms feed last two replies under first line (D3-a src/components/room-feed/* and absent message-db-thread-summaries.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#8980"
+      ],
+      "upstreamSha": "b84219e765",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Places: new bot on own server opens in place depends on 19 absent own-places/place-proxy/LivesOn/PlaceGroups files (#8623/#8649)."
+    },
+    {
+      "upstreamPrs": [
+        "#8993"
+      ],
+      "upstreamSha": "d4b921748a",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Places S9: own server links My Cloud itself depends on 8 absent own-server-links/bot-link/link-state/owner-lineage files."
+    },
+    {
+      "upstreamPrs": [
+        "#8997"
+      ],
+      "upstreamSha": "be249c435f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Move to flyout of places and move back depends on 13 absent place-move/MoveBack/MoveToPlace/PlacedBotMenu files (#8685/#8734)."
+    },
+    {
+      "upstreamPrs": [
+        "#9088"
+      ],
+      "upstreamSha": "a33378df64",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Bot link protocol level across restart depends on 3 absent link-peers.ts/link-state.ts/multi-link.test.ts files (#8652)."
+    },
+    {
+      "upstreamPrs": [
+        "#9075"
+      ],
+      "upstreamSha": "97f8ff548c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Media pane fixes depend on Q20-held FilePreviewPanel.tsx (#8785)."
+    },
+    {
+      "upstreamPrs": [
+        "#9148"
+      ],
+      "upstreamSha": "ab32103673",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Media pane refactor builds directly on deferred #9075 and Q20-held FilePreviewPanel.tsx."
     }
   ],
   "historicalGapBackfill": {
