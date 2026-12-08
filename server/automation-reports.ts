@@ -153,7 +153,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     return bot && task && !task.routineRunId ? { bot, threadId: task.threadId } : null;
   };
 
-  const lineOf = (run: RoutineRun, extra: Pick<AutomationLine, "needsYou" | "failed" | "partial" | "recovered" | "copyOf">): AutomationLine => ({
+  const lineOf = (run: RoutineRun, extra: Pick<AutomationLine, "needsYou" | "question" | "failed" | "partial" | "recovered" | "copyOf">): AutomationLine => ({
     routineId: run.routineId, runId: run.id, name: run.routineName, trigger: run.eventSource ?? run.triggerSource ?? (run.manual ? "manual" : "schedule"),
     executionThreadId: run.threadId!, scheduledFor: run.scheduledFor, ...extra,
   });
@@ -308,7 +308,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     const posted = textless ? undefined : store.appendMessage(target.threadId, {
       role: "bot", kind: "text", text: reply.text,
       ...(files.length ? { attachments: files } : {}),
-      automation: lineOf(run, line.kind === "failure" ? { failed: true, ...(run.partial ? { partial: true as const } : {}) } : recovered ? { recovered: true } : asks ? { needsYou: true } : {}),
+      automation: lineOf(run, line.kind === "failure" ? { failed: true, ...(run.partial ? { partial: true as const } : {}) } : recovered ? { recovered: true } : asks ? { needsYou: true, question: reply.question! } : {}),
     });
     const copies = widgets.map((widget) => store.appendMessage(target.threadId, {
       role: "bot", kind: "widget", text: widget.text, widget: { ...widget.widget! }, automation: lineOf(run, { copyOf: widget.id }),

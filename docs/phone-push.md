@@ -20,7 +20,7 @@ until the owner supplies the keys and turns it on (see "Switching it on").
    third-party push service sits in between.
 2. **The phone gives the token to its computer or Cloud,** over the link it
    already uses and with the credential it already has:
-   `PUT /api/push/device {platform, token, environment?, pairing, kinds}`. The
+   `PUT /api/push/device {platform, token, environment?, pairing, kinds, routineReports?}`. The
    server knows which phone is asking from what authenticated the request (the
    phone's paired session, or the device the desktop's companion vouched for),
    never from the body. The phone does this after it connects, whenever the
@@ -229,6 +229,13 @@ and its phones keep today's behaviour.
   (high importance) for approvals, questions and sign-ins, and `bot_messages`
   for finished replies. A phone that never opened the new app has no channels
   yet and shows the push in the default channel.
+- A phone can turn off scheduled routine reports (`routineReports: false`, on
+  both platforms). A finished reply the server marks `routine` (the report of
+  a scheduled routine run) then wakes that phone no more, while replies in a
+  chat still follow the `done` switch; a waiting one is dropped. Absent means
+  on, so older phones are unchanged. The answer's `device` always lists
+  `routineReports` on a computer that takes the field, and the phone sends it
+  only to a computer that answers with it.
 - The categories (Allow and Deny on an approval, Answer on a question) are the
   ones the app registers today.
 
