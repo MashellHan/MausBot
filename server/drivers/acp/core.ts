@@ -1412,7 +1412,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             if (!failure) recordSplitReceiptAfterPrompt(pendingSplitReceipt, DRIVER_KIND, state, deletePromptSplitReceipt, writePromptSplitReceipt);
             const answers = [result, ...(current.steering?.replies ?? [])];
             if (current.steering?.failure !== undefined && !state.stopped) throw current.steering.failure;
-            const runOf = (answer: unknown) => support.steer && "run" in support.steer ? support.steer.run(answer) : undefined;
+            const runOf = (answer: unknown) => support.steer && "run" in support.steer ? support.steer.run?.(answer) : undefined;
             for (const [index, answer] of answers.entries()) {
               const run = runOf(answer);
               if (run !== undefined && answers.slice(index + 1).some((later) => runOf(later) === run)) continue;

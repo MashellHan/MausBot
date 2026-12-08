@@ -31,7 +31,7 @@ export interface AcpPromptSteer {
    * such a release (Antigravity's CLI, 1.5.0). Asked before `enabled` and `capability`. */
   supported?(initializeResult: unknown): boolean;
   /** The run a prompt reply ends; replies of one run report their usage once. */
-  run(response: unknown): string | undefined;
+  run?(response: unknown): string | undefined;
 }
 
 export type AcpSteerSupport = AcpCommandSteer | AcpRequestSteer | AcpPromptSteer;
