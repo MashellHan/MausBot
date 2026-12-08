@@ -7915,5 +7915,8 @@
   "skills.library.addDepartment": "Dodaj dział",
   "skills.library.removeDepartment": "Przestań udostępniać dla {department}",
   "decider.jobs.turnEffortWait": "Dla botów z poziomem wysiłku Auto wybiera, jak głęboko AI analizuje każdą wiadomość. Używa własnego klucza i może opóźnić początek odpowiedzi. W Claude nowy poziom restartuje sesję.",
-  "decider.test.overRoutingBudget": "To jest wolniejsze niż limit czasu routingu pokoju ({ms} ms), więc pokoje wracałyby do lidera. Wypróbuj szybszy model."
+  "decider.test.overRoutingBudget": "To jest wolniejsze niż limit czasu routingu pokoju ({ms} ms), więc pokoje wracałyby do lidera. Wypróbuj szybszy model.",
+  "server.skillBatch.title": "Zastosować {count} zmian umiejętności?",
+  "server.skillBatch.body": "{count} nabytych umiejętności. Sprawdź każdą pozycję; zatwierdzone są stosowane osobno, a odrzucone pozostają bez zmian.",
+  "server.skillBatch.progress": "Pakiet umiejętności: {applied} zastosowano, {rejected} odrzucono, {failed} niepowodzeń"
 }

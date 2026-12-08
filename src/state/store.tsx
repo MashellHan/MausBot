@@ -46,7 +46,7 @@ import type { RoutineRequestCardData } from "../../shared/routine-request";
 import type { RoutineRunCardData } from "../../shared/routine-run";
 import type { GroupGoalRunCardData } from "../../shared/group-goal-run"; import type { BurstCardData } from "../../shared/burst";
 import type { PlaceRow } from "../../shared/place-view";
-import { reviewedSkillSha256, skillRequestBehavior, type SkillRequestCardData } from "../../shared/skill-request";
+import { reviewedSkillSha256, type SkillRequestCardData } from "../../shared/skill-request";
 import type { Routine, RoutineInput, RoutineRun, RoutineRunLimits, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
 import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
@@ -55,7 +55,7 @@ import { applyWindowPref, reportWindowPrefs } from "@/lib/window-prefs"; import 
 import { placeUnreadDivider, threadOpensUnread, threadReadCursor, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
 import { parseComputerHelp } from "@/lib/computer-control";
-import { answerResponse, dismissResponse } from "@/lib/card-answer";
+import { dismissResponse, skillAnswerResponse, skillDecisionFields, type SkillDecisions } from "@/lib/card-answer";
 import { forgetLiveTurns, noteRuntimeTurn, sendStop } from "@/lib/stop-turn";
 import { readLastConversation, rememberConversation } from "@/lib/last-conversation";
 import { readLastBotSection, rememberBotSection } from "@/lib/last-bot-section";
@@ -78,7 +78,7 @@ import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } fr
 export type { MausColor } from "@/lib/mascot";
 export type { RoutineRunCardData } from "../../shared/routine-run";
 
-export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "accessRequest" | "mcpRequest" | "appSettingRequest" | "summaryCode" | "summaryParams"> {
+export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "accessRequest" | "mcpRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch"> {
   title: string;
   subtitle: string;
   options: string[];
@@ -693,10 +693,10 @@ export type Action =
   | { type: "loadOlderMessages"; threadId: string; onError?: (error: Error) => void }
   | { type: "trimHeldMessages"; threadId: string; keepFromId?: string }
   | { type: "olderMessages"; threadId: string; generation: number; before?: string; messages: Message[]; hasMore: boolean }
-  | { type: "answerCard"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string }
+  | ({ type: "answerCard"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string } & SkillDecisions)
   | { type: "answerCardFailed"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string }
   | { type: "dismissCard"; botId: string; messageId: string; threadId?: string; groupId?: string }
-  | {
+  | ({
       type: "decideRequest";
       threadId: string;
       requestId: string;
@@ -707,7 +707,7 @@ export type Action =
       always?: boolean;
       rememberCommand?: boolean;
       onError?: (message: string) => void;
-    }
+    } & SkillDecisions)
   | { type: "newTask"; botId: string; projectId?: string; cwd?: string; onCreated?: () => void; onError?: (message: string) => void; blankChat?: number }
   | { type: "switchTask"; botId: string; threadId: string; whole?: true; focusWait?: true }
   | { type: "switchTaskFailed"; botId: string; threadId: string }
@@ -2277,6 +2277,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 behavior: action.behavior,
                 message: action.message,
                 reviewedSha256: action.reviewedSha256,
+                ...skillDecisionFields(action),
                 always: action.always,
                 rememberCommand: action.rememberCommand,
               }),
@@ -2309,12 +2310,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "answerCard": {
           const { host, card, inRoom } = cardTarget(action);
           void waitForExecutionSettings(executionBotsBeforeAction, action.threadId)
-            .then(() => {
+            .then(async () => {
               if (card?.requestId && host) {
-                const response = card.skillRequest
-                  ? { behavior: skillRequestBehavior(action.answer) }
-                  : answerResponse(card, action.answer);
-                return api(`/api/threads/${action.threadId ?? host.threadId}/respond`, {
+                const response = skillAnswerResponse(card, action.answer);
+                const answered = await api(`/api/threads/${action.threadId ?? host.threadId}/respond`, {
                   method: "POST",
                   body: JSON.stringify({
                     requestId: card.requestId,
@@ -2322,8 +2321,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                     reviewedSha256: response.behavior === "allow" && card.skillRequest
                       ? reviewedSkillSha256(card.skillRequest)
                       : undefined,
+                    ...skillDecisionFields(action),
                   }),
                 });
+                if (answered?.settlementPending && typeof answered.message === "string") showError(new Error(answered.message)); return answered;
               }
               if (inRoom) return;
               persistCard(action.botId, action.messageId, { answered: action.answer, dismissed: true }, action.threadId);

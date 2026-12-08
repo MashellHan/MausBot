@@ -6711,5 +6711,8 @@
   "skills.library.addDepartment": "Departman ekle",
   "skills.library.removeDepartment": "{department} için vermeyi durdur",
   "decider.jobs.turnEffortWait": "Çabası Otomatik olan botlarda yapay zekânın her mesaj üzerinde ne kadar derin düşüneceğini seçer. Kendi anahtarınızı kullanır ve yanıtın başlamasını geciktirebilir. Claude’da yeni bir seviye oturumu yeniden başlatır.",
-  "decider.test.overRoutingBudget": "Bu, {ms} ms oda yönlendirme zaman aşımından daha yavaştır; bu nedenle odalar lidere geri düşer. Daha hızlı bir model deneyin."
+  "decider.test.overRoutingBudget": "Bu, {ms} ms oda yönlendirme zaman aşımından daha yavaştır; bu nedenle odalar lidere geri düşer. Daha hızlı bir model deneyin.",
+  "server.skillBatch.title": "{count} beceri değişikliği uygulansın mı?",
+  "server.skillBatch.body": "{count} öğrenilen beceri. Her öğeyi gözden geçirin; onaylananlar tek tek uygulanır, reddedilenlere dokunulmaz.",
+  "server.skillBatch.progress": "Beceri toplu işlemi: {applied} uygulandı, {rejected} reddedildi, {failed} başarısız"
 }

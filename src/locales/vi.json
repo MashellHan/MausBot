@@ -6874,5 +6874,8 @@
   "skills.library.addDepartment": "Thêm bộ phận",
   "skills.library.removeDepartment": "Ngừng cấp cho {department}",
   "decider.jobs.turnEffortWait": "Với các bot đặt mức nỗ lực là Tự động, tùy chọn này chọn mức độ AI suy nghĩ cho mỗi tin nhắn. Dùng khóa riêng của bạn và có thể làm chậm lúc bắt đầu trả lời. Trên Claude, mức mới sẽ khởi động lại phiên.",
-  "decider.test.overRoutingBudget": "Tốc độ này chậm hơn thời gian chờ định tuyến phòng {ms} ms, nên các phòng sẽ quay về trưởng nhóm. Hãy thử mô hình nhanh hơn."
+  "decider.test.overRoutingBudget": "Tốc độ này chậm hơn thời gian chờ định tuyến phòng {ms} ms, nên các phòng sẽ quay về trưởng nhóm. Hãy thử mô hình nhanh hơn.",
+  "server.skillBatch.title": "Áp dụng {count} thay đổi kỹ năng?",
+  "server.skillBatch.body": "{count} kỹ năng đã học. Hãy xem lại từng mục; kỹ năng được duyệt sẽ áp dụng riêng lẻ và mục bị từ chối được giữ nguyên.",
+  "server.skillBatch.progress": "Lô kỹ năng: {applied} đã áp dụng, {rejected} đã từ chối, {failed} thất bại"
 }

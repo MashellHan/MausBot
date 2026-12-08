@@ -8447,5 +8447,8 @@
   "skills.library.addDepartment": "부서 추가",
   "skills.library.removeDepartment": "{department}에 제공 중지",
   "decider.jobs.turnEffortWait": "노력 수준이 자동인 봇에서 AI가 각 메시지를 얼마나 깊이 고민할지 정합니다. 본인 키를 사용하며 응답 시작이 지연될 수 있습니다. Claude에서는 새 수준으로 바뀌면 세션이 다시 시작됩니다.",
-  "decider.test.overRoutingBudget": "룸 라우팅 제한 시간({ms} ms)보다 느려서 룸이 리드로 폴백됩니다. 더 빠른 모델을 사용해 보세요."
+  "decider.test.overRoutingBudget": "룸 라우팅 제한 시간({ms} ms)보다 느려서 룸이 리드로 폴백됩니다. 더 빠른 모델을 사용해 보세요.",
+  "server.skillBatch.title": "스킬 변경 {count}개를 적용할까요?",
+  "server.skillBatch.body": "학습한 스킬 {count}개입니다. 각 항목을 검토하세요. 승인된 스킬은 개별 적용되고 거부된 항목은 그대로 유지됩니다.",
+  "server.skillBatch.progress": "스킬 일괄 처리: {applied}개 적용, {rejected}개 거부, {failed}개 실패"
 }
