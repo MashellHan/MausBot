@@ -5,7 +5,6 @@
 import { harnessMcpRequest, parseHarnessMcpKind } from "../harness-mcp-request.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { AppObserver, modelVisible, withUiExtension } from "../mcp-app-observer.ts";
-import { textOnlyToolsFromEnv } from "../mcp-text-only.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { toolLimitFromEnv } from "../tool-count-limit.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
@@ -190,7 +189,6 @@ export function tryCreateDirectMcpClient(
       kind,
       toolLimit: toolLimitFromEnv(env),
       schemaProfile: env[TOOL_SCHEMA_PROFILE_ENV],
-      textOnly: textOnlyToolsFromEnv(env),
     };
     return new InProcessMcpClient((frame, signal) => harnessMcpRequest(frame, connection, signal));
   }

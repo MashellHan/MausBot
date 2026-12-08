@@ -6,7 +6,6 @@ import { basename } from "node:path";
 import { harnessMcpRequest, parseHarnessMcpKind } from "../harness-mcp-request.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { withUiExtension } from "../mcp-app-observer.ts";
-import { textOnlyToolsFromEnv } from "../mcp-text-only.ts";
 import { mcpContentToPiContent, type PiToolContent } from "../mcp-tool-content.ts";
 import { toolLimitFromEnv } from "../tool-count-limit.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
@@ -192,7 +191,6 @@ export function tryCreateDirectPiMcp(
       kind,
       toolLimit: toolLimitFromEnv(env),
       schemaProfile: env[TOOL_SCHEMA_PROFILE_ENV],
-      textOnly: textOnlyToolsFromEnv(env),
     };
     return new DirectPiMcp((frame, signal) => harnessMcpRequest(frame, connection, signal), startupMs, truncateText);
   }
