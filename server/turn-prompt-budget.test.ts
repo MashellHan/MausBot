@@ -66,8 +66,8 @@ async function measured(): Promise<Record<string, number>> {
  * stable half "memory-rules" too (with its own paths), both moved out of the volatile note: 8,895 before the move and the
  * rewording (when the two rode the note, about 3,800 more bytes per conversation), 8,391 + 2,048 after. */
 const PROMPT_BUDGET_BASELINE: Record<string, number> = {
-  // +137 on purpose (#1811): a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
-  // +179 on purpose (#2245): list parallel subagent tasks clearly in the plan (e.g., marking each parallel branch as in_progress).
+  // +137 on purpose: a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
+  // +179 on purpose: list parallel subagent tasks clearly in the plan (e.g., marking each parallel branch as in_progress).
   "reply-habits": 3114,
   "tool-bridge": 593,
   "sign-in": 2552,
