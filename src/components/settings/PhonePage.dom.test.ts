@@ -84,7 +84,7 @@ vi.mock("../PhoneSetupFlow", () => ({
 }));
 
 vi.mock("../PhonesList", () => ({ PhonesList: () => null }));
-vi.mock("../SidebarProfileMenu", () => ({
+vi.mock("../devices/cloud-phone-destination", () => ({
   useCloudPhoneDestination: () => ({ cloud: "none", bridge: null }),
 }));
 vi.mock("./settings-context", () => ({

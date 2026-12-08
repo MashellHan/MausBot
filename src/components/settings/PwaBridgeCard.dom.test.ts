@@ -65,7 +65,7 @@ vi.mock("../ServerPairingCard", () => ({
   ServerPairingCard: () => createElement("div", { "data-mock-server-pairing": "" }),
 }));
 
-vi.mock("../SidebarProfileMenu", () => ({
+vi.mock("../devices/cloud-phone-destination", () => ({
   useCloudPhoneDestination: () => ({ cloud: "none", bridge: null }),
 }));
 

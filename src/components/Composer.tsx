@@ -31,7 +31,7 @@ import {
   restoredRequestText,
   useComposerDraft,
   useComposerChannelMode,
-  useDraftAttachmentPending, useSendOnRequest,
+  useDraftAttachmentPending, useSendOnRequest, keepReadingPlaceFor,
   useFailedComposerSends,
   type ComposerSendSnapshot,
   type FailedComposerSend,
@@ -475,7 +475,7 @@ export function Composer({
       dispatch({ type: "send", botId: bot.id, mode: failedMode, followUp: failed.followUp, ...retry });
     }
   };
-  const send = (followUp: FollowUp | undefined = followUpFor(false)) => {
+  const send = (followUp: FollowUp | undefined = followUpFor(false), fromCiteCard = false) => {
     if (locked || attachmentPending || isPwaOfflineDraftBlocked({ connected: store.state().connected, cachedHydrated: state.cachedHydrated, attachments })) return;
     if (side.command) { setDismissedSlashAt(slash?.start ?? 0); side.submit(); return; }
     if (unresolvedReply) {
@@ -509,7 +509,7 @@ export function Composer({
     };
     if (group) {
       const points = effectiveChannelMode === "goal" ? null : takePointedChips(threadId);
-      const roomSentDraft = { ...sentDraft, pointed: points?.pointed, pointedChips: points?.chips };
+      const roomSentDraft = { ...sentDraft, pointed: points?.pointed, pointedChips: points?.chips }; if (fromCiteCard) keepReadingPlaceFor(sentDraft.sendId);
       dispatch({
         type: "sendGroup",
         groupId: group.id,
@@ -526,6 +526,7 @@ export function Composer({
       roomMessageSent(effectiveChannelMode, busy);
     } else if (bot) {
       const points = effectiveChannelMode === "goal" ? null : takePointedChips(threadId); const page = effectiveChannelMode === "goal" ? undefined : openPageFor(threadId);
+      if (fromCiteCard) keepReadingPlaceFor(sentDraft.sendId);
       dispatch({
         type: "send", botId: bot.id, text: body, ...(outboxAttachments.length ? { outboxAttachments } : {}), sendId: sentDraft.sendId, replyToId: replyToId ?? undefined, threadId, dataContext, mode: effectiveChannelMode, mentions: sentDraft.mentions,
         ...(points ? { pointed: points.pointed } : {}), ...(page ? { openPage: page } : {}), ...(followUp ? { followUp } : {}),
@@ -539,7 +540,7 @@ export function Composer({
     setChannelMode("chat");
   };
 
-  useSendOnRequest(draftId, send, !locked && !attachmentPending);
+  useSendOnRequest(draftId, () => send(followUpFor(false), true), !locked && !attachmentPending);
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) =>
     handleComposerPaste(e, {
       draftId,

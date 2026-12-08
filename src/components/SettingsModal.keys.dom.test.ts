@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { AppSettingsSection } from "@/state/store";
 
@@ -54,6 +54,8 @@ vi.mock("./BrowserSettingsRows", () => ({ BuiltInBrowserRow: marker("browser"), 
 vi.mock("./WindowPlaceTitle", () => ({ useWindowPlace: () => null, windowPlaceName: () => "This computer" }));
 
 const { SettingsModal } = await import("./SettingsModal");
+const { preloadSettingsPages } = await import("./settings/pages/SettingsPageBody");
+beforeAll(() => preloadSettingsPages());
 
 let host: HTMLDivElement;
 let root: Root;

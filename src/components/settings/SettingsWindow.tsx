@@ -60,6 +60,8 @@ export function SettingsWindow() {
   const [anchor, setAnchor] = useState<string | null>(target.anchor ?? null);
   const [narrowPage, setNarrowPage] = useState(state.appSettingsSection !== "overview");
   const [query, setQuery] = useState("");
+  // Bumped when a page whose code was still loading arrives, so a link into it lands on its row then.
+  const [arrived, setArrived] = useState(0);
   const pages = visiblePages(ctx);
   const page = pageById(target.page);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ export function SettingsWindow() {
       else if (scrollRef.current) scrollRef.current.scrollTop = 0;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [anchor, target.page]);
+  }, [anchor, target.page, arrived]);
   // In Simple mode, opening an Advanced-only link or search hit turns Advanced on; Raw stays on Raw.
   useEffect(() => { if (target.advanced && mode !== "raw") setAdvancedMode(true); }, [target.advanced, mode]);
   useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
@@ -197,7 +199,7 @@ export function SettingsWindow() {
                         {page.owner === "place" && state.config === null
                           ? state.error ? <SettingsUnreachable place={place.name} onRetry={() => void api<ConfigStatus>("/api/config").then((config) => dispatch({ type: "configStatus", config })).catch(() => {})} />
                             : <><SettingsSkeletonCard place={place.name} /><SettingsSkeletonCard place={place.name} /></>
-                          : <SettingsPageBody page={target.page} />}
+                          : <SettingsPageBody page={target.page} onShown={() => setArrived((n) => n + 1)} />}
                       </div>
                     </div>
                   </div>

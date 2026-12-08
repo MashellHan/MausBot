@@ -21,11 +21,6 @@ export const panelActionCls = "flex h-9 min-w-0 items-center gap-2.5 rounded-lg 
 export const panelTabStackCls = "flex flex-col gap-3 [&_[data-card-label]]:mt-0";
 /** Padding under an accordion header in side panels with card stacks. */
 export const sidePanelSectionBodyCls = "px-4 pb-4 pt-4";
-export const chipCls = (on: boolean) =>
-  cn(
-    "rounded-full px-2.5 py-1 text-[12px] transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50",
-    on ? "bg-ink/[0.15] text-ink" : "bg-ink/[0.04] text-ink-secondary enabled:hover:text-ink",
-  );
 
 export function CardLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Smartphone } from "lucide-react";
 
 import { t } from "@/lib/i18n";
@@ -176,22 +176,6 @@ export const MIN_VISIBLE_MS = 400;
 /** When `wanted` (wanted since `since`) may replace what is on screen. */
 export function steadyAt(shown: { text: string | null; at: number }, since: number, connecting: boolean): number {
   return Math.max(connecting ? since + CONNECTING_DELAY_MS : since, shown.text === null ? 0 : shown.at + MIN_VISIBLE_MS);
-}
-
-/** The relay line with PAIRING-UX's timing; until anything shows, the section's own description. */
-export function RelayLine({ state, fallback }: { state: Pick<CompanionState, "enabled" | "e2e">; fallback: string }) {
-  const wanted = relayStatusLine(state);
-  const connecting = state.enabled && state.e2e?.enabled === true && state.e2e.relay === "connecting";
-  const since = useRef({ text: wanted, at: Date.now() });
-  if (since.current.text !== wanted) since.current = { text: wanted, at: Date.now() };
-  const [shown, setShown] = useState<{ text: string | null; at: number }>(() => ({ text: connecting ? null : wanted, at: Date.now() }));
-  useEffect(() => {
-    if (shown.text === wanted) return;
-    const wait = steadyAt(shown, since.current.at, connecting) - Date.now();
-    const timer = setTimeout(() => setShown({ text: wanted, at: Date.now() }), Math.max(0, wait));
-    return () => clearTimeout(timer);
-  }, [wanted, connecting, shown]);
-  return <>{shown.text ?? fallback}</>;
 }
 
 /** The line under Remote access: where phones can reach this computer from, once it is end-to-end encrypted. */

@@ -71,8 +71,10 @@ let host: HTMLDivElement;
 let root: Root;
 const scrolled = fixture.scrolled;
 
-beforeAll(() => {
+beforeAll(async () => {
   HTMLElement.prototype.checkVisibility ??= () => true;
+  const { preloadSettingsPages } = await import("./settings/pages/SettingsPageBody");
+  await preloadSettingsPages();
 });
 
 beforeEach(async () => {

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { codeUntil, lastSeen } from "../lib/pairing-time";
-import { canPairDevices, pairingBlockedReason, phoneRefusedHost, phoneSecretNote, sameWifiOnlyLink, ServerPairingCard, shownDevices } from "./ServerPairingCard";
+import { canPairDevices, pairingBlockedReason, phoneRefusedHost, phoneSecretNote, relayInvite, sameWifiOnlyLink, ServerPairingCard, shownDevices } from "./ServerPairingCard";
 
 describe("pairing devices from a hosted server's settings", () => {
   it("is offered to the owner on the box and to admin sessions, never to chat-only sessions", () => {
@@ -134,5 +134,13 @@ describe("pairing devices from a hosted server's settings", () => {
 
   it("never refuses native openmausbot:// links, even though phoneAppAcceptsLink checks http(s) origins", () => {
     expect(phoneRefusedHost("openmausbot://pair?address=https%3A%2F%2Fcomputer.tail123.ts.net&token=omb_pair_x")).toBeNull();
+  });
+
+  it("picks the relay invite as a phone link only when url is null and inviteUrl carries e2e", () => {
+    const relay = "openmausbot://pair?address=relay-only.invalid%3A443&token=t0k&name=VPS&e2e=eyJoIjoiaCJ9";
+    expect(relayInvite({ url: null, inviteUrl: relay })).toBe(relay);
+    expect(relayInvite({ url: "https://bots.example.com/pair#code=ABCD", inviteUrl: relay })).toBeNull();
+    expect(relayInvite({ url: null, inviteUrl: "https://bots.example.com/pair#code=ABCD" })).toBeNull();
+    expect(relayInvite({ url: null, inviteUrl: null })).toBeNull();
   });
 });
