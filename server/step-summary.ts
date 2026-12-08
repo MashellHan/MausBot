@@ -1,7 +1,7 @@
 // Security: every word here comes from the call's display summary and input preview, which are already redacted, and is
 // redacted again before it is cut. An environment assignment's value never leaves: the target skips assignments and the
 // detail masks their values.
-import { progressFile, type LiveStep } from "../shared/turn-progress.ts";
+import { isSubagentToolName, progressFile, type LiveStep } from "../shared/turn-progress.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { COMMAND_SUMMARY_MAX } from "./tool-summary.ts";
 
@@ -235,7 +235,6 @@ function firstChangedPath(parsed: Record<string, unknown> | string | undefined):
 
 const WEB_SEARCH = /web.?search|search.?(?:the.?)?web|google.?search|brave.?search|bing.?search|tavily|exa.?search|duckduckgo|perplexity|internet.?search/i;
 const FETCH = /fetch|read.?page|read.?url|get.?page|scrape|crawl/i;
-const SUBAGENT = /(?:^|[_:\s])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)$|^(?:task|agent)$/i;
 const WRITE = /^(?:write|write.?file|create.?file)$/i;
 const EDIT = /^(?:edit|multi.?edit|notebook.?edit|str.?replace|replace|apply.?patch)$/i;
 const READ = /^(?:read|read.?file|view|open.?file)$/i;
@@ -265,7 +264,7 @@ export function toolStep(call: { title?: string; summary?: string; input?: strin
     const { hostname, pathname } = new URL(url.trim());
     return withDetail({ activity: "fetch", target: cut(site, STEP_TARGET_MAX) }, `${hostname.replace(/^www\./i, "")}${pathname === "/" ? "" : pathname}`);
   }
-  if (SUBAGENT.test(title)) {
+  if (isSubagentToolName(title)) {
     const role = inputField(parsed, ["Role", "role", "description", "Description", "objective", "subagent_type", "TypeName", "typeName"]);
     if (!role) return undefined;
     const target = cut(role, STEP_TARGET_MAX);

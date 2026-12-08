@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadLocalePack, locales, type LocaleKey } from "@/locales";
 import type { Message } from "@/state/store";
 import type { TurnLive } from "@/state/turn-status";
-import type { TurnAutomationAction, TurnPlanStep, TurnProgressActivity } from "../../shared/turn-progress";
+import { isSubagentToolName, type TurnAutomationAction, type TurnPlanStep, type TurnProgressActivity } from "../../shared/turn-progress";
 import { activeLocale } from "./i18n";
 import { peerLine } from "./peer-message";
 
@@ -21,7 +21,6 @@ const NAMED_TOOL_LABEL: ReadonlyArray<[RegExp, LocaleKey]> = [
   [/(?:^|[_:\s])message_person(?:$|\b)/i, "chat.activity.messagePerson"],
   [/(?:^|[_:\s])(?:publish_page|publish_app|mini_app_publish)(?:$|\b)/i, "chat.activity.publishPage"],
   [/(?:^|[_:\s])(?:coordinate_bots|delegate_bot|ask_bot)(?:$|\b)/i, "chat.activity.askTeammate"],
-  [/(?:^|[_:\s])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)(?:$|\b)|^(?:task|agent)$/i, "chat.activity.runningSubagent"],
   [/(?:^|[_:\s])(?:trigger_info|list_triggers|list_waits)(?:$|\b)/i, "chat.activity.checkingAutomations"],
   [/(?:^|[_:\s])(?:screenshot|screen_capture)(?:$|\b)/i, "chat.activity.screen"],
   [/(?:^|[_:\s])(?:browser_|click|type_text|scroll|computer_)/i, "chat.activity.computer"],
@@ -35,8 +34,6 @@ const AUTOMATION_LABEL: Record<TurnAutomationAction, LocaleKey> = {
   run_now: "chat.activity.runningAutomation",
   delete: "chat.activity.deletingAutomation",
 };
-
-const SUBAGENT_TOOL_RE = /(?:^|[_:\s])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)(?:$|\b)|^(?:task|agent)$/i;
 
 export interface ActivePlanSummary {
   text: string;
@@ -86,25 +83,28 @@ export function activeSubagentSummary(
   messages: readonly Message[],
   turnId?: string,
 ): ActiveSubagentSummary | null {
-  if (live.ended) return null;
+  if (live.ended || live.waiting === "retry") return null;
   const seenIds = new Set<string>();
   const targets: string[] = [];
   const addTarget = (id: string, rawTarget?: string) => {
-    if (seenIds.has(id)) return;
     seenIds.add(id);
     const cleaned = rawTarget?.trim();
     if (cleaned && !targets.includes(cleaned)) targets.push(cleaned);
   };
+  const hasLiveTools = live.startedTools !== undefined;
+  const liveIds = hasLiveTools ? new Set(live.startedTools!.map((tool) => tool.id)) : null;
   const asked = messages.findLastIndex((message) => message.role === "user" && message.kind === "text" && !message.steered);
   const recent = messages.slice(asked + 1);
   for (const message of recent) {
-    if (message.kind !== "activity" || !message.tool || message.tool.ok !== undefined || message.comm) continue;
-    if (turnId && message.turnId && message.turnId !== turnId) continue;
-    if (!SUBAGENT_TOOL_RE.test(message.tool.name.trim())) continue;
-    addTarget(message.tool.itemId ?? message.id, message.tool.step?.target);
+    if (message.kind !== "activity" || !message.tool?.itemId || message.tool.ok !== undefined || message.comm || message.tool.rescue) continue;
+    if (message.tool.toolState === "pending") continue;
+    if (turnId && message.turnId !== turnId) continue;
+    if (!isSubagentToolName(message.tool.name)) continue;
+    if (liveIds && !liveIds.has(message.tool.itemId)) continue;
+    addTarget(message.tool.itemId, message.tool.step?.target);
   }
   for (const tool of live.startedTools ?? []) {
-    if (!tool.name || !SUBAGENT_TOOL_RE.test(tool.name.trim())) continue;
+    if (!isSubagentToolName(tool.name)) continue;
     const progressTarget = live.status && "itemId" in live.status && live.status.itemId === tool.id && "target" in live.status
       ? live.status.target
       : undefined;
@@ -143,6 +143,7 @@ export function chatLiveStatusKey(live: TurnLive): LocaleKey | undefined {
   if (activity !== "tool" && Object.hasOwn(TOOL_LABEL, activity)) return TOOL_LABEL[activity];
   const toolName = (progress?.itemId === tool.id && "tool" in progress ? progress.tool : undefined) ?? tool.name;
   if (toolName) {
+    if (isSubagentToolName(toolName)) return "chat.activity.runningSubagent";
     const matched = NAMED_TOOL_LABEL.find(([pattern]) => pattern.test(toolName));
     if (matched) return matched[1];
   }

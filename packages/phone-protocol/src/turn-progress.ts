@@ -89,6 +89,18 @@ export function planKey(plan: readonly TurnPlanStep[] | undefined): string {
   return plan.map((step) => `${step.status}:${step.label}:${step.activeLabel ?? ""}`).join("\u001f");
 }
 
+const SUBAGENT_TOOL_EXACT = /^(?:(?:run\s+)?(?:invoke_subagent|spawn_subagent|run_workflow|subagent|task|agent)|(?:run|spawn|start|launch|invoke|call|delegate)[_\s:]+subagent)$/i;
+
+/** Whether an engine tool title/name launches a subagent or workflow (never lifecycle tools like `manage_subagents` or `kill_command_or_subagent`). */
+export function isSubagentToolName(rawName: string | undefined): boolean {
+  if (!rawName) return false;
+  const bare = rawName.replace(/^mcp__.+?__/, "").trim();
+  if (!bare) return false;
+  if (SUBAGENT_TOOL_EXACT.test(bare)) return true;
+  const lastSegment = bare.split(":").pop()?.trim() ?? "";
+  return SUBAGENT_TOOL_EXACT.test(lastSegment);
+}
+
 /** Two reports that read the same on screen share a key, so only a visible change is worth a frame. */
 export function progressKey(event: Omit<TurnProgressFields, "type" | "activity"> & { activity: string; turnId?: string }): string {
   const size = progressSize(event.bytes);

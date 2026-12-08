@@ -120,9 +120,13 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
   const subagentPhrase = useMemo(() => {
     if (!subagentSummary || !pack) return undefined;
     if (subagentSummary.count > 1) {
-      return subagentSummary.targets.length > 0
-        ? t("chat.activity.runningSubagentsNamed", { count: subagentSummary.count, targets: subagentSummary.targets.slice(0, 2).join(" · ") }, pack)
-        : t("chat.activity.runningSubagents", { count: subagentSummary.count }, pack);
+      if (subagentSummary.targets.length > 0) {
+        const shown = subagentSummary.targets.slice(0, 2);
+        const hidden = subagentSummary.count - shown.length;
+        const targets = hidden > 0 ? `${shown.join(" · ")} +${hidden}` : shown.join(" · ");
+        return t("chat.activity.runningSubagentsNamed", { count: subagentSummary.count, targets }, pack);
+      }
+      return t("chat.activity.runningSubagents", { count: subagentSummary.count }, pack);
     }
     return subagentSummary.targets[0]
       ? t("chat.activity.runningSubagentNamed", { target: subagentSummary.targets[0] }, pack)
@@ -136,12 +140,15 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
     focusActivityRun({ botId: bot.id, threadId: bot.threadId, ...(turnId ? { turnId } : {}) });
     dispatch({ type: "toggleActivity", open: true });
   };
+  const planCoversSubagents = Boolean(
+    planSummary
+    && subagentSummary
+    && subagentSummary.targets.length >= subagentSummary.count
+    && subagentSummary.targets.every((target) => planSummary.text.includes(target)),
+  );
+  const showSubagentBesidePlan = Boolean(planSummary && subagentPhrase && !planCoversSubagents);
   const phrases = planSummary
-    ? [
-      subagentPhrase && (!subagentSummary?.targets[0] || !planSummary.text.includes(subagentSummary.targets[0]))
-        ? `${planSummary.text} · ${subagentPhrase}`
-        : planSummary.text,
-    ]
+    ? [showSubagentBesidePlan ? `${planSummary.text} · ${subagentPhrase}` : planSummary.text]
     : subagentPhrase
       ? [subagentPhrase]
       : phase && pack
@@ -149,7 +156,9 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
         : undefined;
   return {
     phrases,
-    phase: planSummary ? (subagentSummary ? `${planSummary.phase}|${subagentSummary.phase}` : planSummary.phase) : (subagentSummary?.phase ?? phase),
+    phase: planSummary
+      ? (showSubagentBesidePlan && subagentSummary ? `${planSummary.phase}|${subagentSummary.phase}` : planSummary.phase)
+      : (subagentSummary?.phase ?? phase),
     lang: language,
     pack,
     stepCount: advanced ? live.toolSteps : undefined,

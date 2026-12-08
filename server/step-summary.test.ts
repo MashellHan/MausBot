@@ -115,6 +115,18 @@ describe("toolStep", () => {
       title: "Run Create task",
       input: toolDetailPreview({ description: "Not a subagent" }),
     })).toBeUndefined();
+    expect(toolStep({
+      title: "kill_command_or_subagent",
+      input: toolDetailPreview({ Role: "Should not match" }),
+    })).toBeUndefined();
+    expect(toolStep({
+      title: "manage_subagents",
+      input: toolDetailPreview({ Role: "Should not match" }),
+    })).toBeUndefined();
+    expect(toolStep({
+      title: "stop_subagent",
+      input: toolDetailPreview({ Role: "Should not match" }),
+    })).toBeUndefined();
   });
 
   it("cuts a long query to the cap and keeps the rest for the hover", () => {

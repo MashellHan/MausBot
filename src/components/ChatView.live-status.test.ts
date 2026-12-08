@@ -572,12 +572,28 @@ describe("live execution plan steps in the working indicator and card", () => {
         step: { activity: "tool", target: "Chat Connectivity Researcher" },
       },
     };
+    const subagentC: Message = {
+      id: "sub-c",
+      role: "bot",
+      kind: "activity",
+      at: started + 1_400,
+      turnId: "t1",
+      tool: {
+        name: "Run invoke_subagent",
+        itemId: "call_sub_3",
+        step: { activity: "tool", target: "Kusto Query Researcher" },
+      },
+    };
     render(busyBot([ask, subagentA]));
     expect(statusLine()).toBe("Running subagent: Mobile Dashboard Researcher");
 
     render(busyBot([ask, subagentA, subagentB]));
     expect(statusLine()).toBe("Running 2 subagents: Mobile Dashboard Researcher · Chat Connectivity Researcher");
 
+    render(busyBot([ask, subagentA, subagentB, subagentC]));
+    expect(statusLine()).toBe("Running 3 subagents: Mobile Dashboard Researcher · Chat Connectivity Researcher +1");
+
+    render(busyBot([ask, subagentA, subagentB]));
     engine({
       type: "turn.progress",
       activity: "tool",
