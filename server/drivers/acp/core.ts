@@ -178,6 +178,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
     env: Record<string, string | undefined>,
     config: AcpConfig,
     instanceId: string,
+    threadId?: string,
   ): Promise<{ command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[] }>;
   /** Snapshot override for agents whose binary has no conventional --version. */
   snapshot?(
@@ -767,13 +768,15 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta: split.reasoning });
                 }
                 if (split.assistant) {
+                  const heldChunk = current.state.failedChunk?.chunk;
                   receiveText(current.state, split.assistant, support.replyFailure);
                   const trimmed = current.state.text.trimStart();
-                  if (!trimmed.startsWith("<SYSTEM_MESSAGE") &&
+                  if (!current.state.failedChunk &&
+                      !trimmed.startsWith("<SYSTEM_MESSAGE") &&
                       !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
                       !trimmed.startsWith("<SYSTEM_NOTIFICATION") &&
                       !isInternalWaitMarker(trimmed)) {
-                    emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: split.assistant });
+                    emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: heldChunk ? heldChunk + split.assistant : split.assistant });
                   }
                 }
               }
@@ -953,7 +956,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         let launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[] };
         try {
           launch = support.resolveCommand
-            ? await support.resolveCommand(env, turnConfig, instanceId)
+            ? await support.resolveCommand(env, turnConfig, instanceId, threadId)
             : { command: turnConfig.cli };
         } catch (error) {
           requireAvailable();
@@ -1378,7 +1381,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
             if (variant !== undefined && requestedVariantOption().currentValue !== variant) {
               throw new Error(`${support.displayName} changed variant before the prompt`);
-            } const promptOutcome = await support.promptOutcome?.(instanceId, sessionId), promptTokens = await support.promptTokens?.(session.env, sessionId);
+            } const promptOutcome = await support.promptOutcome?.(instanceId, sessionId, threadId), promptTokens = await support.promptTokens?.(session.env, sessionId);
             if (state.settled || state.stopped || session.closing) throw new Error("turn stopped");
             if (expectedModeId !== undefined && readSessionModes(session.sessionConfigResult)?.currentModeId !== expectedModeId) throw new Error(`${support.displayName} changed mode before the prompt`);
             state.promptSent = true; clock.promptSent(Date.now());
@@ -1416,7 +1419,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const final = answers.at(-1), reason = final?.stopReason, reported = await promptOutcome?.(final), recorded = await promptTokens?.(final);
             if (recorded && !state.settled) emit({ ...base(threadId, turnId), type: "thread.token-usage.updated", ...recorded, ...(state.usageLast === null ? {} : { contextTokens: undefined }) });
             if (reported) throw reported;
-            if (failure && reason === "end_turn") { flushAssistantText(); throw new Error(failure); }
+            if (failure && reason === "end_turn") {
+              flushAssistantText();
+              throw typeof failure === "string" ? new Error(failure) : failure;
+            }
             await settlePromptCompletion({
               reason, final, threadId, session, current, promptIdleMs,
               drainOption: support.drainAsyncToolsOnEndTurn, displayName: support.displayName,

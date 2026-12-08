@@ -1772,7 +1772,9 @@ describe("local agy CLI support", () => {
       },
     });
     expect(profile.localCli).toBe(true);
+    expect(profile.appDataDir).toBe("antigravity-acp/local-threads/probe");
     expect(existsSync(join(profileDir, "antigravity-acp", "omb-skills"))).toBe(true);
+    expect(existsSync(join(profileDir, "antigravity-acp", "local-threads", "probe"))).toBe(true);
     expect(existsSync(join(profileDir, "antigravity-acp", "settings.json"))).toBe(false);
     expect(profile.environment.GEMINI_HOME).toBeUndefined();
     expect(profile.environment.GEMINI_API_KEY).toBe("synthetic-local-key");
@@ -1857,7 +1859,12 @@ describe("local agy CLI support", () => {
     const profile = await prepareAntigravityProfile({ instanceId: "local-probe", runtime, baseEnv: env, baseDir: join(root, "data") });
     const catalog = await probeAntigravityModels({ runtime, profile, fallbackDefault: "gemini-3.8-flash" });
 
-    expect(JSON.parse(readFileSync(argvFile, "utf8"))).toEqual(["acp"]);
+    expect(JSON.parse(readFileSync(argvFile, "utf8"))).toEqual([
+      "acp", "--gemini-dir", profile.directory, "--app-data-dir", profile.appDataDir,
+    ]);
+    expect(profile.environment.GEMINI_API_KEY).toBe("synthetic");
+    expect(profile.environment.GOOGLE_GEMINI_BASE_URL).toBe("http://127.0.0.1:7024");
+    expect(existsSync(join(profile.directory, profile.appDataDir!, "settings.json"))).toBe(true);
     const expectedRoute = configuredLoopbackOriginRoute("Antigravity (Local)", "http://127.0.0.1:7024");
     const expectedOrigin = loopbackOriginTag("http://127.0.0.1:7024", true);
     expect(expectedRoute).toBeDefined();
@@ -2061,10 +2068,113 @@ describe("local agy CLI support", () => {
       .toMatchObject({ ok: true });
 
     const log = JSON.parse(readFileSync(logFile, "utf8")) as { argv: string[]; methods: string[]; modes: string[] };
-    expect(log.argv).toEqual(["acp"]);
+    expect(log.argv.slice(0, 4)).toEqual(["acp", "--gemini-dir", antigravityProfileDirectory("antigravity-local-cli"), "--app-data-dir"]);
+    expect(log.argv[4]).toMatch(/^antigravity-acp\/local-threads\/[0-9a-f]{24}$/);
     expect(log.methods).not.toContain("authenticate");
     expect(log.modes).toEqual(["accept-edits", "default"]);
   }, 20_000);
+
+  it("isolates concurrent local agy threads into separate app-data dirs and resets a broken session after an executor error chunk", async () => {
+    ensureDirs();
+    const root = mkdtempSync(join(tmpdir(), "omb-agy-local-broken-"));
+    scratch.push(root);
+    const bin = join(root, "bin");
+    const home = join(root, "home");
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(join(home, ".gemini"), { recursive: true });
+    writeFileSync(join(home, ".gemini", ".env"), 'GEMINI_API_KEY="synthetic"\nGOOGLE_GEMINI_BASE_URL="http://127.0.0.1:7024"\n');
+
+    const logFile = join(root, "rpc-broken.jsonl");
+    createFakeLocalAgy(bin, `
+      import { appendFileSync } from "node:fs";
+      import { createInterface } from "node:readline";
+      let seq = 0;
+      const send = (obj) => console.log(JSON.stringify({ jsonrpc: "2.0", ...obj }));
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const msg = JSON.parse(line);
+        appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ pid: process.pid, argv: process.argv.slice(2), method: msg.method }) + "\\n");
+        if (msg.method === "initialize") {
+          send({ id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "Antigravity ACP Server", version: "1.5.25" }, authMethods: [] } });
+        } else if (msg.method === "session/new") {
+          seq += 1;
+          send({ id: msg.id, result: { sessionId: "local-s-" + process.pid + "-" + seq, configOptions: [
+            { id: "model", type: "select", currentValue: "gemini-4-neon", options: [{ value: "gemini-4-neon", name: "Gemini 4 Neon" }] },
+          ] } });
+        } else if (msg.method === "session/prompt") {
+          const text = msg.params.prompt.map((p) => p.text ?? "").join(" ");
+          const reply = text.includes("TRIGGER_BROKEN")
+            ? "⚠ agent executor error: generating and executing: failed to build generate content request: tool call id call_abc123 not found in map"
+            : "recovered ok";
+          send({ method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: reply } } } });
+          send({ id: msg.id, result: { stopReason: "end_turn" } });
+        } else {
+          send({ id: msg.id, result: {} });
+        }
+      });
+    `);
+
+    const pathSep = process.platform === "win32" ? ";" : ":";
+    vi.spyOn(envPath, "augmentedPath").mockReturnValue(`${bin}${pathSep}${process.env.PATH ?? ""}`);
+    instance = await AntigravityDriver.create({
+      instanceId: "antigravity-local-broken-session",
+      displayName: "Antigravity Local",
+      enabled: true,
+      config: { cli: "agy", fullAuto: false },
+      environment: { HOME: home },
+    });
+    await instance.startupModelRefresh;
+
+    recorder = recordEvents(instance.adapter);
+    const failedTurn = await instance.adapter.sendTurn({
+      threadId: "thread-broken-a",
+      text: "TRIGGER_BROKEN",
+      approvalMode: "full",
+      model: "gemini-4-neon",
+      cwd: root,
+    });
+    const failedDone = await recorder.until((event) => event.type === "turn.completed" && event.turnId === failedTurn.turnId);
+    expect(failedDone).toMatchObject({ ok: false });
+    const failedEvents = recorder.events.filter((event) => event.turnId === failedTurn.turnId);
+    expect(failedEvents.some((event) => event.type === "runtime.error" && event.message.includes("starts a fresh"))).toBe(true);
+    expect(failedEvents.some((event) => event.type === "item.completed" && event.itemType === "assistant_text" && event.text.includes("agent executor error"))).toBe(false);
+    const started = failedEvents.find((event) => event.type === "session.started") as { sessionId: string };
+
+    // Next turn on the same thread must start a fresh session instead of resuming the broken one.
+    const nextTurn = await instance.adapter.sendTurn({
+      threadId: "thread-broken-a",
+      text: "continue",
+      approvalMode: "full",
+      model: "gemini-4-neon",
+      cwd: root,
+      resumeCursor: started.sessionId,
+      recoveryText: "Person: first turn\nBot: (failed)",
+    });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === nextTurn.turnId))
+      .toMatchObject({ ok: true });
+
+    // A second thread must get its own isolated --app-data-dir.
+    const otherTurn = await instance.adapter.sendTurn({
+      threadId: "thread-broken-b",
+      text: "other",
+      approvalMode: "full",
+      model: "gemini-4-neon",
+      cwd: root,
+    });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === otherTurn.turnId))
+      .toMatchObject({ ok: true });
+
+    const records = readFileSync(logFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { pid: number; argv: string[]; method: string });
+    const appDirOf = (entry: { argv: string[] }) => entry.argv[entry.argv.indexOf("--app-data-dir") + 1]!;
+    const turnRecords = records.filter((entry) => !appDirOf(entry).endsWith("/probe"));
+    const appDirs = new Set(turnRecords.map(appDirOf));
+    expect(appDirs.size).toBe(2);
+    const threadAAppDir = appDirOf(turnRecords[0]!);
+    const threadAPids = [...new Set(turnRecords.filter((entry) => appDirOf(entry) === threadAAppDir).map((entry) => entry.pid))];
+    expect(threadAPids.length).toBe(2);
+    const secondRunOnThreadA = turnRecords.filter((entry) => entry.pid === threadAPids[1]);
+    expect(secondRunOnThreadA.some((entry) => entry.method === "session/new")).toBe(true);
+    expect(secondRunOnThreadA.some((entry) => entry.method === "session/resume")).toBe(false);
+  }, 30_000);
 
   it("drains an async in-progress tool and its follow-up reply when Antigravity returns end_turn early", async () => {
     ensureDirs();

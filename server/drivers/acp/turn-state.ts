@@ -35,7 +35,7 @@ export interface AcpTurn {
     usageLast: number | null;
     usageCompacted: boolean;
     /** A chunk the driver read as a failed model call, kept out of `text` while it is the agent's last words. */
-    failedChunk: { chunk: string; failure: string } | null;
+    failedChunk: { chunk: string; failure: string | Error } | null;
     /** Stop went unanswered: only the cancel timeout settles the turn, once its session is closed or its process gone. */
     cancelling: boolean;
   };

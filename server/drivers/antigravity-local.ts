@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, readFile, stat } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
+import { writeFileAtomic } from "../atomic.ts";
 import { augmentedPath } from "../env-path.ts";
+import { ANTIGRAVITY_APP_DATA_DIR } from "./antigravity-profile-paths.ts";
 
 export interface LocalAntigravityConfig {
   configured: boolean;
@@ -188,4 +191,67 @@ export async function resolveLocalAntigravityCli(
     }
   }
   return null;
+}
+
+/** Deterministic relative `--app-data-dir` segments for a local-cli thread or probe, keeping concurrent ACP processes
+ * from sharing `~/.gemini/antigravity-cli` (where Antigravity CLI 1.5.x resumes other live processes' conversations). */
+export function antigravityLocalAppDataSegments(scope?: string): readonly string[] {
+  const key = scope?.trim()
+    ? createHash("sha256").update(scope.trim()).digest("hex").slice(0, 24)
+    : "probe";
+  return [ANTIGRAVITY_APP_DATA_DIR, "local-threads", key];
+}
+
+/** Local Antigravity CLI (`agy acp`) isolates its state per thread/probe under the profile directory so concurrent
+ * ACP processes never share `~/.gemini/antigravity-cli/conversation_summaries.db` and auto-resume each other's active turns. */
+export function antigravityLocalLaunchArgs(profileDirectory: string, appDataDir: string = ANTIGRAVITY_APP_DATA_DIR): string[] {
+  return ["acp", "--gemini-dir", profileDirectory, "--app-data-dir", appDataDir];
+}
+
+function parseLocalGeminiDotEnv(source: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const rawLine of source.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/u.exec(line);
+    if (!match) continue;
+    const [, key, rawValue] = match;
+    if (key !== "GEMINI_API_KEY" && key !== "GOOGLE_GEMINI_BASE_URL" && key !== "AGY_RAVEN_BASE_URL") continue;
+    const unquoted = unquoteEnvValue(rawValue!).trim();
+    if (unquoted) values[key] = unquoted;
+  }
+  return values;
+}
+
+/** Prepares the per-thread/probe isolated `--app-data-dir` for local-cli, copying `~/.gemini/antigravity-cli/settings.json`
+ * and hydrating missing GEMINI_API_KEY / base-URL variables from `~/.gemini/.env` into the child env. */
+export async function prepareLocalAntigravityScope(input: {
+  profileDirectory: string;
+  baseEnv: NodeJS.ProcessEnv;
+  environment: NodeJS.ProcessEnv;
+  scope?: string;
+}): Promise<string> {
+  const segments = antigravityLocalAppDataSegments(input.scope);
+  const appDataDir = segments.join("/");
+  const scopedDir = join(input.profileDirectory, ...segments);
+  await mkdir(scopedDir, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") {
+    await chmod(input.profileDirectory, 0o700);
+    await chmod(scopedDir, 0o700);
+  }
+  const home = input.baseEnv.HOME || input.baseEnv.USERPROFILE || homedir();
+  const userGeminiDir = join(home, ".gemini");
+  if (!input.environment.GEMINI_API_KEY?.trim() || (!input.environment.GOOGLE_GEMINI_BASE_URL?.trim() && !input.environment.AGY_RAVEN_BASE_URL?.trim())) {
+    try {
+      const dotEnvValues = parseLocalGeminiDotEnv(await readFile(join(userGeminiDir, ".env"), "utf8"));
+      for (const [key, value] of Object.entries(dotEnvValues)) {
+        if (!input.environment[key]?.trim()) input.environment[key] = value;
+      }
+    } catch {}
+  }
+  try {
+    const userCliSettings = await readFile(join(userGeminiDir, "antigravity-cli", "settings.json"), "utf8");
+    writeFileAtomic(join(scopedDir, "settings.json"), userCliSettings, { mode: 0o600 });
+  } catch {}
+  return appDataDir;
 }
