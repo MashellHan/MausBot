@@ -193,6 +193,11 @@ export async function settlePromptCompletion(input: PostEndTurnSettlement): Prom
   const { reason, final, threadId, session, current, promptIdleMs, drainOption, displayName, turnId, base, emit, settle, acpStopFailure } = input;
   if (reason === "end_turn") {
     await drainPostEndTurnAsyncTools(drainOption, session, current, promptIdleMs);
+    const postDrainFailure = current.state.failedChunk?.failure;
+    if (postDrainFailure && !current.state.stopped && !current.state.settled) {
+      current.flushAssistantText();
+      throw typeof postDrainFailure === "string" ? new Error(postDrainFailure) : postDrainFailure;
+    }
     settle(threadId, session, true, null);
   } else if (reason === "cancelled" || current.state.stopped) {
     settle(threadId, session, true, "cancelled");

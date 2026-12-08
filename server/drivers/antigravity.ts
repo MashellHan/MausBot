@@ -22,6 +22,8 @@ import {
   antigravityCliTakesHttpMcp,
   antigravityCliToolBudget,
   antigravityLaunchArgs,
+  antigravityLocalAppDataSegments,
+  antigravityLocalLaunchArgs,
   antigravityProfileAuthenticated,
   antigravityProfileDirectory,
   antigravitySessionSetup,
@@ -38,7 +40,8 @@ import {
   validateAntigravityRuntime,
   verifyAntigravityBrowserHelper,
 } from "./antigravity-acp.ts";
-import { antigravityHarnessFailure, antigravityLimitFacts, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
+import { antigravityHarnessFailure, antigravityLimitFacts, antigravityReplyFailure, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
+import { cleanupLocalAntigravityScope } from "./antigravity-local.ts";
 import { splitAntigravityThinking } from "./antigravity-models.ts";
 import { AntigravityAuthController } from "./antigravity-auth.ts";
 import { AntigravityCliLogin, type LoginProcesses } from "./antigravity-native-login.ts";
@@ -268,7 +271,7 @@ const support: AcpSupport = {
   promptNote: ANTIGRAVITY_WAIT_NOTE,
   quietConnection: "unknown",
 
-  resolveCommand: async (env, config, instanceId) => {
+  resolveCommand: async (env, config, instanceId, threadId) => {
     const runtime = await resolveAntigravityRuntime(config.cli, env);
     if (runtime.harnessPath === null) await nativeSignOutDone(instanceId);
     launched.set(instanceId, {
@@ -276,15 +279,23 @@ const support: AcpSupport = {
       nativeCli: runtime.harnessPath === null,
       localCli: runtime.source === "local-cli",
     });
-    const profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
+    const profile = await prepareAntigravityProfile({
+      instanceId,
+      runtime,
+      baseEnv: env,
+      ...(runtime.source === "local-cli" && threadId ? { localScope: threadId } : {}),
+    });
     if (profile.tempDirectory) scheduleAntigravityTempSweep(instanceId);
     return {
       command: runtime.executablePath,
       args: runtime.source === "local-cli"
-        ? ["acp"]
+        ? antigravityLocalLaunchArgs(profile.directory, profile.appDataDir)
         : antigravityLaunchArgs(runtime, profile.directory),
       env: profile.environment,
       ...antigravityProfileBox(profile.directory),
+      ...(runtime.source === "local-cli" && threadId
+        ? { cleanup: () => cleanupLocalAntigravityScope(profile.directory, threadId) }
+        : {}),
     };
   },
 
@@ -339,7 +350,14 @@ const support: AcpSupport = {
   // Security: only a file edit inside the turn's folder is answered; one that names a command or another place is asked.
   allowsAlone: (instanceId, turn, toolCall) => launched.get(instanceId)?.nativeCli === true
     && (turn.approvalModeNow?.() ?? turn.approvalMode) === "edits" && acpFileEditWithin(toolCall, turn.cwd),
-  promptOutcome: (instanceId, sessionId) => watchAntigravityPromptOutcome(support.displayName, antigravityProfileDirectory(instanceId), sessionId),
+  replyFailure: (chunk) => antigravityReplyFailure(support.displayName, chunk),
+  promptOutcome: (instanceId, sessionId, threadId) => watchAntigravityPromptOutcome(
+    support.displayName,
+    antigravityProfileDirectory(instanceId),
+    sessionId,
+    Date.now,
+    launched.get(instanceId)?.localCli === true ? antigravityLocalAppDataSegments(threadId) : undefined,
+  ),
   requireAuthenticationBeforeSpawn: true,
   // Before a native turn only a refusal the CLI gave recently stops it: otherwise the turn's own session/new is the
   // question, and its refusal ends the turn as a sign-in request.
@@ -348,6 +366,7 @@ const support: AcpSupport = {
     let profile: AntigravityProfile;
     try {
       runtime = await resolveAntigravityRuntime(config.cli, env);
+      if (runtime.source === "local-cli") return true;
       profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
     } catch {
       return false;

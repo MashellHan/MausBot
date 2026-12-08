@@ -38,7 +38,7 @@ export interface AcpDriverHooks {
   allowsAlone?(instanceId: string, turn: { approvalMode?: string; approvalModeNow?: () => string; cwd?: string }, toolCall: { kind?: unknown; rawInput?: unknown; locations?: unknown }): boolean;
   /** Called before each session/prompt. The check it returns gets that prompt's result and names the failure the agent
    * reported as an ordinary reply, which then fails the turn. Neither may throw. */
-  promptOutcome?(instanceId: string, sessionId: string): Promise<(result: unknown) => Promise<Error | undefined>>;
+  promptOutcome?(instanceId: string, sessionId: string, threadId?: string): Promise<(result: unknown) => Promise<Error | undefined>>;
   /** For an agent whose prompt result carries no usage: called before each session/prompt with the session's env. The
    * check it returns gets that prompt's result and returns the tokens the agent recorded for it elsewhere, or null. The
    * context count is used only when the agent sent no usage_update during the turn. Neither may throw. */
@@ -46,9 +46,9 @@ export interface AcpDriverHooks {
   /** The failure a turn's thrown error stands for, in the person's words, or undefined to keep the error as it is. */
   reportedFailure?(error: unknown): Error | undefined;
   /** Gets the last text chunk of a prompt the agent answered with end_turn. When the agent sent a failed model call as
-   * that chunk instead of failing the prompt, returns the failure in its words, which fails the turn as a thrown one
-   * does; the text before the chunk stays the reply. Null for any other chunk. */
-  replyFailure?(chunk: string): string | null;
+   * that chunk instead of failing the prompt, returns the failure in its words (or a typed Error), which fails the turn
+   * as a thrown one does; the text before the chunk stays the reply. Null for any other chunk. */
+  replyFailure?(chunk: string): string | Error | null;
   /** For a turn that ended with nothing said: the failure its stored sign-in now shows (refused or gone), which ends the
    * turn signed out instead of empty. Null when the sign-in still holds. `env` is the turn's, before its engine home. */
   signInLost?(env: Record<string, string | undefined>): { message: string; text: ServerText } | null;

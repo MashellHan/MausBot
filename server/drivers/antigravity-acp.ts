@@ -46,6 +46,9 @@ import { ANTIGRAVITY_CLI_TOKEN_FILE } from "./antigravity-cli-install.ts";
 import { acpVariantOption, surveyModelVariants } from "./acp/config-options.ts";
 import { StderrTail, exitDetail } from "./acp/exit-report.ts";
 import { ANTIGRAVITY_APP_DATA_DIR, antigravityProfileBox, ensureAntigravitySkillsDirectory } from "./antigravity-profile-paths.ts";
+import { antigravityLocalAppDataSegments, antigravityLocalLaunchArgs, prepareLocalAntigravityScope } from "./antigravity-local.ts";
+
+export { antigravityLocalAppDataSegments, antigravityLocalLaunchArgs };
 import {
   VERIFICATION_TEMP_KEY,
   antigravityTempDir,
@@ -76,6 +79,8 @@ export interface AntigravityProfile {
   environment: NodeJS.ProcessEnv;
   tempDirectory?: string;
   localCli?: boolean;
+  /** Relative `--app-data-dir` beneath `directory` (when isolated per thread or probe). */
+  appDataDir?: string;
 }
 
 const LOCAL_CLI_REMOVED_ENVIRONMENT_KEYS = new Set([
@@ -269,26 +274,33 @@ export async function prepareAntigravityProfile(input: {
   profileDirectory?: string;
   tempDirectory?: string;
   platform?: NodeJS.Platform;
+  /** Thread or probe scope for local-cli `--app-data-dir` isolation so concurrent ACP processes never collide on
+   * `~/.gemini/antigravity-cli/conversation_summaries.db`. */
+  localScope?: string;
 }): Promise<AntigravityProfile> {
   const directory = resolve(input.profileDirectory ?? antigravityProfileDirectory(input.instanceId, input.baseDir));
   const acpDirectory = join(directory, ANTIGRAVITY_APP_DATA_DIR);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   ensureAntigravitySkillsDirectory(directory);
   if (input.runtime.source === "local-cli") {
-    if (process.platform !== "win32") {
-      const { chmod } = await import("node:fs/promises");
-      await chmod(directory, 0o700);
-    }
+    const baseEnv = input.baseEnv ?? process.env;
     const environment: NodeJS.ProcessEnv = {};
-    for (const [key, value] of Object.entries(input.baseEnv ?? process.env)) {
+    for (const [key, value] of Object.entries(baseEnv)) {
       if (!LOCAL_CLI_REMOVED_ENVIRONMENT_KEYS.has(key.toUpperCase())) environment[key] = value;
     }
     stripWorkspaceCredentialEnv(environment);
+    const appDataDir = await prepareLocalAntigravityScope({
+      profileDirectory: directory,
+      baseEnv,
+      environment,
+      scope: input.localScope,
+    });
     return {
       directory,
       tokenPath: join(acpDirectory, "acp_token.json"),
       environment,
       localCli: true,
+      appDataDir,
     };
   }
   if (process.platform !== "win32") {
@@ -407,7 +419,7 @@ export class AntigravityAcpClient {
     this.child = spawnCli(
       runtime.executablePath,
       runtime.source === "local-cli"
-        ? ["acp"]
+        ? antigravityLocalLaunchArgs(profile.directory, profile.appDataDir)
         : antigravityLaunchArgs(runtime, profile.directory),
       { cwd, env: profile.environment, stdio: ["pipe", "pipe", "pipe"], box: { ...antigravityProfileBox(profile.directory), ...(relay ? { relay: relay.socketPath } : {}) } },
       "bot",
