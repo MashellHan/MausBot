@@ -8627,9 +8627,9 @@ describe("harness HTTP API", () => {
       const away = await api("PUT", "/api/config", { tts: { provider: "elevenlabs" } });
       expect(away.body.tts).not.toHaveProperty("fishModel");
       const back = await api("PUT", "/api/config", { tts: { provider: "fish" } });
-      expect(back.body.tts).toMatchObject({ provider: "fish", fishModel: "s2.1-pro-free" });
+      expect(back.body.tts).toMatchObject({ provider: "fish", fishModel: "s3-pro-free" });
       const disk = JSON.parse(readFileSync(join(home, ".openmausbot", "config.json"), "utf8"));
-      expect(disk.tts).toMatchObject({ provider: "fish", fishModel: "s2.1-pro-free" });
+      expect(disk.tts).toMatchObject({ provider: "fish", fishModel: "s3-pro-free" });
     } finally {
       await api("PUT", "/api/config", { tts: { provider: "elevenlabs", voice: "", fishModel: "s2.1-pro" } }).catch(() => undefined);
     }
