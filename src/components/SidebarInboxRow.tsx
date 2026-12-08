@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { closeInbox, openInbox, useInboxPanel, useInboxSupport, useInboxView } from "@/state/inbox";
 import { useTeamPeople } from "@/state/team-people";
-import { PHONE_TOP_BUTTON } from "./SidebarSimpleTop";
+import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON } from "./SidebarSimpleTop";
 import { inboxFixes, waitingCount } from "./inbox/inbox-view";
 
 export function SidebarInboxMenuItem({ className, onOpened }: { className: string; onOpened: () => void }) {
@@ -12,7 +12,9 @@ export function SidebarInboxMenuItem({ className, onOpened }: { className: strin
   </button>;
 }
 
-export function SidebarInboxRow({ icons, large, running, hideEmpty = false, compactIcon = false, onOpened }: {
+export function SidebarInboxRow({ corner = false, icons, large, running, hideEmpty = false, compactIcon = false, onOpened }: {
+  /** A button in the top corner of Simple's sidebar in a framed window, beside Search and New, in place of the row. */
+  corner?: boolean;
   icons: boolean;
   /** Simple's row, sized as its bots' rows are. */
   large: boolean;
@@ -45,11 +47,11 @@ export function SidebarInboxRow({ icons, large, running, hideEmpty = false, comp
       </button>
     );
   }
-  if (icons) {
+  if (icons || corner) {
     return (
       <button type="button" data-sidebar-inbox={count} aria-label={label} title={label} aria-pressed={open} onClick={toggle}
-        className={cn("relative mx-auto mb-1 flex size-[46px] shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", open && "bg-raised text-ink")}>
-        <Inbox size={20} strokeWidth={1.5} aria-hidden="true" />
+        className={corner ? cn(SIMPLE_CORNER_BUTTON, "relative", open && "bg-ink/[0.06] text-ink") : cn("relative mx-auto mb-1 flex size-[46px] shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", open && "bg-raised text-ink")}>
+        <Inbox size={corner ? 18 : 20} strokeWidth={1.5} aria-hidden="true" />
         {count > 0 && <span aria-hidden="true" data-inbox-count className="absolute -end-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-warning px-0.5 text-[11px] font-semibold leading-4 text-panel">{shown}</span>}
         {dot}
       </button>

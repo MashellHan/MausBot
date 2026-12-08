@@ -28,6 +28,8 @@ export interface PairingOffer {
   code: string;
   expiresAt: number;
   url: string | null;
+  /** The phone-app link; a MausBot Relay one (with `e2e`) when the server has no address of its own. Absent on older servers. */
+  inviteUrl?: string | null;
   hint: string | null;
   credential?: string;
   serverName?: string;
@@ -96,6 +98,16 @@ export function phoneRefusedHost(url: string | null): string | null {
   }
 }
 
+
+/** The MausBot Relay link a phone scans when the server has no address of its own to put in a link; null otherwise. */
+export function relayInvite(offer: Pick<PairingOffer, "url" | "inviteUrl">): string | null {
+  if (offer.url || !offer.inviteUrl) return null;
+  try {
+    return new URL(offer.inviteUrl).searchParams.has("e2e") ? offer.inviteUrl : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The link another computer pastes into Connect to a server, and the address it names: the server's own link, else one made from the shared address. */
 export function computerLink(offer: Pick<PairingOffer, "url" | "code">, address: string | null): { link: string; address: string } | null {
@@ -240,7 +252,8 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   }
 
   const forOtherComputer = forComputer && offer ? computerLink(offer, address) : null;
-  const link = forComputer ? forOtherComputer?.link ?? null : offer?.nativeUrl ?? offer?.url ?? null;
+  const relay = !forComputer && offer ? relayInvite(offer) : null;
+  const link = forComputer ? forOtherComputer?.link ?? null : offer?.nativeUrl ?? offer?.url ?? relay;
   async function copyLink() {
     if (!link) return;
     const result = await copyText(link);
@@ -249,7 +262,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
 
   // A code for another computer is typed there, so the phone-only parts (QR, phone notes) stay out.
   const secretNote = offer && !forComputer ? phoneSecretNote(offer) : null;
-  const rawPhoneUrl = offer?.nativeUrl ?? offer?.url ?? null;
+  const rawPhoneUrl = offer?.nativeUrl ?? offer?.url ?? relay;
   const refusedHost = forComputer ? null : phoneRefusedHost(rawPhoneUrl);
   const phoneUrl = refusedHost ? null : rawPhoneUrl;
   const sameWifiOnly = !forComputer && !refusedHost && sameWifiOnlyLink(link);
@@ -285,7 +298,8 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
               )}
               <div className="flex flex-col gap-1">
                 {forOtherComputer && <div className="text-[12px] leading-4 text-ink-secondary">{t("connect.code")}</div>}
-                <div className="text-[20px] font-medium leading-7 tracking-[0.08em] text-ink tabular-nums" data-pairing-code="">{offer.nativeUrl ? null : offer.code}</div>
+                <div className="text-[20px] font-medium leading-7 tracking-[0.08em] text-ink tabular-nums" data-pairing-code="">{offer.nativeUrl || relay ? null : offer.code}</div>
+                {relay && !offer.nativeUrl ? <span data-pair-encrypted="" className="text-[13px] leading-[18px] text-ink-secondary">{t("phone.code.e2e.encrypted")}</span> : null}
                 <div className="text-[12px] leading-4 text-ink-secondary">{codeUntil(offer.expiresAt)}</div>
                 {offer.nativeOrigin && <code className="break-all text-[12px] text-ink-secondary">{offer.nativeOrigin}</code>}
               </div>

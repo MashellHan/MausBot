@@ -26,6 +26,7 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/SidebarConnectApps.tsx", snippet: "opacity-80 grayscale", why: "decorative app logos, already visible at 80% without hover; the whole Apps row is the tap target" },
   { file: "components/RichTable.tsx", snippet: "min-w-0 truncate pe-2 text-[12px] tabular-nums transition-opacity group-hover/table:opacity-0", why: "the row count making room for the table card's hover plate; nothing to tap" },
   { file: "components/PlacesRail.tsx", snippet: "h-2 opacity-0 group-hover/tile:opacity-100", why: "decorative pill beside a rail tile on hover; the tile is the tap target and has its own focus ring" },
+  { file: "components/BotProfileAvatarCard.tsx", snippet: "-top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-hairline/50 bg-menu", why: "expression name tooltip in the Mascot picker; the expression button itself is the tap target and carries the name in its aria-label" },
 ];
 
 function sourceFiles(dir: string): string[] {

@@ -55,6 +55,10 @@ vi.mock("@/lib/updater", () => ({
   useUpdaterState: () => fixture.updaterState,
 }));
 
+vi.mock("./pages/SettingsPageBody", () => ({
+  preloadSettingsPage: () => Promise.resolve(),
+}));
+
 vi.mock("@/lib/app-links", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/app-links")>();
   return {

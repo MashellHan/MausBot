@@ -207,8 +207,8 @@ with the bootstrap secret in its own context (`teamRosterSignature`). The answer
 
 ### Off a team
 
-Everyone has an Inbox: on a personal Cloud and in the desktop app with no account, the same row at the top of the sidebar
-opens the same panel. Each place keeps its own, where its bots live, and nothing syncs; the rail's "{name}: needs you"
+Everyone has an Inbox: on a personal Cloud and in the desktop app with no account, the same Inbox at the top of the sidebar
+(a button beside Search and New in Simple's framed window, a row otherwise) opens the same panel. Each place keeps its own, where its bots live, and nothing syncs; the rail's "{name}: needs you"
 says which place to open. There is one person, so nothing is routed and nobody's assistant answers. An approval or a
 question is the open card itself, listed from where it was asked, so one answer settles it however many surfaces show it
 and whatever was waiting before an upgrade is listed. `message_person` leaves out `to`: it posts one line in its
