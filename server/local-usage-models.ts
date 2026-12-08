@@ -6,13 +6,13 @@ import { listPriceFor } from "./model-prices.ts";
 import { activityListPriceFor } from "./model-manifest/activity-prices.ts";
 import { billableFor, type ModelPrice } from "./prices.ts";
 
-interface TokenAmounts {
+export interface TokenAmounts {
   input: number;
   output: number;
   cacheRead: number;
 }
 
-interface ModelObservation extends TokenAmounts {
+export interface ModelObservation extends TokenAmounts {
   provider: string;
   model: string;
 }
@@ -46,25 +46,29 @@ export function sameTokenAmounts(left: TokenAmounts, right: TokenAmounts): boole
   return fields.every((field) => left[field] === right[field]);
 }
 
-function modelRows(raw: unknown, totals: TokenAmounts): ModelObservation[] {
-  if (!Array.isArray(raw) || raw.length > maxDailyModels) return [];
+export function validateModelRows(raw: unknown, totals: TokenAmounts): ModelObservation[] | undefined {
+  if (!Array.isArray(raw) || raw.length > maxDailyModels) return undefined;
   const keys = new Set<string>();
   const result: ModelObservation[] = [];
   for (const candidate of raw) {
     const row = record(candidate);
-    if (!row) return [];
+    if (!row) return undefined;
     const { provider, model, input, output, cacheRead } = row;
     if (typeof provider !== "string" || !providers.has(provider) || typeof model !== "string" ||
         model.length > 120 || model.trim() !== model || model.toLowerCase() === "unknown" ||
         !modelLabel.test(model) || redactSecretsInText(model) !== model ||
-        !isCount(input) || !isCount(output) || !isCount(cacheRead) || input + output + cacheRead === 0) return [];
+        !isCount(input) || !isCount(output) || !isCount(cacheRead) || input + output + cacheRead === 0) return undefined;
     const key = `${provider}/${model}`;
-    if (keys.has(key)) return [];
+    if (keys.has(key)) return undefined;
     keys.add(key);
     result.push({ provider, model, input, output, cacheRead });
   }
   const observed = amounts(result);
-  return fields.every((field) => observed[field] <= totals[field]) ? result : [];
+  return fields.every((field) => observed[field] <= totals[field]) ? result : undefined;
+}
+
+function modelRows(raw: unknown, totals: TokenAmounts): ModelObservation[] {
+  return validateModelRows(raw, totals) ?? [];
 }
 
 export function retainedTokenObservation(row: Record<string, unknown>, newTokens: number, cacheRead: number): DailyTokenObservation | undefined {
@@ -97,7 +101,11 @@ export function createLocalTokenProjector(at: Date) {
     return { coverage: cached === row.cacheRead ? "ready" : "partial", usd };
   }
 
-  return (days: DailyTokenObservation[], coverage: LocalUsageCoverage): LocalUsageTokenDetails => {
+  function estimateModels(models: ModelObservation[], complete: boolean): LocalUsageEstimatedCost {
+    return combinedCost(models.map(estimate), complete);
+  }
+
+  const project = (days: DailyTokenObservation[], coverage: LocalUsageCoverage): LocalUsageTokenDetails => {
     const observed = days.flatMap((day) => day.models);
     const complete = coverage === "ready" && days.length > 0 && days.every((day) => sameTokenAmounts(amounts(day.models), day));
     const grouped = new Map<string, ModelObservation[]>();
@@ -115,4 +123,6 @@ export function createLocalTokenProjector(at: Date) {
       estimatedCost: combinedCost(rows.map((row) => row.estimatedCost), complete),
       models: { coverage: complete ? "ready" : rows.length ? "partial" : "unavailable", rows } };
   };
+
+  return Object.assign(project, { estimateModels });
 }

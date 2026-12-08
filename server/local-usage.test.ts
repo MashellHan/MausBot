@@ -1098,7 +1098,8 @@ describe("daily model attribution and Activities list estimates", () => {
         { model: "activities-unpriced-fixture", totalTokens: 4, estimatedCost: { coverage: "unavailable", usd: null } },
       ] } } });
     expect(windows["1"].tokenDetails!.estimatedCost.usd).toBeCloseTo(58.25 / 1e6, 12);
-    expect(response.trend.at(-1)?.tokenDetails).toEqual({ ...windows["1"].tokenDetails, cacheRead: 50 });
+    const { teams: _winTeams, ...windowDetailsWithoutTeams } = windows["1"].tokenDetails!;
+    expect(response.trend.at(-1)?.tokenDetails).toEqual({ ...windowDetailsWithoutTeams, cacheRead: 50 });
     expect(response.history?.find((row) => row.day === endDay)?.tokenDetails).toEqual(response.trend.at(-1)?.tokenDetails);
     expect(response.history?.find((row) => row.day === older)?.tokenDetails).toMatchObject({
       input: 10, output: 4, cacheRead: 50, models: { coverage: "ready", rows: [{ totalTokens: 64 }] },
@@ -1144,11 +1145,13 @@ describe("daily model attribution and Activities list estimates", () => {
     await writeFile(file, JSON.stringify(snapshot));
     expect((await usage.get()).windows?.["1"].tokenDetails).toEqual({
       input: 0, output: 0, estimatedCost: { coverage: "ready", usd: 0 }, models: { coverage: "ready", rows: [] },
+      teams: { coverage: "ready", rows: [] },
     });
     today.tokenStatus = "unavailable";
     await writeFile(file, JSON.stringify(snapshot));
     expect((await usage.get()).windows?.["1"].tokenDetails).toEqual({
       input: null, output: null, estimatedCost: { coverage: "unavailable", usd: null }, models: { coverage: "unavailable", rows: [] },
+      teams: { coverage: "unavailable", rows: [] },
     });
   });
 
@@ -1243,5 +1246,240 @@ describe("daily model attribution and Activities list estimates", () => {
     const attached = await createLocalUsageProvider({ file, teamPrFile, now: () => asOf }).get();
     expect(attached.teamPr?.status).toBe("ready");
     expect(attached.teamPr?.scopes[0]?.id).toBe("team-alpha");
+  });
+
+  it("projects 1/7/30d agent team and member token/cost breakdowns with honest partial and unattributed residuals", async () => {
+    const { file, snapshot } = await fixture(asOf);
+    const enrichedRow = (
+      date: string,
+      agentTokens: Array<Record<string, unknown>>,
+      models = [model("gpt-6.2-sol", 10, 4, 50)],
+    ) => ({
+      day: date,
+      tokenStatus: "ready",
+      input: 10,
+      output: 4,
+      cacheRead: 50,
+      newTokens: 14,
+      cacheWrite: 0,
+      totalTokens: 64,
+      models,
+      agentTokens,
+    });
+
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...snapshot,
+        trendHistory: {
+          version: 1,
+          daily: [
+            // Today: 2 teams attributed (50/64), leaving 14 unattributed tokens (4 input, 0 output, 10 cacheRead).
+            enrichedRow(endDay, [
+              {
+                id: "w6:p1",
+                name: "mausbot-back",
+                teamId: "w6",
+                teamName: "MausBot",
+                totalTokens: 32,
+                input: 4,
+                output: 2,
+                cacheRead: 26,
+                models: [model("gpt-6.2-sol", 4, 2, 26)],
+              },
+              {
+                id: "w2:p1",
+                name: "helper",
+                teamId: "w2",
+                teamName: "Ops",
+                totalTokens: 18,
+                input: 2,
+                output: 2,
+                cacheRead: 14,
+                models: [model("gpt-6.2-sol", 2, 2, 14)],
+              },
+            ]),
+            // Yesterday: legacy agentTokens row without split/models for w6:p1 -> makes 7d/30d splits null and cost partial.
+            enrichedRow(day(endDay, -1), [
+              {
+                id: "w6:p1",
+                name: "mausbot-back",
+                teamId: "w6",
+                teamName: "MausBot",
+                totalTokens: 64,
+              },
+            ]),
+            // 10 days ago: only in 30d window, fully enriched for w2:p1.
+            enrichedRow(day(endDay, -10), [
+              {
+                id: "w2:p1",
+                name: "helper",
+                teamId: "w2",
+                teamName: "Ops",
+                totalTokens: 64,
+                input: 10,
+                output: 4,
+                cacheRead: 50,
+                models: [model("gpt-6.2-sol", 10, 4, 50)],
+              },
+            ]),
+          ],
+        },
+      }),
+    );
+
+    const response = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    // Public trend[].agentTokens strips server-internal models while preserving optional splits.
+    expect(response.trend.at(-1)?.agentTokens).toEqual([
+      { id: "w6:p1", name: "mausbot-back", teamId: "w6", teamName: "MausBot", totalTokens: 32, input: 4, output: 2, cacheRead: 26 },
+      { id: "w2:p1", name: "helper", teamId: "w2", teamName: "Ops", totalTokens: 18, input: 2, output: 2, cacheRead: 14 },
+    ]);
+
+    const teams1 = response.windows!["1"].tokenDetails!.teams!;
+    expect(teams1.coverage).toBe("ready");
+    expect(teams1.rows).toHaveLength(2);
+    expect(teams1.rows[0]).toMatchObject({
+      teamId: "w6",
+      teamName: "MausBot",
+      totalTokens: 32,
+      input: 4,
+      output: 2,
+      cacheRead: 26,
+      estimatedCost: { coverage: "ready" },
+      members: [{ id: "w6:p1", name: "mausbot-back", totalTokens: 32, input: 4, output: 2, cacheRead: 26, estimatedCost: { coverage: "ready" } }],
+    });
+    expect(teams1.unattributed).toMatchObject({
+      totalTokens: 14,
+      input: 4,
+      output: 0,
+      cacheRead: 10,
+      estimatedCost: { coverage: "ready" },
+    });
+    const total1Usd = teams1.rows.reduce((sum, row) => sum + (row.estimatedCost.usd ?? 0), 0) + (teams1.unattributed?.estimatedCost.usd ?? 0);
+    expect(total1Usd).toBeCloseTo(response.windows!["1"].tokenDetails!.estimatedCost.usd!, 12);
+
+    // 7d: w6 includes legacy day -> null splits + partial cost; w2 only has today -> exact splits + ready cost.
+    const teams7 = response.windows!["7"].tokenDetails!.teams!;
+    expect(teams7.coverage).toBe("partial");
+    expect(teams7.rows[0]).toMatchObject({
+      teamId: "w6",
+      totalTokens: 96,
+      input: null,
+      output: null,
+      cacheRead: null,
+      estimatedCost: { coverage: "partial" },
+    });
+    expect(teams7.rows[1]).toMatchObject({
+      teamId: "w2",
+      totalTokens: 18,
+      input: 2,
+      output: 2,
+      cacheRead: 14,
+      estimatedCost: { coverage: "ready" },
+    });
+    expect(teams7.unattributed?.input).toBeNull();
+
+    // 30d: includes day -10 for w2:p1 (18 + 64 = 82).
+    const teams30 = response.windows!["30"].tokenDetails!.teams!;
+    expect(teams30.rows.find((row) => row.teamId === "w2")).toMatchObject({
+      totalTokens: 82,
+      input: 12,
+      output: 6,
+      cacheRead: 64,
+      estimatedCost: { coverage: "ready" },
+    });
+  });
+
+  it("keeps teams.coverage ready on unattributed-only days with complete models, and partial when unattributed models are incomplete", async () => {
+    const { file, snapshot } = await fixture(asOf);
+
+    // Case 1: unattributed-only day with complete day models -> coverage is "ready", not "partial".
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...snapshot,
+        trendHistory: {
+          version: 1,
+          daily: [
+            {
+              day: endDay,
+              tokenStatus: "ready",
+              input: 10,
+              output: 4,
+              cacheRead: 50,
+              newTokens: 14,
+              cacheWrite: 0,
+              totalTokens: 64,
+              models: [model("gpt-6.2-sol", 10, 4, 50)],
+            },
+          ],
+        },
+      }),
+    );
+    const unattributedReady = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    expect(unattributedReady.windows!["1"].tokenDetails!.teams).toMatchObject({
+      coverage: "ready",
+      rows: [],
+      unattributed: {
+        totalTokens: 64,
+        input: 10,
+        output: 4,
+        cacheRead: 50,
+        estimatedCost: { coverage: "ready" },
+      },
+    });
+    expect(unattributedReady.windows!["1"].tokenDetails!.teams!.unattributed!.estimatedCost.usd).toBeCloseTo(
+      unattributedReady.windows!["1"].tokenDetails!.estimatedCost.usd!,
+      12,
+    );
+
+    // Case 2: attributed day with unattributed remainder but incomplete day models -> teams.coverage is "partial" and unattributed cost is NOT ready/0.
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...snapshot,
+        trendHistory: {
+          version: 1,
+          daily: [
+            {
+              day: endDay,
+              tokenStatus: "ready",
+              input: 10,
+              output: 4,
+              cacheRead: 50,
+              newTokens: 14,
+              cacheWrite: 0,
+              totalTokens: 64,
+              // Incomplete day models (only 50/64 tokens) -> residual unattributed models are incomplete.
+              models: [model("gpt-6.2-sol", 6, 4, 40)],
+              agentTokens: [
+                {
+                  id: "w6:p1",
+                  name: "mausbot-back",
+                  teamId: "w6",
+                  teamName: "MausBot",
+                  totalTokens: 50,
+                  input: 6,
+                  output: 4,
+                  cacheRead: 40,
+                  models: [model("gpt-6.2-sol", 6, 4, 40)],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const incompleteUnattributed = await createLocalUsageProvider({ file, now: () => asOf }).get();
+    expect(incompleteUnattributed.windows!["1"].tokenDetails!.teams).toMatchObject({
+      coverage: "partial",
+      unattributed: {
+        totalTokens: 14,
+        input: 4,
+        output: 0,
+        cacheRead: 10,
+        estimatedCost: { coverage: "unavailable", usd: null },
+      },
+    });
   });
 });

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type {
-  LocalUsageAgentTokenRow, LocalUsageCategory, LocalUsageCoverage, LocalUsagePrSourceCoverage, LocalUsageResponse,
+  LocalUsageCategory, LocalUsageCoverage, LocalUsagePrSourceCoverage, LocalUsageResponse,
   LocalUsageSourceCoverage, LocalUsageTokenStatus, LocalUsageTrendDay, LocalUsageWindow,
   LocalUsageComparison, LocalUsageCountComparison, LocalUsageCounts, LocalUsageRepositories, LocalUsageWeekChange,
 } from "../shared/local-dashboard.ts";
@@ -11,7 +11,7 @@ import { redactSecretsInText } from "../shared/redact.ts";
 import { createLocalUsageMergedReader } from "./local-usage-merged.ts";
 import { createLocalUsageGithubReader } from "./local-usage-github.ts";
 import { createLocalTeamPrProvider, type LocalTeamPrProvider } from "./local-team-pr.ts";
-import { retainedAgentTokens } from "./local-usage-agents.ts";
+import { buildTeamBreakdown, publicAgentTokens, retainedAgentTokens, type RetainedAgentTokenRow } from "./local-usage-agents.ts";
 import {
   createLocalTokenProjector, retainedTokenObservation, sameTokenAmounts, type DailyTokenObservation,
 } from "./local-usage-models.ts";
@@ -610,6 +610,7 @@ function project(raw: unknown, now: number): LocalUsageResponse {
   const { history, retained, retainedAgents } = tokenHistory(snapshot.trendHistory, endDay, recentTrend, baseline);
   const projectTokens = createLocalTokenProjector(new Date(now));
   const recentObservations = new Map<string, DailyTokenObservation>();
+  const recentAgentRows = new Map<string, RetainedAgentTokenRow[]>();
 
   function observe(row: LocalUsageTrendDay, rawDay: DailyRow | undefined) {
     if (row.tokenStatus === "unavailable") return;
@@ -623,21 +624,23 @@ function project(raw: unknown, now: number): LocalUsageResponse {
     if (saved && matches(saved)) return saved;
   }
 
-  function attachAgentTokens(row: LocalUsageTrendDay, rawDay: DailyRow | undefined) {
-    if (row.agentTokens || row.tokenStatus === "unavailable" || row.totalTokens === null) return;
+  function attachAgentTokens(row: LocalUsageTrendDay, rawDay: DailyRow | undefined): RetainedAgentTokenRow[] | undefined {
+    if (row.tokenStatus === "unavailable" || row.totalTokens === null) return undefined;
     const saved = retainedAgents.get(row.day);
-    if (!saved) return;
-    if (saved.newTokens !== row.newTokens || saved.cacheRead !== row.cacheRead || saved.totalTokens !== row.totalTokens) return;
+    if (!saved) return undefined;
+    if (saved.newTokens !== row.newTokens || saved.cacheRead !== row.cacheRead || saved.totalTokens !== row.totalTokens) return undefined;
     if (rawDay && rawDay.tokenStatus !== "unavailable" && saved.input !== undefined && saved.output !== undefined) {
       const { input, output, cacheRead } = totals(rawDay);
-      if (input !== saved.input || output !== saved.output || cacheRead !== saved.cacheRead) return;
+      if (input !== saved.input || output !== saved.output || cacheRead !== saved.cacheRead) return undefined;
     }
-    row.agentTokens = saved.agentTokens;
+    if (!row.agentTokens) row.agentTokens = publicAgentTokens(saved.agentTokens);
+    return saved.agentTokens;
   }
 
   for (const row of recentTrend) {
     const rawDay = daily.get(row.day);
-    attachAgentTokens(row, rawDay);
+    const attached = attachAgentTokens(row, rawDay);
+    if (attached) recentAgentRows.set(row.day, attached);
     const observation = observe(row, rawDay);
     if (!observation) continue;
     recentObservations.set(row.day, observation);
@@ -651,8 +654,13 @@ function project(raw: unknown, now: number): LocalUsageResponse {
     if (observation) row.tokenDetails = { ...projectTokens([observation], row.tokenStatus), cacheRead: observation.cacheRead };
   }
   for (const window of Object.values(windows)) {
-    const observations = [...recentObservations].filter(([day]) => day >= window.startDay).map(([, row]) => row);
-    window.tokenDetails = projectTokens(observations, window.tokenCoverage);
+    const windowDays = recentTrend.filter((row) => row.day >= window.startDay && row.day <= window.endDay);
+    const observations = windowDays
+      .map((row) => recentObservations.get(row.day))
+      .filter((obs): obs is DailyTokenObservation => obs !== undefined);
+    const tokenDetails = projectTokens(observations, window.tokenCoverage);
+    tokenDetails.teams = buildTeamBreakdown(window, windowDays, recentObservations, recentAgentRows, projectTokens);
+    window.tokenDetails = tokenDetails;
   }
 
   const sixty = buildWindow(60, endDay, asOf, comparisonDaily, sources, prs, prComplete, prCoverage, observedCategories,
@@ -669,7 +677,7 @@ interface RetainedAgentDay {
   newTokens: number;
   cacheRead: number;
   totalTokens: number;
-  agentTokens: LocalUsageAgentTokenRow[];
+  agentTokens: RetainedAgentTokenRow[];
 }
 
 function tokenHistory(raw: unknown, endDay: string, recent: LocalUsageTrendDay[], baseline: LocalUsageTrendDay[]) {
@@ -695,7 +703,7 @@ function tokenHistory(raw: unknown, endDay: string, recent: LocalUsageTrendDay[]
           const observation = retainedTokenObservation(row, newTokens, cacheRead);
           if (observation) retained.set(day, observation);
           if (totalTokens !== null) {
-            const agentTokens = retainedAgentTokens(row.agentTokens, totalTokens);
+            const agentTokens = retainedAgentTokens(row.agentTokens, totalTokens, observation);
             if (agentTokens) {
               const split = observation ? { input: observation.input, output: observation.output } : {};
               retainedAgents.set(day, { ...split, newTokens, cacheRead, totalTokens, agentTokens });
