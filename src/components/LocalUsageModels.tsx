@@ -32,12 +32,12 @@ export function CostAmount({ estimate, className }: { estimate?: Cost; className
   return <span data-usage-cost-amount className={cn(priced ? "font-medium text-warning" : "text-ink-secondary", className)} title={coverage} aria-description={coverage}>{costText(estimate)}</span>;
 }
 
-function usableCost(estimate?: Cost): number | null {
+export function usableCost(estimate?: Cost): number | null {
   const usd = estimate?.usd;
   return estimate?.coverage !== "unavailable" && typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
 }
 
-function ShareBar({ share }: { share: number }) {
+export function ShareBar({ share }: { share: number }) {
   return <div aria-hidden="true" className="mt-1 h-1 min-w-16 overflow-hidden rounded-sm bg-inset">
     <div className="h-full bg-accent/75" style={{ width: `${share * 100}%` }} />
   </div>;
