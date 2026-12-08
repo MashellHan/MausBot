@@ -179,7 +179,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
     config: AcpConfig,
     instanceId: string,
     threadId?: string,
-  ): Promise<{ command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[] }>;
+  ): Promise<{ command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[]; cleanup?: () => Promise<void> }>;
   /** Snapshot override for agents whose binary has no conventional --version. */
   snapshot?(
     env: Record<string, string | undefined>,
@@ -748,6 +748,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               const content = u.content;
               const delta = content?.text;
               if (content?.type === "image" && typeof content.data === "string" && content.data) {
+                if (current.state.failedChunk) {
+                  current.state.text += current.state.failedChunk.chunk;
+                  current.state.failedChunk = null;
+                }
                 current.flushAssistantText();
                 trackAssistantImage(current.state);
                 emit({
@@ -789,6 +793,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               break;
             }
             case "tool_call": {
+              if (current.state.failedChunk) {
+                current.state.text += current.state.failedChunk.chunk;
+                current.state.failedChunk = null;
+              }
               current.flushAssistantText();
               trackRunningTool(current, u, "pending"); current.toolDetails.record(u, true);
               // ACP can send a tool_call already marked completed or failed (e.g. on a denied permission) with no
@@ -1514,11 +1522,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           throw new Error(support.loginNote);
         }
         const cwd = mkdtempSync(join(await support.oneShotFolder?.() ?? tmpdir(), "omb-acp-memory-"));
+        let cleanupLaunch: (() => Promise<void>) | undefined;
         try {
           const turnModel = oneShotTurnModel(support, env, options, catalog.models);
           const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd, ...(turnModel ? { model: turnModel } : {}) } as SendTurnInput;
           const model = applyOneShotEnv(support, env, options, catalog.models, { fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [], ...(turnModel ? { model: turnModel } : {}) });
-          const launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[] } = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId) : { command: turnConfig.cli };
+          const launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[]; cleanup?: () => Promise<void> } = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId, turn.threadId) : { command: turnConfig.cli };
+          cleanupLaunch = launch.cleanup;
           const spawnEnv = launch.env ?? env;
           return await runAcpOneShot({
             displayName: support.displayName,
@@ -1553,6 +1563,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         } finally {
           // On Windows the engine can hold the folder a moment after exit.
           try { rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
+          await cleanupLaunch?.().catch(() => undefined);
         }
       };
 

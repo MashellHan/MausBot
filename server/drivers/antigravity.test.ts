@@ -2398,4 +2398,88 @@ describe("local agy CLI support", () => {
     expect(blocks![0]!.text).toContain("/\u200Bplan.");
     expect(blocks![0]!.text).toContain("\n\n/learn user command");
   }, 20_000);
+
+  it("catches a post-end_turn executor error chunk during async tool drain and starts the next turn in a fresh session", async () => {
+    ensureDirs();
+    const root = mkdtempSync(join(tmpdir(), "omb-agy-post-drain-error-"));
+    scratch.push(root);
+    const home = join(root, "home");
+    const bin = join(root, "bin");
+    const rpcFile = join(root, "rpc.jsonl");
+    mkdirSync(join(home, ".gemini"), { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(home, ".gemini", ".env"), 'GEMINI_API_KEY="synthetic"\nGOOGLE_GEMINI_BASE_URL="http://127.0.0.1:7024"\n');
+    createFakeLocalAgy(bin, `
+      import { appendFileSync } from "node:fs";
+      import { createInterface } from "node:readline";
+      const send = (obj) => console.log(JSON.stringify({ jsonrpc: "2.0", ...obj }));
+      let promptCount = 0;
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const msg = JSON.parse(line);
+        appendFileSync(${JSON.stringify(rpcFile)}, JSON.stringify({ pid: process.pid, method: msg.method, argv: process.argv.slice(2) }) + "\\n");
+        if (msg.method === "initialize") {
+          send({ id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "antigravity-acp", version: "1.5.25" }, authMethods: [] } });
+        } else if (msg.method === "session/new") {
+          send({ id: msg.id, result: { sessionId: "agy-drain-session-" + process.pid, configOptions: [] } });
+        } else if (msg.method === "session/prompt") {
+          promptCount += 1;
+          const sid = msg.params.sessionId;
+          const fullPrompt = (msg.params.prompt ?? []).map((b) => b.text ?? "").join("\\n");
+          if (!fullPrompt.includes("follow up")) {
+            send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "tool_call", toolCallId: "t1", title: "run_command", status: "in_progress" } } });
+            send({ id: msg.id, result: { stopReason: "end_turn" } });
+            setTimeout(() => {
+              send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" } } });
+              send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "⚠ agent executor error: generating and executing: failed to build generate content request: tool call id call_abc not found in map" } } } });
+              send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "usage_update", used: 100, size: 1000 } } });
+            }, 30);
+          } else {
+            send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "recovered reply" } } } });
+            send({ id: msg.id, result: { stopReason: "end_turn" } });
+          }
+        } else {
+          send({ id: msg.id, result: {} });
+        }
+      });
+    `);
+
+    const pathSep = process.platform === "win32" ? ";" : ":";
+    vi.spyOn(envPath, "augmentedPath").mockReturnValue(`${bin}${pathSep}${process.env.PATH ?? ""}`);
+    instance = await AntigravityDriver.create({
+      instanceId: `antigravity-post-drain-${randomUUID()}`,
+      displayName: "Antigravity Local",
+      enabled: true,
+      config: { cli: "agy", fullAuto: true },
+      environment: { HOME: home },
+    });
+    await instance.startupModelRefresh;
+
+    const threadId = `thread-agy-post-drain-${randomUUID()}`;
+    recorder = recordEvents(instance.adapter);
+    const first = await instance.adapter.sendTurn({ threadId, text: "trigger-post-drain-error", approvalMode: "full", cwd: root });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId)).toMatchObject({ ok: false });
+    const firstEvents = recorder.events.filter((e) => e.turnId === first.turnId);
+    expect(firstEvents.some((e) => e.type === "runtime.error" && /starts a fresh/u.test(e.message))).toBe(true);
+    expect(firstEvents.some((e) => e.type === "item.completed" && e.itemType === "assistant_text" && e.text.includes("agent executor error"))).toBe(false);
+    const started = firstEvents.find((e) => e.type === "session.started") as { sessionId: string };
+
+    const fullRecovery = "Person: trigger-post-drain-error\nBot: (failed)\nPerson: follow up";
+    const second = await instance.adapter.sendTurn({
+      threadId,
+      text: "follow up",
+      approvalMode: "full",
+      resumeCursor: started.sessionId,
+      recoveryText: fullRecovery,
+      cwd: root,
+    });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId)).toMatchObject({ ok: true });
+    const calls = readFileSync(rpcFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { pid: number; method: string; argv: string[] });
+    const secondPrompt = calls.findLast((c) => c.method === "session/prompt")!;
+    const firstPrompt = calls.find((c) => c.method === "session/prompt")!;
+    expect(secondPrompt.pid).not.toBe(firstPrompt.pid);
+    expect(secondPrompt.argv).toEqual(firstPrompt.argv);
+    const secondCalls = calls.filter((c) => c.pid === secondPrompt.pid);
+    expect(secondCalls.map((c) => c.method)).toContain("session/new");
+    expect(secondCalls.map((c) => c.method)).not.toContain("session/resume");
+  }, 20_000);
 });

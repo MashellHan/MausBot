@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, chmod, mkdir, readFile, stat } from "node:fs/promises";
+import { access, chmod, lstat, mkdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
@@ -23,7 +23,10 @@ export interface LocalAntigravityCli {
 interface ParsedGeminiDotEnv {
   hasApiKey: boolean;
   googleGeminiBaseUrl?: string;
+  agyRavenBaseUrl?: string;
 }
+
+const MAX_LOCAL_CONFIG_BYTES = 256 * 1024;
 
 const MODEL_ID_PATTERN = /\/models\/([^/?#]+)$/u;
 const LOOPBACK_GEMINI_API_PATTERN = /^gemini-api:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?\//iu;
@@ -43,6 +46,7 @@ function unquoteEnvValue(raw: string): string {
 function parseGeminiDotEnv(source: string): ParsedGeminiDotEnv {
   let hasApiKey = false;
   let googleGeminiBaseUrl: string | undefined;
+  let agyRavenBaseUrl: string | undefined;
   for (const rawLine of source.split(/\r?\n/u)) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
@@ -53,9 +57,44 @@ function parseGeminiDotEnv(source: string): ParsedGeminiDotEnv {
       hasApiKey = unquoteEnvValue(rawValue!).trim().length > 0;
     } else if (key === "GOOGLE_GEMINI_BASE_URL") {
       googleGeminiBaseUrl = unquoteEnvValue(rawValue!).trim() || undefined;
+    } else if (key === "AGY_RAVEN_BASE_URL") {
+      agyRavenBaseUrl = unquoteEnvValue(rawValue!).trim() || undefined;
     }
   }
-  return { hasApiKey, googleGeminiBaseUrl };
+  return { hasApiKey, googleGeminiBaseUrl, agyRavenBaseUrl };
+}
+
+/** Reads a small regular, non-symlink file so hostile symlinks or huge files under `~/.gemini` cannot be copied into a scoped profile. */
+async function readSmallRegularFile(path: string, maxBytes: number = MAX_LOCAL_CONFIG_BYTES): Promise<string | null> {
+  try {
+    const info = await lstat(path);
+    if (info.isSymbolicLink() || !info.isFile() || info.size > maxBytes) return null;
+    return await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+async function ensurePrivateDirectory(root: string, segments: readonly string[] = []): Promise<string> {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const rootInfo = await lstat(root);
+  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+    throw new Error(`Antigravity profile path is not a regular directory: ${root}`);
+  }
+  if (process.platform !== "win32") await chmod(root, 0o700);
+  let current = root;
+  for (const segment of segments) {
+    current = join(current, segment);
+    await mkdir(current, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+      if (error?.code !== "EEXIST") throw error;
+    });
+    const info = await lstat(current);
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw new Error(`Antigravity scoped directory is not a regular directory: ${current}`);
+    }
+    if (process.platform !== "win32") await chmod(current, 0o700);
+  }
+  return current;
 }
 
 async function readJsonBestEffort(path: string): Promise<Record<string, unknown> | null> {
@@ -101,6 +140,7 @@ export async function readLocalAntigravityConfig(
   const hasApiKey = Boolean(env.GEMINI_API_KEY?.trim() || dotEnv.hasApiKey);
   let baseUrl = env.AGY_RAVEN_BASE_URL?.trim()
     || env.GOOGLE_GEMINI_BASE_URL?.trim()
+    || dotEnv.agyRavenBaseUrl
     || dotEnv.googleGeminiBaseUrl
     || undefined;
 
@@ -208,6 +248,8 @@ export function antigravityLocalLaunchArgs(profileDirectory: string, appDataDir:
   return ["acp", "--gemini-dir", profileDirectory, "--app-data-dir", appDataDir];
 }
 
+/** Security: only used to hydrate the child ACP spawn environment when `~/.gemini/.env` holds the user's local-cli
+ * credentials; never persisted into profile files or returned to callers outside the child env. */
 function parseLocalGeminiDotEnv(source: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const rawLine of source.split(/\r?\n/u)) {
@@ -233,25 +275,42 @@ export async function prepareLocalAntigravityScope(input: {
 }): Promise<string> {
   const segments = antigravityLocalAppDataSegments(input.scope);
   const appDataDir = segments.join("/");
-  const scopedDir = join(input.profileDirectory, ...segments);
-  await mkdir(scopedDir, { recursive: true, mode: 0o700 });
-  if (process.platform !== "win32") {
-    await chmod(input.profileDirectory, 0o700);
-    await chmod(scopedDir, 0o700);
-  }
+  const scopedDir = await ensurePrivateDirectory(input.profileDirectory, segments);
+  // Pre-create `conversations/` so turn-1 outcome checks can prove the directory before the CLI writes `<sessionId>.db`.
+  await ensurePrivateDirectory(scopedDir, ["conversations"]);
   const home = input.baseEnv.HOME || input.baseEnv.USERPROFILE || homedir();
   const userGeminiDir = join(home, ".gemini");
   if (!input.environment.GEMINI_API_KEY?.trim() || (!input.environment.GOOGLE_GEMINI_BASE_URL?.trim() && !input.environment.AGY_RAVEN_BASE_URL?.trim())) {
-    try {
-      const dotEnvValues = parseLocalGeminiDotEnv(await readFile(join(userGeminiDir, ".env"), "utf8"));
+    const rawDotEnv = await readSmallRegularFile(join(userGeminiDir, ".env"));
+    if (rawDotEnv !== null) {
+      const dotEnvValues = parseLocalGeminiDotEnv(rawDotEnv);
       for (const [key, value] of Object.entries(dotEnvValues)) {
         if (!input.environment[key]?.trim()) input.environment[key] = value;
       }
-    } catch {}
+    }
   }
-  try {
-    const userCliSettings = await readFile(join(userGeminiDir, "antigravity-cli", "settings.json"), "utf8");
-    writeFileAtomic(join(scopedDir, "settings.json"), userCliSettings, { mode: 0o600 });
-  } catch {}
+  const userCliSettings = await readSmallRegularFile(join(userGeminiDir, "antigravity-cli", "settings.json"));
+  if (userCliSettings !== null) {
+    let validObject = false;
+    try {
+      const parsed = JSON.parse(userCliSettings) as unknown;
+      validObject = Boolean(parsed && typeof parsed === "object" && !Array.isArray(parsed));
+    } catch {}
+    if (validObject) {
+      const targetPath = join(scopedDir, "settings.json");
+      const existing = await readSmallRegularFile(targetPath);
+      if (existing !== userCliSettings) {
+        writeFileAtomic(targetPath, userCliSettings, { mode: 0o600 });
+      }
+    }
+  }
   return appDataDir;
+}
+
+/** Removes an ephemeral one-shot local-cli scope directory (for example memory-text runs) once its child process exits. */
+export async function cleanupLocalAntigravityScope(profileDirectory: string, scope: string): Promise<void> {
+  const trimmed = scope.trim();
+  if (!trimmed) return;
+  const scopedDir = join(profileDirectory, ...antigravityLocalAppDataSegments(trimmed));
+  await rm(scopedDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }).catch(() => undefined);
 }

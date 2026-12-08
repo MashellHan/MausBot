@@ -41,6 +41,7 @@ import {
   verifyAntigravityBrowserHelper,
 } from "./antigravity-acp.ts";
 import { antigravityHarnessFailure, antigravityLimitFacts, antigravityReplyFailure, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
+import { cleanupLocalAntigravityScope } from "./antigravity-local.ts";
 import { splitAntigravityThinking } from "./antigravity-models.ts";
 import { AntigravityAuthController } from "./antigravity-auth.ts";
 import { AntigravityCliLogin, type LoginProcesses } from "./antigravity-native-login.ts";
@@ -292,6 +293,9 @@ const support: AcpSupport = {
         : antigravityLaunchArgs(runtime, profile.directory),
       env: profile.environment,
       ...antigravityProfileBox(profile.directory),
+      ...(runtime.source === "local-cli" && threadId
+        ? { cleanup: () => cleanupLocalAntigravityScope(profile.directory, threadId) }
+        : {}),
     };
   },
 
@@ -362,6 +366,7 @@ const support: AcpSupport = {
     let profile: AntigravityProfile;
     try {
       runtime = await resolveAntigravityRuntime(config.cli, env);
+      if (runtime.source === "local-cli") return true;
       profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
     } catch {
       return false;

@@ -105,12 +105,16 @@ export function trackRunningTool(current: AcpTurn, update: { toolCallId?: unknow
 }
 
 /** Adds a text chunk to the unsent reply. A chunk `read` names a failed model call is held back instead, so no flush
- * sends it; later words return it to the reply, as it was not the agent's last. */
+ * sends it; later non-error words return it to the reply, as it was not the agent's last. */
 export function receiveText(state: AcpTurn["state"], delta: string, read: AcpDriverHooks["replyFailure"]): void {
-  if (state.failedChunk) state.text += state.failedChunk.chunk;
   const failure = read?.(delta) ?? null;
-  state.failedChunk = failure === null ? null : { chunk: delta, failure };
-  if (failure === null) state.text += delta;
+  if (failure !== null) {
+    state.failedChunk = { chunk: delta, failure };
+    return;
+  }
+  if (state.failedChunk) state.text += state.failedChunk.chunk;
+  state.failedChunk = null;
+  state.text += delta;
 }
 
 /** Words the person can see: the turn has replied, and the wordless window after a tool is closed. */

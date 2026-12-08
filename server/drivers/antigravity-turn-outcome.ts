@@ -52,7 +52,7 @@ const UNDECODABLE_MEDIA = /\bfile or media data is empty, corrupted, or malforme
 const CORRUPTED_TRAJECTORY = /\b(?:failed to build generate content request:\s*tool call id \S+ not found in map|expected pending tool step at index \d+,\s*got status [A-Z0-9_]+|pending function calls need responses before another message)\b/i;
 // Antigravity CLI 1.5.x streams fatal executor errors as a standalone `⚠ agent executor error: ...` chat chunk and
 // finishes the prompt with `end_turn` instead of returning an RPC error.
-const AGENT_EXECUTOR_ERROR_CHUNK = /^\s*⚠\s*agent executor error:\s*([\s\S]+)$/u;
+const AGENT_EXECUTOR_ERROR_CHUNK = /^\s*⚠\uFE0F?\s*agent executor error:\s*([\s\S]+)$/u;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp:([^\s\]]+)/;
 const RESET_DELAY = /\bquotaResetDelay:((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]])/;
 // google.rpc.RetryInfo, which plain rate limits carry instead of a quota reset.
