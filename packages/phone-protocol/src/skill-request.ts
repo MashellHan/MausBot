@@ -67,6 +67,31 @@ export interface SkillRequestCardData {
   teammates?: TeammateSkillChange[];
   /** The change is to a skill on all of the person's bots, not this bot's own. */
   allBots?: true;
+  /** Set once the decision has been handed back to the turn that parked on this card. */
+  resumed?: boolean;
+}
+
+export type SkillBatchItemStatus = "pending" | "applied" | "rejected" | "failed";
+
+export interface SkillBatchItem extends SkillRequestCardData {
+  status: SkillBatchItemStatus;
+  error?: string;
+  /** What the person chose for this item; kept apart from the processing status so a failed approval is not read as a denial. */
+  decision?: "allow" | "deny";
+}
+
+/** A reviewed set of learned-skill writes. Staged files and per-item application replay stay in the skill store. */
+export interface SkillBatchCardData {
+  version: 1;
+  batchId: string;
+  botId: string;
+  threadId: string;
+  items: SkillBatchItem[];
+  decisionVersion: number;
+  createdAt: number;
+  resumed?: boolean;
+  /** Why recording the outcomes could not finish; carried into the resumed model's text. */
+  settlementMessage?: string;
 }
 
 /** The hash a current client may echo after it displayed the complete

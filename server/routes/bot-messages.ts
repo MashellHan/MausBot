@@ -56,7 +56,7 @@ type RunningInstance = ReturnType<ProviderRegistry["get"]>;
 type SkillResolution =
   | { claimed: false }
   | { claimed: true; status: number; error: string }
-  | { claimed: true; outcome: "allowed-once" | "rejected"; alreadySettled?: true };
+  | { claimed: true; outcome: "allowed-once" | "rejected"; alreadySettled?: true; settlementPending?: true; message?: string };
 
 type CardAnswer = { botId: string; botName?: string; threadId: string; requestId: string; behavior: string };
 
@@ -118,8 +118,8 @@ export interface BotMessageRouteDeps {
   resolveAndSendRoutine(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendProfile(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendModel(res: ServerResponse, args: CardAnswer): boolean;
-  resolveSkillRequest(args: CardAnswer & { behavior: Behavior; reviewedSha256?: string }): SkillResolution;
-  sendSkillResolution(res: ServerResponse, result: SkillResolution): boolean;
+  resolveSkillRequest(args: CardAnswer & { behavior: Behavior; reviewedSha256?: string; decisions?: Record<string, "allow" | "deny">; reviewedSha256ByStage?: Record<string, string> }): SkillResolution;
+  sendSkillResolution(res: ServerResponse, result: SkillResolution, threadId: string, requestId: string): boolean;
   answerRequest(
     threadId: string, instanceId: string, requestId: string, behavior: Behavior, message?: string,
     decidedFor?: { id: string; name: string }, always?: boolean, rememberCommand?: boolean,
@@ -767,13 +767,9 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           behavior,
         })) return;
         if (sendSkillResolution(res, resolveSkillRequest({
-          botId: bot.id,
-          botName: bot.name,
-          threadId: bot.threadId,
-          requestId: String(body.requestId),
-          behavior,
-          reviewedSha256,
-        }))) return;
+          botId: bot.id, botName: bot.name, threadId: bot.threadId, requestId: String(body.requestId), behavior,
+          reviewedSha256, decisions: body.skillDecisions, reviewedSha256ByStage: body.reviewedSha256ByStage,
+        }), bot.threadId, String(body.requestId))) return;
         const requestId = String(body.requestId);
         const own = await harnessCardOutcome(bot.threadId, requestId, behavior, body.message);
         if (own) return json(res, 200, { ok: true, outcome: own });
@@ -814,20 +810,16 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (access) return json(res, access.status, access.body);
         if (resolveAndSendTrust(res, threadId, requestId, behavior)) return;
         const skillCard = store.messagesFor(threadId).find(
-          (message) => message.card?.requestId === requestId && message.card.skillRequest,
+          (message) => message.card?.requestId === requestId && (message.card.skillRequest || message.card.skillBatch),
         );
-        if (skillCard?.card?.skillRequest) {
+        if (skillCard?.card) {
           const skillBotId = skillCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!skillBotId) return json(res, 400, { error: "this skill request has no valid owner" });
           const skillOwner = store.bot(skillBotId);
           if (sendSkillResolution(res, resolveSkillRequest({
-            botId: skillBotId,
-            botName: skillOwner?.name,
-            threadId,
-            requestId,
-            behavior,
-            reviewedSha256,
-          }))) return;
+            botId: skillBotId, botName: skillOwner?.name, threadId, requestId, behavior,
+            reviewedSha256, decisions: body.skillDecisions, reviewedSha256ByStage: body.reviewedSha256ByStage,
+          }), threadId, requestId)) return;
         }
         const routineCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && message.card.routineRequest,

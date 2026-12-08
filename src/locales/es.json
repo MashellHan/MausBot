@@ -7217,5 +7217,8 @@
   "skills.library.addDepartment": "Añadir un departamento",
   "skills.library.removeDepartment": "Dejar de darlo a {department}",
   "decider.jobs.turnEffortWait": "Para los bots cuyo esfuerzo está en Automático, decide cuánto reflexiona la IA sobre cada mensaje. Usa tu propia clave y puede retrasar el inicio de la respuesta. En Claude, un nivel nuevo reinicia su sesión.",
-  "decider.test.overRoutingBudget": "Eso es más lento que el tiempo de espera de {ms} ms para el enrutamiento de salas, por lo que las salas volverían al líder. Prueba un modelo más rápido."
+  "decider.test.overRoutingBudget": "Eso es más lento que el tiempo de espera de {ms} ms para el enrutamiento de salas, por lo que las salas volverían al líder. Prueba un modelo más rápido.",
+  "server.skillBatch.title": "¿Aplicar {count} cambios de habilidades?",
+  "server.skillBatch.body": "{count} habilidades aprendidas. Revisa cada una: las aprobadas se aplican por separado y las rechazadas quedan intactas.",
+  "server.skillBatch.progress": "Lote de habilidades: {applied} aplicadas, {rejected} rechazadas, {failed} con error"
 }

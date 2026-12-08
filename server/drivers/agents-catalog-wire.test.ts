@@ -107,12 +107,12 @@ const BUDGET_BASELINE: Record<string, number> = {
   "voice+non-chief": 58898,
   "shared+non-chief": 59935,
   "shared+voice+non-chief": 61163,
-  "skills+non-chief": 60912,
-  "skills+voice+non-chief": 62140,
-  "skills+shared+non-chief": 63177,
-  "skills+shared+voice+non-chief": 64405,
+  "skills+non-chief": 62318,
+  "skills+voice+non-chief": 63546,
+  "skills+shared+non-chief": 64583,
+  "skills+shared+voice+non-chief": 65811,
   "skills+shared+voice+cloud-home": 70576,
-  "skills+shared+voice+non-chief+cloud-home": 60919,
+  "skills+shared+voice+non-chief+cloud-home": 62325,
   "skills+shared+voice+x": 77901,
   "skills+shared+voice+x+team": 77901,
   "skills+shared+voice+x+team+images": 80216,
@@ -128,7 +128,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images+hosting+video": 84004,
   "default+video": 68864,
   "default+tools-off": 62401,
-  "skills+teammates-off": 70181,
+  "skills+teammates-off": 71587,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';

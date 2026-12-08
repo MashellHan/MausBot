@@ -4927,7 +4927,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12148,7 +12151,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16770,7 +16776,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21250,7 +21259,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -33519,7 +33531,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45764,7 +45779,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54215,7 +54233,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -62134,7 +62155,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74404,7 +74428,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82377,7 +82404,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89092,7 +89122,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -93991,7 +94024,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -100869,7 +100905,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -113764,7 +113803,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -126053,7 +126095,10 @@
       "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
       "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
       "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
-      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc",
+      "server.skillBatch.title": "12b1237fab8af0451770ed823c79cf988bf80830e818d5f62d159926b87b5276",
+      "server.skillBatch.body": "9171f9e27bb346fecf896d7dd84fb1e45cef3ded33a89fb008888c12abf81f39",
+      "server.skillBatch.progress": "7a7e6fe6f50cc36af399e25981d444f71419629ebdc2827bc8a3941f312ec333"
     }
   }
 }
