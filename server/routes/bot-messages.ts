@@ -18,7 +18,9 @@ import { AppMessageRate, appContextBlock, prepareAppMessage } from "../chat-apps
 import { prepareWidgetPress, reopenCancelledPress } from "../chat-widgets.ts";
 import type { ModelSelection, RequestOutcome, SteerOutcome } from "../contracts.ts";
 import { parseDataContext, type DataContext } from "../data-context.ts";
+import type { MiniAppSummary } from "../../shared/mini-apps.ts";
 import { OPEN_PAGE_BAD, openPageBlock } from "../open-page.ts";
+import { prepareMiniAppDevContext } from "../mini-apps/dev-context.ts";
 import { preparePointed } from "../pointed.ts";
 import type { Handoffs } from "../delta-context.ts";
 import type { OneOnOneGoals } from "../host/one-on-one-goals.ts";
@@ -159,6 +161,8 @@ export interface BotMessageRouteDeps {
   resolveAccessRequest?(threadId: string, requestId: string, behavior: string, message: unknown): { status: number; body: unknown } | null;
   /** Clears progressive intake redirect metadata when queued items are cancelled or settled outside normal drain. */
   onQueueSettled?(threadId: string, queueIds: readonly string[]): void;
+  canViewMiniApp?(req: IncomingMessage, auth: RequestAuth): boolean;
+  findMiniApp?(appId: string): MiniAppSummary | null;
 }
 
 /** External interfaces (the Slack worker) opt in. `onBehalfOf`, advertised by /api/health as
@@ -249,6 +253,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (pointing && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry what the person pointed at" });
       const pageOpen = body.openPage !== undefined && body.openPage !== null;
       if (pageOpen && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open" });
+      const hasMiniAppContext = body.miniAppContext !== undefined && body.miniAppContext !== null;
+      if (hasMiniAppContext && (guarded || pressed || fromAnApp || pointing)) return json(res, 400, { error: "only a typed message without pointed parts can carry Mini App context" });
       const followUp = parseFollowUp(body.followUp);
       if (followUp === null) return json(res, 400, { error: "followUp must be steer, queue or restart" });
       const mentions = parseMentionPicks(body.mentions);
@@ -282,7 +288,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (notYours) return json(res, 403, { error: notYours });
       if (body.mode !== undefined && body.mode !== "chat" && body.mode !== "goal") return json(res, 400, { error: "mode must be chat or goal" });
       if (body.mode === "goal") {
-        if (guarded || pressed || fromAnApp || pointing) return json(res, 400, { error: "a goal is a plain typed message" });
+        if (guarded || pressed || fromAnApp || pointing || hasMiniAppContext) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
         const goalRefused = directSendRefusal(bot.id, threadId);
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
@@ -321,12 +327,15 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (pointed && !pointed.ok) return json(res, pointed.status, refusalBody(pointed));
       const openPage = pageOpen ? openPageBlock(store, threadId, body.openPage) : null;
       if (openPage === false) return json(res, 400, { error: OPEN_PAGE_BAD });
+      if (hasMiniAppContext && deps.canViewMiniApp && !deps.canViewMiniApp(req, auth)) return json(res, 403, { error: "Mini Apps are available only to this local workspace's owner." });
+      const miniAppDev = hasMiniAppContext ? prepareMiniAppDevContext(body.miniAppContext, deps.findMiniApp) : null;
+      if (miniAppDev && !miniAppDev.ok) return json(res, miniAppDev.status, { error: miniAppDev.error });
       const text = press ? press.text : appSent ? appSent.text : typed;
       const target = resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
       if (relayed && target?.role !== "bot") return json(res, 400, { error: "a relayed reaction answers a bot's message" });
-      const passedBack = !guarded && !press && !appSent && !pointed && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
+      const passedBack = !guarded && !press && !appSent && !pointed && !miniAppDev && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
       const queuedAgain = Boolean(sendId && queuedSteeredMessage(bot.id, threadId, sendId));
-      const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
+      const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || miniAppDev || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
       const answeredBack = passedBack ?? typedAnswer;
       if (answeredBack) return json(res, answeredBack.status, answeredBack.message ? { ok: true, threadId, message: answeredBack.message } : refusalText(answeredBack.error ?? ""));
       // Only a real press or reaction, or an app's own words, marks the reply; a typed reply to the same row never does, whatever its words.
@@ -344,16 +353,17 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (appSent && !slot) return json(res, 429, { error: "This app has sent too many messages. Wait a while, or type your message." });
       // A relay is not the person at this screen: it never carries what their apps last showed.
       const appContext = guarded || retried ? null : appContextBlock(store, threadId);
-      const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}`;
-      const app = context || appSent || pointed
+      const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${miniAppDev?.block ?? ""}`;
+      const mergedPointed = pointed?.refs ?? miniAppDev?.refs;
+      const app = context || appSent || mergedPointed
         ? {
             ...(context ? { context } : {}),
             ...(appSent ? { fromApp: { messageId: appSent.messageId, title: appSent.title } } : {}),
-            ...(pointed ? { pointed: pointed.refs } : {}),
+            ...(mergedPointed ? { pointed: mergedPointed } : {}),
           }
         : undefined;
       const sender = messageSender(auth);
-      const refine = !guarded && !press && !appSent && !pointed ? refineFocus(text) : null;
+      const refine = !guarded && !press && !appSent && !pointed && !miniAppDev ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
       const resent = refine !== null && retried && sendId ? acceptedSendMatch(store.messagesFor(threadId), sendId, text) : null;
       if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: resent.message });
@@ -372,7 +382,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         void review.then(reviewLine, () => deps.reviewSkillsLine?.(bot.id, threadId, "failed"));
         return json(res, 202, { ok: true, threadId, message });
       }
-      if (!guarded && !press && !appSent && !pointed && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
+      if (!guarded && !press && !appSent && !pointed && !miniAppDev && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
         if (sendId) {
           const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
           if (accepted.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });

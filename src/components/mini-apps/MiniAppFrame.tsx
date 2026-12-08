@@ -20,6 +20,10 @@ import { createMiniAppSitePresentation, managedMiniAppSite, type MiniAppSite, ty
 import { miniAppClientCache } from "./mini-app-client-cache";
 import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { miniAppPerfTelemetry } from "./mini-app-telemetry";
+import { useMiniAppBridgeChannel } from "./extensions/host";
+import { miniAppExtensionRegistry } from "./extensions/registry";
+import type { MiniAppBridgeChannel } from "./extensions/types";
+import "./extensions/bridge-builtin";
 import {
   buildMausRpcError,
   buildMausRpcSuccess,
@@ -144,6 +148,7 @@ export function mountMiniAppFrame(options: {
   githubSelection?: GithubActivitySelection | null;
   githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
+  bridgeChannel?: MiniAppBridgeChannel | null;
 }): MiniAppFrameMount {
   if (!canRunMiniAppFrame()) throw new Error("This Mini App requires the guarded desktop window.");
   const { container } = options;
@@ -202,6 +207,7 @@ export function mountMiniAppFrame(options: {
     },
   }) : undefined;
   const retireScoped = () => { sitePresentation?.retire(); hongguoMount?.retire(); };
+  let bridgeHandle: ReturnType<typeof miniAppExtensionRegistry.mountBridges> | null = null;
   const reply = (id: string, result?: MiniAppQueryResult, error?: string) => {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "query-result", id, ...(error ? { error } : { result }) }, "*");
@@ -282,8 +288,10 @@ export function mountMiniAppFrame(options: {
       miniAppPerfTelemetry().markIframeInit(document.app.id);
       postHostSelection(currentGithubSelection);
       postHostGithubView(currentGithubView);
+      bridgeHandle?.onInitialized?.();
       return;
     }
+    if (bridgeHandle?.onMessage?.(event)) return;
     if (isMausRpcEnvelope(event.data)) {
       if (event.origin !== "null") return;
       const notification = parseMausRpcNotification(event.data);
@@ -755,6 +763,16 @@ export function mountMiniAppFrame(options: {
     isInitialized: () => frameInitialized, visible: true, refreshKey,
     onRefused: (status) => status === 401 || status === 403 ? options.onRevoked() : options.onChanged?.(),
   });
+  bridgeHandle = miniAppExtensionRegistry.mountBridges({
+    document,
+    state,
+    iframe: host.iframe,
+    channel: options.bridgeChannel ?? null,
+    getInitialized: () => frameInitialized,
+    postToFrame: (message) => {
+      if (active) host?.iframe.contentWindow?.postMessage(message, "*");
+    },
+  });
   return {
     iframe: host.iframe,
     update(next, nextDocument) {
@@ -769,6 +787,7 @@ export function mountMiniAppFrame(options: {
       if (!active || (!docChanged && !stateChanged)) return;
       state = next;
       if (nextDoc) document = nextDoc;
+      bridgeHandle?.onUpdate?.(state, document);
       sitePresentation?.checkCurrent();
       hongguoMount?.update({ visible: true, refreshKey });
       if (!stateChanged) return;
@@ -801,6 +820,7 @@ export function mountMiniAppFrame(options: {
     },
     retire() {
       if (!active) return;
+      bridgeHandle?.dispose?.();
       retireScoped();
       for (const [controller, ids] of controllers) { controller.abort(); for (const id of ids) { reply(id, undefined, "This app was closed."); replyBatch(id, undefined, "This app was closed."); } }
       cancelDashboardReads("This app was closed.");
@@ -828,6 +848,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
 }) {
+  const bridgeChannel = useMiniAppBridgeChannel();
   const box = useRef<HTMLDivElement>(null);
   const [siteView, setSiteView] = useState<MiniAppSiteView>();
   const [roleEditor, setRoleEditor] = useState<AgentRoleEditorSelection | null>(null);
@@ -872,6 +893,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
       githubSelection: selectionRef.current,
       githubView: githubViewRef.current,
       onGithubSelectionChange: (selection) => selectionChangeRef.current?.(selection),
+      bridgeChannel,
     });
     mount.current = current;
     const changed = () => current.contextChanged(Math.round(box.current?.clientWidth || 400));
@@ -881,7 +903,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
     sized?.observe(box.current);
     window.addEventListener("resize", changed);
     return () => { skin?.disconnect(); sized?.disconnect(); window.removeEventListener("resize", changed); current.retire(); if (mount.current === current) mount.current = null; };
-  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, frameAllowed, site, hongguo, scopeRevision]);
+  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, frameAllowed, site, hongguo, scopeRevision, bridgeChannel]);
 
   useLayoutEffect(() => { mount.current?.update(state, document); }, [state, document]);
   useEffect(() => { mount.current?.refresh(refreshKey); }, [refreshKey]);

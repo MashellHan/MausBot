@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -25,6 +25,7 @@ import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, shouldCheckMiniAppU
 import { clearMiniAppClientCache, miniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
 import { readPinnedMiniApp, togglePinnedMiniApp, useBotPinnedMiniAppSelection, usePinnedMiniApp, type MiniAppsBotContext } from "./mini-app-bot-pin";
 import { RELEASE_REQUEST_TIMEOUT_MS, useMiniAppUpdateRecovery } from "./useMiniAppUpdateRecovery";
+import { MiniAppExtensionsProvider, MiniAppFrameDrawerSlot } from "./extensions";
 
 const REFRESH_MS = MINI_APP_FALLBACK_POLL_MS;
 const DEFAULT_BAR_COLLAPSED_KEY = "omb-mini-apps-bar-collapsed";
@@ -587,6 +588,28 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     void req.catch(() => setError(t("browser.panel.fullscreenUnavailable")));
   };
 
+  const restorePreviousRef = useRef(restorePreviousRelease);
+  restorePreviousRef.current = restorePreviousRelease;
+  const onExtensionRestorePrevious = useCallback(() => {
+    void restorePreviousRef.current();
+  }, []);
+  const onExtensionRefresh = useCallback(() => {
+    manualRefreshRef.current = true;
+    setRollbackNotice(null);
+    setRefreshKey((current) => current + 1);
+  }, []);
+  const canRestoreRelease = Boolean(previousReleaseTemplate);
+  const extensionHost = useMemo(() => ({
+    app: selected,
+    document,
+    appState,
+    bot,
+    storageKey,
+    canRestore: canRestoreRelease,
+    onRestorePrevious: onExtensionRestorePrevious,
+    onRefresh: onExtensionRefresh,
+  }), [selected, document, appState, bot, storageKey, canRestoreRelease, onExtensionRestorePrevious, onExtensionRefresh]);
+
   return (
     <div
       ref={panelRef}
@@ -596,34 +619,41 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         ? "fixed inset-0 z-50 flex min-h-0 min-w-0 flex-col bg-panel text-ink"
         : "flex min-h-0 min-w-0 flex-1 flex-col"}
     >
-      <div data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
-      <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
-        archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
-        canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
-        maximized={maximized} fullscreen={fullscreen}
-        onTogglePinBot={bot && selected ? () => { togglePinnedMiniApp(bot.id, selected.id); } : undefined}
-        libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
-        onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
-        onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }}
-        onMaximize={toggleMaximize} onFullscreen={toggleFullscreen} />
-      <>
-        {defaultsError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{defaultsError}</p>}
-        {stale && <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">{t("computer.miniApps.stale")}</p>}
-        {error && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
-        {updateCheckError && <p role="alert" data-mini-app-update-check-error className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{updateCheckError}</p>}
-        {rollbackNotice && selected?.id === rollbackNotice.appId && <p role="alert" data-mini-app-update-rolled-back className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">{rollbackNotice.message}</p>}
-        {toast && selected && toast.appId === selected.id && selectedUpdate?.status === "available" && selectedUpdate.available && (
-          <MiniAppUpdateToast appName={miniAppDisplayName(selected)} version={toast.appVersion} updating={updatingAppId === selected.id}
-            error={updateError} restoreFocusOnError={updateSource === "toast"}
-            onUpdate={() => void performUpdate(selected, selectedUpdate.available!, "toast")} onDismiss={dismissToast} />
-        )}
-        {loading && apps === null && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("computer.miniApps.loading")}</p>}
-        {!loading && apps !== null && apps.length === 0 && !selected && !error && <MiniAppsEmptyState onOpenLibrary={() => { setLibraryFocus(null); setLibraryOpen(true); }} />}
-        {selected && <MiniAppContent selected={selected} document={document} appState={appState} owner={owner} nativeGuard={nativeGuard}
-          currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
-          refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} />}
-      </>
-      </div>
+      <MiniAppExtensionsProvider host={extensionHost}>
+        <div data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
+        <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
+          archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
+          canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
+          maximized={maximized} fullscreen={fullscreen}
+          onTogglePinBot={bot && selected ? () => { togglePinnedMiniApp(bot.id, selected.id); } : undefined}
+          libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
+          onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
+          onRefresh={() => { manualRefreshRef.current = true; setRollbackNotice(null); setRefreshKey((current) => current + 1); }}
+          onMaximize={toggleMaximize} onFullscreen={toggleFullscreen} />
+        <>
+          {defaultsError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{defaultsError}</p>}
+          {stale && <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">{t("computer.miniApps.stale")}</p>}
+          {error && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
+          {updateCheckError && <p role="alert" data-mini-app-update-check-error className="mx-4 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{updateCheckError}</p>}
+          {rollbackNotice && selected?.id === rollbackNotice.appId && <p role="alert" data-mini-app-update-rolled-back className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">{rollbackNotice.message}</p>}
+          {toast && selected && toast.appId === selected.id && selectedUpdate?.status === "available" && selectedUpdate.available && (
+            <MiniAppUpdateToast appName={miniAppDisplayName(selected)} version={toast.appVersion} updating={updatingAppId === selected.id}
+              error={updateError} restoreFocusOnError={updateSource === "toast"}
+              onUpdate={() => void performUpdate(selected, selectedUpdate.available!, "toast")} onDismiss={dismissToast} />
+          )}
+          {loading && apps === null && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("computer.miniApps.loading")}</p>}
+          {!loading && apps !== null && apps.length === 0 && !selected && !error && <MiniAppsEmptyState onOpenLibrary={() => { setLibraryFocus(null); setLibraryOpen(true); }} />}
+          {selected && (
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
+              <MiniAppContent selected={selected} document={document} appState={appState} owner={owner} nativeGuard={nativeGuard}
+                currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
+                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} />
+              <MiniAppFrameDrawerSlot />
+            </div>
+          )}
+        </>
+        </div>
+      </MiniAppExtensionsProvider>
     </div>
   );
 }

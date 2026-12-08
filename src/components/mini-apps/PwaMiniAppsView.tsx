@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2, Pin, RotateCw } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -14,6 +14,7 @@ import { miniAppDisplayName } from "./mini-app-display";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { applyMiniAppOrder, reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
 import { canRunMiniAppFrame } from "./native-frame-guard";
+import { MiniAppExtensionsProvider, MiniAppFrameDrawerSlot, MiniAppHeaderActionsSlot } from "./extensions";
 
 type InventoryResponse = { apps: MiniAppSummary[] };
 
@@ -333,6 +334,18 @@ export function PwaMiniAppsView() {
 
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
+  const onExtensionRefresh = useCallback(() => {
+    refreshRef.current();
+  }, []);
+  const currentRunnerApp = selected ?? documentData?.app ?? null;
+  const extensionHost = useMemo(() => ({
+    app: currentRunnerApp,
+    document: documentData,
+    appState,
+    storageKey,
+    canRestore: false,
+    onRefresh: onExtensionRefresh,
+  }), [currentRunnerApp, documentData, appState, storageKey, onExtensionRefresh]);
 
   useEffect(() => window.ogb?.onMiniAppReload?.(() => {
     if (!visibleRef.current || !viewRef.current || viewRef.current.closest("[hidden]")) return;
@@ -422,113 +435,120 @@ export function PwaMiniAppsView() {
     ];
 
     return (
-      <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" data-mini-app-surface="true" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
-        <header className={RUNNER_HEADER_CLASS}>
-          <button
-            type="button"
-            data-pwa-mini-app-back=""
-            onClick={backToGrid}
-            aria-label={t("computer.miniApps.pwa.back")}
-            title={t("computer.miniApps.pwa.back")}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <ArrowLeft size={18} aria-hidden="true" className="rtl:-scale-x-100" />
-          </button>
+      <MiniAppExtensionsProvider host={extensionHost}>
+        <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" data-mini-app-surface="true" className="@container/mini-apps flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
+          <header className={RUNNER_HEADER_CLASS}>
+            <button
+              type="button"
+              data-pwa-mini-app-back=""
+              onClick={backToGrid}
+              aria-label={t("computer.miniApps.pwa.back")}
+              title={t("computer.miniApps.pwa.back")}
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <ArrowLeft size={18} aria-hidden="true" className="rtl:-scale-x-100" />
+            </button>
 
-          <div className="flex min-w-0 flex-1 justify-center">
-            <SidebarPopoverMenu
-              items={switcherItems}
-              ariaLabel={t("computer.miniApps.chooseApp")}
-              triggerLabel={title}
-              triggerClassName="inline-flex min-h-11 max-w-full min-w-0 items-center justify-center rounded-xl px-2.5 hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
-              renderTrigger={() => (
-                <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-                  {currentSummary && <MiniAppIcon kind={iconKindForApp(currentSummary)} app={currentSummary} />}
-                  <span className="min-w-0 truncate text-[17px] font-semibold text-ink">{title}</span>
-                  <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-                </span>
-              )}
-            />
-          </div>
-
-          <button
-            type="button"
-            data-pwa-mini-app-refresh=""
-            disabled={checking}
-            onClick={refresh}
-            aria-label={t("computer.miniApps.refresh")}
-            title={t("computer.miniApps.refresh")}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
-          >
-            <RotateCw size={17} aria-hidden="true" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />
-          </button>
-        </header>
-
-        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          {stale && (
-            <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
-              {t("computer.miniApps.stale")}
-            </p>
-          )}
-          {error && (
-            <div role="alert" className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={refresh}
-                className="shrink-0 rounded-md bg-control px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-raised-hover"
-              >
-                {t("computer.miniApps.preview.retry")}
-              </button>
+            <div className="flex min-w-0 flex-1 justify-center">
+              <SidebarPopoverMenu
+                items={switcherItems}
+                ariaLabel={t("computer.miniApps.chooseApp")}
+                triggerLabel={title}
+                triggerClassName="inline-flex min-h-11 max-w-full min-w-0 items-center justify-center rounded-xl px-2.5 hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
+                renderTrigger={() => (
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+                    {currentSummary && <MiniAppIcon kind={iconKindForApp(currentSummary)} app={currentSummary} />}
+                    <span className="min-w-0 truncate text-[17px] font-semibold text-ink">{title}</span>
+                    <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+                  </span>
+                )}
+              />
             </div>
-          )}
-          {runnable && documentData && appState ? (
-            hongguo ? (
-              <HongguoView
-                key={JSON.stringify([storageKey, documentData.app.id, documentData.app.revision])}
-                document={documentData}
-                state={appState}
-                storageKey={storageKey}
-                refreshKey={refreshKey}
-                onRevoked={revoked}
-                onChanged={changed}
-              />
-            ) : nativeFallbackDashboard ? (
-              <MiniAppDashboard
-                key={`${documentData.app.id}:${documentData.app.revision}:${frameEpoch}`}
-                document={documentData}
-                state={appState}
-                refreshKey={refreshKey}
-                onRevoked={revoked}
-                onChanged={changed}
-              />
-            ) : (
-              <MiniAppFrame
-                key={`${documentData.app.id}:${frameEpoch}`}
-                document={documentData}
-                state={appState}
-                storageKey={storageKey}
-                onRevoked={revoked}
-                onChanged={changed}
-                refreshKey={refreshKey}
-              />
-            )
-          ) : (documentData || appState || selected?.status === "archived") && isArchived && !error ? (
-            <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">
-              {t("computer.miniApps.archivedContent")}
-            </p>
-          ) : (documentData || selected) && !canRunFrame && !error ? (
-            <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">
-              {t("computer.miniApps.desktopRequired")}
-            </p>
-          ) : !error ? (
-            <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary">
-              <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              <span>{t("computer.miniApps.opening")}</span>
-            </p>
-          ) : null}
-        </div>
-      </main>
+
+            <MiniAppHeaderActionsSlot />
+
+            <button
+              type="button"
+              data-pwa-mini-app-refresh=""
+              disabled={checking}
+              onClick={refresh}
+              aria-label={t("computer.miniApps.refresh")}
+              title={t("computer.miniApps.refresh")}
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
+            >
+              <RotateCw size={17} aria-hidden="true" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />
+            </button>
+          </header>
+
+          <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
+            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+              {stale && (
+                <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
+                  {t("computer.miniApps.stale")}
+                </p>
+              )}
+              {error && (
+                <div role="alert" className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    onClick={refresh}
+                    className="shrink-0 rounded-md bg-control px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-raised-hover"
+                  >
+                    {t("computer.miniApps.preview.retry")}
+                  </button>
+                </div>
+              )}
+              {runnable && documentData && appState ? (
+                hongguo ? (
+                  <HongguoView
+                    key={JSON.stringify([storageKey, documentData.app.id, documentData.app.revision])}
+                    document={documentData}
+                    state={appState}
+                    storageKey={storageKey}
+                    refreshKey={refreshKey}
+                    onRevoked={revoked}
+                    onChanged={changed}
+                  />
+                ) : nativeFallbackDashboard ? (
+                  <MiniAppDashboard
+                    key={`${documentData.app.id}:${documentData.app.revision}:${frameEpoch}`}
+                    document={documentData}
+                    state={appState}
+                    refreshKey={refreshKey}
+                    onRevoked={revoked}
+                    onChanged={changed}
+                  />
+                ) : (
+                  <MiniAppFrame
+                    key={`${documentData.app.id}:${frameEpoch}`}
+                    document={documentData}
+                    state={appState}
+                    storageKey={storageKey}
+                    onRevoked={revoked}
+                    onChanged={changed}
+                    refreshKey={refreshKey}
+                  />
+                )
+              ) : (documentData || appState || selected?.status === "archived") && isArchived && !error ? (
+                <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">
+                  {t("computer.miniApps.archivedContent")}
+                </p>
+              ) : (documentData || selected) && !canRunFrame && !error ? (
+                <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">
+                  {t("computer.miniApps.desktopRequired")}
+                </p>
+              ) : !error ? (
+                <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary">
+                  <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  <span>{t("computer.miniApps.opening")}</span>
+                </p>
+              ) : null}
+            </div>
+            <MiniAppFrameDrawerSlot />
+          </div>
+        </main>
+      </MiniAppExtensionsProvider>
     );
   }
 

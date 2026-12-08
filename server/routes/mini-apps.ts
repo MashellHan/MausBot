@@ -99,7 +99,27 @@ export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" 
     onError: (appId, error) => console.warn(`mini-apps: auto-update failed for ${appId}:`, error),
   });
   return { chatApps, owner: createMiniAppRoutes(deps), internal: createMiniAppsInternalRoutes(deps),
-    reportAppsForBot: (botId: string) => reportAppsForBot(deps, botId), autoUpdater };
+    reportAppsForBot: (botId: string) => reportAppsForBot(deps, botId), autoUpdater, findApp: (id: string) => apps.find(id),
+    canView: (req: import("node:http").IncomingMessage, auth: import("../request-auth.ts").RequestAuth) => canViewMiniApps(req, auth, deps) };
+}
+
+export function canViewMiniApps(
+  req: import("node:http").IncomingMessage,
+  auth: import("../request-auth.ts").RequestAuth,
+  deps: Pick<MiniAppRouteDeps, "localEnabled" | "tailnetSharingEnabled" | "tailnetServedOrigin">,
+): boolean {
+  if (!deps.localEnabled()) return false;
+  const peer = req.socket.remoteAddress;
+  const isLocalOwner = auth.kind === "loopback" && auth.trust !== "service" && !auth.companionDevice &&
+    auth.scopes.includes("admin") && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer ?? "");
+  const isAuthorizedPwaClient = isPwaBridgeRequest(req) && auth.kind === "session" &&
+    auth.session.pwa === true && !auth.session.teamRole && auth.scopes.includes("client");
+  const isAuthorizedTailnetPeer = deps.tailnetSharingEnabled?.() === true &&
+    tailnetRequestPeerInfo(req, { servedOrigin: deps.tailnetServedOrigin?.() }) !== null &&
+    auth.kind === "session" && auth.via === "cookie" && auth.session.cookieOnly === true &&
+    auth.session.tailnetPeer === true && auth.scopes.includes("admin") &&
+    !auth.session.teamRole && !auth.session.membershipAuthority && !auth.session.email && auth.session.pwa !== true;
+  return isLocalOwner || isAuthorizedPwaClient || isAuthorizedTailnetPeer;
 }
 
 export function miniAppError(error: unknown): { status: number; error: string; code?: string } {

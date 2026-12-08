@@ -282,6 +282,11 @@ export class MiniApps {
     });
   }
 
+  find(id: string): MiniAppSummary | null {
+    const row = this.row(id);
+    return row ? summary(row) : null;
+  }
+
   list(actor: MiniAppActor): MiniAppSummary[] {
     this.authorize(actor);
     return (this.db().prepare("SELECT * FROM mini_apps WHERE owner_id = ? ORDER BY COALESCE(sort_order, 2147483647), created_at, id").all(MINI_APPS_OWNER) as unknown as AppRow[])

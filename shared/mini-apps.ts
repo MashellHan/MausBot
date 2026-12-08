@@ -1,3 +1,4 @@
+import type { PointRange } from "./app-frame/point.ts";
 import type { MiniAppDataBinding, MiniAppField, MiniAppNamedPage, MiniAppNamedQuery, MiniAppSourceTable } from "./mini-app-data.ts";
 import type { LocalAgentActivityResponse, LocalAgentConfigurationResponse, LocalAgentSkillDocumentResponse,
   LocalAgentTeamRulesResponse, LocalAgentTeamsResponse, LocalUsageResponse } from "./local-dashboard.ts";
@@ -419,6 +420,27 @@ export interface MiniAppActionResult {
   replayed: boolean;
   receiptKey: string;
   detail: Record<string, unknown>;
+}
+
+export interface MiniAppDevPointedPart {
+  tag: string;
+  role: string;
+  text: string;
+  selector: string;
+  html: string;
+  range?: PointRange;
+  note?: string;
+}
+
+/** Structured Mini App context attached to an in-page Ask Bot request (`POST /api/bots/:id/messages`). */
+export interface MiniAppDevContext {
+  appId: string;
+  slug?: string;
+  title?: string;
+  revision: number;
+  templateVersion: number;
+  responsibleBotId?: string | null;
+  pointed?: MiniAppDevPointedPart[];
 }
 
 /** Available in an opaque app frame. It has no chat, model, filesystem, write or generic tool capability. */
