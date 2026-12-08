@@ -71,7 +71,7 @@ export const STATIC_ANTIGRAVITY_MODELS: ModelCatalog = bundledEngineCatalog("ant
 export const ANTIGRAVITY_SESSION_SETUP_TIMEOUT_MS = 90_000;
 /** Sent with every Antigravity prompt: waiting inside a turn holds it open until the silence guard stops it. */
 export const ANTIGRAVITY_WAIT_NOTE =
-  "Never keep this turn open to wait for something: no timers, sleeps or schedules inside the turn. Stop every background command you started before you reply. To look again later, use wait_until, check_back or an automation where your instructions allow it, then end your turn.";
+  "Never keep this turn open to wait for something: no timers, sleeps, schedules, or leftover background subagents left running after you answer. Stop every background command and subagent (manage_subagents) you started before you reply. When you launch parallel subagents for work, put what each subagent is doing in your plan (set_plan) first so the user can see the parallel work. To look again later, use wait_until, check_back or an automation where your instructions allow it, then end your turn.";
 
 /** Bots saved before the thinking-level option hold ids like `gemini-3.8-flash-medium` or `gemini-4-neon-high`;
  * the official runtime offers only the base model with that option, so run the base at the saved level. A runtime

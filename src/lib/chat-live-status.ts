@@ -21,6 +21,7 @@ const NAMED_TOOL_LABEL: ReadonlyArray<[RegExp, LocaleKey]> = [
   [/(?:^|[_:\s])message_person(?:$|\b)/i, "chat.activity.messagePerson"],
   [/(?:^|[_:\s])(?:publish_page|publish_app|mini_app_publish)(?:$|\b)/i, "chat.activity.publishPage"],
   [/(?:^|[_:\s])(?:coordinate_bots|delegate_bot|ask_bot)(?:$|\b)/i, "chat.activity.askTeammate"],
+  [/(?:^|[_:\s])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)(?:$|\b)|^(?:task|agent)$/i, "chat.activity.runningSubagent"],
   [/(?:^|[_:\s])(?:trigger_info|list_triggers|list_waits)(?:$|\b)/i, "chat.activity.checkingAutomations"],
   [/(?:^|[_:\s])(?:screenshot|screen_capture)(?:$|\b)/i, "chat.activity.screen"],
   [/(?:^|[_:\s])(?:browser_|click|type_text|scroll|computer_)/i, "chat.activity.computer"],
@@ -35,6 +36,8 @@ const AUTOMATION_LABEL: Record<TurnAutomationAction, LocaleKey> = {
   delete: "chat.activity.deletingAutomation",
 };
 
+const SUBAGENT_TOOL_RE = /(?:^|[_:\s])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)(?:$|\b)|^(?:task|agent)$/i;
+
 export interface ActivePlanSummary {
   text: string;
   stepIndex: number;
@@ -42,18 +45,77 @@ export interface ActivePlanSummary {
   phase: string;
 }
 
-/** Picks the current step from a live execution plan for the single-line working indicator. */
+/** Picks the current step(s) from a live execution plan for the single-line working indicator. When multiple steps are
+ * in progress concurrently (e.g. parallel subagent branches), joins their labels so the user sees the parallel work. */
 export function activePlanSummary(plan: readonly TurnPlanStep[] | undefined): ActivePlanSummary | null {
   if (!plan?.length) return null;
   const total = plan.length;
-  const inProgressIndex = plan.findIndex((step) => step.status === "in_progress");
-  const pendingIndex = inProgressIndex === -1 ? plan.findIndex((step) => step.status === "pending") : -1;
-  const index = inProgressIndex !== -1 ? inProgressIndex : pendingIndex !== -1 ? pendingIndex : total - 1;
+  const inProgressIndices: number[] = [];
+  for (let i = 0; i < plan.length; i++) {
+    if (plan[i]!.status === "in_progress") inProgressIndices.push(i);
+  }
+  const pendingIndex = inProgressIndices.length === 0 ? plan.findIndex((step) => step.status === "pending") : -1;
+  const index = inProgressIndices.length > 0 ? inProgressIndices[0]! : pendingIndex !== -1 ? pendingIndex : total - 1;
+  const stepIndex = index + 1;
+  if (inProgressIndices.length > 1) {
+    const labels = inProgressIndices.slice(0, 2).map((i) => {
+      const step = plan[i]!;
+      return step.activeLabel ?? step.label;
+    });
+    const extra = inProgressIndices.length > 2 ? ` +${inProgressIndices.length - 2}` : "";
+    const joined = `${labels.join(" · ")}${extra}`;
+    const text = total > 1 ? `${joined} (${stepIndex}/${total})` : joined;
+    return { text, stepIndex, total, phase: `plan:parallel:${inProgressIndices.join(",")}/${total}:${joined}` };
+  }
   const current = plan[index]!;
   const label = (current.status === "in_progress" ? current.activeLabel : undefined) ?? current.label;
-  const stepIndex = index + 1;
   const text = total > 1 ? `${label} (${stepIndex}/${total})` : label;
   return { text, stepIndex, total, phase: `plan:${stepIndex}/${total}:${label}` };
+}
+
+export interface ActiveSubagentSummary {
+  count: number;
+  targets: string[];
+  phase: string;
+}
+
+/** Extracts active subagent calls (e.g. `invoke_subagent`, `run_workflow`, `Task`, `Agent`) from the current turn's
+ * running tools or recent unresolved tool messages, so the live process tip can announce parallel subagent work. */
+export function activeSubagentSummary(
+  live: TurnLive,
+  messages: readonly Message[],
+  turnId?: string,
+): ActiveSubagentSummary | null {
+  if (live.ended) return null;
+  const seenIds = new Set<string>();
+  const targets: string[] = [];
+  const addTarget = (id: string, rawTarget?: string) => {
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    const cleaned = rawTarget?.trim();
+    if (cleaned && !targets.includes(cleaned)) targets.push(cleaned);
+  };
+  const asked = messages.findLastIndex((message) => message.role === "user" && message.kind === "text" && !message.steered);
+  const recent = messages.slice(asked + 1);
+  for (const message of recent) {
+    if (message.kind !== "activity" || !message.tool || message.tool.ok !== undefined || message.comm) continue;
+    if (turnId && message.turnId && message.turnId !== turnId) continue;
+    if (!SUBAGENT_TOOL_RE.test(message.tool.name.trim())) continue;
+    addTarget(message.tool.itemId ?? message.id, message.tool.step?.target);
+  }
+  for (const tool of live.startedTools ?? []) {
+    if (!tool.name || !SUBAGENT_TOOL_RE.test(tool.name.trim())) continue;
+    const progressTarget = live.status && "itemId" in live.status && live.status.itemId === tool.id && "target" in live.status
+      ? live.status.target
+      : undefined;
+    addTarget(tool.id, progressTarget);
+  }
+  if (seenIds.size === 0) return null;
+  return {
+    count: seenIds.size,
+    targets,
+    phase: `subagent:${seenIds.size}:${targets.join(",")}`,
+  };
 }
 
 /** Whether a higher-priority live status (blocking wait, host automation, or streaming reply) should override the plan line. */

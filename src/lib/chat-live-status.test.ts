@@ -107,6 +107,19 @@ describe("activePlanSummary", () => {
 
     expect(
       activePlanSummary([
+        { label: "Check repo A", status: "in_progress" },
+        { label: "Check repo B", status: "in_progress" },
+        { label: "Synthesize report", status: "pending" },
+      ]),
+    ).toEqual({
+      text: "Check repo A · Check repo B (1/3)",
+      stepIndex: 1,
+      total: 3,
+      phase: "plan:parallel:0,1/3:Check repo A · Check repo B",
+    });
+
+    expect(
+      activePlanSummary([
         { label: "First", status: "completed" },
         { label: "Final", status: "completed" },
       ]),
@@ -223,6 +236,10 @@ describe("chatLiveStatusKey and useChatLiveStatusKey", () => {
       ["message_person", "chat.activity.messagePerson"],
       ["mini_app_publish", "chat.activity.publishPage"],
       ["delegate_bot", "chat.activity.askTeammate"],
+      ["Run invoke_subagent", "chat.activity.runningSubagent"],
+      ["run_workflow", "chat.activity.runningSubagent"],
+      ["Task", "chat.activity.runningSubagent"],
+      ["Run Create task", "chat.activity.usingTool"],
       ["list_triggers", "chat.activity.checkingAutomations"],
       ["screen_capture", "chat.activity.screen"],
       ["browser_click", "chat.activity.computer"],

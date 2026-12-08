@@ -235,6 +235,7 @@ function firstChangedPath(parsed: Record<string, unknown> | string | undefined):
 
 const WEB_SEARCH = /web.?search|search.?(?:the.?)?web|google.?search|brave.?search|bing.?search|tavily|exa.?search|duckduckgo|perplexity|internet.?search/i;
 const FETCH = /fetch|read.?page|read.?url|get.?page|scrape|crawl/i;
+const SUBAGENT = /(?:^|[_:\s])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)$|^(?:task|agent)$/i;
 const WRITE = /^(?:write|write.?file|create.?file)$/i;
 const EDIT = /^(?:edit|multi.?edit|notebook.?edit|str.?replace|replace|apply.?patch)$/i;
 const READ = /^(?:read|read.?file|view|open.?file)$/i;
@@ -263,6 +264,13 @@ export function toolStep(call: { title?: string; summary?: string; input?: strin
     if (!site) return undefined;
     const { hostname, pathname } = new URL(url.trim());
     return withDetail({ activity: "fetch", target: cut(site, STEP_TARGET_MAX) }, `${hostname.replace(/^www\./i, "")}${pathname === "/" ? "" : pathname}`);
+  }
+  if (SUBAGENT.test(title)) {
+    const role = inputField(parsed, ["Role", "role", "description", "Description", "objective", "subagent_type", "TypeName", "typeName"]);
+    if (!role) return undefined;
+    const target = cut(role, STEP_TARGET_MAX);
+    const prompt = inputField(parsed, ["Prompt", "prompt", "Description", "description", "objective"]);
+    return target ? withDetail({ activity: "tool", target }, prompt ?? role) : undefined;
   }
   const changed = title === "edit" ? firstChangedPath(parsed) : undefined;
   if (changed) {

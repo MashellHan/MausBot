@@ -96,6 +96,25 @@ describe("toolStep", () => {
     expect(toolStep({ title: "Write", input: toolDetailPreview({ file_path: "/work/report.md", content: "x" }) })).toEqual({ activity: "write", target: "report.md" });
     expect(toolStep({ title: "edit", input: toolDetailPreview([{ path: "/w/web/index.html", kind: { type: "update" }, diff: "-a\n+b" }]) }))
       .toEqual({ activity: "edit", target: "index.html" });
+    expect(toolStep({
+      title: "Run invoke_subagent",
+      input: toolDetailPreview({ Role: "Mobile Dashboard Researcher", TypeName: "research", Prompt: "Inspect unified_mobile_dashboard" }),
+    })).toEqual({
+      activity: "tool",
+      target: "Mobile Dashboard Researcher",
+      detail: "Inspect unified_mobile_dashboard",
+    });
+    expect(toolStep({
+      title: "Task",
+      input: toolDetailPreview({ description: "Scan telemetry queries", subagent_type: "research" }),
+    })).toEqual({
+      activity: "tool",
+      target: "Scan telemetry queries",
+    });
+    expect(toolStep({
+      title: "Run Create task",
+      input: toolDetailPreview({ description: "Not a subagent" }),
+    })).toBeUndefined();
   });
 
   it("cuts a long query to the cap and keeps the rest for the hover", () => {

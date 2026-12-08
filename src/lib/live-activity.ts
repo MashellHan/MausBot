@@ -23,6 +23,7 @@ const FALLBACK_LABELS: Array<[RegExp, LocaleKey]> = [
   [/\bpublish_page\b/i, "chat.activity.publishPage"],
   [/\bdelegate_bot\b/i, "chat.activity.handoff"],
   [/\b(?:ask_bot|send_message)\b/i, "chat.activity.askTeammate"],
+  [/\b(?:invoke_subagent|spawn_subagent|run_workflow|subagent)\b/i, "chat.activity.runningSubagent"],
 ];
 
 function sentenceCase(value: string): string {
@@ -170,6 +171,16 @@ function liveStatusPhrases(status: LiveStatus): LiveActivityPhrases | null {
 type ActivityTool = { name: string; spoken?: string; step?: LiveStep };
 
 export function toolActivityPhrases(tool: ActivityTool): LiveActivityPhrases {
+  const rawToolName = tool.name.replace(/^mcp__[^_]+__/, "").trim();
+  const isSubagentTool = /(?:^|[_\s:])(?:invoke_subagent|spawn_subagent|run_workflow|subagent)$/i.test(rawToolName)
+    || /^(?:task|agent)$/i.test(rawToolName);
+  if (tool.step?.activity === "tool" && tool.step.target && isSubagentTool) {
+    return {
+      phase: `step:subagent:${tool.step.target}`,
+      phrases: [t("chat.activity.runningSubagentNamed", { target: tool.step.target })],
+      ...(tool.step.detail ? { hover: tool.step.detail } : {}),
+    };
+  }
   const step = tool.step ? liveStatusPhrases(stepStatus(tool.step)) : null;
   if (step) return step;
   const spoken = tool.spoken?.trim();

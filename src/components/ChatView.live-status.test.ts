@@ -544,4 +544,50 @@ describe("live execution plan steps in the working indicator and card", () => {
     expect(statusLine()).toBe("");
     expect(mascot()?.querySelectorAll(".animate-status-pulse")).toHaveLength(3);
   });
+
+  it("surfaces parallel subagents in the live process tip both standalone and alongside an active plan", () => {
+    mode.advanced = false;
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    const subagentA: Message = {
+      id: "sub-a",
+      role: "bot",
+      kind: "activity",
+      at: started + 1_000,
+      turnId: "t1",
+      tool: {
+        name: "Run invoke_subagent",
+        itemId: "call_sub_1",
+        step: { activity: "tool", target: "Mobile Dashboard Researcher" },
+      },
+    };
+    const subagentB: Message = {
+      id: "sub-b",
+      role: "bot",
+      kind: "activity",
+      at: started + 1_200,
+      turnId: "t1",
+      tool: {
+        name: "Run invoke_subagent",
+        itemId: "call_sub_2",
+        step: { activity: "tool", target: "Chat Connectivity Researcher" },
+      },
+    };
+    render(busyBot([ask, subagentA]));
+    expect(statusLine()).toBe("Running subagent: Mobile Dashboard Researcher");
+
+    render(busyBot([ask, subagentA, subagentB]));
+    expect(statusLine()).toBe("Running 2 subagents: Mobile Dashboard Researcher · Chat Connectivity Researcher");
+
+    engine({
+      type: "turn.progress",
+      activity: "tool",
+      plan: [
+        { label: "Inspect telemetry repos", status: "in_progress" },
+        { label: "Summarize OCM chat query", status: "pending" },
+      ],
+    } as Partial<RuntimeEvent>);
+    expect(statusLine()).toBe(
+      "Inspect telemetry repos (1/2) · Running 2 subagents: Mobile Dashboard Researcher · Chat Connectivity Researcher",
+    );
+  });
 });
