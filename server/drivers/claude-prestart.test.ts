@@ -41,8 +41,11 @@ describe("asking a started process to list its tools again", () => {
     for (const frame of sent) expect(tools.frame({ type: "control_response", response: { subtype: "success", request_id: frame.request_id } })).toBe(true);
     expect(await done).toBe(true);
     expect(await tools.relist(["agents", "ogb"])).toBe(true);
-    expect(await tools.relist(["agents", "composio", OWN_APPS_SERVER, "ogb"])).toBe(true);
-    expect(asked.slice(2)).toEqual(["composio", OWN_APPS_SERVER]);
+    sent.splice(0);
+    const appsDone = tools.relist(["agents", "composio", OWN_APPS_SERVER, "ogb"]);
+    expect(sent.map((frame) => frame.request)).toEqual([{ subtype: "mcp_reconnect", serverName: "composio" }, { subtype: "mcp_reconnect", serverName: OWN_APPS_SERVER }]);
+    for (const frame of sent) expect(tools.frame({ type: "control_response", response: { subtype: "success", request_id: frame.request_id } })).toBe(true);
+    expect(await appsDone).toBe(true);
   });
 
   it("is not usable after a failure, a frame that never left, a close, or a CLI that does not know the request", async () => {
