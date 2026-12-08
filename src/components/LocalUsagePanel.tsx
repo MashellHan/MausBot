@@ -7,6 +7,7 @@ import { usageTrendRanges, type UsageTrendRange } from "../../shared/local-usage
 import { compactMetricText, metricText, UsageCount, UsageChange, useUsageMetricHint, UsageSourceContext, usageMetrics as metrics, type UsageMetric as Metric } from "./LocalUsageValues";
 import { UsageDailyTable, UsageRepositoryTable, shortUsagePeriods } from "./LocalUsageTables";
 import { CostAmount, UsageModelPanel } from "./LocalUsageModels";
+import { UsageTeamPanel } from "./LocalUsageTeams";
 import { LocalTeamPrTab } from "./LocalTeamPrTab";
 import { InfoHint } from "./InfoHint";
 import { Select } from "./Select";
@@ -131,16 +132,16 @@ function categoryValue(day: UsageTrendDay, metric: "prs" | "commits", category: 
   return metric === "prs" ? counts.prs ?? counts.knownPrs : counts.commits ?? counts.knownCommits;
 }
 
-const tokenTrendModes = ["types", "models", "agents"] as const;
-const tokenModeLabels = { types: "tokenTypes", models: "tokenModels", agents: "tokenAgents" } as const;
+const tokenTrendModes = ["types", "models", "teams", "agents"] as const;
+const tokenModeLabels = { types: "tokenTypes", models: "tokenModels", teams: "tokenTeams", agents: "tokenAgents" } as const;
 const tokenLabels = { cacheRead: "cachedInput", input: "freshInput", output: "output" } as const;
 const seriesTones = ["bg-accent/80", "bg-success/75", "bg-warning/75", "bg-ink-secondary/75", "bg-accent/45"] as const;
 
 function tokenSeriesLabel(series: TokenTrendSeries, mode: TokenTrendMode) {
   if (series.kind === "type") return t(`computer.usage.${tokenLabels[series.key]}`);
   if (series.kind === "model") return series.key;
-  if (series.kind === "agent") return series.name;
-  if (mode === "agents") return t("computer.usage.tokenUnattributed");
+  if (series.kind === "team" || series.kind === "agent") return series.name;
+  if (mode === "agents" || mode === "teams") return t("computer.usage.tokenUnattributed");
   return t(series.kind === "other" ? "computer.usage.otherModels" : mode === "types" ? "computer.usage.breakdownUnavailable" : "computer.usage.unattributedTokens");
 }
 
@@ -179,10 +180,10 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
   const active = days[activeIndex];
   const tokenTotal = active?.totalTokens ?? 0;
   const activePoints = stack?.points[activeIndex];
-  const tokenRows: TokenTrendRow[] = stack?.modelTooltips?.[activeIndex] ?? (mode === "agents" && stack && activePoints
+  const tokenRows: TokenTrendRow[] = stack?.modelTooltips?.[activeIndex] ?? ((mode === "agents" || mode === "teams") && stack && activePoints
     ? stack.series.flatMap((series, index) => {
       const amount = activePoints[index];
-      return amount || (series.kind === "agent" && amount === 0) ? [{ series, amount }] : [];
+      return amount || ((series.kind === "agent" || series.kind === "team") && amount === 0) ? [{ series, amount }] : [];
     }).sort((a, b) => b.amount - a.amount) : []);
   const activeLayout = stackLayout(activeIndex);
   const hovered = hoveredSegment && hoveredSegment.day === active?.day && hoveredSegment.layout === activeLayout ? hoveredSegment.series : undefined;
@@ -210,7 +211,7 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
       <th scope="row" dir="auto" className={cn("py-0.5 pe-3 text-start align-top font-normal [overflow-wrap:anywhere] text-ink-secondary", series.kind === "agent" && "ps-2")}>{tokenSeriesLabel(series, mode)}</th>
       <td className="whitespace-nowrap py-0.5 pe-3 text-start align-top text-ink">{metricText(amount)}</td>
       <td className="whitespace-nowrap py-0.5 text-start align-top text-ink">
-        {tokenTotal > 0 && (mode === "agents" || series.kind === "model" || series.kind === "other") ? percent.format(amount / tokenTotal) : "—"}
+        {tokenTotal > 0 && (mode === "agents" || mode === "teams" || series.kind === "model" || series.kind === "other") ? percent.format(amount / tokenTotal) : "—"}
       </td>
     </tr>;
   };
@@ -333,7 +334,7 @@ function TrendChart({ days, metric, weekly, range, tokenDays }: { days: UsageTre
           </dl>}
           {mode !== "types" && <table className="mt-1.5 w-full tabular-nums">
             <thead className="text-ink-secondary"><tr>
-              <th scope="col" className="w-full pb-1 pe-3 text-start font-normal">{t(mode === "agents" ? "computer.usage.tokenAgents" : "usage.history.byModel")}</th>
+              <th scope="col" className="w-full pb-1 pe-3 text-start font-normal">{t(mode === "agents" ? "computer.usage.tokenAgents" : mode === "teams" ? "computer.usage.teamName" : "usage.history.byModel")}</th>
               <th scope="col" className="whitespace-nowrap pb-1 pe-3 text-start font-normal">{t("computer.usage.metric.totalTokens")}</th>
               <th scope="col" className="whitespace-nowrap pb-1 text-start font-normal">{t("computer.usage.tokenShare")}</th>
             </tr></thead>
@@ -504,6 +505,7 @@ export function LocalUsageView({
             </div>
           </section>
           <UsageModelPanel windows={windows} />
+          <UsageTeamPanel windows={windows} />
           <UsageRepositoryTable key={range} windows={windows} historyWindow={view.sixtyDayRepositories} defaultPeriod={range === "60" ? "60" : "1"} />
           <UsageDailyTable days={view.trend} />
         </>}
