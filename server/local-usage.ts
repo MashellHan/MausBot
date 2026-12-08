@@ -3,17 +3,19 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type {
-  LocalUsageAgentTokenRow, LocalUsageCategory, LocalUsageCoverage, LocalUsagePrSourceCoverage, LocalUsageResponse,
-  LocalUsageSourceCoverage, LocalUsageTokenStatus, LocalUsageTrendDay, LocalUsageWindow,
+  LocalUsageCategory, LocalUsageCoverage, LocalUsagePrSourceCoverage, LocalUsageResponse,
+  LocalUsageSourceCoverage, LocalUsageTeamBreakdown, LocalUsageTeamMemberRow, LocalUsageTeamRow,
+  LocalUsageTeamUnattributed, LocalUsageTokenStatus, LocalUsageTrendDay, LocalUsageWindow,
   LocalUsageComparison, LocalUsageCountComparison, LocalUsageCounts, LocalUsageRepositories, LocalUsageWeekChange,
 } from "../shared/local-dashboard.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { createLocalUsageMergedReader } from "./local-usage-merged.ts";
 import { createLocalUsageGithubReader } from "./local-usage-github.ts";
 import { createLocalTeamPrProvider, type LocalTeamPrProvider } from "./local-team-pr.ts";
-import { retainedAgentTokens } from "./local-usage-agents.ts";
+import { publicAgentTokens, retainedAgentTokens, type RetainedAgentTokenRow } from "./local-usage-agents.ts";
 import {
-  createLocalTokenProjector, retainedTokenObservation, sameTokenAmounts, type DailyTokenObservation,
+  createLocalTokenProjector, retainedTokenObservation, sameTokenAmounts,
+  type DailyTokenObservation, type ModelObservation, type TokenAmounts,
 } from "./local-usage-models.ts";
 import { createLocalContributionsReader } from "./local-usage-contributions.ts";
 import { MAX_USAGE_HISTORY_DAYS } from "../shared/local-usage-range.ts";
@@ -610,6 +612,7 @@ function project(raw: unknown, now: number): LocalUsageResponse {
   const { history, retained, retainedAgents } = tokenHistory(snapshot.trendHistory, endDay, recentTrend, baseline);
   const projectTokens = createLocalTokenProjector(new Date(now));
   const recentObservations = new Map<string, DailyTokenObservation>();
+  const recentAgentRows = new Map<string, RetainedAgentTokenRow[]>();
 
   function observe(row: LocalUsageTrendDay, rawDay: DailyRow | undefined) {
     if (row.tokenStatus === "unavailable") return;
@@ -623,21 +626,23 @@ function project(raw: unknown, now: number): LocalUsageResponse {
     if (saved && matches(saved)) return saved;
   }
 
-  function attachAgentTokens(row: LocalUsageTrendDay, rawDay: DailyRow | undefined) {
-    if (row.agentTokens || row.tokenStatus === "unavailable" || row.totalTokens === null) return;
+  function attachAgentTokens(row: LocalUsageTrendDay, rawDay: DailyRow | undefined): RetainedAgentTokenRow[] | undefined {
+    if (row.tokenStatus === "unavailable" || row.totalTokens === null) return undefined;
     const saved = retainedAgents.get(row.day);
-    if (!saved) return;
-    if (saved.newTokens !== row.newTokens || saved.cacheRead !== row.cacheRead || saved.totalTokens !== row.totalTokens) return;
+    if (!saved) return undefined;
+    if (saved.newTokens !== row.newTokens || saved.cacheRead !== row.cacheRead || saved.totalTokens !== row.totalTokens) return undefined;
     if (rawDay && rawDay.tokenStatus !== "unavailable" && saved.input !== undefined && saved.output !== undefined) {
       const { input, output, cacheRead } = totals(rawDay);
-      if (input !== saved.input || output !== saved.output || cacheRead !== saved.cacheRead) return;
+      if (input !== saved.input || output !== saved.output || cacheRead !== saved.cacheRead) return undefined;
     }
-    row.agentTokens = saved.agentTokens;
+    if (!row.agentTokens) row.agentTokens = publicAgentTokens(saved.agentTokens);
+    return saved.agentTokens;
   }
 
   for (const row of recentTrend) {
     const rawDay = daily.get(row.day);
-    attachAgentTokens(row, rawDay);
+    const attached = attachAgentTokens(row, rawDay);
+    if (attached) recentAgentRows.set(row.day, attached);
     const observation = observe(row, rawDay);
     if (!observation) continue;
     recentObservations.set(row.day, observation);
@@ -651,8 +656,13 @@ function project(raw: unknown, now: number): LocalUsageResponse {
     if (observation) row.tokenDetails = { ...projectTokens([observation], row.tokenStatus), cacheRead: observation.cacheRead };
   }
   for (const window of Object.values(windows)) {
-    const observations = [...recentObservations].filter(([day]) => day >= window.startDay).map(([, row]) => row);
-    window.tokenDetails = projectTokens(observations, window.tokenCoverage);
+    const windowDays = recentTrend.filter((row) => row.day >= window.startDay && row.day <= window.endDay);
+    const observations = windowDays
+      .map((row) => recentObservations.get(row.day))
+      .filter((obs): obs is DailyTokenObservation => obs !== undefined);
+    const tokenDetails = projectTokens(observations, window.tokenCoverage);
+    tokenDetails.teams = buildTeamBreakdown(window, windowDays, recentObservations, recentAgentRows, projectTokens);
+    window.tokenDetails = tokenDetails;
   }
 
   const sixty = buildWindow(60, endDay, asOf, comparisonDaily, sources, prs, prComplete, prCoverage, observedCategories,
@@ -669,7 +679,291 @@ interface RetainedAgentDay {
   newTokens: number;
   cacheRead: number;
   totalTokens: number;
-  agentTokens: LocalUsageAgentTokenRow[];
+  agentTokens: RetainedAgentTokenRow[];
+}
+
+function sumModelAmounts(models: ModelObservation[]): TokenAmounts {
+  return models.reduce(
+    (acc, row) => ({
+      input: acc.input + row.input,
+      output: acc.output + row.output,
+      cacheRead: acc.cacheRead + row.cacheRead,
+    }),
+    { input: 0, output: 0, cacheRead: 0 },
+  );
+}
+
+function buildTeamBreakdown(
+  window: LocalUsageWindow,
+  windowDays: LocalUsageTrendDay[],
+  recentObservations: Map<string, DailyTokenObservation>,
+  recentAgentRows: Map<string, RetainedAgentTokenRow[]>,
+  projectTokens: ReturnType<typeof createLocalTokenProjector>,
+): LocalUsageTeamBreakdown {
+  if (window.tokenCoverage === "unavailable") {
+    return { coverage: "unavailable", rows: [] };
+  }
+
+  interface MemberAcc {
+    id: string;
+    name: string;
+    totalTokens: number;
+    input: number;
+    output: number;
+    cacheRead: number;
+    splitComplete: boolean;
+    models: ModelObservation[];
+    modelsComplete: boolean;
+  }
+
+  interface TeamAcc {
+    teamId: string;
+    teamName: string;
+    totalTokens: number;
+    input: number;
+    output: number;
+    cacheRead: number;
+    splitComplete: boolean;
+    models: ModelObservation[];
+    modelsComplete: boolean;
+    members: Map<string, MemberAcc>;
+  }
+
+  const teamsMap = new Map<string, TeamAcc>();
+  let allAttributedHaveSplits = true;
+  let allDaysWithTokensQualified = true;
+  let attributedTotal = 0;
+  let attributedInput = 0;
+  let attributedOutput = 0;
+  let attributedCacheRead = 0;
+  const unattributedModels: ModelObservation[] = [];
+  let unattributedModelsComplete = true;
+  let windowObsInput = 0;
+  let windowObsOutput = 0;
+  let windowObsCacheRead = 0;
+  let windowSplitsComplete = true;
+
+  for (const dayRow of windowDays) {
+    if (dayRow.tokenStatus === "unavailable" || dayRow.totalTokens === null) continue;
+    const dayObs = recentObservations.get(dayRow.day);
+    if (dayObs) {
+      windowObsInput += dayObs.input;
+      windowObsOutput += dayObs.output;
+      windowObsCacheRead += dayObs.cacheRead;
+    } else {
+      windowSplitsComplete = false;
+    }
+
+    const agentRows = recentAgentRows.get(dayRow.day);
+    if (!agentRows || agentRows.length === 0) {
+      if (dayRow.totalTokens > 0) {
+        allDaysWithTokensQualified = false;
+        if (dayObs && sameTokenAmounts(sumModelAmounts(dayObs.models), dayObs)) {
+          unattributedModels.push(...dayObs.models);
+        } else {
+          unattributedModelsComplete = false;
+        }
+      }
+      continue;
+    }
+
+    let dayAttributedTotal = 0;
+    const dayAttributedModelMap = new Map<string, ModelObservation>();
+    let dayModelsComplete = Boolean(dayObs && sameTokenAmounts(sumModelAmounts(dayObs.models), dayObs));
+
+    for (const row of agentRows) {
+      dayAttributedTotal += row.totalTokens;
+      attributedTotal += row.totalTokens;
+      const hasSplit = row.input !== undefined && row.output !== undefined && row.cacheRead !== undefined;
+      if (hasSplit) {
+        attributedInput += row.input!;
+        attributedOutput += row.output!;
+        attributedCacheRead += row.cacheRead!;
+      } else {
+        allAttributedHaveSplits = false;
+        allDaysWithTokensQualified = false;
+      }
+
+      const rowModels = row.models ?? [];
+      const rowModelsComplete =
+        row.totalTokens === 0 ||
+        (hasSplit &&
+          rowModels.length > 0 &&
+          sameTokenAmounts(sumModelAmounts(rowModels), {
+            input: row.input!,
+            output: row.output!,
+            cacheRead: row.cacheRead!,
+          }));
+      if (!rowModelsComplete) dayModelsComplete = false;
+
+      if (rowModels.length > 0) {
+        for (const m of rowModels) {
+          const key = `${m.provider}\0${m.model}`;
+          const prev = dayAttributedModelMap.get(key);
+          if (prev) {
+            prev.input += m.input;
+            prev.output += m.output;
+            prev.cacheRead += m.cacheRead;
+          } else {
+            dayAttributedModelMap.set(key, { ...m });
+          }
+        }
+      }
+
+      let team = teamsMap.get(row.teamId);
+      if (!team) {
+        team = {
+          teamId: row.teamId,
+          teamName: row.teamName,
+          totalTokens: 0,
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          splitComplete: true,
+          models: [],
+          modelsComplete: true,
+          members: new Map(),
+        };
+        teamsMap.set(row.teamId, team);
+      } else {
+        team.teamName = row.teamName;
+      }
+
+      team.totalTokens += row.totalTokens;
+      if (hasSplit) {
+        team.input += row.input!;
+        team.output += row.output!;
+        team.cacheRead += row.cacheRead!;
+      } else {
+        team.splitComplete = false;
+      }
+      if (!rowModelsComplete) team.modelsComplete = false;
+      team.models.push(...rowModels);
+
+      const memberKey = `${row.id}\0${row.name}`;
+      let member = team.members.get(memberKey);
+      if (!member) {
+        member = {
+          id: row.id,
+          name: row.name,
+          totalTokens: 0,
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          splitComplete: true,
+          models: [],
+          modelsComplete: true,
+        };
+        team.members.set(memberKey, member);
+      }
+      member.totalTokens += row.totalTokens;
+      if (hasSplit) {
+        member.input += row.input!;
+        member.output += row.output!;
+        member.cacheRead += row.cacheRead!;
+      } else {
+        member.splitComplete = false;
+      }
+      if (!rowModelsComplete) member.modelsComplete = false;
+      member.models.push(...rowModels);
+    }
+
+    const dayUnattributed = dayRow.totalTokens - dayAttributedTotal;
+    if (dayUnattributed > 0) {
+      if (dayModelsComplete && dayObs) {
+        const dayModelMap = new Map<string, ModelObservation>();
+        for (const m of dayObs.models) {
+          const key = `${m.provider}\0${m.model}`;
+          const prev = dayModelMap.get(key);
+          if (prev) {
+            prev.input += m.input;
+            prev.output += m.output;
+            prev.cacheRead += m.cacheRead;
+          } else {
+            dayModelMap.set(key, { ...m });
+          }
+        }
+        let covered = true;
+        for (const [key, attr] of dayAttributedModelMap) {
+          const total = dayModelMap.get(key);
+          if (!total || total.input < attr.input || total.output < attr.output || total.cacheRead < attr.cacheRead) {
+            covered = false;
+            break;
+          }
+          total.input -= attr.input;
+          total.output -= attr.output;
+          total.cacheRead -= attr.cacheRead;
+        }
+        if (covered) {
+          for (const rem of dayModelMap.values()) {
+            if (rem.input + rem.output + rem.cacheRead > 0) unattributedModels.push(rem);
+          }
+        } else {
+          unattributedModelsComplete = false;
+        }
+      } else {
+        unattributedModelsComplete = false;
+      }
+    }
+  }
+
+  const windowReady = window.tokenCoverage === "ready";
+  const rows: LocalUsageTeamRow[] = [...teamsMap.values()]
+    .map((team) => {
+      const members: LocalUsageTeamMemberRow[] = [...team.members.values()]
+        .map((member) => ({
+          id: member.id,
+          name: member.name,
+          totalTokens: member.totalTokens,
+          input: member.splitComplete ? member.input : null,
+          output: member.splitComplete ? member.output : null,
+          cacheRead: member.splitComplete ? member.cacheRead : null,
+          estimatedCost: projectTokens.estimateModels(member.models, windowReady && member.modelsComplete),
+        }))
+        .sort((a, b) => b.totalTokens - a.totalTokens || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      return {
+        teamId: team.teamId,
+        teamName: team.teamName,
+        totalTokens: team.totalTokens,
+        input: team.splitComplete ? team.input : null,
+        output: team.splitComplete ? team.output : null,
+        cacheRead: team.splitComplete ? team.cacheRead : null,
+        estimatedCost: projectTokens.estimateModels(team.models, windowReady && team.modelsComplete),
+        members,
+      };
+    })
+    .sort((a, b) => b.totalTokens - a.totalTokens || a.teamName.localeCompare(b.teamName) || a.teamId.localeCompare(b.teamId));
+
+  let unattributed: LocalUsageTeamUnattributed | undefined;
+  const windowTotal = window.totalTokens ?? 0;
+  if (window.totalTokens !== null && windowTotal > attributedTotal) {
+    const canComputeResidualSplit =
+      windowSplitsComplete &&
+      allAttributedHaveSplits &&
+      windowObsInput >= attributedInput &&
+      windowObsOutput >= attributedOutput &&
+      windowObsCacheRead >= attributedCacheRead;
+    unattributed = {
+      totalTokens: windowTotal - attributedTotal,
+      input: canComputeResidualSplit ? windowObsInput - attributedInput : null,
+      output: canComputeResidualSplit ? windowObsOutput - attributedOutput : null,
+      cacheRead: canComputeResidualSplit ? windowObsCacheRead - attributedCacheRead : null,
+      estimatedCost: projectTokens.estimateModels(unattributedModels, windowReady && unattributedModelsComplete),
+    };
+  }
+
+  const coverage: LocalUsageCoverage =
+    windowReady && (windowTotal === 0 || (windowSplitsComplete && allDaysWithTokensQualified))
+      ? "ready"
+      : rows.length > 0 || unattributed !== undefined
+        ? "partial"
+        : "unavailable";
+
+  return {
+    coverage,
+    rows,
+    ...(unattributed !== undefined ? { unattributed } : {}),
+  };
 }
 
 function tokenHistory(raw: unknown, endDay: string, recent: LocalUsageTrendDay[], baseline: LocalUsageTrendDay[]) {
@@ -695,7 +989,7 @@ function tokenHistory(raw: unknown, endDay: string, recent: LocalUsageTrendDay[]
           const observation = retainedTokenObservation(row, newTokens, cacheRead);
           if (observation) retained.set(day, observation);
           if (totalTokens !== null) {
-            const agentTokens = retainedAgentTokens(row.agentTokens, totalTokens);
+            const agentTokens = retainedAgentTokens(row.agentTokens, totalTokens, observation);
             if (agentTokens) {
               const split = observation ? { input: observation.input, output: observation.output } : {};
               retainedAgents.set(day, { ...split, newTokens, cacheRead, totalTokens, agentTokens });

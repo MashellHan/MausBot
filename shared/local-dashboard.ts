@@ -252,12 +252,48 @@ export interface LocalUsageModelRow {
   estimatedCost: LocalUsageEstimatedCost;
 }
 
+export interface LocalUsageTeamMemberRow {
+  id: string;
+  name: string;
+  totalTokens: number;
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  estimatedCost: LocalUsageEstimatedCost;
+}
+
+export interface LocalUsageTeamRow {
+  teamId: string;
+  teamName: string;
+  totalTokens: number;
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  estimatedCost: LocalUsageEstimatedCost;
+  members: LocalUsageTeamMemberRow[];
+}
+
+export interface LocalUsageTeamUnattributed {
+  totalTokens: number;
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  estimatedCost: LocalUsageEstimatedCost;
+}
+
+export interface LocalUsageTeamBreakdown {
+  coverage: LocalUsageCoverage;
+  rows: LocalUsageTeamRow[];
+  unattributed?: LocalUsageTeamUnattributed;
+}
+
 export interface LocalUsageTokenDetails {
   /** Fresh input includes cache writes. Output includes reasoning. */
   input: number | null;
   output: number | null;
   estimatedCost: LocalUsageEstimatedCost;
   models: { coverage: LocalUsageCoverage; rows: LocalUsageModelRow[] };
+  teams?: LocalUsageTeamBreakdown;
 }
 
 /** Numeric exact counts are complete; known counts qualify lower bounds when the exact count is null. */
@@ -290,6 +326,10 @@ export interface LocalUsageAgentTokenRow {
   teamId: string;
   teamName: string;
   totalTokens: number;
+  /** Optional split when collected by an enriched usage helper; absent on legacy snapshots. */
+  input?: number;
+  output?: number;
+  cacheRead?: number;
 }
 
 /** Missing dates have null metrics. Token-unavailable dates have null token metrics. */

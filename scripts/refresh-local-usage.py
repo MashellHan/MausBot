@@ -215,8 +215,9 @@ def retain_token_history(snapshot, previous, model_days=None, saved=None, agent_
                 if status == "unavailable" and known and known["tokenStatus"] != "unavailable":
                     records[row["day"]] = {**known, "tokenStatus": "partial"}
                 else:
-                    details = local_usage_models.validate_models(models, {**split, "cacheRead": cache}) if split else None
-                    agent_rows = local_usage_models.validate_agents(agents, new + cache) if status != "unavailable" and agents else None
+                    day_totals = {**split, "cacheRead": cache} if split else None
+                    details = local_usage_models.validate_models(models, day_totals) if day_totals else None
+                    agent_rows = local_usage_models.validate_agents(agents, new + cache, day_totals) if status != "unavailable" and agents else None
                     records[row["day"]] = {"day": row["day"], "tokenStatus": status, **split,
                         "newTokens": new, "cacheRead": cache, "totalTokens": None if new is None else new + cache}
                     if details:

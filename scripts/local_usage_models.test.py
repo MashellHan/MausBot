@@ -353,7 +353,17 @@ class AgyEventsTests(unittest.TestCase):
                 collector, [{"tokens": events}], snap, config={"home": str(home)}, intervals=intervals,
             )
             self.assertEqual(attributed, {
-                TODAY: [{"id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "mymausbot", "totalTokens": 520}],
+                TODAY: [{
+                    "id": "w6:p1",
+                    "name": "mausbot-lead",
+                    "teamId": "w6",
+                    "teamName": "mymausbot",
+                    "totalTokens": 520,
+                    "input": 150,
+                    "output": 30,
+                    "cacheRead": 340,
+                    "models": [{"provider": "agy", "model": "gemini-4-neon", "input": 150, "output": 30, "cacheRead": 340}],
+                }],
             })
 
     def test_missing_symlinks_and_malformed_lines(self):
@@ -1589,6 +1599,10 @@ class AgentAttributionTests(unittest.TestCase):
                     "teamId": "w6",
                     "teamName": "MausBot",
                     "totalTokens": 40,  # 15 (root at 01:02) + 25 (forked subagent at 01:03); 10 + 30 + 40 remain Unattributed
+                    "input": 25,
+                    "output": 7,
+                    "cacheRead": 8,
+                    "models": [{"provider": "codex", "model": "gpt-6.2-sol", "input": 25, "output": 7, "cacheRead": 8}],
                 }]
             })
 
@@ -1740,8 +1754,16 @@ class AgentAttributionTests(unittest.TestCase):
 
             self.assertEqual(attributed, {
                 TODAY: [
-                    {"id": "w6:p2", "name": "mausbot-review2", "teamId": "w6", "teamName": "MausBot", "totalTokens": 30},
-                    {"id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "MausBot", "totalTokens": 15},
+                    {
+                        "id": "w6:p2", "name": "mausbot-review2", "teamId": "w6", "teamName": "MausBot",
+                        "totalTokens": 30, "input": 20, "output": 4, "cacheRead": 6,
+                        "models": [{"provider": "codex", "model": "gpt-6.2-sol", "input": 20, "output": 4, "cacheRead": 6}],
+                    },
+                    {
+                        "id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "MausBot",
+                        "totalTokens": 15, "input": 10, "output": 2, "cacheRead": 3,
+                        "models": [{"provider": "codex", "model": "gpt-6.2-sol", "input": 10, "output": 2, "cacheRead": 3}],
+                    },
                 ]
             })
             retained = usage.retain_token_history(snap, None, None, agent_days=attributed)
@@ -1762,7 +1784,11 @@ class AgentAttributionTests(unittest.TestCase):
                 )
             self.assertEqual(tie_attributed, {
                 TODAY: [
-                    {"id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "MausBot", "totalTokens": 15},
+                    {
+                        "id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "MausBot",
+                        "totalTokens": 15, "input": 10, "output": 2, "cacheRead": 3,
+                        "models": [{"provider": "codex", "model": "gpt-6.2-sol", "input": 10, "output": 2, "cacheRead": 3}],
+                    },
                 ]
             })
 
@@ -1803,7 +1829,11 @@ class AgentAttributionTests(unittest.TestCase):
             self.assertEqual(review_stat_calls[0], 2)
             self.assertEqual(grown_attributed, {
                 TODAY: [
-                    {"id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "MausBot", "totalTokens": 15},
+                    {
+                        "id": "w6:p1", "name": "mausbot-lead", "teamId": "w6", "teamName": "MausBot",
+                        "totalTokens": 15, "input": 10, "output": 2, "cacheRead": 3,
+                        "models": [{"provider": "codex", "model": "gpt-6.2-sol", "input": 10, "output": 2, "cacheRead": 3}],
+                    },
                 ]
             })
 
@@ -1849,6 +1879,19 @@ class AgentAttributionTests(unittest.TestCase):
             agent_days={},
         )
         self.assertEqual(reused_fallback["trendHistory"]["daily"][0]["agentTokens"], [reuse_old, reuse_new])
+
+
+        # Enriched validate_agents checks: valid splits + models pass, mismatched sum or day_totals overflow fails, legacy still passes.
+        enriched = {
+            "id": "w6:p1", "name": "alice", "teamId": "w6", "teamName": "MausBot",
+            "totalTokens": 15, "input": 10, "output": 2, "cacheRead": 3,
+            "models": [{"provider": "codex", "model": "gpt-6.2-sol", "input": 10, "output": 2, "cacheRead": 3}],
+        }
+        self.assertEqual(models.validate_agents([enriched], 15, {"input": 10, "output": 2, "cacheRead": 3}), [enriched])
+        self.assertIsNone(models.validate_agents([enriched], 15, {"input": 9, "output": 2, "cacheRead": 3}))
+        self.assertIsNone(models.validate_agents([{**enriched, "input": 9}], 15))
+        self.assertIsNone(models.validate_agents([{"id": "w6:p1", "name": "alice", "teamId": "w6", "teamName": "MausBot", "totalTokens": 15, "models": enriched["models"]}], 15))
+        self.assertEqual(models.validate_agents([reuse_old, reuse_new], 15, {"input": 10, "output": 2, "cacheRead": 3}), [reuse_old, reuse_new])
 
 
 if __name__ == "__main__":

@@ -1191,9 +1191,19 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
             day = collector.day(timestamp)
             if day not in days:
                 continue
-            total = sum(collector.count(record.get(field)) for field in FIELDS)
+            counts = {field: collector.count(record.get(field)) for field in FIELDS}
+            total = sum(counts.values())
             if total > 0:
-                events[key] = (day, total, _utc_instant(timestamp), record.get("provider"))
+                model = record.get("model")
+                provider = record.get("provider")
+                events[key] = (
+                    day,
+                    total,
+                    _utc_instant(timestamp),
+                    provider,
+                    model if model_label(provider, model) else None,
+                    counts,
+                )
                 min_at = timestamp if min_at is None or timestamp < min_at else min_at
                 max_at = timestamp if max_at is None or timestamp > max_at else max_at
     if not events or min_at is None or max_at is None:
@@ -1217,7 +1227,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
 
     if not any(
         start_iv <= ev_at <= end_iv
-        for _, _, ev_at, _ in events.values()
+        for _, _, ev_at, _, _, _ in events.values()
         for start_iv, end_iv in all_intervals
     ):
         return {}
@@ -1228,8 +1238,8 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
         return {}
 
     key_owners = defaultdict(set)
-    has_codex = any(prov == "codex" for _, _, _, prov in events.values())
-    has_agy = any(prov == "agy" for _, _, _, prov in events.values())
+    has_codex = any(prov == "codex" for _, _, _, prov, _, _ in events.values())
+    has_agy = any(prov == "agy" for _, _, _, prov, _, _ in events.values())
     codex_files = _codex_files(home) if has_codex else []
 
     parents_raw = {}
@@ -1325,7 +1335,7 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
         gemini_dir = home / ".gemini"
         agy_home = gemini_dir / "antigravity-cli"
         agy_brain = agy_home / "brain"
-        agy_events_times = [ev_at for _, _, ev_at, prov in events.values() if prov == "agy"]
+        agy_events_times = [ev_at for _, _, ev_at, prov, _, _ in events.values() if prov == "agy"]
         try:
             agy_paths_ok = (
                 not gemini_dir.is_symlink()
@@ -1413,33 +1423,69 @@ def daily_agents(collector, machines, snapshot, config=None, intervals=None, *, 
                 if time.monotonic() >= agy_deadline:
                     break
 
-    day_totals = defaultdict(lambda: defaultdict(int))
-    for key, (day, total, _, _) in events.items():
+    day_totals = defaultdict(dict)
+    for key, (day, total, _, provider, model, counts) in events.items():
         owners = key_owners.get(key)
-        if owners and len(owners) == 1:
-            day_totals[day][next(iter(owners))] += total
+        if not owners or len(owners) != 1:
+            continue
+        owner = next(iter(owners))
+        bucket = day_totals[day].get(owner)
+        if bucket is None:
+            bucket = {"total": 0, "splits": dict.fromkeys(FIELDS, 0), "models": {}}
+            day_totals[day][owner] = bucket
+        bucket["total"] += total
+        for field in FIELDS:
+            bucket["splits"][field] += counts[field]
+        if model is not None:
+            mrow = bucket["models"].setdefault(
+                (provider, model),
+                {"provider": provider, "model": model, **dict.fromkeys(FIELDS, 0)},
+            )
+            for field in FIELDS:
+                mrow[field] += counts[field]
+
+    def _build_agent_row(owner, bucket):
+        row = {
+            "id": owner[0],
+            "name": owner[1],
+            "teamId": owner[2],
+            "teamName": owner[3],
+            "totalTokens": bucket["total"],
+            "input": bucket["splits"]["input"],
+            "output": bucket["splits"]["output"],
+            "cacheRead": bucket["splits"]["cacheRead"],
+        }
+        if bucket["models"]:
+            row["models"] = sorted(
+                bucket["models"].values(),
+                key=lambda item: (-sum(item[field] for field in FIELDS), item["model"], item["provider"]),
+            )[:MAX_DAILY_MODELS]
+        return row
 
     return {
         day: sorted(
-            (
-                {"id": owner[0], "name": owner[1], "teamId": owner[2], "teamName": owner[3], "totalTokens": total}
-                for owner, total in members.items()
-                if total > 0
-            ),
+            (_build_agent_row(owner, bucket) for owner, bucket in members.items() if bucket["total"] > 0),
             key=lambda row: (-row["totalTokens"], row["teamId"], row["id"], row["name"]),
         )[:MAX_DAILY_AGENTS]
         for day, members in day_totals.items()
-        if any(total > 0 for total in members.values())
+        if any(bucket["total"] > 0 for bucket in members.values())
     }
 
 
-def validate_agents(rows, total_tokens):
+def validate_agents(rows, total_tokens, day_totals=None):
     if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_DAILY_AGENTS:
         return None
     if type(total_tokens) is not int or not 0 <= total_tokens <= MAX_COUNT:
         return None
+    if day_totals is not None:
+        if not isinstance(day_totals, dict) or any(
+            type(day_totals.get(field)) is not int or not 0 <= day_totals[field] <= MAX_COUNT
+            for field in FIELDS
+        ):
+            return None
     seen = set()
     total = 0
+    split_sums = dict.fromkeys(FIELDS, 0)
     result = []
     for row in rows:
         if not isinstance(row, dict):
@@ -1458,5 +1504,30 @@ def validate_agents(rows, total_tokens):
         total += tokens
         if total > total_tokens:
             return None
-        result.append({"id": row_id, "name": name, "teamId": team_id, "teamName": team_name, "totalTokens": tokens})
+        clean = {"id": row_id, "name": name, "teamId": team_id, "teamName": team_name, "totalTokens": tokens}
+        has_split = any(field in row for field in FIELDS)
+        if has_split:
+            if not all(field in row for field in FIELDS):
+                return None
+            splits = {}
+            for field in FIELDS:
+                val = row.get(field)
+                if type(val) is not int or not 0 <= val <= MAX_COUNT:
+                    return None
+                splits[field] = val
+            if sum(splits.values()) != tokens:
+                return None
+            for field in FIELDS:
+                split_sums[field] += splits[field]
+                if day_totals is not None and split_sums[field] > day_totals[field]:
+                    return None
+            clean.update(splits)
+            if "models" in row and row["models"] is not None:
+                validated_models = validate_models(row["models"], splits)
+                if validated_models is None:
+                    return None
+                clean["models"] = validated_models
+        elif "models" in row and row["models"] is not None:
+            return None
+        result.append(clean)
     return result
