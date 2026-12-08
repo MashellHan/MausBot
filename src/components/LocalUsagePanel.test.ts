@@ -145,8 +145,8 @@ describe("local Usage panel", () => {
     Object.assign(windows["30"], { totalTokens: 0, newTokens: 0, cacheRead: 0, tokenCoverage: "ready",
       tokenDetails: { input: 0, output: 0, estimatedCost: { coverage: "ready", usd: 0 }, models: { coverage: "ready", rows: [] } } });
     await renderRaw(snapshot);
-    const model = host.querySelector('[data-usage-period="models"]')!;
-    const tabs = [...model.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const model = host.querySelector('[data-usage-period="breakdown"]')!;
+    const tabs = [...model.querySelectorAll<HTMLButtonElement>('[data-usage-period-tabs] [role="tab"]')];
     const repo = host.querySelector('[data-usage-period="repositories"]')!;
     const modelRows = [...model.querySelectorAll<HTMLTableRowElement>("[data-usage-model-table] tbody tr")];
     expect([...model.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
@@ -232,7 +232,7 @@ describe("local Usage panel", () => {
       ] },
     };
     await renderRaw(snapshot);
-    const model = host.querySelector('[data-usage-period="models"]')!;
+    const model = host.querySelector('[data-usage-period="breakdown"]')!;
     const costShare = (name: string) => [...model.querySelectorAll("[data-usage-model-table] tbody tr")]
       .find((row) => row.querySelector("th")?.textContent === name)?.querySelector("[data-usage-cost-share]");
     expect(costShare("fixture-large")?.getAttribute("title")).toBe("97.4% of recorded estimated cost");
@@ -374,7 +374,7 @@ describe("local Usage panel", () => {
     expect(highlighted()).toEqual([]);
   });
 
-  it("breaks out verified members, team totals and unattributed tokens on the same calendar", async () => {
+  it("breaks out Herdr teams in By team mode and agent types in By agent type mode on the same calendar", async () => {
     vi.useFakeTimers();
     const snapshot = structuredClone(sample);
     const lastDay = snapshot.trend.at(-1)!;
@@ -397,14 +397,46 @@ describe("local Usage panel", () => {
       { ...ambiguous, totalTokens: 4 },
       { ...ambiguous, totalTokens: 6 },
     ];
+    const unavailableCost = { coverage: "unavailable" as const, usd: null };
+    const agentTypeRow = (agentType: string, totalTokens: number) => ({
+      agentType, totalTokens, input: totalTokens, output: 0, cacheRead: 0, estimatedCost: unavailableCost,
+    });
+    previousDay.tokenDetails = {
+      input: 30, output: 0, cacheRead: 0, estimatedCost: unavailableCost,
+      models: { coverage: "partial", rows: [] },
+      agentTypes: { coverage: "partial", rows: [agentTypeRow("agy", 30)] },
+    };
+    lastDay.tokenDetails = {
+      input: 110, output: 0, cacheRead: 0, estimatedCost: unavailableCost,
+      models: { coverage: "partial", rows: [] },
+      agentTypes: {
+        coverage: "partial",
+        rows: [
+          agentTypeRow("freehand", 40),
+          agentTypeRow("agy", 25),
+          agentTypeRow("opencode", 20),
+          agentTypeRow("codex", 10),
+          agentTypeRow("pi", 5),
+        ],
+      },
+    };
     const retained = "2026-09-10";
-    snapshot.history = [{ ...snapshot.trend[0]!, day: retained, agentTokens: [{ ...editor, totalTokens: 42 }] }];
+    snapshot.history = [{
+      ...snapshot.trend[0]!,
+      day: retained,
+      agentTokens: [{ ...editor, totalTokens: 42 }],
+      tokenDetails: {
+        input: 42, output: 0, cacheRead: 0, estimatedCost: unavailableCost,
+        models: { coverage: "partial", rows: [] },
+        agentTypes: { coverage: "partial", rows: [agentTypeRow("claude", 42)] },
+      },
+    }];
     calls.api.mockResolvedValue(snapshot);
     await renderRaw(null, true);
     expect(calls.api).toHaveBeenCalledWith("/api/local-dashboard/usage", expect.objectContaining({ background: true }));
     const chart = host.querySelector('[data-usage-trend="totalTokens"]')!;
     const modes = [...chart.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
-    expect(modes.map((mode) => mode.textContent)).toEqual(["Token types", "Models", "By team", "Agents"]);
+    expect(modes.map((mode) => mode.textContent)).toEqual(["Token types", "Models", "By team", "By agent type"]);
     expect(modes.find((mode) => mode.getAttribute("aria-pressed") === "true")?.textContent).toBe("Models");
     const dates = () => [...chart.querySelectorAll<HTMLButtonElement>("[data-usage-day]")];
     const initialDates = dates();
@@ -424,38 +456,31 @@ describe("local Usage panel", () => {
     expect(tooltip()?.querySelector("time")?.textContent).toBe(`${last} · Tue`);
     expect(bar.getAttribute("aria-describedby")).toBe(tooltip()?.id);
     expect(tableRows("[data-usage-token-total]")).toEqual([["Total tokens", "110", ""]]);
-    expect(tableRows("[data-usage-token-team]")).toEqual([["Team total · Research", "≥ 55", ""], ["Team total · Operations", "≥ 15", ""]]);
-    expect(chart.textContent).not.toContain("Team totals include attributed tokens only.");
-    expect([...tooltip()!.querySelectorAll("[data-usage-token-team] td[aria-label]")]
-      .map((cell) => cell.getAttribute("aria-label"))).toEqual(["At least 55 attributed tokens", "At least 15 attributed tokens"]);
     expect(tableRows("[data-usage-token-row]").map(([name, count]) => [name, count])).toEqual([
-      ["Editor", "35"], ["Fact checker", "20"], ["Editor", "15"], ["Unattributed", "40"],
+      ["Freehand", "40"], ["Antigravity", "25"], ["OpenCode", "20"], ["Codex", "10"], ["Unattributed", "10"], ["Pi", "5"],
     ]);
     const segments = [...bar.querySelectorAll<HTMLElement>("[data-usage-token-segment]")];
     expect(segments.reduce((sum, segment) => sum + parseFloat(segment.style.height), 0)).toBeCloseTo(100);
-    const editorSegment = segments.find((segment) => segment.dataset.usageTokenSegment === JSON.stringify([research.teamId, editor.id, editor.name]))!;
-    await act(async () => editorSegment.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
-    expect(tooltip()?.querySelector('[data-usage-token-highlighted="true"]')?.textContent).toContain("Editor35");
+    const agySegment = segments.find((segment) => segment.dataset.usageTokenSegment === "agy")!;
+    await act(async () => agySegment.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(tooltip()?.querySelector('[data-usage-token-highlighted="true"]')?.textContent).toContain("Antigravity25");
     const old = dates().find((button) => button.dataset.usageDay === "2026-11-01")!;
     await act(async () => old.focus());
     expect(tableRows("[data-usage-token-row]")).toEqual([["Unattributed", "110", "100%"]]);
-    expect(tableRows("[data-usage-token-team]")).toEqual([]);
     await act(async () => dates().find((button) => button.dataset.usageDay === zero.day)!.focus());
-    expect(tableRows("[data-usage-token-team]")).toEqual([["Team total · Research", "0", ""]]);
-    expect(tableRows("[data-usage-token-row]")).toEqual([["Editor", "0", "—"]]);
+    expect(tableRows("[data-usage-token-row]")).toEqual([]);
     const range = host.querySelector<HTMLSelectElement>('select[aria-label="Trend range"]')!;
     await act(async () => { range.value = "60"; range.dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => dates().find((button) => button.dataset.usageDay === retained)!.focus());
-    expect(tableRows("[data-usage-token-team]")).toEqual([["Team total · Research", "≥ 42", ""]]);
+    expect(tableRows('[data-usage-token-row="claude"]')[0]?.slice(0, 2)).toEqual(["Claude", "42"]);
     expect(tableRows('[data-usage-token-row="unknown"]')[0]?.slice(0, 2)).toEqual(["Unattributed", "68"]);
     await act(async () => { range.value = "6m"; range.dispatchEvent(new Event("change", { bubbles: true })); });
     const week = dates().at(-1)!;
     await act(async () => week.focus());
     expect(tooltip()?.querySelector("time")?.textContent).toBe(`${previous} – ${last}`);
     expect(tableRows("[data-usage-token-total]")).toEqual([["Total tokens", "220", ""]]);
-    expect(tableRows("[data-usage-token-team]")).toEqual([["Team total · Research", "≥ 85", ""], ["Team total · Operations", "≥ 15", ""]]);
     expect(tableRows("[data-usage-token-row]").map(([name, count]) => [name, count])).toEqual([
-      ["Fact checker", "50"], ["Editor", "35"], ["Editor", "15"], ["Unattributed", "120"],
+      ["Unattributed", "90"], ["Antigravity", "55"], ["Freehand", "40"], ["OpenCode", "20"], ["Codex", "10"], ["Pi", "5"],
     ]);
     const weeklySegments = [...week.querySelectorAll<HTMLElement>("[data-usage-token-segment]")];
     expect(weeklySegments.reduce((sum, segment) => sum + parseFloat(segment.style.height), 0)).toBeCloseTo(100);
@@ -823,39 +848,68 @@ describe("local Usage panel", () => {
     expect(last.getAttribute("title")).toBeNull();
   });
 
-  it("toggles Model usage disclosure via keyboard while preserving the selected period and keeping Repository usage static", async () => {
+  it("toggles Usage breakdown disclosure via keyboard while preserving the selected period, switching 3 tabs, and keeping Repository usage static", async () => {
     const snapshot = structuredClone(sample);
+    snapshot.windows!["1"].tokenDetails = {
+      input: 100, output: 50, estimatedCost: { coverage: "ready", usd: 1.0 },
+      models: { coverage: "ready", rows: [{ model: "fixture-day-model", totalTokens: 150, input: 100, output: 50, cacheRead: 0, estimatedCost: { coverage: "ready", usd: 1.0 } }] },
+      agentTypes: { coverage: "ready", rows: [{ agentType: "agy", totalTokens: 150, input: 100, output: 50, cacheRead: 0, estimatedCost: { coverage: "ready", usd: 1.0 } }] },
+      teams: {
+        coverage: "ready",
+        rows: [{
+          teamId: "w6", teamName: "MausBot", totalTokens: 150, input: 100, output: 50, cacheRead: 0, estimatedCost: { coverage: "ready", usd: 1.0 },
+          members: [{ id: "pM", name: "mausbot-dev3", totalTokens: 150, input: 100, output: 50, cacheRead: 0, estimatedCost: { coverage: "ready", usd: 1.0 } }],
+        }],
+      },
+    };
     snapshot.windows!["7"].tokenDetails = {
       input: 400, output: 200, estimatedCost: { coverage: "ready", usd: 1.5 },
       models: { coverage: "ready", rows: [{ model: "fixture-week-model", totalTokens: 600, input: 400, output: 200, cacheRead: 0, estimatedCost: { coverage: "ready", usd: 1.5 } }] },
+      agentTypes: { coverage: "partial", rows: [{ agentType: "opencode", totalTokens: 600, input: 400, output: 200, cacheRead: 0, estimatedCost: { coverage: "partial", usd: 1.5 } }] },
+      teams: { coverage: "unavailable", rows: [] },
     };
     await renderRaw(snapshot);
-    const model = host.querySelector('[data-usage-period="models"]')!;
+    const breakdown = host.querySelector('[data-usage-period="breakdown"]')!;
     const repo = host.querySelector('[data-usage-period="repositories"]')!;
-    const toggle = model.querySelector<HTMLButtonElement>("h3 > button[aria-expanded]")!;
-    const panel = model.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    const toggle = breakdown.querySelector<HTMLButtonElement>("h3 > button[aria-expanded]")!;
+    const panel = breakdown.querySelector<HTMLElement>('[role="tabpanel"]')!;
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(toggle.getAttribute("aria-controls")).toBe(panel.id);
     expect(panel.hidden).toBe(false);
     expect(toggle.querySelector('[data-info-hint]')).toBeNull();
-    expect(model.querySelector('h3 ~ [data-info-hint]')).not.toBeNull();
+    expect(breakdown.querySelector('h3 ~ [data-info-hint]')).not.toBeNull();
     expect(repo.querySelector('h3 > button[aria-expanded]')).toBeNull();
-    const tabs = [...model.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const tabs = [...breakdown.querySelectorAll<HTMLButtonElement>('[data-usage-period-tabs] [role="tab"]')];
     await act(async () => tabs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
     expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
     expect(panel.textContent).toContain("fixture-week-model");
     await act(async () => { toggle.focus(); toggle.click(); });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(panel.hidden).toBe(true);
-    expect(model.querySelector('[role="tablist"]')).toBeNull();
-    expect(model.querySelector('[data-info-hint]')).toBeNull();
+    expect(breakdown.querySelector('[data-usage-period-tabs]')).toBeNull();
+    expect(breakdown.querySelector('[data-info-hint]')).toBeNull();
     expect(document.activeElement).toBe(toggle);
     await act(async () => toggle.click());
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hidden).toBe(false);
-    expect(model.querySelector('[role="tab"][aria-selected="true"]')?.id).toBe(tabs[1]!.id);
-    expect(model.querySelector('[data-info-hint]')).not.toBeNull();
+    expect(breakdown.querySelector('[data-usage-period-tabs] [role="tab"][aria-selected="true"]')?.id).toBe(tabs[1]!.id);
+    expect(breakdown.querySelector('[data-info-hint]')).not.toBeNull();
     expect(panel.textContent).toContain("fixture-week-model");
+
+    // Switch breakdown tabs while keeping the shared 7d period, then back to 1d and Agent team.
+    const breakdownTabs = [...breakdown.querySelectorAll<HTMLButtonElement>('[data-usage-breakdown-tabs] [role="tab"]')];
+    const currentPeriodTabs = [...breakdown.querySelectorAll<HTMLButtonElement>('[data-usage-period-tabs] [role="tab"]')];
+    expect(breakdownTabs.map((tab) => tab.textContent)).toEqual(["Model usage", "Agent type usage", "Agent team"]);
+    await act(async () => breakdownTabs[1]!.click());
+    expect(panel.textContent).toContain("OpenCode");
+    expect(breakdown.querySelector('[data-usage-period-tabs] [role="tab"][aria-selected="true"]')?.textContent).toBe("7d");
+    await act(async () => currentPeriodTabs[0]!.click());
+    expect(panel.textContent).toContain("Antigravity");
+    await act(async () => breakdownTabs[2]!.click());
+    expect(breakdown.querySelector('h3 ~ [data-info-hint]')?.getAttribute("aria-label")).toBe("About agent team attribution");
+    expect(panel.textContent).toContain("MausBot");
+    await act(async () => breakdown.querySelector<HTMLButtonElement>('[data-usage-team-toggle="w6"]')!.click());
+    expect(panel.textContent).toContain("mausbot-dev3");
   });
 
   it("stacks Enterprise and Personal trend values and adds Unclassified only when observed", async () => {
