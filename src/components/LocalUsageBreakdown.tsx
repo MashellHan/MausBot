@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import type { UsageWindow } from "@/lib/local-usage-view";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { InfoHint } from "./InfoHint";
 import { UsagePeriodSection, shortUsagePeriods } from "./LocalUsageTables";
@@ -10,7 +11,7 @@ import { UsageTeamTable } from "./LocalUsageTeams";
 type ShortPeriod = typeof shortUsagePeriods[number];
 export type UsageBreakdownTab = "models" | "agentTypes" | "teams";
 
-const breakdownTabs: { key: UsageBreakdownTab; labelKey: string }[] = [
+const breakdownTabs: { key: UsageBreakdownTab; labelKey: LocaleKey }[] = [
   { key: "models", labelKey: "computer.usage.modelUsage" },
   { key: "agentTypes", labelKey: "computer.usage.agentTypeUsage" },
   { key: "teams", labelKey: "computer.usage.tabAgentTeam" },

@@ -3,6 +3,7 @@ import type { LocalUsageCoverage, LocalUsageEstimatedCost } from "../../shared/l
 import type { UsageWindow } from "@/lib/local-usage-view";
 import { formatAgentTypeLabel } from "@/lib/local-usage-trends";
 import { activeLocale, t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { formatUsd, usdText } from "@/lib/usage";
 import { InfoHint } from "./InfoHint";
@@ -78,9 +79,9 @@ function TokenBreakdownTable({
   rows: BreakdownTableRow[];
   title: string;
   firstColumnLabel: string;
-  emptyKey: string;
-  unavailableKey: string;
-  partialKey: string;
+  emptyKey: LocaleKey;
+  unavailableKey: LocaleKey;
+  partialKey: LocaleKey;
   regionAttr: "model" | "agentType";
   tableAttr: "model" | "agentType";
   shareAttr: "model" | "agentType";
