@@ -162,7 +162,12 @@ describe("activeSubagentSummary", () => {
       role: "bot",
       kind: "activity",
       turnId: "t1",
-      tool: { name: "Run invoke_subagent", itemId: "sub-rescue", rescue: true, step: { activity: "tool", target: "Rescue Role" } },
+      tool: {
+        name: "Run invoke_subagent",
+        itemId: "sub-rescue",
+        rescue: { botId: "b1", threadId: "th1", turnId: "t1", instanceId: "i1", ai: "Test" },
+        step: { activity: "tool", target: "Rescue Role" },
+      },
     });
     const manageTool = makeMessage({
       id: "m-manage",
