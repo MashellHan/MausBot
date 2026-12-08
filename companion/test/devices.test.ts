@@ -210,6 +210,42 @@ describe("DeviceRegistry", () => {
     }
   });
 
+  it("cancels any previous replay expiry timer when redeeming a new pairing", () => {
+    vi.useFakeTimers();
+    try {
+      const registry = new DeviceRegistry();
+      const first = registry.openPairing();
+      const firstId = "4c825d5b-cf40-4db7-aac5-2455f805a8ec";
+      expect(registry.redeem(first.token, "iPhone", firstId)).toHaveProperty("token");
+      // Fork binds renewPairing to an active pairing token, so renewing an already-redeemed window returns null.
+      expect(registry.renewPairing(first.token)).toBeNull();
+
+      // Simulate a pre-existing replay expiry timer that fires earlier than the new window's expiry.
+      const internal = registry as unknown as {
+        replayExpiryTimer: ReturnType<typeof setTimeout> | null;
+        clearReplay: () => void;
+      };
+      const next = registry.openPairing();
+      internal.replayExpiryTimer = setTimeout(() => internal.clearReplay(), 20_000);
+      const nextId = "8c825d5b-cf40-4db7-aac5-2455f805a8ed";
+      const redeemed = registry.redeem(next.token, "iPhone", nextId);
+      expect(redeemed).toHaveProperty("token");
+      expect(registry.count()).toBe(2);
+
+      vi.advanceTimersByTime(20_001);
+      expect(registry.redeem(next.token, "iPhone", nextId)).toEqual(redeemed);
+      expect(registry.count()).toBe(2);
+
+      vi.advanceTimersByTime(PAIRING_TTL_MS);
+      expect(registry.redeem(next.token, "iPhone", nextId)).toMatchObject({
+        error: expect.stringContaining("no pairing"),
+      });
+      expect(registry.count()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps cloud desktop access off until enabled for that device", () => {
     const registry = new DeviceRegistry();
     const { token, device } = pair(registry);
