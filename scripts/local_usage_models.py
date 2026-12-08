@@ -5,6 +5,7 @@ from contextlib import closing
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -35,6 +36,11 @@ MAX_AGY_LINE_BYTES = 2 * 1024 * 1024
 MAX_AGY_READ_SECONDS = 25
 MAX_AGY_AGENT_READ_SECONDS = 12
 MAX_AGY_METADATA_BYTES = 16 * 1024 * 1024
+MAX_FREEHAND_FILES = 1024
+MAX_FREEHAND_FILE_BYTES = 64 * 1024 * 1024
+MAX_FREEHAND_SCAN_BYTES = 256 * 1024 * 1024
+MAX_FREEHAND_LINE_BYTES = 2 * 1024 * 1024
+MAX_FREEHAND_READ_SECONDS = 12
 MAX_HEADER_BYTES = 256 * 1024
 MAX_CONTINUITY_BYTES = 2 * 1024 * 1024
 MAX_CLOSED_INTERVALS = 2048
@@ -42,7 +48,7 @@ CONTINUITY_RETENTION_DAYS = 65
 WRITER_CADENCE_SECONDS = 300
 MAX_CONTINUITY_GAP_SECONDS = 450
 MAX_SAMPLE_SPAN_SECONDS = 450
-PROVIDERS = {"agy", "codex", "copilot", "hermes", "opencode", "pi"}
+PROVIDERS = {"agy", "claude", "codex", "copilot", "freehand", "hermes", "opencode", "pi"}
 AGY_BYOM_MODEL = "MODEL_GOOGLE_GEMINI_INTERNAL_BYOM"
 AGY_EFFORT_SUFFIX = re.compile(r"-(?:low|medium|high|xhigh|max)$", re.I)
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*(?:/[A-Za-z0-9][A-Za-z0-9_.+-]*)?")
@@ -564,6 +570,189 @@ def agy_events(home, classify, start, end):
                         if isinstance(row, dict) and row.get("type") == "PLANNER_RESPONSE":
                             last_known_model = _agy_model_name(row.get("model"))
                         event = _agy_event(sid, line_no, row, workspace, classify, start, end, last_known_model)
+                    except (TypeError, ValueError, RecursionError):
+                        error = error or "MalformedUsage"
+                        continue
+                    if event and event["key"] not in seen:
+                        seen.add(event["key"])
+                        events.append(event)
+        except (OSError, UnicodeError, ValueError):
+            error = error or "LogReadError"
+    return events, error
+
+
+def _freehand_session_cwd(session_dir):
+    session_file = session_dir / "session.json"
+    try:
+        if session_file.is_symlink() or not session_file.exists():
+            return None
+        with _agy_open_regular(session_file) as stream:
+            raw = stream.read(MAX_HEADER_BYTES + 1)
+        if len(raw) > MAX_HEADER_BYTES:
+            return None
+        data = json.loads(raw.decode("utf-8", errors="strict"))
+    except (OSError, UnicodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    cwd = data.get("cwd")
+    if isinstance(cwd, str) and cwd.startswith("/") and len(cwd) <= 4096 and "\0" not in cwd:
+        return cwd
+    return None
+
+
+def _freehand_model_name(raw):
+    cleaned = _clean_label(raw)
+    if cleaned is None:
+        return "unknown"
+    return cleaned if model_label("freehand", cleaned) and not TOKEN_LIKE_MODEL.search(cleaned) else "unknown"
+
+
+def _freehand_event(session_dir, line_no, payload, session_cwd, classify, start, end):
+    if not isinstance(payload, dict):
+        raise ValueError
+    if payload.get("kind") != "model_call":
+        return None
+    ts = payload.get("ts")
+    if ts is None or isinstance(ts, bool) or not isinstance(ts, (int, float)) or not math.isfinite(ts):
+        raise ValueError
+    try:
+        event_at = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+    except (OSError, OverflowError, ValueError):
+        raise ValueError from None
+    if not start <= event_at < end:
+        return None
+    raw_in = payload.get("input_tokens")
+    raw_out = payload.get("output_tokens")
+    if raw_in is None and raw_out is None:
+        return None
+    incoming_total = 0 if raw_in is None else raw_in
+    outgoing = 0 if raw_out is None else raw_out
+    cached = 0 if payload.get("cached_tokens") is None else payload.get("cached_tokens")
+    cache_write = 0 if payload.get("cache_write_tokens") is None else payload.get("cache_write_tokens")
+    reasoning = 0 if payload.get("reasoning_tokens") is None else payload.get("reasoning_tokens")
+    raw_counts = (incoming_total, outgoing, cached, cache_write, reasoning)
+    if any(type(value) is not int or value < 0 or value > MAX_COUNT for value in raw_counts):
+        raise ValueError
+    # Freehand journal input_tokens includes cached_tokens and cache_write_tokens; output_tokens includes reasoning_tokens.
+    plain_input = max(incoming_total - cached - cache_write, 0)
+    fresh_input = plain_input + cache_write
+    if fresh_input + outgoing + cached > MAX_COUNT:
+        raise ValueError
+    if not any((fresh_input, outgoing, cached)):
+        return None
+    row_cwd = payload.get("cwd")
+    if isinstance(row_cwd, str) and row_cwd.startswith("/") and len(row_cwd) <= 4096 and "\0" not in row_cwd:
+        cwd = row_cwd
+    else:
+        cwd = session_cwd
+    category = classify(cwd)
+    turn = payload.get("turn")
+    key = hashlib.sha256(f"freehand\0{session_dir}\0{line_no}\0{turn}\0{ts}".encode()).hexdigest()
+    model = _freehand_model_name(payload.get("model") or payload.get("request_model"))
+    return {
+        "key": key,
+        "at": _iso_utc(event_at),
+        "provider": "freehand",
+        "category": category if category in ("personal", "work", "unclassified") else "unclassified",
+        "model": model,
+        "input": fresh_input,
+        "output": outgoing,
+        "cacheRead": cached,
+        "cacheWrite": cache_write,
+        "reasoning": min(reasoning, outgoing),
+    }
+
+
+def freehand_events(home, classify, start, end):
+    """Return sanitized Freehand token events and a coverage error code, if any."""
+    freehand_dir = Path(home) / ".freehand"
+    sessions_dir = freehand_dir / "sessions"
+    try:
+        if freehand_dir.is_symlink():
+            return [], "InvalidLogPath"
+        if not freehand_dir.exists():
+            return [], None
+        if not freehand_dir.is_dir():
+            return [], "InvalidLogPath"
+        if sessions_dir.is_symlink():
+            return [], "InvalidLogPath"
+        if not sessions_dir.exists():
+            return [], None
+        if not sessions_dir.is_dir():
+            return [], "InvalidLogPath"
+    except OSError:
+        return [], "LogReadError"
+
+    candidates = []
+    error = None
+    try:
+        entries = list(sessions_dir.iterdir())
+    except OSError:
+        return [], "LogReadError"
+
+    for entry in entries:
+        try:
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            log_dir = entry / "log"
+            journal = log_dir / "journal.jsonl"
+            if log_dir.is_symlink() or journal.is_symlink():
+                error = error or "InvalidLogPath"
+                continue
+            if not journal.exists():
+                continue
+            info = journal.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                error = error or "InvalidLogPath"
+                continue
+            if info.st_size > MAX_FREEHAND_FILE_BYTES:
+                error = error or "FileBudget"
+                continue
+            candidates.append((info.st_mtime_ns, entry.name, entry, journal))
+        except OSError:
+            error = error or "LogReadError"
+
+    if not candidates:
+        return [], error
+
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    if len(candidates) > MAX_FREEHAND_FILES:
+        candidates = candidates[:MAX_FREEHAND_FILES]
+        error = error or "ReadLimit"
+
+    deadline = time.monotonic() + MAX_FREEHAND_READ_SECONDS
+    events, seen, scanned_bytes = [], set(), 0
+    for _, session_name, session_dir, journal in candidates:
+        if time.monotonic() >= deadline or scanned_bytes >= MAX_FREEHAND_SCAN_BYTES:
+            return events, error or "ReadLimit"
+        session_cwd = _freehand_session_cwd(session_dir)
+        try:
+            with _agy_open_regular(journal) as stream:
+                size = os.fstat(stream.fileno()).st_size
+                if size > MAX_FREEHAND_FILE_BYTES:
+                    error = error or "FileBudget"
+                    continue
+                if scanned_bytes + size > MAX_FREEHAND_SCAN_BYTES:
+                    return events, error or "ReadLimit"
+                scanned_bytes += size
+                line_no = 0
+                while True:
+                    if time.monotonic() >= deadline:
+                        return events, error or "ReadLimit"
+                    raw_line = stream.readline(MAX_FREEHAND_LINE_BYTES + 1)
+                    if not raw_line:
+                        break
+                    line_no += 1
+                    if len(raw_line) > MAX_FREEHAND_LINE_BYTES:
+                        error = error or "MalformedUsage"
+                        break
+                    text = raw_line.decode("utf-8", errors="strict").strip()
+                    if not text:
+                        continue
+                    try:
+                        row = json.loads(text)
+                        event = _freehand_event(session_name, line_no, row, session_cwd, classify, start, end)
                     except (TypeError, ValueError, RecursionError):
                         error = error or "MalformedUsage"
                         continue
