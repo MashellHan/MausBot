@@ -1,5 +1,5 @@
 import type {
-  LocalUsageCoverage, LocalUsageEstimatedCost, LocalUsageModelRow, LocalUsageTokenDetails,
+  LocalUsageAgentTypeRow, LocalUsageCoverage, LocalUsageEstimatedCost, LocalUsageModelRow, LocalUsageTokenDetails,
 } from "../shared/local-dashboard.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { listPriceFor } from "./model-prices.ts";
@@ -22,7 +22,7 @@ export interface DailyTokenObservation extends TokenAmounts {
 }
 
 const fields = ["input", "output", "cacheRead"] as const;
-const providers = new Set(["codex", "copilot", "hermes", "pi", "opencode", "agy"]);
+const providers = new Set(["codex", "copilot", "hermes", "pi", "opencode", "agy", "freehand", "claude"]);
 const modelLabel = /^[A-Za-z0-9][A-Za-z0-9_.+-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.+-]*)?$/;
 const maxDailyModels = 24;
 const unavailableCost: LocalUsageEstimatedCost = { coverage: "unavailable", usd: null };
@@ -118,10 +118,21 @@ export function createLocalTokenProjector(at: Date) {
       const tokens = amounts(records);
       return { model, ...tokens, totalTokens: totalTokens(tokens), estimatedCost: combinedCost(records.map(estimate), complete) };
     }).sort((a, b) => b.totalTokens - a.totalTokens || a.model.localeCompare(b.model));
+    const groupedAgents = new Map<string, ModelObservation[]>();
+    for (const row of observed) {
+      const records = groupedAgents.get(row.provider);
+      if (records) records.push(row);
+      else groupedAgents.set(row.provider, [row]);
+    }
+    const agentTypeRows: LocalUsageAgentTypeRow[] = [...groupedAgents].map(([agentType, records]) => {
+      const tokens = amounts(records);
+      return { agentType, ...tokens, totalTokens: totalTokens(tokens), estimatedCost: combinedCost(records.map(estimate), complete) };
+    }).sort((a, b) => b.totalTokens - a.totalTokens || a.agentType.localeCompare(b.agentType));
     const totals = amounts(days);
     return { input: days.length ? totals.input : null, output: days.length ? totals.output : null,
       estimatedCost: combinedCost(rows.map((row) => row.estimatedCost), complete),
-      models: { coverage: complete ? "ready" : rows.length ? "partial" : "unavailable", rows } };
+      models: { coverage: complete ? "ready" : rows.length ? "partial" : "unavailable", rows },
+      agentTypes: { coverage: complete ? "ready" : agentTypeRows.length ? "partial" : "unavailable", rows: agentTypeRows } };
   };
 
   return Object.assign(project, { estimateModels });

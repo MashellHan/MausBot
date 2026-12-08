@@ -301,18 +301,25 @@ def _collect_worker():
                     end_at = collector.instant(result.get("capturedAt"))
                     if start_at is not None and end_at is not None:
                         classifier = collector.Classifier(request["repositories"], request["config"])
+                        home_dir = Path(home_value).expanduser()
                         agy_tokens, agy_error = local_usage_models.agy_events(
-                            Path(home_value).expanduser(), classifier.classify, start_at, end_at
+                            home_dir, classifier.classify, start_at, end_at
                         )
-                        if agy_tokens:
-                            result.setdefault("tokens", []).extend(agy_tokens)
+                        freehand_tokens, freehand_error = local_usage_models.freehand_events(
+                            home_dir, classifier.classify, start_at, end_at
+                        )
+                        extra_tokens = [*agy_tokens, *freehand_tokens]
+                        if extra_tokens:
+                            result.setdefault("tokens", []).extend(extra_tokens)
                             result["errors"] = [
                                 failure for failure in result.get("errors", [])
                                 if failure != {"source": "tokens", "code": "NoRetainedLogs"}
                             ]
                         if agy_error:
                             result.setdefault("errors", []).append({"source": "agy", "code": agy_error})
-                        if agy_tokens or agy_error:
+                        if freehand_error:
+                            result.setdefault("errors", []).append({"source": "freehand", "code": freehand_error})
+                        if extra_tokens or agy_error or freehand_error:
                             result["status"] = "partial" if result.get("errors") else "ok"
         json.dump(result, sys.stdout)
     except Exception as error:
@@ -363,7 +370,7 @@ def _run_worker(request, timeout):
 
 
 def _is_opencode_error(error):
-    return isinstance(error, dict) and error.get("source") in ("opencode", "agy")
+    return isinstance(error, dict) and error.get("source") in ("opencode", "agy", "freehand")
 
 
 def collect_local(collector_path, config, device, at=None, history_days=30, *, cycle_deadline=None):
