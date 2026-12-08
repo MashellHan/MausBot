@@ -5,11 +5,11 @@ import { isComputerSession, lastSeen, serverDeviceTag } from "@/lib/pairing-time
 import { useTailscaleFunnel } from "@/lib/tailscale-funnel";
 import { api, useStore } from "@/state/store";
 import { PhoneDevicesSection } from "../../PhoneDevicesSection";
-import { PlaceMark } from "../../PlacesRail";
+import { PlaceMark } from "../../PlaceMark";
 import { PlaceBadge } from "../SettingsNav";
 import { ServerPairingCard, type PairedDevice } from "../../ServerPairingCard";
 import { SettingsGroup, SettingsLinkRow, SettingsRows, SettingsTag } from "../../SettingsPrimitives";
-import { useCloudPhoneDestination } from "../../SidebarProfileMenu";
+import { useCloudPhoneDestination } from "../../devices/cloud-phone-destination";
 import { PhoneComputerAndAdvanced } from "../PhoneComputerAndAdvanced";
 import { PwaBridgeCard } from "../PwaBridgeCard";
 import { useOtherPlaces } from "../settings-context";

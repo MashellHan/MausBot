@@ -6,8 +6,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { InitialsAvatar } from "../Avatar";
-import { PlaceMark } from "../PlacesRail";
-import { profileInitials } from "../SidebarProfileMenu";
+import { PlaceMark } from "../PlaceMark";
+import { profileInitials } from "@/lib/profile-name";
 import { accountLine, useAccountSummary, useYou } from "./account-summary";
 import { usePhonePlaceState } from "./phone-status";
 import type { SettingsPlace } from "./settings-context";
@@ -16,6 +16,7 @@ import { useUpdaterState } from "@/lib/updater";
 import type { KeyEntry } from "../keys/key-catalog";
 import { desktopAppVersion } from "@/lib/app-links";
 import { SettingsSearchField, SettingsSearchResults, ownerLabel } from "./SettingsNavSearch";
+import { preloadSettingsPage } from "./pages/SettingsPageBody";
 
 export { SettingsSearchField, hitLabel, ownerLabel, searchLocation, searchWhere } from "./SettingsNavSearch";
 
@@ -100,6 +101,7 @@ function IdentityRow({ page, current, badge, name, line, onOpen, narrow }: {
 }) {
   return (
     <button type="button" data-settings-page={page} data-settings-section={page} data-settings-identity="" aria-current={current ? "page" : undefined} onClick={onOpen}
+      onMouseEnter={() => void preloadSettingsPage(page)} onFocus={() => void preloadSettingsPage(page)}
       className={cn("flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left", narrow ? "h-12" : "h-11", "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
         current ? "bg-menu-active" : "hover:bg-menu-hover")}>
       <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-[6px]">{badge}</span>
@@ -117,6 +119,7 @@ function PageItem({ page, label, icon: Icon, current, dot, narrow, onOpen }: {
 }) {
   return (
     <button type="button" data-settings-page={page} data-settings-section={page} aria-current={current ? "page" : undefined} onClick={onOpen}
+      onMouseEnter={() => void preloadSettingsPage(page)} onFocus={() => void preloadSettingsPage(page)}
       className={cn(
         NAV_ITEM,
         narrow && "h-11 text-[14px] font-medium",

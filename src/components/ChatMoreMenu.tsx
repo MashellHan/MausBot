@@ -23,6 +23,7 @@ import { useContextAction } from "./ContextWarning";
 import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_OPEN } from "./elevated";
 import { ShortcutHint } from "./ShortcutHint";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { MainThreadMark } from "./SidebarRowMarkers";
 import { orderedThreadList } from "./SidebarThreadRow";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
@@ -159,6 +160,7 @@ export function useChatMoreItems(
         key: `thread:${task.threadId}`,
       label: localizedTaskTitle(task.title || t("task.newShort")),
         active: task.threadId === bot.threadId,
+        trailing: task.threadId === profile.mainThreadId ? <MainThreadMark threadTitle={localizedTaskTitle(task.title || t("task.newShort"))} /> : undefined,
         onSelect: () => openBotThread(dispatch, profile, task.threadId, showThreads),
       })),
       onSelect: () => {},

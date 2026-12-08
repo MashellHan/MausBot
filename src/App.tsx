@@ -20,7 +20,9 @@ import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
 import { GroupView, MemberApps, NoEngines } from "@/components/lazy-views";
-import { SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
+import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
+import { sidebarCorner } from "@/components/SidebarSimpleTop";
+import { useSidebarDensity } from "@/lib/sidebar-preferences";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, CloudAddDialog, ComputerPanel, FilesView, GroupComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
@@ -250,6 +252,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const inboxShown = useInboxPanel().open && inboxReady && interfaceMode !== "raw";
   const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen, computerOpen }, simple: !advanced && !remoteClient });
   const sidePanelOpen = (Boolean(bot) && (settingsOpen || (!remotePwa && computerOpen) || (!remoteClient && inspectorOpen) || ((remotePwa || !remoteClient) && activityOpen))) || (Boolean(group) && !remoteClient && computerOpen) || Boolean(forkPanel) || roomPanelOpen || (notificationFeed && notificationsOpen) || inboxShown;
+  const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
+  const sidebarDensity = useSidebarDensity();
   const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
   const calendarFocus = activeView === "routines" && routinesFocus.view === "calendar";
   const miniAppRunnerFocus = activeView === "mini-apps" && Boolean(requestedMiniAppId);
@@ -484,6 +488,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const framed = windowFramed(capabilities);
   // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
   const sidebarShown = !calendarFocus && (sidebarInline || drawerOpen);
+  const railInSidebar = sidebarShown && sidebarCorner({ framed, advanced, phone: phoneLayout, icons: collapseSidebar || sidebarDensity === "icons", raw: interfaceMode === "raw" });
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
     <CloudAsleepStrip />
@@ -494,7 +499,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   </>;
   const shellBody = (
     <div data-look="app" data-interface-mode={interfaceMode} data-raw-mac-frame={interfaceMode === "raw" && framed && capabilities.windowChrome === "mac-inset" ? "" : undefined} className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
-      {desktopCloudChrome && <LazyWindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />}
+      {desktopCloudChrome && <LazyWindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} railInSidebar={railInSidebar} />}
       <BotLimitPopup />
       {desktopCloudChrome && <LazyConversationShareDialogs />}
       {!framed && strips}

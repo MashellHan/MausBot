@@ -142,22 +142,6 @@ export function NewBotEffortRow() {
   );
 }
 
-export function NewBotDefaultsRow({ onEdit }: { onEdit: () => void }) {
-  const effort = useNewBotEffort();
-  return (
-    <SettingRow
-      title={t("newBot.defaults")}
-      subtitle={t("settings.newBotEffort.title")}
-      message={effort.error ? <p role="alert" className="text-danger">{effort.error}</p> : null}
-    >
-      <div className="flex items-center gap-2">
-        <NewBotEffortSelect effort={effort} className="w-auto" />
-        <button type="button" className="ui-button" data-new-bot-defaults onClick={onEdit}>{t("newBot.edit")}</button>
-      </div>
-    </SettingRow>
-  );
-}
-
 function ReplayAppTourButton({ label = t("settings.welcome.appTour") }: { label?: string }) {
   const { state, dispatch } = useStore();
   const [saving, setSaving] = useState(false);

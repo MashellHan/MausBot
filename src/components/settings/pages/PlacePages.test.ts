@@ -215,7 +215,13 @@ vi.mock("../../BotSandboxRow", () => ({
   BotSandboxRow: () => createElement("div", { "data-testid": "bot-sandbox-row" }),
 }));
 
-const { AiPage, BotsPage, DesktopsPage, MoveSection, OverviewPage } = await import("./PlacePages");
+const [{ AiPage }, { BotsPage }, { DesktopsPage }, { MoveSection }, { OverviewPage }] = await Promise.all([
+  import("./AiPage"),
+  import("./BotsPage"),
+  import("./DesktopsPage"),
+  import("./ImportExportPage"),
+  import("./OverviewPage"),
+]);
 
 function makeCtx(overrides: Partial<SettingsContext> = {}): SettingsContext {
   return {

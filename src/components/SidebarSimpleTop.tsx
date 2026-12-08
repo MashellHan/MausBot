@@ -15,8 +15,15 @@ export const SIMPLE_TOP_BUTTON = `${SIMPLE_TOP} ${ELEVATED_CONTROL} ${ELEVATED_H
  * wears the tint of an open menu. */
 export const SIMPLE_TOP_TOGGLE = `${SIMPLE_TOP} ${ELEVATED_CONTROL} ${ELEVATED_TINT} ${SIMPLE_TOP_FOCUS}`;
 
-/** Search and New in the top corner of Simple's sidebar in a framed window: plain icons, each its own button. */
-export const SIMPLE_CORNER_BUTTON = `flex size-[26px] shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06] aria-expanded:text-ink ${SIMPLE_TOP_FOCUS}`;
+/** Whether Simple's sidebar opens on its framed window's corner (the rail's button, Inbox, Search and New) instead of a top
+ * row: not on the phone's list, nor while the sidebar shows only avatars, nor in raw mode. */
+export function sidebarCorner({ framed, advanced, phone, icons, raw = false }: { framed: boolean; advanced: boolean; phone: boolean; icons: boolean; raw?: boolean }): boolean {
+  return framed && !advanced && !phone && !icons && !raw;
+}
+
+/** The rail's button, Inbox, Search and New in the top corner of Simple's sidebar in a framed window: plain icons, each its
+ * own button. */
+export const SIMPLE_CORNER_BUTTON = `flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06] aria-expanded:text-ink ${SIMPLE_TOP_FOCUS}`;
 
 /** The round control at either end of the phone bot list's top row. */
 export const PHONE_TOP_BUTTON = "flex size-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink transition-[transform,background-color] duration-100 hover:bg-raised active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -35,7 +42,17 @@ export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { o
       title={t("sidebar.searchAria")}
       className={corner ? SIMPLE_CORNER_BUTTON : SIMPLE_TOP_BUTTON}
     >
-      <Search size={corner ? 17 : 18} strokeWidth={1.5} aria-hidden="true" />
+      <Search size={corner ? 18 : 18} strokeWidth={1.5} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Search in the top row of the sidebar that shows only avatars: it opens the command palette. */
+export function SidebarIconsSearch({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={t("sidebar.searchAria")} title={t("sidebar.searchAria")}
+      className="flex size-[46px] shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <Search size={20} strokeWidth={1.5} />
     </button>
   );
 }
