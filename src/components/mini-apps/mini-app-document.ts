@@ -176,6 +176,9 @@ function buildMiniAppSdkSource(
       }
     });
     createdBlobUrls.clear();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("click", onExternalLinkClick);
+    }
   }
   window.addEventListener("message", function (event) {
     if (event.source !== parent || !event.data || typeof event.data !== "object") return;
@@ -264,6 +267,21 @@ function buildMiniAppSdkSource(
   });
   function openSource(url) {
     return ready.then(function () { return request({ jsonrpc: "2.0", method: "ui/open-link", params: { url: url } }); }).then(function () {});
+  }
+  function onExternalLinkClick(event) {
+    if (closed || !canOpenSources || event.defaultPrevented || !event.isTrusted || event.button !== 0 || event.altKey) return;
+    var anchor = event.target && event.target.closest ? event.target.closest("a[href]") : null;
+    if (!anchor || anchor.hasAttribute("download")) return;
+    var rawHref = (anchor.getAttribute("href") || "").trim();
+    if (!rawHref || rawHref.charAt(0) === "#") return;
+    var parsed;
+    try { parsed = new URL(rawHref); } catch (e) { return; }
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) return;
+    event.preventDefault();
+    openSource(parsed.href).catch(function () {});
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("click", onExternalLinkClick);
   }
   var base = {
     version: 2,

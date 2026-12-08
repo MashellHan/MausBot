@@ -1448,4 +1448,117 @@ describe("persistent Mini App frame", () => {
       mount.retire();
     }
   });
+
+  it("bridges trusted external anchor clicks in active custom local Mini Apps without double-opening or intercepting unsafe links", async () => {
+    const customDoc: MiniAppDocument = {
+      ...document,
+      app: { ...app, id: "work-threads-tracker", slug: "work-threads-tracker", title: "Work Threads" },
+      bindings: [],
+    };
+    const child = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
+    const sent: Array<Record<string, unknown>> = [];
+    const parent = { postMessage: (message: Record<string, unknown>) => sent.push(message) };
+    Object.defineProperty(child, "parent", { value: parent });
+    const script = /<script>([\s\S]*?)<\/script>/.exec(miniAppFrameDocument(customDoc, true).srcdoc)?.[1];
+    expect(script).toBeTruthy();
+    child.eval(script!);
+
+    const init = sent.find((m) => m.method === "ui/initialize")!;
+    child.dispatchEvent(new child.MessageEvent("message", {
+      source: parent as unknown as HappyWindow,
+      data: { jsonrpc: "2.0", id: init.id, result: { hostCapabilities: { openLinks: {} } } },
+    }));
+    await Promise.resolve();
+
+    const makeClick = (
+      target: { dispatchEvent: (event: InstanceType<typeof child.MouseEvent>) => boolean },
+      overrides: Partial<{ isTrusted: boolean; button: number; altKey: boolean }> = {},
+    ) => {
+      const event = new child.MouseEvent("click", { bubbles: true, cancelable: true, button: overrides.button ?? 0, altKey: overrides.altKey ?? false });
+      Object.defineProperty(event, "isTrusted", { value: overrides.isTrusted ?? true });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    try {
+      // 1. Trusted <a target="_blank" href="https://..."> and plain <a href="https://..."> route through ui/open-link.
+      const blankAnchor = child.document.createElement("a");
+      blankAnchor.setAttribute("target", "_blank");
+      blankAnchor.setAttribute("href", "https://example.com/thread/1");
+      blankAnchor.textContent = "Read more";
+      child.document.body.appendChild(blankAnchor);
+      const blankClick = makeClick(blankAnchor);
+      expect(blankClick.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(sent.filter((m) => m.method === "ui/open-link")).toHaveLength(1));
+      expect(sent.find((m) => m.method === "ui/open-link")?.params).toEqual({ url: "https://example.com/thread/1" });
+
+      const plainAnchor = child.document.createElement("a");
+      plainAnchor.setAttribute("href", "https://example.com/thread/2");
+      const span = child.document.createElement("span");
+      span.textContent = "Nested";
+      plainAnchor.appendChild(span);
+      child.document.body.appendChild(plainAnchor);
+      const plainClick = makeClick(span);
+      expect(plainClick.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(sent.filter((m) => m.method === "ui/open-link")).toHaveLength(2));
+      expect(sent.filter((m) => m.method === "ui/open-link")[1]?.params).toEqual({ url: "https://example.com/thread/2" });
+
+      // 2. Anchor whose own click handler calls preventDefault() + mausApp.openSource does not double-send ui/open-link.
+      const customAnchor = child.document.createElement("a");
+      customAnchor.setAttribute("href", "https://example.com/custom");
+      const sdk = (child as unknown as { mausApp: { openSource: (url: string) => Promise<void> } }).mausApp;
+      customAnchor.addEventListener("click", (e) => {
+        e.preventDefault();
+        void sdk.openSource("https://example.com/custom");
+      });
+      child.document.body.appendChild(customAnchor);
+      makeClick(customAnchor);
+      await vi.waitFor(() => expect(sent.filter((m) => m.method === "ui/open-link")).toHaveLength(3));
+
+      // 3. Untrusted, #hash, download, javascript:, file:, data:, relative, and credentialed URLs are NOT routed.
+      makeClick(blankAnchor, { isTrusted: false });
+      for (const [href, extra] of [
+        ["#section", {}],
+        ["https://example.com/file.csv", { download: "" }],
+        ["javascript:alert(1)", {}],
+        ["file:///etc/passwd", {}],
+        ["data:text/html,hi", {}],
+        ["/relative/path", {}],
+        ["https://user:pass@example.com/secret", {}],
+      ] as const) {
+        const bad = child.document.createElement("a");
+        bad.setAttribute("href", href);
+        if ("download" in extra) bad.setAttribute("download", extra.download);
+        child.document.body.appendChild(bad);
+        makeClick(bad);
+      }
+      await Promise.resolve();
+      expect(sent.filter((m) => m.method === "ui/open-link")).toHaveLength(3);
+    } finally {
+      await child.happyDOM.abort();
+    }
+
+    // 4. When openLinks is false (no desktop opener / archived), anchor clicks are NOT routed.
+    const disabledChild = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
+    const disabledSent: Array<Record<string, unknown>> = [];
+    const disabledParent = { postMessage: (message: Record<string, unknown>) => disabledSent.push(message) };
+    Object.defineProperty(disabledChild, "parent", { value: disabledParent });
+    disabledChild.eval(/<script>([\s\S]*?)<\/script>/.exec(miniAppFrameDocument(customDoc, false).srcdoc)![1]!);
+    const disabledInit = disabledSent.find((m) => m.method === "ui/initialize")!;
+    disabledChild.dispatchEvent(new disabledChild.MessageEvent("message", {
+      source: disabledParent as unknown as HappyWindow,
+      data: { jsonrpc: "2.0", id: disabledInit.id, result: { hostCapabilities: {} } },
+    }));
+    await Promise.resolve();
+    const disabledAnchor = disabledChild.document.createElement("a");
+    disabledAnchor.setAttribute("href", "https://example.com/ignored");
+    disabledChild.document.body.appendChild(disabledAnchor);
+    const disabledEvent = new disabledChild.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    Object.defineProperty(disabledEvent, "isTrusted", { value: true });
+    disabledAnchor.dispatchEvent(disabledEvent);
+    await Promise.resolve();
+    expect(disabledEvent.defaultPrevented).toBe(false);
+    expect(disabledSent.filter((m) => m.method === "ui/open-link")).toHaveLength(0);
+    await disabledChild.happyDOM.abort();
+  });
 });
