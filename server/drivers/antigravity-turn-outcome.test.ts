@@ -13,8 +13,8 @@ import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { antigravityTokenPath } from "./antigravity-acp.ts";
-import { antigravityHarnessFailure, antigravityLimitFacts, antigravityQuotaFamily, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
+import { antigravityLocalAppDataSegments, antigravityTokenPath } from "./antigravity-acp.ts";
+import { antigravityHarnessFailure, antigravityLimitFacts, antigravityQuotaFamily, antigravityReplyFailure, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
 import { AntigravityDriver } from "./antigravity.ts";
 
 const USER_INPUT = 14;
@@ -45,6 +45,15 @@ const MISSING_SIGNATURE_ERROR = errorText(
 );
 const CORRUPT_MEDIA_ERROR = errorText(
   "Error 400, Message: Unable to process input: the file or media data is empty, corrupted, or malformed., Status: INVALID_ARGUMENT, Details: []",
+);
+const TOOL_CALL_MAP_ERROR = errorText(
+  "generating and executing: failed to build generate content request: tool call id call_MHxITklrb2FRc3ZBU0NZNktmNjQ not found in map",
+);
+const PENDING_TOOL_STEP_ERROR = errorText(
+  "expected pending tool step at index 103, got status CORTEX_STEP_STATUS_DONE",
+);
+const PENDING_FUNCTION_CALL_ERROR = errorText(
+  "generating and executing: Error 400, Message: Pending function calls need responses before another message, Status: INVALID_ARGUMENT, Details: []",
 );
 const INVALID_SIGNATURE_ERROR = errorText(
   'Error 400, Message: {"type":"error","error":{"type":"invalid_request_error","message":"messages.3.content.0: Invalid `signature` in `thinking` block"}}, Status: INVALID_ARGUMENT, Details: []',
@@ -149,7 +158,7 @@ describe("watchAntigravityPromptOutcome", () => {
       return check({ stopReason: "end_turn" });
     };
     expect(await turn([[USER_INPUT, "hello"], [PLANNER_RESPONSE, "fine"]])).toBeUndefined();
-    for (const error of [MISSING_SIGNATURE_ERROR, INVALID_SIGNATURE_ERROR, CORRUPT_MEDIA_ERROR]) {
+    for (const error of [MISSING_SIGNATURE_ERROR, INVALID_SIGNATURE_ERROR, CORRUPT_MEDIA_ERROR, TOOL_CALL_MAP_ERROR, PENDING_TOOL_STEP_ERROR, PENDING_FUNCTION_CALL_ERROR]) {
       expect(await turn([[USER_INPUT, "again"], [ERROR_MESSAGE, error]])).toMatchObject({
         acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false,
         message: `${NAME}'s saved conversation can no longer be sent to the model. The next message starts a fresh ${NAME} session with this conversation's context.`,
@@ -224,6 +233,36 @@ describe("watchAntigravityPromptOutcome", () => {
     expect(antigravityHarnessFailure(NAME, harness(UNAVAILABLE_ERROR.split("\n")[1]!), 0)).toBeUndefined();
     expect(antigravityHarnessFailure(NAME, harness(CORRUPT_MEDIA_ERROR.split("\n")[1]!), 0))
       .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
+    expect(antigravityHarnessFailure(NAME, harness(TOOL_CALL_MAP_ERROR.split("\n")[1]!), 0))
+      .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
+  });
+
+  it("classifies standalone Antigravity executor error chunks as typed failures and ignores normal prose", () => {
+    expect(antigravityReplyFailure(NAME, "⚠ agent executor error: generating and executing: failed to build generate content request: tool call id call_MHxITklrb2FRc3ZBU0NZNktmNjQ not found in map", 0))
+      .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
+    expect(antigravityReplyFailure(NAME, "⚠️ agent executor error: generating and executing: failed to build generate content request: tool call id call_abc not found in map", 0))
+      .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
+    expect(antigravityReplyFailure(NAME, "⚠ agent executor error: expected pending tool step at index 103, got status CORTEX_STEP_STATUS_DONE", 0))
+      .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false });
+    expect(antigravityReplyFailure(NAME, "⚠ agent executor error: generating and executing: Error 502, Message: Chat upstream transport or response failed, Status: UNAVAILABLE, Details: []", 0))
+      .toMatchObject({ acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("temporary server problem (HTTP 502") });
+    expect(antigravityReplyFailure(NAME, "Here is what I found about `⚠ agent executor error:` in the logs.", 0)).toBeNull();
+    expect(antigravityReplyFailure(NAME, "Normal assistant reply.", 0)).toBeNull();
+  });
+
+  it("watches a custom local-cli scoped appDataSegments directory on turn 1 before the session db exists", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "omb-antigravity-local-scope-"));
+    scratch.push(directory);
+    const segments = antigravityLocalAppDataSegments("thread-scoped-turn-1");
+    const conversations = join(directory, ...segments, "conversations");
+    mkdirSync(conversations, { recursive: true });
+    const check = await watchAntigravityPromptOutcome(NAME, directory, "scoped-session", () => 0, segments);
+    append(join(conversations, "scoped-session.db"), [[USER_INPUT, "hello"], [ERROR_MESSAGE, TOOL_CALL_MAP_ERROR]]);
+    expect(await check({ stopReason: "end_turn" })).toMatchObject({
+      acpSessionBroken: true,
+      acpSessionFailure: true,
+      acpUsageLimit: false,
+    });
   });
   it("gives no failure for a session id that is no file name, a missing profile, or a log replaced during the prompt", async () => {
     const { directory, conversations } = profile();

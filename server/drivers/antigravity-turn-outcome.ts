@@ -46,6 +46,13 @@ const INVALID_THINKING_SIGNATURE = /\bmessages\.\d+\.content\.\d+(?:\.thinking\.
 // Google cannot decode a file the model read into its history as a media part (a cut-off PDF, say). The part stays in
 // the native history, so every later prompt to that session fails the same way.
 const UNDECODABLE_MEDIA = /\bfile or media data is empty, corrupted, or malformed\b/i;
+// Antigravity's native trajectory can become internally inconsistent (a missing tool call id in its builder map, a
+// pending tool step whose status already advanced, or an unmatched pending function call in history). Because the
+// corrupted step stays in the native session DB, every subsequent prompt on that session fails until a fresh one starts.
+const CORRUPTED_TRAJECTORY = /\b(?:failed to build generate content request:\s*tool call id \S+ not found in map|expected pending tool step at index \d+,\s*got status [A-Z0-9_]+|pending function calls need responses before another message)\b/i;
+// Antigravity CLI 1.5.x streams fatal executor errors as a standalone `⚠ agent executor error: ...` chat chunk and
+// finishes the prompt with `end_turn` instead of returning an RPC error.
+const AGENT_EXECUTOR_ERROR_CHUNK = /^\s*⚠\uFE0F?\s*agent executor error:\s*([\s\S]+)$/u;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp:([^\s\]]+)/;
 const RESET_DELAY = /\bquotaResetDelay:((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]])/;
 // google.rpc.RetryInfo, which plain rate limits carry instead of a quota reset.
@@ -67,7 +74,27 @@ const MAX_LOG_BYTES = 256 * 1024 * 1024;
 const MAX_STEP_BYTES = 1024 * 1024;
 // Google's longest window is a week; a reset further off, or not in the future, is not a reset time.
 const MAX_RESET_AHEAD_MS = 8 * 24 * 3_600_000;
-const CONVERSATION_SEGMENTS = ["antigravity-acp", "conversations"];
+
+/** Classifies raw error text from an Antigravity error step or executor error chunk. */
+function classifyAntigravityErrorText(
+  provider: string,
+  text: string,
+  now: number,
+  options: { stopReason?: unknown; reachedModel?: boolean; timeZone?: string } = {},
+): AcpReportedFailure {
+  const apiError = API_ERROR.exec(text) ?? statusError(text);
+  if (options.stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) return restarting(usageLimit(provider, text, now, options.timeZone));
+  if (INVALID_THINKING_SIGNATURE.test(text) || UNDECODABLE_MEDIA.test(text) || CORRUPTED_TRAJECTORY.test(text)) {
+    return brokenSession(provider);
+  }
+  if (apiError === null) return restarting(new AcpReportedFailure(engineFailure(provider, "", { kind: "refused", status: null })!, false));
+  const [, httpStatus, message, status] = apiError;
+  if (httpStatus === "429" || status === "RESOURCE_EXHAUSTED") return restarting(usageLimit(provider, text, now, options.timeZone));
+  const http = Number(httpStatus);
+  // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
+  const transient = http >= 500 || (http === 404 && options.reachedModel === true);
+  return restarting(new AcpReportedFailure(engineFailure(provider, message!.trim(), { kind: transient ? "server" : "refused", status: http })!, false));
+}
 
 interface LastStep {
   type: number;
@@ -187,17 +214,20 @@ export function antigravityTurnFailure(
   const errorText = step?.type === ERROR_STEP_TYPE ? new TextDecoder().decode(step.payload ?? new Uint8Array()) : undefined;
   // The agent maps only the SDK's QUOTA_EXHAUSTED stop reason to `refusal`.
   if (errorText === undefined && stopReason !== "refusal") return undefined;
-  const text = errorText ?? "";
-  const apiError = API_ERROR.exec(text) ?? statusError(text);
-  if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) return restarting(usageLimit(provider, text, now, timeZone));
-  if (INVALID_THINKING_SIGNATURE.test(text) || UNDECODABLE_MEDIA.test(text)) return brokenSession(provider);
-  if (apiError === null) return restarting(new AcpReportedFailure(engineFailure(provider, "", { kind: "refused", status: null })!, false));
-  const [, httpStatus, message, status] = apiError;
-  if (httpStatus === "429" || status === "RESOURCE_EXHAUSTED") return restarting(usageLimit(provider, text, now, timeZone));
-  const http = Number(httpStatus);
-  // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
-  const transient = http >= 500 || (http === 404 && step?.reachedModel === true);
-  return restarting(new AcpReportedFailure(engineFailure(provider, message!.trim(), { kind: transient ? "server" : "refused", status: http })!, false));
+  return classifyAntigravityErrorText(provider, errorText ?? "", now, {
+    stopReason,
+    reachedModel: step?.reachedModel,
+    timeZone,
+  });
+}
+
+/** Antigravity CLI 1.5.x streams fatal executor errors as a standalone `⚠ agent executor error: …` chunk and returns
+ * `end_turn` even when the session DB does not end in an ERROR_MESSAGE step. Return a typed failure so ACP tears down
+ * the process and marks broken trajectories unresumable instead of persisting the warning string as the bot's reply. */
+export function antigravityReplyFailure(provider: string, chunk: string, now: number = Date.now()): AcpReportedFailure | null {
+  const match = AGENT_EXECUTOR_ERROR_CHUNK.exec(chunk);
+  if (!match) return null;
+  return classifyAntigravityErrorText(provider, match[1] ?? chunk, now);
 }
 
 /** The usage limit or broken session a harness failure line on stderr reports, when it reports one; undefined for any
@@ -206,7 +236,7 @@ export function antigravityHarnessFailure(provider: string, line: string, now: n
   const apiError = API_ERROR.exec(line) ?? statusError(line);
   const exhausted = QUOTA_EXHAUSTED.test(line) || apiError?.[1] === "429" || apiError?.[3] === "RESOURCE_EXHAUSTED";
   if (exhausted) return usageLimit(provider, line, now);
-  return UNDECODABLE_MEDIA.test(line) ? brokenSession(provider) : undefined;
+  return UNDECODABLE_MEDIA.test(line) || CORRUPTED_TRAJECTORY.test(line) ? brokenSession(provider) : undefined;
 }
 
 /**
@@ -220,15 +250,17 @@ export async function watchAntigravityPromptOutcome(
   profileDirectory: string,
   sessionId: string,
   now: () => number = Date.now,
+  appDataSegments: readonly string[] = ["antigravity-acp"],
 ): Promise<AntigravityPromptCheck> {
   const stopReasonOf = (result: unknown) => (result as { stopReason?: unknown } | null)?.stopReason;
   const typedOnly: AntigravityPromptCheck = async (result) => antigravityTurnFailure(provider, stopReasonOf(result), undefined, now());
   if (!NATIVE_SESSION_ID.test(sessionId)) return typedOnly;
-  const segments = [...CONVERSATION_SEGMENTS, `${sessionId}.db`];
+  const conversationSegments = [...appDataSegments, "conversations"];
+  const segments = [...conversationSegments, `${sessionId}.db`];
   const before = await (async () => {
     const root = await realpath(profileDirectory).catch(() => undefined);
     if (root === undefined) return undefined;
-    if ((await managedPath(root, CONVERSATION_SEGMENTS, "directory")) === undefined) return undefined;
+    if ((await managedPath(root, conversationSegments, "directory")) === undefined) return undefined;
     const database = await managedPath(root, segments, "file");
     // A path that exists but fails the proof is a link or other foreign entry.
     if (database === undefined) {
