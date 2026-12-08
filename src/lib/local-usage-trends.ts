@@ -40,9 +40,24 @@ export type TokenTrendMode = "types" | "models" | "teams" | "agents";
 export const tokenTypeKeys = ["cacheRead", "input", "output"] as const;
 type TokenType = typeof tokenTypeKeys[number];
 
-type AgentSeries = { kind: "agent"; key: string; name: string; teamId: string; teamName: string };
+const AGENT_TYPE_LABELS: Record<string, string> = {
+  agy: "Antigravity",
+  opencode: "OpenCode",
+  freehand: "Freehand",
+  pi: "Pi",
+  codex: "Codex",
+  claude: "Claude",
+  copilot: "Copilot",
+  hermes: "Hermes",
+};
+
+export function formatAgentTypeLabel(agentType: string): string {
+  return AGENT_TYPE_LABELS[agentType] ?? agentType;
+}
+
+type AgentTypeSeries = { kind: "agentType"; key: string };
 type TeamSeries = { kind: "team"; key: string; name: string };
-export type TokenTrendSeries = { kind: "type"; key: TokenType } | { kind: "model"; key: string } | TeamSeries | AgentSeries
+export type TokenTrendSeries = { kind: "type"; key: TokenType } | { kind: "model"; key: string } | TeamSeries | AgentTypeSeries
   | { kind: "other" | "unknown"; key: "other" | "unknown" };
 export type TokenTrendRow = { series: TokenTrendSeries; amount: number };
 
@@ -75,41 +90,42 @@ function daysInBucket(byDay: ReadonlyMap<string, UsageTrendDay>, bucket: UsageTr
   return rows;
 }
 
-function agentTokenStacks(byDay: ReadonlyMap<string, UsageTrendDay>, buckets: UsageTrendBucket[]) {
-  const members = new Map<string, { series: AgentSeries; total: number }>();
+function agentTypeTokenStacks(byDay: ReadonlyMap<string, UsageTrendDay>, buckets: UsageTrendBucket[]): TokenTrendStack {
+  const totals = new Map<string, number>();
   const points = buckets.map((bucket) => {
-    const assigned = new Map<string, { series: AgentSeries; total: number }>();
+    const assigned = new Map<string, number>();
     for (const day of daysInBucket(byDay, bucket)) {
-      const rows = day.agentTokens ?? [];
-      const total = rows.reduce((count, row) => count + row.totalTokens, 0);
-      if (day.totalTokens === null || total > day.totalTokens ||
-        rows.some(({ totalTokens }) => !Number.isSafeInteger(totalTokens) || totalTokens < 0)) continue;
-      const distinct = new Map<string, (typeof rows)[number] | null>();
+      const detail = day.tokenDetails?.agentTypes;
+      if (!detail || detail.coverage === "unavailable") continue;
+      const rows = detail.rows;
+      if (day.totalTokens === null || rows.some(({ totalTokens }) => !Number.isSafeInteger(totalTokens) || totalTokens < 0)) continue;
+      const dayTotal = rows.reduce((count, row) => count + row.totalTokens, 0);
+      if (dayTotal > day.totalTokens) continue;
       for (const row of rows) {
-        const key = JSON.stringify([row.teamId, row.id, row.name]);
-        distinct.set(key, distinct.has(key) ? null : row);
-      }
-      for (const [key, row] of distinct) {
-        if (!row) continue;
-        const { name, teamId, teamName, totalTokens } = row;
-        assigned.set(key, { series: { kind: "agent", key, name, teamId, teamName },
-          total: (assigned.get(key)?.total ?? 0) + totalTokens });
+        if (row.totalTokens > 0) {
+          assigned.set(row.agentType, (assigned.get(row.agentType) ?? 0) + row.totalTokens);
+        }
       }
     }
-    const total = [...assigned.values()].reduce((count, row) => count + row.total, 0);
-    if (bucket.totalTokens === null || total > bucket.totalTokens) {
+    const attributed = [...assigned.values()].reduce((count, value) => count + value, 0);
+    if (bucket.totalTokens === null || attributed > bucket.totalTokens) {
       assigned.clear();
       return { assigned, unknown: bucket.totalTokens };
     }
-    for (const [key, row] of assigned) members.set(key, { series: row.series, total: (members.get(key)?.total ?? 0) + row.total });
-    return { assigned, unknown: bucket.totalTokens - total };
+    for (const [agentType, total] of assigned) {
+      totals.set(agentType, (totals.get(agentType) ?? 0) + total);
+    }
+    return { assigned, unknown: bucket.totalTokens - attributed };
   });
-  const series: TokenTrendSeries[] = [...members.values()]
-    .sort((a, b) => b.total - a.total || a.series.key.localeCompare(b.series.key))
-    .map((member) => member.series);
+  const series: TokenTrendSeries[] = [...totals.entries()]
+    .sort(([a, aTotal], [b, bTotal]) => bTotal - aTotal || (a < b ? -1 : 1))
+    .map(([key]) => ({ kind: "agentType" as const, key }));
   if (points.some(({ unknown }) => unknown !== null && unknown > 0)) series.push({ kind: "unknown", key: "unknown" });
-  return { series, points: points.map((point) => series.map((item) =>
-    item.kind === "agent" ? point.assigned.get(item.key)?.total ?? null : point.unknown)) };
+  return {
+    series,
+    points: points.map((point) => series.map((item) =>
+      item.kind === "agentType" ? point.assigned.get(item.key) ?? null : point.unknown)),
+  };
 }
 
 function teamTokenStacks(byDay: ReadonlyMap<string, UsageTrendDay>, buckets: UsageTrendBucket[]) {
@@ -155,7 +171,7 @@ function teamTokenStacks(byDay: ReadonlyMap<string, UsageTrendDay>, buckets: Usa
 
 export function tokenTrendStacks(days: UsageTrendDay[], buckets: UsageTrendBucket[], mode: TokenTrendMode): TokenTrendStack {
   const byDay = new Map(days.map((day) => [day.day, day]));
-  if (mode === "agents") return agentTokenStacks(byDay, buckets);
+  if (mode === "agents") return agentTypeTokenStacks(byDay, buckets);
   if (mode === "teams") return teamTokenStacks(byDay, buckets);
   const modelTotals = new Map<string, number>();
   const points = buckets.map((bucket) => {
