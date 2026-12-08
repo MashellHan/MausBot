@@ -4921,7 +4921,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12136,7 +12142,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16752,7 +16764,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21226,7 +21244,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -33489,7 +33513,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45728,7 +45758,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54173,7 +54209,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -62086,7 +62128,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74350,7 +74398,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82317,7 +82371,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89026,7 +89086,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -93919,7 +93985,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -100791,7 +100863,13 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -113628,7 +113706,65 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "chat.activity.runningSubagent": "449e34583d50ea32ad318a26327c3046c02db8271abb6d0c8862dac5cd55c23a",
+      "chat.activity.runningSubagentNamed": "a1d6fb4e4b893694d333ed9b8d4ff82abc3a18682e3fb5455331df61c1cad214",
+      "chat.activity.runningSubagents": "b540eb681387fd5fb0e65819b7ca1887c1672771a127129662779e0227c75461",
+      "chat.activity.runningSubagentsNamed": "a7235df83f7bc737456389439c1a7a3d45c8a48a738d735186ae41b159446962",
+      "computer.miniApps.devMode.clearPoints": "66cc1d65e528835ebf4f3f68da9a1055c8c482a1dec0466c0f0873ee06f95913",
+      "computer.miniApps.devMode.drawerTitle": "bb388eddb90fe6e1f76183fc69232406a34cdfdb9a87c15523e2fce6163b3941",
+      "computer.miniApps.devMode.emptyChat": "41bce6a62268fc6a31c7ae8d72958ba7408a2ea4bd23ab10c740ae81c8d48e4e",
+      "computer.miniApps.devMode.noBot": "5d1df011bc7b11f07d6667a1ec23e547a6163d1f08c0e681e35f21f5c58a9d8c",
+      "computer.miniApps.devMode.openInChat": "6faf8bc092f9c030aca1b0ff33f4186bdeeae315321c8304c3614d27154abd6f",
+      "computer.miniApps.devMode.placeholder": "08b20e787238423418101e8ca1b35137d5b8fc1c3a59d2a5d7d6f412135b2fd3",
+      "computer.miniApps.devMode.point": "2fc0c524431a923617b003031d19d1e02e729210afacbe3ee02337a43422634a",
+      "computer.miniApps.devMode.pointHint": "18bc8c9df4f50c2b35ac48e79f74ef8a793bdf879d3a7b02e9322479a7f67311",
+      "computer.miniApps.devMode.pointNote": "671d351dc86ca6bbefaf18786137b8a0a0ea175c706539219ab67d0d3eb328a9",
+      "computer.miniApps.devMode.pointSelectionTooLong": "fd1a31a6db3491fdf4e5fed9e37f88988059239e7951f8e96707f9ee0761ebd3",
+      "computer.miniApps.devMode.pointedCount": "9a50980382ea6bd76152d69ad3ed7bd808d435998a693f7e6d31b6621e439841",
+      "computer.miniApps.devMode.pointedPart": "445929267209c034d1e324834c17e0c8305df3dcb21d1710a639ac6ca08c648b",
+      "computer.miniApps.devMode.removePoint": "57ce3c2ced60637f834c81d90394d5c18420d6fa08bbb9d9a2535e4cf2e95aa0",
+      "computer.miniApps.devMode.send": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+      "computer.miniApps.devMode.sendFailed": "c031eafcbe925ffeed4619f0b4f523f01f6ec47b5834c03219daf1f4e898f2b2",
+      "computer.miniApps.devMode.sendShortcut": "e3bce40f24ef23f9a69d7c01367e69c57b1dacfbcec98d4783e49c428c5d55f2",
+      "computer.miniApps.devMode.statusDone": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",
+      "computer.miniApps.devMode.statusThinking": "a02f1cea3c1d6c6edc0bdf52b8807f09eb5b33ca35a5e938e49d9ff646f80969",
+      "computer.miniApps.devMode.statusWorking": "5474eef8d0f179c707cf418e2bbb468c77cc24edc5e9f5f4e137e85e06a8eea0",
+      "computer.miniApps.devMode.targetBot": "7dce263285bd0eb69615c5fa9f6bfe829dd771ddaadba299e5293e6ab8682f00",
+      "computer.miniApps.devMode.threadActive": "00958fbd821e36710ea605ee622639a71cfa5c9a621c06d71388f60da92bf5b4",
+      "computer.miniApps.devMode.threadDedicated": "b84c706db16ca5de6d73b9fa50a499b63798a8ad4fc6eeb47a18fe6cc629bd75",
+      "computer.miniApps.devMode.threadMode": "1dbe8c77178c7cfe4e58c452580801746a70f8baf30700ae42f3e358f751f860",
+      "computer.miniApps.devMode.threadTitle": "6b36d85faf1ee1583d56010c2bda1a59b68ff205d33290bb1461f6efa0daeaea",
+      "computer.miniApps.devMode.toggle": "bb388eddb90fe6e1f76183fc69232406a34cdfdb9a87c15523e2fce6163b3941",
+      "computer.miniApps.devMode.toggleHint": "6b3c8361451be7fe54c7eebbc23a895f5a95d63182f640eb8c41bb97b7561e97",
+      "computer.miniApps.devMode.updatedBadge": "d3f8f2614d634511116d434407b0b43a329ec668863891905e50fc6ec1bdf62d",
+      "computer.miniApps.devMode.versionBadge": "da95c46219783c6a1fbb13b68cdf047c5c2b6b8c016d68df9118bb1d9c8fa615",
+      "computer.usage.agentType": "30e92df2a421e8f83e2a62cfd2b27ac0a6cd0b2c36f59a44eec6f8c81351ab0e",
+      "computer.usage.agentTypeUsage": "5392b14ced711f51ae0ff8834f56f094ade4ead93c30f10cb68b9b4c8b97166a",
+      "computer.usage.agentTypesEmpty": "dfdc640969282dc2608bf06ff3f33175f142dc21815b7187dd3f04309537d34c",
+      "computer.usage.agentTypesPartial": "5e72d17d4d4282feac4d20cfb6fd859a84c311d1368ac320fcf3a83a0ffec468",
+      "computer.usage.agentTypesUnavailable": "19cd14e5afd885881506fe316a5efebacda1eed0df779654c20298f5a00cae79",
+      "computer.usage.breakdownHeading": "4a435fc62a846fd228a791fb4cc0434396b2258637af16b50597d292390e8082",
+      "computer.usage.breakdownPeriod": "5cab14ed6942cf9f4c7ee7d36d6f99e39c793fc7b045de90fd2a370c42bfaf11",
+      "computer.usage.breakdownTabs": "4c2bc6718d40149fd10275725c65fa250af2a7c92f5378c1ec03b641c27c7f3f",
+      "computer.usage.tabAgentTeam": "e8bfcbb5caf011f4cd6d3711ec810bf9d15e7da697f78b8656e99dcd60c18883",
+      "computer.usage.teamAttributionHelp": "3b9d28eb4fef74df55a1f311246d30263c680b93a2b6b88674ab463fb0038a27",
+      "computer.usage.teamAttributionHint": "318da21ca05abc20429ee0bb22aed3c8a1ddea2dc6f74e95930e54244676291f",
+      "computer.usage.teamName": "e8bfcbb5caf011f4cd6d3711ec810bf9d15e7da697f78b8656e99dcd60c18883",
+      "computer.usage.teamPeriod": "8896632da80b38051cb4f15f98ba4bf1fcf24ef75352996515dcd0bd9d1b54d5",
+      "computer.usage.teamUnattributedHint": "d56f853169c56dbf5655823222653a0ba28b9b908a6c1133e6b66db418d4a13c",
+      "computer.usage.teamUsage": "d7f1b12493557b8dbf93c4ac187b87a5f0d8dbde249e23fca16ea179b5e375e6",
+      "computer.usage.teamsEmpty": "4b87a5cc57e18ca991e0057e0a0eac8b80b60b4d821981095703ef6922b723e6",
+      "computer.usage.teamsPartial": "14449d0f92ad4374747487fd32c226786c6cb2aa010348a58653b99b178ec8fe",
+      "computer.usage.teamsUnavailable": "d36b42f0bc6be149d911d9990171cd88700622e103ebfc3831f5d6bcf5c6b8b0",
+      "computer.usage.tokenAgentTypes": "819da976726ae591995e9ed23388131ce092be683630f0b84469dc2a4c002df8",
+      "computer.usage.tokenTeams": "18e440d893593d99b822f3a19b962b1367c8b749f0b708cf15a94861623eed65",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -125907,7 +126043,17 @@
       "skills.scanWarning.curlPipeSh": "88323465aee6d53534ae4af352f671ad356706b12db1a028aa136ac9bc5c3716",
       "skills.scanWarning.invisibleUnicode": "d4676e06a4a204bc3b2e25453b026ec51afa5e0ccc709b794db8969f7203248e",
       "decider.jobs.turnEffortWait": "87769fadfefa7dbfab628abf07d94c30145a52f9f23c85a0903b079c263ef366",
-      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da"
+      "decider.test.overRoutingBudget": "cd131e9ca04b60b2b9f83c7e142c7fbced99cd777a00b972f6a8dcdd0e6b07da",
+      "chat.activity.runningSubagent": "449e34583d50ea32ad318a26327c3046c02db8271abb6d0c8862dac5cd55c23a",
+      "chat.activity.runningSubagentNamed": "a1d6fb4e4b893694d333ed9b8d4ff82abc3a18682e3fb5455331df61c1cad214",
+      "chat.activity.runningSubagents": "b540eb681387fd5fb0e65819b7ca1887c1672771a127129662779e0227c75461",
+      "chat.activity.runningSubagentsNamed": "a7235df83f7bc737456389439c1a7a3d45c8a48a738d735186ae41b159446962",
+      "routines.accounts.mail": "7415999fad556be395ad96bc5ed7abcee777386fecdb18b03c1b6bdcaca4fe45",
+      "routines.accounts.outlook": "3f9efec15391a2ecdce033cab33fb4314ca4069d750dfa854c91e9af2cbc0f3d",
+      "routines.accounts.calendar": "f95c45ab04dacd2318996d6e5983c26b98532d9ae4af4ab7daf374f065b350a7",
+      "routines.accounts.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "routines.accounts.unavailable": "80ee04102ad6fa7ecfb247f5127b6903f31bd866f931382a5b83d66894919de4",
+      "routines.accounts.help": "f46130bafae7edb816dc6a28ffd640696616fe8b4afa675915557cc3cc5733bc"
     }
   }
 }
