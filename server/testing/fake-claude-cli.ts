@@ -319,6 +319,11 @@ const argAfter = (flag: string): string | null => {
 
 const answerModel = process.env.FAKE_CLAUDE_ANSWER_MODEL;
 const out = (obj: any) => process.stdout.write(JSON.stringify(answerModel && obj.type === "assistant" && !obj.message?.model ? { ...obj, message: { ...obj.message, model: answerModel } } : obj) + "\n");
+
+const extraFrames = (phase: "before" | "after") => {
+  const path = process.env.FAKE_CLAUDE_EXTRA_FRAMES;
+  if (path) for (const frame of JSON.parse(readFileSync(path, "utf8"))[phase] ?? []) out(frame);
+};
 const contextGrowth = (() => {
   const [start, perTurn] = (process.env.FAKE_CLAUDE_CONTEXT_GROWTH ?? "").split(":").map(Number);
   return Number.isSafeInteger(start) && start! > 0 ? { start: start!, perTurn: Number.isSafeInteger(perTurn) ? perTurn! : 0 } : null;
@@ -1137,6 +1142,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
     });
   }
 
+  extraFrames("before");
   if (process.env.FAKE_CLAUDE_CONNECT_APPS) connectApps(process.env.FAKE_CLAUDE_CONNECT_APPS.split(",").filter(Boolean));
 
   let replyParts = replyForPrompt(prompt) ?? nextScriptedReply();
@@ -1194,6 +1200,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
       ...(queued === "zero" ? { queued_turn_count: 0 } : queued === "count" ? { queued_turn_count: lateSteers.length } : {}),
     });
     turnRunning = false;
+    extraFrames("after");
     finishIfDone();
   };
 
