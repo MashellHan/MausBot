@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { LocalUsageWindow } from "../../shared/local-dashboard";
 import { setLocale } from "@/lib/i18n";
 import type { UsageWindow } from "@/lib/local-usage-view";
 import { UsageTeamPanel } from "./LocalUsageTeams";
@@ -52,7 +51,7 @@ function makeWindow(days: 1 | 7 | 30, startDay: string, endDay: string, patch: P
       unattributedCommits: 0,
       sharedCommits: 0,
     },
-    ...(patch as Partial<LocalUsageWindow>),
+    ...patch,
   };
 }
 
