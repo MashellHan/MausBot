@@ -26,7 +26,7 @@ function makeBot(id: string, name: string): Bot {
     messages: [],
     tasks: [{ threadId: `${id}-main`, title: "Main", createdAt: 1 }],
     busy: false,
-  } as Bot;
+  } as unknown as Bot;
 }
 
 const sampleApp: MiniAppSummary = {

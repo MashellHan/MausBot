@@ -124,11 +124,13 @@ describe("MiniAppExtensions host", () => {
     });
     expect(hostEl.innerHTML).toBe("<div></div>");
 
-    let snap: MiniAppHostExtensionSnapshot | null = null;
-    let channel: ReturnType<typeof useMiniAppBridgeChannel> = null;
+    const observed: {
+      snap: MiniAppHostExtensionSnapshot | null;
+      channel: ReturnType<typeof useMiniAppBridgeChannel>;
+    } = { snap: null, channel: null };
     function Inspector() {
-      snap = useMiniAppExtensionHost();
-      channel = useMiniAppBridgeChannel();
+      observed.snap = useMiniAppExtensionHost();
+      observed.channel = useMiniAppBridgeChannel();
       return null;
     }
 
@@ -136,35 +138,35 @@ describe("MiniAppExtensions host", () => {
     await act(async () => {
       root.render(createElement(MiniAppExtensionsProvider, { registry, host: baseHost, children: createElement(Inspector) }));
     });
-    expect(snap?.supportsPointing).toBe(false);
+    expect(observed.snap?.supportsPointing).toBe(false);
 
     const posted: unknown[] = [];
     let unregister: (() => void) | undefined;
     await act(async () => {
-      unregister = channel?.registerFrame({
+      unregister = observed.channel?.registerFrame({
         document: sampleDoc,
         state: sampleState,
         iframe: {} as HTMLIFrameElement,
-        channel,
+        channel: observed.channel,
         getInitialized: () => true,
         postToFrame: (m: unknown) => posted.push(m),
       } as MiniAppBridgeMountContext);
     });
-    expect(snap?.supportsPointing).toBe(true);
+    expect(observed.snap?.supportsPointing).toBe(true);
 
     const listener = vi.fn();
-    const unsub = channel!.subscribe("topic:a", listener);
-    channel!.publish("topic:a", { ok: true });
+    const unsub = observed.channel!.subscribe("topic:a", listener);
+    observed.channel!.publish("topic:a", { ok: true });
     expect(listener).toHaveBeenCalledWith({ ok: true });
-    channel!.postToActiveFrames({ ping: 1 });
+    observed.channel!.postToActiveFrames({ ping: 1 });
     expect(posted).toEqual([{ ping: 1 }]);
 
     unsub();
-    channel!.publish("topic:a", { ok: false });
+    observed.channel!.publish("topic:a", { ok: false });
     expect(listener).toHaveBeenCalledTimes(1);
 
     await act(async () => unregister?.());
-    expect(snap?.supportsPointing).toBe(false);
+    expect(observed.snap?.supportsPointing).toBe(false);
   });
 
   it("keeps useMiniAppExtensionCallback reference stable while forwarding to the latest callback", async () => {
