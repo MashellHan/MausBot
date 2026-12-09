@@ -222,18 +222,29 @@ describe("closing a side panel beside the chat", () => {
 describe("the panel's way in", () => {
   it("slides in as a sheet below md and at its full width from md up, keeping panel widths and reduced-motion rules", () => {
     for (const overlay of [false, true]) {
-      const cls = sidePanelCls(overlay, true);
+      const cls = sidePanelCls(overlay, "bot");
       expect(cls).toContain("animate-sheet-in");
       expect(cls).toContain("md:animate-panel-beside-in");
       expect(cls).toContain("md:w-(--side-panel-w)");
-      expect(cls).toContain("[--side-panel-w:320px]");
+      expect(cls).toContain("[--side-panel-w:370px]");
       expect(cls).toContain("motion-reduce:animate-none");
     }
-    expect(sidePanelCls(true, true)).toContain("md:inset-auto");
-    expect(sidePanelCls(false, true)).toContain("md:static");
-    expect(sidePanelCls(false, false)).toContain("[--side-panel-w:min(420px,42vw)]");
-    expect(sidePanelCls(false), "beside the chat it comes from the left in right-to-left").toContain("rtl:[--side-panel-toward:-1]");
-    expect(sidePanelCls(true), "a floating panel is pinned right in both directions").not.toContain("--side-panel-toward");
+    expect(sidePanelCls(true, "bot")).toContain("md:inset-auto");
+    expect(sidePanelCls(false, "bot")).toContain("md:static");
+    expect(sidePanelCls(false, "room")).toContain("[--side-panel-w:320px]");
+    expect(sidePanelCls(false, "advanced")).toContain("[--side-panel-w:min(420px,42vw)]");
+    expect(sidePanelCls(false, "bot"), "beside the chat it comes from the left in right-to-left").toContain("rtl:[--side-panel-toward:-1]");
+    expect(sidePanelCls(true, "bot"), "a floating panel is pinned right in both directions").not.toContain("--side-panel-toward");
+  });
+
+  it("draws Simple's panels flat beside the chat, and Advanced's or a floating one raised", () => {
+    for (const kind of ["bot", "room"] as const) {
+      expect(sidePanelCls(false, kind)).toContain("bg-app");
+      expect(sidePanelCls(false, kind)).not.toContain("bg-panel");
+      expect(sidePanelCls(true, kind)).toContain("bg-panel");
+    }
+    expect(sidePanelCls(false, "advanced")).toContain("bg-panel");
+    expect(sidePanelCls(true, "advanced")).toContain("bg-panel");
   });
 
   it("moves only on the compositor", () => {

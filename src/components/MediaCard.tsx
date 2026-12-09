@@ -12,6 +12,7 @@ import { appendDraftAttachments } from "@/lib/drafts";
 import { randomUuid } from "@/lib/random-uuid";
 import { ChatBusyContext } from "@/components/MessageActions";
 import { ShimmerPhrase } from "@/components/TurnPresence";
+import { resolvePreviewQueue, useTranscriptImageQueue } from "@/components/image-preview-queue-context";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isClip, mediaFile, mediaFileName, mediaMeta, mediaPhase, mediaTileRatio, type MediaCard as Card, type MediaCardFile, type MediaMessage, type MediaPhase } from "@/lib/media-card";
@@ -126,21 +127,23 @@ export function MediaCard({ message, threadId }: { message: Row; threadId: strin
   const phase = mediaPhase(card, use(ChatBusyContext));
   const clip = isClip(card);
   const now = useNow(phase === "making" && clip, 1000);
-  const [viewing, setViewing] = useState(false);
+  const [dialogQueue, setDialogQueue] = useState<{ images: PreviewImage[]; initialIndex: number } | null>(null);
   const context = useMemo(() => ({ threadId, messageId: message.id }), [threadId, message.id]);
   const rows = useContext(ChatRowsContext);
+  const transcriptQueue = useTranscriptImageQueue();
   if (phase === "failed" || phase === "stalled") return <EndedLine card={card} phase={phase} />;
 
   const ratio = mediaTileRatio(card);
   const made: Made | null = card.status === "done" ? card : null;
   const image = madeImage(message), file = mediaFile(message);
+  const imageQueue = image ? resolvePreviewQueue(transcriptQueue, { messageId: message.id, kind: "media", matchKey: message.id, image }) : null;
   const Icon = clip ? Clapperboard : ImageIcon;
   const asked = clip ? [card.seconds !== undefined && t("media.seconds", { seconds: card.seconds }), card.aspect].filter(Boolean).join(" · ") : "";
   return (
     <figure data-look="media-card" data-media-phase={phase} className={cn("w-full overflow-hidden rounded-4xl bg-card text-ink", BOT_BUBBLE_FINISH, cardWidth(ratio))}>
       <div style={{ aspectRatio: String(ratio) }} className={cn("relative flex items-center justify-center overflow-hidden", TILE_GROUND)}>
-        {image ? (
-          <AttachmentThumbnail key={image.src} image={image} onPreview={() => setViewing(true)} eager className="absolute inset-0 size-full rounded-none border-0 bg-transparent" />
+        {image && imageQueue ? (
+          <AttachmentThumbnail key={image.src} image={image} onPreview={() => setDialogQueue(imageQueue)} eager className="absolute inset-0 size-full rounded-none border-0 bg-transparent" />
         ) : file ? (
           <ClipPlayer clip={file} message={context} />
         ) : (
@@ -182,7 +185,7 @@ export function MediaCard({ message, threadId }: { message: Row; threadId: strin
         )}
         {file && !image && <DownloadClip clip={file} message={context} />}
       </figcaption>
-      {viewing && image && <AttachmentPreviewDialog image={image} onClose={() => setViewing(false)} />}
+      {dialogQueue && image && <AttachmentPreviewDialog image={dialogQueue.images[dialogQueue.initialIndex] ?? image} images={dialogQueue.images} initialIndex={dialogQueue.initialIndex} onClose={() => setDialogQueue(null)} />}
     </figure>
   );
 }
@@ -199,12 +202,21 @@ const THUMB = "relative flex size-14 shrink-0 items-center justify-center overfl
 /** The working files a bot saved for a bigger production, small and in one row, so they never crowd out the chat. */
 export function WorkingFileStrip({ messages }: { messages: readonly Row[] }) {
   const botWorking = use(ChatBusyContext);
-  const [viewing, setViewing] = useState<number | null>(null);
+  const [dialogQueue, setDialogQueue] = useState<{ images: PreviewImage[]; initialIndex: number } | null>(null);
+  const transcriptQueue = useTranscriptImageQueue();
   const files = messages.map((message) => {
     const card = message.media;
     return { id: message.id, card, phase: mediaPhase(card, botWorking), image: madeImage(message) };
   });
   const images = files.flatMap((file) => file.image ? [file.image] : []);
+  const queueFor = (id: string, image: PreviewImage) =>
+    resolvePreviewQueue(transcriptQueue, {
+      messageId: id,
+      kind: "media",
+      matchKey: id,
+      image,
+      fallbackImages: images,
+    });
   const made = files.filter((file) => file.phase === "done").length;
   const making = files.some((file) => file.phase === "making");
   const lost = files.length - made - files.filter((file) => file.phase === "making").length;
@@ -220,7 +232,7 @@ export function WorkingFileStrip({ messages }: { messages: readonly Row[] }) {
           return (
             <li key={id} title={title} data-media-phase={phase} className={cn(THUMB, TILE_GROUND)}>
               {image ? (
-                <AttachmentThumbnail key={image.src} image={{ ...image, name }} onPreview={() => setViewing(images.indexOf(image))} className="absolute inset-0 size-full rounded-none border-0 bg-transparent" />
+                <AttachmentThumbnail key={image.src} image={{ ...image, name }} onPreview={() => setDialogQueue(queueFor(id, image))} className="absolute inset-0 size-full rounded-none border-0 bg-transparent" />
               ) : (
                 <>
                   <Icon size={16} className={cn("text-ink-tertiary", phase === "making" && "animate-status-pulse motion-reduce:animate-none")} aria-hidden="true" />
@@ -234,7 +246,7 @@ export function WorkingFileStrip({ messages }: { messages: readonly Row[] }) {
       <p role="status" className="px-1 text-[12px] leading-4 text-ink-tertiary tabular-nums">
         {[making ? t("media.workingFilesMaking", { made, count: files.length }) : count, lost > 0 && t("media.workingFilesLost", { count: lost })].filter(Boolean).join(" · ")}
       </p>
-      {viewing !== null && images[viewing] && <AttachmentPreviewDialog image={images[viewing]} images={images} initialIndex={viewing} onClose={() => setViewing(null)} />}
+      {dialogQueue && <AttachmentPreviewDialog image={dialogQueue.images[dialogQueue.initialIndex] ?? dialogQueue.images[0]!} images={dialogQueue.images} initialIndex={dialogQueue.initialIndex} onClose={() => setDialogQueue(null)} />}
     </div>
   );
 }
