@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Settings, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, useStore, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { api } from "@/state/api";
@@ -365,25 +365,26 @@ const PANEL_THREAD_ITEMS = ["find", "start-fresh", "set-main", "share-team", "sh
 const startsGroup = (items: SidebarMenuItem[]) => items.map((item, index) => ({ ...item, heading: undefined, separatorBefore: index === 0 }));
 
 /** The bot panel's one ⋯: this bot's settings, this thread's actions, then Publish and this thread copied or downloaded. */
-export function PanelMoreMenu({ bot, className, place = "home", settingsOpen, onSettings }: PanelMoreProps): JSX.Element {
+export function PanelMoreMenu({ bot, className, place = "home" }: PanelMoreProps): JSX.Element {
   const team = useTeamName();
-  const menu = <PanelMoreSheet key={bot.threadId} bot={bot} className={className} place={place} settingsOpen={settingsOpen} onSettings={onSettings} />;
+  const menu = <PanelMoreSheet key={bot.threadId} bot={bot} className={className} place={place} />;
   return team ? <><ShareBotButton bot={bot} className={className} headerMenu={<ExportMore key={bot.threadId} bot={bot} />} />{menu}</> : menu;
 }
 
 /** `home`: a round button at the panel's start, opening from that edge. `page`: an inner page's header button at its end,
  * opening from the end edge. */
 type PanelMorePlace = "home" | "page";
-type PanelMoreProps = { bot: Bot; className: string; place?: PanelMorePlace; settingsOpen: boolean; onSettings: () => void };
+type PanelMoreProps = { bot: Bot; className: string; place?: PanelMorePlace };
 
-function PanelMoreSheet({ bot, className, place, settingsOpen, onSettings }: PanelMoreProps): JSX.Element {
+// Bot settings is the gear beside this menu in the panel's header, not an item in it.
+function PanelMoreSheet({ bot, className, place }: PanelMoreProps): JSX.Element {
   const home = place === "home";
   const { items } = useChatMoreItems(bot);
-  const settings: SidebarMenuItem = { key: "bot-settings", label: t("botPanel.page.settings"), icon: <Settings size={16} />, active: settingsOpen, onSelect: onSettings };
   const thread = PANEL_THREAD_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
+  const sheet = [...startsGroup(thread), ...startsGroup(exportItems(items))].map((item, index) => index === 0 ? { ...item, separatorBefore: false } : item);
   return (
     <SidebarPopoverMenu
-      items={[settings, ...startsGroup(thread), ...startsGroup(exportItems(items))]}
+      items={sheet}
       ariaLabel={t("chat.more")}
       align={home ? "start" : "end"}
       triggerClassName={home ? "rounded-full" : "rounded-lg"}
