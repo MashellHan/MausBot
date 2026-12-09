@@ -1,7 +1,8 @@
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api";
 import { capHeldInBackground, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history"; import { EMPTY_DEPARTMENT_META, type DepartmentMetaSnapshot } from "../../shared/departments";
-import { readChatSnapshot } from "./chat-snapshot";
+import { loadSnapshotBoundary, normalizeSnapshotFailure, readChatSnapshot } from "./chat-snapshot";
+import { openAfterFirstSnapshot } from "./first-snapshot";
 import { appendPeripheralUpdate, peripheralUpdate } from "./peripheral-snapshot";
 import { followHeldTails, noteAppPagePatch } from "./held-tails";
 export { MESSAGE_PAGE_SIZE } from "./message-history";
@@ -117,7 +118,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy" | "subagent"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy" | "subagent" | "spawn"> {
   itemId?: string;
   id: string;
   role: "bot" | "user";
@@ -156,7 +157,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
   reactions?: import("../../shared/wire").WireMessage["reactions"];
   reaction?: string;
   comm?: { groupId: string; threadId?: string; withBotId: string; withName: string; withColor: MausColor };
-  threadRef?: { botId: string; threadId: string; title: string };
+  threadRef?: { botId: string; threadId: string; title: string; machine?: import("../../shared/wire").ThreadMachine };
   dataResult?: import("../../shared/wire").WireMessage["dataResult"];
   queued?: boolean;
   queueId?: string;
@@ -216,7 +217,7 @@ export interface GroupTask {
 
 export type ModelSelection = import("../../shared/model-selection").ModelSelection;
 
-export interface Task extends Pick<WireTask, "private" | "shared" | "sharedWith" | "setupRequest" | "inbox" | "openAsks" | "askedBy" | "handoff"> {
+export interface Task extends Pick<WireTask, "private" | "shared" | "sharedWith" | "setupRequest" | "inbox" | "openAsks" | "askedBy" | "handoff" | "sideOf" | "contextMode" | "machine"> {
   waitingForTeammates?: boolean; sharedChat?: true;
   threadId: string;
   origin?: import("../../shared/wire").ForkOrigin;
@@ -254,7 +255,7 @@ export interface ThreadOpener {
   botId: string;
   name: string;
   delegationId?: string;
-  at: number; burstId?: string;
+  at: number; burstId?: string; /** The opener's conversation this was opened from; "work" closes once its result is back. */ threadId?: string; kind?: "pair" | "work"; /** start_thread: the conversation it was opened from. */ parentThreadId?: string;
 }
 
 export type RoomThreadOwner = import("../../shared/room-threads").RoomThreadOwner;
@@ -453,7 +454,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
     configurableContextWindow?: boolean;
-    queueing?: boolean;
+    queueing?: boolean; steerImages?: boolean;
     localComputerMcp?: boolean | "full-access";
     approvalReview?: boolean;
     backgroundText?: boolean;
@@ -1845,26 +1846,7 @@ export async function requestConfirmedBotDeletion<Answer>(
   }
 }
 
-export interface PeripheralSnapshotLoad<Key extends string = string> {
-  key: Key;
-  load: () => Promise<void>;
-}
-
-function normalizeSnapshotFailure(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause));
-}
-
-export async function loadSnapshotBoundary<Key extends string>(
-  loadChat: () => Promise<void>,
-  peripherals: readonly PeripheralSnapshotLoad<Key>[],
-  onPeripheralFailure: (part: PeripheralSnapshotLoad<Key>, error: Error) => void,
-): Promise<boolean> {
-  const chat = Promise.resolve().then(loadChat);
-  for (const part of peripherals) {
-    void Promise.resolve().then(part.load).catch((error) => onPeripheralFailure(part, normalizeSnapshotFailure(error)));
-  }
-  return chat.then(() => true, () => false);
-}
+export { loadSnapshotBoundary, type PeripheralSnapshotLoad } from "./chat-snapshot";
 
 export function runtimeFrameAction(event: RuntimeEvent): Action | null {
   noteRuntimeTurn(event);
@@ -2885,7 +2867,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return hydrationPromise;
     };
-    const hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
+    let hydrationFallback: ReturnType<typeof setTimeout> | undefined;
 
     // One read per conversation at a time, covering its newest message (the task's updatedAt). An unread frame meanwhile
     // with a newer message asks for exactly one more once it finishes; one re-announcing what the read covers does not.
@@ -3033,25 +3015,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
       }
     };
-    const stopLive = openLiveEvents({
-      onOpen: () => { forgetSharedSession(); setMacOffline(false); rawDispatch({ type: "connected", value: true }); reportWindowPrefs(); },
-      onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
-      onUnauthenticated: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); noteRefusedRequest(); },
-      onSnapshotRequired: () => {
-        forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
-        clearTimeout(hydrationFallback);
-        publishMissedFrames();
-        // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
-        pendingFrames.splice(0);
-        forgetLiveTurns();
-        return hydrate();
-      },
-      onFrame: (frame) => {
-        publishLiveFrame(frame as ServerFrame);
-        const queued = withoutScreenPixels(frame as ServerFrame); // the store reads only a screen frame's botId
-        if (hydrated) store.enqueueFrame(queued, frame.kind === "live.call"); else pendingFrames.push(queued);
-      },
-    });
+    let stopLive = () => {};
+    const openLive = (since: string | null) => {
+      if (!alive) return;
+      if (since === null) hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
+      stopLive = openLiveEvents({
+        ...(since === null ? {} : { since }),
+        onOpen: () => { forgetSharedSession(); setMacOffline(false); rawDispatch({ type: "connected", value: true }); reportWindowPrefs(); },
+        onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
+        onUnauthenticated: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); noteRefusedRequest(); },
+        onSnapshotRequired: () => {
+          forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
+          clearTimeout(hydrationFallback);
+          publishMissedFrames();
+          // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
+          pendingFrames.splice(0);
+          forgetLiveTurns();
+          return hydrate();
+        },
+        onFrame: (frame) => {
+          publishLiveFrame(frame as ServerFrame);
+          const queued = withoutScreenPixels(frame as ServerFrame); // the store reads only a screen frame's botId
+          if (hydrated) store.enqueueFrame(queued, frame.kind === "live.call"); else pendingFrames.push(queued);
+        },
+      });
+    };
+    openAfterFirstSnapshot(() => alive, hydrate, openLive);
     return () => {
       alive = false;
       clearTimeout(hydrationFallback);

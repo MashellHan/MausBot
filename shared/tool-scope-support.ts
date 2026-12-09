@@ -8,6 +8,8 @@ export const TOOL_SCOPE_SUPPORT = {
   // mcode also loads its own mcp.json and .mcp.json servers, which a scope cannot filter.
   minimaxCodeAgent: "none",
   cursorAgent: "mcp", opencodeGo: "mcp", qwenAgent: "mcp", hermesAgent: "mcp", clineAgent: "mcp", copilotAgent: "mcp", commandCodeAgent: "mcp", kiroAgent: "mcp", devinAgent: "mcp", ompAgent: "mcp", mistralVibeAgent: "mcp", deepseekAgent: "mcp", customAcp: "mcp", antigravityAgent: "mcp", museCode: "mcp",
+  // Qoder also loads MCP servers from its own settings, which a scope cannot filter.
+  qoderAgent: "none",
 } as const;
 
 export function assertToolScopeSupported(engine: string, value: unknown): ToolScope | undefined {

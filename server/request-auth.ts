@@ -213,6 +213,12 @@ export const PROXY_HEADERS = [
 
 /** Security: loopback trust rests on the Host header, which any client writes, so a request is remote (never the owner)
  * when it came through a proxy, over the IPC socket, or from another machine's address, as on a LAN listener. */
+/** A paired phone's request. The companion marks everything it forwards and the mark only narrows, so this also
+ * covers the standalone companion, which has no desktop token and so never sets `companionDevice`. */
+export function fromPairedDevice(req: IncomingMessage, auth: RequestAuth): boolean {
+  return (auth.kind === "loopback" && auth.companionDevice !== undefined) || req.headers?.["x-openmausbot-companion"] === "1";
+}
+
 export function isProxied(req: IncomingMessage): boolean {
   if (ipcPeer(req) || networkPeer(req)) return true;
   return PROXY_HEADERS.some((name) => req.headers[name] !== undefined);
@@ -340,7 +346,12 @@ export function clearSessionCookie(name: string): string {
 }
 
 /** What a `client` session may do. Default deny: a new route is admin-only until listed here. */
-export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp; feature?: "sharedComputers" }> = [
+export const CLIENT_ALLOW: ReadonlyArray<{
+  methods: readonly string[];
+  path: RegExp;
+  feature?: "sharedComputers" | "perBotLocalVm";
+  memberOnly?: boolean;
+}> = [
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
   { methods: ["GET"], path: /^\/api\/notifications$/ },
   { methods: ["POST"], path: /^\/api\/notifications\/read-all$/ },
@@ -579,12 +590,25 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   // answers with a token (routes/github-sign-in.ts)
   { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },
   { methods: ["POST"], path: /^\/api\/github\/sign-in\/(?:start|cancel|token|sign-out)$/ },
+  // Signed-in members on a self-hosted server in per-bot Local VM mode may view, wake, and take over their accessible
+  // bot's isolated container desktop; shared/pool/VPS/cloud computers and anonymous chat-only pairings stay admin-only.
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/local-computer$/, feature: "perBotLocalVm", memberOnly: true },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/local-computer\/(?:start|screenshot|join)$/, feature: "perBotLocalVm", memberOnly: true },
+  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/computer\/control$/, feature: "perBotLocalVm", memberOnly: true },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/computer\/viewer-close$/, feature: "perBotLocalVm", memberOnly: true },
+  { methods: ["GET"], path: /^\/api\/desktop-viewer\/local\/bot-[a-f0-9]{64}(?:\/websockify)?$/, feature: "perBotLocalVm", memberOnly: true },
 ];
 
-export function requiredScope(method: string, path: string, features: { sharedComputers?: boolean } = {}): Scope {
+export function requiredScope(
+  method: string,
+  path: string,
+  features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {},
+  member = false,
+): Scope {
   const upper = method.toUpperCase();
   for (const rule of CLIENT_ALLOW) {
     if (rule.feature && features[rule.feature] !== true) continue;
+    if (rule.memberOnly && !member) continue;
     if (rule.path.test(path) && rule.methods.includes(upper)) return "client";
   }
   return "admin";
@@ -608,6 +632,17 @@ export function clientBotPatchViolation(body: unknown, ownMausBot = false, teamM
     if (!CLIENT_BOT_PATCH_FIELDS.has(key) || (teamMember && !ownMausBot && SHARED_LOOK_FIELDS.has(key))) return key;
   }
   return null;
+}
+
+/** What the owner's paired phone may change on a bot, as on their Cloud: its look, whether it is archived, its approval
+ * level, backup AIs and MCP servers. Where it runs, its folder, tools and whom it answers to stay on the host. The
+ * handler still refuses Custom approval moves and Auto on This computer without the warning confirmed. */
+const PAIRED_DEVICE_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  ...CLIENT_BOT_PATCH_FIELDS, "hidden", "approvalMode", "acknowledgeLocalAuto", "fallback", "mcpServers",
+]);
+export function pairedDeviceBotPatchViolation(body: unknown): string | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
+  return Object.keys(body).find((key) => !PAIRED_DEVICE_BOT_PATCH_FIELDS.has(key)) ?? null;
 }
 
 /** All a paired device or a Team Cloud move-in may give a bot it makes or brings in: who the bot is, how it looks, its
@@ -693,7 +728,7 @@ export interface ResolveOptions {
   /** Desktop capability over Electron's private child port: with it, every public loopback mutation must come through the desktop's web session. */
   loopbackMutationToken?: string;
   companionMutationToken?: string;
-  features?: { sharedComputers?: boolean };
+  features?: { sharedComputers?: boolean; perBotLocalVm?: boolean };
   /** Absent is `owner`; ignored while loopbackMutationToken is in force. */
   loopbackTrust?: LoopbackTrust;
   /** Under `service`: a per-launch secret from `openmausbot serve` over stdin (never env, which other children read); it opens only pairing codes. */
@@ -799,7 +834,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     if (session.installation && !mausbotMayReach(method, path, options.features ?? {})) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: "admin" }));
     }
-    const needed = session.installation ? "client" : requiredScope(method, path, options.features ?? {});
+    const needed = session.installation ? "client" : requiredScope(method, path, options.features ?? {}, Boolean(session.email?.trim()));
     if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
     }

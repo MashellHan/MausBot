@@ -6,7 +6,7 @@ import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { CLAUDE_ACCOUNT_ENV_KEYS, ClaudeDriver, resolveClaudeConfigDir } from "./claude.ts";
+import { CLAUDE_ACCOUNT_ENV_KEYS, ClaudeDriver, claudeEnvironment, resolveClaudeConfigDir } from "./claude.ts";
 import { AWS_CREDENTIAL_ENV_KEYS } from "./claude-bedrock-aws.ts";
 
 // Reads synthetic account labels and records its spawn contract; never the real CLI, Keychain or network.
@@ -230,3 +230,11 @@ describe("Claude account configuration", () => {
     }
   });
 });
+
+describe("Claude Code's own session naming", () => {
+  it("is off for every process an instance starts, even when the parent turned it on", () => {
+    expect(claudeEnvironment(null, { PATH: "/usr/bin" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+    expect(claudeEnvironment("claude-haiku-5-5", { PATH: "/usr/bin", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "0" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+  });
+});
+

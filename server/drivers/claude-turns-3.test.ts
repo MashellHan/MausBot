@@ -664,6 +664,15 @@ describe("ClaudeDriver turns (fake CLI, part 3)", () => {
     expect(seen.mcpConfig.mcpServers.ogb).toBeTruthy();
   });
 
+  it("turns off Claude Code's own session naming, a model call per thread nobody reads", async () => {
+    const dump = join(fx.scratch, "title-policy.json");
+    await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump, CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "0" });
+    await fx.instance.adapter.sendTurn({ threadId: "t-title-policy", text: "hi" });
+    await fx.recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+  });
+
   it("keeps native background workers inside the harness-owned turn", async () => {
     const dump = join(fx.scratch, "background-policy.json");
     await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "0" });
@@ -770,13 +779,20 @@ describe("ClaudeDriver turns (fake CLI, part 3)", () => {
     expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1]).toBe("Bash(git *),Edit");
   });
 
-  it("leaves out the built-ins no bot can use, unless the bot inherits the machine's own setup", async () => {
+  it("leaves out the built-ins no bot can use and AskUserQuestion beside ask_user, unless the bot inherits the machine's own setup", async () => {
     const dump = join(fx.scratch, "built-ins.json");
     await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump });
     await fx.instance.adapter.sendTurn({ threadId: "t-built-ins", text: "hi" });
     await fx.recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1].split(",")).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents"]);
+    expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1].split(",")).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "AskUserQuestion"]);
+
+    const noAsk = join(fx.scratch, "built-ins-no-ask.json");
+    await fx.create(undefined, { FAKE_CLAUDE_DUMP: noAsk });
+    await fx.instance.adapter.sendTurn({ threadId: "t-built-ins-no-ask", text: "hi", toolScope: { allow: ["native:*"] } });
+    await fx.recorder.until((event) => event.type === "turn.completed" && event.threadId === "t-built-ins-no-ask");
+    const noAskSeen = JSON.parse(readFileSync(noAsk, "utf8"));
+    expect(noAskSeen.argv[noAskSeen.argv.indexOf("--disallowedTools") + 1].split(",")).not.toContain("AskUserQuestion");
 
     const inherited = join(fx.scratch, "built-ins-inherit.json");
     await fx.create(undefined, { FAKE_CLAUDE_DUMP: inherited, OMB_CLAUDE_INHERIT_USER_CONFIG: "1" });

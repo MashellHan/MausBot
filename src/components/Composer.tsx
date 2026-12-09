@@ -140,8 +140,8 @@ export function Composer({
   const steerInstanceId = group
     ? members?.find((member) => member.id === groupBusyBotId)?.modelSelection.instanceId
     : bot?.modelSelection.instanceId;
-  const canSteer =
-    state.instances.find((i) => i.instanceId === steerInstanceId)?.capabilities?.queueing === true;
+  const steerCapabilities = state.instances.find((i) => i.instanceId === steerInstanceId)?.capabilities;
+  const canSteer = steerCapabilities?.queueing === true;
   const composerTask = profile?.tasks?.find((task) => task.threadId === threadId);
   // Visible branch only: an approval left on an abandoned branch must not block the composer.
   const approvals = pendingApprovals(group ? group.messages : bot ? visibleMessages(bot) : []);
@@ -389,6 +389,7 @@ export function Composer({
   const {
     queuedMessages,
     pendingCount,
+    queuedImagesNeedStop,
     canSteerQueued,
     roomSteers,
     steering,
@@ -410,6 +411,7 @@ export function Composer({
     locked,
     blocking,
     canSteer,
+    steerImages: steerCapabilities?.steerImages,
     groupBusyBotId,
     dispatch,
   });
@@ -658,8 +660,8 @@ export function Composer({
           items={queuedMessages}
           oneThreadPerBot={state.config?.cloudStarter === true}
           onSeePlans={() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" })}
-          onSteer={canSteerQueued && (group ? roomSteers : canSteer) ? steerQueued : undefined}
-          steerInterrupts={false}
+          onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
+          steerInterrupts={!group && (!canSteer || queuedImagesNeedStop)}
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}

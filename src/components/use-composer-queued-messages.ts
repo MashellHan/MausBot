@@ -9,6 +9,7 @@ import {
   composerCanSteerQueuedMessages,
   doubleEnterSteerWindowExpiresAt,
   filterVisibleQueuedMessages,
+  queuedImageNeedsStop,
   roomSteersQueued,
 } from "./ComposerQueuedMessages";
 
@@ -27,6 +28,7 @@ export function useComposerQueuedMessages({
   locked,
   blocking,
   canSteer,
+  steerImages,
   groupBusyBotId,
   dispatch,
 }: {
@@ -42,6 +44,7 @@ export function useComposerQueuedMessages({
   locked: boolean;
   blocking: boolean;
   canSteer: boolean;
+  steerImages?: boolean;
   groupBusyBotId: string | null | undefined;
   dispatch: (action: Action) => void;
 }) {
@@ -50,6 +53,7 @@ export function useComposerQueuedMessages({
     [sharedChat, queued, group?.messages, bot?.messages],
   );
   const pendingCount = queuedMessages.length;
+  const queuedImagesNeedStop = queuedImageNeedsStop(queuedMessages[0]?.text, steerImages, Boolean(group));
   const canSteerQueued = composerCanSteerQueuedMessages(
     busy,
     locked,
@@ -72,8 +76,10 @@ export function useComposerQueuedMessages({
     if (group) {
       if (roomSteers) dispatch({ type: "steerGroupQueued", groupId: group.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
       else settle();
-    } else if (bot && canSteer) {
+    } else if (bot && canSteer && !queuedImagesNeedStop) {
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
+    } else if (bot) {
+      dispatch({ type: "interrupt", botId: bot.id, threadId, onError: settle });
     } else {
       settle();
     }
@@ -146,6 +152,7 @@ export function useComposerQueuedMessages({
   return {
     queuedMessages,
     pendingCount,
+    queuedImagesNeedStop,
     canSteerQueued,
     roomSteers,
     steering,
