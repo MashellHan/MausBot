@@ -530,4 +530,121 @@ describe("PwaMiniAppsView", () => {
       await Promise.resolve();
     });
   });
+
+  it("hides Dev Mode and Ask Bot controls in Remote PWA runner", async () => {
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    expect(container.querySelector('[data-testid="pwa-mini-apps-view"]')?.getAttribute("data-view")).toBe("runner");
+    expect(container.querySelector("[data-mini-app-dev-toggle]")).toBeNull();
+    expect(container.querySelector("[data-mini-app-dev-drawer]")).toBeNull();
+  });
+
+  it("checks for Mini App package updates, applies an available update, and refreshes the document", async () => {
+    let updated = false;
+    const postBodies: Array<Record<string, unknown>> = [];
+    const updatedApp: MiniAppSummary = { ...appOne, revision: 5, templateVersion: 2 };
+    const updatedState: MiniAppState = { ...stateOne, revision: 5, templateVersion: 2 };
+    const updatedDoc: MiniAppDocument = {
+      ...docOne,
+      app: updatedApp,
+      html: "<!DOCTYPE html><html><body><p>Portfolio v2</p></body></html>",
+    };
+
+    fixture.api.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [updated ? updatedApp : appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return updated ? updatedState : stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return updated ? updatedDoc : docOne;
+      if (path === `/api/mini-apps/${appOne.id}/update` && options?.method === "POST") {
+        postBodies.push(JSON.parse(options.body ?? "{}") as Record<string, unknown>);
+        updated = true;
+        return { app: updatedApp };
+      }
+      if (path === `/api/mini-apps/${appOne.id}/update`) {
+        return {
+          installedVersion: "1.0.0",
+          status: "available",
+          available: { appVersion: "1.1.0", sourceCommit: "abc1234" },
+        };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    const checkBtn = container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-check-update]")!;
+    expect(checkBtn).not.toBeNull();
+    await act(async () => checkBtn.click());
+
+    const toast = container.querySelector('[data-testid="mini-app-update-toast"]');
+    expect(toast).not.toBeNull();
+    expect(toast?.textContent).toContain("1.1.0");
+    expect(container.querySelector("[data-pwa-mini-app-update-dot]")).not.toBeNull();
+
+    const firstIframe = container.querySelector("iframe");
+    const applyBtn = container.querySelector<HTMLButtonElement>("[data-mini-app-update-action]")!;
+    await act(async () => applyBtn.click());
+
+    expect(postBodies).toHaveLength(1);
+    expect(postBodies[0]).toMatchObject({
+      appVersion: "1.1.0",
+      sourceCommit: "abc1234",
+      expectedRevision: 4,
+    });
+    expect(typeof postBodies[0]?.requestKey).toBe("string");
+    expect(container.querySelector('[data-testid="mini-app-update-toast"]')).toBeNull();
+    const status = container.querySelector("[data-pwa-mini-app-update-status]");
+    expect(status?.textContent).toContain("1.1.0");
+    const secondIframe = container.querySelector("iframe");
+    expect(secondIframe).not.toBeNull();
+    expect(secondIframe).not.toBe(firstIframe);
+  });
+
+  it("shows non-destructive status notices when already current, custom, incompatible, unavailable, or 403", async () => {
+    let nextUpdateReply: () => unknown = () => ({ installedVersion: "1.0.0", status: "current", available: null });
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      if (path === `/api/mini-apps/${appOne.id}/update`) return nextUpdateReply();
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    const checkBtn = () => container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-check-update]")!;
+
+    for (const status of ["current", "custom", "incompatible", "unavailable"] as const) {
+      nextUpdateReply = () => ({ installedVersion: "1.0.0", status, available: null });
+      await act(async () => checkBtn().click());
+      const banner = container.querySelector("[data-pwa-mini-app-update-status]");
+      expect(banner, `expected status banner for ${status}`).not.toBeNull();
+      expect(banner?.getAttribute("data-tone")).toBe("neutral");
+      expect(container.querySelector("iframe")).not.toBeNull();
+    }
+
+    nextUpdateReply = () => {
+      throw new Error("Forbidden");
+    };
+    await act(async () => checkBtn().click());
+    const errBanner = container.querySelector("[data-pwa-mini-app-update-status]");
+    expect(errBanner?.getAttribute("data-tone")).toBe("error");
+    expect(errBanner?.textContent).toContain("Forbidden");
+    expect(container.querySelector("iframe")).not.toBeNull();
+
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-update-status-dismiss]")!.click());
+    expect(container.querySelector("[data-pwa-mini-app-update-status]")).toBeNull();
+  });
 });
