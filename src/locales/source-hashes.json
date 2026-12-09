@@ -4941,7 +4941,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12176,7 +12179,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16812,7 +16818,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21306,7 +21315,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -33589,7 +33601,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -45848,7 +45863,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54313,7 +54331,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -62246,7 +62267,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -74530,7 +74554,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82517,7 +82544,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89246,7 +89276,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -94159,7 +94192,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -101051,7 +101087,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -113960,7 +113999,26 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "computer.miniApps.devMode.addPick": "8819c2304ff82001d30d6cc48b67d851a001c0a723aca6c51f5e1dbda15de7da",
+      "computer.miniApps.devMode.askAgain": "0d9ad5efe9f0d7f4a983924daadf05ace3e9ef9cd16d0898ff880dd7302689c3",
+      "computer.miniApps.devMode.askDirectly": "12f2999f6610ad33bb5c8ab0780ee33dabcc653b35b391aabcef8936f07e85ec",
+      "computer.miniApps.devMode.botHandling": "e886571702b3196ddac52c90b230d5d350bac2024f16644a841ff0ca96e22c67",
+      "computer.miniApps.devMode.dragHint": "7e1856e2be0785cd121a1917f96bc5c1a93a1bf4a1b11fed5e7d902a576f1d40",
+      "computer.miniApps.devMode.dragRegion": "e6a43f51607fde05372b0764b7b83bcf3c574fdff1e659ade81a104d96bc3c08",
+      "computer.miniApps.devMode.enterSendHint": "2c60606bec089604e089a8c87b13d4c33ecaaac30025eb5dc965426e6aeb0a84",
+      "computer.miniApps.devMode.historyToggle": "0e769600933790607b2a13b33ddfade0fa17810eb62c3b28ee23e59516516491",
+      "computer.miniApps.devMode.overlayHint": "cb4431812dd7ced51650469464820401a17d27ba2157d00a0b7312091e19ba98",
+      "computer.miniApps.devMode.quickPlaceholder": "801fe5328ddddaedf06d4f9aa42cd4ee71e5e3715696c7a2a23ec0ae96425c07",
+      "computer.miniApps.devMode.regionPick": "137b7510c68fa991543155499c8579c0b2b14cc0222a4721862df1bd1daeb61b",
+      "computer.miniApps.devMode.repliedPill": "47f3116c2e7f6d27b59d984b9deb15ef9024e4b6c665e3232c7e64f3c59919ae",
+      "computer.miniApps.devMode.selecting": "412aceaffb33bb3f48d90621fb2c2e62e049b5d178a87813418c606d9c00725c",
+      "computer.miniApps.devMode.selectingHint": "0f2ebd9a7cc41fdf66e75b07cbaae857a9b57b2920b2eea127b796cc8d614da8",
+      "computer.miniApps.devMode.updatedPill": "3b2b8b10417733cf1e930147e0d960f67d31404719667eb6f5d6b180a4ea5a4d",
+      "computer.miniApps.devMode.wholeAppTarget": "bffc5ccdc8f2d9bb061d1c912131c79dc7f782218cf73a1209a6cecebb21c847",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -126263,7 +126321,10 @@
       "engineSetup.cliUpdate.manual": "f81a0f773ee01c95d3b37c54b7f5c4bee8a53579cdbb93fefe0a35ddd34428c4",
       "engineSetup.cliUpdate.failed": "878d741ab24129d89115bf0948b908398ab53b9fab58b0da7adb6d3f505dd714",
       "engineSetup.cliUpdate.waitingShort": "612ffc5ce9d47467c4e089f2e7c29dce87509c5d3fc44f07e92c269c2c72c119",
-      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c"
+      "engineSetup.cliUpdate.waitingFor": "b3bf8b251d8362d525794a0b2dc48fcad89b76e69722e6db93f776b00940111c",
+      "pwa.nav.aria": "aad2b838c0ac92c4bce059f0fbfd9ca8d36afc8a9fa24fca453fa5672ee91e65",
+      "pwa.nav.home": "3a78695388b38b5cceefaf6796b0137877514593543b91af2752d5a17e3d736c",
+      "pwa.nav.profile": "d696a35bdd1883da07a8d6c41bb7a3153381b23aa197629ee273479a6eaa5a9c"
     }
   }
 }

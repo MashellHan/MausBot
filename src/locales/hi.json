@@ -4490,5 +4490,8 @@
   "engineSetup.cliUpdate.manual": "{name} को अपडेट करने के लिए यह चलाएँ:",
   "engineSetup.cliUpdate.failed": "{name} को अपडेट नहीं किया जा सका। इसके बजाय यह चलाएँ:",
   "engineSetup.cliUpdate.waitingShort": "प्रतीक्षा में…",
-  "engineSetup.cliUpdate.waitingFor": "{bot} के पूरा होने की प्रतीक्षा…"
+  "engineSetup.cliUpdate.waitingFor": "{bot} के पूरा होने की प्रतीक्षा…",
+  "pwa.nav.aria": "ऐप नेविगेशन",
+  "pwa.nav.home": "होम",
+  "pwa.nav.profile": "प्रोफ़ाइल"
 }

@@ -61,6 +61,8 @@ import { useInterfaceMode } from "@/lib/interface-mode";
 import { RawPresentation } from "@/lib/raw-presentation";
 import { useRoomPanelShown } from "@/lib/room-panel";
 import { NotificationBell, NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
+import { PwaBottomNav, resolvePwaBottomTab, unreadNotificationCount, type PwaBottomTab } from "@/components/PwaBottomNav";
+import { PwaProfileView } from "@/components/PwaProfileView";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { PwaNotificationBanner } from "@/components/PwaNotificationBanner";
 import { installWebPushSwSync, syncAppBadge, syncPushSubscriptionOnForeground } from "@/lib/web-push";
@@ -243,7 +245,31 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: activeView, pluginsOpen, settingsOpen });
-  useSwNotificationOpens({ hydrated, read: store.state }, dispatch, hideDrawer);
+  const [pwaProfileOpen, setPwaProfileOpen] = useState(false);
+  const pendingHomeTabOpenRef = useRef(false);
+  const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
+  useEffect(() => {
+    if (!remotePwa || !phoneLayout) {
+      setPwaProfileOpen(false);
+      pendingHomeTabOpenRef.current = false;
+      return;
+    }
+    if (pendingHomeTabOpenRef.current && activeView === "chat") {
+      pendingHomeTabOpenRef.current = false;
+      openDrawer();
+    }
+  }, [remotePwa, phoneLayout, activeView, openDrawer]);
+  useEffect(() => {
+    if (activeView !== "chat") setPwaProfileOpen(false);
+  }, [activeView]);
+  const leaveOverlayTabs = useCallback(() => {
+    hideDrawer();
+    setPwaProfileOpen(false);
+    if (remotePwa && phoneLayout && notificationsOpen) {
+      dispatch({ type: "toggleNotifications", open: false });
+    }
+  }, [hideDrawer, remotePwa, phoneLayout, notificationsOpen, dispatch]);
+  useSwNotificationOpens({ hydrated, read: store.state }, dispatch, leaveOverlayTabs);
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeedPref = useNotificationFeed();
   const notificationFeed = remotePwa || (notificationFeedPref && !remoteClient);
@@ -252,12 +278,52 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const inboxShown = useInboxPanel().open && inboxReady && interfaceMode !== "raw";
   const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen, computerOpen }, simple: !advanced && !remoteClient });
   const sidePanelOpen = (Boolean(bot) && (settingsOpen || (!remotePwa && computerOpen) || (!remoteClient && inspectorOpen) || ((remotePwa || !remoteClient) && activityOpen))) || (Boolean(group) && !remoteClient && computerOpen) || Boolean(forkPanel) || roomPanelOpen || (notificationFeed && notificationsOpen) || inboxShown;
-  const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
   const sidebarDensity = useSidebarDensity();
   const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
   const calendarFocus = activeView === "routines" && routinesFocus.view === "calendar";
   const miniAppRunnerFocus = activeView === "mini-apps" && Boolean(requestedMiniAppId);
   const notificationTray = notificationFeed && !calendarFocus;
+  const pwaProfileActive = remotePwa && phoneLayout && pwaProfileOpen;
+  const pwaNotificationsPage = remotePwa && phoneLayout && notificationsOpen && !pwaProfileOpen;
+  const pwaBottomNav = resolvePwaBottomTab({
+    remotePwa,
+    phoneLayout,
+    activeView,
+    requestedMiniAppId,
+    drawerOpen,
+    notificationsOpen,
+    profileOpen: pwaProfileActive,
+    calendarFocus,
+  });
+  const handleSelectPwaTab = useCallback((tab: PwaBottomTab) => {
+    if (tab === "home") {
+      setPwaProfileOpen(false);
+      if (notificationsOpen) dispatch({ type: "toggleNotifications", open: false });
+      if (activeView !== "chat") {
+        pendingHomeTabOpenRef.current = true;
+        dispatch({ type: "showChat" });
+      } else {
+        openDrawer();
+      }
+      return;
+    }
+    if (tab === "mini-apps") {
+      setPwaProfileOpen(false);
+      hideDrawer();
+      if (notificationsOpen) dispatch({ type: "toggleNotifications", open: false });
+      dispatch({ type: "showMiniApps", appId: null });
+      return;
+    }
+    if (tab === "notifications") {
+      setPwaProfileOpen(false);
+      hideDrawer();
+      if (!notificationsOpen) dispatch({ type: "toggleNotifications", open: true });
+      return;
+    }
+    hideDrawer();
+    if (notificationsOpen) dispatch({ type: "toggleNotifications", open: false });
+    setPwaProfileOpen(true);
+  }, [activeView, dispatch, hideDrawer, notificationsOpen, openDrawer]);
 
   // Only engines truly absent, never status checks that could not finish on a busy machine (onboarding.ts).
   const noEngines = noEnginesDue({ connected, instances });
@@ -446,7 +512,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     pluginsOpen;
   const nativeViewOverlayOpen = drawerOpen || blockingModalOpen;
   const drawerSwipe = useMobileDrawerSwipe({
-    enabled: !sidebarInline && !calendarFocus && !blockingModalOpen,
+    enabled: !sidebarInline && !calendarFocus && !blockingModalOpen && !miniAppRunnerFocus,
     drawerOpen,
     onOpen: openDrawer,
     onClose: hideDrawer,
@@ -504,7 +570,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {desktopCloudChrome && <LazyConversationShareDialogs />}
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip" {...drawerSwipe.touchHandlers}>
-      {!calendarFocus && !miniAppRunnerFocus && <button
+      {!calendarFocus && !miniAppRunnerFocus && !(remotePwa && phoneLayout && pwaBottomNav.visible) && <button
         type="button"
         ref={menuButtonRef}
         aria-label={t("app.openBotList")}
@@ -543,10 +609,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         dragProgress={drawerSwipe.dragProgress}
       />}
       <div
-        key={activeView !== "chat" ? activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? `bot:${bot.id}` : noEngines ? "no-engines" : "loading"}
+        key={pwaProfileActive ? "pwa-profile" : pwaNotificationsPage ? "pwa-notifications" : activeView !== "chat" ? activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? `bot:${bot.id}` : noEngines ? "no-engines" : "loading"}
         className="flex h-full min-h-0 min-w-0 flex-1 animate-view-enter"
       >
-      {activeView === "team-map" ? (
+      {pwaProfileActive ? (
+        <PwaProfileView onOpenAnnouncements={() => { setPwaProfileOpen(false); dispatch({ type: "showAnnouncements" }); }} />
+      ) : pwaNotificationsPage ? (
+        <NotificationsPanel mode="page" />
+      ) : activeView === "team-map" ? (
         <TeamMapPage />
       ) : activeView === "mini-apps" ? (
         <PwaMiniAppsView />
@@ -637,9 +707,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {!remoteClient && !forkPanel && inspectorOpen && bot && <InspectorPanel key={bot.threadId} bot={bot} />}
       {(remotePwa || !remoteClient) && activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
       {inboxShown && <InboxPanel />}
-      {notificationTray && notificationsOpen && <NotificationsPanel />}
+      {notificationTray && notificationsOpen && !pwaNotificationsPage && <NotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}
-      {remotePwa && !calendarFocus && activeView !== "chat" && activeView !== "mini-apps" && (
+      {remotePwa && !calendarFocus && !phoneLayout && activeView !== "chat" && activeView !== "mini-apps" && (
         <div className="hidden max-md:block absolute right-3 top-3 z-30">
           <NotificationBell
             bar={PHONE_TOP_BUTTON}
@@ -653,7 +723,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           activeView={activeView}
           activeThreadId={bot?.threadId ?? group?.threadId ?? null}
           drawerOpen={drawerOpen}
-          onJump={hideDrawer}
+          onJump={leaveOverlayTabs}
         />
       )}
       </div>
@@ -675,13 +745,20 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {/* After the modals: same z-50 tier, so DOM order keeps the palette on top. */}
       {desktopCloudChrome && <LazyCommandPalette onOpenChange={setPaletteOpen} />}
       {/* Blink resolves -webkit-app-region in DOM order, so this no-drag twin after the headers cuts the drawer button back out. */}
-      {!calendarFocus && !miniAppRunnerFocus && <span
+      {!calendarFocus && !miniAppRunnerFocus && !(remotePwa && phoneLayout && pwaBottomNav.visible) && <span
         aria-hidden
         data-drawer-button-no-drag
         style={captionChrome.noDragStyle}
         className="pointer-events-none absolute left-3 top-3 size-[30px] md:hidden"
       />}
       </div>
+      {pwaBottomNav.visible && (
+        <PwaBottomNav
+          activeTab={pwaBottomNav.activeTab}
+          unreadNotifications={unreadNotificationCount(notifications)}
+          onSelectTab={handleSelectPwaTab}
+        />
+      )}
       {/* Last child on purpose: Blink resolves -webkit-app-region in DOM order, so no-drag buttons must follow every drag region. */}
       {desktopCloudChrome && (
         <LazyWindowCaptionButtons

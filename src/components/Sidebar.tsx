@@ -79,6 +79,7 @@ export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
 import { SidebarPinnedArea } from "./SidebarPinnedArea";
 import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarIconsSearch, SidebarSearchPill, SidebarSearchToggle, sidebarCorner } from "./SidebarSimpleTop"; import { MobilePwaNotificationBell } from "./NotificationsPanel";
+import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -614,6 +615,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const { capabilities } = useDesktopCapabilities();
   const phone = useMediaQuery(PHONE_LAYOUT, false), homeLayout = usePhoneHomeLayout();
+  const remotePwaPhone = phone && isRemotePwaMode();
   const importReturnRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const [confirm, setConfirm] = useState<{ kind: BotConfirmKind; bot: Bot } | null>(null);
@@ -945,12 +947,17 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         className={cn(
           "flex items-center",
           // The corner is no drag region and takes no clicks but its buttons': the tiles rise into the rest of it.
-          density === "icons" ? "flex-col gap-1 px-2 pt-3.5 pb-1" : corner ? "pointer-events-none relative h-[40px] items-start justify-end px-1.5 pt-1.5" : simpleDesk ? "relative h-[60px] items-start pl-4 pr-4 pt-3" : phone ? "relative px-3" : "relative pl-4 pr-2",
+          density === "icons" ? "flex-col gap-1 px-2 pt-3.5 pb-1" : corner ? "pointer-events-none relative h-[40px] items-start justify-end px-1.5 pt-1.5" : simpleDesk ? "relative h-[60px] items-start pl-4 pr-4 pt-3" : remotePwaPhone ? "relative px-4" : phone ? "relative px-3" : "relative pl-4 pr-2",
           density !== "icons" && !simpleDesk && !lights && "h-12 max-md:pt-1",
         )}
         style={corner ? undefined : density !== "icons" && lights && !simpleDesk ? { ...windowDragStyle, height: MAC_TRAFFIC_LIGHT_CENTER_Y * 2 } : windowDragStyle}
       >
-        {phone ? (
+        {remotePwaPhone ? (
+          <div className="flex min-w-0 shrink items-center gap-2.5" style={windowNoDragStyle}>
+            <h1 data-pwa-home-title="" className="min-w-0 truncate text-[17px] font-semibold text-ink">{t("pwa.nav.home")}</h1>
+            {phoneTopEveryone && <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />}
+          </div>
+        ) : phone ? (
           <div className="flex min-w-0 shrink items-center gap-2" style={windowNoDragStyle}><SidebarProfileMenu iconOnly circle />{phoneTopEveryone && <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />}</div>
         ) : lights ? (
           // The traffic lights span 16-76px of the window; nothing clickable starts before 88px, with the window's rail
@@ -981,8 +988,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           {simpleDesk && <SidebarSearchToggle ref={searchToggleRef} corner={corner} open={searchShown} onToggle={() => (searchShown ? closeSearch() : setSearchOpen(true))} />}
           {density === "icons" && <SidebarIconsSearch onClick={openCommandPalette} />}
           {advanced && inboxSupport === "no" && <SidebarActiveThreads entries={attention} icons={density === "icons"} phone={phone} dispatch={dispatch} />}
-          <SidebarMiniAppsRow phone={phone} corner={corner} simple={simple} icons={density === "icons"} onOpened={phone ? onClose : undefined} />
-          <MobilePwaNotificationBell show={phone} bar={PHONE_TOP_BUTTON} iconSize={18} />
+          {!remotePwaPhone && <SidebarMiniAppsRow phone={phone} corner={corner} simple={simple} icons={density === "icons"} onOpened={phone ? onClose : undefined} />}
+          <MobilePwaNotificationBell show={phone && !remotePwaPhone} bar={PHONE_TOP_BUTTON} iconSize={18} />
           {plusControl}
         </div>}
       </div>

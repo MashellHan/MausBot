@@ -412,7 +412,7 @@ describe("sidebar foot in Simple mode", () => {
 });
 
 describe("phone sidebar header, mobile cards, and drawer compositor props", () => {
-  it("omits the compact Inbox icon on the phone top bar while keeping MobilePwaNotificationBell to the left of + and removes max-md:h-16", () => {
+  it("renders a clean Remote PWA phone top bar with Home title and +, omitting profile avatar, Mini Apps, notification bell, Inbox, and max-md:h-16", () => {
     fixture.phone = true;
     fixture.advanced = false;
     setInboxSupport("yes");
@@ -432,22 +432,37 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     const topRowMatch = html.match(/data-sidebar-top-row="true" class="([^"]*)"/);
     expect(topRowMatch?.[1]).toContain("h-12");
     expect(topRowMatch?.[1]).toContain("max-md:pt-1");
+    expect(topRowMatch?.[1]).toContain("px-4");
     expect(topRowMatch?.[1]).not.toContain("max-md:h-16");
     const buttonsStart = html.indexOf("data-sidebar-top-buttons");
     const buttonsEnd = html.indexOf('aria-label="New or share"', buttonsStart);
     const topButtons = html.slice(buttonsStart, buttonsEnd + 'aria-label="New or share"'.length);
     expect(topButtons).not.toContain("data-sidebar-inbox=");
     expect(html).not.toContain("data-sidebar-inbox=");
-    expect(topButtons).toContain("data-sidebar-mini-apps");
-    expect(topButtons).toContain("lucide-app-window");
-    expect(html.slice(html.indexOf("</button>", buttonsEnd))).not.toContain("data-sidebar-mini-apps");
+    expect(topButtons).not.toContain("data-sidebar-mini-apps");
+    expect(html).not.toContain("data-sidebar-mini-apps");
     expect(html).not.toContain("data-sidebar-phone-mini-apps");
-    expect(topButtons).toContain("data-notification-bell");
-    expect(topButtons).toContain("rounded-full");
-    expect(topButtons.indexOf("data-sidebar-mini-apps")).toBeLessThan(topButtons.indexOf("data-notification-bell"));
-    expect(topButtons.indexOf("data-notification-bell")).toBeLessThan(topButtons.indexOf('aria-label="New or share"'));
-    expect(html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart)).toContain("lucide-user-round");
-    expect(html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart)).not.toContain(">?<");
+    expect(topButtons).not.toContain("data-notification-bell");
+    expect(html).not.toContain("data-notification-bell");
+    expect(topButtons).toContain('aria-label="New or share"');
+    const topLeft = html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart);
+    expect(topLeft).toContain("data-pwa-home-title");
+    expect(topLeft).toContain(">Home<");
+    expect(topLeft).not.toContain("lucide-user-round");
+    expect(topLeft).not.toContain(">?<");
+  });
+
+  it("keeps the profile avatar button on non-Remote PWA phone headers", () => {
+    fixture.phone = true;
+    fixture.advanced = false;
+    vi.stubGlobal("window", { innerWidth: 390, location: { protocol: "http:", search: "" } });
+    const html = render();
+    const buttonsStart = html.indexOf("data-sidebar-top-buttons");
+    const topLeft = html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart);
+    expect(topLeft).toContain("lucide-user-round");
+    expect(topLeft).not.toContain("data-pwa-home-title");
+    expect(html).not.toContain("data-sidebar-mini-apps");
+    expect(html).not.toContain("data-notification-bell");
   });
 
   it("renders the Mini Apps icon button in the Remote PWA non-phone top toolbar", () => {
