@@ -23,6 +23,7 @@ import { MainThreadMark, rowSelectedSurface } from "./SidebarRowMarkers";
 import { useHeldText } from "./SidebarWorkingStep";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { ShareRowItems } from "./conversation-share/ShareRowItems";
+import { SubagentBadge } from "./SubagentBadge";
 import { readAheadIntent } from "@/state/use-thread-prefetch";
 
 export { isSnoozed, orderedThreadList };
@@ -305,6 +306,7 @@ type ThreadRowProps = {
   main?: boolean;
   /** The row sits under an Archived heading, which already says so. */
   inArchive?: boolean;
+  subagentMessages?: readonly import("@/state/store").Message[];
 };
 
 const sameFields = <T extends object>(a: T, b: T): boolean => {
@@ -315,7 +317,7 @@ const sameFields = <T extends object>(a: T, b: T): boolean => {
 const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { task, ...next }: ThreadRowProps): boolean =>
   sameFields(previousTask, task) && sameFields(previous, next);
 
-export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onRefreshPermissions, activityLabel: liveActivity, now, selectMode = false, checked = false, onToggleSelect, panel = false, preview, place, main = false, inArchive = false }: ThreadRowProps) {
+export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onRefreshPermissions, activityLabel: liveActivity, now, selectMode = false, checked = false, onToggleSelect, panel = false, preview, place, main = false, inArchive = false, subagentMessages }: ThreadRowProps) {
   const activityLabel = useHeldText(liveActivity);
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
   const [webLink, setWebLink] = useState<string | null>(null);
@@ -394,7 +396,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   }, [menu]);
   const markers = <>
     {task.pinned === true && <Pin size={11} className="shrink-0 text-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-    {task.activity === "waiting-on-you" ? (placed ? null : <span className="shrink-0 text-[12px] font-medium leading-4 text-warning">{t("task.waiting")}</span>) : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /> : task.queued ? <span className="shrink-0 text-[10px] text-ink-secondary">{t("task.queued")}</span> : null}
+    {task.activity === "waiting-on-you" ? (placed ? null : <span className="shrink-0 text-[12px] font-medium leading-4 text-warning">{t("task.waiting")}</span>) : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <><SubagentBadge messages={subagentMessages ?? []} threadId={task.threadId} /><Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /></> : task.queued ? <span className="shrink-0 text-[10px] text-ink-secondary">{t("task.queued")}</span> : null}
     {task.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unread")} />}
   </>;
   const heading = <span className={cn("flex min-w-0 flex-1 items-baseline gap-1.5", panel && !placed && "pe-6")}>
@@ -446,6 +448,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
           </span>}
           {isWorking(task) && <span data-thread-working="" className="flex items-center gap-1 text-[12px] font-normal text-success">
             {t("chat.activity.working")}{task.turnStartedAt ? <><span aria-hidden="true">·</span><WorkingTimer since={task.turnStartedAt} /></> : null}
+            <SubagentBadge messages={subagentMessages ?? []} threadId={task.threadId} />
           </span>}
         </span> : preview && !previewAsTitle ? <span className="flex min-w-0 flex-1 flex-col">
           {heading}

@@ -25,7 +25,7 @@ import { isLiveReply, streamedReply, useLiveRow } from "@/state/live-reply";
 import { formatTime, type Action, type AppState, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
 import { stripThoughtTags } from "../../shared/thought-tags.ts";
-import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, useUserMessageAttachments } from "./AttachmentGallery";
+import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, useUserMessageAttachments } from "./AttachmentGallery"; import { pickPictures } from "./browser/annotation-target";
 import { BubbleEditor } from "./BubbleEditor";
 import {
   joinedCorners,
@@ -306,7 +306,7 @@ export const Bubble = memo(function Bubble({
             </div>
           ) : user ? (
             <>
-              {attachments && attachments.images.length + attachments.files.length > 0 && <AttachmentGallery images={attachments.images} files={attachments.files} message={{ threadId, messageId: message.id }} eager={eagerAttachments} className={!visibleText ? "mb-0" : undefined} />}
+              {attachments && attachments.images.length + attachments.files.length > 0 && <AttachmentGallery images={attachments.images} files={attachments.files} message={{ threadId, messageId: message.id }} wholePictures={pickPictures(message.pointed)} eager={eagerAttachments} className={!visibleText ? "mb-0" : undefined} />}
               {visibleText && (
                 <div
                   className={cn("chat-text", collapsible && "max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]")}

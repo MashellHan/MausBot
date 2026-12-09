@@ -4,6 +4,7 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:
 import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { normalizeClientPlatform, type SessionClientPlatform } from "../shared/session-device.ts";
+import type { SessionEndCode } from "../shared/session-end.ts";
 
 import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
@@ -38,7 +39,15 @@ export interface RequestAuthResult {
   error: string;
   errorKey?: UserErrorKey;
   errorParams?: ServerTextParams;
+  /** Why a presented bearer or cookie no longer authenticates. Absent on every other refusal. */
+  code?: SessionEndCode;
 }
+
+const SESSION_END_KEYS = {
+  session_expired: "serverError.auth.sessionExpired", session_unknown: "serverError.auth.sessionExpired",
+  session_role_changed: "serverError.auth.roleChanged", session_revoked: "serverError.auth.sessionExpired",
+  installation_removed: "serverError.auth.installationRemoved", team_left: "serverError.auth.teamLeft",
+} as const satisfies Record<SessionEndCode, UserErrorKey>;
 
 const LOOPBACK_SCOPES: readonly Scope[] = ["admin", "client"];
 const SERVICE_SCOPES: readonly Scope[] = ["client"];
@@ -343,6 +352,8 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   { methods: ["GET", "HEAD"], path: /^\/api\/theme-assets\/[a-z0-9-]+\/[\w.-]+$/ },
   // A Team Cloud member's own phone: the code carries their address and role, never more (routes/team-phone.ts).
   { methods: ["POST"], path: /^\/api\/team\/phone-pairing$/ },
+  // A self-hosted member's own code for MausBot: it carries their address and scopes, never more.
+  { methods: ["POST"], path: /^\/api\/auth\/member-code$/ },
   // The phones those codes opened: a member lists and removes their own only (routes/team-phone.ts visiblePhones).
   { methods: ["GET"], path: /^\/api\/team\/phones$/ },
   { methods: ["DELETE"], path: /^\/api\/team\/phones\/[\w-]+$/ },
@@ -630,6 +641,30 @@ export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | 
   return Object.keys(body).find((key) => !allowed.has(key)) ?? null;
 }
 
+// Security: a session of MausBot, the Chrome extension (one bound to a copy's installation), is never admin anywhere,
+// whatever role it records. It reaches what a paired chat device reaches and its own routes below, never a route that makes
+// a code, a key, a sign-in or a lent computer, so nothing it opens outlives "remove MausBot". Handlers see `["client"]`
+// everywhere; the role its session records only says whose it is (a personal Cloud's owner's lines, cards and Chrome).
+/** MausBot's own routes beyond a chat device's: renewing its places through the desktop app, and its browser link in the
+ * person's Chrome (whose handlers decide who may link). */
+export const MAUSBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
+  { methods: ["POST"], path: /^\/api\/auth\/extension-login\/renew$/ },
+  { methods: ["POST"], path: /^\/api\/browser\/extension-link\/ticket$/ },
+  { methods: ["GET"], path: /^\/api\/browser\/extension-link$/ },
+];
+/** A chat device's routes MausBot never reaches: each makes a code, a sign-in or a link of its own (its member code is only
+ * ever for its own copy: routes/member-code.ts). */
+export const MAUSBOT_NEVER: readonly RegExp[] = [
+  /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/, /^\/api\/phones\/self(?:\/|$)/,
+  // A bot's API key, and a sign-in that moves a bot in: credentials of their own that would outlive removing MausBot.
+  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/, /^\/api\/team-move-in(?:\/|$)/,
+];
+
+export function mausbotMayReach(method: string, path: string, features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {}): boolean {
+  if (MAUSBOT_ROUTES.some((rule) => rule.methods.includes(method.toUpperCase()) && rule.path.test(path))) return true;
+  return !MAUSBOT_NEVER.some((never) => never.test(path)) && requiredScope(method, path, features) === "client";
+}
+
 /** What a Team Cloud member may say of a bot they make: what someone who can edit a bot may change, and nothing else.
  * Its sharing, its department, whom it answers to, what it may do and where it runs are not theirs to set at creation:
  * the bot starts private to them with the server's own defaults. The first field beyond that; null when there is none. */
@@ -758,20 +793,25 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     }
     const narrowed = options.restricted?.(session, method, path, options.url) ?? null;
     if (narrowed) return deny(403, narrowed);
-    const needed = requiredScope(method, path, options.features ?? {});
-    if (!session.scopes.includes(needed)) {
+    if (session.installation && !mausbotMayReach(method, path, options.features ?? {})) {
+      return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: "admin" }));
+    }
+    const needed = session.installation ? "client" : requiredScope(method, path, options.features ?? {});
+    if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
     }
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
     if (via !== "ticket") options.sessions.renew(session.id);
-    return { auth: { kind: "session", session, via, scopes: session.scopes }, status: 401, error: "" };
+    const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
+    return { auth: { kind: "session", session, via, scopes }, status: 401, error: "" };
   }
 
   // A removed member's invalid credential must not fall back to loopback owner.
   if (via) {
     const presented = via === "bearer" ? bearer : via === "cookie" ? cookie : null;
-    if (presented && options.sessions.leftTeam(presented)) return deny(401, userError("serverError.auth.teamLeft"));
-    return deny(401, userError("serverError.auth.sessionExpired"));
+    if (!presented) return deny(401, userError("serverError.auth.sessionExpired"));
+    const code = options.sessions.sessionEnd(presented);
+    return { ...deny(401, userError(SESSION_END_KEYS[code])), code };
   }
 
   const proxied = isProxied(req);

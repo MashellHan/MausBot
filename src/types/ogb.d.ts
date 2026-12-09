@@ -529,6 +529,12 @@ const __APP_VERSION__: string;
       appUpdate?: {
         request(): Promise<AppUpdateAnswer>;
       };
+      /** MausBot, the Chrome extension, signing in through this app, this computer's own page only: `connect(id, code)`
+       * allows waiting request `id` once `code` is the one MausBot shows (the server checks it; a few wrong ones deny it),
+       * with grants main gathers from the saved places. Absent in older desktop builds and on any other page. */
+      extensionLogin?: {
+        connect(id: string, code: string): Promise<{ ok: true } | { ok: false; reason: "gone" | "failed" | "wrong-code"; left?: number }>;
+      };
     };
   }
 }

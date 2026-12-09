@@ -810,6 +810,11 @@ export function discardUnsentUpload(attachment: Attachment): void {
   void remoteFetch(`/api/attachments/${encodeURIComponent(name)}`, { method: "DELETE" }).catch(() => undefined);
 }
 
+/** Attachments taken in but never put on the message: their previews and uploads are let go. */
+export function discardUnplacedAttachments(attachments: readonly Attachment[]): void {
+  for (const attachment of attachments) { if (attachment.kind === "image") releaseAttachmentImagePreview(attachment); discardUnsentUpload(attachment); }
+}
+
 export function attachmentBasename(path: string): string {
   const parts = path.split(/[\\/]/);
   return parts[parts.length - 1] ?? "";
@@ -989,12 +994,5 @@ export function replyTargetTakesFocus(previousId: string | null | undefined, nex
 
 // Also compiled for the server, which has no DOM types.
 type FocusNode = object;
-interface OpenFocusNode {
-  tagName?: string;
-  isContentEditable?: boolean;
-  closest?(selector: string): object | null;
-}
-interface ComposerInputNode {
-  ownerDocument: { body: FocusNode | null; documentElement: FocusNode | null };
-  closest(selector: string): { contains(node: FocusNode | null): boolean } | null;
-}
+interface OpenFocusNode { tagName?: string; isContentEditable?: boolean; closest?(selector: string): object | null }
+interface ComposerInputNode { ownerDocument: { body: FocusNode | null; documentElement: FocusNode | null }; closest(selector: string): { contains(node: FocusNode | null): boolean } | null }

@@ -42,7 +42,7 @@ export function handleComposerPaste(
     threads: ThreadRefCandidate[];
     currentBotId: string | undefined;
     inputRef: RefObject<HTMLTextAreaElement | null>;
-    pickFiles: (picked: FileList | readonly File[] | null) => Promise<void>;
+    pickFiles: (picked: FileList | readonly File[] | null) => Promise<void | Attachment[]>;
     uploadImage: (file: File) => Promise<unknown>;
     editText: (next: string) => void;
     editAttachments: (next: SetStateAction<Attachment[]>) => void;
