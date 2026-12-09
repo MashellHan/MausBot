@@ -81,6 +81,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const environmentResolvedRef = useRef(environmentResolved);
   const ownerRef = useRef(owner);
   const panelRef = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<string | null>(null);
   const defaultsStarted = useRef(false);
@@ -625,6 +626,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
           canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
           maximized={maximized} fullscreen={fullscreen}
+          portalContainer={fullscreen ? portalRef.current : null}
           onTogglePinBot={bot && selected ? () => { togglePinnedMiniApp(bot.id, selected.id); } : undefined}
           libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
           onAddArchived={() => { setLibraryFocus(archivedKind); setLibraryOpen(true); }} onRestorePrevious={() => void restorePreviousRelease()}
@@ -653,6 +655,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           )}
         </>
         </div>
+        <div ref={portalRef} data-mini-app-portal-root="true" className="contents" />
       </MiniAppExtensionsProvider>
     </div>
   );

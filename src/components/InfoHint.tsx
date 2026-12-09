@@ -5,8 +5,8 @@ import { cn } from "@/lib/cn";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { anchoredMenuPosition } from "./SidebarPopoverMenu";
 
-export function InfoHint({ label, children, warning = false, className }: {
-  label: string; children: ReactNode; warning?: boolean; className?: string;
+export function InfoHint({ label, children, warning = false, className, portalContainer }: {
+  label: string; children: ReactNode; warning?: boolean; className?: string; portalContainer?: HTMLElement | null;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -54,6 +54,6 @@ export function InfoHint({ label, children, warning = false, className }: {
     {open && createPortal(<div ref={content} id={id} role="tooltip" data-info-hint-content
       onMouseEnter={show} onMouseLeave={(event) => leave(event.relatedTarget)}
       className="fixed z-[110] max-h-[calc(100vh-1rem)] w-72 max-w-[calc(100vw-1rem)] space-y-1 overflow-y-auto rounded-lg bg-menu px-3 py-2 text-[12px] leading-5 text-ink shadow-lg [overflow-wrap:anywhere]"
-      style={position}>{children}</div>, document.body)}
+      style={position}>{children}</div>, portalContainer ?? document.body)}
   </>;
 }

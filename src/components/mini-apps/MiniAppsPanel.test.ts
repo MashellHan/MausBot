@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
+import { readFileSync } from "node:fs";
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2232,5 +2233,64 @@ describe("Mini App independent release updates", () => {
     expect(frame()).toBe(initialFrame);
     expect(fixture.frameLifecycleMounts).toHaveLength(1);
     expect(initialMountCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("opts maximized and fullscreen surfaces out of window drag regions and mounts header portals inside the fullscreen surface", async () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    const noDragSelector = /\/\* Window drag regions\.[\s\S]*?\*\/\s*([^{]+)\{\s*-webkit-app-region: no-drag;/.exec(css)?.[1]?.trim() ?? "";
+    expect(noDragSelector).toContain("[data-mini-app-maximized]");
+    expect(noDragSelector).toContain("[data-mini-app-fullscreen]");
+
+    await act(async () => { root.render(createElement<NonNullable<Parameters<typeof MiniAppsPanel>[0]>>(MiniAppsPanel, { bot: { id: "bot-1", name: "Scout" } })); });
+    await settle();
+    await vi.waitFor(() => expect(frame()).not.toBeNull());
+
+    const container = () => host.querySelector<HTMLElement>('[data-testid="mini-apps-panel"]')!;
+    const surface = () => container().parentElement!;
+    const portalRoot = () => surface().querySelector<HTMLElement>('[data-mini-app-portal-root="true"]')!;
+    const maxBtn = () => host.querySelector<HTMLButtonElement>("button[data-mini-app-maximize]")!;
+    const fsBtn = () => host.querySelector<HTMLButtonElement>("button[data-mini-app-fullscreen]")!;
+    const pinBtn = () => host.querySelector<HTMLButtonElement>("button[data-mini-app-pin-bot]")!;
+
+    expect(surface().hasAttribute("data-mini-app-maximized")).toBe(false);
+    expect(surface().hasAttribute("data-mini-app-fullscreen")).toBe(false);
+    expect(surface().matches("[data-mini-app-maximized], [data-mini-app-fullscreen]")).toBe(false);
+
+    let fsElement: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fsElement });
+    surface().requestFullscreen = vi.fn(async () => {
+      fsElement = surface();
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    document.exitFullscreen = vi.fn(async () => {
+      fsElement = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+
+    await act(async () => { maxBtn().click(); });
+    expect(surface().getAttribute("data-mini-app-maximized")).toBe("true");
+    expect(surface().matches("[data-mini-app-maximized], [data-mini-app-fullscreen]")).toBe(true);
+
+    // Header actions remain clickable in maximized mode.
+    await act(async () => { pinBtn().click(); });
+    expect(pinBtn().getAttribute("aria-pressed")).toBe("true");
+
+    // In fullscreen mode, portals (pin tooltip, InfoHint) mount inside the fullscreen subtree rather than document.body.
+    await act(async () => { fsBtn().click(); });
+    expect(surface().getAttribute("data-mini-app-fullscreen")).toBe("true");
+    expect(surface().matches("[data-mini-app-maximized], [data-mini-app-fullscreen]")).toBe(true);
+
+    await act(async () => { pinBtn().dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    const pinTooltip = document.querySelector<HTMLElement>("[data-mini-app-pin-tooltip]");
+    expect(pinTooltip).not.toBeNull();
+    expect(portalRoot().contains(pinTooltip)).toBe(true);
+    expect(surface().contains(pinTooltip)).toBe(true);
+
+    const infoBtn = host.querySelector<HTMLButtonElement>("[data-info-hint]")!;
+    await act(async () => { infoBtn.click(); });
+    const infoContent = document.querySelector<HTMLElement>("[data-info-hint-content]");
+    expect(infoContent).not.toBeNull();
+    expect(portalRoot().contains(infoContent)).toBe(true);
+    expect(surface().contains(infoContent)).toBe(true);
   });
 });

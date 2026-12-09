@@ -794,5 +794,71 @@ describe("MiniAppsPanelViews", () => {
       expect(host.querySelector<HTMLButtonElement>("[data-mini-app-fullscreen]")!.getAttribute("aria-pressed")).toBe("true");
       expect(host.querySelector<HTMLButtonElement>("[data-mini-app-fullscreen]")!.getAttribute("aria-label")).toBe(t("browser.panel.exitFullscreen"));
     });
+
+    it("mounts header tooltips inside portalContainer when provided and fires all header action callbacks", async () => {
+      const portalContainer = document.createElement("div");
+      document.body.appendChild(portalContainer);
+      const onRefresh = vi.fn();
+      const onMaximize = vi.fn();
+      const onFullscreen = vi.fn();
+      const onTogglePinBot = vi.fn();
+      const toggleBar = vi.fn();
+      const tabListRef = createRef<HTMLDivElement>();
+
+      await render(createElement(MiniAppsHeader, {
+        apps: [makeSummary()],
+        selected: makeSummary(),
+        selectedId: "app_one",
+        selectedUpdate: null,
+        barCollapsed: false,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        pinBotName: "Scout",
+        pinnedToBot: false,
+        maximized: true,
+        fullscreen: true,
+        portalContainer,
+        libraryPopover: null,
+        tabListRef,
+        choose: vi.fn(),
+        toggleBar,
+        onTogglePinBot,
+        onAddArchived: vi.fn(),
+        onRefresh,
+        onRestorePrevious: vi.fn(),
+        onMaximize,
+        onFullscreen,
+      }));
+
+      const pinBtn = host.querySelector<HTMLButtonElement>("[data-mini-app-pin-bot]")!;
+      const refreshBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("computer.miniApps.refresh")}"]`)!;
+      const maxBtn = host.querySelector<HTMLButtonElement>("[data-mini-app-maximize]")!;
+      const fsBtn = host.querySelector<HTMLButtonElement>("[data-mini-app-fullscreen]")!;
+      const collapseBtn = host.querySelector<HTMLButtonElement>("[data-mini-app-bar-toggle]")!;
+
+      await act(async () => {
+        pinBtn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        pinBtn.click();
+        refreshBtn.click();
+        maxBtn.click();
+        fsBtn.click();
+        collapseBtn.click();
+      });
+
+      expect(onTogglePinBot).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(onMaximize).toHaveBeenCalledTimes(1);
+      expect(onFullscreen).toHaveBeenCalledTimes(1);
+      expect(toggleBar).toHaveBeenCalledTimes(1);
+
+      const pinTooltip = portalContainer.querySelector("[data-mini-app-pin-tooltip]");
+      expect(pinTooltip).not.toBeNull();
+      const infoBtn = host.querySelector<HTMLButtonElement>("[data-info-hint]")!;
+      await act(async () => { infoBtn.click(); });
+      expect(portalContainer.querySelector("[data-info-hint-content]")).not.toBeNull();
+      portalContainer.remove();
+    });
   });
 });

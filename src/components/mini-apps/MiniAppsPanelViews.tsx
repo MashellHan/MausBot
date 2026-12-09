@@ -31,9 +31,10 @@ function stamp(value: number): string {
   return Number.isFinite(value) && value > 0 ? new Date(value).toLocaleString(activeLocale()) : t("computer.miniApps.timeUnavailable");
 }
 
-function MiniAppPinButton({ pinBotName, pinnedToBot, onToggle }: {
+function MiniAppPinButton({ pinBotName, pinnedToBot, portalContainer, onToggle }: {
   pinBotName: string;
   pinnedToBot: boolean;
+  portalContainer?: HTMLElement | null;
   onToggle(): void;
 }) {
   const tooltipId = useId();
@@ -99,13 +100,13 @@ function MiniAppPinButton({ pinBotName, pinnedToBot, onToggle }: {
       >
         {pinLabel}
       </div>,
-      document.body,
+      portalContainer ?? document.body,
     )}
   </>;
 }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
-  canRestore, canReorder = false, pinBotName, pinnedToBot = false, maximized = false, fullscreen = false,
+  canRestore, canReorder = false, pinBotName, pinnedToBot = false, maximized = false, fullscreen = false, portalContainer = null,
   libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder, onMaximize, onFullscreen }: {
   apps: MiniAppSummary[] | null;
   selected: MiniAppSummary | null;
@@ -121,6 +122,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   pinnedToBot?: boolean;
   maximized?: boolean;
   fullscreen?: boolean;
+  portalContainer?: HTMLElement | null;
   libraryPopover: ReactNode;
   tabListRef: RefObject<HTMLDivElement | null>;
   choose(id: string): void;
@@ -195,7 +197,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             <History size={15} aria-hidden="true" />
           </button>}
           {pinBotName && selected && onTogglePinBot && (
-            <MiniAppPinButton pinBotName={pinBotName} pinnedToBot={pinnedToBot} onToggle={onTogglePinBot} />
+            <MiniAppPinButton pinBotName={pinBotName} pinnedToBot={pinnedToBot} portalContainer={portalContainer} onToggle={onTogglePinBot} />
           )}
           <MiniAppHeaderActionsSlot />
           <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
@@ -257,7 +259,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
               </button>
               {app.id === selectedId && !isDragging && (() => {
                 const release = readAppReleaseMeta(app, selectedUpdate);
-                return <InfoHint className="absolute end-0 top-1" label={`${miniAppDisplayName(app)}: ${t("app.info")}`}>
+                return <InfoHint className="absolute end-0 top-1" label={`${miniAppDisplayName(app)}: ${t("app.info")}`} portalContainer={portalContainer}>
                   <p>{miniAppDisplayDescription(app)}</p>
                   {release.version && <p data-mini-app-release-version className="tabular-nums text-ink-secondary">{t("computer.miniApps.update.installedVersion", { version: release.version })}</p>}
                   {release.sourceCommit && <p data-mini-app-source-commit title={release.sourceCommit} className="tabular-nums text-ink-secondary">{t("computer.miniApps.update.sourceCommit", { commit: shortCommit(release.sourceCommit) })}</p>}
