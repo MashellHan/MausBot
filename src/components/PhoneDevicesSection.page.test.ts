@@ -16,7 +16,8 @@ vi.mock("./PhoneSetupFlow", () => ({
   loadCompanionBridgeState: () => null,
   shouldHydrateCompanionEmail: () => false,
 }));
-import { OpenCodeRow, PairDeviceDialog, PhoneDevicesSection, reachLine, routeStateText, showHttpsAddressRow } from "./PhoneDevicesSection";
+import { SettingsLook } from "./SettingsPrimitives";
+import { OpenCodeRow, PairDeviceDialog, PhoneDevicesSection, ReachSection, reachLine, routeStateText, showHttpsAddressRow } from "./PhoneDevicesSection";
 
 const off = { on: false, since: null };
 const NOV_7 = new Date(2026, 10, 7).getTime();
@@ -99,6 +100,45 @@ describe("Your other computers", () => {
     const html = page(true);
     expect(html).toMatch(/data-settings-block="reach"[\s\S]*?data-route-row="tailscale"[\s\S]*?data-settings-block="computers"[\s\S]*?data-route-row="tailscale-computers"/);
     expect(html.match(/data-route-row="tailscale-computers"/g)).toHaveLength(1);
+
+  });
+});
+
+describe("Anywhere's sign-in", () => {
+  const render = (on: boolean, status: "signed-out" | "connecting" | "ready" | "error", managedBy: string | null = null, problem?: string) => {
+    f.account = { available: true, status, problem };
+    const section = createElement(ReachSection, { c: c(), state: state({ routes: routes({ wifi: true, relay: on }) }), simple: true, moreWaysAsked: false, managedBy, onPair: () => {} });
+    const html = renderToStaticMarkup(createElement(SettingsLook.Provider, { value: true }, section)).replaceAll("&#x27;", "'");
+    return html.match(/<div role="group"(?:(?!<div role="group").)*?data-route-row="relay"[\s\S]*?<\/button>/)![0];
+  };
+
+  it("is offered while the route is on but this computer is signed out, and the switch still turns it off", () => {
+    const row = render(true, "signed-out");
+    expect(row).toContain("data-relay-sign-in");
+    expect(row).toMatch(/<span role="status">[^<]*separate from Your account/);
+    expect(row).not.toContain("data-settings-inert");
+    const toggle = row.match(/<button[^>]*role="switch"[^>]*>/)![0];
+    expect(toggle).toContain('aria-checked="true"');
+    expect(toggle).not.toContain('disabled=""');
+  });
+
+  it("is offered while on when the sign-in ended, and not while it is still connecting", () => {
+    expect(render(true, "error", null, "sign_in")).toContain("data-relay-sign-in");
+    expect(render(true, "error", null, "address")).not.toContain("data-relay-sign-in");
+    expect(render(true, "connecting")).not.toContain("data-relay-sign-in");
+  });
+
+  it("is offered under the inert switch while the route is off and signed out", () => {
+    const row = render(false, "signed-out");
+    expect(row).toContain("data-settings-inert");
+    expect(row).toContain("data-relay-sign-in");
+  });
+
+  it("is not offered once signed in, or where the organisation manages remote access", () => {
+    expect(render(true, "ready")).not.toContain("data-relay-sign-in");
+    expect(render(false, "ready")).not.toContain("data-relay-sign-in");
+    expect(render(true, "signed-out", "Managed by Acme")).not.toContain("data-relay-sign-in");
+    expect(render(false, "signed-out", "Managed by Acme")).not.toContain("data-relay-sign-in");
   });
 });
 

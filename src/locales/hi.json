@@ -4493,5 +4493,6 @@
   "engineSetup.cliUpdate.waitingFor": "{bot} के पूरा होने की प्रतीक्षा…",
   "pwa.nav.aria": "ऐप नेविगेशन",
   "pwa.nav.home": "होम",
-  "pwa.nav.profile": "प्रोफ़ाइल"
+  "pwa.nav.profile": "प्रोफ़ाइल",
+  "phone.pair.relaySignedOut": "कनेक्ट नहीं है: इस कंप्यूटर के फ़ोन रिले को अपना अलग मुफ़्त {app} साइन-इन चाहिए, जो ‘आपका खाता’ सेक्शन से अलग है। वही ईमेल काम करता है।"
 }

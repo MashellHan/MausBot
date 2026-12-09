@@ -4941,5 +4941,6 @@
   "engineSetup.cliUpdate.waitingFor": "Wartet, bis {bot} fertig ist…",
   "pwa.nav.aria": "App-Navigation",
   "pwa.nav.home": "Start",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Nicht verbunden: Das Telefon-Relay dieses Computers braucht eine eigene kostenlose {app}-Anmeldung, getrennt vom Bereich „Dein Konto“. Dieselbe E-Mail-Adresse funktioniert."
 }

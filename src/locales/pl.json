@@ -7932,5 +7932,6 @@
   "engineSetup.cliUpdate.waitingFor": "Oczekiwanie na zakończenie pracy przez {bot}…",
   "pwa.nav.aria": "Nawigacja aplikacji",
   "pwa.nav.home": "Start",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Brak połączenia: przekaźnik telefonu na tym komputerze wymaga osobnego darmowego logowania w {app}, niezależnie od sekcji Twoje konto. Ten sam e-mail zadziała."
 }

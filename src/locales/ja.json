@@ -12258,5 +12258,6 @@
   "engineSetup.cliUpdate.waitingFor": "{bot} の完了を待っています…",
   "pwa.nav.aria": "アプリナビゲーション",
   "pwa.nav.home": "ホーム",
-  "pwa.nav.profile": "プロフィール"
+  "pwa.nav.profile": "プロフィール",
+  "phone.pair.relaySignedOut": "未接続: このコンピュータのスマホ中継には、あなたのアカウントとは別に無料の {app} サインインが必要です。同じメールアドレスで構いません。"
 }

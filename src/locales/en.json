@@ -13179,5 +13179,6 @@
   "engineSetup.cliUpdate.waitingFor": "Waiting for {bot} to finish…",
   "pwa.nav.aria": "App navigation",
   "pwa.nav.home": "Home",
-  "pwa.nav.profile": "Profile"
+  "pwa.nav.profile": "Profile",
+  "phone.pair.relaySignedOut": "Not connected: this computer's phone relay needs its own free {app} sign-in, separate from Your account. The same email works."
 }

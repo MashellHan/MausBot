@@ -6891,5 +6891,6 @@
   "engineSetup.cliUpdate.waitingFor": "Đang chờ {bot} hoàn tất…",
   "pwa.nav.aria": "Điều hướng ứng dụng",
   "pwa.nav.home": "Trang chủ",
-  "pwa.nav.profile": "Hồ sơ"
+  "pwa.nav.profile": "Hồ sơ",
+  "phone.pair.relaySignedOut": "Chưa kết nối: bộ chuyển tiếp điện thoại của máy tính này cần đăng nhập {app} miễn phí riêng, tách biệt với Tài khoản của bạn. Dùng cùng email cũng được."
 }

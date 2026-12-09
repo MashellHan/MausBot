@@ -4635,5 +4635,6 @@
   "engineSetup.cliUpdate.waitingFor": "En attente de la fin de {bot}…",
   "pwa.nav.aria": "Navigation de l’app",
   "pwa.nav.home": "Accueil",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Non connecté : le relais téléphone de cet ordinateur a besoin de sa propre connexion {app} gratuite, distincte de Votre compte. La même adresse e-mail fonctionne."
 }

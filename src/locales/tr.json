@@ -6728,5 +6728,6 @@
   "engineSetup.cliUpdate.waitingFor": "{bot} bitirmesi bekleniyor…",
   "pwa.nav.aria": "Uygulama gezinmesi",
   "pwa.nav.home": "Ana sayfa",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Bağlı değil: bu bilgisayarın telefon aktarıcısı, Hesabınız'dan ayrı olarak kendi ücretsiz {app} girişine ihtiyaç duyar. Aynı e-posta olur."
 }

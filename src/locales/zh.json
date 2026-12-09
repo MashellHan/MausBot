@@ -12924,5 +12924,6 @@
   "engineSetup.cliUpdate.waitingFor": "正在等待 {bot} 完成…",
   "pwa.nav.aria": "应用导航",
   "pwa.nav.home": "首页",
-  "pwa.nav.profile": "我"
+  "pwa.nav.profile": "我",
+  "phone.pair.relaySignedOut": "未连接：这台电脑的手机中继需要单独免费登录 {app}，与“你的账号”分开。可以使用同一个邮箱。"
 }

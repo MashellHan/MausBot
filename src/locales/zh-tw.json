@@ -12302,5 +12302,6 @@
   "engineSetup.cliUpdate.waitingFor": "正在等待 {bot} 完成…",
   "pwa.nav.aria": "應用程式導覽",
   "pwa.nav.home": "首頁",
-  "pwa.nav.profile": "我"
+  "pwa.nav.profile": "我",
+  "phone.pair.relaySignedOut": "未連線：這台電腦的手機中繼需要另外免費登入 {app}，與「你的帳號」分開。可以使用同一個電子郵件。"
 }
