@@ -504,12 +504,12 @@ describe("ClaudeDriver turns (fake CLI, part 2)", () => {
     };
 
     it("lists Claude Code's bundled skills by name only, still loadable by name", async () => {
-      const dump = join(scratch, "bundled-skills.json");
+      const dump = join(fx.scratch, "bundled-skills.json");
       process.env.FAKE_CLAUDE_DUMP = dump;
-      await create();
+      await fx.create();
       const { thread, file } = botFolders("skills", {});
-      await instance.adapter.sendTurn({ threadId: "t-bundled-skills", botId: "b-skills", text: "hi", cwd: thread, botSettingsFile: file });
-      await recorder.until((e) => e.type === "turn.completed");
+      await fx.instance.adapter.sendTurn({ threadId: "t-bundled-skills", botId: "b-skills", text: "hi", cwd: thread, botSettingsFile: file });
+      await fx.recorder.until((e) => e.type === "turn.completed");
       const seen = JSON.parse(readFileSync(dump, "utf8"));
       expect(seen.settings.skillOverrides).toEqual(CLAUDE_BUNDLED_SKILL_LISTING);
       expect(Object.entries(seen.settings.skillOverrides).filter(([, listing]) => listing === "off")).toEqual([["workflow-authoring", "off"]]);
