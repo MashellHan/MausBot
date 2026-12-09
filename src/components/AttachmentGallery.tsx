@@ -26,6 +26,7 @@ import {
 import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 import { WhatChangedButton } from "./WhatChangedButton";
 import { useEditSources } from "@/lib/use-edit-sources";
+import { resolvePreviewQueue, useTranscriptImageQueue } from "./image-preview-queue-context";
 
 export interface GalleryFile extends TranscriptFileAttachment {
   linked?: boolean;
@@ -499,7 +500,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   className?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState<PreviewImage | null>(null);
+  const [dialogQueue, setDialogQueue] = useState<{ images: PreviewImage[]; initialIndex: number } | null>(null);
   const items = useMemo(() => {
     const seen = new Set<string>();
     const result: GalleryItem[] = [];
@@ -533,6 +534,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   }, [images, files, originals, message]);
   const reveal = useRevealOriginalMenu();
   const edits = useEditSources(message, files);
+  const transcriptQueue = useTranscriptImageQueue();
   if (!items.length) return null;
   const limit = beneath ? BENEATH_LIMIT : 4;
   const shown = expanded ? items : items.slice(0, limit);
@@ -540,8 +542,22 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   const documents = shown.filter((item) => item.kind === "file" || item.kind === "audio");
   const previews = items.flatMap((item) => item.kind === "image" ? [item.image] : []);
   const label = items.length === 1 ? t("attach.gallerySingle") : t("attach.galleryCount", { count: items.length });
-  const dialog = selected && previews.some((image) => image.src === selected.src) && (
-    <LazyAttachmentPreviewDialog image={selected} images={previews} initialIndex={previews.findIndex((image) => image.src === selected.src)} onClose={() => setSelected(null)} />
+  const openImage = (image: PreviewImage, key: string) => {
+    setDialogQueue(resolvePreviewQueue(transcriptQueue, {
+      messageId: message?.messageId,
+      kind: "attach",
+      matchKey: key,
+      image,
+      fallbackImages: previews,
+    }));
+  };
+  const dialog = dialogQueue && dialogQueue.images.length > 0 && (
+    <LazyAttachmentPreviewDialog
+      image={dialogQueue.images[dialogQueue.initialIndex] ?? dialogQueue.images[0]!}
+      images={dialogQueue.images}
+      initialIndex={dialogQueue.initialIndex}
+      onClose={() => setDialogQueue(null)}
+    />
   );
 
   if (beneath) {
@@ -554,7 +570,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
           <div className="flex max-w-full flex-wrap gap-2">
             {thumbs.map((item) => item.kind === "image" && (
               <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
-                <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => setSelected(item.image)} className="h-24 w-auto max-w-48 rounded-2xl border-0" />
+                <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => openImage(item.image, item.key)} className="h-24 w-auto max-w-48 rounded-2xl border-0" />
               </div>
             ))}
           </div>
@@ -589,7 +605,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
         <div className={cn("grid gap-2", media.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
           {media.map((item) => item.kind === "image" ? (
             <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
-              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => setSelected(item.image)} className="max-h-72 rounded-2xl border-0 bg-transparent" />
+              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => openImage(item.image, item.key)} className="max-h-72 rounded-2xl border-0 bg-transparent" />
             </div>
           ) : item.kind === "video" && message ? (
             <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
