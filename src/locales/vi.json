@@ -6917,5 +6917,6 @@
   "botPanel.on": "Bật",
   "botPanel.off": "Tắt",
   "botPanel.access.title": "Quyền truy cập",
-  "botPanel.connect.title": "Kết nối"
+  "botPanel.connect.title": "Kết nối",
+  "onboarding.tour.computer-browser-simple": "Màn hình của bot. Hiển thị desktop của bot, hoặc trình duyệt riêng khi bot đọc web và điền biểu mẫu cho bạn."
 }

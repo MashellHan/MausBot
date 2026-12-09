@@ -12307,5 +12307,6 @@
   "botPanel.on": "Ligado",
   "botPanel.off": "Desligado",
   "botPanel.access.title": "Acesso",
-  "botPanel.connect.title": "Conectar"
+  "botPanel.connect.title": "Conectar",
+  "onboarding.tour.computer-browser-simple": "A tela do bot. Mostra o desktop dele, ou o navegador próprio enquanto ele lê a web e preenche formulários para você."
 }

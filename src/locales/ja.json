@@ -12282,5 +12282,6 @@
   "botPanel.on": "オン",
   "botPanel.off": "オフ",
   "botPanel.access.title": "アクセス",
-  "botPanel.connect.title": "接続"
+  "botPanel.connect.title": "接続",
+  "onboarding.tour.computer-browser-simple": "ボットの画面です。デスクトップか、ウェブを読んだりフォームに入力したりしているときは専用ブラウザーを表示します。"
 }

@@ -274,65 +274,12 @@ describe("Computer panel tab", () => {
     expect(selected()).toBe("Bot");
   });
 
-  it("reaches Files and Mini Apps in Simple mode", async () => {
+  it("has no tab row in Simple mode, and links the Screen to Browser and Files", async () => {
     fixture.advanced = false;
     await open(makeBot());
-    expect(tabLabels()).toEqual(["Bot", "Browser", "Data", "Files", "Mini Apps"]);
-    press("Data", "ArrowRight");
-    await settle();
-    expect(selected()).toBe("Files");
-    press("Files", "ArrowRight");
-    await settle();
-    expect(selected()).toBe("Mini Apps");
-    expect(document.activeElement).toBe(tab("Mini Apps"));
-    press("Mini Apps", "ArrowRight");
-    await settle();
-    expect(selected()).toBe("Bot");
-    expect(document.activeElement).toBe(tab("Bot"));
-    press("Bot", "End");
-    await settle();
-    expect(selected()).toBe("Mini Apps");
-    expect(document.activeElement).toBe(tab("Mini Apps"));
-  });
-
-  it("reveals the selected Mini Apps tab when the actual panel narrows", async () => {
-    const callbacks = new Map<Element, () => void>();
-    const original = globalThis.ResizeObserver;
-    class ObservedResize {
-      constructor(private readonly callback: ResizeObserverCallback) {}
-      observe(target: Element) { callbacks.set(target, () => this.callback([], this as unknown as ResizeObserver)); }
-      disconnect() { callbacks.clear(); }
-    }
-    globalThis.ResizeObserver = ObservedResize as unknown as typeof ResizeObserver;
-    try {
-      await open(makeBot());
-      const aside = document.querySelector<HTMLElement>("[data-computer-panel]")!;
-      const row = document.querySelector<HTMLElement>('[data-testid="computer-tabs"]')!;
-      const mini = tab("Mini Apps");
-      let panelWidth = 600;
-      let visibleRight = 600;
-      Object.defineProperty(aside, "offsetWidth", { configurable: true, get: () => panelWidth });
-      vi.spyOn(row, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: visibleRight }) as DOMRect);
-      vi.spyOn(mini, "getBoundingClientRect").mockImplementation(() => ({ left: 300 - row.scrollLeft, right: 410 - row.scrollLeft }) as DOMRect);
-      flushSync(() => callbacks.get(aside)!());
-      flushSync(() => tab("Files").click());
-      press("Files", "ArrowRight");
-      await settle();
-      expect(selected()).toBe("Mini Apps");
-      expect(document.activeElement).toBe(mini);
-      expect(row.scrollLeft).toBe(0);
-
-      panelWidth = 400;
-      visibleRight = 280;
-      flushSync(() => callbacks.get(aside)!());
-      expect(mini.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
-      expect(row.scrollLeft).toBe(130);
-      expect(document.activeElement).toBe(mini);
-      press("Mini Apps", "ArrowRight");
-      await settle();
-      expect(selected()).toBe("Bot");
-      expect(document.activeElement).toBe(tab("Bot"));
-    } finally { globalThis.ResizeObserver = original; }
+    expect(tabs()).toEqual([]);
+    expect([...document.querySelectorAll<HTMLElement>("[data-computer-panel-link]")].map((link) => link.dataset.computerPanelLink))
+      .toEqual(["browser", "files"]);
   });
 
   it("points every selected trigger at its panel and the panel back", async () => {

@@ -13203,5 +13203,6 @@
   "botPanel.on": "On",
   "botPanel.off": "Off",
   "botPanel.access.title": "Access",
-  "botPanel.connect.title": "Connect"
+  "botPanel.connect.title": "Connect",
+  "onboarding.tour.computer-browser-simple": "The bot's screen. It shows its desktop, or its own browser while it reads the web and fills in forms for you."
 }

@@ -8488,5 +8488,6 @@
   "botPanel.on": "켜짐",
   "botPanel.off": "꺼짐",
   "botPanel.access.title": "접근",
-  "botPanel.connect.title": "연결"
+  "botPanel.connect.title": "연결",
+  "onboarding.tour.computer-browser-simple": "봇의 화면이에요. 데스크톱을 보여 주거나, 봇이 웹을 읽고 양식을 채울 때는 봇 전용 브라우저를 보여 줘요."
 }

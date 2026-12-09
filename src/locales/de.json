@@ -4967,5 +4967,6 @@
   "botPanel.on": "An",
   "botPanel.off": "Aus",
   "botPanel.access.title": "Zugriff",
-  "botPanel.connect.title": "Verbinden"
+  "botPanel.connect.title": "Verbinden",
+  "onboarding.tour.computer-browser-simple": "Der Bildschirm des Bots. Er zeigt seinen Desktop oder seinen eigenen Browser, während er das Web liest und Formulare für dich ausfüllt."
 }

@@ -7953,5 +7953,6 @@
   "botPanel.on": "Włączone",
   "botPanel.off": "Wyłączone",
   "botPanel.access.title": "Dostęp",
-  "botPanel.connect.title": "Połącz"
+  "botPanel.connect.title": "Połącz",
+  "onboarding.tour.computer-browser-simple": "Ekran bota. Pokazuje jego pulpit albo własną przeglądarkę, gdy czyta internet i wypełnia za Ciebie formularze."
 }

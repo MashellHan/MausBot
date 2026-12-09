@@ -12948,5 +12948,6 @@
   "botPanel.on": "开启",
   "botPanel.off": "关闭",
   "botPanel.access.title": "访问",
-  "botPanel.connect.title": "连接"
+  "botPanel.connect.title": "连接",
+  "onboarding.tour.computer-browser-simple": "机器人的屏幕。会显示它的桌面，或在它阅读网页、替你填写表单时显示它的专属浏览器。"
 }

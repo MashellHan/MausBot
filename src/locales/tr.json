@@ -6754,5 +6754,6 @@
   "botPanel.on": "Açık",
   "botPanel.off": "Kapalı",
   "botPanel.access.title": "Erişim",
-  "botPanel.connect.title": "Bağlan"
+  "botPanel.connect.title": "Bağlan",
+  "onboarding.tour.computer-browser-simple": "Botun ekranı. Masaüstünü ya da web'i okuyup sizin için form doldururken kendi tarayıcısını gösterir."
 }
