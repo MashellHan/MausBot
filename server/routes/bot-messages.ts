@@ -364,15 +364,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const appContext = guarded || retried ? null : appContextBlock(store, threadId);
       const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${miniAppDev?.block ?? ""}${browserPage?.block ?? ""}`;
       const mergedPointed = pointed?.refs ?? miniAppDev?.refs;
-      const app = context || appSent || mergedPointed
-        ? {
-            ...(context ? { context } : {}),
-            ...(appSent ? { fromApp: { messageId: appSent.messageId, title: appSent.title } } : {}),
-            ...(mergedPointed ? { pointed: mergedPointed } : {}),
-            ...(pageAttached ? { attachedPage: true as const } : {}),
-            ...(browserPage && !pageAttached && context === browserPage.block ? { onlyTab: true as const } : {}),
-          }
-        : undefined;
+      const app = context || appSent || mergedPointed ? { ...(context ? { context } : {}), ...(appSent ? { fromApp: { messageId: appSent.messageId, title: appSent.title } } : {}), ...(mergedPointed ? { pointed: mergedPointed } : {}), ...(pageAttached ? { attachedPage: true as const } : {}), ...(browserPage && !pageAttached && context === browserPage.block ? { onlyTab: true as const } : {}) } : undefined;
       const sender = messageSender(auth);
       const refine = !guarded && !press && !appSent && !pointed && !miniAppDev && !pageAttached ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
