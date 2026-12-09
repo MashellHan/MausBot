@@ -174,6 +174,8 @@ describe("a person's hold on the shared Local VM", () => {
         cwd: ROOT, env: {
           PATH: dirname(process.execPath), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
           ProgramFiles: join(home, "program-files"), "ProgramFiles(x86)": join(home, "program-files-x86"),
+          // The suite's shared compile cache (server/testing/setup.ts): each boot need not compile the server again.
+          ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
           HOME: home, USERPROFILE: home, OMB_DATA_DIR: data,
           APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
           TEMP: home, TMP: home, TMPDIR: home,
