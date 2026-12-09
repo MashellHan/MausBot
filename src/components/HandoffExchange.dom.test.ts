@@ -111,6 +111,10 @@ describe("a teammate's hand-off line", () => {
     const pill = exchange()!.querySelector("[role=group]")!;
     expect(pill.getAttribute("aria-label")).toBe("Bot exchange between Maestro and Ferramenteiro");
     expect(pill.textContent).toBe("MaestroFerramenteiro");
+    const headerClasses = exchange()!.querySelector("[data-look=chat-header]")!.className;
+    expect(headerClasses).toContain("max-md:pl-[72px]");
+    expect(headerClasses).toContain("max-md:pr-3");
+    expect(headerClasses).not.toContain("max-md:pl-14");
     expect(exchange()!.textContent).toContain("Loading the conversation…");
   });
 

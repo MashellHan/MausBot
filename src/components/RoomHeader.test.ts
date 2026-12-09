@@ -170,6 +170,17 @@ describe("the room header in Simple mode", () => {
     expect(shown(header(markup))).toEqual(["find", "export", "usage", "members", "computer"]);
     expect(header(markup)).not.toContain("data-room-name");
   });
+
+  it("clears the mobile drawer trigger with 72px left padding in both Simple and Advanced room headers", () => {
+    for (const advanced of [false, true]) {
+      fixture.advanced = advanced;
+      const markup = view(room());
+      const headMatch = markup.match(/<div[^>]*class="([^"]*@container\/roomhead[^"]*)"/);
+      expect(headMatch?.[1]).toContain("max-md:pl-[72px]");
+      expect(headMatch?.[1]).toContain("max-md:pr-3");
+      expect(headMatch?.[1]).not.toContain("max-md:pl-14");
+    }
+  });
 });
 
 describe("the Simple header's buttons", () => {

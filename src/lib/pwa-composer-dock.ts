@@ -4,7 +4,7 @@ export interface ComposerDockClassOptions {
   simpleDock: boolean;
 }
 
-/** Bottom padding honors iOS safe-area-inset-bottom while resting and collapses cleanly via `.pwa-composer-dock` when the OS keyboard opens. */
+/** Bottom padding honors `--omb-safe-bottom` once while resting and collapses cleanly via `.pwa-composer-dock` when the OS keyboard opens. */
 export function composerDockClass({ simpleDock }: ComposerDockClassOptions): string {
   return cn(
     "pwa-composer-dock pointer-events-none relative px-5 max-md:px-3",

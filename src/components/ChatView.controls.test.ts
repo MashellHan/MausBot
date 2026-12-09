@@ -321,6 +321,18 @@ describe("the Simple header", () => {
       fixture.advanced = true;
     }
   });
+
+  it("clears the 44px mobile drawer trigger on narrow screens in both Simple and Advanced headers", () => {
+    for (const advanced of [false, true]) {
+      fixture.advanced = advanced;
+      const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
+      const headerMatch = markup.match(/<div[^>]*data-look="chat-header"[^>]*class="([^"]*)"/);
+      expect(headerMatch?.[1]).toContain("max-md:pl-[72px]");
+      expect(headerMatch?.[1]).toContain("max-md:pr-3");
+      expect(headerMatch?.[1]).not.toContain("max-md:pl-14");
+    }
+    fixture.advanced = true;
+  });
 });
 
 describe("header name", () => {
