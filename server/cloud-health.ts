@@ -8,6 +8,7 @@ import { PLACE_STATES } from "../shared/place-view.ts";
 import { trialCreditKind } from "../shared/trial-credit.ts";
 import type { BoxReport } from "./bot-box/box.ts";
 import type { RoomReport } from "./engine-memory.ts";
+import type { TurnCapReport } from "./host/cloud-turn-cap.ts";
 import type { FirstHourReport } from "./host/first-hour.ts";
 import type { ValueReport } from "./host/value-ledger.ts";
 import type { ProviderSnapshot, RuntimeEvent } from "./contracts.ts";
@@ -268,6 +269,8 @@ export interface CloudHealthDeps {
   firstHour?: () => { firstHour?: FirstHourReport; value?: ValueReport };
   /** The last day's memory pressure (engine-memory.ts), where this home watches it. */
   room?: () => RoomReport;
+  /** This hour's and the last's turns at once against the limit on them (host/cloud-turn-cap.ts): numbers only. */
+  turnCap?: () => TurnCapReport | undefined;
   /** Each routine's newest ended run and its failures in a row, from the saved run rows (routine-health.ts), at most `cap`. */
   routines?: (cap: number) => RoutineHealth[];
   /** What is due, what has not started and what last did (routine-schedule-report.ts), read from the scheduler each time; null while there is none. */
@@ -343,7 +346,7 @@ export function createCloudHealth(deps: CloudHealthDeps) {
         engines: engines(), connectors: connectorState(),
         browser: { available: browser.available, installing: browser.installing, interrupted: browser.interrupted },
         box: boxSummary(deps.box?.()),
-        firstHour: first?.firstHour ?? null, value: first?.value ?? null, room: deps.room?.() ?? null, speed: speed.report(), perf: perf(), ...signIns(),
+        firstHour: first?.firstHour ?? null, value: first?.value ?? null, room: deps.room?.() ?? null, turnCap: guarded(() => deps.turnCap?.() ?? null, null), speed: speed.report(), perf: perf(), ...signIns(),
         dataFormat: { marker: folderDataFormat(deps.dataDir), reads: DATA_FORMAT.reads, writes: DATA_FORMAT.writes },
         system: { ...memory, rssBytes: process.memoryUsage.rss(), load1: loadavg()[0] ?? 0, cpus: availableParallelism(), disk: diskBytes(deps.dataDir), eventLogWritable: writable(deps.eventsDir) },
       };
