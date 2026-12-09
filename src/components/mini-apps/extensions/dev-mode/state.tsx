@@ -34,8 +34,6 @@ import {
 } from "./bridge";
 import { resolveDevModeTargetBot } from "./target-bot";
 
-const DEV_MODE_OPEN_KEY = "omb-mini-app-dev-mode-open";
-
 export interface DevModePointedChip extends PointedPart {
   id: string;
   appId: string;
@@ -75,23 +73,6 @@ const EMPTY_DRAFT: AppDraft = {
   baselineVersion: null,
   localSent: [],
 };
-
-function readSavedOpen(): boolean {
-  try {
-    const raw = localStorage.getItem(DEV_MODE_OPEN_KEY);
-    return raw === "1" || raw === "true";
-  } catch {
-    return false;
-  }
-}
-
-function writeSavedOpen(open: boolean): void {
-  try {
-    localStorage.setItem(DEV_MODE_OPEN_KEY, open ? "1" : "0");
-  } catch {
-    // Storage may be unavailable.
-  }
-}
 
 export interface DevModeContextValue {
   open: boolean;
@@ -170,7 +151,7 @@ export function DevModeProvider({
 }) {
   const { state, dispatch } = useStore();
   const channel = useMiniAppBridgeChannel();
-  const [open, setOpenState] = useState<boolean>(() => readSavedOpen());
+  const [open, setOpenState] = useState<boolean>(false);
   const [pointing, setPointingState] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -224,7 +205,6 @@ export function DevModeProvider({
 
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next);
-    writeSavedOpen(next);
     if (next) {
       if (host.supportsPointing) {
         setPointingState(true);
@@ -266,6 +246,7 @@ export function DevModeProvider({
 
   // Turn pointing off when switching Mini Apps or losing HTML frame support.
   useEffect(() => {
+    setOpenState(false);
     setPointingState(false);
     setPopoverOpen(false);
     setHistoryOpen(false);
@@ -316,7 +297,7 @@ export function DevModeProvider({
 
   useEffect(() => {
     if (!channel) return;
-    const unsubSync = channel.subscribe(DEV_MODE_BRIDGE_SYNC_TOPIC, () => {
+  const unsubSync = channel.subscribe(DEV_MODE_BRIDGE_SYNC_TOPIC, () => {
       pushBridgeState();
     });
     const unsubEvent = channel.subscribe(DEV_MODE_BRIDGE_EVENT_TOPIC, (raw) => {
@@ -326,6 +307,9 @@ export function DevModeProvider({
       if (ev.kind === "ended") {
         setPointingState(false);
         setSelectionState("none");
+        if (!popoverOpenRef.current) {
+          setOpen(false);
+        }
         return;
       }
       if (!pointingRef.current) return;
@@ -583,7 +567,6 @@ export function DevModeProvider({
       setPointingState(false);
       setPopoverOpen(false);
       setOpenState(false);
-      writeSavedOpen(false);
       setSelectionState("none");
       updateDraft(appId, (prev) => ({
         ...prev,

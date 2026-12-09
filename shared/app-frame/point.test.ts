@@ -360,9 +360,9 @@ describe("the page's point script", () => {
       },
     });
 
-    say(probeRegionMessage({ left: 10, top: 20, width: 150, height: 60 }));
+    say(probeRegionMessage({ left: 10, top: 20, width: 150, height: 60, viewportWidth: 512, viewportHeight: 384 }));
     const probed = posted.at(-1) as { params: { rect: unknown; region: Array<{ selector: string }> } };
-    expect(probed.params.rect).toMatchObject({ left: 10, top: 20, width: 150, height: 60 });
+    expect(probed.params.rect).toMatchObject({ left: 20, top: 40, width: 300, height: 120 });
     expect(probed.params.region.length).toBeGreaterThan(0);
     expect(probed.params.region.length).toBeLessThanOrEqual(POINT_LIMITS.regionElements);
   });

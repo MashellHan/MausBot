@@ -205,7 +205,9 @@ describe("DevModeDrawer & Pointing interactions", () => {
     };
     Object.defineProperty(iframe, "contentWindow", { value: fakeIframeWin, configurable: true });
 
-    // Clicking Ask Bot enters selection mode directly (no side drawer, sends mausbot/point { on: true })
+    // Clicking Ask Bot enters selection mode directly even if stale localStorage had open=1
+    localStorage.setItem("omb-mini-app-dev-mode-open", "1");
+    expect(hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-toggle]")!.getAttribute("aria-pressed")).toBe("false");
     await act(async () => hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-toggle]")!.click());
     expect(hostEl.querySelector("[data-mini-app-dev-drawer]")).toBeNull();
     expect(hostEl.querySelector("[data-mini-app-dev-overlay]")).not.toBeNull();
@@ -281,7 +283,7 @@ describe("DevModeDrawer & Pointing interactions", () => {
     expect(postedToFrame).toContainEqual({
       jsonrpc: "2.0",
       method: PROBE_REGION_METHOD,
-      params: { left: 20, top: 20, width: 100, height: 70 },
+      params: { left: 20, top: 20, width: 100, height: 70, viewportWidth: 800, viewportHeight: 600 },
     });
 
     // Switch target bot manually to MausBot + switch to dedicated thread mode

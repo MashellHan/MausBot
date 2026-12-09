@@ -509,10 +509,16 @@ export const APP_POINT_SOURCE = `(function () {
   };
   var probeRegion = function (params) {
     if (!params) return;
-    var left = Math.max(0, Number(params.left) || 0);
-    var top = Math.max(0, Number(params.top) || 0);
-    var width = Math.max(1, Number(params.width) || 1);
-    var height = Math.max(1, Number(params.height) || 1);
+    var vw = Math.max(1, Number(window.innerWidth || root.clientWidth || 0) || 1);
+    var vh = Math.max(1, Number(window.innerHeight || root.clientHeight || 0) || 1);
+    var srcW = Number(params.viewportWidth) > 0 ? Number(params.viewportWidth) : vw;
+    var srcH = Number(params.viewportHeight) > 0 ? Number(params.viewportHeight) : vh;
+    var sx = vw / srcW;
+    var sy = vh / srcH;
+    var left = Math.max(0, (Number(params.left) || 0) * sx);
+    var top = Math.max(0, (Number(params.top) || 0) * sy);
+    var width = Math.max(1, (Number(params.width) || 1) * sx);
+    var height = Math.max(1, (Number(params.height) || 1) * sy);
     var right = left + width;
     var bottom = top + height;
     var seen = [];

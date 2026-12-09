@@ -192,15 +192,16 @@ export function DevModeOverlay({ host }: { host: MiniAppHostExtensionSnapshot })
     previewMessages.map((msg) => msg.sendId).filter((id): id is string => Boolean(id)),
   );
   const currentThreadId = effectiveThreadId ?? targetBot?.threadId ?? null;
-  const pendingLocal = localSent.filter(
-    (item) => targetBot && item.botId === targetBot.id && item.threadId === currentThreadId && !seenSendIds.has(item.sendId),
+  const scopedSent = localSent.filter(
+    (item) => targetBot && item.botId === targetBot.id && item.threadId === currentThreadId,
   );
+  const pendingLocal = scopedSent.filter((item) => !seenSendIds.has(item.sendId));
   const recentMessages = previewMessages.slice(-8);
   const hasConversation = recentMessages.length > 0 || pendingLocal.length > 0;
   const showProgressPill = !popoverOpen && (
     botActivity === "thinking"
     || botActivity === "working"
-    || (localSent.length > 0 && (botActivity === "done" || versionUpdated))
+    || (scopedSent.length > 0 && (botActivity === "done" || versionUpdated))
     || (versionUpdated && !versionPillDismissed)
   );
 
@@ -238,13 +239,25 @@ export function DevModeOverlay({ host }: { host: MiniAppHostExtensionSnapshot })
     const activeBox = dragBoxRef.current;
     if (!activeBox?.active) return;
     event.currentTarget.releasePointerCapture?.(event.pointerId);
+    const bounds = event.currentTarget.getBoundingClientRect();
     const rect = normalizedDragRect(activeBox);
+    const viewportWidth = Math.round(bounds.width || overlayRef.current?.clientWidth || 0);
+    const viewportHeight = Math.round(bounds.height || overlayRef.current?.clientHeight || 0);
     dragBoxRef.current = null;
     setDragBox(null);
     setDragMode(false);
     if (rect.width >= 8 && rect.height >= 8) {
-      probeRegion?.(rect);
+      probeRegion?.({
+        ...rect,
+        ...(viewportWidth > 0 ? { viewportWidth } : {}),
+        ...(viewportHeight > 0 ? { viewportHeight } : {}),
+      });
     }
+  };
+
+  const cancelDrag = () => {
+    dragBoxRef.current = null;
+    setDragBox(null);
   };
 
   const dragRectStyle = dragBox ? normalizedDragRect(dragBox) : null;
@@ -323,7 +336,7 @@ export function DevModeOverlay({ host }: { host: MiniAppHostExtensionSnapshot })
           onPointerDown={onDragPointerDown}
           onPointerMove={onDragPointerMove}
           onPointerUp={finishDrag}
-          onPointerCancel={() => setDragBox(null)}
+          onPointerCancel={cancelDrag}
           className="pointer-events-auto absolute inset-0 z-30 cursor-crosshair bg-accent/[0.03]"
         >
           {dragRectStyle && (
@@ -368,7 +381,7 @@ export function DevModeOverlay({ host }: { host: MiniAppHostExtensionSnapshot })
                   aria-label={t("computer.miniApps.devMode.targetBot")}
                   value={targetBot.id}
                   onChange={(event) => setTargetBotId?.(event.target.value)}
-                  className="min-w-0 flex-1 text-[12px]"
+                  className="min-w-0 flex-1"
                 >
                   {bots.map((candidate) => (
                     <option key={candidate.id} value={candidate.id}>
