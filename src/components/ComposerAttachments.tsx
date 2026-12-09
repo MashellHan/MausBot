@@ -21,21 +21,65 @@ function ComposerImagePreview({
   src,
   alt,
   compact = false,
+  uploading = false,
 }: {
   src: string | undefined;
   alt: string;
   compact?: boolean;
+  uploading?: boolean;
 }) {
   const remote = useRemoteMediaUrl(src);
-  if (!remote.url) return null;
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setBroken(false);
+  }, [remote.url]);
+  if (!remote.url || broken) {
+    return (
+      <>
+        <ImageIcon
+          data-composer-image-placeholder=""
+          size={compact ? 18 : 22}
+          className="text-ink-tertiary"
+          aria-hidden="true"
+        />
+        {uploading && (
+          <span
+            data-composer-image-uploading=""
+            className={
+              compact
+                ? "absolute bottom-1 right-1 flex size-4 items-center justify-center rounded-full bg-panel/90 text-ink shadow-xs"
+                : "absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm"
+            }
+          >
+            <LoaderCircle size={compact ? 10 : 14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          </span>
+        )}
+      </>
+    );
+  }
   return (
-    <img
-      src={remote.url}
-      alt={alt}
-      loading="eager"
-      fetchPriority="high"
-      className={compact ? "size-full object-cover" : "max-h-[76px] max-w-full object-contain"}
-    />
+    <>
+      <img
+        src={remote.url}
+        alt={alt}
+        loading="eager"
+        fetchPriority="high"
+        onError={() => setBroken(true)}
+        className={compact ? "size-full object-cover" : "max-h-[76px] max-w-full object-contain"}
+      />
+      {uploading && (
+        <span
+          data-composer-image-uploading=""
+          className={
+            compact
+              ? "absolute inset-0 flex items-center justify-center bg-panel/60 text-ink"
+              : "absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm"
+          }
+        >
+          <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        </span>
+      )}
+    </>
   );
 }
 
@@ -279,12 +323,8 @@ export function ComposerAttachments({
                       src={attachmentImageUrl(a.path) ?? a.previewUrl}
                       alt={a.name}
                       compact
+                      uploading={a.uploading}
                     />
-                    {a.uploading && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-panel/60 text-ink">
-                        <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                      </span>
-                    )}
                   </button>
                   <button
                     type="button"
@@ -308,12 +348,8 @@ export function ComposerAttachments({
                     <ComposerImagePreview
                       src={attachmentImageUrl(a.path) ?? a.previewUrl}
                       alt={a.name}
+                      uploading={a.uploading}
                     />
-                    {a.uploading && (
-                      <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
-                        <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
-                      </span>
-                    )}
                   </button>
                   <div className="mt-1 truncate text-[11px] text-ink-tertiary">
                     {a.uploading ? t("composer.chip.uploading") : a.size ? sizeText(a.size) : a.name}

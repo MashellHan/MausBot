@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discardUnsentUpload, releaseAttachmentImagePreview } from "./composer-attachments";
 import { getDraftAttachments, setDraftAttachments } from "./drafts";
+import { makePwaOwnerKey } from "./pwa-config";
+import { setActivePwaAuth } from "./pwa-transport";
 import { uploadDraftImage } from "./composer-uploads";
 
 function memoryStorage() {
@@ -23,6 +25,7 @@ afterEach(() => {
   for (const attachment of getDraftAttachments(store, draftId)) {
     if (attachment.kind === "image") releaseAttachmentImagePreview(attachment);
   }
+  setActivePwaAuth(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -115,5 +118,127 @@ describe("draft image uploads", () => {
 
     expect(getDraftAttachments(store, draftId)).toEqual([]);
     expect(pending.fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues an uploading HEIC placeholder without previewUrl and yields a paint frame before transcoding", async () => {
+    setActivePwaAuth({
+      relayUrl: "https://relay.mxhan.com",
+      sessionId: "ses-1",
+      deviceId: "dev-1",
+      token: "tok-pwa",
+      environmentId: "env-1",
+      ownerKey: makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1"),
+      serverName: "Mac mini",
+      scopes: ["admin"],
+      pairedAt: 100,
+    });
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:transcoded-webp");
+    const decodeDeferred = Promise.withResolvers<{ width: number; height: number; close: () => void }>();
+    const createImageBitmapMock = vi.fn(() => decodeDeferred.promise);
+    vi.stubGlobal("createImageBitmap", createImageBitmapMock);
+    vi.stubGlobal("OffscreenCanvas", class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { drawImage: vi.fn() }; }
+      async convertToBlob(opts?: { type?: string }) {
+        return new Blob([new Uint8Array(64)], { type: opts?.type || "image/webp" });
+      }
+    });
+    const fetchDeferred = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn(() => fetchDeferred.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const heic = new File([new Uint8Array(16)], "IMG_0001.HEIC", { type: "" });
+    const uploading = uploadDraftImage(draftId, heic);
+
+    // Synchronously in the first frame: placeholder is added with uploading: true and no raw HEIC blob URL,
+    // and neither heavy decoding nor network upload has started yet.
+    const initial = getDraftAttachments(store, draftId);
+    expect(initial).toHaveLength(1);
+    expect(initial[0]).toMatchObject({ kind: "image", uploading: true, path: "", name: "IMG_0001.HEIC", mime: "image/heic" });
+    expect((initial[0] as { previewUrl?: string }).previewUrl).toBeUndefined();
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(createImageBitmapMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Flush the animation frame so background transcoding starts.
+    expect(rafQueue).toHaveLength(1);
+    rafQueue.shift()!(16);
+    await vi.waitFor(() => expect(createImageBitmapMock).toHaveBeenCalledTimes(1));
+
+    // Resolve transcoding: previewUrl updates smoothly while upload is still in flight.
+    decodeDeferred.resolve({ width: 1000, height: 800, close: vi.fn() });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const midUpload = getDraftAttachments(store, draftId);
+    expect(midUpload[0]).toMatchObject({
+      kind: "image",
+      uploading: true,
+      name: "IMG_0001.webp",
+      mime: "image/webp",
+      previewUrl: "blob:transcoded-webp",
+    });
+
+    fetchDeferred.resolve(new Response(JSON.stringify({
+      path: "/private/attachments/11111111-1111-4111-8111-111111111111.webp",
+      mime: "image/webp",
+      bytes: 64,
+    }), { status: 201, headers: { "content-type": "application/json" } }));
+    await uploading;
+
+    const done = getDraftAttachments(store, draftId);
+    expect(done[0]).toMatchObject({
+      kind: "image",
+      path: "/private/attachments/11111111-1111-4111-8111-111111111111.webp",
+      name: "IMG_0001.webp",
+      previewUrl: "blob:transcoded-webp",
+    });
+    expect(done[0]).not.toHaveProperty("uploading");
+  });
+
+  it("aborts compression and upload if the placeholder is removed before the paint frame yields", async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:removed-early");
+    const createImageBitmapMock = vi.fn();
+    vi.stubGlobal("createImageBitmap", createImageBitmapMock);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const jpg = new File([new Uint8Array(16)], "shot.jpg", { type: "image/jpeg" });
+    const uploading = uploadDraftImage(draftId, jpg);
+    expect(getDraftAttachments(store, draftId)).toHaveLength(1);
+
+    setDraftAttachments(store, draftId, []);
+    rafQueue.shift()!(16);
+    await expect(uploading).resolves.toBeNull();
+    expect(createImageBitmapMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledWith("blob:removed-early");
+  });
+
+  it("rolls back the placeholder when HEIC transcoding fails", async () => {
+    setActivePwaAuth({
+      relayUrl: "https://relay.mxhan.com",
+      sessionId: "ses-1",
+      deviceId: "dev-1",
+      token: "tok-pwa",
+      environmentId: "env-1",
+      ownerKey: makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1"),
+      serverName: "Mac mini",
+      scopes: ["admin"],
+      pairedAt: 100,
+    });
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("decode failed")));
+    const heic = new File([new Uint8Array(16)], "corrupt.heic", { type: "image/heic" });
+    await expect(uploadDraftImage(draftId, heic)).rejects.toThrow("Unsupported image type");
+    expect(getDraftAttachments(store, draftId)).toEqual([]);
   });
 });
