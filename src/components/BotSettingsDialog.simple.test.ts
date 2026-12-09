@@ -790,7 +790,7 @@ describe("the Details tab", () => {
           }),
         ],
       };
-      const row = ofType(modelRows(thread({ ...raven, effort: "xhigh" }), "reasoning"), EffortRow)!;
+      const row = ofType(modelRows(thread({ ...raven, effort: "xhigh" })), EffortRow)!;
       const html = capture(() => EffortRow(row.props as Parameters<typeof EffortRow>[0])).html;
       expect(html).toMatch(/aria-pressed="true"[^>]*>X-High</);
       expect(html).not.toContain(">Low<");
