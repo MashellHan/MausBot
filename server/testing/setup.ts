@@ -52,8 +52,11 @@ Object.defineProperty(globalThis.navigator, "language", { value: "en", configura
 // Page tests drive the live feed through a fake EventSource; without this a direct page would open a real socket first.
 if ("window" in globalThis) Reflect.deleteProperty(globalThis, "WebSocket");
 
-// Windows will not remove a directory holding an open SQLite database: close it before the reset.
-const { closeMessageDb } = await import("../message-db.ts");
+// Windows will not remove a directory holding an open SQLite database: close it before the reset. message-db.ts
+// registers its close once a test loads it: importing it here would load SQLite (about 0.25 s) in every file, most of
+// which never open it.
+const hooks = globalThis as { ombCloseMessageDb?: () => void };
+const closeMessageDb = () => hooks.ombCloseMessageDb?.();
 afterEach(closeMessageDb);
 
 // Windows holds a live process's cwd, and a just-killed CLI lets go a beat after the kill returns.

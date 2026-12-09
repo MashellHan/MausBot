@@ -117,7 +117,7 @@ describe("the thread-to-bot index, against the one it replaces", () => {
 });
 
 describe("Store.botByThread, against the index it replaces", () => {
-  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
+  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 5 }); });
 
   it("answers as before through creates, forks, switches, deletes, renames, failed saves rolled back, and reloads", () => {
     const next = sequence(11);
@@ -179,7 +179,7 @@ describe("Store.botByThread, against the index it replaces", () => {
 });
 
 describe("a new thread whose save fails", () => {
-  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
+  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 5 }); });
 
   type Internals = { saveBots(bots?: BotRecord[]): void; mirrorActiveTask(bot: BotRecord, task: unknown): void };
   /** createTask's change as it was committed before: with no threads named, so every thread is copied to roll back. */
@@ -229,7 +229,7 @@ describe("a new thread whose save fails", () => {
 });
 
 describe("settling what came in from outside at start", () => {
-  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
+  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 5 }); });
 
   const webhookRun = (threadId: string, i: number) => ({ id: `run-${i}`, routineId: "hook", routineName: "Inbox", botId: "bot", threadId, status: "done", triggerSource: "webhook" }) as unknown as RoutineRun;
   function lineageOver(store: Store) {
@@ -254,9 +254,10 @@ describe("settling what came in from outside at start", () => {
     const markedOneByOne = lineageOver(one.store);
     for (const run of one.runs) if (run.threadId && run.triggerSource === "webhook") markedOneByOne.mark(run.threadId);
     const oneByOne = readFileSync(join(DATA_DIR, "bots.json"), "utf8");
-    // Windows will not remove a folder holding an open SQLite database: the first store left messages.db open.
+    // Windows will not remove a folder holding an open SQLite database: the first store left messages.db (and, with the
+    // thread rows' check on, registry.db) open. A just-closed handle can still hold it for a beat: retry on EPERM.
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 5 });
 
     const { store, bot, threads, runs } = storeWithRuns(40);
     const save = vi.spyOn(store as unknown as { saveBots(bots?: BotRecord[]): void }, "saveBots");
