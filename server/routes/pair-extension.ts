@@ -96,7 +96,6 @@ export async function pairExtensionRoute(deps: PairExtensionDeps, req: IncomingM
     opened = deps.sessions.openPairing({
       // The person clicked Connect on this place's own page: a fresh sign-in, so it lifts this copy's removal for them.
       scopes: [...session.scopes], label: MAUSBOT_LABEL, ttlMs: PAIR_EXTENSION_CODE_TTL_MS, installation: wanted.installation, challenge: wanted.challenge, restore: true,
-      ...(session.audience ? { audience: session.audience } : {}),
       ...(session.email ? { account: { email: session.email, ...(session.userId ? { userId: session.userId } : {}) } } : {}),
     });
   } catch {

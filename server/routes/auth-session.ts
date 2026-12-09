@@ -3,7 +3,8 @@ import { phonePairingLink } from "../../shared/pairing-link.ts";
 import type { LoopbackSessionResponse, SignedInSessionResponse } from "../../shared/wire.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { clearSessionCookie } from "../request-auth.ts";
-import { formatPairingCode, pairingRequest, type SessionRecord, type SessionRegistry } from "../sessions.ts";
+import { pairingRequest } from "../pairing-request.ts";
+import { formatPairingCode, type SessionRecord, type SessionRegistry } from "../sessions.ts";
 import { userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

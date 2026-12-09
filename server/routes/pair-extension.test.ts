@@ -55,9 +55,9 @@ describe("the one-click page for MausBot", () => {
     expect(sent.openPairing).not.toHaveBeenCalled();
   });
 
-  it("keeps a guest's code a guest's", async () => {
-    const sent = await post({ ...owner, scopes: ["client"], audience: "guest" });
+  it("keeps a client session's scope limited to client", async () => {
+    const sent = await post({ ...owner, scopes: ["client"] });
     expect(sent.status).toBe(200);
-    expect(sent.openPairing).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["client"], audience: "guest" }));
+    expect(sent.openPairing).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["client"] }));
   });
 });
