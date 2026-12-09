@@ -7261,5 +7261,6 @@
   "botPanel.off": "Desactivado",
   "botPanel.access.title": "Acceso",
   "botPanel.connect.title": "Conectar",
-  "onboarding.tour.computer-browser-simple": "La pantalla del bot. Muestra su escritorio, o su propio navegador mientras lee la web y rellena formularios por ti."
+  "onboarding.tour.computer-browser-simple": "La pantalla del bot. Muestra su escritorio, o su propio navegador mientras lee la web y rellena formularios por ti.",
+  "botPanel.tab.activity": "Actividad"
 }

@@ -4520,5 +4520,6 @@
   "botPanel.off": "बंद",
   "botPanel.access.title": "पहुँच",
   "botPanel.connect.title": "जोड़ें",
-  "onboarding.tour.computer-browser-simple": "बॉट की स्क्रीन। यह उसका डेस्कटॉप दिखाती है, या उसका अपना ब्राउज़र, जब वह वेब पढ़ता है और आपके लिए फ़ॉर्म भरता है।"
+  "onboarding.tour.computer-browser-simple": "बॉट की स्क्रीन। यह उसका डेस्कटॉप दिखाती है, या उसका अपना ब्राउज़र, जब वह वेब पढ़ता है और आपके लिए फ़ॉर्म भरता है।",
+  "botPanel.tab.activity": "गतिविधि"
 }

@@ -4662,5 +4662,6 @@
   "botPanel.off": "Désactivé",
   "botPanel.access.title": "Accès",
   "botPanel.connect.title": "Connecter",
-  "onboarding.tour.computer-browser-simple": "L'écran du bot. Il montre son bureau, ou son propre navigateur pendant qu'il lit le web et remplit des formulaires pour vous."
+  "onboarding.tour.computer-browser-simple": "L'écran du bot. Il montre son bureau, ou son propre navigateur pendant qu'il lit le web et remplit des formulaires pour vous.",
+  "botPanel.tab.activity": "Activité"
 }

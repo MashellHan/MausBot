@@ -4939,5 +4939,6 @@
   "botPanel.off": "Вимкнено",
   "botPanel.access.title": "Доступ",
   "botPanel.connect.title": "Підключити",
-  "onboarding.tour.computer-browser-simple": "Екран бота. Він показує його робочий стіл або власний браузер, поки бот читає веб і заповнює за вас форми."
+  "onboarding.tour.computer-browser-simple": "Екран бота. Він показує його робочий стіл або власний браузер, поки бот читає веб і заповнює за вас форми.",
+  "botPanel.tab.activity": "Активність"
 }

@@ -4971,7 +4971,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12236,7 +12237,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -16902,7 +16904,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21426,7 +21429,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -62475,7 +62479,12 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.threads.title": "3e42e385075b9b569620eb6d652cff77b19eab567ee2927d6e1bf901f51d8246",
+      "botPanel.threads.search": "560d3e826c413dc9f7b15e6d73bc3aef5f9a62c08fa555e88332b7e1496e332a",
+      "botPanel.threads.searchPlaceholder": "eb34b173e118bdfea6359ca663bfd3a7f7f4a4e41b8d09269d4cc17db20bcf8b",
+      "botPanel.threads.new": "73d023a30e4e7b50854ea21bb256f97bc43615e8b2ddf66893f41c9f45a777c7",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -82803,7 +82812,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89562,7 +89572,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -94505,7 +94516,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -101427,7 +101439,8 @@
       "botPanel.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
       "botPanel.access.title": "ec5ba0abb717da87aab2655bd4b4a40f93f2a591a0ade63611c42925c49c17e9",
       "botPanel.connect.title": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
-      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3"
+      "onboarding.tour.computer-browser-simple": "55692181fe5b85d2c8329be4dd08a675b543e0aa14268d2bc8b85d30b93a2fe3",
+      "botPanel.tab.activity": "38da1505ca8373288489495101b14f24ac95078f520ad64df18272aa6054f750"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",

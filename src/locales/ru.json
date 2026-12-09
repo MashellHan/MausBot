@@ -8012,5 +8012,6 @@
   "botPanel.off": "Выключено",
   "botPanel.access.title": "Доступ",
   "botPanel.connect.title": "Подключить",
-  "onboarding.tour.computer-browser-simple": "Экран бота. Он показывает его рабочий стол или собственный браузер, пока бот читает веб и заполняет за вас формы."
+  "onboarding.tour.computer-browser-simple": "Экран бота. Он показывает его рабочий стол или собственный браузер, пока бот читает веб и заполняет за вас формы.",
+  "botPanel.tab.activity": "Активность"
 }

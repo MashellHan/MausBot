@@ -7954,5 +7954,10 @@
   "botPanel.off": "Wyłączone",
   "botPanel.access.title": "Dostęp",
   "botPanel.connect.title": "Połącz",
-  "onboarding.tour.computer-browser-simple": "Ekran bota. Pokazuje jego pulpit albo własną przeglądarkę, gdy czyta internet i wypełnia za Ciebie formularze."
+  "onboarding.tour.computer-browser-simple": "Ekran bota. Pokazuje jego pulpit albo własną przeglądarkę, gdy czyta internet i wypełnia za Ciebie formularze.",
+  "botPanel.tab.activity": "Aktywność",
+  "botPanel.threads.title": "Wątki",
+  "botPanel.threads.search": "Szukaj wątków",
+  "botPanel.threads.searchPlaceholder": "Szukaj wątków bota {name}",
+  "botPanel.threads.new": "Nowy wątek"
 }
