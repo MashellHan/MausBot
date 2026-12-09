@@ -60,8 +60,9 @@ import { SidebarTileGrid } from "./SidebarTiles";
 import { SidebarInboxMenuItem } from "./SidebarInboxRow";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
+import { SidebarInboxButton } from "./SidebarInboxRow";
 import { SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
-import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
+import { SidebarRailSeparator, SidebarRailTop, SimpleRailFooter } from "./SidebarSimpleRail";
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
   id, threadId: `${id}-thread`, name: id, title: "", description: "", notifications: true,
@@ -339,6 +340,38 @@ describe("Simple-mode sidebar layout", () => {
     }
     expect(width()).toBe("360px");
   });
+  it("keeps to 280px while open beside a side panel in a window under 1280, whatever width was saved", () => {
+    fixture.storage.set(SIMPLE_SIDEBAR_WIDTH_KEY, "400");
+    const beside = (besidePanel: boolean) => {
+      fixture.index = 0;
+      fixture.values = [];
+      const root = drawSidebar({ open: false, onClose: () => {}, besidePanel }) as ReactElement<Props>;
+      const handle = nodes(root.props.children).find((node) => node.type === SidebarResizeHandle)!.props as Parameters<typeof SidebarResizeHandle>[0];
+      return { max: root.props.style!["--sidebar-max"], value: handle.sizing.valueNow, className: String(root.props.className) };
+    };
+    expect(beside(false)).toMatchObject({ max: "calc(100vw - 320px)", value: 400 });
+    const open = beside(true);
+    expect(open).toMatchObject({ max: "280px", value: 280 });
+    expect(open.className).toContain("md:max-w-[var(--sidebar-max)]");
+    expect(open.className).not.toContain("w-[92px]");
+  });
+
+  it("keeps Simple's tiles to bots, even with pages pinned: a bot's pages are in its bot panel's Library tab", () => {
+    fixture.storage.set("omb-web-panels", JSON.stringify([
+      { id: "board", name: "Fleet board", url: "http://127.0.0.1:7841/" },
+      { id: "report", name: "Weekly report", page: { botId: "atlas", threadId: "atlas-thread", messageId: "m" } },
+    ]));
+    fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "board" };
+    expect(render().tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
+    fixture.values = [];
+    fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
+    const grid = render().tree.find((node) => node.type === SidebarTileGrid)!.props as Record<string, unknown>;
+    expect(Object.keys(grid).sort()).toEqual(["corner", "dispatch", "pinnable", "pinned", "primary", "row"]);
+    expect(grid.pinnable).toBe(true);
+    expect([(grid.primary as Bot).id, ...(grid.pinned as Bot[]).map((candidate) => candidate.id)]).toEqual(["chief", "atlas"]);
+    fixture.storage.delete("omb-web-panels");
+  });
+
   const edge = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === SidebarResizeHandle)?.props as Parameters<typeof SidebarResizeHandle>[0] | undefined;
 
   it("becomes a rail when its edge is dragged narrow, keeping the Simple order with a hairline between sections", () => {
@@ -358,9 +391,15 @@ describe("Simple-mode sidebar layout", () => {
     expect(tree.some((node) => node.props["data-sidebar-top-buttons"] !== undefined)).toBe(false);
   });
 
-  it("puts round search and the same + menu at the top of the rail, and dragging its edge out opens it again", () => {
+  it("puts inbox, search and the same + menu at the top of the rail, and dragging its edge out opens it again", () => {
     setSidebarDensity("icons");
-    const top = () => render().tree.find((node) => node.props["data-sidebar-rail-top"] !== undefined)!;
+    const railTop = () => render().tree.find((node) => node.type === SidebarRailTop)!;
+    const drawn = nodes(SidebarRailTop(railTop().props as Parameters<typeof SidebarRailTop>[0]));
+    expect(drawn[0]!.props["data-sidebar-rail-top"]).toBe(true);
+    const inbox = drawn.findIndex((node) => node.type === SidebarInboxButton);
+    expect(inbox).toBeGreaterThan(-1);
+    expect(inbox).toBeLessThan(drawn.findIndex((node) => node.props["aria-label"] === "Search bots and messages"));
+    const top = () => ({ props: { children: railTop().props.plus as ReactNode } });
     const plus = () => nodes(top().props.children).find((node) => node.type === "button" && node.props["aria-label"] === "New or share")!;
     expect(plus().props.className).toEqual(expect.stringContaining("size-9"));
     (plus().props.onClick as () => void)();
@@ -406,7 +445,7 @@ describe("Simple-mode sidebar layout", () => {
     expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "newBot" }]);
   });
 
-  const railSearch = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === "button" && node.props["aria-label"] === "Search bots and messages")!.props.onClick as () => void;
+  const railSearch = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === SidebarRailTop)!.props.onSearch as () => void;
 
   it("opens the search pill from the rail's search button by expanding the sidebar", () => {
     setSidebarDensity("icons");
