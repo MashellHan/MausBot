@@ -32,7 +32,7 @@ function FilesWithLibrary({ bot, filePreview, onPreviewClose }: { bot: Bot; file
     {page ? <div data-panel-page-view={page} className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
       <PageHeader back={t("computer.tab.files")} title={t(PAGES[page].title, { name: bot.name })}
         intro={PAGES[page].intro ? t(PAGES[page].intro, { name: bot.name }) : undefined} onBack={back} />
-      <div className={cn("mt-4", pageSurfaceCls)}><PageBody page={page} bot={bot} derived={derived} onOpen={openPage} /></div>
+      <div className={cn("mt-4", pageSurfaceCls)}><PageBody page={page} bot={bot} derived={derived} /></div>
     </div> : <>
       <div className={cn("flex min-h-0 flex-col overflow-hidden", filePreview?.botId === bot.id && "flex-1")}>
         <ComputerFilesPane bot={bot} filePreview={filePreview} onPreviewClose={onPreviewClose} showFolder={false} bounded />

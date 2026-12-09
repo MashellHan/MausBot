@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { Place } from "@/lib/place";
 import { placeHasIssue, worksOnSimpleLabel } from "@/lib/place-view";
+import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import { useStore, type Bot } from "@/state/store";
 import { BotAvatar } from "../Avatar";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -116,7 +117,8 @@ export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
 
 function useLatestScreen(bot: Bot): string | null {
   const screen = [...bot.messages].reverse().find((message) => message.kind === "screen" && (message.hasImage || message.png));
-  return screen ? screenFramePreview({ threadId: bot.threadId, messageId: screen.id }, screen.mime).src : null;
+  const rawSrc = screen ? screenFramePreview({ threadId: bot.threadId, messageId: screen.id }, screen.mime).src : null;
+  return useRemoteMediaUrl(rawSrc).url;
 }
 
 export function ComputerCard({ bot }: { bot: Bot }) {

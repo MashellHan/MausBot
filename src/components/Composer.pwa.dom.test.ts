@@ -74,7 +74,7 @@ vi.mock("./GroupCallView", () => ({
 }));
 
 import { Composer } from "./Composer";
-import { ComputerTab } from "./bot-panel/ComputerTab";
+import { ComputerCard } from "./bot-panel/ComputerTab";
 
 const draftId = `bot:${bot.id}:${bot.threadId}`;
 
@@ -436,7 +436,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(secondIdx).toBeGreaterThan(firstIdx);
   });
 
-  it("loads ComputerTab screen thumbnail with Bearer auth via useRemoteMediaUrl in remote PWA mode", async () => {
+  it("loads ComputerCard screen thumbnail with Bearer auth via useRemoteMediaUrl in remote PWA mode", async () => {
     fixture.connected = true;
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/screen-thumb");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -448,13 +448,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
       ...bot,
       messages: [{ id: "m-screen-1", role: "bot", kind: "screen", at: 1, text: "", hasImage: true, mime: "image/png" }],
     };
-    const derived = {
-      browserEnabled: false,
-      patch: vi.fn(),
-      approvalMode: "ask",
-    } as unknown as Parameters<typeof ComputerTab>[0]["derived"];
-
-    flushSync(() => root.render(createElement(ComputerTab, { bot: botWithScreen, derived, onOpen: vi.fn() })));
+    flushSync(() => root.render(createElement(ComputerCard, { bot: botWithScreen })));
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     const screenCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/api/threads/t-accounting/messages/m-screen-1/image"));

@@ -746,7 +746,7 @@ describe("the Details tab", () => {
       tasks: [{ threadId: "thread-scout", title: "Main", createdAt: 1, ...(modelSelection ? { modelSelection, followsBotModel: false } : {}) }],
     });
     const pickEffort = (bot: Bot, label: string) => {
-      const row = ofType(modelRows(bot, "reasoning"), EffortRow)!;
+      const row = ofType(modelRows(bot), EffortRow)!;
       click(capture(() => EffortRow(row.props as Parameters<typeof EffortRow>[0])).nodes
         .find((node) => node.type === "button" && String(node.props.children).toLowerCase() === label.toLowerCase())!);
       return (fixture.dispatch as ReturnType<typeof vi.fn>).mock.lastCall![0] as Record<string, unknown>;
