@@ -12274,5 +12274,13 @@
   "botPanel.showMore": "さらに表示",
   "botPanel.tab.activity": "アクティビティ",
   "botPanel.routines.none": "ルーティンはまだありません",
-  "botPanel.backTo": "{page} に戻る"
+  "botPanel.backTo": "{page} に戻る",
+  "botPanel.group.how": "{name} の働き方",
+  "botPanel.group.uses": "使うもの",
+  "botPanel.group.permissions": "権限",
+  "botPanel.group.manage": "ボットを管理",
+  "botPanel.on": "オン",
+  "botPanel.off": "オフ",
+  "botPanel.access.title": "アクセス",
+  "botPanel.connect.title": "接続"
 }

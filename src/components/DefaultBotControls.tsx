@@ -69,18 +69,25 @@ export function DefaultBotSidebarRow({ simple = false }: { simple?: boolean }) {
 }
 
 export function DefaultBotHideRow({ bot }: { bot: Bot }) {
-  const { dispatch } = useStore();
   if (!bot.defaultBot || bot.sidebarHidden) return null;
   return (
     <Card anchor="default-bot">
-      <NavRow
-        data-panel-row="default-bot-hide"
-        icon={EyeOff}
-        title={t("defaultBot.hide")}
-        hint={t("defaultBot.hideHint")}
-        drill={false}
-        onClick={() => showDefaultBot(dispatch, bot, false)}
-      />
+      <DefaultBotHideNavRow bot={bot} />
     </Card>
+  );
+}
+
+export function DefaultBotHideNavRow({ bot }: { bot: Bot }) {
+  const { dispatch } = useStore();
+  if (!bot.defaultBot || bot.sidebarHidden) return null;
+  return (
+    <NavRow
+      data-panel-row="default-bot-hide"
+      icon={EyeOff}
+      title={t("defaultBot.hide")}
+      hint={t("defaultBot.hideHint")}
+      drill={false}
+      onClick={() => showDefaultBot(dispatch, bot, false)}
+    />
   );
 }

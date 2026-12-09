@@ -12299,5 +12299,13 @@
   "botPanel.tab.activity": "Attività",
   "botPanel.routines.none": "Ancora nessuna routine",
   "media.view": "Visualizza",
-  "botPanel.backTo": "Torna a {page}"
+  "botPanel.backTo": "Torna a {page}",
+  "botPanel.group.how": "Come lavora {name}",
+  "botPanel.group.uses": "Con cosa lavora",
+  "botPanel.group.permissions": "Permessi",
+  "botPanel.group.manage": "Gestisci bot",
+  "botPanel.on": "Attivo",
+  "botPanel.off": "Disattivo",
+  "botPanel.access.title": "Accesso",
+  "botPanel.connect.title": "Connetti"
 }

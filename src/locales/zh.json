@@ -12940,5 +12940,13 @@
   "botPanel.showMore": "显示更多",
   "botPanel.tab.activity": "活动",
   "botPanel.routines.none": "还没有例行任务",
-  "botPanel.backTo": "返回{page}"
+  "botPanel.backTo": "返回{page}",
+  "botPanel.group.how": "{name} 的工作方式",
+  "botPanel.group.uses": "使用的内容",
+  "botPanel.group.permissions": "权限",
+  "botPanel.group.manage": "管理机器人",
+  "botPanel.on": "开启",
+  "botPanel.off": "关闭",
+  "botPanel.access.title": "访问",
+  "botPanel.connect.title": "连接"
 }

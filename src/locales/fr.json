@@ -4653,5 +4653,13 @@
   "botPanel.threads.archived": "Archivés",
   "botPanel.showMore": "Afficher plus",
   "botPanel.routines.none": "Aucune routine pour l'instant",
-  "botPanel.backTo": "Retour à {page}"
+  "botPanel.backTo": "Retour à {page}",
+  "botPanel.group.how": "Comment {name} travaille",
+  "botPanel.group.uses": "Ce qu'il utilise",
+  "botPanel.group.permissions": "Autorisations",
+  "botPanel.group.manage": "Gérer le bot",
+  "botPanel.on": "Activé",
+  "botPanel.off": "Désactivé",
+  "botPanel.access.title": "Accès",
+  "botPanel.connect.title": "Connecter"
 }

@@ -13195,5 +13195,13 @@
   "botPanel.showMore": "Show more",
   "botPanel.tab.activity": "Activity",
   "botPanel.routines.none": "No routines yet",
-  "botPanel.backTo": "Back to {page}"
+  "botPanel.backTo": "Back to {page}",
+  "botPanel.group.how": "How {name} works",
+  "botPanel.group.uses": "What it works with",
+  "botPanel.group.permissions": "Permissions",
+  "botPanel.group.manage": "Manage bot",
+  "botPanel.on": "On",
+  "botPanel.off": "Off",
+  "botPanel.access.title": "Access",
+  "botPanel.connect.title": "Connect"
 }

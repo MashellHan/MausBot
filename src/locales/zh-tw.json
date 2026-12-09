@@ -12319,5 +12319,13 @@
   "botPanel.tab.activity": "活動",
   "botPanel.routines.none": "尚無例行工作",
   "media.view": "檢視",
-  "botPanel.backTo": "返回{page}"
+  "botPanel.backTo": "返回{page}",
+  "botPanel.group.how": "{name} 的工作方式",
+  "botPanel.group.uses": "使用的內容",
+  "botPanel.group.permissions": "權限",
+  "botPanel.group.manage": "管理機器人",
+  "botPanel.on": "開啟",
+  "botPanel.off": "關閉",
+  "botPanel.access.title": "存取權",
+  "botPanel.connect.title": "連線"
 }

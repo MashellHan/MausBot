@@ -7252,5 +7252,13 @@
   "botPanel.threads.archived": "Archivados",
   "botPanel.showMore": "Mostrar más",
   "botPanel.routines.none": "Aún no hay rutinas",
-  "botPanel.backTo": "Volver a {page}"
+  "botPanel.backTo": "Volver a {page}",
+  "botPanel.group.how": "Cómo trabaja {name}",
+  "botPanel.group.uses": "Con qué trabaja",
+  "botPanel.group.permissions": "Permisos",
+  "botPanel.group.manage": "Gestionar bot",
+  "botPanel.on": "Activado",
+  "botPanel.off": "Desactivado",
+  "botPanel.access.title": "Acceso",
+  "botPanel.connect.title": "Conectar"
 }

@@ -4930,5 +4930,13 @@
   "botPanel.threads.archived": "В архіві",
   "botPanel.showMore": "Показати більше",
   "botPanel.routines.none": "Рутин ще немає",
-  "botPanel.backTo": "Назад: {page}"
+  "botPanel.backTo": "Назад: {page}",
+  "botPanel.group.how": "Як працює {name}",
+  "botPanel.group.uses": "З чим працює",
+  "botPanel.group.permissions": "Дозволи",
+  "botPanel.group.manage": "Керування ботом",
+  "botPanel.on": "Увімкнено",
+  "botPanel.off": "Вимкнено",
+  "botPanel.access.title": "Доступ",
+  "botPanel.connect.title": "Підключити"
 }

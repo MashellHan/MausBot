@@ -8003,5 +8003,13 @@
   "botPanel.threads.archived": "В архиве",
   "botPanel.showMore": "Показать ещё",
   "botPanel.routines.none": "Процедур пока нет",
-  "botPanel.backTo": "Назад: {page}"
+  "botPanel.backTo": "Назад: {page}",
+  "botPanel.group.how": "Как работает {name}",
+  "botPanel.group.uses": "С чем работает",
+  "botPanel.group.permissions": "Разрешения",
+  "botPanel.group.manage": "Управление ботом",
+  "botPanel.on": "Включено",
+  "botPanel.off": "Выключено",
+  "botPanel.access.title": "Доступ",
+  "botPanel.connect.title": "Подключить"
 }

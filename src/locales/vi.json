@@ -6909,5 +6909,13 @@
   "botPanel.threads.archived": "Đã lưu trữ",
   "botPanel.showMore": "Hiển thị thêm",
   "botPanel.routines.none": "Chưa có tác vụ định kỳ nào",
-  "botPanel.backTo": "Quay lại {page}"
+  "botPanel.backTo": "Quay lại {page}",
+  "botPanel.group.how": "Cách {name} làm việc",
+  "botPanel.group.uses": "Những gì nó dùng",
+  "botPanel.group.permissions": "Quyền",
+  "botPanel.group.manage": "Quản lý bot",
+  "botPanel.on": "Bật",
+  "botPanel.off": "Tắt",
+  "botPanel.access.title": "Quyền truy cập",
+  "botPanel.connect.title": "Kết nối"
 }

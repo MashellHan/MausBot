@@ -8480,5 +8480,13 @@
   "botPanel.showMore": "더 보기",
   "botPanel.tab.activity": "활동",
   "botPanel.routines.none": "아직 루틴이 없어요",
-  "botPanel.backTo": "{page}(으)로 돌아가기"
+  "botPanel.backTo": "{page}(으)로 돌아가기",
+  "botPanel.group.how": "{name}의 작업 방식",
+  "botPanel.group.uses": "사용하는 것",
+  "botPanel.group.permissions": "권한",
+  "botPanel.group.manage": "봇 관리",
+  "botPanel.on": "켜짐",
+  "botPanel.off": "꺼짐",
+  "botPanel.access.title": "접근",
+  "botPanel.connect.title": "연결"
 }

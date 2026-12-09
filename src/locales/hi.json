@@ -4511,5 +4511,13 @@
   "botPanel.threads.archived": "संग्रहीत",
   "botPanel.showMore": "और दिखाएँ",
   "botPanel.routines.none": "अभी कोई रूटीन नहीं",
-  "botPanel.backTo": "{page} पर वापस जाएँ"
+  "botPanel.backTo": "{page} पर वापस जाएँ",
+  "botPanel.group.how": "{name} कैसे काम करता है",
+  "botPanel.group.uses": "यह किसके साथ काम करता है",
+  "botPanel.group.permissions": "अनुमतियाँ",
+  "botPanel.group.manage": "बॉट प्रबंधित करें",
+  "botPanel.on": "चालू",
+  "botPanel.off": "बंद",
+  "botPanel.access.title": "पहुँच",
+  "botPanel.connect.title": "जोड़ें"
 }
