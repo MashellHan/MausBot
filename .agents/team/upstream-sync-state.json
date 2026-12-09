@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "33b48293fd6df0345f57dc1361e303d6f6400562",
-  "lastSyncedUpstreamTag": "v0.1.199-34-g33b48293fd",
-  "lastSyncedAt": "2026-12-09",
+  "lastSyncedUpstreamSha": "15d2d6af85dc98a53bb6bbe6d8acd4099c2d84bf",
+  "lastSyncedUpstreamTag": "v0.1.200-28-g15d2d6af85",
+  "lastSyncedAt": "2026-12-10",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -42,7 +42,14 @@
     "#2267",
     "#2268",
     "#2269",
-    "#2270"
+    "#2270",
+    "#2297",
+    "#2298",
+    "#2299",
+    "#2300",
+    "#2301",
+    "#2302",
+    "#2303"
   ],
   "explicitDispositions": [
     {
@@ -1507,6 +1514,368 @@
       "upstreamSha": "ab32103673",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Media pane refactor builds directly on deferred #9075 and Q20-held FilePreviewPanel.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9047",
+        "#9049",
+        "#9050",
+        "#8921",
+        "#9030",
+        "#9073",
+        "#9107",
+        "#8890",
+        "#8888",
+        "#8887",
+        "#8886",
+        "#8885",
+        "#8891",
+        "#8892",
+        "#8893",
+        "#8884",
+        "#9069",
+        "#9070",
+        "#9044",
+        "#8988",
+        "#9121",
+        "#9123",
+        "#8532",
+        "#9239",
+        "#9265",
+        "#9185",
+        "#9277"
+      ],
+      "upstreamSha": "b96a9964bf,8b846be37e,0f39fdbdeb,6e38f5f4a0,06283592b4,a91cf2e001,175f2665bd,6c8d373a76,198110ce2b,048a7c9ca9,86ca355213,b10b9de634,8a4472fa5e,79f016561f,f882c748c5,0d0b1c1e5d,8051047230,5aaad3c414,08143731d8,44279ea270,f5f87de1ef,cf99ebeb75,8eaaa78b87,1b9ba67698,04312921c9,e4923b46b5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2298"
+      ],
+      "reason": "Batch 12 Wave 12A (#2298, d4e95c3aea): ported 26 security, browser CDP, relay/companion, vault, skills, email-code, Cloud connected-apps, and CI/test-scale commits."
+    },
+    {
+      "upstreamPrs": [
+        "#9012"
+      ],
+      "upstreamSha": "40a8fdb3ae",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2298"
+      ],
+      "reason": "Ported archived-facts newest-value recall in #2298 (Wave 12A, d4e95c3aea); omitted absent server/thread-notes* per D3-c."
+    },
+    {
+      "upstreamPrs": [
+        "#9077",
+        "#9112",
+        "#9132",
+        "#9056",
+        "#7778",
+        "#9074",
+        "#9057",
+        "#9186",
+        "#8422",
+        "#8984",
+        "#9162",
+        "#8917",
+        "#9133",
+        "#8861",
+        "#9122",
+        "#8994"
+      ],
+      "upstreamSha": "03a0dc19fc,c699f80144,b63feddff4,c241ac559c,0b5415795b,a884cb77c3,6fb542700d,706bcccac4,abb4627265,4af3a242ed,72ec5f7865,1f20d01e0c,4fb8c7a143,57feef2329,df758d5ba6,c8201856b2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2302"
+      ],
+      "reason": "Batch 12 Wave 12B (#2302, f530e75af2): ported 16 driver (Antigravity cut-short tool output preserving Q10-b, Claude isolation, Qoder ACP, Hermes reasoning effort), cold load, thread provenance, Cloud turn cap, MCP skills import, Local VM, restore point paths, and routine quiet/push fixes."
+    },
+    {
+      "upstreamPrs": [
+        "#9071"
+      ],
+      "upstreamSha": "55e166825a",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2302"
+      ],
+      "reason": "Ported multi-question ask_user in #2302 (Wave 12B, f530e75af2); omitted absent server/drivers/claude-asks.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9125"
+      ],
+      "upstreamSha": "a02dbd270e",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2302"
+      ],
+      "reason": "Ported composer stop and send queued image when engine cannot steer images in #2302 (Wave 12B, f530e75af2); omitted absent Composer.advanced.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9126"
+      ],
+      "upstreamSha": "372ee8c9fb",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2302"
+      ],
+      "reason": "Ported Mac-paired phone AI and bot settings setup in #2302 (Wave 12B, f530e75af2); omitted 4 absent test files."
+    },
+    {
+      "upstreamPrs": [
+        "#9173"
+      ],
+      "upstreamSha": "d2f18ade88",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2302"
+      ],
+      "reason": "Ported This computer lease wait/takeover in #2302 (Wave 12B, f530e75af2); omitted absent together-background.node-test.mjs."
+    },
+    {
+      "upstreamPrs": [
+        "#9104"
+      ],
+      "upstreamSha": "1f5584fa34",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2302"
+      ],
+      "reason": "Ported Mac-paired phone Vault management in #2302 (Wave 12B, f530e75af2); omitted absent provider-key-save.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9084",
+        "#9124",
+        "#8845",
+        "#8883"
+      ],
+      "upstreamSha": "de1d2373d9,3ea8a06f15,c247a7be6f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2299"
+      ],
+      "reason": "Batch 12 Wave 12C (#2299, 39e2515a3e): ported 3 frontend UI fixes (close on-screen keyboard when bot list opens, group-stack +N chip tightening, Workers AI key card IME confirming Enter)."
+    },
+    {
+      "upstreamPrs": [
+        "#9065"
+      ],
+      "upstreamSha": "f659ce9b13",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2299"
+      ],
+      "reason": "Ported 370px Simple-mode bot panel width in #2299 (Wave 12C, 39e2515a3e); omitted 4 absent files."
+    },
+    {
+      "upstreamPrs": [
+        "#9129"
+      ],
+      "upstreamSha": "58a58b2ed6",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2299"
+      ],
+      "reason": "Ported conversation-wide image preview stepping in #2299 (Wave 12C, 39e2515a3e); omitted absent media-pane/*."
+    },
+    {
+      "upstreamPrs": [
+        "#8998",
+        "#8983",
+        "#9176"
+      ],
+      "upstreamSha": "959987995d,512e94e15a,16a4daff8b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2297"
+      ],
+      "reason": "Batch 12 Wave 12D-1 (#2297, 2539e55db4): ported 3 i18n/UI commits (Settings -> Import & export MausBot MCP, app-access bot search and select-all, stale media.view cleanup in it.json/zh-tw.json) across 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9025",
+        "#9091",
+        "#9161",
+        "#8730"
+      ],
+      "upstreamSha": "816b076ddb,943763575e,2f85adffac",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2297"
+      ],
+      "reason": "Ported phone relay Sign in prompt, PhoneSetupFlow line-cap fix, and 50 GB workspace backup limit across 16 maintained locales and source-hashes.json in #2297 (Wave 12D-1, 2539e55db4); explicitly excluded fa.json, id.json, and th.json per 16-locale policy."
+    },
+    {
+      "upstreamPrs": [
+        "#9229",
+        "#9230",
+        "#9264"
+      ],
+      "upstreamSha": "f3c4eaaf5f,a475ee0999,92d78a9cc9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2300"
+      ],
+      "reason": "Batch 12 Wave 12E (#2300, 03fa140069): ported Bot settings header button, Threads UI polish, and Bot panel close button across 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9066",
+        "#9067",
+        "#9068",
+        "#9061",
+        "#9064",
+        "#9227"
+      ],
+      "upstreamSha": "a39f1cca59,8e39fb4ff7,63552d3b38,10d82bf4e0,d3a80901c0,b1f2f838a2",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2300"
+      ],
+      "reason": "Ported Bot panel Activity/Header/Settings popups, Computer panel Screen-first, Sidebar drag-to-pin, and Simple sidebar Connect apps bottom row across 16 maintained locales in #2300 (Wave 12E, 03fa140069); omitted absent Keeps/Routines/SidebarThreadLabels/ThreadSwitcherPill/SavedWorkflowsCard/Sidebar.perf-polish files and fa/id/th locales."
+    },
+    {
+      "upstreamPrs": [
+        "#8992"
+      ],
+      "upstreamSha": "cb448ef3c0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2303"
+      ],
+      "reason": "Batch 12 Wave 12D-2 (#2303, f9ea3a783a): ported multi-bot routines sharing a chosen model and once-only schedules with per-bot pause counts and lane scheduling across 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9082",
+        "#9000",
+        "#8589",
+        "#9223",
+        "#9163"
+      ],
+      "upstreamSha": "d60a95ba58,e6447a8aed,3ae5232968,fc917b752e,15d2d6af85",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2303"
+      ],
+      "reason": "Ported @app mentions (#9082), browser point-at-page (#9000), Claude subagents UI (#8589), webhook turn-scoped confinement (#9223), and Chrome extension sign-in (#9163) across 16 maintained locales in #2303 (Wave 12D-2, f9ea3a783a), keeping wire.ts <= 1001 and adapting to fork CLI driver and auth route modules; excluded fa/id/th and absent ChatRows.tsx/index-9.test.ts/src/lib/devices*/app-host.html/skill-burger."
+    },
+    {
+      "upstreamPrs": [
+        "#9205"
+      ],
+      "upstreamSha": "181d94661c",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2301"
+      ],
+      "reason": "Batch 12 Wave 12F (#2301, b53fbb82d3): ported CI speed round 2 Track A and split large server test suites (index/claude/codex); omitted 5 absent test/link files."
+    },
+    {
+      "upstreamPrs": [
+        "#8581"
+      ],
+      "upstreamSha": "5e2d29054a",
+      "decision": "SKIPPED",
+      "reason": "Indonesian (id.json) translation update; id is outside fork's 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9180"
+      ],
+      "upstreamSha": "8d0fccd921",
+      "decision": "SKIPPED",
+      "reason": "Whitelisted upstream v0.1.200 release version bump and upstream ratchet table snapshot."
+    },
+    {
+      "upstreamPrs": [
+        "#9238"
+      ],
+      "upstreamSha": "c33b4140f4",
+      "decision": "SKIPPED",
+      "reason": "Whitelisted upstream v0.1.200 release announcement (announcements/releases.json)."
+    },
+    {
+      "upstreamPrs": [
+        "#9188"
+      ],
+      "upstreamSha": "f711f7bbf6",
+      "decision": "SKIPPED",
+      "reason": "Commercial Cloud plan upgrade card and MausBot Cloud upsell popup (excluded per #8399 policy)."
+    },
+    {
+      "upstreamPrs": [
+        "#8866"
+      ],
+      "upstreamSha": "ee52c116e6",
+      "decision": "SKIPPED",
+      "reason": "Upstream PR CI sharding/import-graph workflow (scripts/ci-import-graph.mjs and scripts/ci-linux-lanes* absent; fork maintains own CI)."
+    },
+    {
+      "upstreamPrs": [
+        "#9181",
+        "#9183",
+        "#9178",
+        "#9218"
+      ],
+      "upstreamSha": "2a11ff3dfe,3e5879251c,fc7eb31a5b,eaf93fb281",
+      "decision": "DEFERRED",
+      "reason": "SQLite threads PR 13a/18 (#9181 touching excluded app-host.html, #9183) and SQLite/Desktop stage c2 FlippedRegistry & recovery page (#9178, #9218); deferred with the SQLite threads architectural chain (#8728/#8810/#8939/#8943/#8945)."
+    },
+    {
+      "upstreamPrs": [
+        "#9008",
+        "#9192"
+      ],
+      "upstreamSha": "0065274935,9b24cd62c5",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Places S10 cross-place commands and places e2e secret scan test fix depend on 14+ absent own-places/own-server-links/server-cloud-links/bot-link/place-new-bot files."
+    },
+    {
+      "upstreamPrs": [
+        "#8874",
+        "#9130",
+        "#9111"
+      ],
+      "upstreamSha": "42a90fbdc0,b0b1bb2148,4110a54ce2",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Grok Build bridge close capability, stdin readline fix, and JSONL agent stores depend on Q12-held #8504 (server/drivers/grok-build/*)."
+    },
+    {
+      "upstreamPrs": [
+        "#8869"
+      ],
+      "upstreamSha": "015d300805",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Fluffy fur and studio metallic avatar renderer depends on absent packages/phone-protocol/src/open-bot-avatar/dom/fluffy/*."
+    },
+    {
+      "upstreamPrs": [
+        "#8995"
+      ],
+      "upstreamSha": "ccc00ac386",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Warm pi process per conversation depends on absent server/drivers/pi-session.ts refactor chain."
+    },
+    {
+      "upstreamPrs": [
+        "#9266"
+      ],
+      "upstreamSha": "3307ebe2a7",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Cloud browser sandbox close/delete depends on 5 absent server/cloud-browser/* files."
+    },
+    {
+      "upstreamPrs": [
+        "#8940",
+        "#9256",
+        "#9275"
+      ],
+      "upstreamSha": "8f23bf6eab,36f5e324bc,01b5742ee3",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "reason": "Q21 (decisions-2026-12-10.md): Routine scripts VM, confirmable cards/fetch, and approved-app/memory/call caps directly import psychoscript introduced by excluded #8736 (Skill Burgers); held with #8857 pending user ruling on standalone psychoscript."
     }
   ],
   "historicalGapBackfill": {
