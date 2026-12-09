@@ -167,6 +167,8 @@ export interface SettingsIndexEntry {
   jump?: "apps" | "automations" | "shortcuts" | "bot";
   /** where Simple mode shows this row, when that is another page than Advanced's (General's language on This app) */
   simple?: { page: SettingsPageId; anchor?: string };
+  /** for bots only, in English: what the row is and the state it depends on, when its path alone would mislead */
+  note?: string;
 }
 
 const desk = (ctx: SettingsContext) => ctx.desktop && !ctx.client;
