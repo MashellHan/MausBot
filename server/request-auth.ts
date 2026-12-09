@@ -213,6 +213,12 @@ export const PROXY_HEADERS = [
 
 /** Security: loopback trust rests on the Host header, which any client writes, so a request is remote (never the owner)
  * when it came through a proxy, over the IPC socket, or from another machine's address, as on a LAN listener. */
+/** A paired phone's request. The companion marks everything it forwards and the mark only narrows, so this also
+ * covers the standalone companion, which has no desktop token and so never sets `companionDevice`. */
+export function fromPairedDevice(req: IncomingMessage, auth: RequestAuth): boolean {
+  return (auth.kind === "loopback" && auth.companionDevice !== undefined) || req.headers?.["x-openmausbot-companion"] === "1";
+}
+
 export function isProxied(req: IncomingMessage): boolean {
   if (ipcPeer(req) || networkPeer(req)) return true;
   return PROXY_HEADERS.some((name) => req.headers[name] !== undefined);

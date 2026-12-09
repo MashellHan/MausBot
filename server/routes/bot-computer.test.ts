@@ -88,6 +88,8 @@ async function createFixture(options: {
     computerControl: {
       snapshot: () => makeSnapshot({ held: options.held ?? false }),
       release,
+      releaseLease: vi.fn(() => ({ snapshot: makeSnapshot({ held: false }), released: true })),
+      beat: vi.fn(() => true),
       take,
       acquireLease,
     },
