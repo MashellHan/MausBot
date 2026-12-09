@@ -53,7 +53,7 @@ it("keeps direct and desktop-external provider secrets in this App run through a
     expect(readFileSync(configFile, "utf8")).not.toContain(mcpSecret);
     expect(JSON.parse(readFileSync(captured, "utf8")).mcpServers.session_notes.headers.Authorization).toBe(mcpSecret);
     await fixture.stop(); await fixture.start();
-    expect((await (await fetch(fixture.url + "/api/mcp/servers")).json() as any).servers.some((row: any) => row.name === "session_notes")).toBe(true);
+    expect((await (await fetch(fixture.url + "/api/mcp/servers", { headers: { origin: fixture.url, "x-openmausbot-desktop-owner": OWNER } })).json() as any).servers.some((row: any) => row.name === "session_notes")).toBe(true);
     expect((await fetch(fixture.url + "/api/config", { headers: { "x-forwarded-for": "203.0.113.8" } })).status).toBe(403);
   } finally { await fixture.close(); }
 }, 120_000);
@@ -81,7 +81,7 @@ it.each(["deny", "drop", "drop-commit"])("does not commit a session key when the
         headers: { Authorization: "Bearer synthetic-denied" }, enabled: false }), signal: AbortSignal.timeout(15_000) });
       expect(mcp.status).toBeGreaterThanOrEqual(500);
       expect(readFileSync(file)).toEqual(before);
-      expect((await (await fetch(fixture.url + "/api/mcp/servers")).json() as any).servers.some((row: any) => row.name === "denied_notes")).toBe(false);
+      expect((await (await fetch(fixture.url + "/api/mcp/servers", { headers: { origin: fixture.url, "x-openmausbot-desktop-owner": OWNER } })).json() as any).servers.some((row: any) => row.name === "denied_notes")).toBe(false);
     }
   } finally { await fixture.close(); }
 }, 120_000);
