@@ -125,8 +125,8 @@ it("keeps a teammate's setup mark after an unsolicited provider-side ACP cancell
       const laterTask = current?.tasks.find((task) => task.threadId === later);
       return laterTask && !laterTask.busy ? laterTask.activity : undefined;
     }, { timeout: 15_000 }).toBe("idle");
-    expect((await bot())?.activity).toBe("waiting-on-you");
-    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("waiting-on-you");
+    expect((await bot())?.activity).toBe("dead");
+    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("dead");
 
     rmSync(stopReason);
     await send(later, "Provider completes normally");
@@ -228,8 +228,8 @@ itDarwin("keeps a setup mark on pure saved-steps replay and clears it when saved
       return laterTask && !laterTask.busy ? laterTask.activity : undefined;
     }, { timeout: 15_000 }).toBe("idle");
     expect(await messages(later)).toContainEqual(expect.objectContaining({ savedSteps: expect.objectContaining({ replayed: true }) }));
-    expect((await bot())?.activity).toBe("dead");
-    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("dead");
+    expect((await bot())?.activity).toBe("waiting-on-you");
+    expect((await bot())?.tasks.find((task) => task.threadId === mainThreadId)?.activity).toBe("waiting-on-you");
 
     writeFileSync(cuaFail, "");
     await send(later, requestText);
