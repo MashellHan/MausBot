@@ -34,21 +34,21 @@ function gateState(selected: string[]) {
 }
 
 describe("CI concurrency", () => {
-  it("supersedes old PR checks but never cancels a running main or merge-queue run", () => {
+  it("gives every push to main its own run, and never cancels a running main or merge-queue run", () => {
     expect(workflow.on.push.branches).toEqual(["main"]);
     expect(workflow.on).toHaveProperty("merge_group");
     expect(decision(prContext("synchronize", null))).toMatchObject({ group: "ci-pr-134", cancel: true });
-    expect(decision({ github: { event_name: "push", ref: "refs/heads/main" } })).toMatchObject({ group: "ci-refs/heads/main", cancel: false });
+    expect(decision({ github: { event_name: "push", ref: "refs/heads/main", sha: "deadbeef1234" } })).toMatchObject({ group: "ci-push-deadbeef1234", cancel: false });
     expect(decision({ github: { event_name: "merge_group", event: { merge_group: { head_ref: "refs/heads/queue" } } } }))
       .toMatchObject({ group: "ci-refs/heads/queue", cancel: false });
   });
 
-  it("keeps main's pushes to one running and one waiting run, and gives every other run a group no push joins", () => {
-    // One group for every main push: GitHub keeps the running run and only
-    // the newest waiting one, so a burst of merges cannot pile up runs. A
-    // merge group has its own ref; the nightly run and each manual run (the
-    // release lane among them) are named by event and branch, so a push
-    // never replaces one that is waiting.
+  it("gives every other run a group no push joins", () => {
+    // A push's group is its commit, so no merge cancels or replaces another
+    // merge's run and a red main names the merge that broke it. A merge group
+    // has its own ref; the nightly run and each manual run (the release lane
+    // among them) are named by event and branch, so a push never replaces one
+    // that is waiting.
     expect(decision({ github: { event_name: "schedule", ref: "refs/heads/main" } }).group).toBe("ci-schedule-refs/heads/main");
     expect(decision({ github: { event_name: "workflow_dispatch", ref: "refs/heads/release/v1" } }).group).toBe("ci-workflow_dispatch-refs/heads/release/v1");
   });
