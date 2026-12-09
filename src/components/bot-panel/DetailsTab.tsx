@@ -1,45 +1,40 @@
-import { Calendar, CalendarPlus, ChevronRight, Laptop, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useTailnetAutoSync } from "@/lib/tailnet-auto-sync";
 import { currentTaskBot, type Bot } from "@/state/store";
-import { useChatMoreItems } from "../ChatMoreMenu";
 import { EffortRow, ModelPicker } from "../ModelPicker";
-import type { SidebarMenuItem } from "../SidebarPopoverMenu";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
+import { ComputerCard } from "./ComputerTab";
 import { BotConversations } from "./Conversations";
 import type { SimplePageId } from "./page-registry";
+import { RoutinesCard } from "./Routines";
 import { TryAsking } from "./TryAsking";
-import { Card, CardLabel, LabelAction, panelActionCls, panelTabStackCls, NavRow, RowIcon, rowCls, RowText } from "./rows";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { panelTabStackCls, RowIcon, rowCls, RowText } from "./rows";
+import { useStoreSelector } from "@/state/store-select";
 import { newChatBot } from "@/state/new-chat";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
-export const CONVERSATION_ITEMS = ["find", "start-fresh", "share-team", "share-person", "usage", "activity", "inspector"];
+/** While a blank chat is open the chat shows it, not the conversation it covers: the Model and Reasoning rows show and
+ * set the blank chat's choices, which the first send applies to the conversation it makes. */
+export function useShownThread(bot: Bot): Bot {
+  const newChat = useStoreSelector((state) => state.newChat);
+  return currentTaskBot(newChatBot(bot, newChat));
+}
 
-/** A ⋯ menu item drawn as a panel row: the same label, icon, value and handler. */
-export function ItemRow({ item }: { item: SidebarMenuItem }) {
-  // Only the usage value is long text that should wrap; shortcuts and other values keep their full width.
-  const wrapsValue = item.key === "usage";
+export function ModelRows({ bot, show }: { bot: Bot; show: "model" | "reasoning" }) {
+  const thread = useShownThread(bot);
+  if (show === "reasoning") return <EffortRow bot={thread} threadId={thread.threadId} className="px-1 [&>*:first-child]:mt-0" />;
   return (
-    <button
-      type="button"
-      data-panel-item={item.key}
-      disabled={item.disabled}
-      title={item.title}
-      aria-pressed={item.active || undefined}
-      onClick={item.onSelect}
-      className={cn(rowCls, "w-full rounded-lg text-start enabled:hover:bg-ink/[0.04] disabled:cursor-default disabled:opacity-45")}
-    >
-      <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary [&_svg]:size-4" aria-hidden="true">
-        {item.icon}
-      </span>
-      <span className={cn("min-w-0 truncate text-[14px] font-medium", !wrapsValue && "flex-1", item.active ? "text-accent-text" : "text-ink")}>{item.label}</span>
-      {item.trailing && <span className={cn("flex items-center", wrapsValue ? "min-w-0 flex-1 justify-end text-end" : "shrink-0")}>{item.trailing}</span>}
-      {item.key !== "find" && item.key !== "start-fresh" && <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />}
-    </button>
+    <div data-panel-row="model" className={rowCls}>
+      <ModelPicker
+        key={thread.threadId}
+        bot={thread}
+        contained
+        threadId={thread.threadId}
+        label={<span className="flex shrink-0 items-center gap-2.5"><RowIcon icon={Sparkles} /><RowText title={t("model.simple.model")} /></span>}
+      />
+    </div>
   );
 }
 
@@ -48,93 +43,12 @@ export function DetailsTab({ bot, derived, onOpen }: {
   derived: Derived;
   onOpen: (page: SimplePageId) => void;
 }) {
-  const { items } = useChatMoreItems(bot);
-  const dispatch = useStoreDispatch();
-  // While a blank chat is open the chat shows it, not the conversation it covers: the Model and Reasoning rows show and
-  // set the blank chat's choices, which the first send applies to the conversation it makes.
-  const newChat = useStoreSelector((state) => state.newChat);
-  const hostLabel = useStoreSelector((state) => state.config?.hostLabel || state.config?.computerName || "");
-  const tailnetSync = useTailnetAutoSync();
-  const thread = currentTaskBot(newChatBot(bot, newChat));
-  const routinesOn = derived.botRoutines.filter((routine) => routine.enabled).length;
-  const conversationItems = CONVERSATION_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
-  const runningMachine = hostLabel.trim() || tailnetSync?.here?.name?.trim() || "";
-  const isCurrentComputer = tailnetSync ? tailnetSync.here.local : true;
-
   return (
     <div data-panel-tabpanel="details" className={panelTabStackCls}>
-      {/* One row style down the whole tab: flat rows under quiet labels, no cards. */}
-      <section data-panel-card="model">
-        {runningMachine && (
-          <div data-panel-row="running-machine" className={cn(rowCls, "rounded-lg")}>
-            <RowIcon icon={Laptop} />
-            <RowText title={t("botPanel.runningOn")} />
-            <span
-              data-panel-running-machine=""
-              className="min-w-0 truncate text-end text-[13px] text-ink-secondary"
-              title={runningMachine}
-            >
-              {isCurrentComputer ? t("botPanel.runningOnThisComputer", { name: runningMachine }) : runningMachine}
-            </span>
-          </div>
-        )}
-        <div data-panel-row="model" className={cn(rowCls, "rounded-lg")}>
-          <ModelPicker
-            key={thread.threadId}
-            bot={thread}
-            contained
-            threadId={thread.threadId}
-            label={<span className="flex shrink-0 items-center gap-2.5"><RowIcon icon={Sparkles} /><RowText title={t("model.simple.model")} /></span>}
-          />
-        </div>
-        {/* The picker hides its own reasoning row when contained, so this tab draws it as its own row. */}
-        <EffortRow
-          bot={thread}
-          threadId={thread.threadId}
-          compact
-          className={cn(rowCls, "min-w-0 flex-1 rounded-lg")}
-          label={<span className="flex shrink-0 items-center gap-2.5"><RowIcon icon={Sparkles} /><RowText title={t("model.simple.reasoning")} /></span>}
-        />
-      </section>
-
-      <BotConversations bot={bot} />
-
+      <BotConversations bot={bot} onOpen={onOpen} />
+      <RoutinesCard bot={bot} routines={derived.botRoutines} onOpen={onOpen} />
+      <ComputerCard bot={bot} />
       <TryAsking bot={bot} />
-
-      {conversationItems.length > 0 && (
-        <section data-panel-card="conversation">
-          <CardLabel>{t("botPanel.section.conversation")}</CardLabel>
-          {conversationItems.map((item) => <ItemRow key={item.key} item={item} />)}
-        </section>
-      )}
-
-      {derived.botRoutines.length === 0 ? (
-        <section data-panel-empty="routines">
-          <CardLabel action={<LabelAction data-panel-automations="" onClick={() => dispatch({ type: "showRoutines", view: "list" })}>{t("sidebar.nav.automations")}</LabelAction>}>
-            {t("botSettings.simple.routines")}
-          </CardLabel>
-          <button
-            type="button"
-            data-panel-page="routines"
-            title={t("botPanel.routines.emptyHint")}
-            onClick={() => onOpen("routines")}
-            className={cn(panelActionCls, "w-full")}
-          >
-            <CalendarPlus size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-            <span className="truncate">{t("botPanel.routines.add")}</span>
-          </button>
-        </section>
-      ) : (
-        <Card label={t("botSettings.simple.routines")} anchor="routines">
-          <NavRow
-            data-panel-page="routines"
-            icon={Calendar}
-            title={t("botSettings.simple.routines")}
-            value={routinesOn > 0 ? t("botPanel.routinesOn", { count: routinesOn }) : t("botPanel.none")}
-            onClick={() => onOpen("routines")}
-          />
-        </Card>
-      )}
     </div>
   );
 }

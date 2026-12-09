@@ -259,81 +259,32 @@ describe("bot setup and tools in the real renderer", () => {
       return (await agentBrowser(handle.binary, sessionEnv(handle), ["eval", js], 2_000)).result;
     };
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const computerSettings = '[data-computer-panel] button[aria-label="Bot settings"]';
-    const botPanelVisible = () => evaluate("Boolean(document.querySelector('#bot-panel')?.getClientRects().length)");
-    const openBotSettings = async () => {
-      if (await botPanelVisible()) return;
-      try {
-        await expect.poll(() => evaluate(`(() => {
-          const pill = document.querySelector('[data-chathead-pill]');
-          if (pill && pill.getAttribute('aria-expanded') !== 'true') pill.click();
-          const button = document.querySelector(${JSON.stringify(computerSettings)});
-          const panel = button?.closest('[data-computer-panel]');
-          if (!button || !panel || panel.getAnimations().some(animation => animation.playState === 'running')) return false;
-          const { x, y, width, height } = button.getBoundingClientRect();
-          return width > 0 && height > 0 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-        })()`), { timeout: 10_000 }).toBe(true);
-      } catch (original) {
-        const probe = await diagnosticEval(`(() => {
-          const button = document.querySelector(${JSON.stringify(computerSettings)});
-          const panel = button?.closest('[data-computer-panel]');
-          const rect = button?.getBoundingClientRect();
-          const hit = rect && rect.width > 0 && rect.height > 0 ? document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) : null;
-          return {
-            hasButton: Boolean(button),
-            panelCount: document.querySelectorAll('[data-computer-panel]').length,
-            runningAnims: panel ? panel.getAnimations().filter(a => a.playState === 'running').length : null,
-            rect: rect ? { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height) } : null,
-            hitTag: hit?.tagName?.toLowerCase() ?? null,
-            hitInButton: Boolean(button && hit && button.contains(hit)),
-          };
-        })()`).catch((err: unknown) => ({ unavailable: err instanceof Error ? err.name : "ProbeError" }));
-        console.error("openBotSettings pre-click diagnostic", JSON.stringify(probe));
-        throw original;
-      }
-      await agentBrowser(browser.binary, sessionEnv(browser), ["click", computerSettings]);
-      await expect.poll(botPanelVisible, { timeout: 10_000 }).toBe(true);
+    // The bot's panel opens from the chat header's pill; click it only while closed.
+    const openPanel = () => expect.poll(() => evaluate(`(() => {
+      if (document.querySelector('[data-chathead-pill][aria-expanded="true"]')) return true;
+      document.querySelector('[data-chathead-pill]')?.click();
+      return false;
+    })()`), { timeout: 10_000 }).toBe(true);
+    // The panel's ⋯ opens once the panel, a lazy chunk, has painted; other ⋯ buttons on the page share its name. A
+    // setting's pop-up (Apps, say) sits over the panel, so close it first.
+    const openPanelMore = () => expect.poll(() => evaluate(`(() => {
+      const popupClose = document.querySelector('[data-setting-popup] [data-setting-popup-close]');
+      if (popupClose) { popupClose.click(); return false; }
+      const more = document.querySelector('[data-panel-more]')?.closest('button');
+      if (!more) return false;
+      if (more.getAttribute('aria-expanded') !== 'true') more.click();
+      return true;
+    })()`), { timeout: 10_000 }).toBe(true);
+    // Its MCP servers are on Bot settings (the panel's gear) → Apps it can use, a pop-up over the panel.
+    const openApps = async () => {
+      await openPanel();
       await expect.poll(() => evaluate(`(() => {
-        const panel = document.querySelector('#bot-panel');
-        if (!panel || panel.getAnimations().some(animation => animation.playState === 'running')) return false;
-        const { x, y, width, height } = panel.getBoundingClientRect();
-        return width > 0 && height > 0 && x >= 0 && x + width <= innerWidth;
+        if (document.querySelector('[data-panel-page-view="settings"]')) return true;
+        const gear = document.querySelector('[data-panel-gear]');
+        if (gear) gear.click();
+        return false;
       })()`), { timeout: 10_000 }).toBe(true);
-    };
-    const appsEntryState = (expectedBotName: string) => diagnosticEval(`(() => {
-      const panel = document.querySelector('#bot-panel');
-      const gear = document.querySelector('[data-panel-gear]');
-      const pill = document.querySelector('[data-chathead-pill]');
-      const page = panel?.querySelector('[data-panel-page-view]')?.getAttribute('data-panel-page-view') ?? null;
-      const tab = panel?.querySelector('[data-panel-tab][aria-selected="true"]')?.getAttribute('data-panel-tab') ?? null;
-      const mode = localStorage.getItem('omb-interface-mode');
-      return {
-        mode: mode === 'raw' || mode === 'simple' || mode === 'advanced' ? mode : null,
-        viewport: { width: innerWidth, height: innerHeight },
-        panel: { exists: !!panel, visible: !!panel?.getClientRects().length,
-          botMatchesExpected: panel?.querySelector('#bot-settings-title')?.textContent?.trim() === ${JSON.stringify(expectedBotName)} },
-        pill: { expanded: pill?.getAttribute('aria-expanded') ?? null,
-          botMatchesExpected: pill?.querySelector(':scope > span[dir="auto"]')?.textContent?.trim() === ${JSON.stringify(expectedBotName)} },
-        gear: { count: document.querySelectorAll('[data-panel-gear]').length, inPanel: !!panel?.contains(gear), visible: !!gear?.getClientRects().length },
-        page: page?.slice(0, 32) ?? null, tab: tab?.slice(0, 32) ?? null,
-        settings: !!panel?.querySelector('[data-panel-settings]'), apps: !!panel?.querySelector('[data-panel-page="apps"]'),
-        computerPanel: !!document.querySelector('[data-computer-panel]')?.getClientRects().length,
-      };
-    })()`);
-    const openApps = async (expectedBotName: string) => {
-      let afterGear: unknown;
-      try {
-        await openBotSettings();
-        await expect.poll(() => evaluate("(() => { const gear = document.querySelector('[data-panel-gear]'); gear?.click(); return Boolean(gear); })()"), { timeout: 10_000 }).toBe(true);
-        afterGear = await appsEntryState(expectedBotName).catch((error: unknown) => ({ unavailable: error instanceof Error ? error.name : "UiReadError" }));
-        await expect.poll(() => evaluate("Boolean(document.querySelector('[data-panel-page=\"apps\"]'))"), { timeout: 10_000 }).toBe(true);
-      } catch (original) {
-        try {
-          const afterWait = await appsEntryState(expectedBotName).catch((error: unknown) => ({ unavailable: error instanceof Error ? error.name : "UiReadError" }));
-          console.error("Apps entry failure diagnostic", JSON.stringify({ afterGear, afterWait }));
-        } catch {}
-        throw original;
-      }
+      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-panel-page=\"apps\"]'))"), { timeout: 10_000 }).toBe(true);
       await evaluate("document.querySelector('[data-panel-page=\"apps\"]').click(); true");
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Connect another app");
     };
@@ -387,59 +338,14 @@ describe("bot setup and tools in the real renderer", () => {
     expect(await evaluate("Boolean(document.querySelector('[data-simple-mcp]'))")).toBe(false);
     const settingsPage = () => evaluate("document.querySelector('[data-settings-page][aria-current=\"page\"]')?.getAttribute('data-settings-page') ?? null");
     const searchValue = () => evaluate("document.querySelector('[data-settings-search]')?.value ?? null");
-    const settleButton = async (
-      surfaceSelector: string | null,
-      buttonSelector: string,
-      match?: string,
-    ) => {
-      await evaluate("delete window.__qa507SettleRect; true");
-      await expect.poll(() => evaluate(`(() => {
-        const surface = ${surfaceSelector ? `document.querySelector(${JSON.stringify(surfaceSelector)})` : "null"};
-        if (surface && surface.getAnimations().some((animation) => animation.playState === 'running')) {
-          window.__qa507SettleRect = null;
-          return false;
-        }
-        const matches = ${match
-          ? `[...document.querySelectorAll(${JSON.stringify(buttonSelector)})].filter((node) => node.textContent.trim() === ${JSON.stringify(match)} && node instanceof HTMLElement && !node.disabled && node.checkVisibility())`
-          : `[...document.querySelectorAll(${JSON.stringify(buttonSelector)})].filter((node) => node instanceof HTMLElement && !node.disabled && node.checkVisibility())`};
-        if (matches.length !== 1) {
-          window.__qa507SettleRect = null;
-          return false;
-        }
-        const button = matches[0];
-        const { left, top, width, height } = button.getBoundingClientRect();
-        if (width <= 0 || height <= 0 || top < 0 || top + height > innerHeight) {
-          window.__qa507SettleRect = null;
-          return false;
-        }
-        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
-        if (hit !== button && !button.contains(hit)) {
-          window.__qa507SettleRect = null;
-          return false;
-        }
-        const next = [Math.round(left), Math.round(top), Math.round(width), Math.round(height)].join(',');
-        const stable = window.__qa507SettleRect === next;
-        window.__qa507SettleRect = next;
-        return stable;
-      })()`), { timeout: 10_000, interval: 50 }).toBe(true);
-    };
-    // The panel's Usage row shows what this bot has spent and opens Settings on Spending, in Advanced mode.
+    // Usage in the panel's ⋯ shows what this bot has spent and opens Settings on Spending, in Advanced mode.
     const openPanelUsage = async () => {
-      await openBotSettings();
-      // Back out of any page to the panel's tabs, then to Details.
-      await expect.poll(() => evaluate(`(() => {
-        const back = document.querySelector('[data-panel-back]');
-        if (back) { back.click(); return false; }
-        if (document.querySelector('[data-panel-tabpanel="details"]')) return true;
-        [...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent.trim() === 'Details')?.click();
-        return false;
-      })()`), { timeout: 10_000 }).toBe(true);
-      await expect.poll(() => evaluate(`Boolean(document.querySelector('#bot-panel [data-panel-item="usage"]')?.textContent?.includes('$0.01'))`), { timeout: 10_000 }).toBe(true);
-      await settleButton("#bot-panel", '#bot-panel [data-panel-item="usage"]');
-      const state = await ui("snapshot", "--interactive");
-      const cost = Object.entries(state.refs as Record<string, { role: string; name: string }>)
-        .filter(([, entry]) => entry.role === "button" && entry.name.startsWith("Usage") && entry.name.includes("$0.01"));
-      expect(cost).toHaveLength(1);
+      await openPanel();
+      await openPanelMore();
+      const usageItems = async () => Object.entries((await ui("snapshot", "--interactive")).refs as Record<string, { role: string; name: string }>)
+        .filter(([, entry]) => (entry.role === "menuitem" || entry.role === "button") && entry.name.startsWith("Usage") && entry.name.includes("$0.01"));
+      await expect.poll(async () => (await usageItems()).length, { timeout: 10_000 }).toBe(1);
+      const cost = await usageItems();
       await ui("click", "--ref", `@${cost[0][0]}`);
       try {
         await expect.poll(settingsPage, { timeout: 15_000 }).toBe("usage");

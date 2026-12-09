@@ -71,3 +71,7 @@ export function SidebarInboxRow({ corner = false, icons, large, running, hideEmp
     </div>
   );
 }
+
+export function SidebarInboxButton({ running }: { className: string; iconSize: number; running: boolean }) {
+  return <SidebarInboxRow corner icons={false} large={false} running={running} />;
+}

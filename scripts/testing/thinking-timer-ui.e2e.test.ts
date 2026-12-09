@@ -97,19 +97,11 @@ function elapsedSeconds(text: string): number {
 }
 
 async function openConversations(handle: string, name: string): Promise<void> {
-  let settingsOpened = false;
-  await waitUntil(async () => {
-    const phase = (await ui("eval", handle, "--js", `(() => {
-      if (document.querySelector('[data-panel-card="conversations"] [data-sidebar-thread-row]')) return "ready";
-      if (${settingsOpened}) return "waiting";
-      const settings = document.querySelector('[data-computer-panel] button[aria-label="Bot settings"]');
-      if (settings) { settings.click(); return "settings"; }
-      document.querySelector('[data-chathead-pill][aria-expanded="false"]')?.click();
-      return "profile";
-    })()`)).result;
-    if (phase === "settings") settingsOpened = true;
-    return phase === "ready";
-  }, 10_000, `${name}'s conversations to show`);
+  await waitUntil(async () => (await ui("eval", handle, "--js", `(() => {
+    if (document.querySelector('[data-panel-card="conversations"] button[data-conversation]')) return true;
+    document.querySelector('[data-chathead-pill][aria-expanded="false"]')?.click();
+    return false;
+  })()`)).result, 10_000, `${name}'s conversations to show`);
 }
 
 async function waitUntil<T>(probe: () => Promise<T>, timeoutMs: number, what: string): Promise<T> {
@@ -161,17 +153,21 @@ describe("the thinking timer stays anchored across a thread switch", () => {
       const title = document.querySelector('.turn-presence [title]')?.getAttribute('title');
       return title?.split(' · ').find(part => /^(?:\\d+m )?\\d+s$/.test(part)) ?? null;
     })()`);
-    const threadRow = (threadId: string) => `[data-panel-card="conversations"] [data-sidebar-thread-row="${threadId}"]`;
+    // The panel's Threads card lists the latest threads (both of this case's), the open one marked current.
+    const threadRow = (threadId: string) => `[data-panel-card="conversations"] button[data-conversation="${threadId}"]`;
     const selectThread = (threadId: string) => evaluate(`document.querySelector('${threadRow(threadId)}')?.click(); true`);
-    const isCurrent = (threadId: string) => evaluate(`Boolean(document.querySelector('${threadRow(threadId)}[aria-current="page"]'))`);
+    const isCurrent = (threadId: string) => evaluate(`Boolean(document.querySelector('${threadRow(threadId)}[aria-current="true"]'))`);
     const taskOf = async (threadId: string) =>
       (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === info.botId).tasks.find((task: any) => task.threadId === threadId);
 
     const busyThread = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === info.botId).threadId;
     const otherThread = (await api("POST", `/api/bots/${info.botId}/tasks`, { select: false })).task.threadId;
     await openConversations(info.ui, "Pepper");
-    await waitUntil(() => evaluate(`Boolean(document.querySelector('${threadRow(otherThread)}') &&
-      document.querySelector('${threadRow(busyThread)}[aria-current="page"]'))`), 10_000, "both conversations to show with the original selected");
+    await waitUntil(() => evaluate(`Boolean(document.querySelector('${threadRow(otherThread)}'))`), 10_000, "the new thread's row to appear");
+    // Creating a thread selects it on the server. Pin the original thread in
+    // the renderer before sending the turn whose stamp this case observes.
+    await selectThread(busyThread);
+    await waitUntil(() => isCurrent(busyThread), 10_000, "the original thread to become current");
 
     await ui("type", info.ui, "--name", "Message Pepper", "--text", "hello");
     await ui("press", info.ui, "--keys", "Enter");

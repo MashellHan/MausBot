@@ -300,6 +300,7 @@ export function ChatShareMenu({ bot, className, textOnly = false }: { bot: Bot; 
 }
 
 /** The Share button's items: the bot as a template, then this conversation copied or downloaded. */
+
 const exportItems = (items: SidebarMenuItem[]): SidebarMenuItem[] => [
   ...items.filter((item) => item.key === TEMPLATE_ITEM).map((item) => ({ ...item, separatorBefore: false })),
   ...items.filter((item) => EXPORT_ITEMS.includes(item.key)).map((item, index) => ({
@@ -353,6 +354,47 @@ export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
           title={t("chat.more")}
         >
           <MoreHorizontal size={18} />
+        </span>
+      )}
+    />
+  );
+}
+
+const PANEL_THREAD_ITEMS = ["find", "start-fresh", "set-main", "share-team", "share-person", "usage", "activity", "inspector"];
+
+const startsGroup = (items: SidebarMenuItem[]) => items.map((item, index) => ({ ...item, heading: undefined, separatorBefore: index === 0 }));
+
+/** The bot panel's one ⋯: this bot's settings, this thread's actions, then Publish and this thread copied or downloaded. */
+export function PanelMoreMenu({ bot, className, place = "home" }: PanelMoreProps): JSX.Element {
+  const team = useTeamName();
+  const menu = <PanelMoreSheet key={bot.threadId} bot={bot} className={className} place={place} />;
+  if (!team) return menu;
+  const share = <ShareBotButton bot={bot} className={className} headerMenu={<ExportMore key={bot.threadId} bot={bot} />} />;
+  // The first page reads gear, ⋯, Share from its start edge; an inner page's header ends on ⋯.
+  return place === "home" ? <>{menu}{share}</> : <>{share}{menu}</>;
+}
+
+/** `home`: a round button at the panel's start, opening from that edge. `page`: an inner page's header button at its end,
+ * opening from the end edge. */
+type PanelMorePlace = "home" | "page";
+type PanelMoreProps = { bot: Bot; className: string; place?: PanelMorePlace };
+
+// Bot settings is the gear beside this menu in the panel's header, not an item in it.
+function PanelMoreSheet({ bot, className, place }: PanelMoreProps): JSX.Element {
+  const home = place === "home";
+  const { items } = useChatMoreItems(bot);
+  const thread = PANEL_THREAD_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
+  const sheet = [...startsGroup(thread), ...startsGroup(exportItems(items))].map((item, index) => index === 0 ? { ...item, separatorBefore: false } : item);
+  return (
+    <SidebarPopoverMenu
+      items={sheet}
+      ariaLabel={t("chat.more")}
+      align={home ? "start" : "end"}
+      triggerClassName={home ? "rounded-full" : "rounded-lg"}
+      triggerTitle={t("chat.more")}
+      renderTrigger={({ open }) => (
+        <span data-panel-share data-panel-more className={cn(className, open && (home ? ELEVATED_OPEN : "bg-ink/[0.08] text-ink"))}>
+          <MoreHorizontal size={16} aria-hidden="true" />
         </span>
       )}
     />

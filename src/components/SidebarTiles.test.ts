@@ -126,26 +126,35 @@ describe("the tile grid", () => {
   const grid = (primary: Bot | null, pinned: Bot[]) => {
     const bots = [...(primary ? [primary] : []), ...pinned];
     const row = (candidate: Bot) => botRowProps({ ...initialState, bots, selectedId: "", activeView: "chat" }, dispatch, candidate, { density: "comfortable", query: "", onMenu });
-    return renderToStaticMarkup(createElement(SidebarTileGrid, { primary, pinned, row }));
+    return renderToStaticMarkup(createElement(SidebarTileGrid, { primary, pinned, row, dispatch }));
   };
   const tiles = (html: string) => [...html.matchAll(/data-sidebar-bot-row="([^"]+)" data-sidebar-tile="([^"]+)" draggable="(true|false)"/g)]
     .map(([, id, kind, draggable]) => `${kind}:${id}${draggable === "true" ? ":drag" : ""}`);
 
   afterEach(() => setPinnedCircleOrder([]));
 
-  it.each([0, 1, 2, 3, 5])("puts the main bot first, then %i pinned bots, as same-size tiles in one centred, wrapping grid", (count) => {
+  it.each([0, 1, 2, 3, 5])("puts the main bot first, then %i pinned bots, as same-size draggable tiles in one centred, wrapping grid", (count) => {
     const html = grid(main, pins(count));
-    const drag = count > 1 ? ":drag" : "";
-    expect(tiles(html)).toEqual(["primary:mausbot", ...pins(count).map((pin) => `pinned:${pin.id}${drag}`)]);
-    expect(html).toMatch(/^<div data-sidebar-tiles="" class="flex max-h-\[40vh\] flex-wrap justify-center gap-1 overflow-y-auto /);
+    expect(tiles(html)).toEqual(["primary:mausbot:drag", ...pins(count).map((pin) => `pinned:${pin.id}:drag`)]);
+    expect(html).toMatch(/^<div data-sidebar-tiles="" class="flex max-h-\[40vh\] flex-wrap justify-center gap-x-1 gap-y-3 overflow-y-auto /);
     expect(html.match(/\bh-\[92px\] w-\[78px\]/g)).toHaveLength(count + 1);
     expect(html.match(/width="56px" height="56px"/g)).toHaveLength(count + 1);
     expect(html.match(/data-testid="chief-badge"/g)).toHaveLength(1);
   });
 
-  it("follows the saved pinned order after the main bot, which never moves", () => {
-    setPinnedCircleOrder(["pin2", "pin0", "mausbot"]);
-    expect(tiles(grid(main, pins(3)))).toEqual(["primary:mausbot", "pinned:pin2:drag", "pinned:pin0:drag", "pinned:pin1:drag"]);
+  it("places the main bot where the saved order has it, like any pinned tile", () => {
+    setPinnedCircleOrder(["pin2", "mausbot", "pin0"]);
+    expect(tiles(grid(main, pins(3)))).toEqual(["pinned:pin2:drag", "primary:mausbot:drag", "pinned:pin0:drag", "pinned:pin1:drag"]);
+  });
+
+  it("leads with the main bot when the saved order lacks it", () => {
+    setPinnedCircleOrder(["pin2", "pin0"]);
+    expect(tiles(grid(main, pins(3)))).toEqual(["primary:mausbot:drag", "pinned:pin2:drag", "pinned:pin0:drag", "pinned:pin1:drag"]);
+  });
+
+  it("offers Alt+Up/Down only on a tile that has a neighbour to move past", () => {
+    expect(grid(main, [])).not.toContain("aria-keyshortcuts");
+    expect(grid(main, pins(1)).match(/aria-keyshortcuts="Alt\+ArrowUp Alt\+ArrowDown"/g)).toHaveLength(2);
   });
 
   it("shows the pinned tiles alone when there is no main bot, and nothing when there is neither", () => {
@@ -158,7 +167,7 @@ describe("the tile grid", () => {
     const html = grid(main, pins(5));
     const tile = Number(/data-sidebar-tile="primary"[^>]*class="[^"]*\bw-\[(\d+)px\]/.exec(html)![1]);
     const gridClass = /data-sidebar-tiles="" class="([^"]*)"/.exec(html)![1]!;
-    const gap = 4 * Number(/\bgap-(\d+)\b/.exec(gridClass)![1]);
+    const gap = 4 * Number(/\bgap-(?:x-)?(\d+)\b/.exec(gridClass)![1]);
     const gutters = 2 * 4 * Number(/\bpx-(\d+)\b/.exec(gridClass)![1]);
     const across = (room: number) => Math.floor((room + gap) / (tile + gap));
     expect(across(width - gutters)).toBe(columns);

@@ -1,6 +1,6 @@
 import { localizedTaskTitle } from "@/lib/task-title";
 import { ChevronRight, Lock, UserRound, Users } from "lucide-react";
-import { useEffect, type ComponentProps, type MouseEvent } from "react";
+import { useEffect, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -46,7 +46,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
   onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
   memoryAlert?: string | null;
 }) {
-  const open = useStoreSelector((state) => remoteClient ? state.settingsOpen : state.computerOpen), pendingQueued = useStoreSelector((state) => state.pendingQueued);
+  const settingsOpen = useStoreSelector((state) => state.settingsOpen), open = useStoreSelector((state) => remoteClient ? state.settingsOpen : state.computerOpen), pendingQueued = useStoreSelector((state) => state.pendingQueued);
   const remotePwa = isRemotePwaMode();
   const offlineCached = useStoreSelector((state) => remotePwa && !state.connected && Boolean(state.cachedHydrated));
   const pwaStatus = resolvePwaHeaderStatus({
@@ -72,6 +72,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
   // chunk came. The chip is the panel's main way in, so its chunk comes as soon as the chip shows.
   useEffect(() => preloadOverNetwork(BotSettingsDialog), []);
   return (
+    <PanelCovers open={settingsOpen}>
     <button
       type="button"
       data-chathead-pill
@@ -116,5 +117,21 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
         </span>
       )}
     </button>
+    </PanelCovers>
+  );
+}
+
+function PanelCovers({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-chathead-pill-slot={open ? "covered" : "shown"}
+      inert={open}
+      className={cn(
+        "flex min-w-0 max-w-full transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        open && "pointer-events-none scale-[0.96] opacity-0",
+      )}
+    >
+      {children}
+    </div>
   );
 }
