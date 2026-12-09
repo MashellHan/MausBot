@@ -637,7 +637,7 @@
   "backup.files": "Archivos",
   "backup.groups": "Grupos",
   "backup.import": "Importar copia de seguridad",
-  "backup.importHint": "Elige un archivo .ombbackup cifrado y valídalo antes de cambiar nada. Las copias de seguridad admiten hasta 10 GB de datos de la instalación. Las copias de seguridad antiguas de equipos y las plantillas compartibles aún se pueden importar desde Plantillas.",
+  "backup.importHint": "Elige un archivo .ombbackup cifrado y valídalo antes de cambiar nada. Las copias de seguridad admiten hasta 50 GB de datos de la instalación. Las copias de seguridad antiguas de equipos y las plantillas compartibles aún se pueden importar desde Plantillas.",
   "backup.importPassword": "Contraseña de esta copia de seguridad",
   "backup.importShort": "Recupera bots y conversaciones desde un archivo de copia.",
   "backup.messages": "Mensajes",
@@ -7022,7 +7022,7 @@
   "grokMove.connector.useHere": "Usar aquí",
   "grokMove.connector.turnOff": "Desactivar",
   "grokMove.connector.linkLabel": "Tu enlace MCP",
-  "grokMove.connector.group": "Tus agentes",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Tareas de tus agentes",
   "grokMove.connector.working": "Trabajando",
   "grokMove.connector.needsYou": "Te necesita",
@@ -7234,5 +7234,11 @@
   "engineSetup.cliUpdate.waitingFor": "Esperando a que {bot} termine…",
   "pwa.nav.aria": "Navegación de la app",
   "pwa.nav.home": "Inicio",
-  "pwa.nav.profile": "Perfil"
+  "pwa.nav.profile": "Perfil",
+  "phone.pair.relaySignedOut": "Sin conexión: el relay del teléfono de este ordenador necesita su propio inicio de sesión gratuito en {app}, aparte de Tu cuenta. Sirve el mismo correo.",
+  "grokMove.connector.thisComputer": "Tu enlace viene de la app de escritorio de {app} en tu ordenador. Abre allí Ajustes de Este ordenador y luego Importar y exportar.",
+  "apps.searchBots": "Buscar bots",
+  "apps.selectAllBots": "Seleccionar todos",
+  "apps.deselectAllBots": "Deseleccionar todos",
+  "apps.noBotsMatch": "Ningún bot coincide."
 }

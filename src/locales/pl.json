@@ -684,7 +684,7 @@
   "backup.files": "Pliki",
   "backup.groups": "Grupy",
   "backup.import": "Importuj kopię zapasową",
-  "backup.importHint": "Wybierz zaszyfrowany plik .ombbackup i zweryfikuj go, zanim cokolwiek zmienisz. Kopie zapasowe obsługują do 10 GB danych instalacji. Starsze kopie zapasowe zespołu i szablony do udostępniania nadal można importować z Szablonów.",
+  "backup.importHint": "Wybierz zaszyfrowany plik .ombbackup i zweryfikuj go, zanim cokolwiek zmienisz. Kopie zapasowe obsługują do 50 GB danych instalacji. Starsze kopie zapasowe zespołu i szablony do udostępniania nadal można importować z Szablonów.",
   "backup.importPassword": "Hasło do tej kopii zapasowej",
   "backup.importShort": "Przywróć boty i rozmowy z pliku kopii zapasowej.",
   "backup.messages": "Wiadomości",
@@ -7720,7 +7720,7 @@
   "grokMove.connector.useHere": "Użyj tutaj",
   "grokMove.connector.turnOff": "Wyłącz",
   "grokMove.connector.linkLabel": "Twój link MCP",
-  "grokMove.connector.group": "Twoje agenty",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Zadania od Twoich agentów",
   "grokMove.connector.working": "W toku",
   "grokMove.connector.needsYou": "Wymaga Twojej uwagi",
@@ -7932,5 +7932,11 @@
   "engineSetup.cliUpdate.waitingFor": "Oczekiwanie na zakończenie pracy przez {bot}…",
   "pwa.nav.aria": "Nawigacja aplikacji",
   "pwa.nav.home": "Start",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Brak połączenia: przekaźnik telefonu na tym komputerze wymaga osobnego darmowego logowania w {app}, niezależnie od sekcji Twoje konto. Ten sam e-mail zadziała.",
+  "grokMove.connector.thisComputer": "Twój link pochodzi z aplikacji desktopowej {app} na Twoim komputerze. Otwórz tam Ustawienia dla Ten komputer, a następnie Import i eksport.",
+  "apps.searchBots": "Szukaj botów",
+  "apps.selectAllBots": "Zaznacz wszystkie",
+  "apps.deselectAllBots": "Odznacz wszystkie",
+  "apps.noBotsMatch": "Żaden bot nie pasuje."
 }

@@ -690,7 +690,7 @@
   "backup.files": "파일",
   "backup.groups": "그룹",
   "backup.import": "백업 가져오기",
-  "backup.importHint": "암호화된 .ombbackup 파일을 고르고, 무엇이든 바꾸기 전에 검증하세요. 백업은 최대 10GB의 설치 데이터를 지원해요. 이전 팀 백업과 공유용 템플릿은 템플릿에서 계속 가져올 수 있어요.",
+  "backup.importHint": "암호화된 .ombbackup 파일을 고르고, 무엇이든 바꾸기 전에 검증하세요. 백업은 최대 50GB의 설치 데이터를 지원해요. 이전 팀 백업과 공유용 템플릿은 템플릿에서 계속 가져올 수 있어요.",
   "backup.importPassword": "이 백업의 비밀번호",
   "backup.importShort": "백업 파일에서 봇과 대화를 되살려요.",
   "backup.messages": "메시지",
@@ -8252,7 +8252,7 @@
   "grokMove.connector.useHere": "여기서 사용",
   "grokMove.connector.turnOff": "끄기",
   "grokMove.connector.linkLabel": "내 MCP 링크",
-  "grokMove.connector.group": "내 에이전트",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "에이전트가 보낸 작업",
   "grokMove.connector.working": "작업 중",
   "grokMove.connector.needsYou": "확인 필요",
@@ -8464,5 +8464,11 @@
   "engineSetup.cliUpdate.waitingFor": "{bot} 완료 대기 중…",
   "pwa.nav.aria": "앱 탐색",
   "pwa.nav.home": "홈",
-  "pwa.nav.profile": "프로필"
+  "pwa.nav.profile": "프로필",
+  "phone.pair.relaySignedOut": "연결되지 않음: 이 컴퓨터의 휴대폰 릴레이는 내 계정과 별도로 무료 {app} 로그인이 필요합니다. 같은 이메일을 써도 됩니다.",
+  "grokMove.connector.thisComputer": "링크는 컴퓨터에 설치된 {app} 데스크톱 앱에서 가져옵니다. 거기서 이 컴퓨터의 설정을 연 다음 가져오기 및 내보내기를 여세요.",
+  "apps.searchBots": "봇 검색",
+  "apps.selectAllBots": "모두 선택",
+  "apps.deselectAllBots": "모두 선택 해제",
+  "apps.noBotsMatch": "일치하는 봇이 없습니다."
 }

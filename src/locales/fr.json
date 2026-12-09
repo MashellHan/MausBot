@@ -4417,7 +4417,7 @@
   "grokMove.connector.useHere": "Utiliser ici",
   "grokMove.connector.turnOff": "Désactiver",
   "grokMove.connector.linkLabel": "Votre lien MCP",
-  "grokMove.connector.group": "Vos agents",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Tâches de vos agents",
   "grokMove.connector.working": "En cours",
   "grokMove.connector.needsYou": "Besoin de vous",
@@ -4635,5 +4635,11 @@
   "engineSetup.cliUpdate.waitingFor": "En attente de la fin de {bot}…",
   "pwa.nav.aria": "Navigation de l’app",
   "pwa.nav.home": "Accueil",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Non connecté : le relais téléphone de cet ordinateur a besoin de sa propre connexion {app} gratuite, distincte de Votre compte. La même adresse e-mail fonctionne.",
+  "grokMove.connector.thisComputer": "Votre lien provient de l'application de bureau {app} sur votre ordinateur. Ouvrez-y Réglages pour Cet ordinateur, puis Importer et exporter.",
+  "apps.searchBots": "Rechercher des bots",
+  "apps.selectAllBots": "Tout sélectionner",
+  "apps.deselectAllBots": "Tout désélectionner",
+  "apps.noBotsMatch": "Aucun bot ne correspond."
 }

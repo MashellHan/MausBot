@@ -1,7 +1,8 @@
 // Written by scripts/gen-settings-places.ts from Settings' own index and the English catalog; edit those, then run it.
 
 /** A real place in Settings, as the person reads it in English. `advanced`: only Advanced mode shows it; `simplePath`:
- * where Simple mode shows it instead. `only`: the one kind of place or app it shows on. */
+ * where Simple mode shows it instead. `only`: the one kind of place or app it shows on. `note`: what it is and the state
+ * it depends on, said with the path. */
 export interface SettingsPlace {
   id: string;
   path: string;
@@ -9,6 +10,7 @@ export interface SettingsPlace {
   advanced?: true;
   simplePath?: string;
   only?: string;
+  note?: string;
 }
 
 export const SETTINGS_HOW_TO_OPEN = "Settings opens from the menu under the person's name at the bottom of the sidebar (or Cmd+, on a Mac, Ctrl+, elsewhere). Its first entry is named after the place (This computer, My Cloud, or the server's name).";
@@ -64,7 +66,7 @@ export const SETTINGS_PLACES = [
   {"id":"saved-steps","path":"Settings → Desktops & browser → Repeat computer tasks without AI","words":["repeat","saved steps","without ai"],"advanced":true},
   {"id":"vault","path":"Settings → Vault","words":["password","passwords","login","logins","secrets","1password","2fa","totp"]},
   {"id":"spending","path":"Settings → Spending","words":["spending","cost","costs","tokens","money","usage"]},
-  {"id":"mausbot-mcp","path":"Settings → AI → Your agents → MausBot MCP","words":["mcp","mausbot mcp","claude code","agent","connector","agents","codex","cursor","chatgpt","grok bot","mcp link","mcp server","hand off","tasks from"],"only":"the desktop app, on this computer's own page"},
+  {"id":"mausbot-mcp","path":"Settings → Import & export → MCP → MausBot MCP","words":["mcp","mausbot mcp","claude code","agent","connector","agents","codex","cursor","chatgpt","grok bot","mcp link","mcp server","hand off","tasks from"],"note":"The link comes from the desktop app, on this computer's own page. On any other page the row says to open This computer's Settings there."},
   {"id":"grok-move","path":"Settings → Import & export → Bring things in → Move from Grok Bot","words":["grok","grok bot","move from","import","bring","another app"]},
   {"id":"ai-apps","path":"Settings → Import & export → Bring things in → From your AI apps","words":["import","bring","skills","mcp","claude code","codex","cursor","gemini"]},
   {"id":"backup-import","path":"Settings → Import & export → Bring things in → Import backup","words":["restore","import","bring","backup","backups","bring back"]},

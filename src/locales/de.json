@@ -4726,7 +4726,7 @@
   "grokMove.connector.useHere": "Hier verwenden",
   "grokMove.connector.turnOff": "Ausschalten",
   "grokMove.connector.linkLabel": "Dein MCP-Link",
-  "grokMove.connector.group": "Deine Agents",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Aufgaben von deinen Agents",
   "grokMove.connector.working": "In Arbeit",
   "grokMove.connector.needsYou": "Braucht dich",
@@ -4941,5 +4941,11 @@
   "engineSetup.cliUpdate.waitingFor": "Wartet, bis {bot} fertig ist…",
   "pwa.nav.aria": "App-Navigation",
   "pwa.nav.home": "Start",
-  "pwa.nav.profile": "Profil"
+  "pwa.nav.profile": "Profil",
+  "phone.pair.relaySignedOut": "Nicht verbunden: Das Telefon-Relay dieses Computers braucht eine eigene kostenlose {app}-Anmeldung, getrennt vom Bereich „Dein Konto“. Dieselbe E-Mail-Adresse funktioniert.",
+  "grokMove.connector.thisComputer": "Dein Link kommt aus der {app}-Desktop-App auf deinem Computer. Öffne dort die Einstellungen für Diesen Computer und dann Importieren & exportieren.",
+  "apps.searchBots": "Bots suchen",
+  "apps.selectAllBots": "Alle auswählen",
+  "apps.deselectAllBots": "Alle abwählen",
+  "apps.noBotsMatch": "Keine passenden Bots."
 }

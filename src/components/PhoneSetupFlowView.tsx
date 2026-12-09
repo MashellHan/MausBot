@@ -61,7 +61,8 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
   }
 
   if (c.phase === "sign-in") {
-    const failed = !c.account?.available || c.account?.status === "error" || c.setupTimedOut;
+    // An ended sign-in is fixed by signing in again, so it gets the email form rather than Retry.
+    const failed = !c.account?.available || (c.account?.status === "error" && c.account.problem !== "sign_in") || c.setupTimedOut;
     return (
       <div className="mx-auto flex w-full max-w-[430px] flex-col gap-3">
         <PhoneSignInStep c={c} actionError={actionError} canSubmitEmail={canSubmitEmail} />
