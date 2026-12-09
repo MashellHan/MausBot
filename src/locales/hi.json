@@ -4510,5 +4510,6 @@
   "botPanel.threads.ended": "समाप्त",
   "botPanel.threads.archived": "संग्रहीत",
   "botPanel.showMore": "और दिखाएँ",
-  "botPanel.routines.none": "अभी कोई रूटीन नहीं"
+  "botPanel.routines.none": "अभी कोई रूटीन नहीं",
+  "botPanel.backTo": "{page} पर वापस जाएँ"
 }

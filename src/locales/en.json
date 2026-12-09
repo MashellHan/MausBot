@@ -13194,5 +13194,6 @@
   "botPanel.threads.archived": "Archived",
   "botPanel.showMore": "Show more",
   "botPanel.tab.activity": "Activity",
-  "botPanel.routines.none": "No routines yet"
+  "botPanel.routines.none": "No routines yet",
+  "botPanel.backTo": "Back to {page}"
 }

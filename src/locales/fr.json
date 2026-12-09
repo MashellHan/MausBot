@@ -4652,5 +4652,6 @@
   "botPanel.threads.ended": "Terminés",
   "botPanel.threads.archived": "Archivés",
   "botPanel.showMore": "Afficher plus",
-  "botPanel.routines.none": "Aucune routine pour l'instant"
+  "botPanel.routines.none": "Aucune routine pour l'instant",
+  "botPanel.backTo": "Retour à {page}"
 }

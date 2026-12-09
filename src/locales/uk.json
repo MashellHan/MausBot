@@ -4929,5 +4929,6 @@
   "botPanel.threads.ended": "Завершені",
   "botPanel.threads.archived": "В архіві",
   "botPanel.showMore": "Показати більше",
-  "botPanel.routines.none": "Рутин ще немає"
+  "botPanel.routines.none": "Рутин ще немає",
+  "botPanel.backTo": "Назад: {page}"
 }

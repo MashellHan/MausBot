@@ -4958,5 +4958,6 @@
   "botPanel.threads.ended": "Beendet",
   "botPanel.threads.archived": "Archiviert",
   "botPanel.showMore": "Mehr zeigen",
-  "botPanel.routines.none": "Noch keine Routinen"
+  "botPanel.routines.none": "Noch keine Routinen",
+  "botPanel.backTo": "Zurück zu {page}"
 }

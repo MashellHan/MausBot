@@ -12273,5 +12273,6 @@
   "botPanel.threads.archived": "アーカイブ済み",
   "botPanel.showMore": "さらに表示",
   "botPanel.tab.activity": "アクティビティ",
-  "botPanel.routines.none": "ルーティンはまだありません"
+  "botPanel.routines.none": "ルーティンはまだありません",
+  "botPanel.backTo": "{page} に戻る"
 }

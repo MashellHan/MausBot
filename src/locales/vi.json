@@ -6908,5 +6908,6 @@
   "botPanel.threads.ended": "Đã kết thúc",
   "botPanel.threads.archived": "Đã lưu trữ",
   "botPanel.showMore": "Hiển thị thêm",
-  "botPanel.routines.none": "Chưa có tác vụ định kỳ nào"
+  "botPanel.routines.none": "Chưa có tác vụ định kỳ nào",
+  "botPanel.backTo": "Quay lại {page}"
 }

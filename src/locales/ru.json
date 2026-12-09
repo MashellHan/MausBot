@@ -8002,5 +8002,6 @@
   "botPanel.threads.ended": "Завершённые",
   "botPanel.threads.archived": "В архиве",
   "botPanel.showMore": "Показать ещё",
-  "botPanel.routines.none": "Процедур пока нет"
+  "botPanel.routines.none": "Процедур пока нет",
+  "botPanel.backTo": "Назад: {page}"
 }

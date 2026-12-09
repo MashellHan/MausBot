@@ -12939,5 +12939,6 @@
   "botPanel.threads.archived": "已归档",
   "botPanel.showMore": "显示更多",
   "botPanel.tab.activity": "活动",
-  "botPanel.routines.none": "还没有例行任务"
+  "botPanel.routines.none": "还没有例行任务",
+  "botPanel.backTo": "返回{page}"
 }

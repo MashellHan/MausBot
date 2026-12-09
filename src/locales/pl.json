@@ -7944,5 +7944,6 @@
   "botPanel.threads.ended": "Zakończone",
   "botPanel.threads.archived": "Zarchiwizowane",
   "botPanel.showMore": "Pokaż więcej",
-  "botPanel.routines.none": "Brak rutyn"
+  "botPanel.routines.none": "Brak rutyn",
+  "botPanel.backTo": "Wróć do: {page}"
 }

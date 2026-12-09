@@ -6745,5 +6745,6 @@
   "botPanel.threads.ended": "Bitenler",
   "botPanel.threads.archived": "Arşivlenenler",
   "botPanel.showMore": "Daha fazla göster",
-  "botPanel.routines.none": "Henüz rutin yok"
+  "botPanel.routines.none": "Henüz rutin yok",
+  "botPanel.backTo": "{page} sayfasına dön"
 }

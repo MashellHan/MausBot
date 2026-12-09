@@ -12298,5 +12298,6 @@
   "botPanel.showMore": "Mostra altro",
   "botPanel.tab.activity": "Attività",
   "botPanel.routines.none": "Ancora nessuna routine",
-  "media.view": "Visualizza"
+  "media.view": "Visualizza",
+  "botPanel.backTo": "Torna a {page}"
 }

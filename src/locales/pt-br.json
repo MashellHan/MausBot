@@ -12298,5 +12298,6 @@
   "botPanel.threads.archived": "Arquivadas",
   "botPanel.showMore": "Mostrar mais",
   "botPanel.tab.activity": "Atividade",
-  "botPanel.routines.none": "Nenhuma rotina ainda"
+  "botPanel.routines.none": "Nenhuma rotina ainda",
+  "botPanel.backTo": "Voltar para {page}"
 }

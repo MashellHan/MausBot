@@ -7251,5 +7251,6 @@
   "botPanel.threads.ended": "Terminados",
   "botPanel.threads.archived": "Archivados",
   "botPanel.showMore": "Mostrar más",
-  "botPanel.routines.none": "Aún no hay rutinas"
+  "botPanel.routines.none": "Aún no hay rutinas",
+  "botPanel.backTo": "Volver a {page}"
 }

@@ -8479,5 +8479,6 @@
   "botPanel.threads.archived": "보관됨",
   "botPanel.showMore": "더 보기",
   "botPanel.tab.activity": "활동",
-  "botPanel.routines.none": "아직 루틴이 없어요"
+  "botPanel.routines.none": "아직 루틴이 없어요",
+  "botPanel.backTo": "{page}(으)로 돌아가기"
 }
