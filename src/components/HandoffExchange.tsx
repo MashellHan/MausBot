@@ -12,6 +12,7 @@ import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { cn } from "@/lib/cn";
 import { conversationRows, handoffTranscript, LOADING_TRANSCRIPT, type ConversationRow, type ConversationSpeaker } from "@/lib/handoff-conversation";
 import { intlLocale, t } from "@/lib/i18n";
+import { MOBILE_DRAWER_HEADER_PADDING_CLASS } from "@/lib/pwa-header-status";
 import { listenLiveFrames } from "@/lib/live-events";
 import { localDay } from "@/lib/transcript-derivations";
 import { loadFullThread } from "@/state/message-history";
@@ -96,7 +97,7 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId }, onB
     <main data-look="chat" data-handoff-exchange={threadId} className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
         <GlassBar edge="top" fade={!remoteClient} className="z-[25]">
-          <div {...dragProps} data-look="chat-header" className="px-5 pb-2.5 pt-2.5 max-md:pl-14 max-md:pr-3">
+          <div {...dragProps} data-look="chat-header" className={cn("px-5 pb-2.5 pt-2.5", MOBILE_DRAWER_HEADER_PADDING_CLASS)}>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2">
               <button
                 type="button"

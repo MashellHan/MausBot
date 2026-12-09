@@ -1453,12 +1453,19 @@ body,
   }
 }
 
+:root {
+  --omb-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+:root[data-kb-open="true"] {
+  --omb-safe-bottom: 0px;
+}
+
 /* Standalone phone windows can reach behind the notch and home indicator.
-   Keep the app's existing h-full layout inside the usable area. Desktop
-   browsers and Electron report zero insets. */
+   #root covers top/left/right; --omb-safe-bottom lets a bottom tab bar or
+   composer dock claim the home-indicator inset once without double-stacking. */
 #root {
-  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0px
+    env(safe-area-inset-left, 0px);
 }
 
 /* ────────────────────────────────────────────────────────────────────────
@@ -4283,10 +4290,10 @@ button:disabled.bg-danger {
     overflow: hidden;
   }
   .pwa-composer-dock {
-    padding-bottom: max(0.5rem, calc(env(safe-area-inset-bottom, 0px) * 0.4 + 0.25rem));
+    padding-bottom: max(0.5rem, calc(var(--omb-safe-bottom, 0px) + 0.25rem));
   }
   .pwa-composer-dock [data-composer-backdrop] {
-    bottom: calc(-1 * max(0.5rem, calc(env(safe-area-inset-bottom, 0px) * 0.4 + 0.25rem)));
+    bottom: calc(-1 * max(0.5rem, calc(var(--omb-safe-bottom, 0px) + 0.25rem)));
   }
   :root[data-kb-open="true"] .pwa-composer-dock {
     padding-bottom: 0.25rem;
