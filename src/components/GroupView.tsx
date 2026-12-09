@@ -16,6 +16,7 @@ import { useStoreRef } from "@/state/store-ref"; import { localSystemVoiceActive
 import { RoomTextMessage } from "./RoomTextMessage";
 import { BotAvatar } from "./Avatar";
 import { ScreenFrame } from "./ScreenFrame";
+import { TranscriptImageQueueProvider } from "./TranscriptImageQueue";
 import { RoomHoldsBanner } from "./RoomHoldsBanner";
 import { TurnPresence } from "./TurnPresence";
 import { showToolCallsEnabled } from "@/lib/feature-flags";
@@ -542,18 +543,20 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
           ) : hiddenCount > 0 || group.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          <Transcript
-            group={group}
-            members={members}
-            locale={locale} localVoice={localSystemVoiceActive()}
-            messages={windowedMessages}
-            transcript={group.messages}
-            emergingId={popping?.id}
-            unreadDividerId={unreadDivider.messageId}
-            unreadDividerFading={unreadDivider.fading}
-            compact={!advancedMode}
-            onReply={selectReply}
-          />
+          <TranscriptImageQueueProvider threadId={group.threadId} messages={group.messages}>
+            <Transcript
+              group={group}
+              members={members}
+              locale={locale} localVoice={localSystemVoiceActive()}
+              messages={windowedMessages}
+              transcript={group.messages}
+              emergingId={popping?.id}
+              unreadDividerId={unreadDivider.messageId}
+              unreadDividerFading={unreadDivider.fading}
+              compact={!advancedMode}
+              onReply={selectReply}
+            />
+          </TranscriptImageQueueProvider>
           {laterCount > 0 && (
             <div className="flex justify-center">
               <button
