@@ -1,4 +1,4 @@
-import { appendDraftAttachments, cancelDraftSendRequest, replaceDraftAttachment } from "./drafts";
+import { appendDraftAttachments, cancelDraftSendRequest, getDraftAttachments, replaceDraftAttachment } from "./drafts";
 import {
   AttachError,
   IMAGE_MAX_BYTES,
@@ -16,6 +16,35 @@ import { isMacOffline, isRemotePwaMode } from "./pwa-transport";
 import { randomUuid } from "./random-uuid";
 
 export const PWA_ONLINE_COMPRESS_THRESHOLD_BYTES = 2 * 1024 * 1024;
+
+function draftStore(): Pick<Storage, "getItem" | "setItem"> | undefined {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function hasPendingDraftAttachment(draftId: string, attachmentId: string): boolean {
+  return getDraftAttachments(draftStore(), draftId).some((attachment) => attachment.id === attachmentId);
+}
+
+// Yield past the next paint so placeholder chips and input focus render before heavy image decode/encode runs.
+function yieldToPaintFrame(): Promise<void> {
+  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      requestAnimationFrame(() => setTimeout(done, 0));
+      setTimeout(done, 32);
+    });
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 function shouldFallbackToOfflineQueue(error: unknown): boolean {
   if (error instanceof AttachError) return false;
@@ -93,6 +122,11 @@ export async function uploadDraftImage(
   let activeOptimistic = optimistic;
   let compressed: CompressedOutboxImage | undefined;
   try {
+    await yieldToPaintFrame();
+    if (!hasPendingDraftAttachment(draftId, activeOptimistic.id)) {
+      releaseAttachmentImagePreview(activeOptimistic);
+      return null;
+    }
     if (offline) {
       return await queueCompressedDraftImage(draftId, file, activeOptimistic);
     }
@@ -123,6 +157,9 @@ export async function uploadDraftImage(
           }
           return null;
         }
+      } else if (!hasPendingDraftAttachment(draftId, activeOptimistic.id)) {
+        releaseAttachmentImagePreview(activeOptimistic);
+        return null;
       }
     }
     try {

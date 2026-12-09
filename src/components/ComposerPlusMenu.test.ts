@@ -77,7 +77,7 @@ describe("ComposerPlusMenu", () => {
     return menu!;
   }
 
-  it("suppresses the Call mode section in remote PWA mode even when callBotId is passed", () => {
+  it("merges photo and attach into one entry and suppresses Call mode in remote PWA mode", () => {
     setActivePwaAuth({
       relayUrl: "https://relay.example.com",
       sessionId: "ses-1",
@@ -90,13 +90,66 @@ describe("ComposerPlusMenu", () => {
       pairedAt: 100,
     });
 
-    const menu = openCircleMenu("bot-1");
+    const onAttach = vi.fn();
+    const onAttachPhoto = vi.fn();
+    flushSync(() =>
+      root.render(
+        createElement(ComposerPlusMenu, {
+          onAttach,
+          onAttachPhoto,
+          goal: { on: false, onToggle: vi.fn() },
+          callBotId: "bot-1",
+          circle: true,
+        }),
+      ),
+    );
+    const plusButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("common.add")}"]`)!;
+    flushSync(() => plusButton.click());
+    const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
     const keys = [...menu.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
-    expect(keys).toEqual(["photo", "attach", "goal"]);
+    expect(keys).toEqual(["attach", "goal"]);
+    expect(menu.querySelector('[data-menu-key="photo"]')).toBeNull();
     expect(menu.querySelector('[role="separator"]')).toBeNull();
     expect(menu.textContent).not.toContain(t("call.mode.menu"));
     expect(menu.querySelector('[data-menu-key="call:turns"]')).toBeNull();
     expect(menu.querySelector('[data-menu-key="call:live"]')).toBeNull();
+
+    const attachRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!;
+    flushSync(() => attachRow.click());
+    expect(onAttach).toHaveBeenCalledTimes(1);
+    expect(onAttachPhoto).not.toHaveBeenCalled();
+  });
+
+  it("opens the universal file picker directly when attach is the only item in non-circle remote PWA mode", () => {
+    setActivePwaAuth({
+      relayUrl: "https://relay.example.com",
+      sessionId: "ses-1",
+      deviceId: "dev-1",
+      token: "tok-1",
+      environmentId: "env-1",
+      ownerKey: makePwaOwnerKey("https://relay.example.com", "env-1", "ses-1"),
+      serverName: "Mac mini",
+      scopes: ["admin"],
+      pairedAt: 100,
+    });
+
+    const onAttach = vi.fn();
+    const onAttachPhoto = vi.fn();
+    flushSync(() =>
+      root.render(
+        createElement(ComposerPlusMenu, {
+          onAttach,
+          onAttachPhoto,
+          circle: false,
+        }),
+      ),
+    );
+    const directBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachFiles")}"]`)!;
+    expect(directBtn).not.toBeNull();
+    expect(directBtn.getAttribute("aria-haspopup")).toBeNull();
+    flushSync(() => directBtn.click());
+    expect(onAttach).toHaveBeenCalledTimes(1);
+    expect(onAttachPhoto).not.toHaveBeenCalled();
   });
 
   it("shows the Call mode section and clarifies Live with its hint on desktop", async () => {

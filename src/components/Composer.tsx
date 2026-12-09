@@ -421,21 +421,23 @@ export function Composer({
     if (!picked?.length) return;
     const escapesBefore = escapeBlurs.current;
     changeDraftAttachmentPending(draftId, true);
+    const intakePromise = intakeFilesWithNotice(Array.from(picked), {
+      allowImages: engineSupportsImages,
+      getPath: pathForFile,
+      localPath: localPathForFile,
+      uploadImage,
+      imageSlots: imageSlotsLeft(attachments),
+      imageBytes: imageBytesLeft(attachments),
+    });
+    // Refocus immediately once optimistic placeholders are queued so typing is never blocked by compression/upload.
+    refocusInput(escapesBefore);
     try {
-      const { attachments: added, notice } = await intakeFilesWithNotice(Array.from(picked), {
-        allowImages: engineSupportsImages,
-        getPath: pathForFile,
-        localPath: localPathForFile,
-        uploadImage,
-        imageSlots: imageSlotsLeft(attachments),
-        imageBytes: imageBytesLeft(attachments),
-      });
+      const { attachments: added, notice } = await intakePromise;
       if (added.length) addAttachments(added);
       if (notice) setAttachmentNotice(notice);
     } finally {
       changeDraftAttachmentPending(draftId, false);
     }
-    refocusInput(escapesBefore);
   };
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const onCall = useOnCall();
@@ -667,7 +669,7 @@ export function Composer({
           <div className="flex shrink-0 items-center">
             <PhonePlus
               onAttach={() => fileInput.current?.click()}
-              onAttachPhoto={engineSupportsImages ? () => photoInput.current?.click() : undefined}
+              onAttachPhoto={!remotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined}
               goal={goal}
               teach={canLearn ? teachTask : undefined}
               approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }}
@@ -685,10 +687,10 @@ export function Composer({
         {replyToId && <ComposerReplyStrip message={availableReply} fallbackName={bot?.name} onClear={onClearReply} />}
         {inlineAttachments && attachments.length > 0 && <ComposerAttachments {...attachmentProps} compact showNotice={false} listenDrop={false} />}
         <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : "gap-1", !singleRow && !simpleDock && "@max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>
-          <ComposerFileInputs fileInput={fileInput} photoInput={photoInput} onFiles={(files) => { void pickFiles(files); }} />
+          <ComposerFileInputs fileInput={fileInput} photoInput={remotePwa ? undefined : photoInput} onFiles={(files) => { void pickFiles(files); }} />
           {!locked && !singleRow && (
             <div className={cn("flex items-center gap-1", simpleDock ? "shrink-0" : "flex-wrap")}>
-              {simpleDock && <ComposerPlusMenu onAttach={() => fileInput.current?.click()} onAttachPhoto={engineSupportsImages ? () => photoInput.current?.click() : undefined} goal={goal} teach={canLearn ? teachTask : undefined} />}
+              {simpleDock && <ComposerPlusMenu onAttach={() => fileInput.current?.click()} onAttachPhoto={!remotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined} goal={goal} teach={canLearn ? teachTask : undefined} />}
               {advanced && <button
                 type="button"
                 onClick={() => fileInput.current?.click()}

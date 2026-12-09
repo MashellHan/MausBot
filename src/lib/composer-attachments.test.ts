@@ -411,6 +411,54 @@ describe("isImageFile", () => {
     expect(isImageFile({ type: "text/plain", size: 10 })).toBe(false);
   });
 
+  it("recognizes standard image extensions when universal file pickers omit or genericize MIME", async () => {
+    expect(isImageFile({ type: "", name: "IMG_1024.JPG", size: 10 })).toBe(true);
+    expect(isImageFile({ type: "application/octet-stream", name: "photo.jpeg", size: 10 })).toBe(true);
+    expect(isImageFile({ type: "", name: "screenshot.PNG", size: 10 })).toBe(true);
+    expect(isImageFile({ type: "image/jpg", name: "photo.jpg", size: 10 })).toBe(true);
+    expect(isImageFile({ type: "image/x-png", name: "shot.png", size: 10 })).toBe(true);
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      path: "/private/attachments/11111111-1111-4111-8111-111111111111.jpg",
+      mime: "image/jpeg",
+      bytes: 3,
+    }), { status: 201, headers: { "content-type": "application/json" } }));
+    try {
+      const jpgNoMime = new File([new Uint8Array([1, 2, 3])], "IMG_1024.JPG", { type: "" });
+      await expect(imageAttachmentFromFile(jpgNoMime)).resolves.toMatchObject({
+        kind: "image",
+        name: "IMG_1024.jpg",
+        mime: "image/jpeg",
+      });
+      expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("content-type")).toBe("image/jpeg");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("defers previewUrl on optimistic HEIC attachments while creating instant previews for JPEG/PNG", () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:instant");
+    try {
+      const heic = new File([new Uint8Array([1])], "IMG_2048.HEIC", { type: "" });
+      const optimisticHeic = optimisticImageAttachment(heic, { allowOversize: true })!;
+      expect(optimisticHeic).toMatchObject({ kind: "image", uploading: true, mime: "image/heic" });
+      expect(optimisticHeic.previewUrl).toBeUndefined();
+      expect(createObjectURL).not.toHaveBeenCalled();
+
+      const jpg = new File([new Uint8Array([1])], "IMG_2049.jpg", { type: "" });
+      const optimisticJpg = optimisticImageAttachment(jpg, { allowOversize: true })!;
+      expect(optimisticJpg).toMatchObject({
+        kind: "image",
+        uploading: true,
+        mime: "image/jpeg",
+        previewUrl: "blob:instant",
+      });
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+    } finally {
+      createObjectURL.mockRestore();
+    }
+  });
+
   it("recognizes HEIC and HEIF in browser/PWA mode including missing browser MIME", () => {
     expect(isImageFile({ type: "image/heic", name: "photo.heic", size: 10 })).toBe(true);
     expect(isImageFile({ type: "image/heif", name: "photo.heif", size: 10 })).toBe(true);
