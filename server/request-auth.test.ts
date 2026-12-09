@@ -473,8 +473,9 @@ describe("resolveRequestAuth", () => {
     ];
     for (const overrides of forged) expect(check("POST", "/api/bots/b/read", overrides).auth).toBeNull();
     expect(check("POST", "/api/bots/b/read", {}, "").auth).toBeNull();
+    expect(check("PUT", "/api/config").auth?.kind).toBe("loopback");
     for (const [method, path] of [
-      ["PUT", "/api/config"], ["POST", "/api/auth/pairing"],
+      ["PATCH", "/api/config"], ["POST", "/api/auth/pairing"],
       ["POST", "/api/internal/anything"], ["GET", "/api/auth/sessions"],
       ["POST", "/api/not-yet-supported"],
     ]) expect(check(method, path).auth, path).toBeNull();
