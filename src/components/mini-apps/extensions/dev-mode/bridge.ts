@@ -1,13 +1,16 @@
 import {
   APP_POINT_SOURCE,
+  probeRegionMessage,
   readPointEvent,
   type PointEvent,
+  type PointRect,
 } from "../../../../../shared/app-frame/point";
 import type { MiniAppBridgeMountContext, MiniAppBridgeMountHandle } from "../types";
 
 export const DEV_MODE_BRIDGE_EVENT_TOPIC = "dev-mode:frame-event";
 export const DEV_MODE_BRIDGE_SYNC_TOPIC = "dev-mode:frame-sync";
 export const DEV_MODE_POINTING_TOPIC = "dev-mode:pointing-active";
+export const DEV_MODE_PROBE_REGION_TOPIC = "dev-mode:probe-region";
 
 export interface DevModeFrameEventPayload {
   appId: string;
@@ -26,6 +29,10 @@ export const devModeFrameBridge = {
 
     const unsubscribePointing = ctx.channel?.subscribe(DEV_MODE_POINTING_TOPIC, (payload) => {
       pointingActive = payload === true;
+    });
+    const unsubscribeProbe = ctx.channel?.subscribe(DEV_MODE_PROBE_REGION_TOPIC, (payload) => {
+      if (!pointingActive || !payload || typeof payload !== "object") return;
+      ctx.postToFrame(probeRegionMessage(payload as PointRect));
     });
 
     const sync = () => {
@@ -59,6 +66,7 @@ export const devModeFrameBridge = {
       },
       dispose() {
         unsubscribePointing?.();
+        unsubscribeProbe?.();
       },
     };
   },

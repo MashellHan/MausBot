@@ -1,11 +1,12 @@
 // Point mode: the person picks a part of a bot's page in the preview and it reaches the composer as a chip.
 //
 //   host → frame  { jsonrpc: "2.0", method: "mausbot/point", params: { on: boolean } }
-//   frame → host  { jsonrpc: "2.0", method: "mausbot/pointed", params: { tag, role, text, selector, html, range? } }
+//   frame → host  { jsonrpc: "2.0", method: "mausbot/pointed", params: { tag, role, text, selector, html, range?, rect?, region? } }
 //                 { jsonrpc: "2.0", method: "mausbot/point-ended", params: {} }   Escape in the page
 //                 { jsonrpc: "2.0", method: "mausbot/point-selection", params: { state: PointSelectionState } }
 //   host → frame  mausbot/highlight-selection commits the frame's current native text selection.
 //                 mausbot/marks draws the numbered element and text marks in composer order.
+//                 mausbot/probe-region probes a viewport rect for overlapping elements (read-only).
 //
 // Point stays on after a pick, so the person can mark several parts in one pass; Escape or Point again ends it.
 //
@@ -19,6 +20,7 @@ export const POINT_ENDED_METHOD = "mausbot/point-ended";
 export const POINT_SELECTION_METHOD = "mausbot/point-selection";
 export const HIGHLIGHT_SELECTION_METHOD = "mausbot/highlight-selection";
 export const MARKS_METHOD = "mausbot/marks";
+export const PROBE_REGION_METHOD = "mausbot/probe-region";
 
 export const POINT_LIMITS = {
   text: 200,
@@ -31,7 +33,27 @@ export const POINT_LIMITS = {
   /** The person's own note on one chip. */
   note: 300,
   label: 40,
+  regionElements: 5,
+  viewportMax: 16_384,
 } as const;
+
+/** Clamped viewport-relative rectangle inside the iframe. */
+export interface PointRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
+}
+
+/** Compact summary of an element hit inside a dragged region probe. */
+export interface PointRegionHit {
+  tag: string;
+  role: string;
+  text: string;
+  selector: string;
+}
 
 /** UTF-16 offsets into the element's DOM text and a fingerprint to detect changes when redrawing it. */
 export interface PointRange {
@@ -49,6 +71,8 @@ export interface PointedPart {
   selector: string;
   html: string;
   range?: PointRange;
+  rect?: PointRect;
+  region?: PointRegionHit[];
 }
 
 /** A pick as a send carries it (POST /api/bots/:id/messages `pointed`): the page row, the version on screen, the part. */
@@ -76,8 +100,57 @@ export function marksMessage(selectors: readonly PointMark[]): { jsonrpc: "2.0";
   return { jsonrpc: "2.0", method: MARKS_METHOD, params: { selectors: [...selectors] } };
 }
 
+export function probeRegionMessage(rect: PointRect): { jsonrpc: "2.0"; method: string; params: PointRect } {
+  return { jsonrpc: "2.0", method: PROBE_REGION_METHOD, params: { ...rect } };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function clampCoord(value: unknown, max: number): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.round(Math.max(0, Math.min(max, value)));
+}
+
+export function sanitizePointRect(value: unknown): PointRect | undefined {
+  if (!isRecord(value)) return undefined;
+  const left = clampCoord(value.left, POINT_LIMITS.viewportMax);
+  const top = clampCoord(value.top, POINT_LIMITS.viewportMax);
+  const width = clampCoord(value.width, POINT_LIMITS.viewportMax);
+  const height = clampCoord(value.height, POINT_LIMITS.viewportMax);
+  if (left === null || top === null || width === null || height === null) return undefined;
+  const viewportWidth = clampCoord(value.viewportWidth, POINT_LIMITS.viewportMax);
+  const viewportHeight = clampCoord(value.viewportHeight, POINT_LIMITS.viewportMax);
+  return {
+    left,
+    top,
+    width,
+    height,
+    ...(viewportWidth !== null && viewportWidth > 0 ? { viewportWidth } : {}),
+    ...(viewportHeight !== null && viewportHeight > 0 ? { viewportHeight } : {}),
+  };
+}
+
+function sanitizeRegionHits(value: unknown): PointRegionHit[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const hits: PointRegionHit[] = [];
+  for (const item of value) {
+    if (hits.length >= POINT_LIMITS.regionElements) break;
+    if (!isRecord(item)) continue;
+    const tag = typeof item.tag === "string" && item.tag.length <= 41 ? item.tag.toLowerCase() : "";
+    if (!TAG.test(tag)) continue;
+    const role = typeof item.role === "string" && ROLE.test(item.role) ? item.role : "";
+    const selector = clipped(item.selector, POINT_LIMITS.selector);
+    if (!selector) continue;
+    hits.push({
+      tag,
+      role,
+      text: clipped(item.text, POINT_LIMITS.text),
+      selector,
+    });
+  }
+  return hits.length > 0 ? hits : undefined;
 }
 
 export function isPointRange(value: unknown): value is PointRange {
@@ -129,7 +202,21 @@ export function readPointEvent(event: { source: unknown; data: unknown }, frame:
   }
   const text = clipped(params.text, range ? POINT_LIMITS.selection : POINT_LIMITS.text);
   if (!selector || (range && !text)) return null;
-  return { kind: "pointed", part: { tag, role, text, selector, html: clipped(params.html, POINT_LIMITS.html), ...(range ? { range } : {}) } };
+  const rect = sanitizePointRect(params.rect);
+  const region = sanitizeRegionHits(params.region);
+  return {
+    kind: "pointed",
+    part: {
+      tag,
+      role,
+      text,
+      selector,
+      html: clipped(params.html, POINT_LIMITS.html),
+      ...(range ? { range } : {}),
+      ...(rect ? { rect } : {}),
+      ...(region ? { region } : {}),
+    },
+  };
 }
 
 /** The chip's words: the part's own text, quoted; null when it has none, so the caller says "a part of the page". */
@@ -211,14 +298,28 @@ export const APP_POINT_SOURCE = `(function () {
     if (block) state.start = true;
     return block ? " " + words + " " : words;
   };
+  var rectOf = function (bounds) {
+    if (!bounds) return undefined;
+    var vw = Math.max(1, Math.round(window.innerWidth || root.clientWidth || 0));
+    var vh = Math.max(1, Math.round(window.innerHeight || root.clientHeight || 0));
+    var left = Math.max(0, Math.min(${POINT_LIMITS.viewportMax}, Math.round(bounds.left || 0)));
+    var top = Math.max(0, Math.min(${POINT_LIMITS.viewportMax}, Math.round(bounds.top || 0)));
+    var width = Math.max(0, Math.min(${POINT_LIMITS.viewportMax}, Math.round(bounds.width || 0)));
+    var height = Math.max(0, Math.min(${POINT_LIMITS.viewportMax}, Math.round(bounds.height || 0)));
+    return { left: left, top: top, width: width, height: height, viewportWidth: vw, viewportHeight: vh };
+  };
   var describe = function (element) {
     var tag = element.tagName.toLowerCase();
     // A closed single select shows only its chosen option, not every option.
     var chosen = tag === "select" && !element.multiple && !(element.size > 1);
     var text = (chosen ? (element.selectedOptions[0] ? element.selectedOptions[0].text : "") : wordsOf(element, { start: true })).trim() || element.getAttribute("aria-label") || element.getAttribute("alt") ||
       element.getAttribute("placeholder") || element.getAttribute("title") || "";
-    return { tag: tag, role: element.getAttribute("role") || ROLES[tag] || "", text: clip(text, 200), selector: clip(selectorOf(element), 300),
+    var bounds = typeof element.getBoundingClientRect === "function" ? element.getBoundingClientRect() : null;
+    var rect = rectOf(bounds);
+    var out = { tag: tag, role: element.getAttribute("role") || ROLES[tag] || "", text: clip(text, 200), selector: clip(selectorOf(element), 300),
       html: clip(element.outerHTML, 600) };
+    if (rect) out.rect = rect;
+    return out;
   };
   var place = function (element) {
     if (!box) {
@@ -400,8 +501,67 @@ export const APP_POINT_SOURCE = `(function () {
     if (!text) return { state: "none" };
     if (Array.from(text).length > ${POINT_LIMITS.selection}) return { state: "too-long" };
     var tag = element.tagName.toLowerCase();
-    return { state: "ready", part: { tag: tag, role: element.getAttribute("role") || ROLES[tag] || "", text: text,
-      selector: selector, html: "", range: { start: start, end: end, fingerprint: fingerprint(raw) } } };
+    var rect = rectOf(typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null);
+    var part = { tag: tag, role: element.getAttribute("role") || ROLES[tag] || "", text: text,
+      selector: selector, html: "", range: { start: start, end: end, fingerprint: fingerprint(raw) } };
+    if (rect) part.rect = rect;
+    return { state: "ready", part: part };
+  };
+  var probeRegion = function (params) {
+    if (!params) return;
+    var vw = Math.max(1, Number(window.innerWidth || root.clientWidth || 0) || 1);
+    var vh = Math.max(1, Number(window.innerHeight || root.clientHeight || 0) || 1);
+    var srcW = Number(params.viewportWidth) > 0 ? Number(params.viewportWidth) : vw;
+    var srcH = Number(params.viewportHeight) > 0 ? Number(params.viewportHeight) : vh;
+    var sx = vw / srcW;
+    var sy = vh / srcH;
+    var left = Math.max(0, (Number(params.left) || 0) * sx);
+    var top = Math.max(0, (Number(params.top) || 0) * sy);
+    var width = Math.max(1, (Number(params.width) || 1) * sx);
+    var height = Math.max(1, (Number(params.height) || 1) * sy);
+    var right = left + width;
+    var bottom = top + height;
+    var seen = [];
+    var hits = [];
+    var samplePoints = [
+      [left + width * 0.5, top + height * 0.5],
+      [left + Math.min(8, width * 0.2), top + Math.min(8, height * 0.2)],
+      [right - Math.min(8, width * 0.2), top + Math.min(8, height * 0.2)],
+      [left + Math.min(8, width * 0.2), bottom - Math.min(8, height * 0.2)],
+      [right - Math.min(8, width * 0.2), bottom - Math.min(8, height * 0.2)],
+    ];
+    var addCandidate = function (el) {
+      if (!el || seen.indexOf(el) >= 0 || hits.length >= ${POINT_LIMITS.regionElements}) return;
+      var picked = pickable(el);
+      if (!picked) return;
+      seen.push(picked);
+      var info = describe(picked);
+      hits.push({ tag: info.tag, role: info.role, text: info.text, selector: info.selector });
+    };
+    if (typeof document.elementsFromPoint === "function") {
+      samplePoints.forEach(function (pt) {
+        var stack = document.elementsFromPoint(pt[0], pt[1]) || [];
+        for (var i = 0; i < stack.length && hits.length < ${POINT_LIMITS.regionElements}; i += 1) {
+          addCandidate(stack[i]);
+        }
+      });
+    }
+    if (!hits.length && document.body) {
+      var all = document.body.querySelectorAll("*");
+      for (var j = 0; j < all.length && hits.length < ${POINT_LIMITS.regionElements}; j += 1) {
+        var candidate = all[j];
+        if (typeof candidate.getBoundingClientRect !== "function") continue;
+        var b = candidate.getBoundingClientRect();
+        if (b.width <= 0 || b.height <= 0) continue;
+        if (b.right >= left && b.left <= right && b.bottom >= top && b.top <= bottom) {
+          addCandidate(candidate);
+        }
+      }
+    }
+    var primary = seen[0] ? describe(seen[0]) : { tag: "div", role: "region", text: "", selector: "body", html: "" };
+    primary.rect = rectOf({ left: left, top: top, width: width, height: height });
+    if (hits.length) primary.region = hits;
+    post("${POINTED_METHOD}", primary);
   };
   var reportSelection = function (state) {
     if (state === selectionState) return;
@@ -483,5 +643,6 @@ export const APP_POINT_SOURCE = `(function () {
     if (message.method === "${POINT_METHOD}") set(message.params.on === true);
     if (message.method === "${HIGHLIGHT_SELECTION_METHOD}" && on) highlightSelection();
     if (message.method === "${MARKS_METHOD}" && Array.isArray(message.params.selectors)) setMarks(message.params.selectors);
+    if (message.method === "${PROBE_REGION_METHOD}" && on) probeRegion(message.params);
   });
 })();`;

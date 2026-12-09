@@ -8,6 +8,7 @@ import {
   POINT_ENDED_METHOD,
   POINT_METHOD,
   POINTED_METHOD,
+  PROBE_REGION_METHOD,
 } from "../../../../../shared/app-frame/point";
 import type { MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../../../shared/mini-apps";
 import type { Bot } from "@/state/store";
@@ -181,19 +182,21 @@ describe("DevModeDrawer & Pointing interactions", () => {
     );
   }
 
-  it("hides Point button for non-HTML views while keeping Ask Bot drawer functional", async () => {
+  it("opens anchored Ask Bot popover directly for non-HTML views without pushing a side drawer", async () => {
     await act(async () => root.render(renderHost({ withFrame: false })));
     const toggle = hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-toggle]")!;
     expect(toggle).not.toBeNull();
     expect(hostEl.querySelector("[data-mini-app-dev-drawer]")).toBeNull();
+    expect(hostEl.querySelector("[data-mini-app-dev-popover]")).toBeNull();
 
     await act(async () => toggle.click());
-    expect(hostEl.querySelector("[data-mini-app-dev-drawer]")).not.toBeNull();
+    expect(hostEl.querySelector("[data-mini-app-dev-drawer]")).toBeNull();
+    expect(hostEl.querySelector("[data-mini-app-dev-popover]")).not.toBeNull();
     expect(hostEl.querySelector("[data-mini-app-dev-point]")).toBeNull();
     expect(hostEl.querySelector("[data-mini-app-dev-input]")).not.toBeNull();
   });
 
-  it("handles pointing, numbered chips, notes, marks sync, Esc, bot switching, dedicated thread send, and version bump", async () => {
+  it("enters in-page selection directly, anchors popover on click/drag-region, sends on Enter, collapses to progress pill, and bumps version", async () => {
     await act(async () => root.render(renderHost({ canRestore: true })));
     const iframe = hostEl.querySelector<HTMLIFrameElement>("iframe[data-app-frame]")!;
     const postedToFrame: unknown[] = [];
@@ -202,14 +205,13 @@ describe("DevModeDrawer & Pointing interactions", () => {
     };
     Object.defineProperty(iframe, "contentWindow", { value: fakeIframeWin, configurable: true });
 
+    // Clicking Ask Bot enters selection mode directly even if stale localStorage had open=1
+    localStorage.setItem("omb-mini-app-dev-mode-open", "1");
+    expect(hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-toggle]")!.getAttribute("aria-pressed")).toBe("false");
     await act(async () => hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-toggle]")!.click());
-    const drawer = hostEl.querySelector("[data-mini-app-dev-drawer]")!;
-    expect(drawer).not.toBeNull();
-
-    // Toggle Point mode ON -> sends mausbot/point { on: true }
-    const pointBtn = drawer.querySelector<HTMLButtonElement>("[data-mini-app-dev-point]")!;
-    await act(async () => pointBtn.click());
-    expect(pointBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(hostEl.querySelector("[data-mini-app-dev-drawer]")).toBeNull();
+    expect(hostEl.querySelector("[data-mini-app-dev-overlay]")).not.toBeNull();
+    expect(hostEl.querySelector("[data-mini-app-dev-point-hint]")).not.toBeNull();
     expect(postedToFrame).toContainEqual({ jsonrpc: "2.0", method: POINT_METHOD, params: { on: true } });
 
     // Unauthorized source is rejected
@@ -219,55 +221,73 @@ describe("DevModeDrawer & Pointing interactions", () => {
         data: { jsonrpc: "2.0", method: POINTED_METHOD, params: { tag: "div", role: "", text: "Hijack", selector: "#evil", html: "<div>Hijack</div>" } },
       }));
     });
-    expect(drawer.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(0);
+    expect(hostEl.querySelector("[data-mini-app-dev-popover]")).toBeNull();
 
-    // Valid pointed picks -> numbered chips & mausbot/marks synced
+    // Valid pointed pick with rect -> opens anchored popover + numbered chip + mausbot/marks synced
     await act(async () => {
       window.dispatchEvent(new MessageEvent("message", {
         source: fakeIframeWin as unknown as MessageEventSource,
-        data: { jsonrpc: "2.0", method: POINTED_METHOD, params: { tag: "button", role: "button", text: "Add", selector: "#add", html: "<button id=\"add\">Add</button>" } },
+        data: {
+          jsonrpc: "2.0",
+          method: POINTED_METHOD,
+          params: {
+            tag: "button",
+            role: "button",
+            text: "Add",
+            selector: "#add",
+            html: "<button id=\"add\">Add</button>",
+            rect: { left: 40, top: 60, width: 100, height: 32, viewportWidth: 800, viewportHeight: 600 },
+          },
+        },
       }));
       window.dispatchEvent(new MessageEvent("message", {
         source: fakeIframeWin as unknown as MessageEventSource,
         data: { jsonrpc: "2.0", method: POINTED_METHOD, params: { tag: "h1", role: "heading", text: "Total", selector: "h1", html: "<h1>Total</h1>" } },
       }));
     });
-    expect(drawer.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(2);
+
+    const popover = hostEl.querySelector<HTMLElement>("[data-mini-app-dev-popover]")!;
+    expect(popover).not.toBeNull();
+    expect(popover.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(2);
     expect(postedToFrame.at(-1)).toEqual({ jsonrpc: "2.0", method: MARKS_METHOD, params: { selectors: ["#add", "h1"] } });
 
     // Add optional short note to chip #1
-    const chipNoteBtn = drawer.querySelector<HTMLButtonElement>("[data-mini-app-dev-chip-note-toggle]")!;
+    const chipNoteBtn = popover.querySelector<HTMLButtonElement>("[data-mini-app-dev-chip-note-toggle]")!;
     await act(async () => chipNoteBtn.click());
-    const noteInput = drawer.querySelector<HTMLInputElement>("[data-mini-app-dev-chip-note-input]")!;
+    const noteInput = popover.querySelector<HTMLInputElement>("[data-mini-app-dev-chip-note-input]")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(noteInput, "Make wider");
       noteInput.dispatchEvent(new Event("input", { bubbles: true }));
       noteInput.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    // Esc inside note input closes note input without exiting pointing
     await act(async () => {
       noteInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(drawer.querySelector("[data-mini-app-dev-chip-note-input]")).toBeNull();
-    expect(pointBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(popover.querySelector("[data-mini-app-dev-chip-note-input]")).toBeNull();
 
     // Remove chip #2 -> marks update to ["#add"]
-    const removeButtons = drawer.querySelectorAll<HTMLButtonElement>("[data-mini-app-dev-chip-remove]");
+    const removeButtons = popover.querySelectorAll<HTMLButtonElement>("[data-mini-app-dev-chip-remove]");
     await act(async () => removeButtons[1]!.click());
-    expect(drawer.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(1);
+    expect(popover.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(1);
     expect(postedToFrame.at(-1)).toEqual({ jsonrpc: "2.0", method: MARKS_METHOD, params: { selectors: ["#add"] } });
 
-    // point-ended from iframe stops pointing mode
+    // Drag-region toggle sends mausbot/probe-region to iframe when dragged
+    await act(async () => hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-drag-toggle]")!.click());
+    const dragSurface = hostEl.querySelector<HTMLElement>("[data-mini-app-dev-drag-surface]")!;
+    dragSurface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
     await act(async () => {
-      window.dispatchEvent(new MessageEvent("message", {
-        source: fakeIframeWin as unknown as MessageEventSource,
-        data: { jsonrpc: "2.0", method: POINT_ENDED_METHOD, params: {} },
-      }));
+      dragSurface.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 20, clientY: 20 }));
+      dragSurface.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 120, clientY: 90 }));
+      dragSurface.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 120, clientY: 90 }));
     });
-    expect(pointBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(postedToFrame).toContainEqual({
+      jsonrpc: "2.0",
+      method: PROBE_REGION_METHOD,
+      params: { left: 20, top: 20, width: 100, height: 70, viewportWidth: 800, viewportHeight: 600 },
+    });
 
     // Switch target bot manually to MausBot + switch to dedicated thread mode
-    const botSelect = drawer.querySelector<HTMLSelectElement>("[data-mini-app-dev-bot-select]")!;
+    const botSelect = popover.querySelector<HTMLSelectElement>("[data-mini-app-dev-bot-select]")!;
     expect(botSelect.value).toBe("bot-resp");
     await act(async () => {
       botSelect.value = "bot-maus";
@@ -275,9 +295,9 @@ describe("DevModeDrawer & Pointing interactions", () => {
     });
     expect(botSelect.value).toBe("bot-maus");
 
-    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-mini-app-dev-thread-mode="dedicated"]')!.click());
+    await act(async () => popover.querySelector<HTMLButtonElement>('[data-mini-app-dev-thread-mode="dedicated"]')!.click());
 
-    // Type request & send -> creates dedicated thread + posts miniAppContext
+    // Enter sends directly -> creates dedicated thread, posts miniAppContext, collapses popover, shows progress pill
     fixture.api.mockImplementation(async (path: string) => {
       if (path === "/api/bots/bot-maus/tasks") {
         return {
@@ -300,13 +320,15 @@ describe("DevModeDrawer & Pointing interactions", () => {
       return { messages: [] };
     });
 
-    const textarea = drawer.querySelector<HTMLTextAreaElement>("[data-mini-app-dev-input]")!;
+    const textarea = popover.querySelector<HTMLTextAreaElement>("[data-mini-app-dev-input]")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "Adjust button");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
       textarea.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await act(async () => drawer.querySelector<HTMLButtonElement>("[data-mini-app-dev-send]")!.click());
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
 
     expect(fixture.api).toHaveBeenCalledWith(
       "/api/bots/bot-maus/tasks",
@@ -328,32 +350,42 @@ describe("DevModeDrawer & Pointing interactions", () => {
         revision: 4,
         templateVersion: 2,
         responsibleBotId: "bot-resp",
-        pointed: [{ tag: "button", selector: "#add", text: "Add", note: "Make wider" }],
+        pointed: [{
+          tag: "button",
+          selector: "#add",
+          text: "Add",
+          rect: { left: 40, top: 60, width: 100, height: 32, viewportWidth: 800, viewportHeight: 600 },
+          note: "Make wider",
+        }],
       },
     });
-    expect(drawer.querySelectorAll("[data-mini-app-dev-chip]")).toHaveLength(0);
-    expect(textarea.value).toBe("");
+    // Popover collapses after send
+    expect(hostEl.querySelector("[data-mini-app-dev-popover]")).toBeNull();
 
-    // Switch back to active thread or another bot -> localSent from t-dedicated is scoped and not leaked
-    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-mini-app-dev-thread-mode="active"]')!.click());
-    expect(drawer.querySelectorAll('[data-mini-app-dev-msg="user"]')).toHaveLength(0);
-    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-mini-app-dev-thread-mode="dedicated"]')!.click());
-
-    // Jump to chat opens that exact bot + thread
-    await act(async () => drawer.querySelector<HTMLButtonElement>("[data-mini-app-dev-jump-chat]")!.click());
-    expect(openBotThread).toHaveBeenCalledWith(fixture.dispatch, expect.objectContaining({ id: "bot-maus" }), "t-dedicated", true);
-
-    // Live version update highlights v2 -> v3
+    // Live version update surfaces progress/version pill with one-click restore
     const bumpedApp = { ...baseApp, revision: 5, templateVersion: 3 };
     const bumpedDoc = { ...baseDoc, app: bumpedApp };
     const bumpedState = { ...baseState, revision: 5, templateVersion: 3 };
     await act(async () => root.render(renderHost({ app: bumpedApp, doc: bumpedDoc, appState: bumpedState, canRestore: true })));
-    expect(hostEl.querySelector("[data-mini-app-dev-version-updated]")?.textContent).toBe("v2 → v3");
+    const pill = hostEl.querySelector("[data-mini-app-dev-progress-pill]")!;
+    expect(pill).not.toBeNull();
+    expect(pill.textContent).toContain("v2 → v3");
+    expect(pill.querySelector("[data-mini-app-dev-restore]")).not.toBeNull();
 
-    // Esc inside drawer closes drawer
+    // Clicking pill opens floating history sheet and jump-to-chat opens exact bot + thread
+    await act(async () => pill.querySelector<HTMLButtonElement>("[data-mini-app-dev-pill-open]")!.click());
+    const historySheet = hostEl.querySelector("[data-mini-app-dev-history]")!;
+    expect(historySheet).not.toBeNull();
+    await act(async () => historySheet.querySelector<HTMLButtonElement>("[data-mini-app-dev-jump-chat]")!.click());
+    expect(openBotThread).toHaveBeenCalledWith(fixture.dispatch, expect.objectContaining({ id: "bot-maus" }), "t-dedicated", true);
+
+    // point-ended from iframe clears selection mode cleanly
     await act(async () => {
-      drawer.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      window.dispatchEvent(new MessageEvent("message", {
+        source: fakeIframeWin as unknown as MessageEventSource,
+        data: { jsonrpc: "2.0", method: POINT_ENDED_METHOD, params: {} },
+      }));
     });
-    expect(hostEl.querySelector("[data-mini-app-dev-drawer]")).toBeNull();
+    expect(hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-toggle]")!.getAttribute("aria-pressed")).toBe("false");
   });
 });

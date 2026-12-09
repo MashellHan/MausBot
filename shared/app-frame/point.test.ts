@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   APP_POINT_SOURCE, highlightSelectionMessage, marksMessage, POINT_ENDED_METHOD, POINT_LIMITS,
-  POINT_SELECTION_METHOD, POINTED_METHOD, pointedLabel, pointMessage, readPointEvent,
+  POINT_SELECTION_METHOD, POINTED_METHOD, pointedLabel, pointMessage, probeRegionMessage, readPointEvent,
 } from "./point.ts";
 
 const frame = { name: "the page's window" };
@@ -52,6 +52,39 @@ describe("readPointEvent", () => {
     expect(pointedLabel({ text: "Choose Pro" })).toBe("“Choose Pro”");
     expect(pointedLabel({ text: "   " })).toBeNull();
     expect(Array.from(pointedLabel({ text: "y".repeat(80) })!)).toHaveLength(POINT_LIMITS.label + 2);
+  });
+
+  it("clamps rect coordinates and bounds region element summaries", () => {
+    const read = readPointEvent({
+      source: frame,
+      data: pick({
+        ...PART,
+        rect: { left: -20, top: 44.6, width: 200.2, height: 999999, viewportWidth: 800, viewportHeight: 600 },
+        region: Array.from({ length: 8 }, (_, index) => ({
+          tag: index === 0 ? "INVALID!" : "button",
+          role: "button",
+          text: `Item ${index}`,
+          selector: `#item-${index}`,
+        })),
+      }),
+    }, frame);
+    expect(read?.kind).toBe("pointed");
+    if (read?.kind !== "pointed") throw new Error("expected pointed");
+    expect(read.part.rect).toEqual({
+      left: 0,
+      top: 45,
+      width: 200,
+      height: POINT_LIMITS.viewportMax,
+      viewportWidth: 800,
+      viewportHeight: 600,
+    });
+    expect(read.part.region).toHaveLength(POINT_LIMITS.regionElements);
+    expect(read.part.region?.[0]).toEqual({
+      tag: "button",
+      role: "button",
+      text: "Item 1",
+      selector: "#item-1",
+    });
   });
 });
 
@@ -110,7 +143,14 @@ describe("the page's point script", () => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     pro.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(posted).toEqual([pick({ tag: "button", role: "button", text: "Choose Starter", selector: "#plans > div:nth-of-type(1) > button", html: "<button>Choose Starter</button>" })]);
+    expect(posted).toEqual([pick({
+      tag: "button",
+      role: "button",
+      text: "Choose Starter",
+      selector: "#plans > div:nth-of-type(1) > button",
+      html: "<button>Choose Starter</button>",
+      rect: { left: 0, top: 0, width: 0, height: 0, viewportWidth: 1024, viewportHeight: 768 },
+    })]);
     expect(document.documentElement.style.cursor).toBe("crosshair");
     click(document.querySelector("a")!);
     expect(posted).toHaveLength(2);
@@ -298,5 +338,32 @@ describe("the page's point script", () => {
     expect(posted.at(-1)).toEqual({ jsonrpc: "2.0", method: POINT_ENDED_METHOD, params: {} });
     click(document.querySelector("a")!);
     expect(posted).toHaveLength(2);
+  });
+
+  it("includes viewport rect on click and probes up to 5 overlapping elements on mausbot/probe-region only while active", () => {
+    const { say } = boot();
+    const starterBtn = document.querySelectorAll("button")[0]!;
+    const proHeading = document.querySelector("[data-name=Pro] h2")!;
+    starterBtn.getBoundingClientRect = () => ({ left: 20, top: 30, width: 120, height: 32, right: 140, bottom: 62, x: 20, y: 30, toJSON: () => ({}) }) as DOMRect;
+    proHeading.getBoundingClientRect = () => ({ left: 25, top: 35, width: 80, height: 24, right: 105, bottom: 59, x: 25, y: 35, toJSON: () => ({}) }) as DOMRect;
+
+    // Inactive by default: probe-region does nothing
+    say(probeRegionMessage({ left: 10, top: 20, width: 150, height: 60 }));
+    expect(posted).toEqual([]);
+
+    say(pointMessage(true));
+    click(starterBtn);
+    expect(posted.at(-1)).toMatchObject({
+      params: {
+        tag: "button",
+        rect: { left: 20, top: 30, width: 120, height: 32 },
+      },
+    });
+
+    say(probeRegionMessage({ left: 10, top: 20, width: 150, height: 60, viewportWidth: 512, viewportHeight: 384 }));
+    const probed = posted.at(-1) as { params: { rect: unknown; region: Array<{ selector: string }> } };
+    expect(probed.params.rect).toMatchObject({ left: 20, top: 40, width: 300, height: 120 });
+    expect(probed.params.region.length).toBeGreaterThan(0);
+    expect(probed.params.region.length).toBeLessThanOrEqual(POINT_LIMITS.regionElements);
   });
 });
