@@ -120,24 +120,14 @@ function launch(args: string[]): Promise<Launched> {
 const ui = (verb: string, handle: string, ...args: string[]) =>
   runControlOmb(["ui", verb, "--ui", handle, ...args]) as Promise<Record<string, any>>;
 
-function browserCommand(path: string, args: string[]) {
-  const handle = JSON.parse(readFileSync(path, "utf8")) as UiHandle;
-  return agentBrowser(handle.binary, sessionEnv(handle), args);
-}
-
-async function desktopViewport(handle: string) {
-  await browserCommand(handle, ["set", "viewport", "1280", "900"]);
-  await expect.poll(async () => (await ui("eval", handle, "--js", "innerWidth")).result, { timeout: 10_000 }).toBe(1280);
-}
-
-async function clickUiControl(handle: string, selector: string) {
-  await expect.poll(async () => (await ui("eval", handle, "--js", `(() => {
-    const buttons = document.querySelectorAll(${JSON.stringify(selector)});
-    const button = buttons[0];
-    return buttons.length === 1 && button instanceof HTMLButtonElement && !button.disabled && button.checkVisibility();
-  })()`)).result, { timeout: 10_000 }).toBe(true);
-  await browserCommand(handle, ["click", selector]);
-}
+/** The bot panel's ⋯ holds Find in conversation, the Inspector and this thread's other actions. The panel is a lazy
+ * chunk, so wait for its ⋯ to paint, then open the menu (other ⋯ buttons on the page share its name). */
+const openPanelMore = (handle: string) => expect.poll(async () => (await ui("eval", handle, "--js", `(() => {
+  const more = document.querySelector('[data-panel-more]')?.closest('button');
+  if (!more) return false;
+  if (more.getAttribute('aria-expanded') !== 'true') more.click();
+  return true;
+})()`)).result, { timeout: 10_000 }).toBe(true);
 
 /** Interactive refs by accessible name, from a snapshot's `refs` table. */
 const refsNamed = (snapshot: Record<string, any>, name: string, role?: string) =>
@@ -162,13 +152,9 @@ describe("control-omb ui drives the real renderer", () => {
     await ui("type", info.ui, "--name", "Message Pepper", "--text", "Find the striped zebra");
     await ui("press", info.ui, "--keys", "Enter");
     await ui("wait-settle", info.ui, "--timeout", "60");
+    // The chat's ⋯ items live in the bot panel's ⋯, which the chat header's pill opens.
     await ui("click", info.ui, "--name", "Open Pepper's profile");
-    await expect.poll(async () => (await ui("eval", info.ui, "--js", `(() => {
-      const panel = document.querySelector('[data-computer-panel]');
-      return Boolean(panel && !panel.getAnimations().some(animation => animation.playState === 'running'));
-    })()`)).result, { timeout: 10_000 }).toBe(true);
-    await clickUiControl(info.ui, '[data-computer-panel] button[aria-label="Bot settings"]');
-    await ui("click", info.ui, "--name", "Details");
+    await openPanelMore(info.ui);
     await ui("click", info.ui, "--name", "Find in conversation");
     await clickUiControl(info.ui, '#bot-panel button[aria-label="Close settings"]');
     await expect.poll(async () => (await ui("eval", info.ui, "--js", `(() => {
@@ -464,12 +450,8 @@ describe("control-omb ui drives the real renderer", () => {
     expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
     await ui("click", info.ui, "--name", "Open Pepper's profile");
-    await expect.poll(async () => (await ui("eval", info.ui, "--js", `(() => {
-      const panel = document.querySelector('[data-computer-panel]');
-      return Boolean(panel && !panel.getAnimations().some(animation => animation.playState === 'running'));
-    })()`)).result, { timeout: 10_000 }).toBe(true);
-    await clickUiControl(info.ui, '[data-computer-panel] button[aria-label="Bot settings"]');
-    await clickUiControl(info.ui, '#bot-panel [data-panel-tabpanel="details"] button[data-panel-item="inspector"]');
+    await openPanelMore(info.ui);
+    await ui("click", info.ui, "--name", "Inspector");
     // A local page fetches a screen when it opens, so the panel arrives just after the click.
     const inspected = await vi.waitFor(async () => {
       const snapshot = await ui("snapshot", info.ui);

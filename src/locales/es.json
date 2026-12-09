@@ -7240,5 +7240,16 @@
   "apps.searchBots": "Buscar bots",
   "apps.selectAllBots": "Seleccionar todos",
   "apps.deselectAllBots": "Deseleccionar todos",
-  "apps.noBotsMatch": "Ningún bot coincide."
+  "apps.noBotsMatch": "Ningún bot coincide.",
+  "onboarding.tour.panel-simple": "Haz clic arriba en el nombre del bot para abrir su panel. En Actividad ves sus hilos, rutinas y su pantalla. Sus instrucciones y apps están en ⋯, en Configuración del bot.",
+  "botPanel.threads.title": "Hilos",
+  "botPanel.threads.search": "Buscar hilos",
+  "botPanel.threads.searchPlaceholder": "Buscar en los hilos de {name}",
+  "botPanel.threads.new": "Nuevo hilo",
+  "botPanel.threads.working": "Trabajando",
+  "botPanel.threads.settled": "En reposo",
+  "botPanel.threads.ended": "Terminados",
+  "botPanel.threads.archived": "Archivados",
+  "botPanel.showMore": "Mostrar más",
+  "botPanel.routines.none": "Aún no hay rutinas"
 }

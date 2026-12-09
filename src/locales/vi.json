@@ -6897,5 +6897,16 @@
   "apps.searchBots": "Tìm kiếm bot",
   "apps.selectAllBots": "Chọn tất cả",
   "apps.deselectAllBots": "Bỏ chọn tất cả",
-  "apps.noBotsMatch": "Không có bot nào khớp."
+  "apps.noBotsMatch": "Không có bot nào khớp.",
+  "onboarding.tour.panel-simple": "Nhấp vào tên bot ở phía trên để mở bảng của bot. Hoạt động hiển thị các luồng, lịch chạy và màn hình của bot. Hướng dẫn và ứng dụng nằm trong ⋯, ở Cài đặt bot.",
+  "botPanel.threads.title": "Luồng",
+  "botPanel.threads.search": "Tìm kiếm luồng",
+  "botPanel.threads.searchPlaceholder": "Tìm trong các luồng của {name}",
+  "botPanel.threads.new": "Luồng mới",
+  "botPanel.threads.working": "Đang xử lý",
+  "botPanel.threads.settled": "Đang nghỉ",
+  "botPanel.threads.ended": "Đã kết thúc",
+  "botPanel.threads.archived": "Đã lưu trữ",
+  "botPanel.showMore": "Hiển thị thêm",
+  "botPanel.routines.none": "Chưa có tác vụ định kỳ nào"
 }

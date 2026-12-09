@@ -75,6 +75,7 @@ it("counts those notes on the Library tab", async () => {
   await act(async () => root.render(createElement(LibraryTab, { bot, onOpen: () => {} })));
   await settle();
   expect(host.querySelector('[data-panel-page="memory"]')?.textContent).toContain("1 note");
+
 });
 
 it("lists the lines the person saved to the team's memory beside their own notes, and takes one out through the team route", async () => {

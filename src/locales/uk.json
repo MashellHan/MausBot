@@ -4918,5 +4918,16 @@
   "apps.searchBots": "Пошук ботів",
   "apps.selectAllBots": "Вибрати всіх",
   "apps.deselectAllBots": "Зняти виділення",
-  "apps.noBotsMatch": "Жоден бот не збігається."
+  "apps.noBotsMatch": "Жоден бот не збігається.",
+  "onboarding.tour.panel-simple": "Натисніть ім'я бота вгорі, щоб відкрити його панель. В «Активності» — його гілки, розклади й екран. Інструкції та застосунки — у ⋯, в налаштуваннях бота.",
+  "botPanel.threads.title": "Гілки",
+  "botPanel.threads.search": "Пошук гілок",
+  "botPanel.threads.searchPlaceholder": "Пошук у гілках {name}",
+  "botPanel.threads.new": "Нова гілка",
+  "botPanel.threads.working": "У роботі",
+  "botPanel.threads.settled": "Спокійні",
+  "botPanel.threads.ended": "Завершені",
+  "botPanel.threads.archived": "В архіві",
+  "botPanel.showMore": "Показати більше",
+  "botPanel.routines.none": "Рутин ще немає"
 }

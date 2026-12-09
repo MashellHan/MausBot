@@ -4947,5 +4947,16 @@
   "apps.searchBots": "Bots suchen",
   "apps.selectAllBots": "Alle auswählen",
   "apps.deselectAllBots": "Alle abwählen",
-  "apps.noBotsMatch": "Keine passenden Bots."
+  "apps.noBotsMatch": "Keine passenden Bots.",
+  "onboarding.tour.panel-simple": "Klicke oben auf den Namen des Bots, um sein Panel zu öffnen. Unter Aktivität siehst du seine Threads, Routinen und seinen Bildschirm. Seine Anweisungen und Apps findest du unter ⋯ in den Bot-Einstellungen.",
+  "botPanel.threads.title": "Threads",
+  "botPanel.threads.search": "Threads suchen",
+  "botPanel.threads.searchPlaceholder": "Threads von {name} durchsuchen",
+  "botPanel.threads.new": "Neuer Thread",
+  "botPanel.threads.working": "Arbeitet",
+  "botPanel.threads.settled": "Ruhend",
+  "botPanel.threads.ended": "Beendet",
+  "botPanel.threads.archived": "Archiviert",
+  "botPanel.showMore": "Mehr zeigen",
+  "botPanel.routines.none": "Noch keine Routinen"
 }

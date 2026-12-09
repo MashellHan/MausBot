@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Settings, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, useStore, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { api } from "@/state/api";
@@ -300,6 +300,7 @@ export function ChatShareMenu({ bot, className, textOnly = false }: { bot: Bot; 
 }
 
 /** The Share button's items: the bot as a template, then this conversation copied or downloaded. */
+
 const exportItems = (items: SidebarMenuItem[]): SidebarMenuItem[] => [
   ...items.filter((item) => item.key === TEMPLATE_ITEM).map((item) => ({ ...item, separatorBefore: false })),
   ...items.filter((item) => EXPORT_ITEMS.includes(item.key)).map((item, index) => ({
@@ -353,6 +354,37 @@ export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
           title={t("chat.more")}
         >
           <MoreHorizontal size={18} />
+        </span>
+      )}
+    />
+  );
+}
+
+const PANEL_THREAD_ITEMS = ["find", "start-fresh", "set-main", "share-team", "share-person", "usage", "activity", "inspector"];
+
+const startsGroup = (items: SidebarMenuItem[]) => items.map((item, index) => ({ ...item, heading: undefined, separatorBefore: index === 0 }));
+
+/** The bot panel's one ⋯: this bot's settings, this thread's actions, then Publish and this thread copied or downloaded. */
+export function PanelMoreMenu({ bot, className, settingsOpen, onSettings }: { bot: Bot; className: string; settingsOpen: boolean; onSettings: () => void }): JSX.Element {
+  const team = useTeamName();
+  const menu = <PanelMoreSheet key={bot.threadId} bot={bot} className={className} settingsOpen={settingsOpen} onSettings={onSettings} />;
+  return team ? <><ShareBotButton bot={bot} className={className} headerMenu={<ExportMore key={bot.threadId} bot={bot} />} />{menu}</> : menu;
+}
+
+function PanelMoreSheet({ bot, className, settingsOpen, onSettings }: { bot: Bot; className: string; settingsOpen: boolean; onSettings: () => void }): JSX.Element {
+  const { items } = useChatMoreItems(bot);
+  const settings: SidebarMenuItem = { key: "bot-settings", label: t("botPanel.page.settings"), icon: <Settings size={16} />, active: settingsOpen, onSelect: onSettings };
+  const thread = PANEL_THREAD_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
+  return (
+    <SidebarPopoverMenu
+      items={[settings, ...startsGroup(thread), ...startsGroup(exportItems(items))]}
+      ariaLabel={t("chat.more")}
+      align="start"
+      triggerClassName="rounded-full"
+      triggerTitle={t("chat.more")}
+      renderTrigger={({ open }) => (
+        <span data-panel-share data-panel-more className={cn(className, open && ELEVATED_OPEN)}>
+          <MoreHorizontal size={16} aria-hidden="true" />
         </span>
       )}
     />

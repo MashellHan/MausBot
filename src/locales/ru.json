@@ -1102,7 +1102,6 @@
   "botPanel.rename": "Переименовать",
   "botPanel.routines.add": "Добавить задачу по расписанию",
   "botPanel.routines.ask": "Или просто попросите {name} в чате: «каждый будний день в 8 отправляй мне сводку».",
-  "botPanel.routinesOn": "Включено: {count}",
   "botPanel.screen.idle": "В простое",
   "botPanel.screen.working": "Работает над задачей. Его экран скоро появится здесь; откройте полный вид, чтобы смотреть в реальном времени.",
   "botPanel.skills.browse": "Обзор навыков",
@@ -7992,5 +7991,16 @@
   "apps.searchBots": "Поиск ботов",
   "apps.selectAllBots": "Выбрать всех",
   "apps.deselectAllBots": "Снять выделение",
-  "apps.noBotsMatch": "Подходящих ботов нет."
+  "apps.noBotsMatch": "Подходящих ботов нет.",
+  "onboarding.tour.panel-simple": "Щёлкните имя бота наверху, чтобы открыть его панель. В «Активности» — его ветки, расписания и экран. Инструкции и приложения — в ⋯, в настройках бота.",
+  "botPanel.threads.title": "Ветки",
+  "botPanel.threads.search": "Поиск по веткам",
+  "botPanel.threads.searchPlaceholder": "Поиск по веткам {name}",
+  "botPanel.threads.new": "Новая ветка",
+  "botPanel.threads.working": "В работе",
+  "botPanel.threads.settled": "В покое",
+  "botPanel.threads.ended": "Завершённые",
+  "botPanel.threads.archived": "В архиве",
+  "botPanel.showMore": "Показать ещё",
+  "botPanel.routines.none": "Процедур пока нет"
 }

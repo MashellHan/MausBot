@@ -2,9 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Plus } from "lucide-react";
 import { expect, it } from "vitest";
-import { Card, LabelAction, LinkRow, NavRow, PageHeader, buttonCls, panelActionCls } from "./rows";
+import { Card, LabelAction, LinkRow, NavRow, PageHeader, ShowMoreRow, buttonCls, panelActionCls } from "./rows";
 
-const classes = (html: string, tag: string) => [...html.matchAll(new RegExp(`<${tag} class="([^"]*)"`, "g"))][0]?.[1].split(" ") ?? [];
+const classes = (html: string, tag: string) => [...html.matchAll(new RegExp(`<${tag}[^>]*? class="([^"]*)"`, "g"))][0]?.[1].split(" ") ?? [];
 
 it("keeps room for the title on a phone and lets a long value shrink instead", () => {
   const html = renderToStaticMarkup(createElement(NavRow, { title: "Apps it can use", value: "google-calendar, gmail, notion, slack, linear, github", onClick: () => {} }));
@@ -52,4 +52,14 @@ it("uses scale radii and logical directional classes across panel row primitives
   expect(headerHtml).not.toContain("rounded-[8px]");
   expect(headerHtml).not.toContain("pl-0.5");
   expect(headerHtml).not.toContain("pr-2");
+
+});
+
+it("slides the Show more arrow toward the next page on hover and keyboard focus, mirrored in right-to-left", () => {
+  const html = renderToStaticMarkup(createElement(ShowMoreRow, { onClick: () => {} }));
+  expect(classes(html, "button")).toContain("group");
+  const arrow = classes(html, "svg");
+  for (const c of ["group-hover:translate-x-0.5", "group-focus-visible:translate-x-0.5", "rtl:group-hover:-translate-x-0.5", "rtl:group-focus-visible:-translate-x-0.5", "motion-reduce:transition-none"]) {
+    expect(arrow).toContain(c);
+  }
 });

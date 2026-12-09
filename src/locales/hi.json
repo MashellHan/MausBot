@@ -4499,5 +4499,16 @@
   "apps.searchBots": "बॉट खोजें",
   "apps.selectAllBots": "सभी चुनें",
   "apps.deselectAllBots": "सभी अचयनित करें",
-  "apps.noBotsMatch": "कोई बॉट मेल नहीं खाता।"
+  "apps.noBotsMatch": "कोई बॉट मेल नहीं खाता।",
+  "onboarding.tour.panel-simple": "बॉट का पैनल खोलने के लिए ऊपर उसके नाम पर क्लिक करें। गतिविधि में उसके थ्रेड, रूटीन और स्क्रीन दिखते हैं। उसके निर्देश और ऐप ⋯ में, बॉट सेटिंग्स में हैं।",
+  "botPanel.threads.title": "थ्रेड्स",
+  "botPanel.threads.search": "थ्रेड खोजें",
+  "botPanel.threads.searchPlaceholder": "{name} के थ्रेड खोजें",
+  "botPanel.threads.new": "नया थ्रेड",
+  "botPanel.threads.working": "काम जारी",
+  "botPanel.threads.settled": "शांत",
+  "botPanel.threads.ended": "समाप्त",
+  "botPanel.threads.archived": "संग्रहीत",
+  "botPanel.showMore": "और दिखाएँ",
+  "botPanel.routines.none": "अभी कोई रूटीन नहीं"
 }

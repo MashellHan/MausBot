@@ -116,5 +116,23 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
         </span>
       )}
     </button>
+    </button>
+  );
+}
+  );
+}
+
+function PanelCovers({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-chathead-pill-slot={open ? "covered" : "shown"}
+      inert={open}
+      className={cn(
+        "flex min-w-0 max-w-full transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        open && "pointer-events-none scale-[0.96] opacity-0",
+      )}
+    >
+      {children}
+    </div>
   );
 }

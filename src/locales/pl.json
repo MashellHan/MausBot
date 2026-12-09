@@ -1096,7 +1096,6 @@
   "botPanel.rename": "Zmień nazwę",
   "botPanel.routines.add": "Dodaj rutynę",
   "botPanel.routines.ask": "Albo po prostu napisz na czacie do bota {name}: „codziennie od poniedziałku do piątku o 8 wyślij mi podsumowanie”.",
-  "botPanel.routinesOn": "Włączone: {count}",
   "botPanel.screen.idle": "Bezczynny",
   "botPanel.screen.working": "Pracuje nad zadaniem. Jego ekran pojawi się tu wkrótce; otwórz pełny widok, aby obserwować go na żywo.",
   "botPanel.skills.browse": "Przeglądaj umiejętności",
@@ -7938,5 +7937,12 @@
   "apps.searchBots": "Szukaj botów",
   "apps.selectAllBots": "Zaznacz wszystkie",
   "apps.deselectAllBots": "Odznacz wszystkie",
-  "apps.noBotsMatch": "Żaden bot nie pasuje."
+  "apps.noBotsMatch": "Żaden bot nie pasuje.",
+  "onboarding.tour.panel-simple": "Kliknij nazwę bota u góry, aby otworzyć jego panel. W Aktywności są jego wątki, rutyny i ekran. Instrukcje i aplikacje znajdziesz pod ⋯, w Ustawieniach bota.",
+  "botPanel.threads.working": "W toku",
+  "botPanel.threads.settled": "Spokojne",
+  "botPanel.threads.ended": "Zakończone",
+  "botPanel.threads.archived": "Zarchiwizowane",
+  "botPanel.showMore": "Pokaż więcej",
+  "botPanel.routines.none": "Brak rutyn"
 }
