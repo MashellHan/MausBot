@@ -66,7 +66,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },
-      output: { manualChunks: resolveManualChunk },
+      output: {
+        // A cold page fetched about 200 chunks before its first conversation, half of them under 5 KB: over HTTP/1.1
+        // that is a queue of round trips six at a time. Chunks under this size join a chunk loaded with them.
+        experimentalMinChunkSize: 10_000,
+        manualChunks: resolveManualChunk,
+      },
     },
   },
   define: {
