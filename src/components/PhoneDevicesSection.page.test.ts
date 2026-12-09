@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CompanionState, PhoneSetupController } from "./PhoneSetupFlow";
 
-const f = vi.hoisted(() => ({ state: null as object | null, bridge: {} as object, account: null as object | null }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: {} } }) }));
+const f = vi.hoisted(() => ({ state: null as object | null, bridge: {} as object, account: null as object | null, policy: undefined as object | undefined }));
+vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: { managedPolicy: f.policy } } }) }));
 vi.mock("./PhonesList", () => ({ PhonesList: () => null }));
 vi.mock("./PhoneSetupFlow", () => ({
   companionBridge: () => f.bridge,
@@ -17,7 +17,7 @@ vi.mock("./PhoneSetupFlow", () => ({
   shouldHydrateCompanionEmail: () => false,
 }));
 import { SettingsLook } from "./SettingsPrimitives";
-import { OpenCodeRow, PairDeviceDialog, PhoneDevicesSection, ReachSection, reachLine, routeStateText, showHttpsAddressRow } from "./PhoneDevicesSection";
+import { OpenCodeRow, PairDeviceDialog, PhoneDevicesSection, reachLine, routeStateText, showHttpsAddressRow } from "./PhoneDevicesSection";
 
 const off = { on: false, since: null };
 const NOV_7 = new Date(2026, 10, 7).getTime();
@@ -35,6 +35,7 @@ const page = (simple = false) => renderToStaticMarkup(createElement(PhoneDevices
 beforeEach(() => {
   f.bridge = {};
   f.account = null;
+  f.policy = undefined;
   f.state = state();
 });
 
@@ -107,8 +108,9 @@ describe("Your other computers", () => {
 describe("Anywhere's sign-in", () => {
   const render = (on: boolean, status: "signed-out" | "connecting" | "ready" | "error", managedBy: string | null = null, problem?: string) => {
     f.account = { available: true, status, problem };
-    const section = createElement(ReachSection, { c: c(), state: state({ routes: routes({ wifi: true, relay: on }) }), simple: true, moreWaysAsked: false, managedBy, onPair: () => {} });
-    const html = renderToStaticMarkup(createElement(SettingsLook.Provider, { value: true }, section)).replaceAll("&#x27;", "'");
+    f.policy = managedBy ? { remoteAccess: false, organizationName: managedBy } : undefined;
+    f.state = state({ routes: routes({ wifi: true, relay: on }) });
+    const html = renderToStaticMarkup(createElement(SettingsLook.Provider, { value: true }, createElement(PhoneDevicesSection, { simple: true }))).replaceAll("&#x27;", "'");
     return html.match(/<div role="group"(?:(?!<div role="group").)*?data-route-row="relay"[\s\S]*?<\/button>/)![0];
   };
 
