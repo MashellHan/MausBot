@@ -245,17 +245,79 @@ class MemoryAuthTests(unittest.TestCase):
             session.token()
         self.assertEqual(self.created, [])
 
-    def test_authentication_failure_never_falls_back_to_cli_or_exposes_sdk_secrets(self):
+    def test_authentication_failure_never_exposes_sdk_or_cli_secrets(self):
         self.session.connect()
         def fail(*args, **kwargs):
             raise RuntimeError("credential-bearing SDK error: fixture-secret")
         self.sessions[0].acquire_token_silent = fail
-        with self.assertRaises(ValueError) as error:
-            self.session.token()
-        self.assertNotIn("fixture-secret", str(error.exception))
+        cli_fail = subprocess.CompletedProcess(
+            ["az"], 1, stdout="cli-stdout-secret", stderr="cli-stderr-secret"
+        )
+        with patch.object(usage.subprocess, "run", return_value=cli_fail):
+            with self.assertRaises(ValueError) as error:
+                self.session.token()
+            self.assertNotIn("fixture-secret", str(error.exception))
+            self.assertNotIn("cli-stdout-secret", str(error.exception))
+            self.assertNotIn("cli-stderr-secret", str(error.exception))
+            self.sessions[0].acquire_token_silent = lambda *a, **k: {"error": "interaction_required"}
+            with self.assertRaisesRegex(ValueError, "without an interactive login"):
+                self.session.token()
+
+    def test_acquire_token_silent_failure_falls_back_to_native_az_in_memory(self):
+        before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        self.session.azure_cli = "/fixture/az"
+        self.session.connect()
         self.sessions[0].acquire_token_silent = lambda *a, **k: {"error": "interaction_required"}
-        with self.assertRaisesRegex(ValueError, "without an interactive login"):
-            self.session.token()
+        calls = []
+
+        def fake_run(args, **kwargs):
+            calls.append((args, kwargs))
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                stdout=json.dumps({"accessToken": "broker-refreshed-token", "expires_on": int(dt.datetime.now(dt.timezone.utc).timestamp()) + 3600}),
+                stderr="",
+            )
+
+        with patch.dict(os.environ, {"AZURE_CONFIG_DIR": str(self.root)}),              patch.object(usage.subprocess, "run", side_effect=fake_run):
+            self.assertEqual(self.session.token(), "broker-refreshed-token")
+            self.assertEqual(self.session.token(), "broker-refreshed-token")
+
+        self.assertEqual(len(calls), 1)
+        args, kwargs = calls[0]
+        self.assertEqual(
+            args,
+            ["/fixture/az", "account", "get-access-token", "--resource", usage.ADO_RESOURCE, "-o", "json"],
+        )
+        self.assertEqual(kwargs["env"]["AZURE_CONFIG_DIR"], str(self.root))
+        self.assertEqual(kwargs["timeout"], 15)
+        self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.root.iterdir()})
+
+    def test_native_az_fallback_timeout_and_invalid_payload_fail_cleanly_without_leaking_token(self):
+        self.session.connect()
+        self.sessions[0].acquire_token_silent = lambda *a, **k: {"error": "interaction_required"}
+
+        with patch.object(usage.subprocess, "run", side_effect=subprocess.TimeoutExpired("az", 15)):
+            with self.assertRaisesRegex(ValueError, "without an interactive login"):
+                self.session.token()
+
+        for payload in ["not-json-secret-token", json.dumps({"accessToken": ""}), json.dumps({"accessToken": "   "})]:
+            with self.subTest(payload=payload):
+                result = subprocess.CompletedProcess(["az"], 0, stdout=payload, stderr="")
+                with patch.object(usage.subprocess, "run", return_value=result):
+                    with self.assertRaisesRegex(ValueError, "without an interactive login") as err:
+                        self.session.token()
+                    self.assertNotIn("secret-token", str(err.exception))
+
+        valid = subprocess.CompletedProcess(
+            ["az"], 0, stdout=json.dumps({"accessToken": "sensitive-ado-bearer-token"}), stderr=""
+        )
+        stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+        with patch.object(usage.subprocess, "run", return_value=valid),              patch.object(usage.sys, "stdout", stdout_buf),              patch.object(usage.sys, "stderr", stderr_buf):
+            self.assertEqual(self.session.token(), "sensitive-ado-bearer-token")
+        self.assertNotIn("sensitive-ado-bearer-token", stdout_buf.getvalue())
+        self.assertNotIn("sensitive-ado-bearer-token", stderr_buf.getvalue())
 
     def test_bearer_token_is_sent_only_to_allowed_https_endpoints(self):
         requests = []

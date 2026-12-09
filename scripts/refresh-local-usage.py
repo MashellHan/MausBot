@@ -642,7 +642,7 @@ class GitHubFileSession:
 
 
 class AzureMemorySession:
-    def __init__(self, config_dir, author_emails, projects=None):
+    def __init__(self, config_dir, author_emails, projects=None, azure_cli=None):
         self.config_dir = config_dir
         self.author_emails = {email.lower() for email in author_emails}
         self.lock = threading.Lock()
@@ -650,21 +650,73 @@ class AzureMemorySession:
         self.account = None
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         self.projects = projects
+        self.azure_cli = str(azure_cli) if azure_cli else "az"
+        self._fallback_token = None
+        self._fallback_expires_at = 0.0
 
     def token(self):
         with self.lock:
-            try:
-                if self.client is None:
+            if self.client is None:
+                try:
                     self.connect()
+                except Exception:
+                    raise ValueError("Microsoft sign-in is unavailable without an interactive login") from None
+            try:
                 result = self.client.acquire_token_silent(
                     [ADO_RESOURCE + "/.default"], account=self.account
                 ) or {}
             except Exception:
-                raise ValueError("Microsoft sign-in is unavailable without an interactive login") from None
+                result = {}
             token = result.get("access_token") if isinstance(result, dict) else None
-            if not isinstance(token, str) or not token:
+            if isinstance(token, str) and token:
+                return token
+            return self._fallback_token_from_cli()
+
+    def _fallback_token_from_cli(self):
+        now = time.time()
+        if self._fallback_token and now < self._fallback_expires_at:
+            return self._fallback_token
+        env = child_environment()
+        path_parts = [p for p in (os.environ.get("PATH") or "").split(os.pathsep) if p]
+        for extra in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"):
+            if extra not in path_parts:
+                path_parts.append(extra)
+        env["PATH"] = os.pathsep.join(path_parts)
+        env["AZURE_CONFIG_DIR"] = os.environ.get("AZURE_CONFIG_DIR") or str(self.config_dir)
+        try:
+            completed = subprocess.run(
+                [
+                    self.azure_cli,
+                    "account",
+                    "get-access-token",
+                    "--resource",
+                    ADO_RESOURCE,
+                    "-o",
+                    "json",
+                ],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                env=env,
+                check=False,
+            )
+            if completed.returncode != 0:
                 raise ValueError("Microsoft sign-in is unavailable without an interactive login")
-            return token
+            payload = json.loads(completed.stdout)
+        except Exception:
+            raise ValueError("Microsoft sign-in is unavailable without an interactive login") from None
+        token = payload.get("accessToken") if isinstance(payload, dict) else None
+        if not isinstance(token, str) or not token.strip():
+            raise ValueError("Microsoft sign-in is unavailable without an interactive login")
+        expires_on = payload.get("expires_on")
+        if isinstance(expires_on, (int, float)) and not isinstance(expires_on, bool):
+            expires_at = float(expires_on) - 60.0
+        else:
+            expires_at = now + 300.0
+        self._fallback_token = token
+        self._fallback_expires_at = expires_at
+        return token
 
     def connect(self):
         from azure.cli.core.auth.constants import AZURE_CLI_CLIENT_ID
@@ -1089,7 +1141,7 @@ def _primary_worker():
             raise ValueError("Unknown contribution worker")
         collector = load_collector(collector_path)
         module = importlib.import_module("local_usage_profile" if stage == "github" else "local_usage_ado")
-        azure = AzureMemorySession(azure_dir, config["adoAuthorEmails"], projects=ado_project_scopes(config))
+        azure = AzureMemorySession(azure_dir, config["adoAuthorEmails"], projects=ado_project_scopes(config), azure_cli=config.get("azureCli"))
         github = GitHubFileSession(config)
 
         def run(args, timeout=35):
@@ -1251,7 +1303,7 @@ def refresh(collector_path, config, azure_config_dir, *, publish=False, skip_api
             raise ValueError("ADO legacy cutoff cannot bind the collector clock")
         collector.now = lambda: primary_at
     projects = ado_project_scopes(config)
-    azure = AzureMemorySession(azure_config_dir, config["authorEmails"], projects=projects or None)
+    azure = AzureMemorySession(azure_config_dir, config["authorEmails"], projects=projects or None, azure_cli=config.get("azureCli"))
     github = GitHubFileSession(config)
 
     original_refresh_prs = getattr(collector, "refresh_prs", None)
