@@ -316,7 +316,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     if (previous === null) {
       previousPanelTarget.current = panelTargetKey;
       explicitPanelView.current = true;
-      if (advanced && browserHome) setPanelView("browser");
+
       return;
     }
     if (previous === panelTargetKey && (explicitPanelView.current || !browserHome)) return;

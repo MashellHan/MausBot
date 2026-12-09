@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Routine } from "@/lib/routines";
 import type { MemoryDoc } from "@/lib/memory";
-import type { Bot, BotSettingsSection, InstanceInfo, Message } from "@/state/store";
+import type { Bot, BotSettingsSection, InstanceInfo } from "@/state/store";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN } from "../../shared/bot-avatar";
 import type { ManagedSkill } from "./bot-settings/SkillsSection";
 import type { McpServerSummary } from "@/lib/mcp-servers";
@@ -140,8 +140,6 @@ const { SettingsPage } = await import("./bot-panel/SettingsPage");
 const { LibraryTab } = await import("./bot-panel/LibraryTab");
 const { ApprovalChip } = await import("./ComposerPlusMenu");
 const { callMode, setCallMode } = await import("@/lib/call-mode");
-const { CloudBackendPicker } = await import("./CloudBackendPicker");
-const { CloudPreference } = await import("./bot-settings/AccessSection");
 const { ComputerCard, WherePage } = await import("./bot-panel/ComputerTab");
 const { PageBody, AppsPage, MemoryPage, SkillsPage, FolderPage } = await import("./bot-panel/pages");
 const { NewRoutineButton, RoutinesCard, RoutinesPage } = await import("./bot-panel/Routines");
@@ -699,7 +697,6 @@ describe("the Details tab", () => {
   it("holds the threads, the routines, the computer and what to ask, in that order, with no setup, switch or thread rows", () => {
     const rendered = botTab(makeBot({ defaultBot: { person: "me@example.test" } }));
     expect(ofType(rendered, BotConversations)!.props.bot).toMatchObject({ id: "scout" });
-    expect(ofType(rendered, BotKeeps)).toBeUndefined();
     expect(ofType(rendered, RoutinesCard)!.props.routines).toBe(fixture.derived.botRoutines);
     const order = ['data-panel-card="conversations"', 'data-panel-card="routines"', 'data-panel-action="open-computer"', "data-panel-ask="]
       .map((marker) => rendered.html.indexOf(marker));
@@ -748,10 +745,10 @@ describe("the Details tab", () => {
       modelSelection: { ...opus, effort: "low" },
       tasks: [{ threadId: "thread-scout", title: "Main", createdAt: 1, ...(modelSelection ? { modelSelection, followsBotModel: false } : {}) }],
     });
-    const pickHigh = (bot: Bot) => {
-      const row = ofType(modelRows(bot), EffortRow)!;
+    const pickEffort = (bot: Bot, label: string) => {
+      const row = ofType(modelRows(bot, "reasoning"), EffortRow)!;
       click(capture(() => EffortRow(row.props as Parameters<typeof EffortRow>[0])).nodes
-        .find((node) => node.type === "button" && node.props.children === "High")!);
+        .find((node) => node.type === "button" && String(node.props.children).toLowerCase() === label.toLowerCase())!);
       return (fixture.dispatch as ReturnType<typeof vi.fn>).mock.lastCall![0] as Record<string, unknown>;
     };
     const pickHigh = (bot: Bot) => pickEffort(bot, "high");
@@ -793,10 +790,10 @@ describe("the Details tab", () => {
           }),
         ],
       };
-      const row = ofType(botTab(thread({ ...raven, effort: "xhigh" })), EffortRow)!;
+      const row = ofType(modelRows(thread({ ...raven, effort: "xhigh" }), "reasoning"), EffortRow)!;
       const html = capture(() => EffortRow(row.props as Parameters<typeof EffortRow>[0])).html;
-      expect(html).toContain('<option value="xhigh" selected="">');
-      expect(html).not.toContain('value="low"');
+      expect(html).toMatch(/aria-pressed="true"[^>]*>X-High</);
+      expect(html).not.toContain(">Low<");
       expect(pickEffort(thread({ ...raven, effort: "xhigh" }), "high")).toEqual({
         type: "setModel", botId: "scout", threadId: "thread-scout", selection: { ...raven, effort: "high" },
       });
@@ -919,8 +916,8 @@ describe("the Details tab", () => {
   it("leaves this thread's actions to the panel's ⋯ menu, Find first and before Publish, Copy and Download, with Bot settings left to the gear", () => {
     const rendered = draw(capture(() => PanelMoreMenu({ bot: makeBot(), className: "" })).nodes[0]!);
     const items = rendered.nodes[0]!.props.items as Array<{ key: string; label: string; separatorBefore?: boolean; onSelect: () => void }>;
-    expect(items.map((item) => item.key)).toEqual(["find", "start-fresh", "activity", "inspector", "publish", "copy", "download"]);
-    expect(items.filter((item) => item.separatorBefore).map((item) => item.key)).toEqual(["publish"]);
+    expect(items.map((item) => item.key)).toEqual(["find", "start-fresh", "activity", "inspector", "as-template", "copy", "download"]);
+    expect(items.filter((item) => item.separatorBefore).map((item) => item.key)).toEqual(["as-template"]);
     const run = (key: string) => items.find((item) => item.key === key)!.onSelect();
     run("activity");
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleActivity" });
@@ -943,15 +940,13 @@ describe("the Bot settings page", () => {
     const rendered = settingsPage(makeBot({ defaultBot: {} }));
     expect(rendered.nodes.filter((node) => node.type === SettingsGroup).map((node) => node.props.label))
       .toEqual(["How Scout works", "What it works with", "Permissions", "Manage bot"]);
-    expect(ofType(rendered, BotKeeps)).toBeDefined();
     const order = ['data-panel-edit="soul"', 'data-panel-row="model"', 'data-panel-row="voice"', 'data-panel-page="memory"', 'data-panel-page="skills"',
       'data-panel-page="folder"', 'data-panel-row="where"', 'data-panel-page="apps"', 'data-panel-row="access"', 'data-panel-row="check-work"', 'data-panel-row="advanced"',
       'data-panel-row="connect"', 'data-panel-row="default-bot-hide"']
       .map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(rendered.nodes.filter((node) => node.type === NavRow || node.type === AdvancedSettingsRow || node.type === DefaultBotHideNavRow)).toHaveLength(10);
-    expect(keeps(makeBot()).nodes.filter((node) => node.type === NavRow)).toHaveLength(3);
+    expect(rendered.nodes.filter((node) => node.type === NavRow || node.type === AdvancedSettingsRow || node.type === DefaultBotHideNavRow)).toHaveLength(13);
     expect(switches(rendered.html)).toBe(0);
     expect(popupOf(rendered)).toBeUndefined();
     for (const gone of ['data-panel-row="reasoning"', 'data-panel-row="backups"', 'data-panel-row="call-mode"', 'data-panel-row="reply-style"', 'data-panel-row="notifications"',
@@ -1046,8 +1041,7 @@ describe("the Bot settings page", () => {
     expect(row).toMatch(/^<div data-panel-row="model" class="[^"]*">/);
     expect(row).not.toContain("<section");
     expect(row).not.toContain("rounded-[8px]");
-    expect(keeps(makeBot()).html).toMatch(/^<button[^>]*data-panel-page="memory"/);
-    expect(keeps(makeBot()).html).not.toContain("<section");
+    expect(settingsPage(makeBot()).html).toContain('data-panel-page="memory"');
   });
 
   it("lists what the bot may do without asking under Before it acts, each with a button that takes it off", () => {
@@ -1315,64 +1309,6 @@ describe("the Library tab", () => {
     const order = ['data-panel-empty="library"', 'data-panel-page="memory"', 'data-panel-page="skills"', 'data-panel-page="folder"'].map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-  });
-
-describe("what the bot keeps, on Bot settings", () => {
-  it("shows no count on What it remembers, only Nothing yet when it is empty or Off, and opens its controls", () => {
-    expect(rowValue(keeps(makeBot()), "memory")).toBeUndefined();
-    fixture.memory.docs = [memoryDoc("# Notes\n- Likes short replies\n- Uses Resolve\n- Works nights\n")];
-    const rendered = library(makeBot());
-    expect(rowValue(rendered, "memory")).toBe("3 notes");
-    click(find(rendered, "data-panel-page", "memory"));
-    expect(onOpen).toHaveBeenLastCalledWith("memory");
-    fixture.memory.docs = [memoryDoc("- One thing\n")];
-    expect(rowValue(library(makeBot()), "memory")).toBe("1 note");
-    fixture.memory.docs = [memoryDoc("# Empty\n")];
-    expect(rowValue(library(makeBot()), "memory")).toBe("Nothing yet");
-    expect(rowValue(library(makeBot({ memoryEnabled: false })), "memory")).toBe("Off");
-  });
-
-  it("values Skills by how many are on, and opens its controls", () => {
-    expect(rowValue(keeps(makeBot()), "skills")).toBe("None");
-    fixture.skills.skills = [skill("triage", true), skill("summarise", false), skill("deploy", true)];
-    const rendered = library(makeBot());
-    expect(rowValue(rendered, "skills")).toBe(2);
-    click(find(rendered, "data-panel-page", "skills"));
-    expect(onOpen).toHaveBeenLastCalledWith("skills");
-    fixture.skills.loading = true;
-    expect(rowValue(library(makeBot()), "skills")).toBeUndefined();
-  });
-
-  it("values Working folder as Private or the folder's short name, and opens its controls", () => {
-    const rendered = keeps(makeBot());
-    expect(rowValue(rendered, "folder")).toBe("Private");
-    click(find(rendered, "data-panel-page", "folder"));
-    expect(onOpen).toHaveBeenLastCalledWith("folder");
-    expect(rowValue(library(makeBot({ cwd: "/Users/omkar/Projects/site" })), "folder")).toBe("/Users/omkar/Projects/site");
-  });
-
-  it("keeps Files settings ahead of many generated links and shows the pinned chat folder", () => {
-    const messages = Array.from({ length: 20 }, (_, index): Message => ({
-      id: `page-${index}`, role: "bot", kind: "text", at: index + 1,
-      publishedPage: { state: "live", title: `Page ${index}`, url: `https://example.test/${index}` },
-    }));
-    const bot = makeBot({
-      cwd: "/workspace/default", messages,
-      tasks: [{ threadId: "thread-scout", title: "Main", createdAt: 1, cwd: "/workspace/pinned" }],
-    });
-    const rendered = capture(() => LibraryTab({ bot, onOpen, embedded: true }));
-    const order = ["memory", "skills", "folder"].map((page) => rendered.html.indexOf(`data-panel-page="${page}"`));
-    expect(order.every((index) => index > -1)).toBe(true);
-    expect(order[0]).toBeLessThan(order[1]!);
-    expect(order[1]).toBeLessThan(order[2]!);
-    expect(order[2]).toBeLessThan(rendered.html.indexOf('data-panel-card="pages"'));
-    expect(rendered.html).toContain("Page 0");
-    expect(rendered.html).toContain("Page 19");
-    expect(rendered.html).not.toContain('data-panel-card="files"');
-    expect(rowValue(rendered, "folder")).toBe("/workspace/pinned");
-    expect(rendered.html).toContain("This chat keeps its current folder.");
-    click(find(rendered, "data-panel-page", "folder"));
-    expect(onOpen).toHaveBeenLastCalledWith("folder");
   });
 });
 

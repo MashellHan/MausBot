@@ -16,7 +16,7 @@ import { screenFramePreview } from "../ScreenFrame";
 import type { BotPatch, useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { Card, ListHeading, panelCardSurfaceCls, RadioRow, rowCls, RowText } from "./rows";
 import { holdSidePanelForHandoff } from "./side-panel";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 type PlaceChoice = "auto" | Place | "off";

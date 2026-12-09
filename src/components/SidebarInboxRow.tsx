@@ -4,8 +4,7 @@ import { t } from "@/lib/i18n";
 import { closeInbox, openInbox, useInboxPanel, useInboxSupport, useInboxView } from "@/state/inbox";
 import { useTeamPeople } from "@/state/team-people";
 import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON } from "./SidebarSimpleTop";
-import { activityUnread, forYouCount, inboxFixes, waitingCount } from "./inbox/inbox-view";
-import { inboxAttentionEntries, unreadConversations } from "./inbox/InboxActive";
+import { inboxFixes, waitingCount } from "./inbox/inbox-view";
 
 export function SidebarInboxMenuItem({ className, onOpened }: { className: string; onOpened: () => void }) {
   return <button role="menuitem" className={className} onClick={() => { onOpened(); openInbox(); }}>
@@ -73,6 +72,6 @@ export function SidebarInboxRow({ corner = false, icons, large, running, hideEmp
   );
 }
 
-export function SidebarInboxButton({ className, iconSize, running }: { className: string; iconSize: number; running: boolean }) {
+export function SidebarInboxButton({ running }: { className: string; iconSize: number; running: boolean }) {
   return <SidebarInboxRow corner icons={false} large={false} running={running} />;
 }

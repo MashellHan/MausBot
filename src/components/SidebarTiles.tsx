@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useLiveMedia } from "@/lib/live-call-media";
 import { insertPinnedCircle, PINNED_CIRCLE_DRAG_TYPE, pinnedCircleDropPlace, type PinnedCircleDrop } from "@/lib/pinned-circle-order";
-import { isPlaceId } from "../../shared/place-ids";
 import { BOT_ROW_DRAG_TYPE } from "@/lib/sidebar-bot-drop";
 import { setPinnedCircleOrder } from "@/lib/sidebar-preferences";
 import { stateForBot } from "@/lib/mascot";
@@ -230,7 +229,7 @@ export function useRowPinDrop({ enabled, saved, shown, lead, dispatch }: {
         event.preventDefault();
         setDrop(null);
         const botId = event.dataTransfer.getData(BOT_ROW_DRAG_TYPE);
-        if (!botId || isPlaceId(botId) || shown.some((bot) => bot.id === botId)) return;
+        if (!botId || shown.some((bot) => bot.id === botId)) return;
         const at = rowDropOn(event, shown);
         setPinnedCircleOrder(insertPinnedCircle(saved, shown.map((bot) => bot.id), botId, at?.id ?? null, at?.place ?? "after", lead));
         withSidebarMove(() => dispatch({ type: "updateBot", botId, patch: { pinned: true } }));

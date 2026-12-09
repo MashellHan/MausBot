@@ -137,8 +137,8 @@ describe("the tile grid", () => {
     const html = grid(main, pins(count));
     expect(tiles(html)).toEqual(["primary:mausbot:drag", ...pins(count).map((pin) => `pinned:${pin.id}:drag`)]);
     expect(html).toMatch(/^<div data-sidebar-tiles="" class="flex max-h-\[40vh\] flex-wrap justify-center gap-x-1 gap-y-3 overflow-y-auto /);
-    expect(html.match(/\bh-\[92px\] w-\[95px\]/g)).toHaveLength(count + 1);
-    expect(html.match(/width="60px" height="60px"/g)).toHaveLength(count + 1);
+    expect(html.match(/\bh-\[92px\] w-\[78px\]/g)).toHaveLength(count + 1);
+    expect(html.match(/width="56px" height="56px"/g)).toHaveLength(count + 1);
     expect(html.match(/data-testid="chief-badge"/g)).toHaveLength(1);
   });
 
@@ -167,7 +167,7 @@ describe("the tile grid", () => {
     const html = grid(main, pins(5));
     const tile = Number(/data-sidebar-tile="primary"[^>]*class="[^"]*\bw-\[(\d+)px\]/.exec(html)![1]);
     const gridClass = /data-sidebar-tiles="" class="([^"]*)"/.exec(html)![1]!;
-    const gap = 4 * Number(/\bgap-(\d+)\b/.exec(gridClass)![1]);
+    const gap = 4 * Number(/\bgap-(?:x-)?(\d+)\b/.exec(gridClass)![1]);
     const gutters = 2 * 4 * Number(/\bpx-(\d+)\b/.exec(gridClass)![1]);
     const across = (room: number) => Math.floor((room + gap) / (tile + gap));
     expect(across(width - gutters)).toBe(columns);

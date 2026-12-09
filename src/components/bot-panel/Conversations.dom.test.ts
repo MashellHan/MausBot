@@ -383,29 +383,6 @@ describe("a bot's conversations in its panel", () => {
     expect(fixture.dispatch.mock.calls).toEqual([[{ type: "updateTask", botId: "research", threadId: "launch", patch: { archivedAt: expect.any(Number) } }]]);
   });
 
-  it("sets the row's own thread as the main one from its menu, and not the one that already is, an archived one, or for a member", () => {
-    const toggle = (title: string) => click(host.querySelector(`[aria-label="Actions for ${title}"]`));
-    const item = (title: string) => [...document.querySelector(`[data-thread-overlay][aria-label="Actions for ${title}"]`)!.querySelectorAll("button")]
-      .find((button) => button.textContent === "Set as main thread");
-    const archived = [...tasks, task("old", "Old notes", 11, { archivedAt: now })];
-    page(research({ mainThreadId: "launch", threadId: "old", tasks: archived }));
-    toggle("Who am I?");
-    click(item("Who am I?")!);
-    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "updateBot", botId: "research", patch: { mainThreadChoice: "who" } }]]);
-    toggle("Translate the launch post");
-    const already = item("Translate the launch post")!;
-    expect([already.disabled, already.title]).toEqual([true, "This is already the main thread"]);
-    toggle("Translate the launch post");
-    toggle("Old notes");
-    expect(item("Old notes")).toBeUndefined();
-    toggle("Old notes");
-    fixture.admin = false;
-    page(research({ mainThreadId: "launch", threadId: "deck" }));
-    toggle("Who am I?");
-    expect(item("Who am I?")).toBeUndefined();
-    fixture.admin = true;
-  });
-
   it("keeps a search on the page when its match is archived, finding it under Archived", () => {
     const two = [task("who", "Who am I?", 2), task("deck", "Summarise the board deck", 4)];
     page(research({ tasks: two }));

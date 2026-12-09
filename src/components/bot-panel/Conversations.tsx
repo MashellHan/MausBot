@@ -257,8 +257,8 @@ function useThreadRows(bot: Bot, threads: ReturnType<typeof useBotThreads>, list
   const settingsPlace = useSettingsPlace();
   const placeName = settingsPlace.kind === "computer" ? "" : settingsPlace.name;
   const actions = useMemo(() => {
-    const { onRename, onRegenerateTitle, onDelete, onMove, onPin, onSetMain, onArchive, onMemory } = threadRowActions(bot.id, dispatch);
-    return { onRename, onRegenerateTitle, onDelete, onMove, onPin, onSetMain, onArchive, onMemory };
+    const { onRename, onRegenerateTitle, onDelete, onMove, onPin, onArchive } = threadRowActions(bot.id, dispatch);
+    return { onRename, onRegenerateTitle, onDelete, onMove, onPin, onArchive };
   }, [bot.id, dispatch]);
   const recent = useRecentMessages(bot, listed, threads.transcriptGeneration);
   const preview = (threadId: string) => {

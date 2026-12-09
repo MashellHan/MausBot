@@ -114,7 +114,6 @@ const { PanelBotSettingsButton, SimplePanelHeading, SimplePanelLinks } = await i
 const { SimpleVpsChoices } = await import("./SimpleVpsChoices");
 const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
 const { KeyRow } = await import("./keys/KeyRow");
-const { BrowserLogins } = await import("./bot-panel/browser-logins");
 const { askComputerPanelView } = await import("@/lib/computer-panel-focus");
 
 afterAll(() => vi.unstubAllGlobals());
@@ -282,10 +281,10 @@ describe("Computer panel tabs", () => {
     expect(heading(opened).find((node) => node.props["data-computer-panel-back"])?.props["data-computer-panel-back"]).toBe("panel");
     expect(opened.html).not.toContain("data-computer-panel-close");
     const files = renderOn("files", makeBot());
-    expect(files.nodes.some((node) => node.type === ComputerFilesPane)).toBe(true);
+    expect(files.html).toContain('data-testid="computer-files"');
     const back = heading(files).find((node) => node.props["data-computer-panel-back"])!;
     expect(back.props["data-computer-panel-back"]).toBe("screen");
-    expect(back.props["aria-label"]).toBe("Screen");
+    expect(back.props["aria-label"]).toBe("Bot");
     (back.props.onClick as () => void)();
     expect(render(makeBot()).nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
   });
@@ -297,7 +296,7 @@ describe("Computer panel tabs", () => {
     expect(opened.html).toContain('data-computer-panel-link="browser"');
     expect(opened.html).toContain('data-computer-panel-link="files"');
     (panelLinks(opened).find((node) => node.props["data-computer-panel-link"] === "files")!.props.onClick as () => void)();
-    expect(render(makeBot()).nodes.some((node) => node.type === ComputerFilesPane)).toBe(true);
+    expect(render(makeBot()).html).toContain('data-testid="computer-files"');
     fixture.values = [];
     fixture.own = 0;
     expect(renderOn("browser", makeBot()).html).toContain("BROWSER-PANEL");
@@ -341,7 +340,7 @@ describe("Computer panel tabs", () => {
   });
 
   it("explains an empty Files tab", () => {
-    expect(renderOn("files", makeBot()).html).toContain("Files Scout makes or changes in this chat will show up here.");
+    expect(renderOn("files", makeBot()).html).toContain("Files Scout shares or changes in this chat will show up here.");
   });
 
   it("shows the selected chat's pinned folder after the bot default changes", () => {
@@ -381,7 +380,7 @@ describe("Computer panel tabs", () => {
   it("uses the bot default until the selected chat has a folder pin", () => {
     for (const tasks of [undefined, [{ threadId: "thread-scout", title: "New chat", createdAt: 1 }]]) {
       const rendered = renderOn("files", makeBot({ cwd: "/Users/me/new-project", tasks }));
-      expect(rendered.html).toContain('title="/Users/me/new-project"');
+      expect(rendered.html).toContain('title="~/new-project"');
       expect(rendered.html).toContain("~/new-project");
       expect(rendered.html).not.toContain("This chat keeps its current folder.");
       expect(rendered.html).not.toContain("Change default");
@@ -664,7 +663,7 @@ describe("Technical controls", () => {
     expect(simple.nodes.some((node) => node.type === PanelBotSettingsButton)).toBe(false);
     expect(simple.nodes.some((node) => node.type === CloudBackendPicker)).toBe(false);
     expect(simple.html).not.toContain("Works on");
-    expect(tabs(simple)).not.toContain("Routines");
+    expect(simple.nodes.find((node) => node.props["data-testid"] === "computer-tabs")).toBeUndefined();
 
     fixture.advanced = true;
     fixture.values = [];
