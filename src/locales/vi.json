@@ -429,7 +429,7 @@
   "backup.files": "Tệp",
   "backup.groups": "Group",
   "backup.import": "Nhập bản sao lưu",
-  "backup.importHint": "Chọn tệp .ombbackup đã mã hóa và xác thực tệp trước khi thay đổi bất kỳ điều gì. Bản sao lưu hỗ trợ tối đa 10 GB dữ liệu cài đặt. Các bản sao lưu team cũ hơn và mẫu có thể chia sẻ vẫn có thể được nhập từ Mẫu.",
+  "backup.importHint": "Chọn tệp .ombbackup đã mã hóa và xác thực tệp trước khi thay đổi bất kỳ điều gì. Bản sao lưu hỗ trợ tối đa 50 GB dữ liệu cài đặt. Các bản sao lưu team cũ hơn và mẫu có thể chia sẻ vẫn có thể được nhập từ Mẫu.",
   "backup.importPassword": "Mật khẩu cho bản sao lưu này",
   "backup.importShort": "Khôi phục bot và cuộc trò chuyện từ tệp sao lưu.",
   "backup.messages": "Tin nhắn",

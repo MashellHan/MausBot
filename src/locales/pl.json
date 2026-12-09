@@ -684,7 +684,7 @@
   "backup.files": "Pliki",
   "backup.groups": "Grupy",
   "backup.import": "Importuj kopię zapasową",
-  "backup.importHint": "Wybierz zaszyfrowany plik .ombbackup i zweryfikuj go, zanim cokolwiek zmienisz. Kopie zapasowe obsługują do 10 GB danych instalacji. Starsze kopie zapasowe zespołu i szablony do udostępniania nadal można importować z Szablonów.",
+  "backup.importHint": "Wybierz zaszyfrowany plik .ombbackup i zweryfikuj go, zanim cokolwiek zmienisz. Kopie zapasowe obsługują do 50 GB danych instalacji. Starsze kopie zapasowe zespołu i szablony do udostępniania nadal można importować z Szablonów.",
   "backup.importPassword": "Hasło do tej kopii zapasowej",
   "backup.importShort": "Przywróć boty i rozmowy z pliku kopii zapasowej.",
   "backup.messages": "Wiadomości",

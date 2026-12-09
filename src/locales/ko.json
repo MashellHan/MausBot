@@ -690,7 +690,7 @@
   "backup.files": "파일",
   "backup.groups": "그룹",
   "backup.import": "백업 가져오기",
-  "backup.importHint": "암호화된 .ombbackup 파일을 고르고, 무엇이든 바꾸기 전에 검증하세요. 백업은 최대 10GB의 설치 데이터를 지원해요. 이전 팀 백업과 공유용 템플릿은 템플릿에서 계속 가져올 수 있어요.",
+  "backup.importHint": "암호화된 .ombbackup 파일을 고르고, 무엇이든 바꾸기 전에 검증하세요. 백업은 최대 50GB의 설치 데이터를 지원해요. 이전 팀 백업과 공유용 템플릿은 템플릿에서 계속 가져올 수 있어요.",
   "backup.importPassword": "이 백업의 비밀번호",
   "backup.importShort": "백업 파일에서 봇과 대화를 되살려요.",
   "backup.messages": "메시지",

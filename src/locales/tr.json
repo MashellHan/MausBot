@@ -429,7 +429,7 @@
   "backup.files": "Dosyalar",
   "backup.groups": "Gruplar",
   "backup.import": "Yedeği içe aktar",
-  "backup.importHint": "Şifrelenmiş bir .ombbackup dosyası seçin ve herhangi bir şeyi değiştirmeden önce doğrulayın. Yedeklemeler 10 GB'a kadar kurulum verisini destekler. Eski takım yedekleri ve paylaşılabilir şablonlar Şablonlar bölümünden içe aktarılmaya devam edebilir.",
+  "backup.importHint": "Şifrelenmiş bir .ombbackup dosyası seçin ve herhangi bir şeyi değiştirmeden önce doğrulayın. Yedeklemeler 50 GB'a kadar kurulum verisini destekler. Eski takım yedekleri ve paylaşılabilir şablonlar Şablonlar bölümünden içe aktarılmaya devam edebilir.",
   "backup.importPassword": "Bu yedeğin parolası",
   "backup.importShort": "Bir yedek dosyasından botları ve sohbetleri geri getir.",
   "backup.messages": "Mesajlar",
