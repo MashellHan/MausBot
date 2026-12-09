@@ -347,7 +347,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   }, [shown]);
   const typingReady = connected && you;
   const obscured = useNativeViewObscured(showProfiles || showTyping || showImport, paneMode);
-  const annotatable = shown && connected && !pageNotFromFrames.current && !asleep && !gone && !starting && !heldElsewhere;
+  const annotatable = shown && connected && !paneMode && !asleep && !gone && !starting && !heldElsewhere;
   const profile = config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && config?.browserEngine?.myChrome === true);
