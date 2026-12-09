@@ -6679,7 +6679,7 @@
   "grokMove.connector.useHere": "Dùng ở đây",
   "grokMove.connector.turnOff": "Tắt",
   "grokMove.connector.linkLabel": "Liên kết MCP của bạn",
-  "grokMove.connector.group": "Tác nhân của bạn",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Tác vụ từ tác nhân của bạn",
   "grokMove.connector.working": "Đang làm",
   "grokMove.connector.needsYou": "Cần bạn",
@@ -6892,5 +6892,6 @@
   "pwa.nav.aria": "Điều hướng ứng dụng",
   "pwa.nav.home": "Trang chủ",
   "pwa.nav.profile": "Hồ sơ",
-  "phone.pair.relaySignedOut": "Chưa kết nối: bộ chuyển tiếp điện thoại của máy tính này cần đăng nhập {app} miễn phí riêng, tách biệt với Tài khoản của bạn. Dùng cùng email cũng được."
+  "phone.pair.relaySignedOut": "Chưa kết nối: bộ chuyển tiếp điện thoại của máy tính này cần đăng nhập {app} miễn phí riêng, tách biệt với Tài khoản của bạn. Dùng cùng email cũng được.",
+  "grokMove.connector.thisComputer": "Liên kết của bạn đến từ ứng dụng {app} trên máy tính của bạn. Hãy mở Cài đặt cho Máy tính này ở đó, rồi chọn Nhập và xuất."
 }

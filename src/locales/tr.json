@@ -6516,7 +6516,7 @@
   "grokMove.connector.useHere": "Burada kullan",
   "grokMove.connector.turnOff": "Kapat",
   "grokMove.connector.linkLabel": "MCP bağlantınız",
-  "grokMove.connector.group": "Ajanlarınız",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Ajanlarınızdan görevler",
   "grokMove.connector.working": "Çalışıyor",
   "grokMove.connector.needsYou": "Sizi bekliyor",
@@ -6729,5 +6729,6 @@
   "pwa.nav.aria": "Uygulama gezinmesi",
   "pwa.nav.home": "Ana sayfa",
   "pwa.nav.profile": "Profil",
-  "phone.pair.relaySignedOut": "Bağlı değil: bu bilgisayarın telefon aktarıcısı, Hesabınız'dan ayrı olarak kendi ücretsiz {app} girişine ihtiyaç duyar. Aynı e-posta olur."
+  "phone.pair.relaySignedOut": "Bağlı değil: bu bilgisayarın telefon aktarıcısı, Hesabınız'dan ayrı olarak kendi ücretsiz {app} girişine ihtiyaç duyar. Aynı e-posta olur.",
+  "grokMove.connector.thisComputer": "Bağlantınız bilgisayarınızdaki {app} masaüstü uygulamasından gelir. Orada Bu bilgisayar için Ayarlar’ı, ardından İçe ve dışa aktar’ı açın."
 }

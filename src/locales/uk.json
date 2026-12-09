@@ -4694,7 +4694,7 @@
   "grokMove.connector.useHere": "Використовувати тут",
   "grokMove.connector.turnOff": "Вимкнути",
   "grokMove.connector.linkLabel": "Ваше MCP-посилання",
-  "grokMove.connector.group": "Ваші агенти",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Завдання від ваших агентів",
   "grokMove.connector.working": "У роботі",
   "grokMove.connector.needsYou": "Потребує вас",
@@ -4913,5 +4913,6 @@
   "pwa.nav.aria": "Навігація додатка",
   "pwa.nav.home": "Головна",
   "pwa.nav.profile": "Профіль",
-  "phone.pair.relaySignedOut": "Не підключено: ретранслятору телефона на цьому комп’ютері потрібен окремий безкоштовний вхід у {app}, не пов’язаний з розділом «Ваш обліковий запис». Підійде та сама пошта."
+  "phone.pair.relaySignedOut": "Не підключено: ретранслятору телефона на цьому комп’ютері потрібен окремий безкоштовний вхід у {app}, не пов’язаний з розділом «Ваш обліковий запис». Підійде та сама пошта.",
+  "grokMove.connector.thisComputer": "Ваше посилання надходить із настільного додатка {app} на вашому комп’ютері. Відкрийте там Налаштування для «Цей комп’ютер», а потім «Імпорт і експорт»."
 }

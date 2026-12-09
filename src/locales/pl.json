@@ -7720,7 +7720,7 @@
   "grokMove.connector.useHere": "Użyj tutaj",
   "grokMove.connector.turnOff": "Wyłącz",
   "grokMove.connector.linkLabel": "Twój link MCP",
-  "grokMove.connector.group": "Twoje agenty",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Zadania od Twoich agentów",
   "grokMove.connector.working": "W toku",
   "grokMove.connector.needsYou": "Wymaga Twojej uwagi",
@@ -7933,5 +7933,6 @@
   "pwa.nav.aria": "Nawigacja aplikacji",
   "pwa.nav.home": "Start",
   "pwa.nav.profile": "Profil",
-  "phone.pair.relaySignedOut": "Brak połączenia: przekaźnik telefonu na tym komputerze wymaga osobnego darmowego logowania w {app}, niezależnie od sekcji Twoje konto. Ten sam e-mail zadziała."
+  "phone.pair.relaySignedOut": "Brak połączenia: przekaźnik telefonu na tym komputerze wymaga osobnego darmowego logowania w {app}, niezależnie od sekcji Twoje konto. Ten sam e-mail zadziała.",
+  "grokMove.connector.thisComputer": "Twój link pochodzi z aplikacji desktopowej {app} na Twoim komputerze. Otwórz tam Ustawienia dla Ten komputer, a następnie Import i eksport."
 }

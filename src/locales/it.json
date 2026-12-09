@@ -12073,7 +12073,7 @@
   "grokMove.connector.useHere": "Usalo qui",
   "grokMove.connector.turnOff": "Disattiva",
   "grokMove.connector.linkLabel": "Il tuo link MCP",
-  "grokMove.connector.group": "I tuoi agenti",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Attività dai tuoi agenti",
   "grokMove.connector.working": "In corso",
   "grokMove.connector.needsYou": "Serve il tuo intervento",
@@ -12283,5 +12283,6 @@
   "pwa.nav.aria": "Navigazione dell’app",
   "pwa.nav.home": "Home",
   "pwa.nav.profile": "Profilo",
-  "phone.pair.relaySignedOut": "Non connesso: il relay del telefono di questo computer richiede un proprio accesso gratuito a {app}, separato da Il tuo account. Va bene la stessa email."
+  "phone.pair.relaySignedOut": "Non connesso: il relay del telefono di questo computer richiede un proprio accesso gratuito a {app}, separato da Il tuo account. Va bene la stessa email.",
+  "grokMove.connector.thisComputer": "Il tuo link viene dall'app desktop di {app} sul tuo computer. Lì apri Impostazioni per Questo computer, poi Importa ed esporta."
 }

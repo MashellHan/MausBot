@@ -7022,7 +7022,7 @@
   "grokMove.connector.useHere": "Usar aquí",
   "grokMove.connector.turnOff": "Desactivar",
   "grokMove.connector.linkLabel": "Tu enlace MCP",
-  "grokMove.connector.group": "Tus agentes",
+  "grokMove.connector.group": "MCP",
   "grokMove.connector.recent": "Tareas de tus agentes",
   "grokMove.connector.working": "Trabajando",
   "grokMove.connector.needsYou": "Te necesita",
@@ -7235,5 +7235,6 @@
   "pwa.nav.aria": "Navegación de la app",
   "pwa.nav.home": "Inicio",
   "pwa.nav.profile": "Perfil",
-  "phone.pair.relaySignedOut": "Sin conexión: el relay del teléfono de este ordenador necesita su propio inicio de sesión gratuito en {app}, aparte de Tu cuenta. Sirve el mismo correo."
+  "phone.pair.relaySignedOut": "Sin conexión: el relay del teléfono de este ordenador necesita su propio inicio de sesión gratuito en {app}, aparte de Tu cuenta. Sirve el mismo correo.",
+  "grokMove.connector.thisComputer": "Tu enlace viene de la app de escritorio de {app} en tu ordenador. Abre allí Ajustes de Este ordenador y luego Importar y exportar."
 }
