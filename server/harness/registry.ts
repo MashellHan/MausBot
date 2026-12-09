@@ -743,6 +743,7 @@ export class ProviderRegistry {
             modelVariants: inst.adapter.capabilities.modelVariants === true,
             configurableContextWindow: inst.adapter.capabilities.configurableContextWindow === true,
             queueing: inst.adapter.capabilities.queueing === true,
+            steerImages: inst.adapter.capabilities.steerImages === true,
             localComputerMcp: inst.adapter.capabilities.localComputerMcp === true
               || inst.adapter.capabilities.localComputerMcp === "full-access"
               ? inst.adapter.capabilities.localComputerMcp
