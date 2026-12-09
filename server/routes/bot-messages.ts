@@ -21,6 +21,7 @@ import type { ModelSelection, RequestOutcome, SteerOutcome } from "../contracts.
 import { parseDataContext, type DataContext } from "../data-context.ts";
 import type { MiniAppSummary } from "../../shared/mini-apps.ts";
 import { OPEN_PAGE_BAD, openPageBlock } from "../open-page.ts";
+import { BROWSER_PAGE_BAD, browserPageBlock } from "../browser-page.ts";
 import { prepareMiniAppDevContext } from "../mini-apps/dev-context.ts";
 import { preparePointed } from "../pointed.ts";
 import type { Handoffs } from "../delta-context.ts";
@@ -256,6 +257,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (pageOpen && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open" });
       const hasMiniAppContext = body.miniAppContext !== undefined && body.miniAppContext !== null;
       if (hasMiniAppContext && (guarded || pressed || fromAnApp || pointing)) return json(res, 400, { error: "only a typed message without pointed parts can carry Mini App context" });
+      const browserPageSent = body.page !== undefined && body.page !== null;
+      if (browserPageSent && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry a page from the browser" });
       const followUp = parseFollowUp(body.followUp);
       if (followUp === null) return json(res, 400, { error: "followUp must be steer, queue or restart" });
       const mentions = parseMentionPicks(body.mentions);
@@ -291,7 +294,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (notYours) return json(res, 403, { error: notYours });
       if (body.mode !== undefined && body.mode !== "chat" && body.mode !== "goal") return json(res, 400, { error: "mode must be chat or goal" });
       if (body.mode === "goal") {
-        if (guarded || pressed || fromAnApp || pointing || hasMiniAppContext) return json(res, 400, { error: "a goal is a plain typed message" });
+        if (guarded || pressed || fromAnApp || pointing || hasMiniAppContext || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
         const goalRefused = directSendRefusal(bot.id, threadId);
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
@@ -333,12 +336,15 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (hasMiniAppContext && deps.canViewMiniApp && !deps.canViewMiniApp(req, auth)) return json(res, 403, { error: "Mini Apps are available only to this local workspace's owner." });
       const miniAppDev = hasMiniAppContext ? prepareMiniAppDevContext(body.miniAppContext, deps.findMiniApp) : null;
       if (miniAppDev && !miniAppDev.ok) return json(res, miniAppDev.status, { error: miniAppDev.error });
+      const browserPage = browserPageSent ? browserPageBlock(body.page) : null;
+      if (browserPage === false) return json(res, 400, { error: BROWSER_PAGE_BAD });
+      const pageAttached = browserPage?.attached === true;
       const text = press ? press.text : appSent ? appSent.text : typed;
       const target = resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
       if (relayed && target?.role !== "bot") return json(res, 400, { error: "a relayed reaction answers a bot's message" });
-      const passedBack = !guarded && !press && !appSent && !pointed && !miniAppDev && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
+      const passedBack = !guarded && !press && !appSent && !pointed && !miniAppDev && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
       const queuedAgain = Boolean(sendId && queuedSteeredMessage(bot.id, threadId, sendId));
-      const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || miniAppDev || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
+      const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || miniAppDev || pageAttached || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
       const answeredBack = passedBack ?? typedAnswer;
       if (answeredBack) return json(res, answeredBack.status, answeredBack.message ? { ok: true, threadId, message: answeredBack.message } : refusalText(answeredBack.error ?? ""));
       // Only a real press or reaction, or an app's own words, marks the reply; a typed reply to the same row never does, whatever its words.
@@ -356,17 +362,19 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (appSent && !slot) return json(res, 429, { error: "This app has sent too many messages. Wait a while, or type your message." });
       // A relay is not the person at this screen: it never carries what their apps last showed.
       const appContext = guarded || retried ? null : appContextBlock(store, threadId);
-      const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${miniAppDev?.block ?? ""}`;
+      const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${miniAppDev?.block ?? ""}${browserPage?.block ?? ""}`;
       const mergedPointed = pointed?.refs ?? miniAppDev?.refs;
       const app = context || appSent || mergedPointed
         ? {
             ...(context ? { context } : {}),
             ...(appSent ? { fromApp: { messageId: appSent.messageId, title: appSent.title } } : {}),
             ...(mergedPointed ? { pointed: mergedPointed } : {}),
+            ...(pageAttached ? { attachedPage: true as const } : {}),
+            ...(browserPage && !pageAttached && context === browserPage.block ? { onlyTab: true as const } : {}),
           }
         : undefined;
       const sender = messageSender(auth);
-      const refine = !guarded && !press && !appSent && !pointed && !miniAppDev ? refineFocus(text) : null;
+      const refine = !guarded && !press && !appSent && !pointed && !miniAppDev && !pageAttached ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
       const resent = refine !== null && retried && sendId ? acceptedSendMatch(store.messagesFor(threadId), sendId, text) : null;
       if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: resent.message });
@@ -385,7 +393,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         void review.then(reviewLine, () => deps.reviewSkillsLine?.(bot.id, threadId, "failed"));
         return json(res, 202, { ok: true, threadId, message });
       }
-      if (!guarded && !press && !appSent && !pointed && !miniAppDev && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
+      if (!guarded && !press && !appSent && !pointed && !miniAppDev && !pageAttached && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
         if (sendId) {
           const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
           if (accepted.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
@@ -447,7 +455,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         press?.settle("queueId" in receipt ? receipt.queueId : undefined);
         appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
-        return json(res, 202, receipt);
+        // An older server ignores `page`; this tells MausBot the page reached the bot.
+        return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
       } catch (error) {
         slot?.release();
         if (notedSession) forgetSendingSession(threadId, sendId!);
