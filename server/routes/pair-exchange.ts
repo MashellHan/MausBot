@@ -20,6 +20,7 @@ export interface PairExchangeRouteDeps {
   readBody(req: IncomingMessage, maxBytes?: number): Promise<Record<string, unknown> | null>;
   json(res: ServerResponse, status: number, body: unknown): void;
   sessions: Pick<SessionRegistry, "previewBrowserSignIn" | "exchange" | "authenticate" | "revoke">;
+  extensionOrigins?(): ReadonlySet<string>;
   cloudTeamName: string | null;
   onTeamSession?(session: PublicSession): void;
   environment(): EnvironmentDescriptor;
@@ -71,11 +72,16 @@ export async function handlePairExchangeRoute(
       });
       return true;
     }
+    const installation = typeof body?.installation === "string" ? body.installation : undefined;
+    const verifier = typeof body?.verifier === "string" ? body.verifier : undefined;
     const result = deps.sessions.exchange({
       code,
       label,
       attemptId,
       browser,
+      installation,
+      verifier,
+      fromExtension: deps.extensionOrigins?.().has(String(req.headers.origin ?? "").toLowerCase()) ?? false,
       ...pairingWireFromRequest(req),
     });
     if (!result.ok) {

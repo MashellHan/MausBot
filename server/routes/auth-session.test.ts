@@ -66,9 +66,11 @@ async function invoke(
 }
 
 function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
+  const revoke = vi.fn((id: string) => id === "sess-1");
   const sessions = {
     issueStreamTicket: vi.fn(() => ({ ticket: "ticket-1", expiresAt: 12345 })),
-    revoke: vi.fn((id: string) => id === "sess-1"),
+    revoke,
+    removeDevice: revoke,
     isLive: vi.fn(() => true),
     openPairing: vi.fn(() => ({
       id: "pair-1",

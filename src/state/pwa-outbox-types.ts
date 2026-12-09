@@ -1,5 +1,6 @@
 import type { FollowUp } from "../../shared/follow-up";
 import type { PointedElement } from "../../shared/app-frame/point";
+import type { BrowserPick } from "../../shared/browser-pick";
 import type { DataContext } from "../../shared/data-context";
 import type { OpenPage } from "@/lib/open-page";
 import { OMB_PWA_OUTBOX_THREAD_INDEX } from "@/lib/pwa-config";
@@ -40,7 +41,7 @@ export interface OutboxRecord {
   attachments?: OutboxImageAttachment[];
   replyToId?: string;
   dataContext?: DataContext;
-  pointed?: PointedElement[];
+  pointed?: Array<PointedElement | BrowserPick>;
   pointedChips?: QueuedPointedChip[];
   openPage?: OpenPage;
   mode?: "chat" | "goal";
@@ -93,7 +94,7 @@ export interface EnqueueOutboxInput {
   attachments?: OutboxImageAttachment[];
   replyToId?: string;
   dataContext?: DataContext;
-  pointed?: PointedElement[];
+  pointed?: Array<PointedElement | BrowserPick>;
   pointedChips?: QueuedPointedChip[];
   openPage?: OpenPage;
   mode?: "chat" | "goal";

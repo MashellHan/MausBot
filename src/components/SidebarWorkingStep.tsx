@@ -4,6 +4,7 @@ import type { Bot, Message } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
 import { t } from "@/lib/i18n";
 import { sidebarMessage, sidebarStatus, turnNowPhrases } from "@/lib/live-activity";
+import { SubagentBadge } from "./SubagentBadge";
 
 /** How long a sidebar line holds one phrase before it may show the next, so a busy bot's row doesn't flicker. */
 export const SIDEBAR_PHRASE_HOLD_MS = 5000;
@@ -31,7 +32,7 @@ export function workingThreadId(bot: Pick<Bot, "threadId" | "tasks">): string {
   return tasks.find((task) => task.busy)?.threadId ?? bot.threadId;
 }
 
-export function SidebarWorkingStep({ bot, last }: { bot: Pick<Bot, "threadId" | "tasks">; last?: Message }) {
+export function SidebarWorkingStep({ bot, last, subagentMessages = [] }: { bot: Pick<Bot, "threadId" | "tasks">; last?: Message; subagentMessages?: readonly Message[] }) {
   const threadId = workingThreadId(bot);
   const live = useTurnLive(threadId);
   const phrase = turnNowPhrases(sidebarStatus(live.status), threadId === bot.threadId ? sidebarMessage(last) : undefined)?.phrases[0];
@@ -39,7 +40,7 @@ export function SidebarWorkingStep({ bot, last }: { bot: Pick<Bot, "threadId" | 
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <Loader2 size={12} aria-hidden="true" data-testid="working-icon" className="shrink-0 animate-spin motion-reduce:animate-none text-accent" />
-      <span dir="auto" data-sidebar-working-phrase="" className="truncate">{shown}</span>
+      <span dir="auto" data-sidebar-working-phrase="" className="truncate">{shown}<SubagentBadge messages={subagentMessages} threadId={threadId} /></span>
     </span>
   );
 }

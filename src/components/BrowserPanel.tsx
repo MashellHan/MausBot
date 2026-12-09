@@ -22,6 +22,10 @@ import { passkeyWallAt } from "../../shared/passkey-wall";
 import { browserScope, withBrowserScope } from "@/lib/team-browser";
 import { useNativeViewObscured } from "@/lib/native-view-obscured";
 import { CookieImportDialog, cookieImportAvailable, siteOfAddress } from "./browser/CookieImportDialog";
+import { AnnotateLayer } from "./browser/AnnotateLayer";
+import { givePick, pagePickFrom, useAnnotationTarget } from "./browser/annotation-target";
+import { randomUuid } from "@/lib/random-uuid";
+import type { PagePick } from "../../shared/browser-pick";
 
 const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed";
 const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoForward: false };
@@ -29,6 +33,9 @@ const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoFor
 export type BrowserSignIn = { url: string; site: string; nonce: number };
 /** A page to open in a new tab once the view is connected and awake: a published page's Open (usePageOpener). */
 export type BrowserPage = { url: string; nonce: number };
+
+/** How long the panel waits for the page to say what is under a point; past it the pick is dropped. */
+const PICK_ANSWER_MS = 3_000;
 
 function tabsOf(value: unknown): BrowserTab[] {
   if (!Array.isArray(value)) return [];
@@ -69,6 +76,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const [showProfiles, setShowProfiles] = useState(false);
   const [showTyping, setShowTyping] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const annotation = useAnnotationTarget(bot.id, bot.threadId);
   const [masked, setMasked] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [maximized, setMaximized] = useState(false);
@@ -218,11 +226,26 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
       setNotReaching(message.halted === true);
     } else if (message.type === "starting") {
       setStarting(true);
+    } else if (message.type === "picked" && typeof message.id === "string") {
+      pickAnswers.current.get(message.id)?.(pagePickFrom(message.pick));
     } else if (message.type === "asleep" || message.type === "awake") {
       if (message.type === "asleep") pageNow.current = null;
       setAsleep(message.type === "asleep" ? "asleep" : "");
     }
   }, []);
+
+  const pickAnswers = useRef(new Map<string, (pick: PagePick | null) => void>());
+  const askPage = useCallback((x: number, y: number, element: boolean) => new Promise<PagePick | null>((resolve) => {
+    const id = randomUuid();
+    const answer = (pick: PagePick | null) => {
+      clearTimeout(timer);
+      pickAnswers.current.delete(id);
+      resolve(pick);
+    };
+    const timer = setTimeout(() => answer(null), PICK_ANSWER_MS);
+    pickAnswers.current.set(id, answer);
+    if (!clientRef.current?.send({ type: "pick", id, x, y, element })) answer(null);
+  }), []);
 
   useEffect(() => { browserControl.current?.keep(kept || signInOpen); }, [kept, signInOpen]);
   const takeControl = () => { setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); };
@@ -324,6 +347,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   }, [shown]);
   const typingReady = connected && you;
   const obscured = useNativeViewObscured(showProfiles || showTyping || showImport, paneMode);
+  const annotatable = shown && connected && !paneMode && !asleep && !gone && !starting && !heldElsewhere;
   const profile = config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && config?.browserEngine?.myChrome === true);
@@ -388,6 +412,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
           onLeave={() => address.current?.focus()}
         />
       ) : null}
+      {annotatable && annotation.target ? <AnnotateLayer key={JSON.stringify([bot.browserProfile, tabs.find((tab) => tab.active)?.tabId, nav.url])}
+        frame={() => surface.current?.canvas() ?? null} viewport={() => surface.current?.viewport() ?? null}
+        ask={stream ? askPage : null} page={{ url: nav.url, title: tabs.find((tab) => tab.active)?.title ?? "" }} onClose={annotation.close}
+        onPick={(pick, picture) => givePick(annotation.target!, pick, picture)} /> : null}
       {asleep || heldElsewhere || gone || !connected || starting ? (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card/95 p-6 text-center text-[13px] text-ink-secondary">
           {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <Loader2 size={24} className="animate-spin" />}
@@ -442,6 +470,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         onType={() => { setMasked(false); setShowTyping(true); }}
         onSecret={() => { setMasked(true); setShowTyping(true); }}
         {...(importable ? { onImport: () => setShowImport(true) } : {})}
+        {...(annotatable ? { onAnnotate: annotation.open } : {})}
         onReconnect={reconnect}
         onRestart={restart}
       /></>}

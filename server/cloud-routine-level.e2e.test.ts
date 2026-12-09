@@ -187,19 +187,6 @@ async function restart(change: () => void) {
   change();
   await boot();
 }
-async function cardOf(threadId: string, dump: { mcpConfig: { mcpServers: Record<string, { args: string[] }> } }, tool: string) {
-  const socket = connect(dump.mcpConfig.mcpServers.ogb.args.at(-1)!);
-  await new Promise<void>((resolve, reject) => { socket.once("connect", resolve); socket.once("error", reject); });
-  const requestId = randomUUID();
-  socket.write(`${JSON.stringify({ t: "ask", id: requestId, tool, input: {} })}\n`);
-  let card: any;
-  await expect.poll(async () => {
-    card = ((await api("GET", `/api/threads/${threadId}/messages`, { token: owner })).body.messages as any[]).find((message) => message.card?.requestId === requestId)?.card;
-    return Boolean(card);
-  }, { timeout: hostTimeout(15_000) }).toBe(true);
-  socket.destroy();
-  return card;
-}
 
 it("on a Cloud only its owner ever used, a routine with nobody's writer or none, and a nobody's conversation, run at the bot's own level", async () => {
   const bot = await newBot("Solo", "claude");
@@ -227,7 +214,7 @@ it("on a Cloud only its owner ever used, a routine with nobody's writer or none,
   await release(bot.id);
 }, hostTimeout(90_000));
 
-it("keeps a routine a webhook's run made confined even there, and says why", async () => {
+it("lets a routine a webhook's run made on a Cloud only its owner ever used run at the bot's own level, while leaving it unverified for lending", async () => {
   const bot = await newBot("Hooked", "claude");
   const hook = (await api("POST", "/api/webhooks", { token: owner, body: { name: "Orders", prompt: "Handle the new order.", botId: bot.id } })).body;
   rmSync(claudeDump(), { force: true });
@@ -239,13 +226,12 @@ it("keeps a routine a webhook's run made confined even there, and says why", asy
   const call = await agentTools(claudeDump());
   const made = routineId(await call("create_trigger", proposal("Hourly orders")));
   await release(bot.id);
-  expect(authors().writers[made]).toBe(CLOUD_OUTSIDE_KEY);
+  expect(authors().writers[made]).not.toBe(CLOUD_OUTSIDE_KEY);
   expect(authors().routines[made]).toBeUndefined();
   const run = await claudeRun(made);
-  expect(run.argv).toContain("--restricted");
-  const runThread = (await api("GET", "/api/routines", { token: owner })).body.runs.find((candidate: any) => candidate.routineId === made)?.threadId;
-  expect((await cardOf(runThread, run, "mcp__composio__COMPOSIO_SEARCH_TOOLS")).held)
-    .toBe("A webhook's run made or changed this routine, so it runs without full access. Open it and save it once to run it with full access.");
+  expect(after(run.argv, "--permission-mode")).toBe("bypassPermissions");
+  expect(run.argv).not.toContain("--restricted");
+  expect(run.argv).not.toContain("--permission-prompt-tool");
   await release(bot.id);
   expect(record("cloud-owner.json")).not.toHaveProperty("sharedSince");
 }, hostTimeout(90_000));

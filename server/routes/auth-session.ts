@@ -3,7 +3,8 @@ import { phonePairingLink } from "../../shared/pairing-link.ts";
 import type { LoopbackSessionResponse, SignedInSessionResponse } from "../../shared/wire.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { clearSessionCookie } from "../request-auth.ts";
-import { formatPairingCode, pairingRequest, type SessionRecord, type SessionRegistry } from "../sessions.ts";
+import { pairingRequest } from "../pairing-request.ts";
+import { formatPairingCode, type SessionRecord, type SessionRegistry } from "../sessions.ts";
 import { userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -12,7 +13,7 @@ export interface AuthSessionRouteDeps {
   sessionCookie: string;
   sessions: Pick<
     SessionRegistry,
-    "issueStreamTicket" | "revoke" | "isLive" | "openPairing" | "openPairings" | "cancelPairing" | "list"
+    "issueStreamTicket" | "revoke" | "removeDevice" | "isLive" | "openPairing" | "openPairings" | "cancelPairing" | "list"
   >;
   hostedWorkspace: boolean;
   cloudHome: boolean;
@@ -96,10 +97,11 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
       if ("error" in requested) return json(res, 400, requested);
       let opened: ReturnType<AuthSessionRouteDeps["sessions"]["openPairing"]>;
       try {
-        opened = deps.sessions.openPairing(requested);
+        opened = deps.sessions.openPairing(requested.installation && !requested.renewal ? { ...requested, restore: true } : requested);
       } catch (error) {
-        if ((error as { code?: unknown }).code === "cloud_personal") {
-          return json(res, 403, { error: (error as Error).message, code: "cloud_personal", ...userErrorFields(error) });
+        const refused = (error as { code?: unknown }).code;
+        if (refused === "cloud_personal" || refused === "installation_removed") {
+          return json(res, 403, { error: (error as Error).message, code: refused, ...userErrorFields(error) });
         }
         throw error;
       }
@@ -151,7 +153,7 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
 
     match = path.match(/^\/api\/auth\/sessions\/([\w-]+)$/);
     if (match && method === "DELETE") {
-      const revoked = deps.sessions.revoke(match[1]);
+      const revoked = deps.sessions.removeDevice(match[1]);
       if (auth.kind === "session" && auth.session.id === match[1]) {
         res.setHeader("set-cookie", clearSessionCookie(deps.sessionCookie));
       }

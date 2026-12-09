@@ -12,8 +12,10 @@ export interface ToolkitCard {
   categories?: string[];
 }
 
+export type IconCard = Pick<ToolkitCard, "logo" | "domain" | "label"> & { slug?: string | null };
+
 /** An app's logo, then its site's favicon, then its initial. */
-export function ServiceIcon({ card, className = "size-11" }: { card: Pick<ToolkitCard, "logo" | "domain" | "label">; className?: string }) {
+export function ServiceIcon({ card, className = "size-11" }: { card: IconCard; className?: string }) {
   const [stage, setStage] = useState(card.logo ? 0 : card.domain ? 1 : 2);
   if (stage === 0 && card.logo) {
     return (

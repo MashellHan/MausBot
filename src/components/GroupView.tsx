@@ -88,6 +88,14 @@ import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { RoomToolChip } from "./RoomToolChip";
 export { RoomToolChip } from "./RoomToolChip";
 
+// One shared empty list: a fresh [] makes every memoized chip redraw on each transcript change.
+const NO_SUBAGENTS: readonly import("../../shared/subagents").SubagentRecord[] = [];
+const subagentsOf = (messages: readonly Message[], step: Message) => {
+  const matches = messages.filter((candidate) =>
+    candidate.kind === "subagent" && candidate.turnId === step.turnId && candidate.subagent?.parentItemId === step.tool?.itemId);
+  return matches.length ? matches.map((candidate) => candidate.subagent!) : NO_SUBAGENTS;
+};
+
 /** A text message's speaker; one still streaming names whom it @-mentions as its words arrive. */
 function TextSpeakerLabel({ threadId, message, bot, members, transcript, teammates, locale }: { threadId: string; message: Message; bot?: Bot; members: Bot[]; transcript: Message[]; teammates: Parameters<typeof roomAddressees>[3]; locale: string }) {
   const m = useLiveRow(threadId, message);
@@ -211,7 +219,7 @@ export const Transcript = memo(function Transcript({
               <ActivityRun messages={item.messages} forceOpen={item.messages.some((step) => step.id === focusedId)}>
                 {item.messages.map((step) => (
                   <div key={step.id} className="contents" data-mid={step.id}>
-                    <RoomToolChip message={step} threadId={group.threadId} live={liveTools.has(step.id)} locale={locale} />
+                    <RoomToolChip message={step} threadId={group.threadId} live={liveTools.has(step.id)} locale={locale} subagents={subagentsOf(messages, step)} />
                   </div>
                 ))}
               </ActivityRun>
@@ -269,7 +277,7 @@ export const Transcript = memo(function Transcript({
             </div>
           ) : m.kind === "activity" && m.tool ? (
             roomActivityVisible(m, showToolCalls) ? (
-              m.dataResult ? <DataResultChip message={m} /> : isStatusActivity(m) ? <StatusActivityRow message={m} /> : <RoomToolChip message={m} roomId={group.id} threadId={group.threadId} live={liveTools.has(m.id)} locale={locale} />
+              m.dataResult ? <DataResultChip message={m} /> : isStatusActivity(m) ? <StatusActivityRow message={m} /> : <RoomToolChip message={m} roomId={group.id} threadId={group.threadId} live={liveTools.has(m.id)} locale={locale} subagents={subagentsOf(messages, m)} />
             ) : null
           ) : m.kind === "screen" ? (
             <ScreenFrame threadId={group.threadId} message={m} />

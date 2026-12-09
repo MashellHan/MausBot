@@ -68,6 +68,7 @@ import { PwaNotificationBanner } from "@/components/PwaNotificationBanner";
 import { installWebPushSwSync, syncAppBadge, syncPushSubscriptionOnForeground } from "@/lib/web-push";
 import { PHONE_TOP_BUTTON } from "@/components/SidebarSimpleTop";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { ExtensionLoginCard } from "@/components/ExtensionLoginCard";
 import { AppNotices } from "@/components/AppNotices";
 import { SystemPermissionsModal } from "@/components/SystemPermissionsModal";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
@@ -562,6 +563,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <CloudSendStrip cloudHome={config?.cloudHome === true} />
     <HomeLine />
     <AppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
+    <ExtensionLoginCard />
   </>;
   const shellBody = (
     <div data-look="app" data-interface-mode={interfaceMode} data-raw-mac-frame={interfaceMode === "raw" && framed && capabilities.windowChrome === "mac-inset" ? "" : undefined} className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>

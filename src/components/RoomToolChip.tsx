@@ -12,7 +12,7 @@ import { TeammateChip } from "./TeammateChip";
 import { ThreadChip } from "./ThreadChip";
 import { ToolActivity } from "./ToolActivity";
 
-export const RoomToolChip = memo(function RoomToolChip({ message, roomId, threadId, live = false }: { message: Message; roomId?: string; threadId?: string; live?: boolean; locale?: string }) {
+export const RoomToolChip = memo(function RoomToolChip({ message, roomId, threadId, live = false, subagents = [] }: { message: Message; roomId?: string; threadId?: string; live?: boolean; locale?: string; subagents?: readonly import("../../shared/subagents").SubagentRecord[] }) {
   const bots = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
   const dispatch = useStoreDispatch();
@@ -27,7 +27,7 @@ export const RoomToolChip = memo(function RoomToolChip({ message, roomId, thread
   if (comm && comm.groupId !== roomId) {
     return <HandoffChip message={message} bots={bots} title={t("room.openBot", { name: comm.withName })} onClick={() => openRoomThread(dispatch, comm, store.state().groups)} />;
   }
-  if (!comm) return <ToolActivity tool={tool} live={live} source={threadId ? { threadId, messageId: message.id } : undefined} />;
+  if (!comm) return <ToolActivity tool={tool} live={live} source={threadId ? { threadId, messageId: message.id } : undefined} subagents={subagents} />;
   return (
     <div className="flex justify-start">
       <div

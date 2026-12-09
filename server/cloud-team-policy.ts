@@ -89,7 +89,7 @@ export function teamManagedPolicy(document: TeamPolicyDocument, team: Pick<Cloud
 export function remoteAccessPaths(team: boolean): readonly string[] {
   return team
     ? ["/api/auth/pairing", TEAM_PHONE_PAIRING_PATH]
-    : ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/email/start", "/api/auth/email/verify", "/api/auth/tailnet-peer"];
+    : ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/email/start", "/api/auth/email/verify", "/api/auth/email/app-verify", "/pair/extension", "/api/auth/member-code", "/api/auth/tailnet-peer"];
 }
 
 /** What a document's refusal says of itself, for the Rules page: which key, never a value. */
