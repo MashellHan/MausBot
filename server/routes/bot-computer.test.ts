@@ -19,7 +19,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-const SESSION_AUTH = { kind: "session", session: { id: "sess-1" } } as unknown as RequestAuth;
+const SESSION_AUTH = { kind: "session", scopes: ["admin", "client"], session: { id: "sess-1", scopes: ["admin", "client"] } } as unknown as RequestAuth;
 
 function makeBot(overrides: Partial<BotRecord> = {}): BotRecord {
   return {

@@ -30,7 +30,8 @@ let answer: (path: string) => unknown;
 beforeEach(() => {
   requests = [];
   FixtureEventSource.opened = [];
-  localStorage.clear();
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k), clear: () => storage.clear() });
   vi.stubGlobal("EventSource", FixtureEventSource);
   vi.stubGlobal("fetch", (path: string) => {
     requests.push(path);

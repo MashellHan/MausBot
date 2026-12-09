@@ -103,7 +103,7 @@ export function claudeResultError(frame: { errors?: unknown; result?: unknown; s
 
 /** The CLI environment shared by auth probes and turns, so a probe never reports an API-key login
  * that the turn would strip. */
-function claudeEnvironment(
+export function claudeEnvironment(
   model?: string | null,
   source: NodeJS.ProcessEnv = process.env,
   configDir?: string,

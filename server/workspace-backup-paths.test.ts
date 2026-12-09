@@ -283,6 +283,8 @@ describe("workspace-backup-paths", () => {
       rp.message(nonStringText);
       expect(nonStringText).toEqual({ text: 123, attachments: [{ path: join("/new/data", "a.txt") }] });
     });
+  });
+});
 
 // Rebased paths are joined with the platform's separator, so on Windows they come back with backslashes.
 const slashes = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll("\\\\", "/"));

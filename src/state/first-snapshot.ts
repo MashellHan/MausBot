@@ -1,5 +1,5 @@
 import { readLastConversation } from "../lib/last-conversation";
-import { serverFetch } from "../lib/relay-server";
+import { remoteFetch } from "../lib/pwa-transport";
 
 export const MESSAGE_PAGE_SIZE = 200;
 
@@ -23,7 +23,7 @@ let started: { path: string; body: Promise<Body | null> } | null = null;
  * is dropped, and the store reads the snapshot again itself. */
 export function startFirstSnapshot(): void {
   const path = firstChatSnapshotPath();
-  const body = serverFetch(path, { headers: { "content-type": "application/json" } })
+  const body = remoteFetch(path, { headers: { "content-type": "application/json" } })
     .then(async (res) => {
       if (!res.ok) return null;
       const parsed: unknown = await res.json();

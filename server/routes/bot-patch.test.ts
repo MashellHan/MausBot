@@ -916,6 +916,7 @@ describe("PATCH /api/bots/:id from the owner's paired phone", () => {
 
   it("changes what the phone's bot settings offer, as on the owner's Cloud", async () => {
     const { store, bot, patch } = setup();
+    store.createBot({ name: "Backup" });
 
     expect((await patch(bot.id, { approvalMode: "full" }, phone)).status).toBe(200);
     expect(store.bot(bot.id)?.approvalMode).toBe("full");

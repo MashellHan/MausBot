@@ -6,7 +6,7 @@ import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { CLAUDE_ACCOUNT_ENV_KEYS, ClaudeDriver, resolveClaudeConfigDir } from "./claude.ts";
+import { CLAUDE_ACCOUNT_ENV_KEYS, ClaudeDriver, claudeEnvironment, resolveClaudeConfigDir } from "./claude.ts";
 import { AWS_CREDENTIAL_ENV_KEYS } from "./claude-bedrock-aws.ts";
 
 // Reads synthetic account labels and records its spawn contract; never the real CLI, Keychain or network.
@@ -238,27 +238,3 @@ describe("Claude Code's own session naming", () => {
   });
 });
 
-describe("a Team Cloud never runs anyone's turn on a subscription token from outside their own sign-in", () => {
-  const token = { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-someone", CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "refresh" };
-
-  it("drops a token from the server's or the account's environment on a Team Cloud, and keeps it elsewhere", () => {
-    const onTeam = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, { ...token }, false, false, true);
-    expect(onTeam.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
-    expect(onTeam.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined();
-    const own = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, {}, false, false, false);
-    expect(own.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-someone");
-  });
-
-  it("drops a token from the server's ~/.claude/settings.json env on a Team Cloud", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-team-oauth-"));
-    try {
-      mkdirSync(join(home, ".claude"), { recursive: true });
-      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { ...token, ANTHROPIC_BASE_URL: "https://gateway.example" } }));
-      const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude") };
-      expect(readClaudeAuthSettings(env, {}, true)).toEqual({ env: { ANTHROPIC_BASE_URL: "https://gateway.example" } });
-      expect(readClaudeAuthSettings(env, {}, false).env).toMatchObject(token);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-});

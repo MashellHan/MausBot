@@ -1,5 +1,5 @@
 import { api, snapshotArrays } from "./api";
-import { chatSnapshotPath, takeFirstSnapshot } from "./first-snapshot";
+import { chatSnapshotPath, SNAPSHOT_TAIL, takeFirstSnapshot } from "./first-snapshot";
 import { noteSnapshotTails } from "./held-tails";
 import { activeMessagePageSize, PWA_MESSAGE_PAGE_SIZE, shortHeld } from "./message-history";
 import { hydratedSelectedId } from "./snapshot-navigation";
@@ -7,7 +7,7 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { DepartmentMetaSnapshot } from "../../shared/departments";
 import type { Action, AppState, Bot, Group, Message } from "./store";
 
-export { SNAPSHOT_TAIL } from "./first-snapshot";
+export { SNAPSHOT_TAIL };
 /** Smaller initial page for Remote PWA phones to keep WebKit memory low during hydration. */
 export const PWA_SNAPSHOT_PAGE_SIZE = PWA_MESSAGE_PAGE_SIZE;
 export const PWA_SNAPSHOT_TAIL = 10;

@@ -269,7 +269,6 @@ const support: AcpSupport = {
   clientFileSystem: true,
   trustedContextReading: true,
   drainAsyncToolsOnEndTurn: true,
-  sessionToolBudget: antigravityCliToolBudget,
   clientReadRoots: (turn, { instanceId, sessionId }) => {
     const output = antigravitySessionOutputDirectory(antigravityProfileDirectory(instanceId), sessionId);
     return [...(turn.skillFiles ?? []).map(dirname), ...(output ? [output] : [])];
