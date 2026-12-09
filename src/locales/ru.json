@@ -7983,5 +7983,8 @@
   "engineSetup.cliUpdate.manual": "Выполните эту команду, чтобы обновить {name}:",
   "engineSetup.cliUpdate.failed": "Не удалось обновить {name}. Выполните вместо этого:",
   "engineSetup.cliUpdate.waitingShort": "Ожидание…",
-  "engineSetup.cliUpdate.waitingFor": "Ожидание завершения работы {bot}…"
+  "engineSetup.cliUpdate.waitingFor": "Ожидание завершения работы {bot}…",
+  "pwa.nav.aria": "Навигация приложения",
+  "pwa.nav.home": "Главная",
+  "pwa.nav.profile": "Профиль"
 }

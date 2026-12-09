@@ -13176,5 +13176,8 @@
   "engineSetup.cliUpdate.manual": "Run this to update {name}:",
   "engineSetup.cliUpdate.failed": "Couldn't update {name}. Run this instead:",
   "engineSetup.cliUpdate.waitingShort": "Waiting…",
-  "engineSetup.cliUpdate.waitingFor": "Waiting for {bot} to finish…"
+  "engineSetup.cliUpdate.waitingFor": "Waiting for {bot} to finish…",
+  "pwa.nav.aria": "App navigation",
+  "pwa.nav.home": "Home",
+  "pwa.nav.profile": "Profile"
 }

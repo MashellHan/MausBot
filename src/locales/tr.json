@@ -6725,5 +6725,8 @@
   "engineSetup.cliUpdate.manual": "{name} uygulamasını güncellemek için bunu çalıştırın:",
   "engineSetup.cliUpdate.failed": "{name} güncellenemedi. Bunun yerine şunu çalıştırın:",
   "engineSetup.cliUpdate.waitingShort": "Bekleniyor…",
-  "engineSetup.cliUpdate.waitingFor": "{bot} bitirmesi bekleniyor…"
+  "engineSetup.cliUpdate.waitingFor": "{bot} bitirmesi bekleniyor…",
+  "pwa.nav.aria": "Uygulama gezinmesi",
+  "pwa.nav.home": "Ana sayfa",
+  "pwa.nav.profile": "Profil"
 }

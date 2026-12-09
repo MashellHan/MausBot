@@ -4909,5 +4909,8 @@
   "engineSetup.cliUpdate.manual": "Виконайте цю команду, щоб оновити {name}:",
   "engineSetup.cliUpdate.failed": "Не вдалося оновити {name}. Виконайте натомість:",
   "engineSetup.cliUpdate.waitingShort": "Очікування…",
-  "engineSetup.cliUpdate.waitingFor": "Очікування завершення роботи {bot}…"
+  "engineSetup.cliUpdate.waitingFor": "Очікування завершення роботи {bot}…",
+  "pwa.nav.aria": "Навігація додатка",
+  "pwa.nav.home": "Головна",
+  "pwa.nav.profile": "Профіль"
 }

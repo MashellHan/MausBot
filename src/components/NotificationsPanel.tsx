@@ -132,7 +132,8 @@ export async function postNotificationRead(path: string, dispatch: (action: Acti
   }
 }
 
-export function NotificationsPanel() {
+export function NotificationsPanel({ mode = "drawer" }: { mode?: "drawer" | "page" }) {
+  const pageMode = mode === "page";
   const { state, dispatch } = useStore();
   const [toast, setToast] = useUndoToast();
   const pendingClear = useRef<number | null>(null);
@@ -212,6 +213,73 @@ export function NotificationsPanel() {
     });
   };
 
+  const body = (
+    <>
+      <div className="border-b border-hairline/40 px-3.5 py-2">
+        <Select size="sm" className="w-full"
+          aria-label={t("notifications.filter")}
+          value={activeFilter}
+          onChange={(event) => setBotFilter(event.target.value)}
+        >
+          <option value={ALL_BOTS}>{t("notifications.allBots")}</option>
+          {bots.map((bot) => (
+            <option key={bot.id} value={bot.id}>{bot.name}</option>
+          ))}
+        </Select>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {visible.length === 0 && (
+          <div className="px-3.5 py-6 text-[13px] text-ink-secondary">{state.notifications.length === 0 ? t("notifications.empty") : t("notifications.emptyForBot")}</div>
+        )}
+        {visible.map((entry) => (
+          <NotificationRow key={entry.id} entry={entry} title={entry.title} now={now} bot={notificationBotForAvatar(entry, state.bots)} threadName={notificationThreadName(entry, state)} onOpen={() => openRow(entry)} />
+        ))}
+      </div>
+      <div className="border-t border-hairline/40 px-3.5 py-2 text-center text-[12px] text-ink-tertiary">
+        {t("notifications.retention")}
+      </div>
+      <UndoToast toast={toast} onDone={() => setToast(null)} />
+    </>
+  );
+
+  if (pageMode) {
+    return (
+      <main
+        data-testid="pwa-notifications-view"
+        aria-label={t("notifications.title")}
+        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app"
+      >
+        <header className="flex min-h-14 shrink-0 items-center gap-1.5 border-b border-hairline/40 bg-app px-4 py-2.5">
+          <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold text-ink">
+            {t("notifications.title")}
+            {unreadCount > 0 && (
+              <span className="ms-1.5 text-[12px] font-normal tabular-nums text-accent-text">
+                · {t("notifications.unread", { count: unreadCount })}
+              </span>
+            )}
+          </h1>
+          <button
+            type="button"
+            onClick={markAllRead}
+            className="min-h-11 shrink-0 whitespace-nowrap px-2 text-[12px] font-medium text-accent-text hover:underline"
+          >
+            {t("notifications.markAllRead")}
+          </button>
+          <button
+            type="button"
+            onClick={clearAll}
+            aria-label={t("notifications.clearAll")}
+            title={t("notifications.clearAll")}
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Trash2 size={18} aria-hidden="true" />
+          </button>
+        </header>
+        {body}
+      </main>
+    );
+  }
+
   return (
     <>
       <div
@@ -283,30 +351,7 @@ export function NotificationsPanel() {
             <X size={14} className="max-md:size-[18px]" />
           </button>
         </div>
-        <div className="border-b border-hairline/40 px-3.5 py-2">
-          <Select size="sm" className="w-full"
-            aria-label={t("notifications.filter")}
-            value={activeFilter}
-            onChange={(event) => setBotFilter(event.target.value)}
-          >
-            <option value={ALL_BOTS}>{t("notifications.allBots")}</option>
-            {bots.map((bot) => (
-              <option key={bot.id} value={bot.id}>{bot.name}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {visible.length === 0 && (
-            <div className="px-3.5 py-6 text-[13px] text-ink-secondary">{state.notifications.length === 0 ? t("notifications.empty") : t("notifications.emptyForBot")}</div>
-          )}
-          {visible.map((entry) => (
-            <NotificationRow key={entry.id} entry={entry} title={entry.title} now={now} bot={notificationBotForAvatar(entry, state.bots)} threadName={notificationThreadName(entry, state)} onOpen={() => openRow(entry)} />
-          ))}
-        </div>
-        <div className="border-t border-hairline/40 px-3.5 py-2 text-center text-[12px] text-ink-tertiary">
-          {t("notifications.retention")}
-        </div>
-        <UndoToast toast={toast} onDone={() => setToast(null)} />
+        {body}
       </aside>
     </>
   );

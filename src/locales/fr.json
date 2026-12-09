@@ -4632,5 +4632,8 @@
   "engineSetup.cliUpdate.manual": "Exécutez ceci pour mettre à jour {name} :",
   "engineSetup.cliUpdate.failed": "Impossible de mettre à jour {name}. Exécutez plutôt ceci :",
   "engineSetup.cliUpdate.waitingShort": "En attente…",
-  "engineSetup.cliUpdate.waitingFor": "En attente de la fin de {bot}…"
+  "engineSetup.cliUpdate.waitingFor": "En attente de la fin de {bot}…",
+  "pwa.nav.aria": "Navigation de l’app",
+  "pwa.nav.home": "Accueil",
+  "pwa.nav.profile": "Profil"
 }

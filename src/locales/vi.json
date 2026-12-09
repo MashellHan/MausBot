@@ -6888,5 +6888,8 @@
   "engineSetup.cliUpdate.manual": "Chạy lệnh này để cập nhật {name}:",
   "engineSetup.cliUpdate.failed": "Không thể cập nhật {name}. Hãy chạy lệnh này thay thế:",
   "engineSetup.cliUpdate.waitingShort": "Đang chờ…",
-  "engineSetup.cliUpdate.waitingFor": "Đang chờ {bot} hoàn tất…"
+  "engineSetup.cliUpdate.waitingFor": "Đang chờ {bot} hoàn tất…",
+  "pwa.nav.aria": "Điều hướng ứng dụng",
+  "pwa.nav.home": "Trang chủ",
+  "pwa.nav.profile": "Hồ sơ"
 }
