@@ -10,6 +10,7 @@ import { t } from "@/lib/i18n";
 import { normalizeState } from "@/lib/mascot";
 import { effectivePlace, isComputerPlace, placeLabelKey } from "@/lib/place";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
+import { MOBILE_DRAWER_HEADER_PADDING_CLASS } from "@/lib/pwa-header-status";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
 import { chosenResponder, responderChoice, responderTitle } from "@/lib/room-responder";
 import { busyPlaceOf, roomSpeakerIds, roomThreadRunningIds } from "@/lib/room-threads";
@@ -226,7 +227,7 @@ export function RoomHeader({
   if (simple) {
     const more = members.length - SIMPLE_FACES;
     return (
-      <div {...headerDragProps} className="@container/roomhead px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3">
+      <div {...headerDragProps} className={cn("@container/roomhead px-5 py-3 pl-11 md:pl-5", MOBILE_DRAWER_HEADER_PADDING_CLASS)}>
         <div data-roomhead-row className="flex items-center justify-between gap-3">
           <div data-roomhead-identity className="flex min-w-0 flex-1 flex-col items-start" style={headerNoDragStyle}>
             <button
@@ -283,7 +284,8 @@ export function RoomHeader({
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/roomhead px-5 py-3",
-          "pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
+          "pl-11 md:pl-5",
+          MOBILE_DRAWER_HEADER_PADDING_CLASS,
         )}
       >
         <div data-roomhead-row className={cn("flex items-center justify-between", remotePwa ? "gap-2" : "@max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1")}>

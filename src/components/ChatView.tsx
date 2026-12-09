@@ -2,6 +2,7 @@ import { memo, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { rawUserBubbleStyle, useRawPresentation } from "@/lib/raw-presentation";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
+import { MOBILE_DRAWER_HEADER_PADDING_CLASS } from "@/lib/pwa-header-status";
 import { ThreadLinkContext } from "@/components/ThreadLinkMenu";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
@@ -654,7 +655,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/chathead",
-          simpleHead ? "px-5 pt-2.5 pb-2.5 max-md:pl-14 max-md:pr-3" : "px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
+          simpleHead ? "px-5 pt-2.5 pb-2.5" : "px-5 py-3 pl-11 md:pl-5",
+          MOBILE_DRAWER_HEADER_PADDING_CLASS,
         )}
       >
         <div data-chathead-row className={cn("flex items-center justify-between", phone || remotePwa ? "gap-2" : "@max-[30rem]/chathead:flex-wrap @max-[30rem]/chathead:gap-y-1 @min-[30rem]/chathead:grid @min-[30rem]/chathead:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)]")}>

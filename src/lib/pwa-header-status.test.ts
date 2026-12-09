@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MOBILE_DRAWER_HEADER_PADDING_CLASS,
   MOBILE_DRAWER_TRIGGER_CLASS,
   MOBILE_HEADER_BUTTON_CLASS,
   resolvePwaHeaderStatus,
@@ -55,5 +56,10 @@ describe("pwa-header-status & mobile header touch ergonomics", () => {
     expect(MOBILE_DRAWER_TRIGGER_CLASS).not.toContain("env(safe-area-inset-top");
     expect(MOBILE_DRAWER_TRIGGER_CLASS).toContain("top-2.5");
     expect(MOBILE_DRAWER_TRIGGER_CLASS).toContain("touch:size-11");
+  });
+
+  it("reserves 72px left padding on narrow screens so titles clear the 44px left-3 drawer trigger", () => {
+    expect(MOBILE_DRAWER_HEADER_PADDING_CLASS).toContain("max-md:pl-[72px]");
+    expect(MOBILE_DRAWER_HEADER_PADDING_CLASS).toContain("max-md:pr-3");
   });
 });

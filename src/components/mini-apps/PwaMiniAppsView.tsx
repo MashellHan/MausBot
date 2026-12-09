@@ -14,7 +14,16 @@ import { miniAppDisplayName } from "./mini-app-display";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { applyMiniAppOrder, reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
 import { canRunMiniAppFrame } from "./native-frame-guard";
-import { MiniAppExtensionsProvider, MiniAppFrameDrawerSlot, MiniAppHeaderActionsSlot } from "./extensions";
+import { createMiniAppExtensionRegistry, MiniAppExtensionsProvider } from "./extensions";
+import { parseMiniAppUpdateInfo, type MiniAppUpdateApply, type MiniAppUpdateCandidate, type MiniAppUpdateCheckResult } from "./mini-app-update";
+import { PwaMiniAppUpdateBanner, PwaMiniAppUpdateButton, type PwaMiniAppUpdateNotice } from "./PwaMiniAppUpdateButton";
+
+function createUpdateRequestKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `pwa-update-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 type InventoryResponse = { apps: MiniAppSummary[] };
 
@@ -70,6 +79,11 @@ export function PwaMiniAppsView() {
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [frameEpoch, setFrameEpoch] = useState(0);
+  const [updateCheckingId, setUpdateCheckingId] = useState<string | null>(null);
+  const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
+  const [updateByApp, setUpdateByApp] = useState<Record<string, MiniAppUpdateCheckResult>>({});
+  const [updateApplyError, setUpdateApplyError] = useState("");
+  const [updateNotice, setUpdateNotice] = useState<PwaMiniAppUpdateNotice | null>(null);
 
   const selectedRef = useRef(selectedId);
   const visibleRef = useRef(visible);
@@ -81,6 +95,9 @@ export function PwaMiniAppsView() {
   const prevRequestedIdRef = useRef<string | null | undefined>(state.requestedMiniAppId);
   const gridRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
+  const updateCheckSeqRef = useRef(0);
+  const updateApplySeqRef = useRef(0);
+  const pwaExtensionRegistry = useMemo(() => createMiniAppExtensionRegistry(), []);
   const docCacheRef = useRef<MiniAppClientCache | null>(null);
   if (!docCacheRef.current) docCacheRef.current = new MiniAppClientCache();
 
@@ -282,6 +299,8 @@ export function PwaMiniAppsView() {
   const openApp = (id: string) => {
     setSortMode(false);
     setReorderError("");
+    setUpdateApplyError("");
+    setUpdateNotice(null);
     setSelectedId(id);
     dispatch({ type: "showMiniApps", appId: id });
     documentRef.current = null;
@@ -293,6 +312,8 @@ export function PwaMiniAppsView() {
   };
 
   const backToGrid = () => {
+    setUpdateApplyError("");
+    setUpdateNotice(null);
     setSelectedId(null);
     dispatch({ type: "showMiniApps", appId: null });
     documentRef.current = null;
@@ -346,6 +367,96 @@ export function PwaMiniAppsView() {
     canRestore: false,
     onRefresh: onExtensionRefresh,
   }), [currentRunnerApp, documentData, appState, storageKey, onExtensionRefresh]);
+
+  const checkAppUpdate = async (targetApp: MiniAppSummary) => {
+    if (updateCheckingId === targetApp.id || updatingAppId === targetApp.id) return;
+    const seq = ++updateCheckSeqRef.current;
+    setUpdateCheckingId(targetApp.id);
+    setUpdateApplyError("");
+    setUpdateNotice((prev) => (prev?.appId === targetApp.id ? null : prev));
+    try {
+      const raw = await api<unknown>(`/api/mini-apps/${encodeURIComponent(targetApp.id)}/update`, {
+        timeoutMs: 15_000,
+      });
+      if (!mountedRef.current || seq !== updateCheckSeqRef.current) return;
+      const parsed = parseMiniAppUpdateInfo(raw);
+      if (!parsed) throw new Error(t("computer.miniApps.update.checkFailed"));
+      setUpdateByApp((prev) => ({ ...prev, [targetApp.id]: parsed }));
+      if (parsed.status === "available") return;
+      const message = parsed.status === "current"
+        ? t("sidebar.update.upToDateOther", { name: miniAppDisplayName(targetApp) })
+        : parsed.status === "custom"
+          ? t("computer.miniApps.update.custom")
+          : parsed.status === "incompatible"
+            ? t("computer.miniApps.update.incompatible")
+            : t("computer.miniApps.update.unavailable");
+      setUpdateNotice({ appId: targetApp.id, tone: "neutral", message });
+    } catch (cause) {
+      if (!mountedRef.current || seq !== updateCheckSeqRef.current) return;
+      const message = cause instanceof Error && cause.message
+        ? cause.message
+        : t("computer.miniApps.update.checkFailed");
+      setUpdateNotice({ appId: targetApp.id, tone: "error", message });
+    } finally {
+      if (mountedRef.current && seq === updateCheckSeqRef.current) {
+        setUpdateCheckingId(null);
+      }
+    }
+  };
+
+  const applyAppUpdate = async (targetApp: MiniAppSummary, candidate: MiniAppUpdateCandidate) => {
+    if (updatingAppId === targetApp.id) return;
+    const seq = ++updateApplySeqRef.current;
+    setUpdatingAppId(targetApp.id);
+    setUpdateApplyError("");
+    const body: MiniAppUpdateApply = {
+      appVersion: candidate.appVersion,
+      sourceCommit: candidate.sourceCommit,
+      expectedRevision: targetApp.revision,
+      requestKey: createUpdateRequestKey(),
+    };
+    try {
+      await api<{ app?: MiniAppSummary }>(`/api/mini-apps/${encodeURIComponent(targetApp.id)}/update`, {
+        method: "POST",
+        body: JSON.stringify(body),
+        timeoutMs: 15_000,
+      });
+      if (!mountedRef.current || seq !== updateApplySeqRef.current) return;
+      docCacheRef.current?.invalidateApp(targetApp.id);
+      miniAppClientCache(storageKeyRef.current).invalidateApp(targetApp.id);
+      setUpdateByApp((prev) => ({
+        ...prev,
+        [targetApp.id]: {
+          installedVersion: candidate.appVersion,
+          status: "current",
+          available: null,
+        },
+      }));
+      setUpdateApplyError("");
+      setUpdateNotice({
+        appId: targetApp.id,
+        tone: "neutral",
+        message: t("settings.app.upToDateLine", { version: candidate.appVersion }),
+      });
+      documentRef.current = null;
+      stateRef.current = null;
+      setDocumentData(null);
+      setAppState(null);
+      setFrameEpoch((k) => k + 1);
+      setRefreshKey((k) => k + 1);
+    } catch (cause) {
+      if (!mountedRef.current || seq !== updateApplySeqRef.current) return;
+      setUpdateApplyError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : t("computer.miniApps.update.failed"),
+      );
+    } finally {
+      if (mountedRef.current && seq === updateApplySeqRef.current) {
+        setUpdatingAppId(null);
+      }
+    }
+  };
 
   useEffect(() => window.ogb?.onMiniAppReload?.(() => {
     if (!visibleRef.current || !viewRef.current || viewRef.current.closest("[hidden]")) return;
@@ -434,8 +545,10 @@ export function PwaMiniAppsView() {
       },
     ];
 
+    const activeUpdateInfo = currentSummary ? updateByApp[currentSummary.id] ?? null : null;
+
     return (
-      <MiniAppExtensionsProvider host={extensionHost}>
+      <MiniAppExtensionsProvider registry={pwaExtensionRegistry} host={extensionHost}>
         <main ref={viewRef} data-testid="pwa-mini-apps-view" data-view="runner" data-mini-app-surface="true" className="@container/mini-apps flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
           <header className={RUNNER_HEADER_CLASS}>
             <button
@@ -465,7 +578,14 @@ export function PwaMiniAppsView() {
               />
             </div>
 
-            <MiniAppHeaderActionsSlot />
+            {currentSummary && !isArchived && (
+              <PwaMiniAppUpdateButton
+                checking={updateCheckingId === currentSummary.id}
+                updating={updatingAppId === currentSummary.id}
+                hasUpdate={activeUpdateInfo?.status === "available"}
+                onCheck={() => void checkAppUpdate(currentSummary)}
+              />
+            )}
 
             <button
               type="button"
@@ -482,6 +602,29 @@ export function PwaMiniAppsView() {
 
           <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
             <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+              {currentSummary && !isArchived && (
+                <PwaMiniAppUpdateBanner
+                  app={currentSummary}
+                  updateInfo={activeUpdateInfo}
+                  updating={updatingAppId === currentSummary.id}
+                  applyError={updateApplyError}
+                  notice={updateNotice}
+                  onApply={() => {
+                    if (activeUpdateInfo?.status === "available" && activeUpdateInfo.available) {
+                      void applyAppUpdate(currentSummary, activeUpdateInfo.available);
+                    }
+                  }}
+                  onDismissToast={() => {
+                    setUpdateApplyError("");
+                    setUpdateByApp((prev) => {
+                      const next = { ...prev };
+                      delete next[currentSummary.id];
+                      return next;
+                    });
+                  }}
+                  onDismissNotice={() => setUpdateNotice(null)}
+                />
+              )}
               {stale && (
                 <p role="status" className="mx-4 mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
                   {t("computer.miniApps.stale")}
@@ -545,7 +688,6 @@ export function PwaMiniAppsView() {
                 </p>
               ) : null}
             </div>
-            <MiniAppFrameDrawerSlot />
           </div>
         </main>
       </MiniAppExtensionsProvider>
