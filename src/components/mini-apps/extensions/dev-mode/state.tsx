@@ -18,6 +18,7 @@ import {
   pointMessage,
   type PointMark,
   type PointedPart,
+  type PointRect,
   type PointSelectionState,
 } from "../../../../../shared/app-frame/point";
 import type { MiniAppDevContext } from "../../../../../shared/mini-apps";
@@ -28,6 +29,7 @@ import {
   DEV_MODE_BRIDGE_EVENT_TOPIC,
   DEV_MODE_BRIDGE_SYNC_TOPIC,
   DEV_MODE_POINTING_TOPIC,
+  DEV_MODE_PROBE_REGION_TOPIC,
   type DevModeFrameEventPayload,
 } from "./bridge";
 import { resolveDevModeTargetBot } from "./target-bot";
@@ -95,6 +97,13 @@ export interface DevModeContextValue {
   open: boolean;
   setOpen(next: boolean): void;
   toggleOpen(): void;
+  popoverOpen: boolean;
+  setPopoverOpen(next: boolean): void;
+  historyOpen: boolean;
+  setHistoryOpen(next: boolean): void;
+  anchorRect: PointRect | null;
+  setAnchorRect(rect: PointRect | null): void;
+  probeRegion(rect: PointRect): void;
   pointing: boolean;
   setPointing(next: boolean): void;
   togglePointing(): void;
@@ -121,6 +130,8 @@ export interface DevModeContextValue {
   send(): Promise<void>;
   openInChat(): void;
   baselineVersion: { revision: number; templateVersion: number } | null;
+  dismissVersionPill(): void;
+  versionPillDismissed: boolean;
 }
 
 const DevModeContext = createContext<DevModeContextValue | null>(null);
@@ -161,6 +172,10 @@ export function DevModeProvider({
   const channel = useMiniAppBridgeChannel();
   const [open, setOpenState] = useState<boolean>(() => readSavedOpen());
   const [pointing, setPointingState] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [anchorRect, setAnchorRect] = useState<PointRect | null>(null);
+  const [versionPillDismissed, setVersionPillDismissed] = useState(false);
   const [selectionState, setSelectionState] = useState<PointSelectionState>("none");
   const [drafts, setDrafts] = useState<Record<string, AppDraft>>({});
   const [sending, setSending] = useState(false);
@@ -210,11 +225,21 @@ export function DevModeProvider({
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next);
     writeSavedOpen(next);
-    if (!next) {
+    if (next) {
+      if (host.supportsPointing) {
+        setPointingState(true);
+      } else {
+        setPopoverOpen(true);
+      }
+      setHistoryOpen(false);
+    } else {
       setPointingState(false);
+      setPopoverOpen(false);
+      setHistoryOpen(false);
+      setAnchorRect(null);
       setSelectionState("none");
     }
-  }, []);
+  }, [host.supportsPointing]);
 
   const toggleOpen = useCallback(() => {
     setOpen(!open);
@@ -230,16 +255,29 @@ export function DevModeProvider({
     setPointing(!pointing);
   }, [pointing, setPointing]);
 
+  const probeRegion = useCallback((rect: PointRect) => {
+    if (!channel || !host.supportsPointing) return;
+    channel.publish(DEV_MODE_PROBE_REGION_TOPIC, rect);
+  }, [channel, host.supportsPointing]);
+
+  const dismissVersionPill = useCallback(() => {
+    setVersionPillDismissed(true);
+  }, []);
+
   // Turn pointing off when switching Mini Apps or losing HTML frame support.
   useEffect(() => {
     setPointingState(false);
+    setPopoverOpen(false);
+    setHistoryOpen(false);
+    setAnchorRect(null);
+    setVersionPillDismissed(false);
     setSelectionState("none");
     setSendError("");
   }, [appId, host.supportsPointing]);
 
-  // Record baseline version when Dev Mode is open for an app so live updates highlight vX -> vY.
+  // Record baseline version when Ask Bot is used for an app so live updates highlight vX -> vY.
   useEffect(() => {
-    if (!open || !appId || !app) return;
+    if ((!open && !popoverOpen && !historyOpen && draft.localSent.length === 0) || !appId || !app) return;
     updateDraft(appId, (prev) => {
       if (prev.baselineVersion) return prev;
       return {
@@ -247,7 +285,12 @@ export function DevModeProvider({
         baselineVersion: { revision: currentRevision, templateVersion: currentTemplateVersion },
       };
     });
-  }, [open, appId, app, currentRevision, currentTemplateVersion, updateDraft]);
+  }, [open, popoverOpen, historyOpen, draft.localSent.length, appId, app, currentRevision, currentTemplateVersion, updateDraft]);
+
+  // Reset dismissed state when a new version lands.
+  useEffect(() => {
+    setVersionPillDismissed(false);
+  }, [currentRevision, currentTemplateVersion]);
 
   const pointingRef = useRef(pointing);
   pointingRef.current = pointing;
@@ -312,6 +355,9 @@ export function DevModeProvider({
             chips: [...prev.chips, { ...nextItem, id: randomUuid() }],
           };
         });
+        if (ev.part.rect) setAnchorRect(ev.part.rect);
+        setPopoverOpen(true);
+        setHistoryOpen(false);
         if (hitLimit) setPointingState(false);
       }
     });
@@ -321,24 +367,42 @@ export function DevModeProvider({
     };
   }, [channel, pushBridgeState, updateDraft]);
 
-  // Escape exits pointing mode first, then closes the Dev Mode drawer.
+  const popoverOpenRef = useRef(popoverOpen);
+  popoverOpenRef.current = popoverOpen;
+  const historyOpenRef = useRef(historyOpen);
+  historyOpenRef.current = historyOpen;
+
+  // Escape closes popover/history first, then exits pointing mode / Ask Bot.
   useEffect(() => {
-    if (!pointing && !open) return;
+    if (!pointing && !open && !popoverOpen && !historyOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (target?.matches?.("[data-mini-app-dev-chip-note-input]")) return;
+      if (popoverOpenRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPopoverOpen(false);
+        return;
+      }
+      if (historyOpenRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        setHistoryOpen(false);
+        return;
+      }
       if (pointingRef.current) {
         event.preventDefault();
         event.stopPropagation();
         setPointingState(false);
         setSelectionState("none");
+        setOpen(false);
         return;
       }
       if (!openRef.current) return;
-      const insideDrawer = Boolean(target?.closest?.("[data-mini-app-dev-drawer]"));
-      if (!insideDrawer && isTypingTarget(event.target)) return;
-      if (insideDrawer || !document.querySelector("[data-mini-app-maximized='true']")) {
+      const insideOverlay = Boolean(target?.closest?.("[data-mini-app-dev-drawer], [data-mini-app-dev-popover], [data-mini-app-dev-history]"));
+      if (!insideOverlay && isTypingTarget(event.target)) return;
+      if (insideOverlay || !document.querySelector("[data-mini-app-maximized='true']")) {
         event.preventDefault();
         event.stopPropagation();
         setOpen(false);
@@ -346,7 +410,7 @@ export function DevModeProvider({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [pointing, open, setOpen]);
+  }, [pointing, open, popoverOpen, historyOpen, setOpen]);
 
   // Fetch non-active dedicated thread history when needed.
   const activeTask = targetBot?.tasks?.find((task) => task.threadId === effectiveThreadId);
@@ -354,7 +418,7 @@ export function DevModeProvider({
   const dedicatedStamp = activeTask?.updatedAt ?? 0;
 
   useEffect(() => {
-    if (!open || !effectiveThreadId || !targetBot || effectiveThreadId === targetBot.threadId) return;
+    if ((!open && !historyOpen && !popoverOpen) || !effectiveThreadId || !targetBot || effectiveThreadId === targetBot.threadId) return;
     let active = true;
     void api<{ messages?: Message[] }>(`/api/threads/${encodeURIComponent(effectiveThreadId)}/messages?limit=30`, {
       background: true,
@@ -491,6 +555,8 @@ export function DevModeProvider({
                 selector: chip.selector,
                 html: chip.html,
                 ...(chip.range ? { range: chip.range } : {}),
+                ...(chip.rect ? { rect: chip.rect } : {}),
+                ...(chip.region ? { region: chip.region } : {}),
                 ...(chip.note?.trim() ? { note: chip.note.trim() } : {}),
               })),
             }
@@ -515,6 +581,9 @@ export function DevModeProvider({
         });
       }
       setPointingState(false);
+      setPopoverOpen(false);
+      setOpenState(false);
+      writeSavedOpen(false);
       setSelectionState("none");
       updateDraft(appId, (prev) => ({
         ...prev,
@@ -546,6 +615,13 @@ export function DevModeProvider({
     open,
     setOpen,
     toggleOpen,
+    popoverOpen,
+    setPopoverOpen,
+    historyOpen,
+    setHistoryOpen,
+    anchorRect,
+    setAnchorRect,
+    probeRegion,
     pointing,
     setPointing,
     togglePointing,
@@ -572,12 +648,15 @@ export function DevModeProvider({
     send,
     openInChat,
     baselineVersion: draft.baselineVersion,
+    dismissVersionPill,
+    versionPillDismissed,
   }), [
-    open, setOpen, toggleOpen, pointing, setPointing, togglePointing, selectionState,
+    open, setOpen, toggleOpen, popoverOpen, historyOpen, anchorRect, probeRegion, pointing, setPointing, togglePointing, selectionState,
     draft.text, setText, draft.chips, draft.editingChipId, setEditingChipId,
     setChipNote, removeChip, clearChips, bots, targetBot, setTargetBotId,
     draft.threadMode, setThreadMode, effectiveThreadId, previewMessages,
     draft.localSent, botActivity, sending, sendError, send, openInChat, draft.baselineVersion,
+    dismissVersionPill, versionPillDismissed,
   ]);
 
   return <DevModeContext value={value}>{children}</DevModeContext>;

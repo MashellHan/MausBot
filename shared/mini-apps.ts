@@ -1,4 +1,4 @@
-import type { PointRange } from "./app-frame/point.ts";
+import type { PointRange, PointRect, PointRegionHit } from "./app-frame/point.ts";
 import type { MiniAppDataBinding, MiniAppField, MiniAppNamedPage, MiniAppNamedQuery, MiniAppSourceTable } from "./mini-app-data.ts";
 import type { LocalAgentActivityResponse, LocalAgentConfigurationResponse, LocalAgentSkillDocumentResponse,
   LocalAgentTeamRulesResponse, LocalAgentTeamsResponse, LocalUsageResponse } from "./local-dashboard.ts";
@@ -429,6 +429,8 @@ export interface MiniAppDevPointedPart {
   selector: string;
   html: string;
   range?: PointRange;
+  rect?: PointRect;
+  region?: PointRegionHit[];
   note?: string;
 }
 

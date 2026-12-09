@@ -7,8 +7,8 @@ import {
   type MiniAppExtension,
 } from "../types";
 import { devModeFrameBridge } from "./bridge";
-import { DevModeDrawer } from "./DevModeDrawer";
 import { DevModeHeaderButton } from "./DevModeHeaderButton";
+import { DevModeOverlay } from "./DevModeOverlay";
 import { DevModeProvider } from "./state";
 
 export const devModeExtension: MiniAppExtension = {
@@ -17,7 +17,7 @@ export const devModeExtension: MiniAppExtension = {
   Provider: DevModeProvider,
   slots: {
     [MINI_APP_SLOT_HEADER_ACTIONS]: ({ host }) => createElement(DevModeHeaderButton, { host }),
-    [MINI_APP_SLOT_FRAME_DRAWER]: ({ host }) => createElement(DevModeDrawer, { host }),
+    [MINI_APP_SLOT_FRAME_DRAWER]: ({ host }) => createElement(DevModeOverlay, { host }),
     [MINI_APP_SLOT_FRAME_BRIDGE]: devModeFrameBridge,
   },
 };

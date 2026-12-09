@@ -5,6 +5,22 @@ import { isPointRange, POINT_LIMITS, pointedLabel, type PointRange } from "../..
 import type { MiniAppSummary } from "../../shared/mini-apps.ts";
 import { clean, recordsBlock } from "../records-block.ts";
 
+const pointRectSchema = z.object({
+  left: z.number().int().min(0).max(POINT_LIMITS.viewportMax),
+  top: z.number().int().min(0).max(POINT_LIMITS.viewportMax),
+  width: z.number().int().min(0).max(POINT_LIMITS.viewportMax),
+  height: z.number().int().min(0).max(POINT_LIMITS.viewportMax),
+  viewportWidth: z.number().int().min(1).max(POINT_LIMITS.viewportMax).optional(),
+  viewportHeight: z.number().int().min(1).max(POINT_LIMITS.viewportMax).optional(),
+}).strict();
+
+const pointRegionHitSchema = z.object({
+  tag: z.string().regex(/^[a-z][a-z0-9-]{0,40}$/),
+  role: z.string().max(40).regex(/^(?:[a-z-]{1,40})?$/),
+  text: z.string().max(POINT_LIMITS.text * 2),
+  selector: z.string().min(1).max(POINT_LIMITS.selector * 2),
+}).strict();
+
 const pointedPartSchema = z.object({
   tag: z.string().regex(/^[a-z][a-z0-9-]{0,40}$/),
   role: z.string().max(40).regex(/^(?:[a-z-]{1,40})?$/),
@@ -12,6 +28,8 @@ const pointedPartSchema = z.object({
   selector: z.string().min(1).max(POINT_LIMITS.selector * 2),
   html: z.string().max(POINT_LIMITS.html * 2),
   range: z.custom<PointRange>(isPointRange).optional(),
+  rect: pointRectSchema.optional(),
+  region: z.array(pointRegionHitSchema).max(POINT_LIMITS.regionElements).optional(),
   note: z.string().max(POINT_LIMITS.note * 2).optional(),
 }).strict().refine(({ range, text }) => (range
   ? Boolean(clean(text, POINT_LIMITS.selection)) && Array.from(text).length <= POINT_LIMITS.selection
@@ -67,10 +85,16 @@ export function prepareMiniAppDevContext(
     `Mini App title: ${titleLabel}${slugLabel ? `; slug: ${slugLabel}` : ""}`,
     ...pointed.map((pick, index) => {
       const element = `${index + 1}. <${pick.tag}>${pick.role ? ` role ${pick.role}` : ""}`;
+      const rectSuffix = pick.rect
+        ? `; rect: (${pick.rect.left},${pick.rect.top} ${pick.rect.width}x${pick.rect.height}${pick.rect.viewportWidth && pick.rect.viewportHeight ? ` in ${pick.rect.viewportWidth}x${pick.rect.viewportHeight}` : ""})`
+        : "";
+      const regionSuffix = pick.region?.length
+        ? `; region hits: ${pick.region.map((hit) => `<${hit.tag}> ${hit.text || "(none)"} [${hit.selector}]`).join(" | ")}`
+        : "";
       if (pick.range) {
-        return `${element}; selected text: ${pick.text}; selector: ${pick.selector}; text offsets: ${pick.range.start}–${pick.range.end}`;
+        return `${element}; selected text: ${pick.text}; selector: ${pick.selector}; text offsets: ${pick.range.start}–${pick.range.end}${rectSuffix}${regionSuffix}`;
       }
-      return `${element}; text: ${pick.text || "(none)"}; selector: ${pick.selector}; html: ${pick.html}`;
+      return `${element}; text: ${pick.text || "(none)"}; selector: ${pick.selector}; html: ${pick.html}${rectSuffix}${regionSuffix}`;
     }),
   ];
 
