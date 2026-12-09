@@ -171,13 +171,15 @@ export function ComposerFileInputs({
   onFiles,
 }: {
   fileInput: RefObject<HTMLInputElement | null>;
-  photoInput: RefObject<HTMLInputElement | null>;
+  photoInput?: RefObject<HTMLInputElement | null>;
   onFiles: (files: FileList | null) => void;
 }) {
   return (
     <>
       <input ref={fileInput} type="file" multiple className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-      <input ref={photoInput} type="file" accept="image/*" multiple data-image-input="" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+      {photoInput && (
+        <input ref={photoInput} type="file" accept="image/*" multiple data-image-input="" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+      )}
     </>
   );
 }
@@ -212,11 +214,12 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, goal, teach, approva
   const turnsHelp = !ready || listensHere(capabilities, config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingListenKey(capabilities, config));
   // As the call button, which hides while Live is the mode and its line is held on another device.
   const lineHeldElsewhere = callMode === "live" && liveLineHeldElsewhere(media, liveCall);
-  const showCallModes = callBotId !== undefined && !isRemotePwaMode();
+  const remotePwa = isRemotePwaMode();
+  const showCallModes = callBotId !== undefined && !remotePwa;
   const calling = showCallModes && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);
   const simple = !useAdvancedMode();
   const items: SidebarMenuItem[] = [
-    ...(onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
+    ...(!remotePwa && onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
     { key: "attach", label: t("composer.attachFiles"), icon: <Paperclip size={16} />, onSelect: onAttach },
     ...(goal ? [{
       key: "goal",

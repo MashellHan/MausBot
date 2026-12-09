@@ -8461,5 +8461,8 @@
   "engineSetup.cliUpdate.manual": "{name}을(를) 업데이트하려면 다음을 실행하세요:",
   "engineSetup.cliUpdate.failed": "{name}을(를) 업데이트할 수 없습니다. 대신 다음을 실행하세요:",
   "engineSetup.cliUpdate.waitingShort": "대기 중…",
-  "engineSetup.cliUpdate.waitingFor": "{bot} 완료 대기 중…"
+  "engineSetup.cliUpdate.waitingFor": "{bot} 완료 대기 중…",
+  "pwa.nav.aria": "앱 탐색",
+  "pwa.nav.home": "홈",
+  "pwa.nav.profile": "프로필"
 }

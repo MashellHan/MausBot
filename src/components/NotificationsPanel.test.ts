@@ -22,7 +22,7 @@ describe("a row in the bell", () => {
       walk(child.props.children);
     });
     const state = { ...initialState, bots: [scout], notifications: [entry(threadId)] };
-    function Capture() { walk(NotificationsPanel()); return null; }
+    function Capture() { walk(NotificationsPanel({})); return null; }
     renderToStaticMarkup(createElement(StoreContext.Provider, { value: { state, dispatch } as never }, createElement(Capture)));
     rows[0]!.props.onOpen();
     return dispatch.mock.calls.map(([action]) => action);
@@ -36,6 +36,20 @@ describe("a row in the bell", () => {
 
   it("says so when that thread is gone, never landing silently on another chat", () => {
     expect(click("deleted")).toContainEqual({ type: "notice", notice: { kind: "thread-gone", botName: "Scout" } });
+  });
+
+  it("renders a full-screen main view without drawer backdrop, pin, or close controls in page mode", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        StoreContext.Provider,
+        { value: { state: { ...initialState, bots: [scout], notifications: [entry("main")] }, dispatch: vi.fn() } as never },
+        createElement(NotificationsPanel, { mode: "page" }),
+      ),
+    );
+    expect(html).toContain('data-testid="pwa-notifications-view"');
+    expect(html).not.toContain("bg-black/50");
+    expect(html).not.toContain('aria-label="Close notifications"');
+    expect(html).not.toContain('aria-label="Pin notifications"');
   });
 });
 

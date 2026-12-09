@@ -7929,5 +7929,8 @@
   "engineSetup.cliUpdate.manual": "Uruchom to, aby zaktualizować {name}:",
   "engineSetup.cliUpdate.failed": "Nie udało się zaktualizować {name}. Zamiast tego uruchom:",
   "engineSetup.cliUpdate.waitingShort": "Oczekiwanie…",
-  "engineSetup.cliUpdate.waitingFor": "Oczekiwanie na zakończenie pracy przez {bot}…"
+  "engineSetup.cliUpdate.waitingFor": "Oczekiwanie na zakończenie pracy przez {bot}…",
+  "pwa.nav.aria": "Nawigacja aplikacji",
+  "pwa.nav.home": "Start",
+  "pwa.nav.profile": "Profil"
 }

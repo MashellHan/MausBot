@@ -236,9 +236,30 @@ const BROWSER_IMAGE_MIMES = new Set([
   "image/heic-sequence",
   "image/heif-sequence",
 ]);
+const IMAGE_MIME_ALIASES: Readonly<Record<string, string>> = {
+  "image/jpg": "image/jpeg",
+  "image/pjpeg": "image/jpeg",
+  "image/x-png": "image/png",
+};
+const SERVER_IMAGE_MIMES_BY_EXTENSION: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
 
 function normalizedImageMime(type: string | undefined): string {
-  return (type ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  const raw = (type ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  return IMAGE_MIME_ALIASES[raw] ?? raw;
+}
+
+function serverImageMimeByExtension(name: string | undefined): string | undefined {
+  if (typeof name !== "string") return undefined;
+  const trimmed = name.trim();
+  const dot = trimmed.lastIndexOf(".");
+  if (dot < 0) return undefined;
+  return SERVER_IMAGE_MIMES_BY_EXTENSION[trimmed.slice(dot + 1).toLowerCase()];
 }
 
 function hasHeicExtension(name: string | undefined): boolean {
@@ -254,6 +275,10 @@ export function isHeicImageFile(file: { type: string; name?: string }): boolean 
 export function imageFileMime(file: { type: string; name?: string }): string {
   const mime = normalizedImageMime(file.type);
   if (SERVER_IMAGE_MIMES.has(mime) || BROWSER_IMAGE_MIMES.has(mime)) return mime;
+  if (!mime || mime === "application/octet-stream") {
+    const byExtension = serverImageMimeByExtension(file.name);
+    if (byExtension) return byExtension;
+  }
   if (hasHeicExtension(file.name)) {
     return file.name!.trim().toLowerCase().endsWith(".heif") ? "image/heif" : "image/heic";
   }
@@ -263,6 +288,7 @@ export function imageFileMime(file: { type: string; name?: string }): string {
 export function isImageFile(file: { type: string; name?: string; size?: number }): boolean {
   const mime = normalizedImageMime(file.type);
   if (SERVER_IMAGE_MIMES.has(mime)) return true;
+  if ((!mime || mime === "application/octet-stream") && serverImageMimeByExtension(file.name)) return true;
   return !isElectronDesktop() && isHeicImageFile(file);
 }
 
@@ -401,7 +427,9 @@ export function optimisticImageAttachment(
   if (!isImageFile(file)) return null;
   if (!options?.allowOversize && file.size > IMAGE_MAX_BYTES) throw new AttachError(file.name, IMAGE_MAX_BYTES);
   const mime = imageFileMime(file);
-  const previewUrl = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined;
+  // Raw HEIC/HEIF cannot render reliably in <img>; show a loading placeholder until transcoding finishes.
+  const previewUrl =
+    !isHeicImageFile(file) && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined;
   return {
     kind: "image",
     id: newId(),
@@ -418,7 +446,7 @@ export async function imageAttachmentFromFile(
   file: File,
   optimistic?: Pick<ImageAttachment, "id" | "previewUrl">,
 ): Promise<ImageAttachment | null> {
-  const mime = normalizedImageMime(file.type);
+  const mime = imageFileMime(file);
   if (!SERVER_IMAGE_MIMES.has(mime)) return null;
   if (file.size > IMAGE_MAX_BYTES) throw new AttachError(file.name, IMAGE_MAX_BYTES);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -427,7 +455,7 @@ export async function imageAttachmentFromFile(
     `/api/attachments?uploadId=${encodeURIComponent(uploadId)}`,
     {
       method: "POST",
-      headers: { "content-type": file.type },
+      headers: { "content-type": mime },
       body: bytes,
     },
   );

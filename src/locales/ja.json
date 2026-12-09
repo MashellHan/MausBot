@@ -12255,5 +12255,8 @@
   "engineSetup.cliUpdate.manual": "{name} をアップデートするには次を実行してください:",
   "engineSetup.cliUpdate.failed": "{name} をアップデートできませんでした。代わりに次を実行してください:",
   "engineSetup.cliUpdate.waitingShort": "待機中…",
-  "engineSetup.cliUpdate.waitingFor": "{bot} の完了を待っています…"
+  "engineSetup.cliUpdate.waitingFor": "{bot} の完了を待っています…",
+  "pwa.nav.aria": "アプリナビゲーション",
+  "pwa.nav.home": "ホーム",
+  "pwa.nav.profile": "プロフィール"
 }

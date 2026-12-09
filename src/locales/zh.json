@@ -12921,5 +12921,8 @@
   "engineSetup.cliUpdate.manual": "运行以下命令以更新 {name}：",
   "engineSetup.cliUpdate.failed": "无法更新 {name}。请改用以下命令：",
   "engineSetup.cliUpdate.waitingShort": "等待中…",
-  "engineSetup.cliUpdate.waitingFor": "正在等待 {bot} 完成…"
+  "engineSetup.cliUpdate.waitingFor": "正在等待 {bot} 完成…",
+  "pwa.nav.aria": "应用导航",
+  "pwa.nav.home": "首页",
+  "pwa.nav.profile": "我"
 }
