@@ -12284,5 +12284,9 @@
   "pwa.nav.home": "Home",
   "pwa.nav.profile": "Profilo",
   "phone.pair.relaySignedOut": "Non connesso: il relay del telefono di questo computer richiede un proprio accesso gratuito a {app}, separato da Il tuo account. Va bene la stessa email.",
-  "grokMove.connector.thisComputer": "Il tuo link viene dall'app desktop di {app} sul tuo computer. Lì apri Impostazioni per Questo computer, poi Importa ed esporta."
+  "grokMove.connector.thisComputer": "Il tuo link viene dall'app desktop di {app} sul tuo computer. Lì apri Impostazioni per Questo computer, poi Importa ed esporta.",
+  "apps.searchBots": "Cerca bot",
+  "apps.selectAllBots": "Seleziona tutti",
+  "apps.deselectAllBots": "Deseleziona tutti",
+  "apps.noBotsMatch": "Nessun bot corrisponde."
 }

@@ -7934,5 +7934,9 @@
   "pwa.nav.home": "Start",
   "pwa.nav.profile": "Profil",
   "phone.pair.relaySignedOut": "Brak połączenia: przekaźnik telefonu na tym komputerze wymaga osobnego darmowego logowania w {app}, niezależnie od sekcji Twoje konto. Ten sam e-mail zadziała.",
-  "grokMove.connector.thisComputer": "Twój link pochodzi z aplikacji desktopowej {app} na Twoim komputerze. Otwórz tam Ustawienia dla Ten komputer, a następnie Import i eksport."
+  "grokMove.connector.thisComputer": "Twój link pochodzi z aplikacji desktopowej {app} na Twoim komputerze. Otwórz tam Ustawienia dla Ten komputer, a następnie Import i eksport.",
+  "apps.searchBots": "Szukaj botów",
+  "apps.selectAllBots": "Zaznacz wszystkie",
+  "apps.deselectAllBots": "Odznacz wszystkie",
+  "apps.noBotsMatch": "Żaden bot nie pasuje."
 }

@@ -6893,5 +6893,9 @@
   "pwa.nav.home": "Trang chủ",
   "pwa.nav.profile": "Hồ sơ",
   "phone.pair.relaySignedOut": "Chưa kết nối: bộ chuyển tiếp điện thoại của máy tính này cần đăng nhập {app} miễn phí riêng, tách biệt với Tài khoản của bạn. Dùng cùng email cũng được.",
-  "grokMove.connector.thisComputer": "Liên kết của bạn đến từ ứng dụng {app} trên máy tính của bạn. Hãy mở Cài đặt cho Máy tính này ở đó, rồi chọn Nhập và xuất."
+  "grokMove.connector.thisComputer": "Liên kết của bạn đến từ ứng dụng {app} trên máy tính của bạn. Hãy mở Cài đặt cho Máy tính này ở đó, rồi chọn Nhập và xuất.",
+  "apps.searchBots": "Tìm kiếm bot",
+  "apps.selectAllBots": "Chọn tất cả",
+  "apps.deselectAllBots": "Bỏ chọn tất cả",
+  "apps.noBotsMatch": "Không có bot nào khớp."
 }

@@ -12926,5 +12926,9 @@
   "pwa.nav.home": "首页",
   "pwa.nav.profile": "我",
   "phone.pair.relaySignedOut": "未连接：这台电脑的手机中继需要单独免费登录 {app}，与“你的账号”分开。可以使用同一个邮箱。",
-  "grokMove.connector.thisComputer": "你的链接来自你电脑上的 {app} 桌面应用。请在那里打开“此电脑”的设置，然后进入“导入和导出”。"
+  "grokMove.connector.thisComputer": "你的链接来自你电脑上的 {app} 桌面应用。请在那里打开“此电脑”的设置，然后进入“导入和导出”。",
+  "apps.searchBots": "搜索机器人",
+  "apps.selectAllBots": "全选",
+  "apps.deselectAllBots": "取消全选",
+  "apps.noBotsMatch": "没有匹配的机器人。"
 }

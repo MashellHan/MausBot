@@ -7236,5 +7236,9 @@
   "pwa.nav.home": "Inicio",
   "pwa.nav.profile": "Perfil",
   "phone.pair.relaySignedOut": "Sin conexión: el relay del teléfono de este ordenador necesita su propio inicio de sesión gratuito en {app}, aparte de Tu cuenta. Sirve el mismo correo.",
-  "grokMove.connector.thisComputer": "Tu enlace viene de la app de escritorio de {app} en tu ordenador. Abre allí Ajustes de Este ordenador y luego Importar y exportar."
+  "grokMove.connector.thisComputer": "Tu enlace viene de la app de escritorio de {app} en tu ordenador. Abre allí Ajustes de Este ordenador y luego Importar y exportar.",
+  "apps.searchBots": "Buscar bots",
+  "apps.selectAllBots": "Seleccionar todos",
+  "apps.deselectAllBots": "Deseleccionar todos",
+  "apps.noBotsMatch": "Ningún bot coincide."
 }

@@ -13181,5 +13181,9 @@
   "pwa.nav.home": "Home",
   "pwa.nav.profile": "Profile",
   "phone.pair.relaySignedOut": "Not connected: this computer's phone relay needs its own free {app} sign-in, separate from Your account. The same email works.",
-  "grokMove.connector.thisComputer": "Your link comes from the {app} desktop app on your computer. Open Settings for This computer there, then Import & export."
+  "grokMove.connector.thisComputer": "Your link comes from the {app} desktop app on your computer. Open Settings for This computer there, then Import & export.",
+  "apps.searchBots": "Search bots",
+  "apps.selectAllBots": "Select all",
+  "apps.deselectAllBots": "Deselect all",
+  "apps.noBotsMatch": "No bots match."
 }

@@ -12304,5 +12304,9 @@
   "pwa.nav.home": "首頁",
   "pwa.nav.profile": "我",
   "phone.pair.relaySignedOut": "未連線：這台電腦的手機中繼需要另外免費登入 {app}，與「你的帳號」分開。可以使用同一個電子郵件。",
-  "grokMove.connector.thisComputer": "你的連結來自你電腦上的 {app} 桌面應用程式。請在那裡開啟「這台電腦」的設定，再前往「匯入與匯出」。"
+  "grokMove.connector.thisComputer": "你的連結來自你電腦上的 {app} 桌面應用程式。請在那裡開啟「這台電腦」的設定，再前往「匯入與匯出」。",
+  "apps.searchBots": "搜尋機器人",
+  "apps.selectAllBots": "全選",
+  "apps.deselectAllBots": "取消全選",
+  "apps.noBotsMatch": "沒有符合的機器人。"
 }

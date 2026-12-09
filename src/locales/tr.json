@@ -6730,5 +6730,9 @@
   "pwa.nav.home": "Ana sayfa",
   "pwa.nav.profile": "Profil",
   "phone.pair.relaySignedOut": "Bağlı değil: bu bilgisayarın telefon aktarıcısı, Hesabınız'dan ayrı olarak kendi ücretsiz {app} girişine ihtiyaç duyar. Aynı e-posta olur.",
-  "grokMove.connector.thisComputer": "Bağlantınız bilgisayarınızdaki {app} masaüstü uygulamasından gelir. Orada Bu bilgisayar için Ayarlar’ı, ardından İçe ve dışa aktar’ı açın."
+  "grokMove.connector.thisComputer": "Bağlantınız bilgisayarınızdaki {app} masaüstü uygulamasından gelir. Orada Bu bilgisayar için Ayarlar’ı, ardından İçe ve dışa aktar’ı açın.",
+  "apps.searchBots": "Botları ara",
+  "apps.selectAllBots": "Tümünü seç",
+  "apps.deselectAllBots": "Tümünün seçimini kaldır",
+  "apps.noBotsMatch": "Eşleşen bot yok."
 }

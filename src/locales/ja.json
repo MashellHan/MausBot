@@ -12260,5 +12260,9 @@
   "pwa.nav.home": "ホーム",
   "pwa.nav.profile": "プロフィール",
   "phone.pair.relaySignedOut": "未接続: このコンピュータのスマホ中継には、あなたのアカウントとは別に無料の {app} サインインが必要です。同じメールアドレスで構いません。",
-  "grokMove.connector.thisComputer": "リンクは、お使いのコンピューターの {app} デスクトップアプリから取得します。そこで「このコンピューター」の設定を開き、「インポートとエクスポート」を開いてください。"
+  "grokMove.connector.thisComputer": "リンクは、お使いのコンピューターの {app} デスクトップアプリから取得します。そこで「このコンピューター」の設定を開き、「インポートとエクスポート」を開いてください。",
+  "apps.searchBots": "ボットを検索",
+  "apps.selectAllBots": "すべて選択",
+  "apps.deselectAllBots": "すべて選択解除",
+  "apps.noBotsMatch": "一致するボットがありません。"
 }
