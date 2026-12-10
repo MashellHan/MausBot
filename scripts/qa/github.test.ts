@@ -257,3 +257,60 @@ describe("bound current-run plan archive recovery", () => {
     expect(found.requests.filter((path) => path === metadataPath)).toHaveLength(1);
   });
 });
+
+describe("QA_ISSUE_TOKEN separation and fallback", () => {
+  it("uses QA_ISSUE_TOKEN for issue write requests while keeping GH_TOKEN for reads and non-issue writes", async () => {
+    vi.stubEnv("QA_ISSUE_TOKEN", "pat-issues-write");
+    vi.stubEnv("GH_TOKEN", "gh-token-default");
+    const authHeaders: Array<{ url: string; method: string; auth: string }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = String(init?.method ?? "GET");
+      const auth = String((init?.headers as Record<string, string>)?.authorization ?? "");
+      authHeaders.push({ url, method, auth });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }));
+
+    await github("/issues", { method: "POST", body: { title: "t" } });
+    await github("/issues/12", { method: "PATCH", body: { state: "closed" } });
+    await github("/issues/12/comments", { method: "POST", body: { body: "c" } });
+    await github("/issues/12/labels", { method: "POST", body: { labels: ["qa"] } });
+    await github("/issues/12/labels/qa", { method: "DELETE" });
+
+    await github("/issues?state=open");
+    await github("/actions/runs/100");
+    await github("/actions/workflows/qa-report.yml/dispatches", { method: "POST", body: { ref: "main" } });
+    await github("/pulls/10/comments", { method: "POST", body: { body: "p" } });
+
+    expect(authHeaders.slice(0, 5).map((h) => h.auth)).toEqual([
+      "Bearer pat-issues-write",
+      "Bearer pat-issues-write",
+      "Bearer pat-issues-write",
+      "Bearer pat-issues-write",
+      "Bearer pat-issues-write",
+    ]);
+    expect(authHeaders.slice(5).map((h) => h.auth)).toEqual([
+      "Bearer gh-token-default",
+      "Bearer gh-token-default",
+      "Bearer gh-token-default",
+      "Bearer gh-token-default",
+    ]);
+  });
+
+  it("falls back safely to GH_TOKEN when QA_ISSUE_TOKEN is unset or empty", async () => {
+    const authHeaders: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      authHeaders.push(String((init?.headers as Record<string, string>)?.authorization ?? ""));
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }));
+
+    vi.stubEnv("GH_TOKEN", "gh-token-fallback");
+    vi.stubEnv("QA_ISSUE_TOKEN", "");
+    await github("/issues", { method: "POST", body: { title: "empty" } });
+
+    delete process.env.QA_ISSUE_TOKEN;
+    await github("/issues/1", { method: "PATCH", body: { body: "unset" } });
+
+    expect(authHeaders).toEqual(["Bearer gh-token-fallback", "Bearer gh-token-fallback"]);
+  });
+});

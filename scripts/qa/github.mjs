@@ -9,27 +9,40 @@ const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
 const closedSocket = (error) => error instanceof TypeError && ["fetch failed", "terminated"].includes(error.message)
   && error.cause?.code === "UND_ERR_SOCKET" && error.cause?.message === "other side closed";
 
+export function isIssueMutation(path, method = "GET") {
+  const upper = String(method || "GET").toUpperCase();
+  if (upper === "GET" || upper === "HEAD") return false;
+  const cleanPath = String(path || "").split("?")[0];
+  return cleanPath === "/issues" || cleanPath.startsWith("/issues/");
+}
+
 export async function github(path, { method = "GET", body, raw = false } = {}) {
   const repository = process.env.GITHUB_REPOSITORY;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") || !path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid GitHub repository/path");
   const endpoint = `/repos/${repository}${path}`;
+  const issueWrite = isIssueMutation(path, method);
+  const token = (issueWrite && process.env.QA_ISSUE_TOKEN) || process.env.GH_TOKEN;
   if (process.env.MAUSBOT_GH_COMMAND) {
     const [command, ...prefix] = JSON.parse(process.env.MAUSBOT_GH_COMMAND);
+    const execEnv = issueWrite && process.env.QA_ISSUE_TOKEN
+      ? { ...process.env, GH_TOKEN: process.env.QA_ISSUE_TOKEN }
+      : process.env;
     const result = execFileSync(command, [...prefix, "api", "--method", method, endpoint,
       ...(body === undefined ? [] : ["--input", "-"])], {
       input: body === undefined ? undefined : JSON.stringify(body), timeout: 60_000, maxBuffer: 32 * 1024 * 1024,
       stdio: ["pipe", "pipe", "pipe"],
+      env: execEnv,
     });
     return raw ? result : result.length ? JSON.parse(result.toString("utf8")) : null;
   }
-  if (!process.env.GH_TOKEN) throw new Error("GitHub credentials unavailable");
+  if (!token) throw new Error("GitHub credentials unavailable");
   const attempts = method === "GET" && body === undefined ? 3 : 1;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const signal = AbortSignal.timeout(60_000);
     let response;
     try {
       response = await fetch(`${process.env.GITHUB_API_URL || "https://api.github.com"}${endpoint}`, {
-        method, headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        method, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(body === undefined ? {} : { "content-type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
       });
       if (response.ok) return raw ? Buffer.from(await response.arrayBuffer()) : response.status === 204 ? null : await response.json();

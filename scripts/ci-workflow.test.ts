@@ -628,5 +628,24 @@ describe("trusted CI follow-up", () => {
     expect(job["runs-on"]).toBe("macos-latest");
     expect(job.permissions).toEqual({ contents: "read", issues: "write" });
     expect(job.steps[0].with).toEqual({ ref: "${{ github.sha }}", "persist-credentials": false });
+    const runStep = job.steps.find((s: { env?: Record<string, string> }) => s.env?.QA_ISSUE_TOKEN);
+    expect(runStep?.env).toMatchObject({
+      GH_TOKEN: "${{ github.token }}",
+      QA_ISSUE_TOKEN: "${{ secrets.QA_ISSUE_PAT }}",
+    });
+  });
+
+  it("wires QA_ISSUE_TOKEN only into issue-publishing steps in qa-report.yml", () => {
+    const qaReport = parse(readFileSync(new URL("../.github/workflows/qa-report.yml", import.meta.url), "utf8"));
+    const reportSteps = qaReport.jobs.report.steps as Array<{ name?: string; env?: Record<string, string> }>;
+    const mainReport = reportSteps.find((s) => s.name === "Report trusted main results");
+    const dailyAudit = reportSteps.find((s) => s.name === "Run proactive daily QA codebase audit");
+    expect(mainReport?.env).toMatchObject({ GH_TOKEN: "${{ github.token }}", QA_ISSUE_TOKEN: "${{ secrets.QA_ISSUE_PAT }}" });
+    expect(dailyAudit?.env).toMatchObject({ GH_TOKEN: "${{ github.token }}", QA_ISSUE_TOKEN: "${{ secrets.QA_ISSUE_PAT }}" });
+    for (const jobName of ["scan", "reconcile", "recover"]) {
+      for (const step of qaReport.jobs[jobName].steps as Array<{ env?: Record<string, string> }>) {
+        expect(step.env?.QA_ISSUE_TOKEN).toBeUndefined();
+      }
+    }
   });
 });

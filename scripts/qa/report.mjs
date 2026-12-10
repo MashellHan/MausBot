@@ -198,7 +198,9 @@ async function isStalePreFixReport(finding, issue, record, report, api) {
 
   const candidates = new Set();
   const author = issue.user;
-  if (author?.id === 41898282 && author.type === "Bot" && author.login === "github-actions[bot]" && record?.canonical) {
+  const trustedAuthor = (author?.id === 41898282 && author.type === "Bot" && author.login === "github-actions[bot]")
+    || authorizedVerifier(issue);
+  if (trustedAuthor && record?.canonical) {
     const revision = state.verifiedSha ?? (labels.includes("qa:verified") ? state.lastExecutionSha : null);
     if (typeof revision === "string" && SHA.test(revision)) candidates.add(revision.toLowerCase());
   }
