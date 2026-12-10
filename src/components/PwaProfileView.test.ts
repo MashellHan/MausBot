@@ -98,6 +98,10 @@ describe("PwaProfileView", () => {
     expect(view?.textContent).toContain("Connected");
     expect(view?.textContent).toContain("Home layout");
     expect(view?.textContent).toContain("Push notifications");
+    expect(view?.querySelector('[data-settings-look="simple"][data-pwa-profile-content]')).not.toBeNull();
+    const layoutSelect = view?.querySelector<HTMLSelectElement>('select[aria-label="Home layout"]');
+    expect(layoutSelect?.className.split(/\s+/)).not.toContain("w-full");
+    expect(layoutSelect?.className).toContain("bg-transparent");
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>("[data-pwa-profile-themes]")?.click();

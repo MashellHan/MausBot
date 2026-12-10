@@ -135,8 +135,8 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
     expect(styles).toMatch(/:root\s*\{\s*--omb-safe-bottom:\s*env\(safe-area-inset-bottom,\s*0px\);/);
     expect(styles).toMatch(/:root\[data-kb-open="true"\]\s*\{\s*--omb-safe-bottom:\s*0px;/);
     expect(styles).toMatch(/#root\s*\{\s*padding:\s*env\(safe-area-inset-top,\s*0px\)\s+env\(safe-area-inset-right,\s*0px\)\s+0px\s+env\(safe-area-inset-left,\s*0px\);/);
-    expect(styles).toMatch(/\.pwa-composer-dock\s*\{\s*padding-bottom:\s*max\(0\.5rem,\s*calc\(var\(--omb-safe-bottom,\s*0px\)\s*\+\s*0\.25rem\)\);/);
-    expect(styles).toMatch(/\.pwa-composer-dock\s+\[data-composer-backdrop\]\s*\{\s*bottom:\s*calc\(-1\s*\*\s*max\(0\.5rem,\s*calc\(var\(--omb-safe-bottom,\s*0px\)\s*\+\s*0\.25rem\)\)\);/);
+    expect(styles).toMatch(/\.pwa-composer-dock\s*\{\s*padding-bottom:\s*max\(0\.5rem,\s*calc\(var\(--omb-safe-bottom,\s*0px\)\s*\*\s*0\.55\s*\+\s*0\.25rem\)\);/);
+    expect(styles).toMatch(/\.pwa-composer-dock\s+\[data-composer-backdrop\]\s*\{\s*bottom:\s*calc\(-1\s*\*\s*max\(0\.5rem,\s*calc\(var\(--omb-safe-bottom,\s*0px\)\s*\*\s*0\.55\s*\+\s*0\.25rem\)\)\);/);
   });
 
   it("skips redundant style and dataset writes when viewport metrics do not change", () => {
