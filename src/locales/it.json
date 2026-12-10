@@ -12353,5 +12353,6 @@
   "extensionLogin.connect": "Connetti",
   "extensionLogin.connecting": "Connessione…",
   "extensionLogin.deny": "Rifiuta",
-  "extensionLogin.failed": "Impossibile connettere MausBot. Riprova da MausBot."
+  "extensionLogin.failed": "Impossibile connettere MausBot. Riprova da MausBot.",
+  "composer.attachPhotoOrFile": "Foto o file"
 }

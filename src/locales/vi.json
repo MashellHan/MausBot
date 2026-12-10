@@ -6967,5 +6967,6 @@
   "extensionLogin.connecting": "Đang kết nối…",
   "extensionLogin.deny": "Từ chối",
   "extensionLogin.failed": "Không thể kết nối MausBot. Hãy thử lại từ MausBot.",
-  "composer.takePhoto": "Chụp ảnh"
+  "composer.takePhoto": "Chụp ảnh",
+  "composer.attachPhotoOrFile": "Ảnh hoặc tệp"
 }

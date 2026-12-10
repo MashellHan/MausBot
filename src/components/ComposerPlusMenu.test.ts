@@ -49,6 +49,7 @@ describe("ComposerPlusMenu", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     flushSync(() => root.unmount());
     container.remove();
     document.body.innerHTML = "";
@@ -154,6 +155,61 @@ describe("ComposerPlusMenu", () => {
     expect(directBtn).not.toBeNull();
     expect(directBtn.getAttribute("aria-haspopup")).toBeNull();
     flushSync(() => directBtn.click());
+    expect(onAttach).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses to a single Photo or file entry or direct trigger on iOS remote PWA", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", maxTouchPoints: 5 });
+    setActivePwaAuth({
+      relayUrl: "https://relay.example.com",
+      sessionId: "ses-1",
+      deviceId: "dev-1",
+      token: "tok-1",
+      environmentId: "env-1",
+      ownerKey: makePwaOwnerKey("https://relay.example.com", "env-1", "ses-1"),
+      serverName: "Mac mini",
+      scopes: ["admin"],
+      pairedAt: 100,
+    });
+
+    const onAttachDirect = vi.fn();
+    flushSync(() =>
+      root.render(
+        createElement(ComposerPlusMenu, {
+          onAttach: onAttachDirect,
+          onAttachPhoto: vi.fn(),
+          onTakePhoto: vi.fn(),
+          circle: true,
+        }),
+      ),
+    );
+    const directBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+    expect(directBtn).not.toBeNull();
+    expect(directBtn.getAttribute("aria-haspopup")).toBeNull();
+    flushSync(() => directBtn.click());
+    expect(onAttachDirect).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
+
+    const onAttach = vi.fn();
+    flushSync(() =>
+      root.render(
+        createElement(ComposerPlusMenu, {
+          onAttach,
+          onAttachPhoto: vi.fn(),
+          onTakePhoto: vi.fn(),
+          goal: { on: false, onToggle: vi.fn() },
+          circle: true,
+        }),
+      ),
+    );
+    const plusButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("common.add")}"]`)!;
+    flushSync(() => plusButton.click());
+    const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
+    const keys = [...menu.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
+    expect(keys).toEqual(["attach", "goal"]);
+    const attachRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!;
+    expect(attachRow.textContent).toContain(t("composer.attachPhotoOrFile"));
+    flushSync(() => attachRow.click());
     expect(onAttach).toHaveBeenCalledTimes(1);
   });
 

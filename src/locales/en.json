@@ -3742,6 +3742,7 @@
   "composer.attach": "Attach a file",
   "composer.attachFiles": "Attach files",
   "composer.attachPhoto": "Attach photo",
+  "composer.attachPhotoOrFile": "Photo or file",
   "composer.busy.aBot": "A bot",
   "composer.busy.team": "The team",
   "composer.busy.theBot": "The bot",
