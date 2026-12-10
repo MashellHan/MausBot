@@ -116,6 +116,8 @@ interface LocalBot { id: string; name: string; color?: string; hidden?: boolean;
 
 export interface BotLinkDeps {
   dataDir: string;
+  /** This place's identity: a record on disk that another place wrote, or that links this place to itself, is not used. */
+  environmentId?: string;
   coordinator(): Coordinator;
   bots(): readonly LocalBot[];
   bot(id: string): LocalBot | null | undefined;
@@ -187,6 +189,24 @@ type Remote = { peer: string; bot: LinkedBot };
  * for, and `bots` the list it carried. */
 type Live = { online: boolean; seq: number; outbox: Numbered[]; level: number; told?: number; bots?: string };
 
+export function readLinkState(raw: unknown, environmentId?: string, log?: (line: string) => void): LinkState | null {
+  const parsed = stateSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const loaded = parsed.data;
+  if (!environmentId) return loaded;
+  if (loaded.self.id !== environmentId) {
+    log?.(`bot-link: saved record names this place as another (${loaded.self.id}), not ${environmentId}; ignoring it`);
+    return null;
+  }
+  const drop = new Set(Object.entries(loaded.peers).filter(([, peer]) => peer.place.id === environmentId).map(([key]) => key));
+  if (drop.size === 0) return loaded;
+  const peers = Object.fromEntries(Object.entries(loaded.peers).filter(([key]) => !drop.has(key)));
+  if (Object.keys(peers).length === 0) return null;
+  const threads = Object.fromEntries(Object.entries(loaded.threads).filter(([key]) => !drop.has(key.split(":")[0]!)));
+  const work = Object.fromEntries(Object.entries(loaded.work).filter(([, entry]) => !drop.has(entry.peer)));
+  return { ...loaded, peers, threads, work };
+}
+
 export type BotLink = ReturnType<typeof createBotLink>;
 
 export function createBotLink(deps: BotLinkDeps) {
@@ -195,8 +215,7 @@ export function createBotLink(deps: BotLinkDeps) {
   const file = join(deps.dataDir, FILE), endedFile = join(deps.dataDir, ENDED_FILE);
   let state: LinkState | null = null;
   try {
-    const parsed = stateSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
-    state = parsed.success ? parsed.data : null;
+    state = readLinkState(JSON.parse(readFileSync(file, "utf8")), deps.environmentId, log);
   } catch { state = null; }
 
   const live = new Map<string, Live>();

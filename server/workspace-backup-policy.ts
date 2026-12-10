@@ -51,6 +51,15 @@ export function legacyMailboxCredentialPath(path: string): boolean {
  * never refused for it. */
 export const threadRowsFile = (path: string): boolean => /^registry\.db(?:-wal|-shm|-journal)?$/i.test(path.split("/")[0]!);
 
+/** This place's links to the person's other places (server/bot-link/): its record of them, the links that ended before
+ * their Cloud heard, the rooms they share, which may run commands here, and files waiting to cross. Each names this
+ * place and its peers by their identities, so it is true only of the folder it was written in: a backup never carries
+ * them (EXCLUDED), and a restore keeps the destination's own. A Cloud's record restored on the computer it links would
+ * name that computer as another place, offline for good. One a backup made before this exclusion carries is read,
+ * never installed, and never refused for it. Named by the top folder entry of a path. */
+export const LINK_STATE_FILES = ["bot-link.json", "bot-link-ended.json", "bot-link-rooms.json", "bot-link-commands.json", "bot-link-files"] as const;
+export const linkStateFile = (path: string): boolean => (LINK_STATE_FILES as readonly string[]).includes(path.split("/")[0]!.toLowerCase());
+
 export function excludedWorkspaceAuthPath(path: string): boolean {
   if (inSecretFolder(path)) return true;
   if (/^command-allowlist\.json(?:$|\.\d+\.[0-9a-f-]+\.tmp$)/.test(path)) return true;
