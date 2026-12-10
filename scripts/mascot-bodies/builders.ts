@@ -235,22 +235,10 @@ function buildStar(w: number, h: number, points: number, inner: number): string 
 
 
 /**
- * Classic Baymax-style head silhouette: a plump, symmetrical horizontal
- * soft-capsule / superellipse on a 200x200 nominal stage (196x160).
+ * Classic Grok-style full circle silhouette on a 200x200 nominal stage.
  */
 function buildBaymaxCursor(): string {
-  const cx = 100
-  const cy = 100
-  const rx = 98
-  const ry = 80
-  const k = 0.6
-  return new Path()
-    .moveTo(cx, cy - ry)
-    .curveTo([cx + rx * k, cy - ry, cx + rx, cy - ry * k, cx + rx, cy])
-    .curveTo([cx + rx, cy + ry * k, cx + rx * k, cy + ry, cx, cy + ry])
-    .curveTo([cx - rx * k, cy + ry, cx - rx, cy + ry * k, cx - rx, cy])
-    .curveTo([cx - rx, cy - ry * k, cx - rx * k, cy - ry, cx, cy - ry])
-    .close()
+  return buildEllipse(200, 200)
 }
 
 /** Ten outlines, in the order the catalog persists them. `cursor` is the default, so it leads. */

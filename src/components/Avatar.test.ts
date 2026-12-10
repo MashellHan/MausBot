@@ -51,7 +51,9 @@ describe("mascot facial feature colors", () => {
     const ink = mascotFaceColor === "white" ? "#ffffff" : "#000000";
     for (const mascotBody of ["cursor", "star", "pumpkin", "vampire"] as const) {
       for (const color of ["green", "chrome"] as const) {
-        const markup = renderBot({ color, mascotBody, mascotFaceColor });
+        const markup = renderToStaticMarkup(
+          createElement(BotAvatar, { bot: { color, mascotBody, mascotFaceColor }, animated: false, showMouth: true }),
+        );
         expect(markup).toContain(`fill="${ink}"`);
         expect(markup).toContain(`stroke="${ink}"`);
         expect(markup).not.toContain('visibility="hidden"');
@@ -59,12 +61,17 @@ describe("mascot facial feature colors", () => {
     }
   });
 
-  it("cuts the features out of the body when no colour is set", () => {
-    expect(renderBot({ color: "chrome", mascotFaceColor: null })).toContain('stroke="#1E2833"');
-    for (const markup of [renderBot({ mascotBody: "ghost" }), renderBot({})]) {
-      expect(markup).toContain("<mask");
-      expect(markup).not.toMatch(/stroke="#(?:ffffff|0d0a10)"/);
-    }
+  it("omits the mouth line by default on MausAvatar and BotAvatar", () => {
+    expect(renderBot({})).not.toContain('stroke-linecap="round"');
+    expect(render({ showMouth: true })).toContain('stroke-linecap="round"');
+  });
+
+  it("paints solid high-contrast eyes by default when no colour is set", () => {
+    expect(renderBot({ color: "chrome", mascotFaceColor: null })).toContain('fill="light-dark(#ffffff, #000000)"');
+    const cursorMarkup = renderBot({});
+    expect(cursorMarkup).toContain('fill="#ffffff"');
+    expect(cursorMarkup).not.toContain("<mask");
+    expect(renderBot({ mascotBody: "ghost" })).toContain("<mask");
   });
 
   it("does not paint features over an uploaded image", () => {
