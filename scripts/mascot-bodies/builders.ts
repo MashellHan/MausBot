@@ -235,19 +235,21 @@ function buildStar(w: number, h: number, points: number, inner: number): string 
 
 
 /**
- * Plump, rounded Baymax-inspired mascot silhouette aligned with the brand icon.
- * Smooth cubics-only ring on a 200x200 nominal stage: rounded dome crown tapering
- * smoothly into a fuller, soft-shouldered lower body.
+ * Classic Baymax-style head silhouette: a plump, symmetrical horizontal
+ * soft-capsule / superellipse on a 200x200 nominal stage (196x160).
  */
 function buildBaymaxCursor(): string {
+  const cx = 100
+  const cy = 100
+  const rx = 98
+  const ry = 80
+  const k = 0.6
   return new Path()
-    .moveTo(100, 8)
-    .curveTo([138, 8, 166, 30, 170, 68])
-    .curveTo([173, 92, 184, 114, 184, 140])
-    .curveTo([184, 174, 152, 192, 100, 192])
-    .curveTo([48, 192, 16, 174, 16, 140])
-    .curveTo([16, 114, 27, 92, 30, 68])
-    .curveTo([34, 30, 62, 8, 100, 8])
+    .moveTo(cx, cy - ry)
+    .curveTo([cx + rx * k, cy - ry, cx + rx, cy - ry * k, cx + rx, cy])
+    .curveTo([cx + rx, cy + ry * k, cx + rx * k, cy + ry, cx, cy + ry])
+    .curveTo([cx - rx * k, cy + ry, cx - rx, cy + ry * k, cx - rx, cy])
+    .curveTo([cx - rx, cy - ry * k, cx - rx * k, cy - ry, cx, cy - ry])
     .close()
 }
 
