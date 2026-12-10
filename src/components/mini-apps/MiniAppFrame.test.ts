@@ -1561,4 +1561,191 @@ describe("persistent Mini App frame", () => {
     expect(disabledSent.filter((m) => m.method === "ui/open-link")).toHaveLength(0);
     await disabledChild.happyDOM.abort();
   });
+
+  it("allows action-invoke and ui/open-link on visible iOS/touch/Remote PWA MiniAppFrame without parent activeElement or touch events", async () => {
+    vi.stubGlobal("ogb", undefined);
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_pwa_tok",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const openSpy = vi.fn(() => ({} as Window));
+    vi.stubGlobal("open", openSpy);
+    Object.defineProperties(container, { clientWidth: { value: 390 }, clientHeight: { value: 700 } });
+    vi.spyOn(window.document, "visibilityState", "get").mockReturnValue("visible");
+    const hasFocusSpy = vi.spyOn(window.document, "hasFocus").mockReturnValue(false);
+
+    const pwaDoc: MiniAppDocument = {
+      ...document,
+      app: { ...app, id: "0643df6c-24ea-4076-87b6-572d3637a4d9", slug: "work-threads-tracker", title: "Workstation" },
+    };
+    const pwaState: MiniAppState = { ...state, appId: pwaDoc.app.id };
+    const mount = mountMiniAppFrame({ container, document: pwaDoc, state: pwaState, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+    if (!mount.iframe.contentWindow) Object.defineProperty(mount.iframe, "contentWindow", { value: view, configurable: true });
+    vi.spyOn(mount.iframe, "getBoundingClientRect").mockReturnValue({
+      width: 390, height: 700, top: 0, left: 0, right: 390, bottom: 700, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+    const posted = vi.spyOn(view, "postMessage");
+
+    try {
+      const token = decodeURIComponent((mount.iframe.getAttribute("src") ?? "").split("#shell=")[1] ?? "");
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniAppShell: 1, type: "ready", token },
+      }));
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", id: "init", method: "ui/initialize", params: {} },
+      }));
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", method: "ui/notifications/initialized" },
+      }));
+
+      // Confirm activeElement is NOT the iframe and no pointerenter/touchstart was dispatched.
+      expect(window.document.activeElement).not.toBe(mount.iframe);
+
+      fixture.api.mockResolvedValueOnce({ ok: true, affected: 1 });
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: {
+          mausMiniApp: 1,
+          type: "action-invoke",
+          id: "ios-act-1",
+          requestKey: "req-ios-1",
+          action: { kind: "update-record", table: "items", where: { id: "row-1" }, set: { status: "resolved" } },
+        },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "ios-act-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "ios-act-1")?.[0])
+        .toMatchObject({ type: "action-result", id: "ios-act-1", result: { ok: true, affected: 1 } });
+      expect(fixture.api).toHaveBeenCalledWith(
+        `/api/mini-apps/${encodeURIComponent(pwaDoc.app.id)}/action`,
+        expect.objectContaining({ method: "POST" }),
+      );
+
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", id: "ios-link-1", method: "ui/open-link", params: { url: "https://example.com/item" } },
+      }));
+      await vi.waitFor(() => expect(openSpy).toHaveBeenCalledWith("https://example.com/item", "_blank", "noopener,noreferrer"));
+    } finally {
+      hasFocusSpy.mockRestore();
+      mount.retire();
+    }
+  });
+
+  it("rejects action-invoke and ui/open-link on hidden, zero-sized, uninitialized, or revision-mismatched MiniAppFrame", async () => {
+    vi.stubGlobal("ogb", undefined);
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_pwa_tok",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const openSpy = vi.fn(() => ({} as Window));
+    vi.stubGlobal("open", openSpy);
+    Object.defineProperties(container, { clientWidth: { value: 390, configurable: true }, clientHeight: { value: 700, configurable: true } });
+    const visSpy = vi.spyOn(window.document, "visibilityState", "get").mockReturnValue("hidden");
+
+    const pwaDoc: MiniAppDocument = { ...document, app: { ...app, id: "0643df6c-24ea-4076-87b6-572d3637a4d9" } };
+    const pwaState: MiniAppState = { ...state, appId: pwaDoc.app.id };
+    const mount = mountMiniAppFrame({ container, document: pwaDoc, state: pwaState, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+    if (!mount.iframe.contentWindow) Object.defineProperty(mount.iframe, "contentWindow", { value: view, configurable: true });
+    const posted = vi.spyOn(view, "postMessage");
+
+    try {
+      const token = decodeURIComponent((mount.iframe.getAttribute("src") ?? "").split("#shell=")[1] ?? "");
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniAppShell: 1, type: "ready", token },
+      }));
+
+      // 1. Uninitialized frame is rejected
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "action-invoke", id: "uninit-1", requestKey: "req-u1", action: { kind: "append-record" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "uninit-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "uninit-1")?.[0]).toMatchObject({ status: 503 });
+
+      // Initialize frame
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", id: "init", method: "ui/initialize", params: {} },
+      }));
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", method: "ui/notifications/initialized" },
+      }));
+
+      // 2. Hidden tab is rejected
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "action-invoke", id: "hidden-1", requestKey: "req-h1", action: { kind: "append-record" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "hidden-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "hidden-1")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", id: "hidden-link", method: "ui/open-link", params: { url: "https://example.com" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "hidden-link")).toBe(true));
+      expect(openSpy).not.toHaveBeenCalled();
+
+      // 3. Visible but zero-sized container & iframe is rejected
+      visSpy.mockReturnValue("visible");
+      Object.defineProperties(container, { clientWidth: { value: 0, configurable: true }, clientHeight: { value: 0, configurable: true } });
+      vi.spyOn(mount.iframe, "getBoundingClientRect").mockReturnValue({
+        width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect);
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "action-invoke", id: "zero-1", requestKey: "req-z1", action: { kind: "append-record" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "zero-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "zero-1")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+
+      // 4. Revision mismatch is rejected
+      Object.defineProperties(container, { clientWidth: { value: 390, configurable: true }, clientHeight: { value: 700, configurable: true } });
+      mount.update({ ...pwaState, revision: pwaDoc.app.revision + 1 }, pwaDoc);
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "action-invoke", id: "rev-1", requestKey: "req-r1", action: { kind: "append-record" } },
+      }));
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "rev-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "rev-1")?.[0]).toMatchObject({ status: 409, code: "revision_conflict" });
+      expect(fixture.api).not.toHaveBeenCalledWith(expect.stringContaining("/action"), expect.anything());
+    } finally {
+      visSpy.mockRestore();
+      mount.retire();
+    }
+  });
 });

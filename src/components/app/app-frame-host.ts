@@ -175,6 +175,8 @@ export interface AppFrameHostOptions {
   fill?: boolean;
   /** Controlled Mini App host only: permits `<video>` fullscreen inside the sandboxed frame. */
   allowFullscreen?: boolean;
+  /** Controlled foreground Mini App host only: fallback engagement check for touch/iOS WebKit where opaque iframes do not receive parent focus/touch events. */
+  foregroundEngaged?: () => boolean;
   /** Text the person selected in a page that may message (never a room's), or null once it is gone: to cite it. */
   onSelection?(selection: AppSelection | null): void;
   /** Whether the page, as rendered, opens with a heading of its own; again whenever that changes. Null: still drawing. */
@@ -276,7 +278,7 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
         iframe.style.height = `${height}px`;
         if (!leaving) options.adapter.resize(height);
       },
-      engaged: () => !leaving && engagement.engaged(),
+      engaged: () => !leaving && (engagement.engaged() || Boolean(options.foregroundEngaged?.())),
       now: () => Date.now(),
     },
   });
@@ -331,7 +333,7 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   };
   return {
     iframe,
-    engaged: () => engagement.engaged(),
+    engaged: () => !leaving && (engagement.engaged() || Boolean(options.foregroundEngaged?.())),
     contextChanged: (partial) => {
       if (gone) return;
       // The frame's scheme follows the theme, as at creation: a View that
