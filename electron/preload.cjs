@@ -427,6 +427,13 @@ const bridge = {
     miniAppReloadListeners.add(cb);
     return () => miniAppReloadListeners.delete(cb);
   },
+  openMiniAppPip: (options) => ipcRenderer.invoke("mini-app-pip:open", options),
+  closeMiniAppPip: () => ipcRenderer.invoke("mini-app-pip:close"),
+  onMiniAppPipState: (cb) => {
+    const handler = (_event, state) => cb(state);
+    ipcRenderer.on("mini-app-pip:state", handler);
+    return () => ipcRenderer.removeListener("mini-app-pip:state", handler);
+  },
   /** Electron 32 removed File.path, and only the preload can ask. */
   getPathForFile: (file) => {
     try {

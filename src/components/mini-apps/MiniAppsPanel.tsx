@@ -73,6 +73,8 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const [frameEpochByApp, setFrameEpochByApp] = useState<Record<string, number>>({});
   const [maximized, setMaximized] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [pipOpen, setPipOpen] = useState(false);
+  const dailyXUrlRef = useRef<string | undefined>(undefined);
   const documentRef = useRef(document);
   const stateRef = useRef(appState);
   const inventoryRef = useRef(inventory);
@@ -529,8 +531,21 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     return () => doc.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
 
+  useEffect(() => window.ogb?.onMiniAppPipState?.((next) => {
+    setPipOpen(Boolean(next?.open));
+  }), []);
+
   useEffect(() => {
-    if (visible) return;
+    dailyXUrlRef.current = undefined;
+  }, [selectedId]);
+
+  const handleSiteUrlChange = useCallback((url: string) => {
+    dailyXUrlRef.current = url;
+  }, []);
+
+  useEffect(() => {
+    const fs = window.document.fullscreenElement;
+    if (visible || (fs && panelRef.current?.contains(fs))) return;
     setMaximized(false);
     if (window.document.fullscreenElement === panelRef.current) {
       void window.document.exitFullscreen?.().catch(() => {});
@@ -625,7 +640,13 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
           archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
           canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
-          maximized={maximized} fullscreen={fullscreen}
+          maximized={maximized} fullscreen={fullscreen} pipOpen={pipOpen}
+          onTogglePip={owner === true && nativeGuard && localOwnerPage && !stale && selected?.shippedTemplateKind === "x_ai_digest" && typeof window.ogb?.openMiniAppPip === "function"
+            ? () => {
+                if (pipOpen) void window.ogb?.closeMiniAppPip?.();
+                else void window.ogb?.openMiniAppPip?.({ kind: "daily-x", url: dailyXUrlRef.current });
+              }
+            : undefined}
           portalContainer={fullscreen ? portalRef.current : null}
           onTogglePinBot={bot && selected ? () => { togglePinnedMiniApp(bot.id, selected.id); } : undefined}
           libraryPopover={libraryPopover} tabListRef={tabListRef} choose={choose} toggleBar={toggleBar} onReorder={reorderApps}
@@ -649,7 +670,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
               <MiniAppContent selected={selected} document={document} appState={appState} owner={owner} nativeGuard={nativeGuard}
                 currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
-                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} />
+                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} onSiteUrlChange={handleSiteUrlChange} />
               <MiniAppFrameDrawerSlot />
             </div>
           )}

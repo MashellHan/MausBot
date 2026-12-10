@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { REPORT_SITE_FRAME_ALLOW, SITE_THUMB_SANDBOX } from "@/lib/published-apps";
@@ -11,8 +11,10 @@ import { MOJO_POETRY_FRAME_NAME, MOJO_POETRY_URL } from "./mojo-host";
 
 const READY_TIMEOUT_MS = 10_000;
 
-function ReportSiteFrame({ view, visible }: { view: MiniAppReportSiteView; visible: boolean }) {
+function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppReportSiteView; visible: boolean; onSiteUrlChange?(url: string): void }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const onSiteUrlChangeRef = useRef(onSiteUrlChange);
+  onSiteUrlChangeRef.current = onSiteUrlChange;
   const { site, opening, attempt, url, signal } = view;
   const { channel, name, title } = MINI_APP_REPORT_SITES[site];
   const origin = new URL(MINI_APP_REPORT_SITES[site].url).origin;
@@ -52,11 +54,16 @@ function ReportSiteFrame({ view, visible }: { view: MiniAppReportSiteView; visib
         ? selectionFromGithubPath(data.path, data.editionKey, data.repo, type)
         : null;
       if (github ? !github.ok : !dailyXPageAllowed(origin + data.path)) return fail();
-      if (type === "shown") challenge();
-      else if (type === "leaving") { nonce = null; loading(); }
-      else {
+      if (type === "shown") {
+        if (site === "daily-x") onSiteUrlChangeRef.current?.(origin + data.path);
+        challenge();
+      } else if (type === "leaving") {
+        nonce = null;
+        loading();
+      } else {
         nonce = null;
         clearTimeout(timer);
+        if (site === "daily-x") onSiteUrlChangeRef.current?.(origin + data.path);
         signal("ready", github?.ok ? github.selection : undefined);
       }
     };
@@ -77,9 +84,72 @@ function ReportSiteFrame({ view, visible }: { view: MiniAppReportSiteView; visib
     className="min-h-0 w-full flex-1 border-0" />;
 }
 
-export function MiniAppSiteOverlay({ frameBox, view }: { frameBox: RefObject<HTMLDivElement | null>; view: MiniAppSiteView }) {
+const FULLSCREEN_EXIT_GRACE_MS = 1_500;
+
+export function MiniAppSiteOverlay({
+  frameBox,
+  view,
+  onSiteUrlChange,
+}: {
+  frameBox: RefObject<HTMLDivElement | null>;
+  view: MiniAppSiteView;
+  onSiteUrlChange?(url: string): void;
+}) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pageVisible = usePageVisible();
+  const [fullscreenActive, setFullscreenActive] = useState(() => Boolean(typeof document !== "undefined" && document.fullscreenElement));
+  const [exitGraceActive, setExitGraceActive] = useState(false);
+  const wasFullscreenRef = useRef(fullscreenActive);
+  const sawExitHiddenRef = useRef(false);
+  const exitGraceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const doc = frameBox.current?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+    if (!doc) return;
+    const clearExitGrace = () => {
+      if (exitGraceTimerRef.current !== null) {
+        clearTimeout(exitGraceTimerRef.current);
+        exitGraceTimerRef.current = null;
+      }
+      sawExitHiddenRef.current = false;
+      setExitGraceActive(false);
+    };
+    const onFullscreenChange = () => {
+      const nowFs = Boolean(doc.fullscreenElement);
+      setFullscreenActive(nowFs);
+      if (wasFullscreenRef.current && !nowFs) {
+        clearExitGrace();
+        // macOS Space transition briefly hides the window after fullscreenchange clears fullscreenElement.
+        setExitGraceActive(true);
+        exitGraceTimerRef.current = setTimeout(() => {
+          exitGraceTimerRef.current = null;
+          sawExitHiddenRef.current = false;
+          setExitGraceActive(false);
+        }, FULLSCREEN_EXIT_GRACE_MS);
+      } else if (nowFs) {
+        clearExitGrace();
+      }
+      wasFullscreenRef.current = nowFs;
+    };
+    const onVisibilityChange = () => {
+      if (exitGraceTimerRef.current === null) return;
+      if (doc.visibilityState === "hidden") {
+        sawExitHiddenRef.current = true;
+      } else if (sawExitHiddenRef.current && doc.visibilityState === "visible") {
+        clearExitGrace();
+      }
+    };
+    doc.addEventListener("fullscreenchange", onFullscreenChange);
+    doc.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      doc.removeEventListener("fullscreenchange", onFullscreenChange);
+      doc.removeEventListener("visibilitychange", onVisibilityChange);
+      if (exitGraceTimerRef.current !== null) {
+        clearTimeout(exitGraceTimerRef.current);
+        exitGraceTimerRef.current = null;
+      }
+    };
+  }, [frameBox]);
 
   useLayoutEffect(() => {
     const box = frameBox.current;
@@ -97,7 +167,8 @@ export function MiniAppSiteOverlay({ frameBox, view }: { frameBox: RefObject<HTM
   }, [frameBox]);
 
   if (!view) return null;
-  const bounds = pageVisible && view.viewport ? clipMiniAppSiteViewport(view.viewport, size) : null;
+  const effectiveVisible = pageVisible || fullscreenActive || exitGraceActive;
+  const bounds = effectiveVisible && view.viewport ? clipMiniAppSiteViewport(view.viewport, size) : null;
   const mojo = view.site === MOJO_POETRY_SITE;
   const visible = Boolean(bounds) && (mojo || view.phase === "ready");
   return <div hidden={!bounds} inert={!visible} aria-hidden={!visible}
@@ -106,6 +177,6 @@ export function MiniAppSiteOverlay({ frameBox, view }: { frameBox: RefObject<HTM
     {mojo
       ? <SiteFrame url={MOJO_POETRY_URL} title={t("computer.miniApps.mojo.poetry")} attempt={0}
         sandbox={SITE_THUMB_SANDBOX} frameName={MOJO_POETRY_FRAME_NAME} />
-      : <ReportSiteFrame view={view} visible={Boolean(bounds)} />}
+      : <ReportSiteFrame view={view} visible={Boolean(bounds)} onSiteUrlChange={onSiteUrlChange} />}
   </div>;
 }

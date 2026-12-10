@@ -13,15 +13,18 @@ type Phase = "loading" | "ready" | "failed";
 const views = ["web", "saved"] as const;
 type View = typeof views[number];
 
-export function DailyXWholePage({ document, state, onRevoked }: {
+export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   onRevoked(): void;
+  onSiteUrlChange?(url: string): void;
 }) {
   const tabId = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("web");
   const frame = useRef<HTMLIFrameElement>(null);
+  const onSiteUrlChangeRef = useRef(onSiteUrlChange);
+  onSiteUrlChangeRef.current = onSiteUrlChange;
   const challenge = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [navigation, setNavigation] = useState(0);
@@ -51,8 +54,12 @@ export function DailyXWholePage({ document, state, onRevoked }: {
       if (message.type === "ready") {
         if (challenge.current === null || message.nonce !== challenge.current) return;
         challenge.current = null;
+        onSiteUrlChangeRef.current?.(`${DAILY_X_ORIGIN}${message.path}`);
         setPhase("ready");
-      } else if (message.type === "shown") beginHandshake();
+      } else if (message.type === "shown") {
+        onSiteUrlChangeRef.current?.(`${DAILY_X_ORIGIN}${message.path}`);
+        beginHandshake();
+      }
       else {
         challenge.current = null;
         setNavigation((value) => value + 1);

@@ -860,5 +860,44 @@ describe("MiniAppsPanelViews", () => {
       expect(portalContainer.querySelector("[data-info-hint-content]")).not.toBeNull();
       portalContainer.remove();
     });
+
+    it("renders the PiP toggle button in MiniAppsHeader when onTogglePip is provided and reflects pipOpen", async () => {
+      const onTogglePip = vi.fn();
+      const props = (pipOpen: boolean) => ({
+        apps: [],
+        selected: null,
+        selectedId: null,
+        selectedUpdate: null,
+        barCollapsed: true,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        canReorder: false,
+        maximized: false,
+        fullscreen: false,
+        pipOpen,
+        libraryPopover: null,
+        tabListRef: { current: null },
+        choose: vi.fn(),
+        toggleBar: vi.fn(),
+        onReorder: vi.fn(),
+        onAddArchived: vi.fn(),
+        onRestorePrevious: vi.fn(),
+        onRefresh: vi.fn(),
+        onTogglePip,
+      });
+
+      await act(async () => root.render(createElement(MiniAppsHeader, props(false))));
+      const btn = host.querySelector<HTMLButtonElement>("[data-mini-app-pip]")!;
+      expect(btn).not.toBeNull();
+      expect(btn.getAttribute("aria-pressed")).toBe("false");
+
+      await act(async () => btn.click());
+      expect(onTogglePip).toHaveBeenCalledTimes(1);
+
+      await act(async () => root.render(createElement(MiniAppsHeader, props(true))));
+      expect(host.querySelector<HTMLButtonElement>("[data-mini-app-pip]")!.getAttribute("aria-pressed")).toBe("true");
+    });
   });
 });

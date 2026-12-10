@@ -64,7 +64,7 @@ describe("the sandbox a published site runs in", () => {
     expect(iframe.hasAttribute("name")).toBe(false);
     for (const feature of ["camera", "microphone", "geolocation", "display-capture", "clipboard-read"]) expect(iframe.getAttribute("allow")).toContain(`${feature} 'none'`);
     expect(SITE_FRAME_ALLOW).not.toMatch(/\*|'self'|'src'/);
-    expect(REPORT_SITE_FRAME_ALLOW).toBe(`${SITE_FRAME_ALLOW}; fullscreen 'src'`);
+    expect(REPORT_SITE_FRAME_ALLOW).toBe(`${SITE_FRAME_ALLOW}; fullscreen 'src'; picture-in-picture 'src'`);
   });
 
   it("allows a caller to remove forms and popups without changing the default site sandbox", async () => {

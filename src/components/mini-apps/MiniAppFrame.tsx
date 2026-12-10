@@ -855,7 +855,7 @@ export function mountMiniAppFrame(options: {
   };
 }
 
-export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange }: {
+export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange, onSiteUrlChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   storageKey?: string | null;
@@ -868,6 +868,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   githubSelection?: GithubActivitySelection | null;
   githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
+  onSiteUrlChange?(url: string): void;
 }) {
   const bridgeChannel = useMiniAppBridgeChannel();
   const box = useRef<HTMLDivElement>(null);
@@ -934,7 +935,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   const contents = <div ref={box} className="min-h-0 min-w-0 flex-1" data-testid="mini-app-frame" />;
   return site ? <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     {contents}
-    <MiniAppSiteOverlay frameBox={box} view={siteView} />
+    <MiniAppSiteOverlay frameBox={box} view={siteView} onSiteUrlChange={onSiteUrlChange} />
   </div> : <>{contents}{roleEditor && roleEditor.appId === document.app.id && roleEditor.revision === document.app.revision
     && state.status === "active" && state.revision === roleEditor.revision
     && <AgentRoleEditor selection={roleEditor} onClose={() => setRoleEditor(null)} onSaved={() => mount.current?.agentRoleChanged()} />}</>;
