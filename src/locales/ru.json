@@ -8060,5 +8060,6 @@
   "extensionLogin.connect": "Подключить",
   "extensionLogin.connecting": "Подключение…",
   "extensionLogin.deny": "Отклонить",
-  "extensionLogin.failed": "Не удалось подключить MausBot. Попробуйте снова из MausBot."
+  "extensionLogin.failed": "Не удалось подключить MausBot. Попробуйте снова из MausBot.",
+  "composer.takePhoto": "Сделать фото"
 }

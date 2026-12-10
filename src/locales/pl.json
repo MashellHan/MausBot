@@ -8006,5 +8006,6 @@
   "extensionLogin.connect": "Połącz",
   "extensionLogin.connecting": "Łączenie…",
   "extensionLogin.deny": "Odrzuć",
-  "extensionLogin.failed": "Nie udało się połączyć MausBota. Spróbuj ponownie z poziomu MausBota."
+  "extensionLogin.failed": "Nie udało się połączyć MausBota. Spróbuj ponownie z poziomu MausBota.",
+  "composer.takePhoto": "Zrób zdjęcie"
 }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { AudioLines, Check, GraduationCap, Image as ImageIcon, ListChecks, Paperclip, Phone, Plus, Target, X } from "lucide-react";
+import { AudioLines, Camera, Check, GraduationCap, Image as ImageIcon, ListChecks, Paperclip, Phone, Plus, Target, X } from "lucide-react";
 import { approvalModeFor } from "../../shared/approval-mode";
 import {
   approvalModeOptions,
@@ -172,10 +172,12 @@ export function ApprovalChip({ choice, quiet = false }: { choice: ApprovalChoice
 export function ComposerFileInputs({
   fileInput,
   photoInput,
+  cameraInput,
   onFiles,
 }: {
   fileInput: RefObject<HTMLInputElement | null>;
   photoInput?: RefObject<HTMLInputElement | null>;
+  cameraInput?: RefObject<HTMLInputElement | null>;
   onFiles: (files: FileList | null) => void;
 }) {
   return (
@@ -183,6 +185,9 @@ export function ComposerFileInputs({
       <input ref={fileInput} type="file" multiple className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
       {photoInput && (
         <input ref={photoInput} type="file" accept="image/*" multiple data-image-input="" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+      )}
+      {cameraInput && (
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" data-camera-input="" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
       )}
     </>
   );
@@ -193,9 +198,10 @@ export function ComposerFileInputs({
  * holds what its narrow composer has no room for: the thread's approval level, the call mode and where the bot works,
  * each running the handler its Advanced button runs. With attaching the only choice, the + opens the file picker.
  */
-export function ComposerPlusMenu({ onAttach, onAttachPhoto, goal, teach, approval, callBotId, extraItems = [], circle = false }: {
+export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto, goal, teach, approval, callBotId, extraItems = [], circle = false }: {
   onAttach: () => void;
   onAttachPhoto?: () => void;
+  onTakePhoto?: () => void;
   /** Starts a /learn draft in the field, where the composer offers /learn. */
   teach?: () => void;
   /** Entries a phone composer moves here from its hidden buttons, such as where the bot works. */
@@ -223,7 +229,8 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, goal, teach, approva
   const calling = showCallModes && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);
   const simple = !useAdvancedMode();
   const items: SidebarMenuItem[] = [
-    ...(!remotePwa && onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
+    ...(remotePwa && onTakePhoto ? [{ key: "camera", label: t("composer.takePhoto"), icon: <Camera size={16} />, onSelect: onTakePhoto } satisfies SidebarMenuItem] : []),
+    ...(onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
     { key: "attach", label: t("composer.attachFiles"), icon: <Paperclip size={16} />, onSelect: onAttach },
     ...(goal ? [{
       key: "goal",
