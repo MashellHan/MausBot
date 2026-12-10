@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,6 +104,10 @@ describe("PwaProfileView", () => {
     const layoutSelect = view?.querySelector<HTMLSelectElement>('select[aria-label="Home layout"]');
     expect(layoutSelect?.className.split(/\s+/)).not.toContain("w-full");
     expect(layoutSelect?.className).toContain("bg-transparent");
+    const styles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    expect(styles).toContain(
+      '[data-testid="pwa-profile-view"] [data-setting-row]:not(:has([data-settings-control]:has(select, [data-settings-segmented], [data-settings-drop]))) > .flex-wrap',
+    );
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>("[data-pwa-profile-themes]")?.click();
