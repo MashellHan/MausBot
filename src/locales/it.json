@@ -3790,6 +3790,7 @@
   "composer.setupRequest.cancel": "Interrompi la configurazione di {name}",
   "composer.setupRequest.placeholder": "Di' a {name} in cosa ti serve aiuto",
   "composer.setupRequest.waiting": "È tutto pronto per configurare {name}",
+  "composer.takePhoto": "Scatta foto",
   "composer.teachTask": "Insegna un'attività",
   "composioConnect.description": "Il tuo account Composio su una connessione MCP: le app già autorizzate lì, senza accedere di nuovo a ognuna.",
   "composioConnect.notice": "Accedi con Composio. Una connessione porta tutte le app autorizzate nel tuo account Composio; scegli quali bot possono usarla in Accesso bot. È separato da App collegate: la chiave Composio di OpenMausBot e i controlli per app non valgono qui.",

@@ -3790,6 +3790,7 @@
   "composer.setupRequest.cancel": "{name} の設定をやめる",
   "composer.setupRequest.placeholder": "{name} に手伝ってほしいことを伝えてください",
   "composer.setupRequest.waiting": "{name} の設定を始める準備ができました",
+  "composer.takePhoto": "写真を撮る",
   "composer.teachTask": "タスクを教える",
   "composioConnect.description": "1 つの MCP 接続でご自身の Composio アカウントを使います。そこで承認済みのアプリを、それぞれサインインし直さずに使えます。",
   "composioConnect.notice": "Composio でサインインします。1 つの接続で Composio アカウントの承認済みアプリをすべて使えるので、どのボットがアクセスできるかは「ボットのアクセス」で選んでください。これは「連携アプリ」とは別のものです。OpenMausBot 自身の Composio キーやアプリごとの制御は、ここには適用されません。",

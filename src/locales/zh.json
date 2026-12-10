@@ -3800,6 +3800,7 @@
   "composer.setupRequest.cancel": "停止设置 {name}",
   "composer.setupRequest.placeholder": "告诉 {name} 你想让它帮什么忙",
   "composer.setupRequest.waiting": "{name} 已准备好进行设置",
+  "composer.takePhoto": "拍照",
   "composer.teachTask": "教它一项任务",
   "computer.agentTeam.activeCount": "活跃 {count}",
   "computer.agentTeam.activity.asOf": "截至 {time}",

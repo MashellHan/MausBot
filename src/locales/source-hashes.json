@@ -5017,7 +5017,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12330,7 +12331,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -17044,7 +17046,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -21616,7 +21619,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -33972,7 +33976,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -46304,7 +46309,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -54844,7 +54850,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -62854,7 +62861,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -75211,7 +75219,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -83275,7 +83284,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -90082,7 +90092,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -95073,7 +95084,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -102043,7 +102055,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -115041,7 +115054,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -127417,7 +127431,8 @@
       "extensionLogin.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "extensionLogin.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "extensionLogin.deny": "05a2d7332eb9d8bf164487c743a2e93c21b16bb2061a93e3ee2ceb508eadb753",
-      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b"
+      "extensionLogin.failed": "84b3f61a02cb9073b13e3ce85cee5eb609f27106b6459415443fa31b94e9468b",
+      "composer.takePhoto": "7100ac9979a623d598684506ca1a1cdb210a1a1ce8bd7c894c4985969bcef031"
     }
   }
 }

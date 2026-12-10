@@ -77,7 +77,7 @@ describe("ComposerPlusMenu", () => {
     return menu!;
   }
 
-  it("merges photo and attach into one entry and suppresses Call mode in remote PWA mode", () => {
+  it("splits camera, photo, and attach into top-level entries and suppresses Call mode in remote PWA mode", () => {
     setActivePwaAuth({
       relayUrl: "https://relay.example.com",
       sessionId: "ses-1",
@@ -92,11 +92,13 @@ describe("ComposerPlusMenu", () => {
 
     const onAttach = vi.fn();
     const onAttachPhoto = vi.fn();
+    const onTakePhoto = vi.fn();
     flushSync(() =>
       root.render(
         createElement(ComposerPlusMenu, {
           onAttach,
           onAttachPhoto,
+          onTakePhoto,
           goal: { on: false, onToggle: vi.fn() },
           callBotId: "bot-1",
           circle: true,
@@ -107,17 +109,23 @@ describe("ComposerPlusMenu", () => {
     flushSync(() => plusButton.click());
     const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
     const keys = [...menu.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
-    expect(keys).toEqual(["attach", "goal"]);
-    expect(menu.querySelector('[data-menu-key="photo"]')).toBeNull();
+    expect(keys).toEqual(["camera", "photo", "attach", "goal"]);
     expect(menu.querySelector('[role="separator"]')).toBeNull();
     expect(menu.textContent).not.toContain(t("call.mode.menu"));
     expect(menu.querySelector('[data-menu-key="call:turns"]')).toBeNull();
     expect(menu.querySelector('[data-menu-key="call:live"]')).toBeNull();
 
-    const attachRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!;
-    flushSync(() => attachRow.click());
+    const cameraRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="camera"]')!;
+    flushSync(() => cameraRow.click());
+    expect(onTakePhoto).toHaveBeenCalledTimes(1);
+    flushSync(() => plusButton.click());
+    const menu2 = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
+    flushSync(() => menu2.querySelector<HTMLButtonElement>('[data-menu-key="photo"]')!.click());
+    expect(onAttachPhoto).toHaveBeenCalledTimes(1);
+    flushSync(() => plusButton.click());
+    const menu3 = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
+    flushSync(() => menu3.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!.click());
     expect(onAttach).toHaveBeenCalledTimes(1);
-    expect(onAttachPhoto).not.toHaveBeenCalled();
   });
 
   it("opens the universal file picker directly when attach is the only item in non-circle remote PWA mode", () => {
@@ -134,12 +142,10 @@ describe("ComposerPlusMenu", () => {
     });
 
     const onAttach = vi.fn();
-    const onAttachPhoto = vi.fn();
     flushSync(() =>
       root.render(
         createElement(ComposerPlusMenu, {
           onAttach,
-          onAttachPhoto,
           circle: false,
         }),
       ),
@@ -149,13 +155,13 @@ describe("ComposerPlusMenu", () => {
     expect(directBtn.getAttribute("aria-haspopup")).toBeNull();
     flushSync(() => directBtn.click());
     expect(onAttach).toHaveBeenCalledTimes(1);
-    expect(onAttachPhoto).not.toHaveBeenCalled();
   });
 
   it("shows the Call mode section and clarifies Live with its hint on desktop", async () => {
     const desktopMenu = openCircleMenu("bot-1");
     const keys = [...desktopMenu.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
     expect(keys).toEqual(["photo", "attach", "goal", "call:turns", "call:live"]);
+    expect(desktopMenu.querySelector('[data-menu-key="camera"]')).toBeNull();
     expect(desktopMenu.querySelector('[role="separator"]')).not.toBeNull();
     expect(desktopMenu.textContent).toContain(t("call.mode.menu"));
 
