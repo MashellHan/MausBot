@@ -1,7 +1,7 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { MessageSquare, Search, Users } from "lucide-react";
+import { MessageSquare, Search, Sparkles, Users } from "lucide-react";
 import { BotAvatar } from "./Avatar";
 import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
 import { rankByName } from "@/lib/palette-rank";
@@ -14,6 +14,7 @@ import { imeComposing } from "@/lib/send-key";
 type PaletteEntry =
   | { kind: "bot"; bot: Bot }
   | { kind: "room"; group: Group }
+  | { kind: "skills" }
   | { kind: "message"; hit: SearchHit };
 
 const OPEN_EVENT = "omb:open-command-palette";
@@ -88,9 +89,11 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
 
   const bots = rankByName(state.bots.filter((b) => !b.hidden), q);
   const rooms = rankByName(state.groups.map((group) => ({ ...group, name: groupDisplayName(group) })), q);
+  const skillsCommand = t("sidebar.nav.skills").toLowerCase().includes(q) || "skills".includes(q);
   const entries: PaletteEntry[] = [
     ...bots.map((bot): PaletteEntry => ({ kind: "bot", bot })),
     ...rooms.map((group): PaletteEntry => ({ kind: "room", group })),
+    ...(skillsCommand ? [{ kind: "skills" } as const] : []),
     ...(q ? messageHits.map((hit): PaletteEntry => ({ kind: "message", hit })) : []),
   ];
   const selected = entries.length ? Math.min(cursor, entries.length - 1) : 0;
@@ -103,6 +106,8 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
       } catch (error) {
         dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) });
       }
+    } else if (entry.kind === "skills") {
+      dispatch({ type: "showSkills" });
     } else if (entry.kind === "bot") {
       openBot(dispatch, entry.bot, showThreads);
     } else {
@@ -131,7 +136,8 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   };
 
   const roomOffset = bots.length;
-  const messageOffset = bots.length + rooms.length;
+  const skillsOffset = bots.length + rooms.length;
+  const messageOffset = skillsOffset + (skillsCommand ? 1 : 0);
 
   const row = (key: string, index: number, onPick: () => void, children: React.ReactNode, twoLine = false) => (
     <button
@@ -217,6 +223,21 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
               </>,
             ),
           )}
+          {skillsCommand && (
+            <div className="px-3 pb-1 pt-2 text-[12px] font-medium text-ink-tertiary">
+              {t("palette.commands")}
+            </div>
+          )}
+          {skillsCommand &&
+            row(
+              "command:skills",
+              skillsOffset,
+              () => void activate({ kind: "skills" }),
+              <>
+                <Sparkles size={16} className="mx-[3px] shrink-0 text-ink-secondary" />
+                <span className="truncate text-[14px] text-ink">{t("sidebar.nav.skills")}</span>
+              </>,
+            )}
           {q && messageHits.length > 0 && (
             <div className="px-3 pb-1 pt-2 text-[12px] font-medium text-ink-tertiary">
               {t("palette.messages")}

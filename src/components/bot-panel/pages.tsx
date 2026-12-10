@@ -2,11 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { FileText, FolderOpen, Plus, Server, Users } from "lucide-react";
 
 import { appSwitchPatch } from "@/lib/bot-app-access";
-import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { deleteMemoryDoc, MEMORY_INDEX, saveMemoryDoc, type MemoryDoc } from "@/lib/memory";
-import { openExternalLink } from "@/lib/app-links";
 import { shortPath } from "@/lib/short-path";
 import { useStore, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -38,8 +36,6 @@ export interface PageContext {
 }
 
 export const pageSurfaceCls = "flex flex-col gap-3";
-
-const SKILLS_SITE = "https://skills.sh";
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -246,10 +242,9 @@ export function MemoryPage({ bot }: PageContext) {
 
 export function SkillsPage({ bot }: PageContext) {
   const { request: api } = useBotEditor();
-  const { state, dispatch } = useStore();
+  const { dispatch } = useStore();
   const skills = useManagedSkills(bot);
   const { source, setSource, importing, imported, submit, canPick } = useSkillImport(bot.id, skills, t("botPanel.skills.importFailed"));
-  const libraryOn = skillsLibraryEnabled(state.config);
   const own = skills.skills.filter((skill) => skill.origin !== "project");
   const project = skills.skills.filter((skill) => skill.origin === "project");
 
@@ -268,12 +263,8 @@ export function SkillsPage({ bot }: PageContext) {
     }
   };
   const browse = () => {
-    if (libraryOn) {
-      dispatch({ type: "toggleSettings", open: false });
-      dispatch({ type: "toggleAppSettings", open: true, section: "skills" });
-      return;
-    }
-    void openExternalLink(SKILLS_SITE);
+    dispatch({ type: "toggleSettings", open: false });
+    dispatch({ type: "showSkills", botId: bot.id });
   };
 
   return (
@@ -334,7 +325,7 @@ export function SkillsPage({ bot }: PageContext) {
           </LinkRow>
         )}
         {imported?.map((line) => <NoteRow key={line}>{line}</NoteRow>)}
-        <LinkRow data-panel-link="browse-skills" onClick={browse}>{t("botPanel.skills.browse")}</LinkRow>
+        <LinkRow data-panel-link="browse-skills" onClick={browse}>{t("skillsFinder.openManager")}</LinkRow>
       </Card>
       {skills.reviewing && (
         <SkillReviewDialog

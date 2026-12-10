@@ -11,6 +11,7 @@ export type PanelOverlayAction = Extract<
   | { type: "showTeamFiles" }
   | { type: "showAnnouncements" }
   | { type: "showMiniApps" }
+  | { type: "showSkills" }
   | { type: "toggleSettings" }
   | { type: "togglePlugins" }
   | { type: "botCreationPending" }
@@ -45,6 +46,7 @@ const PANEL_OVERLAY_ACTIONS: ReadonlySet<string> = new Set<PanelOverlayAction["t
   "showTeamFiles",
   "showAnnouncements",
   "showMiniApps",
+  "showSkills",
   "toggleSettings",
   "togglePlugins",
   "botCreationPending",
@@ -97,12 +99,14 @@ export function reducePanelOverlay(state: AppState, action: PanelOverlayAction):
     case "showTeamFiles":
     case "showAnnouncements":
     case "showMiniApps":
+    case "showSkills":
       return {
         ...state,
-        activeView: action.type === "showFiles" ? "files" : action.type === "showWebPanel" ? "web-panel" : action.type === "showPublishedApps" ? "published-apps" : action.type === "showTeamFiles" ? "team-files" : action.type === "showAnnouncements" ? "announcements" : action.type === "showMiniApps" ? "mini-apps" : "team-map",
+        activeView: action.type === "showFiles" ? "files" : action.type === "showWebPanel" ? "web-panel" : action.type === "showPublishedApps" ? "published-apps" : action.type === "showTeamFiles" ? "team-files" : action.type === "showAnnouncements" ? "announcements" : action.type === "showMiniApps" ? "mini-apps" : action.type === "showSkills" ? "skills" : "team-map",
         requestedMiniAppId: action.type === "showMiniApps" ? (action.appId ?? null) : null,
         filesSuggest: action.type === "showFiles" && action.suggest?.length ? action.suggest : null,
         webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
+        skillsFocusBotId: action.type === "showSkills" ? (action.botId ?? null) : state.skillsFocusBotId,
         settingsOpen: false,
         computerOpen: false,
         inspectorOpen: false,
