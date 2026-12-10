@@ -522,7 +522,7 @@ describe("SidebarBotMenu simple mode flyouts, keyboard navigation, and thread it
     expect(document.activeElement).toBe(moveTrigger);
   });
 
-  it("routes View threads to history conversations anchor and gates Set as main thread", () => {
+  it("routes View threads to threads page and gates Set as main thread", () => {
     const settingsSpy = vi.spyOn(panelLink, "openBotSettings");
     state.selectedId = "alpha";
     state.bots[0] = makeBot({
@@ -536,7 +536,7 @@ describe("SidebarBotMenu simple mode flyouts, keyboard navigation, and thread it
     draw();
 
     flushSync(() => itemByLabel(t("sidebar.bot.simple.viewThreads"))!.click());
-    expect(settingsSpy).toHaveBeenCalledWith(expect.any(Function), "history", { botId: "alpha", anchor: "conversations" });
+    expect(settingsSpy).toHaveBeenCalledWith(expect.any(Function), "history", { botId: "alpha", page: "threads" });
 
     const setMain = itemByLabel(t("sidebar.bot.simple.setMainThread"))!;
     expect(setMain.disabled).toBe(false);

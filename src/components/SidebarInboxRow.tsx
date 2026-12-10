@@ -28,15 +28,22 @@ export function SidebarInboxRow({ corner = false, icons, large, running, hideEmp
   const team = useTeamPeople();
   const { open } = useInboxPanel();
   if (support === "no") return null;
-  const count = waitingCount(view) + inboxFixes(team?.needsYou, view).length;
-  if (hideEmpty && count === 0 && !running) return null;
+  const needsYouCount = (view?.rows ?? []).filter((row) => row.tab === "needs-you").length + inboxFixes(team?.needsYou, view).length;
+  const hasUnreadInfo = (view?.rows ?? []).some((row) => row.tab === "info" && row.unread);
+  const count = corner ? needsYouCount : waitingCount(view) + inboxFixes(team?.needsYou, view).length;
+  const activity = corner && count === 0 && hasUnreadInfo;
+  if (hideEmpty && count === 0 && !running && !activity) return null;
   const shown = count > 9 ? "9+" : String(count);
   const label = count > 0 ? t("inbox.row.count", { count }) : t("inbox.panel.title");
   const toggle = () => {
     if (open) closeInbox();
     else { openInbox(); onOpened?.(); }
   };
-  const dot = running && <span data-inbox-running="" aria-hidden="true" className={cn("absolute -bottom-0.5 -end-0.5 rounded-full border-2 bg-success", compactIcon ? "size-2.5 border-app" : icons ? "size-3 border-panel" : "size-2.5 border-panel")} />;
+  const dot = running
+    ? <span data-inbox-running="" aria-hidden="true" className={cn("absolute -bottom-0.5 -end-0.5 rounded-full border-2 bg-success", compactIcon ? "size-2.5 border-app" : icons ? "size-3 border-panel" : "size-2.5 border-panel")} />
+    : activity
+      ? <span aria-hidden="true" className="absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full border-2 border-panel bg-accent" />
+      : null;
   if (compactIcon) {
     return (
       <button type="button" data-sidebar-inbox={count} aria-label={label} title={label} aria-pressed={open} onClick={toggle}
@@ -49,7 +56,7 @@ export function SidebarInboxRow({ corner = false, icons, large, running, hideEmp
   }
   if (icons || corner) {
     return (
-      <button type="button" data-sidebar-inbox={count} aria-label={label} title={label} aria-pressed={open} onClick={toggle}
+      <button type="button" data-sidebar-inbox={count} {...(activity ? { "data-inbox-activity": "" } : {})} aria-label={label} title={label} aria-pressed={open} onClick={toggle}
         className={corner ? cn(SIMPLE_CORNER_BUTTON, "relative", open && "bg-ink/[0.06] text-ink") : cn("relative mx-auto mb-1 flex size-[46px] shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", open && "bg-raised text-ink")}>
         <Inbox size={corner ? 18 : 20} strokeWidth={1.5} aria-hidden="true" />
         {count > 0 && <span aria-hidden="true" data-inbox-count className="absolute -end-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-warning px-0.5 text-[11px] font-semibold leading-4 text-panel">{shown}</span>}
