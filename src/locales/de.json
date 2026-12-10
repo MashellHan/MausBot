@@ -5015,5 +5015,6 @@
   "extensionLogin.connecting": "Verbinde…",
   "extensionLogin.deny": "Ablehnen",
   "extensionLogin.failed": "MausBot konnte nicht verbunden werden. Versuche es erneut über MausBot.",
-  "composer.takePhoto": "Foto aufnehmen"
+  "composer.takePhoto": "Foto aufnehmen",
+  "composer.attachPhotoOrFile": "Foto oder Datei"
 }

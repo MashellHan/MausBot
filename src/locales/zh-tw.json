@@ -12373,5 +12373,6 @@
   "extensionLogin.connect": "連線",
   "extensionLogin.connecting": "連線中…",
   "extensionLogin.deny": "拒絕",
-  "extensionLogin.failed": "無法連線 MausBot。請從 MausBot 再試一次。"
+  "extensionLogin.failed": "無法連線 MausBot。請從 MausBot 再試一次。",
+  "composer.attachPhotoOrFile": "照片或檔案"
 }

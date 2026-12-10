@@ -4569,5 +4569,6 @@
   "extensionLogin.connecting": "कनेक्ट हो रहा है…",
   "extensionLogin.deny": "अस्वीकार करें",
   "extensionLogin.failed": "MausBot कनेक्ट नहीं हो सका। MausBot से फिर से कोशिश करें।",
-  "composer.takePhoto": "फ़ोटो लें"
+  "composer.takePhoto": "फ़ोटो लें",
+  "composer.attachPhotoOrFile": "फ़ोटो या फ़ाइल"
 }

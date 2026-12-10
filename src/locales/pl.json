@@ -8007,5 +8007,6 @@
   "extensionLogin.connecting": "Łączenie…",
   "extensionLogin.deny": "Odrzuć",
   "extensionLogin.failed": "Nie udało się połączyć MausBota. Spróbuj ponownie z poziomu MausBota.",
-  "composer.takePhoto": "Zrób zdjęcie"
+  "composer.takePhoto": "Zrób zdjęcie",
+  "composer.attachPhotoOrFile": "Zdjęcie lub plik"
 }

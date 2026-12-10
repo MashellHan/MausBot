@@ -12329,5 +12329,6 @@
   "extensionLogin.connect": "接続",
   "extensionLogin.connecting": "接続中…",
   "extensionLogin.deny": "拒否",
-  "extensionLogin.failed": "MausBot を接続できませんでした。MausBot からもう一度お試しください。"
+  "extensionLogin.failed": "MausBot を接続できませんでした。MausBot からもう一度お試しください。",
+  "composer.attachPhotoOrFile": "写真またはファイル"
 }

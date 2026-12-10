@@ -326,6 +326,41 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(clicked.at(-1)).toBe(fileInput);
   });
 
+  it("eliminates nested picker menus on iOS remote PWA by using a single universal file input", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", maxTouchPoints: 5 });
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    fixture.connected = true;
+    flushSync(() => root.render(createElement(Composer, { bot })));
+
+    expect(container.querySelector("input[data-camera-input]")).toBeNull();
+    expect(container.querySelector("input[data-image-input]")).toBeNull();
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(fileInput).not.toBeNull();
+    expect(fileInput.multiple).toBe(true);
+    expect(fileInput.getAttribute("accept")).toBeNull();
+
+    const clicked: HTMLInputElement[] = [];
+    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      clicked.push(this);
+    });
+
+    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]')!;
+    flushSync(() => plusBtn.click());
+    const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
+    const keys = [...menu.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
+    expect(keys).not.toContain("camera");
+    expect(keys).not.toContain("photo");
+    expect(keys[0]).toBe("attach");
+    const attachRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!;
+    expect(attachRow.textContent).toContain(t("composer.attachPhotoOrFile"));
+    flushSync(() => attachRow.click());
+    expect(clicked).toEqual([fileInput]);
+  });
+
   it("shows an immediate uploading placeholder before background HEIC transcode and Bearer-authenticated upload via the universal input", async () => {
     fixture.connected = true;
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/compressed-preview");

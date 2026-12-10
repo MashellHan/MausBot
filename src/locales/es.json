@@ -7310,5 +7310,6 @@
   "extensionLogin.connecting": "Conectando…",
   "extensionLogin.deny": "Rechazar",
   "extensionLogin.failed": "No se pudo conectar MausBot. Inténtalo de nuevo desde MausBot.",
-  "composer.takePhoto": "Tomar foto"
+  "composer.takePhoto": "Tomar foto",
+  "composer.attachPhotoOrFile": "Foto o archivo"
 }
