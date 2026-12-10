@@ -75,7 +75,7 @@ describe("harness HTTP API", () => {
 
   it("rejects an empty message and explains an unavailable provider", async () => {
     const { body } = await api("GET", "/api/bots");
-    const bot = body.bots[0];
+    const bot = body.bots.find((candidate: { id: string }) => candidate.id === "test-bot-seed");
 
     const empty = await api("POST", `/api/bots/${bot.id}/messages`, { text: "   " });
     expect(empty.status).toBe(400);
