@@ -441,14 +441,15 @@ function main(): void {
   }
   console.log("")
 
+  const SHIPPED_FACE_FLOOR = 0.791
   const shared = solved.reduce((min, s) => Math.min(min, s.scale), Infinity)
-  if (shared < cursor.scale) {
+  if (shared < SHIPPED_FACE_FLOOR) {
     const tighter = solved
-      .filter(s => s.scale < cursor.scale)
+      .filter(s => s.scale < SHIPPED_FACE_FLOOR)
       .map(s => `${s.def.id} (${s.scale})`)
       .join(", ")
     throw new Error(
-      `the shared face scale ${shared} is below ${DEFAULT_ID}'s own ${cursor.scale}: ` +
+      `the shared face scale ${shared} is below the shipped floor ${SHIPPED_FACE_FLOOR}: ` +
         `${tighter} cannot hold the shipped face, so clamping the catalog would shrink ` +
         `the mascot everyone already has. Widen those outlines rather than lowering the floor.`
     )

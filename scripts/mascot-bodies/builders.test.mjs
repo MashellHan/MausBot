@@ -36,9 +36,10 @@ describe("body builders", () => {
     }
   });
 
-  it("keeps the cursor outline byte-identical to the shipped artwork", () => {
+  it("builds the rounded Baymax cursor outline on the 200x200 stage", () => {
     const cursor = BODY_DEFS.find(s => s.id === "cursor");
-    expect(cursor.d.startsWith("M0 0 C1.12815992 0.94880479")).toBe(true);
-    expect(cursor.d.trimEnd().endsWith("-21.34867451 -18.24899383 0 0 Z")).toBe(true);
+    expect(cursor.viewBox).toEqual([0, 0, 200, 200]);
+    expect(cursor.d.startsWith("M100 8C") || cursor.d.startsWith("M100 8 C")).toBe(true);
+    expect(cursor.d.trimEnd().endsWith("100 8Z") || cursor.d.trimEnd().endsWith("100 8 Z")).toBe(true);
   });
 });
