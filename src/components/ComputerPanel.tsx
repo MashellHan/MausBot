@@ -58,7 +58,7 @@ import {
 import { moveBetweenTabs, PANEL_TABS, panelTabProps, revealSelectedTab, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
 import { COMPUTER_PANEL_ID, releaseComputerPanelFocus, useComputerPanelEntry } from "@/lib/computer-panel-focus";
 import { COMPUTER_PANEL_DEFAULT_WIDTH, PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
-import { PanelBotSettingsButton, SimplePanelHeading, SimplePanelLinks } from "./ComputerPanelHeading";
+import { PanelBotSettingsButton, SimplePanelHeading } from "./ComputerPanelHeading";
 import { takeComputerPanelBrowserView, useComputerPanelViewRequests } from "@/lib/computer-panel-focus";
 import {
   computerPanelTabs,
@@ -237,8 +237,8 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   const advanced = useAdvancedMode();
   const focusId = focusScopeId ?? profileBot.id;
   const viewId = viewScopeId ?? bot.id;
-  const [storedPanelView, setPanelView] = useState<ComputerPanelView>(() => advanced ? initialBotPanelView(viewId, bot.id, defaultView, isRemotePwaMode())
-    : takeComputerPanelBrowserView(bot.id) ? "browser" : "computer");
+  const [storedPanelView, setPanelView] = useState<ComputerPanelView>(() =>
+    takeComputerPanelBrowserView(bot.id) ? "browser" : initialBotPanelView(viewId, bot.id, defaultView, isRemotePwaMode()));
   const requestedDataResult = state.dataResultFocus?.botId === bot.id ? state.dataResultFocus : undefined;
   const [dataRequest, setDataRequest] = useState<{ id: string; requestId: number }>();
   const androidStatus = useAndroidUsbDevices(usbPhoneTakeoverEnabled(state.config));
@@ -1196,6 +1196,21 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
       : signInHelp?.place !== "browser" && signInHelp ? t("signIn.title")
         : phase === "ready" || phase === "vm" || phase === "local" ? worksOnView.line : emptyState[phase];
 
+  const tabStrip = (
+    <div ref={tabListRef} className={cn(advanced ? "mx-9" : "max-w-full", "flex min-w-0 touch-pan-x gap-0.5 overflow-x-auto whitespace-nowrap rounded-full bg-inset p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")} data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
+      {panelTabs.map((view) => {
+        const { Icon, label, tour } = PANEL_TABS[view];
+        const live = !placeLive ? undefined : view === "computer" && isComputerPlace(livePlace) ? "computer-tab-live" : view === "browser" && livePlace === "browser" ? "browser-tab-live" : undefined;
+        return (
+          <button key={view} type="button" data-tour={tour} {...panelTabProps(view, view === panelView)} title={t(label)} onClick={() => chooseTab(view)} className={tabClass(view === panelView)}>
+            <Icon size={13} /> {t(label)}
+            {live && <span className="size-1.5 animate-pulse rounded-full bg-success" role="img" aria-label={t("place.live")} data-testid={live} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <>
     <aside
@@ -1227,27 +1242,13 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
         <div className={cn("relative flex items-center justify-center", advanced ? "min-h-7" : "min-h-[34px]")}>
           {advanced && showBotSettings && <PanelBotSettingsButton onClick={() => leavePanel({ section: "access" })} />}
           {!advanced && <SimplePanelHeading botName={bot.name} view={panelView} onChoose={chooseTab} onPanel={() => leavePanel({})} />}
-          {advanced && <div ref={tabListRef} className="mx-9 flex min-w-0 touch-pan-x gap-0.5 overflow-x-auto whitespace-nowrap rounded-full bg-inset p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
-            {panelTabs.map((view) => {
-              const { Icon, label, tour } = PANEL_TABS[view];
-              const live = !placeLive ? undefined
-                : view === "computer" && isComputerPlace(livePlace) ? "computer-tab-live"
-                : view === "browser" && livePlace === "browser" ? "browser-tab-live" : undefined;
-              return (
-                <button key={view} type="button" data-tour={tour} {...panelTabProps(view, view === panelView)} title={t(label)} onClick={() => chooseTab(view)} className={tabClass(view === panelView)}>
-                  <Icon size={13} /> {t(label)}
-                  {live && <span className="size-1.5 animate-pulse rounded-full bg-success" role="img" aria-label={t("place.live")} data-testid={live} />}
-                </button>
-              );
-            })}
-          </div>}
-          {advanced && (
-            <button data-computer-panel-close onClick={() => leavePanel()} aria-label={t("computer.close")} title={t("computer.close")}
-              className="absolute right-0 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink">
-              <X size={18} />
-            </button>
-          )}
+          {advanced && tabStrip}
+          <button data-computer-panel-close onClick={() => leavePanel()} aria-label={t("computer.close")} title={t("computer.close")}
+            className="absolute right-0 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink">
+            <X size={18} />
+          </button>
         </div>
+        {!advanced && <div className="mt-2 flex justify-center">{tabStrip}</div>}
       </div>
       {groupTarget}
 
@@ -1749,7 +1750,6 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
         </section>
         </BotOverviewDocuments>
 
-        {!advanced && <SimplePanelLinks views={panelTabs.filter((view) => view === "browser" || view === "files" || view === "android")} onChoose={chooseTab} />}
       </div>
       )}
 
