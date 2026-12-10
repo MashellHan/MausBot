@@ -9,7 +9,7 @@ import {
 } from "react";
 import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
-import { CHROME_EYES, CHROME_GRADIENT, MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
+import { CHROME_EYES, CHROME_GRADIENT, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
 import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotFaceInk, type BotAvatarCrop, type MascotFaceColor } from "../../shared/bot-avatar";
@@ -48,23 +48,24 @@ const MOTION_FACE: MotionFaces = {
 
 const MOTION_FACE_MS = 1400;
 
-function mix(hex: string, toward: string, t: number): string {
-  const a = Number.parseInt(hex.slice(1), 16);
-  const b = Number.parseInt(toward.slice(1), 16);
-  const channel = (shift: number) => {
-    const va = (a >> shift) & 0xff;
-    const vb = (b >> shift) & 0xff;
-    return Math.round(va + (vb - va) * t);
-  };
-  return `#${[channel(16), channel(8), channel(0)]
-    .map((part) => part.toString(16).padStart(2, "0"))
-    .join("")}`;
-}
+const MASCOT_FILLS: Record<Exclude<MausColor, "chrome">, string> = {
+  green: "#00C972",
+  teal: "#00B894",
+  cyan: "#0EA5C6",
+  blue: "#2A92FE",
+  purple: "#8B5CF6",
+  orange: "#FF6B1A",
+  yellow: "#F5A623",
+  red: "#FF3E51",
+  coral: "#FF6348",
+  pink: "#FF5EB1",
+  silver: "#8E94A0",
+};
 
 const gradientFor = (color: MausColor): [string, string, string] => {
   if (color === "chrome") return CHROME_GRADIENT;
-  const fill = MAUS_COLORS[color] ?? MAUS_COLORS.green;
-  return [mix(fill, "#ffffff", 0.55), fill, mix(fill, "#000000", 0.42)];
+  const fill = MASCOT_FILLS[color] ?? MASCOT_FILLS.green;
+  return [fill, fill, fill];
 };
 
 const roomGradients = new Map<MausColor, [string, string, string]>();
@@ -74,7 +75,7 @@ export function roomAvatarGradient(color: MausColor): [string, string, string] {
   let gradient = roomGradients.get(color);
   if (!gradient) {
     const fill = `var(--identity-${color})`;
-    roomGradients.set(color, (gradient = [`color-mix(in srgb, ${fill} 82%, #ffffff)`, fill, `color-mix(in srgb, ${fill} 82%, #000000)`]));
+    roomGradients.set(color, (gradient = [fill, fill, fill]));
   }
   return gradient;
 }
@@ -145,8 +146,8 @@ function GradientAvatarComponent(
     gaze,
     glance,
     spring,
-    eyeScale,
-    showMouth,
+    eyeScale = EYE_SCALE,
+    showMouth = false,
     mouthStroke,
     forward = true,
     lookAround,
@@ -196,7 +197,7 @@ function GradientAvatarComponent(
         silhouette={silhouette}
         gradient={gradient ?? gradientFor(color)}
         picture={chrome && !faceInk ? steelBodyImage(silhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
-        eyeColor={faceInk ?? (chrome ? CHROME_EYES : undefined)}
+        eyeColor={faceInk ?? (chrome ? CHROME_EYES : "#ffffff")}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
         gaze={gaze}

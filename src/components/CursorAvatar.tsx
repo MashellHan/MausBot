@@ -51,7 +51,7 @@ export const DEFAULT_SILHOUETTE: CursorSilhouette = cursorSilhouette;
 
 export const DEFAULT_GRADIENT: [string, string, string] = ["#9FE6B5","#3FAE6E","#1C7A4C"]
 
-const VIEW_BOX = `-15 -15 ${VIEW_SPAN} ${VIEW_SPAN}`
+const VIEW_BOX = `-12 -12 ${FACE_BOX + 24} ${FACE_BOX + 24}`
 const SPHERE_C = 114.2705
 const SPHERE_R = 105
 
@@ -318,7 +318,7 @@ export type CursorState =
 export const POOLS = {
   sleeping: [22, 13, 4],
   waking: [13],
-  idle: [6, 0, 8],
+  idle: [0, 6, 8],
   listening: [1, 10, 19],
   thinking: [17, 8, 16, 14, 5],
   searching: [20, 15, 9, 3, 12, 18],
@@ -984,13 +984,13 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
         width={dimension}
         height={dimension}
         className={className}
-        style={style}
+        style={{ colorScheme: 'var(--code-color-scheme)' as React.CSSProperties['colorScheme'], ...style }}
         role={label ? 'img' : undefined}
         aria-label={label ?? undefined}
         aria-hidden={label ? undefined : true}
       >
         <defs>
-          <linearGradient ref={gradRef} id={`${uid}-grad`} x1="1" y1="0" x2="0" y2="1">
+          <linearGradient ref={gradRef} id={`${uid}-grad`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor={gradient[0]} />
             <stop offset="55%" stopColor={gradient[1]} />
             <stop offset="100%" stopColor={gradient[2]} />
