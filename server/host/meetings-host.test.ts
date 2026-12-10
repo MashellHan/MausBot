@@ -35,7 +35,7 @@ vi.mock("../chat-widgets.ts", () => ({
 
 vi.mock("../bot-attachment.ts", () => ({
   saveBotAttachment: vi.fn(async ({ name }: { name: string }) => ({
-    attachment: { id: "att-1", kind: "file", name, mime: "text/markdown", size: 42 },
+    attachment: { kind: "file" as const, path: `/attachments/${name}`, name, mime: "text/markdown" },
   })),
 }));
 
@@ -47,7 +47,7 @@ const cleanup: Array<() => void> = [];
 
 function makeEngine() {
   return {
-    join: vi.fn(async () => {}),
+    join: vi.fn<(computer: MeetingComputer, start: unknown) => Promise<void>>(async () => {}),
     events: vi.fn(async () => ({ alive: true, events: [] })),
     leave: vi.fn(async () => {}),
     chatSend: vi.fn(async () => {}),
@@ -242,7 +242,7 @@ describe("createMeetingsHost", () => {
     const meetingId = /^meeting_id ([\w-]+)\./.exec(joined.body.text)![1]!;
     await vi.waitFor(() => expect(engine.join).toHaveBeenCalled());
 
-    messages.push({ id: "card-msg-1", at: Date.now(), role: "bot", kind: "card", text: "", serverCard: true } as Message);
+    messages.push({ id: "card-msg-1", at: Date.now(), role: "bot", kind: "widget", text: "", serverCard: true } as Message);
 
     const auth = {} as RequestAuth;
     expect(host.serverPress({ id: "bot-1" }, "thread-1", "card-msg-1", { type: "other", payload: { meetingId } }, auth)).toBeNull();
@@ -252,11 +252,11 @@ describe("createMeetingsHost", () => {
     expect(host.serverPress({ id: "bot-1" }, "thread-1", "wrong-card", { type: LEAVE_ACTION, payload: { meetingId } }, auth)).toBeNull();
 
     // Non-serverCard row is rejected
-    messages[0] = { id: "card-msg-1", at: Date.now(), role: "bot", kind: "card", text: "", serverCard: false } as Message;
+    messages[0] = { id: "card-msg-1", at: Date.now(), role: "bot", kind: "widget", text: "" } as Message;
     expect(host.serverPress({ id: "bot-1" }, "thread-1", "card-msg-1", { type: LEAVE_ACTION, payload: { meetingId } }, auth)).toBeNull();
 
     // Valid serverCard triggers meetings.leave
-    messages[0] = { id: "card-msg-1", at: Date.now(), role: "bot", kind: "card", text: "", serverCard: true } as Message;
+    messages[0] = { id: "card-msg-1", at: Date.now(), role: "bot", kind: "widget", text: "", serverCard: true } as Message;
     expect(host.serverPress({ id: "bot-1" }, "thread-1", "card-msg-1", { type: LEAVE_ACTION, payload: { meetingId } }, auth)).toBe("handled");
     await vi.waitFor(() => expect(engine.leave).toHaveBeenCalledWith(expect.anything(), meetingId));
   });
@@ -365,7 +365,7 @@ describe("createMeetingsHost", () => {
     expect(saveBotAttachment).toHaveBeenCalledWith(expect.objectContaining({
       roots: [withRoutines.dataDir],
     }));
-    expect(withRoutines.messages.some((m) => m.attachments?.[0]?.id === "att-1")).toBe(true);
+    expect(withRoutines.messages.some((m) => m.attachments?.[0]?.kind === "file" && m.attachments[0].path.endsWith("Weekly Sync transcript.md") && m.attachments[0].name.endsWith("Weekly Sync transcript.md"))).toBe(true);
     expect(readFileSync(join(withRoutines.dataDir, "meetings", "meetings.json"), "utf8")).toContain(meetingId);
   });
 });

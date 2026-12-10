@@ -126,8 +126,8 @@ describe("place-view", () => {
 
   describe("serverKind", () => {
     it("prioritizes cloudHome, then remote-server, then host platform", () => {
-      expect(serverKind({ cloudHome: { url: "https://cloud.example" } } as ConfigStatus, makeCapabilities({ reasonCode: "remote-server" }))).toBe("my-cloud");
-      expect(serverKind({ cloudHome: null } as unknown as ConfigStatus, makeCapabilities({ reasonCode: "remote-server", platform: "darwin" }))).toBe("remote");
+      expect(serverKind({ cloudHome: true }, makeCapabilities({ reasonCode: "remote-server" }))).toBe("my-cloud");
+      expect(serverKind({ cloudHome: false }, makeCapabilities({ reasonCode: "remote-server", platform: "darwin" }))).toBe("remote");
       expect(serverKind(null, makeCapabilities({ platform: "darwin" }))).toBe("mac");
       expect(serverKind(undefined, makeCapabilities({ platform: "win32" }))).toBe("pc");
       expect(serverKind(null, makeCapabilities({ platform: "linux" }))).toBe("linux");
@@ -137,7 +137,7 @@ describe("place-view", () => {
   describe("placeFacts and placeViewFor", () => {
     it("derives boat, backend, engine model label, signedIn, toolScope, and browser flags", () => {
       const facts = placeFacts({
-        bot: makeBot({ cloudBackend: "vps", toolScope: { mcpServers: ["filesystem"] } }),
+        bot: makeBot({ cloudBackend: "vps", toolScope: { deny: ["mcp:computer:*"] } }),
         place: "cloud",
         seat: adminSeat,
         config: makeConfig({ box: { configured: true, included: false } } as unknown as ConfigStatus),
@@ -249,6 +249,7 @@ describe("place-view", () => {
     it("dispatches settings, computer panel, and pin clearing actions", () => {
       const setItem = vi.fn();
       vi.stubGlobal("window", { sessionStorage: { setItem }, ogb: {} });
+      vi.stubGlobal("localStorage", { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() });
       const actions: Action[] = [];
       const dispatch = (action: Action) => actions.push(action);
 
