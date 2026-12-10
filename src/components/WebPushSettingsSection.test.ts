@@ -163,7 +163,7 @@ describe("WebPushSettingsSection", () => {
 
     expect(container.textContent).toContain("Notifications on");
     expect(container.textContent).toContain("Urgent requests");
-    expect(container.textContent).toContain("Lock-screen task progress");
+    expect(container.textContent).not.toContain("Lock-screen task progress");
     expect(container.textContent).not.toContain("Monthly spend alerts");
 
     const sendBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Send test"))!;

@@ -63,7 +63,7 @@ export function SidebarPhoneBar({ query, onQuery, onOpened }: { query: string; o
     },
   }));
   return (
-    <div data-sidebar-phone-bar className="px-3 pb-3 pt-1">
+    <div data-sidebar-phone-bar className={remotePwa ? "px-3 pb-1.5 pt-1" : "px-3 pb-3 pt-1"}>
       <CloudRoomCard />
       <CloudUsageCard />
       <div className="flex items-center gap-2 not-first:mt-2">

@@ -4305,10 +4305,10 @@ button:disabled.bg-danger {
     overflow: hidden;
   }
   .pwa-composer-dock {
-    padding-bottom: max(0.5rem, calc(var(--omb-safe-bottom, 0px) + 0.25rem));
+    padding-bottom: max(0.5rem, calc(var(--omb-safe-bottom, 0px) * 0.55 + 0.25rem));
   }
   .pwa-composer-dock [data-composer-backdrop] {
-    bottom: calc(-1 * max(0.5rem, calc(var(--omb-safe-bottom, 0px) + 0.25rem)));
+    bottom: calc(-1 * max(0.5rem, calc(var(--omb-safe-bottom, 0px) * 0.55 + 0.25rem)));
   }
   :root[data-kb-open="true"] .pwa-composer-dock {
     padding-bottom: 0.25rem;
@@ -4389,3 +4389,14 @@ button:disabled.bg-danger {
 [data-composer-actions] > [data-composer-end="mic"] { order: var(--composer-order-mic, 0); }
 [data-composer-actions] > [data-call-root] { order: var(--composer-order-call, 0); }
 [data-composer-actions] > :is([data-composer-send], [data-composer-follow-up]) { order: var(--composer-order-send, 0); }
+
+[data-testid="pwa-profile-view"] .settings-card {
+  background-color: var(--color-card);
+}
+[data-testid="pwa-profile-view"] [data-setting-row] > .flex-wrap {
+  flex-wrap: nowrap;
+  column-gap: 0.75rem;
+}
+[data-testid="pwa-profile-view"] [data-setting-row] > .flex-wrap > :first-child {
+  min-width: 0;
+}

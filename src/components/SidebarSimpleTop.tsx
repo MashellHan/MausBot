@@ -31,7 +31,7 @@ export const PHONE_TOP_BUTTON = "flex size-10 shrink-0 items-center justify-cent
 
 export const SIMPLE_RAIL_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised/60 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
-export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { open: boolean; onToggle: () => void; corner?: boolean; ref?: Ref<HTMLButtonElement> }) {
+export function SidebarSearchToggle({ open, onToggle, corner = false, className, ref }: { open: boolean; onToggle: () => void; corner?: boolean; className?: string; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       ref={ref}
@@ -41,7 +41,7 @@ export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { o
       aria-label={t("sidebar.searchAria")}
       aria-expanded={open}
       title={t("sidebar.searchAria")}
-      className={corner ? SIMPLE_CORNER_BUTTON : SIMPLE_TOP_BUTTON}
+      className={className ?? (corner ? SIMPLE_CORNER_BUTTON : SIMPLE_TOP_BUTTON)}
     >
       <Search size={corner ? 18 : 18} strokeWidth={1.5} aria-hidden="true" />
     </button>

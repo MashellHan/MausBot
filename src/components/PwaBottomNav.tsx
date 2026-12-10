@@ -74,9 +74,9 @@ export function PwaBottomNav({
     <nav
       aria-label={t("pwa.nav.aria")}
       data-pwa-bottom-nav=""
-      className="relative z-30 shrink-0 border-t border-hairline/70 bg-app/95 backdrop-blur pb-[env(safe-area-inset-bottom,0px)]"
+      className="relative z-30 shrink-0 border-t border-hairline/70 bg-app/95 backdrop-blur pb-[calc(var(--omb-safe-bottom,0px)*0.45)]"
     >
-      <div className="mx-auto grid h-[54px] max-w-md grid-cols-4 items-stretch px-2">
+      <div className="mx-auto grid h-[46px] max-w-md grid-cols-4 items-stretch px-2">
         {TABS.map(({ id, Icon, label }) => {
           const active = activeTab === id;
           const text = label();
@@ -91,27 +91,27 @@ export function PwaBottomNav({
               data-pwa-tab={id}
               aria-current={active ? "page" : undefined}
               aria-label={ariaLabel}
+              title={ariaLabel}
               onClick={() => onSelectTab(id)}
               className={cn(
-                "relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+                "relative flex min-h-11 min-w-0 items-center justify-center rounded-xl px-1 transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
                 active
                   ? "font-medium text-accent-text"
                   : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.08]",
               )}
             >
-              <span className="relative flex size-6 items-center justify-center">
-                <Icon size={20} aria-hidden="true" />
+              <span className="relative flex size-7 items-center justify-center">
+                <Icon size={24} aria-hidden="true" />
                 {showBadge && (
                   <span
                     data-pwa-tab-badge=""
                     aria-hidden="true"
-                    className="absolute -end-2.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-medium leading-none tabular-nums text-accent-ink ring-2 ring-app"
+                    className="absolute -end-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-medium leading-none tabular-nums text-accent-ink ring-2 ring-app"
                   >
                     {unreadNotifications > 99 ? "99+" : unreadNotifications}
                   </span>
                 )}
               </span>
-              <span className="max-w-full truncate text-[11px] leading-4">{text}</span>
             </button>
           );
         })}

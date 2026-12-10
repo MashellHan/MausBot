@@ -344,24 +344,6 @@ export function WebPushSettingsSection({
             </SettingRow>
           )}
 
-          <div className="border-t border-hairline/30 px-4 pt-3 pb-1 text-[12px] font-medium text-ink-secondary">
-            {t("settings.webPush.liveSection")}
-          </div>
-
-          <SettingRow
-            title={t("settings.webPush.liveTitle")}
-            tag={t("settings.webPush.tagBeta")}
-            subtitle={t("settings.webPush.liveSubtitle")}
-            inert={rowsInert ? (renderInertReason ?? true) : undefined}
-          >
-            <Switch
-              checked={effectiveState === "granted" && prefs.liveActivities}
-              disabled={rowsInert}
-              aria-label={t("settings.webPush.liveTitle")}
-              onClick={() => handleTogglePreference("liveActivities")}
-            />
-          </SettingRow>
-
           <SettingRow
             title={t("settings.webPush.testTitle")}
             subtitle={t("settings.webPush.testSubtitle")}
