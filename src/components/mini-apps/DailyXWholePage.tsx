@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { t } from "@/lib/i18n";
+import { randomUuid } from "@/lib/random-uuid";
 import { REPORT_SITE_FRAME_ALLOW } from "@/lib/published-apps";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
 import { MiniAppFrame } from "./MiniAppFrame";
@@ -31,7 +32,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
   const [phase, setPhase] = useState<Phase>("loading");
 
   const beginHandshake = useCallback(() => {
-    const nonce = window.crypto.randomUUID();
+    const nonce = randomUuid();
     challenge.current = nonce;
     setNavigation((value) => value + 1);
     setPhase("loading");

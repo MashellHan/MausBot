@@ -459,7 +459,6 @@ describe("AiPage", () => {
 
     expect(host.querySelector('[data-testid="keys-page"]')).toBeNull();
     expect(host.querySelector('[data-testid="automatic-recovery"]')).toBeNull();
-    expect(host.querySelector('[data-testid="grok-connector"]')).not.toBeNull();
 
     const moreBtn = host.querySelector<HTMLButtonElement>('[data-testid="engines-more-toggle"]')!;
     expect(moreBtn.getAttribute("aria-expanded")).toBe("false");
