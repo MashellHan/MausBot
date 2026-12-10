@@ -83,10 +83,10 @@ export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" 
   releaseSource?: MiniAppReleaseSource;
   suggestionWriter?(botId: string): SideJobText | null;
   onChanged?: (event: MiniAppChangedEvent) => void;
-} & Pick<Parameters<typeof createChatApps>[0], "liveRows" | "liveRoots" | "paused">) {
-  const { store, dataDir, validPublisher, dashboardProviders, releaseSource, suggestionWriter, onChanged, liveRows, liveRoots, paused, ...shared } = input;
+} & Pick<Parameters<typeof createChatApps>[0], "liveRows" | "liveRoots" | "paused" | "wake">) {
+  const { store, dataDir, validPublisher, dashboardProviders, releaseSource, suggestionWriter, onChanged, liveRows, liveRoots, paused, wake, ...shared } = input;
   const chatApps = createChatApps({ store, dataDir,
-    references: () => [...appDocRefs(), ...miniAppDocRefs()], liveRows, liveRoots, paused });
+    references: () => [...appDocRefs(), ...miniAppDocRefs()], liveRows, liveRoots, paused, wake });
   const apps = new MiniApps({ docs: chatApps.docs, data: shared.data, validPublisher,
     dashboardProviders: dashboardProviders ?? localDashboardProviders, releaseSource, onChanged });
   apps.initialize();

@@ -8063,5 +8063,11 @@
   "extensionLogin.failed": "Не удалось подключить MausBot. Попробуйте снова из MausBot.",
   "composer.takePhoto": "Сделать фото",
   "composer.attachPhotoOrFile": "Фото или файл",
-  "settings.appearance.homeLayout": "Макет главной для ботов"
+  "settings.appearance.homeLayout": "Макет главной для ботов",
+  "app.liveHeld.pageTooLarge": "Эта страница перестала обновляться: её index.html больше 2 МБ.",
+  "app.liveHeld.folderTooLarge": "Эта страница перестала обновляться: её папка больше 5 МБ.",
+  "app.liveHeld.tooManyFiles": "Эта страница перестала обновляться: в её папке слишком много файлов.",
+  "app.liveHeld.noIndex": "Эта страница перестала обновляться: в её папке нет index.html.",
+  "app.liveHeld.missing": "Эта страница перестала обновляться: её папку переместили или удалили.",
+  "app.liveHeld.told": "{bot} попросили это исправить."
 }
