@@ -93,7 +93,7 @@ describe("PwaBottomNav", () => {
     );
     const nav = container.querySelector<HTMLElement>("[data-pwa-bottom-nav]")!;
     expect(nav).not.toBeNull();
-    expect(nav.className).toContain("pb-[env(safe-area-inset-bottom,0px)]");
+    expect(nav.className).toContain("pb-[calc(var(--omb-safe-bottom,0px)*0.45)]");
     expect(nav.className).toContain("backdrop-blur");
 
     const tabs = [...nav.querySelectorAll<HTMLButtonElement>("[data-pwa-tab]")];
@@ -109,6 +109,11 @@ describe("PwaBottomNav", () => {
     expect(tabs[1]?.getAttribute("aria-current")).toBe("page");
     expect(tabs[0]?.getAttribute("aria-current")).toBeNull();
     expect(nav.querySelector("[data-pwa-tab-badge]")).toBeNull();
+    for (const tab of tabs) {
+      expect(tab.textContent).toBe("");
+      expect(tab.getAttribute("aria-label")).toBeTruthy();
+      expect(tab.querySelector("svg")?.getAttribute("width")).toBe("24");
+    }
 
     await act(async () => tabs[0]?.click());
     await act(async () => tabs[2]?.click());

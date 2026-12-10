@@ -444,10 +444,14 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(html).not.toContain("data-sidebar-phone-mini-apps");
     expect(topButtons).not.toContain("data-notification-bell");
     expect(html).not.toContain("data-notification-bell");
+    expect(topButtons).toContain("data-sidebar-search-toggle");
+    expect(topButtons.indexOf("data-sidebar-search-toggle")).toBeLessThan(topButtons.indexOf('aria-label="New or share"'));
     expect(topButtons).toContain('aria-label="New or share"');
+    expect(html).not.toContain("data-sidebar-phone-bar");
+    expect(html).not.toContain("data-sidebar-search-pill");
     const topLeft = html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart);
-    expect(topLeft).toContain("data-pwa-home-title");
-    expect(topLeft).toContain(">Home<");
+    expect(topLeft).not.toContain("data-pwa-home-title");
+    expect(topLeft).not.toContain(">Home<");
     expect(topLeft).not.toContain("lucide-user-round");
     expect(topLeft).not.toContain(">?<");
   });
@@ -548,4 +552,6 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(groupHtml).toContain("max-md:text-[16px]");
     expect(groupHtml).toContain("max-md:active:scale-[0.985]");
   });
+
+
 });
