@@ -2591,6 +2591,7 @@
   "composer.setupRequest.cancel": "{name} 설정 그만하기",
   "composer.setupRequest.placeholder": "{name}에게 어떤 도움이 필요한지 알려 주세요",
   "composer.setupRequest.waiting": "{name} 설정 준비 완료",
+  "composer.takePhoto": "사진 찍기",
   "composer.teachTask": "작업 가르치기",
   "computer.android.agentNote": "에이전트 제어도 이 승인된 USB 연결을 써요. 휴대폰 컴패니언 앱, 계정, Tailscale, 무선 페어링은 필요 없어요.",
   "computer.android.allowUsbDebugging": "USB 디버깅 허용",

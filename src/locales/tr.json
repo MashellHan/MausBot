@@ -6803,5 +6803,6 @@
   "extensionLogin.connect": "Bağla",
   "extensionLogin.connecting": "Bağlanıyor…",
   "extensionLogin.deny": "Reddet",
-  "extensionLogin.failed": "MausBot bağlanamadı. MausBot üzerinden tekrar dene."
+  "extensionLogin.failed": "MausBot bağlanamadı. MausBot üzerinden tekrar dene.",
+  "composer.takePhoto": "Fotoğraf çek"
 }

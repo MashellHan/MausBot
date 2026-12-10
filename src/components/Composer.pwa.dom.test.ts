@@ -240,21 +240,24 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(textarea.disabled).toBe(true);
   });
 
-  it("keeps the chat input pill clean and merges photo/files into one universal picker in the + menu", () => {
+  it("keeps the chat input pill clean and omits camera/photo when the active engine does not support images", () => {
     fixture.connected = true;
-    fixture.instances = [];
+    fixture.instances = [{ instanceId: "inst-1", driverKind: "claudeAgent", displayName: "Claude", capabilities: { images: false } }];
     flushSync(() => root.render(createElement(Composer, { bot })));
     expect(container.querySelector('button[aria-label="Attach files"]')).toBeNull();
     expect(container.querySelector('button[aria-label="Attach photo"]')).toBeNull();
     expect(container.querySelector("input[data-image-input]")).toBeNull();
+    expect(container.querySelector("input[data-camera-input]")).toBeNull();
 
     const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]')!;
     expect(plusBtn).not.toBeNull();
     flushSync(() => plusBtn.click());
 
+    const camera = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="camera"]');
     const photo = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="photo"]');
     const attach = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="attach"]')!;
     const goal = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="goal"]')!;
+    expect(camera).toBeNull();
     expect(photo).toBeNull();
     expect(attach).not.toBeNull();
     expect(goal).not.toBeNull();
@@ -269,7 +272,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(clicked[0]!.getAttribute("accept")).toBeNull();
   });
 
-  it("omits photo and the Call mode group from the phone + menu in remote PWA mode", () => {
+  it("splits camera, photo, and attach in the phone + menu and omits Call mode in remote PWA mode", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width: 767.98px"),
       addEventListener() {},
@@ -278,6 +281,24 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     fixture.connected = true;
     flushSync(() => root.render(createElement(Composer, { bot })));
 
+    const cameraInput = container.querySelector<HTMLInputElement>("input[data-camera-input]");
+    const imageInput = container.querySelector<HTMLInputElement>("input[data-image-input]");
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]:not([data-camera-input]):not([data-image-input])');
+    expect(cameraInput).not.toBeNull();
+    expect(cameraInput!.getAttribute("accept")).toBe("image/*");
+    expect(cameraInput!.getAttribute("capture")).toBe("environment");
+    expect(imageInput).not.toBeNull();
+    expect(imageInput!.getAttribute("accept")).toBe("image/*");
+    expect(imageInput!.multiple).toBe(true);
+    expect(fileInput).not.toBeNull();
+    expect(fileInput!.getAttribute("accept")).toBeNull();
+    expect(fileInput!.multiple).toBe(true);
+
+    const clicked: HTMLInputElement[] = [];
+    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      clicked.push(this);
+    });
+
     const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]');
     expect(plusBtn).not.toBeNull();
     flushSync(() => plusBtn!.click());
@@ -285,11 +306,24 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]');
     expect(menu).not.toBeNull();
     const keys = [...menu!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
-    expect(keys).toEqual(expect.arrayContaining(["attach", "goal", "approval"]));
-    expect(keys).not.toContain("photo");
+    expect(keys.slice(0, 3)).toEqual(["camera", "photo", "attach"]);
+    expect(keys).toEqual(expect.arrayContaining(["goal", "approval"]));
     expect(keys).not.toContain("call:turns");
     expect(keys).not.toContain("call:live");
     expect(menu!.textContent).not.toContain(t("call.mode.menu"));
+
+    flushSync(() => menu!.querySelector<HTMLButtonElement>('[data-menu-key="camera"]')!.click());
+    expect(clicked.at(-1)).toBe(cameraInput);
+
+    flushSync(() => plusBtn!.click());
+    const menu2 = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
+    flushSync(() => menu2.querySelector<HTMLButtonElement>('[data-menu-key="photo"]')!.click());
+    expect(clicked.at(-1)).toBe(imageInput);
+
+    flushSync(() => plusBtn!.click());
+    const menu3 = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
+    flushSync(() => menu3.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!.click());
+    expect(clicked.at(-1)).toBe(fileInput);
   });
 
   it("shows an immediate uploading placeholder before background HEIC transcode and Bearer-authenticated upload via the universal input", async () => {

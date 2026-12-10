@@ -3805,6 +3805,7 @@
   "composer.setupRequest.cancel": "停止設定 {name}",
   "composer.setupRequest.placeholder": "告訴 {name} 你想要什麼幫助",
   "composer.setupRequest.waiting": "{name} 已準備好進行設定",
+  "composer.takePhoto": "拍照",
   "composer.teachTask": "教導一項工作",
   "composioConnect.description": "透過一個 MCP 連線使用你自己的 Composio 帳號：那裡已授權的應用程式都能直接用，不必再逐一登入。",
   "composioConnect.notice": "請使用 Composio 登入。一個連線就涵蓋你 Composio 帳號中所有已授權的應用程式，因此請在「機器人存取權」中選擇哪些機器人可以使用。它與「已連線的應用程式」是分開的：OpenMausBot 自己的 Composio 金鑰及其各應用程式的控制項在這裡不適用。",
