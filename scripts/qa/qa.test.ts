@@ -1734,6 +1734,22 @@ describe("stale pre-fix QA report handling", () => {
     expect(issue.labels).toContain("qa:verified");
   });
 
+  it("recognizes canonical state on issues authored by an authorized personal PAT account", async () => {
+    const issue = {
+      ...makeClosedIssue({ verifiedSha }),
+      user: { login: "MashellHan", type: "User", id: 123456 },
+      author_association: "OWNER",
+    };
+    const api = vi.fn(async (path: string, options: any = {}) => {
+      if (path.startsWith("/issues?")) return [issue];
+      if (path === `/compare/${preFixSha}...${verifiedSha}`) return { status: "ahead", ahead_by: 1, behind_by: 0 };
+      if (path === "/issues/1006" && options.method === "PATCH") return {};
+      throw new Error(`Unexpected API call: ${path}`);
+    });
+    await deliverReport(makeLateReport(preFixSha), { api, policy: { areas: [] } });
+    expect(issue.state).toBe("closed");
+  });
+
   it.each([true, false])("ignores a foreign issue quoting the marker, with generated state %s", async (hasForeignState) => {
     const target = makeClosedIssue(), foreign = makeClosedIssue();
     foreign.number = 1005;

@@ -39,6 +39,7 @@ jobs:
       - name: Run isolated overnight real-UI + security + audit QA
         env:
           GH_TOKEN: ${{ github.token }}
+          QA_ISSUE_TOKEN: ${{ secrets.QA_ISSUE_PAT }}
           PUBLISH_ISSUES: ${{ github.event_name == 'schedule' || inputs.publish_issues }}
         run: |
           ARGS="--out .omb-scratch/overnight-qa/ci-run"
