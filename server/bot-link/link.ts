@@ -29,6 +29,7 @@ import type { PeerDeliveryReceipt } from "../peer-delivery.ts";
 import { isIdStart } from "../peer-roster.ts";
 import type { Level } from "../runtime/types.ts";
 import { receiveFrames } from "./ack-batch.ts";
+import { readLinkState } from "./link-self.ts";
 import { BRIEF_MAX, EXCHANGE_BYTES, FILES_MAX, LINK_EXPIRES_MS, PEERS_MAX, handoffOfRoot, isLinkedId, linkRoot, linkedBotSchema, linkedId, parseLinked, peerKey, placeSchema,
   type FileMeta, type FileWay, type Frame, type HandoffFrame, type LinkedBot, type Numbered, type Place, type ResultFrame } from "./protocol.ts";
 
@@ -81,7 +82,6 @@ const workSchema = z.object({
   /** The assignment here that does the work; its words are read from the runtime's own row. */
   child: z.string().optional(),
   done: z.object({ ok: z.boolean(), outcome: z.string().optional(), /** Kept only when no assignment here ran. */ text: z.string().optional() }).optional(),
-  /** When the requester said it has the result. */
   ackedAt: z.number().optional(),
 });
 const peerSchema = z.object({
@@ -90,7 +90,7 @@ const peerSchema = z.object({
   sessionId: z.string().optional(),
   seenAt: z.number(),
 });
-const stateSchema = z.object({
+export const stateSchema = z.object({
   v: z.literal(2),
   /** `dialer`: a computer, which asks. `acceptor`: the Cloud, which answers. */
   role: z.enum(["dialer", "acceptor"]),
@@ -116,6 +116,7 @@ interface LocalBot { id: string; name: string; color?: string; hidden?: boolean;
 
 export interface BotLinkDeps {
   dataDir: string;
+  environmentId?: string;
   coordinator(): Coordinator;
   bots(): readonly LocalBot[];
   bot(id: string): LocalBot | null | undefined;
@@ -195,8 +196,7 @@ export function createBotLink(deps: BotLinkDeps) {
   const file = join(deps.dataDir, FILE), endedFile = join(deps.dataDir, ENDED_FILE);
   let state: LinkState | null = null;
   try {
-    const parsed = stateSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
-    state = parsed.success ? parsed.data : null;
+    state = readLinkState(JSON.parse(readFileSync(file, "utf8")), deps.environmentId, log);
   } catch { state = null; }
 
   const live = new Map<string, Live>();
