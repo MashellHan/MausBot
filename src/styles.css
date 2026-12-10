@@ -4414,10 +4414,10 @@ button:disabled.bg-danger {
 [data-testid="pwa-profile-view"] .settings-card {
   background-color: var(--color-card);
 }
-[data-testid="pwa-profile-view"] [data-setting-row] > .flex-wrap {
+[data-testid="pwa-profile-view"] [data-setting-row]:not(:has([data-settings-control]:has(select, [data-settings-segmented], [data-settings-drop]))) > .flex-wrap {
   flex-wrap: nowrap;
   column-gap: 0.75rem;
 }
-[data-testid="pwa-profile-view"] [data-setting-row] > .flex-wrap > :first-child {
+[data-testid="pwa-profile-view"] [data-setting-row]:not(:has([data-settings-control]:has(select, [data-settings-segmented], [data-settings-drop]))) > .flex-wrap > :first-child {
   min-width: 0;
 }
