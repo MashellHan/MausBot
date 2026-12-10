@@ -26,7 +26,7 @@ import { useSidebarDensity } from "@/lib/sidebar-preferences";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, CloudAddDialog, ComputerPanel, FilesView, GroupComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
-  PluginsPanel, preloadScreens, PublishedAppsPage, PwaMiniAppsView, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  PluginsPanel, preloadScreens, PublishedAppsPage, PwaMiniAppsView, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal, SkillsFinderPage, TeamFilesPage, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
   DeferredMiniAppsHost,
@@ -129,6 +129,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, requestedMiniAppId,
+    skillsFocusBotId,
   } = useStoreSelector((s) => ({
     config: s.config,
     bots: s.bots,
@@ -140,6 +141,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     cachedHydrated: s.cachedHydrated,
     cloudAdd: s.cloudAdd,
     activeView: s.activeView,
+    skillsFocusBotId: s.skillsFocusBotId,
     selectedId: s.selectedId,
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
@@ -626,6 +628,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <FilesView />
       ) : activeView === "web-panel" ? (
         <LazyWebPanelPage />
+      ) : activeView === "skills" ? (
+        <SkillsFinderPage initialBotId={skillsFocusBotId} />
       ) : !remoteClient && activeView === "published-apps" ? (
         <PublishedAppsPage />
       ) : activeView === "announcements" ? (
