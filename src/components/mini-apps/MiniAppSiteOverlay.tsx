@@ -13,6 +13,8 @@ const READY_TIMEOUT_MS = 10_000;
 
 function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppReportSiteView; visible: boolean; onSiteUrlChange?(url: string): void }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const onSiteUrlChangeRef = useRef(onSiteUrlChange);
+  onSiteUrlChangeRef.current = onSiteUrlChange;
   const { site, opening, attempt, url, signal } = view;
   const { channel, name, title } = MINI_APP_REPORT_SITES[site];
   const origin = new URL(MINI_APP_REPORT_SITES[site].url).origin;
@@ -53,7 +55,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
         : null;
       if (github ? !github.ok : !dailyXPageAllowed(origin + data.path)) return fail();
       if (type === "shown") {
-        if (site === "daily-x") onSiteUrlChange?.(origin + data.path);
+        if (site === "daily-x") onSiteUrlChangeRef.current?.(origin + data.path);
         challenge();
       } else if (type === "leaving") {
         nonce = null;
@@ -61,7 +63,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
       } else {
         nonce = null;
         clearTimeout(timer);
-        if (site === "daily-x") onSiteUrlChange?.(origin + data.path);
+        if (site === "daily-x") onSiteUrlChangeRef.current?.(origin + data.path);
         signal("ready", github?.ok ? github.selection : undefined);
       }
     };
@@ -75,7 +77,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
       element.removeEventListener("error", fail);
       window.removeEventListener("message", handle);
     };
-  }, [site, opening, attempt, signal, visible, origin, channel, onSiteUrlChange]);
+  }, [site, opening, attempt, signal, visible, origin, channel]);
 
   return <iframe key={attempt} ref={frame} data-mini-app-report-frame={site} src={url} name={name} title={t(title)}
     sandbox="allow-scripts allow-same-origin allow-popups" allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen referrerPolicy="no-referrer"

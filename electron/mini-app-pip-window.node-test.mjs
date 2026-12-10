@@ -123,6 +123,8 @@ test("mini-app PiP controller remembers resized window size/position across clos
     assert.equal(first.win.checkPermission("fullscreen", "https://mxhan.com"), true);
     assert.equal(first.win.checkPermission("geolocation", "https://mxhan.com"), false);
     assert.equal(await first.win.requestPermission("fullscreen", "https://mxhan.com/x/"), true);
+    assert.equal(first.win.checkPermission("fullscreen", "https://mxhan.com.evil.com"), false);
+    assert.equal(await first.win.requestPermission("fullscreen", "https://mxhan.com.evil.com/x/"), false);
 
     // Resize & move, then close -> flushed to disk
     first.win.setBounds({ width: 620, height: 780, x: 120, y: 90 });

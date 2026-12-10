@@ -539,6 +539,10 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     dailyXUrlRef.current = undefined;
   }, [selectedId]);
 
+  const handleSiteUrlChange = useCallback((url: string) => {
+    dailyXUrlRef.current = url;
+  }, []);
+
   useEffect(() => {
     const fs = window.document.fullscreenElement;
     if (visible || (fs && panelRef.current?.contains(fs))) return;
@@ -666,7 +670,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
               <MiniAppContent selected={selected} document={document} appState={appState} owner={owner} nativeGuard={nativeGuard}
                 currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
-                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} onSiteUrlChange={(url) => { dailyXUrlRef.current = url; }} />
+                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} onSiteUrlChange={handleSiteUrlChange} />
               <MiniAppFrameDrawerSlot />
             </div>
           )}

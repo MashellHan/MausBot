@@ -23,6 +23,8 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
   const tabs = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("web");
   const frame = useRef<HTMLIFrameElement>(null);
+  const onSiteUrlChangeRef = useRef(onSiteUrlChange);
+  onSiteUrlChangeRef.current = onSiteUrlChange;
   const challenge = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [navigation, setNavigation] = useState(0);
@@ -52,10 +54,10 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
       if (message.type === "ready") {
         if (challenge.current === null || message.nonce !== challenge.current) return;
         challenge.current = null;
-        onSiteUrlChange?.(`${DAILY_X_ORIGIN}${message.path}`);
+        onSiteUrlChangeRef.current?.(`${DAILY_X_ORIGIN}${message.path}`);
         setPhase("ready");
       } else if (message.type === "shown") {
-        onSiteUrlChange?.(`${DAILY_X_ORIGIN}${message.path}`);
+        onSiteUrlChangeRef.current?.(`${DAILY_X_ORIGIN}${message.path}`);
         beginHandshake();
       }
       else {
@@ -66,7 +68,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [beginHandshake, onSiteUrlChange]);
+  }, [beginHandshake]);
 
   const retry = () => {
     challenge.current = null;

@@ -165,13 +165,17 @@ export function createMiniAppPipController({
 
     const wc = win.webContents;
     wc.session?.setPermissionCheckHandler?.((_wc, permission, requestingOrigin) => {
-      if (permission !== "fullscreen") return false;
-      return typeof requestingOrigin === "string" && requestingOrigin.startsWith("https://mxhan.com");
+      if (permission !== "fullscreen" || typeof requestingOrigin !== "string") return false;
+      try {
+        return new URL(requestingOrigin).origin === "https://mxhan.com";
+      } catch {
+        return false;
+      }
     });
     wc.session?.setPermissionRequestHandler?.((webContents, permission, callback, details) => {
       if (permission !== "fullscreen") return callback(false);
       const originUrl = details?.requestingUrl || webContents.getURL?.() || "";
-      return callback(dailyXPageAllowed(originUrl) || originUrl.startsWith("https://mxhan.com/"));
+      return callback(dailyXPageAllowed(originUrl));
     });
 
     wc.setWindowOpenHandler?.(({ url: target }) => {

@@ -433,3 +433,40 @@ it("prevents flash and re-challenge during macOS fullscreen visibilitychange tra
   act(() => { vi.advanceTimersByTime(1_600); });
   expect(overlay.hidden).toBe(true);
 });
+
+it("does not re-run challenge when onSiteUrlChange callback identity changes across re-renders", () => {
+  const ref = { current: frameBox };
+  let currentView: MiniAppSiteView;
+  const site = createMiniAppSitePresentation({
+    site: "daily-x",
+    isCurrent: () => true,
+    onView: (next) => {
+      currentView = next;
+      root.render(createElement(MiniAppSiteOverlay, { frameBox: ref, view: next, onSiteUrlChange: () => {} }));
+    },
+  });
+
+  act(() => { site.receive(message({ mausMiniApp: 1, type: "site-show", id: "req:cb", site: "daily-x", viewport, opening: 1 }), iframe, true); });
+  const overlay = host.firstElementChild as HTMLDivElement;
+  const remote = overlay.querySelector("iframe")!;
+  const remoteWin = remote.contentWindow ?? ({ postMessage: vi.fn() } as unknown as Window);
+  if (!remote.contentWindow) Object.defineProperty(remote, "contentWindow", { value: remoteWin, configurable: true });
+  const remotePosted = vi.spyOn(remoteWin, "postMessage").mockImplementation(() => {});
+
+  act(() => { remote.dispatchEvent(new Event("load")); });
+  const nonce = (remotePosted.mock.calls.at(-1)?.[0] as { nonce?: string })?.nonce;
+  act(() => {
+    window.dispatchEvent(new MessageEvent("message", {
+      source: remoteWin as unknown as MessageEventSource,
+      origin: "https://mxhan.com",
+      data: { xreport: 1, type: "ready", path: "/x/", nonce },
+    }));
+  });
+  const countBefore = remotePosted.mock.calls.filter(([m]) => (m as { type?: string }).type === "challenge").length;
+
+  act(() => {
+    root.render(createElement(MiniAppSiteOverlay, { frameBox: ref, view: currentView, onSiteUrlChange: () => {} }));
+  });
+  const countAfter = remotePosted.mock.calls.filter(([m]) => (m as { type?: string }).type === "challenge").length;
+  expect(countAfter).toBe(countBefore);
+});
