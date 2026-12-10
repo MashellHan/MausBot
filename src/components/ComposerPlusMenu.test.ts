@@ -116,8 +116,6 @@ describe("ComposerPlusMenu", () => {
     expect(menu.querySelector('[data-menu-key="call:live"]')).toBeNull();
 
     const cameraRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="camera"]')!;
-    const photoRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="photo"]')!;
-    const attachRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!;
     flushSync(() => cameraRow.click());
     expect(onTakePhoto).toHaveBeenCalledTimes(1);
     flushSync(() => plusButton.click());
@@ -144,7 +142,6 @@ describe("ComposerPlusMenu", () => {
     });
 
     const onAttach = vi.fn();
-    const onAttachPhoto = vi.fn();
     flushSync(() =>
       root.render(
         createElement(ComposerPlusMenu, {
@@ -158,7 +155,6 @@ describe("ComposerPlusMenu", () => {
     expect(directBtn.getAttribute("aria-haspopup")).toBeNull();
     flushSync(() => directBtn.click());
     expect(onAttach).toHaveBeenCalledTimes(1);
-    expect(onAttachPhoto).not.toHaveBeenCalled();
   });
 
   it("shows the Call mode section and clarifies Live with its hint on desktop", async () => {
