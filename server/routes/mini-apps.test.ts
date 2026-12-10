@@ -549,6 +549,7 @@ describe("paired PWA bridge access on Mini App routes", () => {
     const hongguoHistory = vi.fn(() => ({ ok: true }));
     const hongguoPreferences = vi.fn(() => ({ ok: true }));
     const runRoutine = vi.fn(async () => ({ runId: "run-1" }));
+    const updateRecord = vi.fn(async () => ({ updated: 1 }));
     const getCover = vi.spyOn(HongguoCovers.prototype, "get").mockResolvedValue(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
     const fetchMedia = vi.spyOn(githubMediaModule, "fetchGithubActivityMedia")
       .mockResolvedValue({ mimeType: "image/png", bytes: Buffer.from([0x89, 0x50]), sha256: "b".repeat(64) });
@@ -584,16 +585,30 @@ describe("paired PWA bridge access on Mini App routes", () => {
       data: { listDatasets: vi.fn(async () => []), forDataset: vi.fn(), promoteForBot: vi.fn() } as never,
       reports: { prepare: vi.fn() } as never,
       hongguoProvider: { catalog, series, preparePlayback, serveMedia } as never,
-      actionHandlers: { runRoutine },
+      actionHandlers: { runRoutine, updateRecord },
     });
 
     const { applicationDatabase } = await import("../message-db.ts");
     const db = applicationDatabase();
     ensureMiniApps(db);
+    const datasetId = "22222222-2222-4222-8222-222222222222";
     db.prepare(`
       INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, responsible_bot_id, capabilities, created_at, updated_at)
-      VALUES (?, ?, 'demo', 'Demo', 'desc', 'active', 1, 1, '["bot-1"]', 'bot-1', '["action:routine-run"]', 1, 1)
+      VALUES (?, ?, 'demo', 'Demo', 'desc', 'active', 1, 1, '["bot-1"]', 'bot-1', '["action:routine-run","action:dataset-write:items"]', 1, 1)
     `).run(id, MINI_APPS_OWNER);
+    db.prepare(`
+      INSERT INTO mini_app_versions (app_id, version, doc, title, description, bindings, created_at)
+      VALUES (?, 1, 'sha256:demo', 'Demo', 'desc', ?, 1)
+    `).run(id, JSON.stringify([{
+      id: "items",
+      datasetId,
+      source: { schema: "main", table: "items" },
+      fields: {
+        id: { column: "id", sourceType: "VARCHAR", as: "text" },
+        status: { column: "status", sourceType: "VARCHAR", as: "text" },
+      },
+      queries: {},
+    }]));
 
     const wss = new WebSocketServer({
       port: 0,
@@ -732,6 +747,14 @@ describe("paired PWA bridge access on Mini App routes", () => {
       });
       expect(actionRes.status).toBe(200);
       expect(runRoutine).toHaveBeenCalledWith({ appId: id, responsibleBotId: "bot-1", routineId: "routine-1" });
+
+      const updateRecordRes = await sendViaBridge("POST", `/api/mini-apps/${id}/action`, {
+        expectedRevision: 1,
+        requestKey: "pwa-update-record-1",
+        action: { kind: "update-record", table: "items", where: { id: "row-1" }, set: { status: "resolved" } },
+      });
+      expect(updateRecordRes.status).toBe(200);
+      expect(updateRecord).toHaveBeenCalledTimes(1);
 
       expect((await sendViaBridge("GET", `/api/mini-apps/${id}/github-activity/media?expectedRevision=1&url=https://mxhan.com/a.png&sha256=${"b".repeat(64)}`)).status).toBe(200);
       expect((await sendViaBridge("GET", `/api/mini-apps/${id}/hongguo/cover?expectedRevision=1&url=https://p.fqnovelpic.com/poster.heic`)).status).toBe(200);
@@ -878,6 +901,7 @@ describe("paired PWA bridge access on Mini App routes", () => {
       fetchMedia.mockRestore();
       bridge.stop();
       db.prepare("DELETE FROM mini_app_receipts WHERE target = ?").run(id);
+      db.prepare("DELETE FROM mini_app_versions WHERE app_id = ?").run(id);
       db.prepare("DELETE FROM mini_app_kv WHERE app_id = ?").run(id);
       db.prepare("DELETE FROM mini_apps WHERE id = ?").run(id);
       await new Promise<void>((resolve) => wss.close(() => resolve()));

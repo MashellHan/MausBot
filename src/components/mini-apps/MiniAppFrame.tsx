@@ -729,8 +729,29 @@ export function mountMiniAppFrame(options: {
     }).finally(() => controllers.delete(controller));
   };
   window.addEventListener("message", handle);
+  const isTouchOrRemotePwa = () => {
+    if (isRemotePwaMode()) return true;
+    const win = container.ownerDocument.defaultView;
+    if (!win) return false;
+    if (typeof win.matchMedia === "function" && win.matchMedia("(pointer: coarse)").matches) return true;
+    return (win.navigator?.maxTouchPoints ?? 0) > 0;
+  };
+  const foregroundEngaged = () => {
+    if (!active || !frameInitialized || !canRunMiniAppFrame()) return false;
+    if (state.status !== "active" || document.app.status !== "active") return false;
+    if (state.revision !== document.app.revision) return false;
+    if (!isTouchOrRemotePwa()) return false;
+    if (container.ownerDocument.visibilityState !== "visible") return false;
+    const iframe = host?.iframe;
+    if (!iframe || !iframe.isConnected) return false;
+    const box = iframe.getBoundingClientRect();
+    return (box.width > 0 && box.height > 0)
+      || (iframe.clientWidth > 0 && iframe.clientHeight > 0)
+      || (container.clientWidth > 0 && container.clientHeight > 0);
+  };
   host = mountAppFrame({
     container, doc: frameDocument, title: document.app.title, frameName: `${MINI_APP_FRAME_NAME_PREFIX}${document.app.id}`, height: 160, fill: true, allowFullscreen: true,
+    foregroundEngaged,
     ...(isRemotePwaMode() ? { sandboxShellUrl: "/mini-app-frame.html" } : {}),
     hostContext: appHostContext({ width: container.clientWidth || 400, maxHeight: appMaxHeight() }), hostVersion: appVersion(),
     adapter: {
