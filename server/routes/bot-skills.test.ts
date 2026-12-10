@@ -37,6 +37,7 @@ async function serve(botId: string) {
     cfg: {} as AppConfig,
     listBotSkills: (bot) => listSkills(bot.id),
     readBotSkillFile: (bot, name) => readSkillFile(bot.id, name),
+    toggleWorkspaceSkill: () => null,
     stagedSkillListing: (staged) => staged,
     team: false,
   })];
@@ -216,6 +217,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
       cfg: {} as AppConfig,
       listBotSkills: () => [],
       readBotSkillFile: () => null,
+      toggleWorkspaceSkill: () => null,
       stagedSkillListing: (staged) => staged,
       team,
     })];
@@ -356,6 +358,7 @@ describe("removing a skill from one bot", () => {
         { name: "engine-notes", origin: "native" },
       ] as never,
       readBotSkillFile: () => null,
+      toggleWorkspaceSkill: () => null,
       stagedSkillListing: (staged) => staged,
       team: false,
     })];
@@ -457,6 +460,7 @@ describe("removing a skill from one bot", () => {
       cfg: { features: { skillsLibrary: true } } as AppConfig,
       listBotSkills: () => [],
       readBotSkillFile: () => null,
+      toggleWorkspaceSkill: () => null,
       stagedSkillListing: (staged) => staged,
       team: false,
     })];
