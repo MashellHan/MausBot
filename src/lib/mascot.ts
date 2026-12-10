@@ -70,13 +70,16 @@ export const MAUS_COLOR_LABEL = {
   chrome: "mascotColor.chrome",
 } as const satisfies Record<MausColor, LocaleKey>;
 
-export const CHROME_GRADIENT: [string, string, string] = ["#F1F4F7", "#AEB8C3", "#66717E"];
-export const CHROME_EYES = "#1E2833";
+export const CHROME_GRADIENT: [string, string, string] = [
+  "light-dark(#000000, #ffffff)",
+  "light-dark(#000000, #ffffff)",
+  "light-dark(#000000, #ffffff)",
+];
+export const CHROME_EYES = "light-dark(#ffffff, #000000)";
 
 export function colorSwatch(color: MausColor): string {
   if (color !== "chrome") return MAUS_COLORS[color];
-  const [light, mid, edge] = CHROME_GRADIENT;
-  return `radial-gradient(circle at 34% 26%, #ffffff 0%, ${light} 20%, ${mid} 55%, ${edge} 100%)`;
+  return "linear-gradient(135deg, #000000 0%, #000000 50%, #ffffff 50%, #ffffff 100%)";
 }
 
 export const MAUS_MOTIONS = [

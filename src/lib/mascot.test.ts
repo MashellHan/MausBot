@@ -51,13 +51,18 @@ describe("silver", () => {
 });
 
 describe("chrome", () => {
-  it("is a colour every picker offers, named Chrome, whose swatch is smooth polished steel", () => {
+  it("is a colour every picker offers, named Chrome, whose swatch splits black and white", () => {
     expect(MAUS_COLOR_NAMES).toContain("chrome");
     expect(t(MAUS_COLOR_LABEL.chrome)).toBe("Chrome");
     const swatch = colorSwatch("chrome");
-    expect(swatch.startsWith("radial-gradient(")).toBe(true);
-    expect(swatch).not.toContain("repeating");
-    for (const tone of CHROME_GRADIENT) expect(swatch).toContain(tone);
+    expect(swatch.startsWith("linear-gradient(")).toBe(true);
+    expect(swatch).toContain("#000000");
+    expect(swatch).toContain("#ffffff");
+    expect(CHROME_GRADIENT).toEqual([
+      "light-dark(#000000, #ffffff)",
+      "light-dark(#000000, #ffffff)",
+      "light-dark(#000000, #ffffff)",
+    ]);
     expect(colorSwatch("blue")).toBe(MAUS_COLORS.blue);
   });
 });
