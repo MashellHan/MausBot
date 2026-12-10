@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
-import { createBotLink, readLinkState as readState, type BotLink } from "./link.ts";
+import { createBotLink, type BotLink } from "./link.ts";
+import { readLinkState as readState } from "./link-self.ts";
 import { peerKey } from "./protocol.ts";
 
 const MAC = "11111111-1111-4111-8111-111111111111", CLOUD = "22222222-2222-4222-8222-222222222222", OTHER = "33333333-3333-4333-8333-333333333333";
