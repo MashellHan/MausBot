@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
+import { contrastRatio } from "@/lib/color-contrast";
+import { rawNeutralBubbleStyle } from "@/lib/raw-presentation";
 import { ChatBusyContext } from "./MessageActions";
 import type { ChatRows } from "./ChatBubble";
 
@@ -193,5 +196,83 @@ describe("ChatBubble", () => {
 
     flushSync(() => compact.click());
     expect(host.querySelector("[data-md]")?.textContent).toBe("First draft answer before review.");
+  });
+
+  it("preserves bg-bubble-user and high-contrast tokens for paired-device/other-speaker user bubbles in raw + simple mode", () => {
+    const rows = makeRows({
+      simple: true,
+      raw: true,
+      bubbleStyle: rawNeutralBubbleStyle,
+      speakerViewer: "desktop-owner",
+    });
+    const pairedUserMessage = makeMessage({
+      id: "u-paired",
+      role: "user",
+      text: "Sent from MX Safari on iPhone",
+      sender: { id: "ses-pwa", name: "MX Safari on iPhone" },
+      intake: { mode: "readonly-concurrent", state: "answered", updatedAt: 60 },
+    });
+    const botReply = makeMessage({
+      id: "b-reply",
+      role: "bot",
+      text: "Acknowledged.",
+    });
+
+    const html = renderToStaticMarkup(
+      createElement(
+        ChatRowsContext.Provider,
+        { value: rows },
+        createElement(
+          "div",
+          null,
+          createElement(Bubble, {
+            message: pairedUserMessage,
+            editing: false,
+            pinned: false,
+            onStartEdit: vi.fn(),
+            onCancelEdit: vi.fn(),
+            onSubmitEdit: vi.fn(),
+            onReply: vi.fn(),
+          }),
+          createElement(Bubble, {
+            message: botReply,
+            editing: false,
+            pinned: false,
+            onStartEdit: vi.fn(),
+            onCancelEdit: vi.fn(),
+            onSubmitEdit: vi.fn(),
+            onReply: vi.fn(),
+          }),
+        ),
+      ),
+    );
+
+    expect(html).toContain("MX Safari on iPhone");
+    expect(html).toContain(">Replied directly</span>");
+    expect(html).not.toContain("bg-[#1c1c1c]");
+    expect(html).not.toContain("text-white");
+    expect(html).not.toContain("user-bubble-colored");
+
+    const userBubbleMatch = html.match(/<div data-chat-bubble="simple" data-look="user-bubble" data-raw-bubble="" class="([^"]+)"/);
+    expect(userBubbleMatch).not.toBeNull();
+    expect(userBubbleMatch![1]).toContain("bg-bubble-user");
+    expect(userBubbleMatch![1]).toContain("text-ink");
+
+    const botBubbleMatch = html.match(/<div data-chat-bubble="simple" data-look="bot-bubble" data-raw-bubble="" class="([^"]+)"/);
+    expect(botBubbleMatch).not.toBeNull();
+    expect(botBubbleMatch![1]).not.toContain("bg-bubble-user");
+    expect(botBubbleMatch![1]).not.toContain("user-bubble-colored");
+
+    const styles = readFileSync("src/styles.css", "utf8");
+    expect(styles).toContain('[data-chat-bubble="simple"][data-raw-bubble][data-look="bot-bubble"]:not(.user-bubble-colored):not(.bg-bubble-user)');
+    expect(styles).not.toContain('[data-chat-bubble="simple"][data-raw-bubble]:not(.user-bubble-colored):not(.bg-bubble-user)');
+    const rawUserBlock = styles.match(/\[data-interface-mode="raw"\] \.bg-bubble-user:not\(\.user-bubble-colored\) \{([\s\S]*?)\}/);
+    expect(rawUserBlock).not.toBeNull();
+    for (const token of ["--color-ink", "--color-ink-secondary", "--color-ink-tertiary", "--color-accent", "--color-danger", "--color-success"]) {
+      const m = rawUserBlock![1]!.match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]+)`));
+      expect(m, token).not.toBeNull();
+      expect(contrastRatio(m![1]!, "#1c1c1c"), `${token} on #1c1c1c`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(m![1]!, "#303030"), `${token} on #303030`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
