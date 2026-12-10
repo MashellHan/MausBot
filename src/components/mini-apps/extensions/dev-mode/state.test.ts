@@ -38,6 +38,7 @@ import { MiniAppExtensionsProvider, useMiniAppBridgeChannel } from "../host";
 import type { MiniAppBridgeMountContext, MiniAppHostExtensionSnapshot } from "../types";
 import {
   DEV_MODE_BRIDGE_EVENT_TOPIC,
+  DEV_MODE_BRIDGE_SYNC_TOPIC,
   DEV_MODE_POINTING_TOPIC,
   DEV_MODE_PROBE_REGION_TOPIC,
 } from "./bridge";
@@ -329,5 +330,64 @@ describe("DevModeProvider (state.tsx)", () => {
 
     unsubProbe?.();
     unsubPoint?.();
+  });
+
+  it("clears point marks when Ask Bot exits, keeps them cleared on bridge sync while closed, and restores them on reopen", async () => {
+    await act(async () => root.render(renderProvider()));
+    let unregister: (() => void) | undefined;
+    await act(async () => {
+      unregister = latestChannel?.registerFrame({
+        document: baseDoc,
+        state: baseState,
+        iframe: {} as HTMLIFrameElement,
+        channel: latestChannel,
+        getInitialized: () => true,
+        postToFrame: (msg: unknown) => postedToFrame.push(msg),
+      } as MiniAppBridgeMountContext);
+    });
+
+    const lastSelectors = () => ([...postedToFrame]
+      .reverse()
+      .find((m) => (m as { method?: string }).method === MARKS_METHOD) as { params?: { selectors?: string[] } } | undefined)?.params?.selectors;
+
+    await act(async () => latest?.setOpen(true));
+    await act(async () => {
+      latestChannel?.publish(DEV_MODE_BRIDGE_EVENT_TOPIC, {
+        appId: baseApp.id,
+        revision: baseApp.revision,
+        event: {
+          kind: "pointed",
+          part: { tag: "button", role: "button", text: "五粮液", selector: "#btn-1", html: "<button>五粮液</button>" },
+        },
+      });
+    });
+    expect(latest?.chips).toHaveLength(1);
+    expect(lastSelectors()).toEqual(["#btn-1"]);
+
+    // Exiting via setOpen(false) / toggleOpen() clears marks immediately while preserving draft chips
+    await act(async () => latest?.toggleOpen());
+    expect(latest?.open).toBe(false);
+    expect(latest?.chips).toHaveLength(1);
+    expect(lastSelectors()).toEqual([]);
+
+    // Bridge resync while Ask Bot is closed must still send empty marks
+    postedToFrame.length = 0;
+    await act(async () => {
+      latestChannel?.publish(DEV_MODE_BRIDGE_SYNC_TOPIC, {});
+    });
+    expect(lastSelectors()).toEqual([]);
+
+    // Reopening Ask Bot restores marks for saved draft chips
+    await act(async () => latest?.setOpen(true));
+    expect(lastSelectors()).toEqual(["#btn-1"]);
+
+    // Exiting via Escape clears marks again
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(latest?.open).toBe(false);
+    expect(lastSelectors()).toEqual([]);
+
+    unregister?.();
   });
 });
