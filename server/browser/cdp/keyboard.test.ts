@@ -311,6 +311,7 @@ describe("Keyboard", () => {
       ["rawKeyDown", "ControlLeft"],
       ["rawKeyDown", "AltLeft"],
       ["rawKeyDown", "KeyC"],
+      ["keyUp", "KeyC"],
       ["keyUp", "AltLeft"],
       ["keyUp", "ControlLeft"],
     ]);
@@ -358,6 +359,7 @@ describe("Keyboard", () => {
     expect(sent.map((e) => [e.params.type, e.params.code])).toEqual([
       ["rawKeyDown", "ShiftLeft"],
       ["keyDown", "KeyZ"],
+      ["keyUp", "KeyZ"],
       ["keyUp", "ShiftLeft"],
     ]);
     expect(kb.modifiers).toBe(0);
