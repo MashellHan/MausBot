@@ -93,11 +93,11 @@ export function SidebarToolsLayoutRow() {
   );
 }
 
-export function PhoneHomeLayoutRow({ simple = false }: { simple?: boolean }) {
+export function PhoneHomeLayoutRow({ simple = false, hideSubtitle = false }: { simple?: boolean; hideSubtitle?: boolean }) {
   const layout = usePhoneHomeLayout();
   return (
     <div data-settings-block="home-layout" className="contents">
-      <SettingRow title={t("settings.appearance.homeLayout")} subtitle={t("settings.appearance.homeLayout.subtitle")}>
+      <SettingRow title={t("settings.appearance.homeLayout")} subtitle={hideSubtitle ? undefined : t("settings.appearance.homeLayout.subtitle")}>
         <Select size="sm" variant={simple ? "ghost" : "field"} className={simple ? undefined : "w-full max-w-[240px]"}
           value={layout}
           aria-label={t("settings.appearance.homeLayout")}

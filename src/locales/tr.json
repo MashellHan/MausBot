@@ -6805,5 +6805,6 @@
   "extensionLogin.deny": "Reddet",
   "extensionLogin.failed": "MausBot bağlanamadı. MausBot üzerinden tekrar dene.",
   "composer.takePhoto": "Fotoğraf çek",
-  "composer.attachPhotoOrFile": "Fotoğraf veya dosya"
+  "composer.attachPhotoOrFile": "Fotoğraf veya dosya",
+  "settings.appearance.homeLayout": "Bot ana sayfa düzeni"
 }

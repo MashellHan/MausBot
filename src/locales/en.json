@@ -9998,7 +9998,7 @@
   "settings.app.updateReadyLine": "{version} · Update ready",
   "settings.appearance.chat": "Chat",
   "settings.appearance.hideThemes": "Hide themes",
-  "settings.appearance.homeLayout": "Home layout",
+  "settings.appearance.homeLayout": "Bot home layout",
   "settings.appearance.homeLayout.cards": "Cards",
   "settings.appearance.homeLayout.compact": "Compact",
   "settings.appearance.homeLayout.list": "List",

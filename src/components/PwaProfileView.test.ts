@@ -98,16 +98,17 @@ describe("PwaProfileView", () => {
     expect(view?.textContent).toContain("Menha");
     expect(view?.textContent).toContain("Mac Studio");
     expect(view?.textContent).toContain("Connected");
-    expect(view?.textContent).toContain("Home layout");
+    expect(view?.textContent).toContain("Bot home layout");
     expect(view?.textContent).toContain("Push notifications");
+    expect(view?.textContent).not.toContain("Choose how bots appear on mobile.");
+    expect(view?.textContent).not.toContain("Follows your computer");
     expect(view?.querySelector('[data-settings-look="simple"][data-pwa-profile-content]')).not.toBeNull();
-    const layoutSelect = view?.querySelector<HTMLSelectElement>('select[aria-label="Home layout"]');
+    const layoutSelect = view?.querySelector<HTMLSelectElement>('select[aria-label="Bot home layout"]');
     expect(layoutSelect?.className.split(/\s+/)).not.toContain("w-full");
     expect(layoutSelect?.className).toContain("bg-transparent");
     const styles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
-    expect(styles).toContain(
-      '[data-testid="pwa-profile-view"] [data-setting-row]:not(:has([data-settings-control]:has(select, [data-settings-segmented], [data-settings-drop]))) > .flex-wrap',
-    );
+    expect(styles).not.toMatch(/:has\([^)]*:has\(/);
+    expect(styles).toContain('[data-testid="pwa-profile-view"] [data-settings-control]:has(select)');
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>("[data-pwa-profile-themes]")?.click();

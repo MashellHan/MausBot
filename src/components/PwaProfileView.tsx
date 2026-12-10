@@ -7,7 +7,6 @@ import { t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
 import { clearPwaAuth, getPwaAuth } from "@/lib/pwa-config";
 import { useMacOffline } from "@/lib/pwa-connection";
-import { resolveSkin, SKINS } from "@/lib/skins";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { AboutDialog } from "./AboutDialog";
@@ -24,7 +23,7 @@ import {
   StatusDot,
 } from "./SettingsPrimitives";
 import { SkinPicker } from "./SkinPicker";
-import { ThemeRow, useSkinChoice } from "./ThemeRow";
+import { ThemeRow } from "./ThemeRow";
 import { WebPushSettingsSection } from "./WebPushSettingsSection";
 import { useAnnouncements } from "./announcements/use-announcements";
 import { SignOutConfirm } from "./settings/SignOutConfirm";
@@ -42,7 +41,6 @@ export function PwaProfileView({
   const place = useSettingsPlace();
   const pwaAuth = getPwaAuth();
   const macOffline = useMacOffline();
-  const skinChoice = useSkinChoice();
   const news = useAnnouncements();
   const [themesOpen, setThemesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -51,7 +49,6 @@ export function PwaProfileView({
   const initials = profileInitials(profile);
   const displayName = profileLabel(profile);
   const hostName = pwaAuth?.serverName || place.name;
-  const currentSkinName = SKINS.find((skin) => skin.id === resolveSkin(skinChoice))?.name;
   const online = connected && !macOffline;
   const connectionTone: "success" | "warning" = online ? "success" : "warning";
   const connectionLabel = macOffline
@@ -125,14 +122,7 @@ export function PwaProfileView({
             <SettingsGroup label={t("settings.appearance.look")} block="pwa-appearance">
               <SettingsRows>
                 <ThemeRow simple />
-                <SettingRow
-                  title={t("settings.theme.title")}
-                  subtitle={
-                    skinChoice === "system"
-                      ? t("settings.simple.themes.followHint")
-                      : currentSkinName
-                  }
-                >
+                <SettingRow title={t("settings.theme.title")}>
                   <button
                     type="button"
                     className="ui-button"
@@ -148,8 +138,8 @@ export function PwaProfileView({
                     <SkinPicker />
                   </div>
                 )}
-                <PhoneHomeLayoutRow simple />
-                <LanguageRow simple />
+                <PhoneHomeLayoutRow simple hideSubtitle />
+                <LanguageRow simple hideSubtitle />
               </SettingsRows>
             </SettingsGroup>
 

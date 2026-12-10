@@ -8538,5 +8538,6 @@
   "extensionLogin.connecting": "연결 중…",
   "extensionLogin.deny": "거부",
   "extensionLogin.failed": "MausBot을 연결하지 못했습니다. MausBot에서 다시 시도해 주세요.",
-  "composer.attachPhotoOrFile": "사진 또는 파일"
+  "composer.attachPhotoOrFile": "사진 또는 파일",
+  "settings.appearance.homeLayout": "Bot 홈 레이아웃"
 }
