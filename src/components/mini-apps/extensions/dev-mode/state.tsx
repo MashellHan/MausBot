@@ -273,10 +273,13 @@ export function DevModeProvider({
     setVersionPillDismissed(false);
   }, [currentRevision, currentTemplateVersion]);
 
+  const showMarks = open || pointing || popoverOpen;
   const pointingRef = useRef(pointing);
   pointingRef.current = pointing;
   const openRef = useRef(open);
   openRef.current = open;
+  const showMarksRef = useRef(showMarks);
+  showMarksRef.current = showMarks;
   const appIdRef = useRef(appId);
   appIdRef.current = appId;
   const revRef = useRef(currentRevision);
@@ -288,12 +291,15 @@ export function DevModeProvider({
     if (!channel) return;
     channel.publish(DEV_MODE_POINTING_TOPIC, pointingRef.current);
     channel.postToActiveFrames(pointMessage(pointingRef.current));
-    channel.postToActiveFrames(marksMessage(marksForApp(chipsRef.current, appIdRef.current, revRef.current)));
+    const activeMarks = showMarksRef.current
+      ? marksForApp(chipsRef.current, appIdRef.current, revRef.current)
+      : [];
+    channel.postToActiveFrames(marksMessage(activeMarks));
   }, [channel]);
 
   useEffect(() => {
     pushBridgeState();
-  }, [pushBridgeState, pointing, draft.chips, appId, currentRevision, host.supportsPointing]);
+  }, [pushBridgeState, showMarks, pointing, open, popoverOpen, draft.chips, appId, currentRevision, host.supportsPointing]);
 
   useEffect(() => {
     if (!channel) return;
@@ -367,6 +373,9 @@ export function DevModeProvider({
         event.preventDefault();
         event.stopPropagation();
         setPopoverOpen(false);
+        if (!pointingRef.current) {
+          setOpen(false);
+        }
         return;
       }
       if (historyOpenRef.current) {

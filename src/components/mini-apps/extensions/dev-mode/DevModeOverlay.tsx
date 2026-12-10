@@ -433,7 +433,10 @@ export function DevModeOverlay({ host }: { host: MiniAppHostExtensionSnapshot })
               <button
                 type="button"
                 data-mini-app-dev-popover-close
-                onClick={() => setPopoverOpen?.(false)}
+                onClick={() => {
+                  setPopoverOpen?.(false);
+                  if (!pointing) setOpen?.(false);
+                }}
                 aria-label={t("common.close")}
                 className="rounded-md p-1 text-ink-secondary hover:bg-inset hover:text-ink"
               >

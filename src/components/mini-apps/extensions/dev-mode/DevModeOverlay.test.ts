@@ -249,4 +249,24 @@ describe("DevModeOverlay", () => {
     await act(async () => pill.querySelector<HTMLButtonElement>("[data-mini-app-dev-restore]")!.click());
     expect(onRestorePrevious).toHaveBeenCalledTimes(1);
   });
+
+  it("closes Ask Bot cleanly when popover close button is clicked while not pointing", async () => {
+    const setPopoverOpen = vi.fn();
+    const setOpen = vi.fn();
+    mockState.devMode = makeDevMode({
+      open: true,
+      pointing: false,
+      popoverOpen: true,
+      setPopoverOpen,
+      setOpen,
+    });
+    await act(async () => root.render(createElement(DevModeOverlay, { host: makeHost() })));
+
+    const closeBtn = hostEl.querySelector<HTMLButtonElement>("[data-mini-app-dev-popover-close]")!;
+    expect(closeBtn).not.toBeNull();
+    await act(async () => closeBtn.click());
+
+    expect(setPopoverOpen).toHaveBeenCalledWith(false);
+    expect(setOpen).toHaveBeenCalledWith(false);
+  });
 });
