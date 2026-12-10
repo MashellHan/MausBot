@@ -8539,5 +8539,11 @@
   "extensionLogin.deny": "거부",
   "extensionLogin.failed": "MausBot을 연결하지 못했습니다. MausBot에서 다시 시도해 주세요.",
   "composer.attachPhotoOrFile": "사진 또는 파일",
-  "settings.appearance.homeLayout": "Bot 홈 레이아웃"
+  "settings.appearance.homeLayout": "Bot 홈 레이아웃",
+  "app.liveHeld.pageTooLarge": "이 페이지는 더 이상 업데이트되지 않아요. index.html이 2MB를 넘어요.",
+  "app.liveHeld.folderTooLarge": "이 페이지는 더 이상 업데이트되지 않아요. 폴더가 5MB를 넘어요.",
+  "app.liveHeld.tooManyFiles": "이 페이지는 더 이상 업데이트되지 않아요. 폴더에 파일이 너무 많아요.",
+  "app.liveHeld.noIndex": "이 페이지는 더 이상 업데이트되지 않아요. 폴더에 index.html이 없어요.",
+  "app.liveHeld.missing": "이 페이지는 더 이상 업데이트되지 않아요. 폴더가 옮겨지거나 삭제됐어요.",
+  "app.liveHeld.told": "{bot}에게 고쳐 달라고 요청했어요."
 }

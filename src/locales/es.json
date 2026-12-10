@@ -7312,5 +7312,11 @@
   "extensionLogin.failed": "No se pudo conectar MausBot. Inténtalo de nuevo desde MausBot.",
   "composer.takePhoto": "Tomar foto",
   "composer.attachPhotoOrFile": "Foto o archivo",
-  "settings.appearance.homeLayout": "Diseño de inicio de bots"
+  "settings.appearance.homeLayout": "Diseño de inicio de bots",
+  "app.liveHeld.pageTooLarge": "Esta página dejó de actualizarse: su index.html supera los 2 MB.",
+  "app.liveHeld.folderTooLarge": "Esta página dejó de actualizarse: su carpeta supera los 5 MB.",
+  "app.liveHeld.tooManyFiles": "Esta página dejó de actualizarse: su carpeta tiene demasiados archivos.",
+  "app.liveHeld.noIndex": "Esta página dejó de actualizarse: su carpeta no tiene index.html.",
+  "app.liveHeld.missing": "Esta página dejó de actualizarse: su carpeta se movió o se eliminó.",
+  "app.liveHeld.told": "Se le pidió a {bot} que lo arregle."
 }

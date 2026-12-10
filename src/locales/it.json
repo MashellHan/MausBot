@@ -12355,5 +12355,11 @@
   "extensionLogin.deny": "Rifiuta",
   "extensionLogin.failed": "Impossibile connettere MausBot. Riprova da MausBot.",
   "composer.attachPhotoOrFile": "Foto o file",
-  "settings.appearance.homeLayout": "Layout home bot"
+  "settings.appearance.homeLayout": "Layout home bot",
+  "app.liveHeld.pageTooLarge": "Questa pagina non si aggiorna più: il suo index.html supera 2 MB.",
+  "app.liveHeld.folderTooLarge": "Questa pagina non si aggiorna più: la sua cartella supera 5 MB.",
+  "app.liveHeld.tooManyFiles": "Questa pagina non si aggiorna più: la sua cartella contiene troppi file.",
+  "app.liveHeld.noIndex": "Questa pagina non si aggiorna più: la sua cartella non ha un index.html.",
+  "app.liveHeld.missing": "Questa pagina non si aggiorna più: la sua cartella è stata spostata o eliminata.",
+  "app.liveHeld.told": "È stato chiesto a {bot} di sistemarla."
 }

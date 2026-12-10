@@ -6806,5 +6806,11 @@
   "extensionLogin.failed": "MausBot bağlanamadı. MausBot üzerinden tekrar dene.",
   "composer.takePhoto": "Fotoğraf çek",
   "composer.attachPhotoOrFile": "Fotoğraf veya dosya",
-  "settings.appearance.homeLayout": "Bot ana sayfa düzeni"
+  "settings.appearance.homeLayout": "Bot ana sayfa düzeni",
+  "app.liveHeld.pageTooLarge": "Bu sayfa artık güncellenmiyor: index.html dosyası 2 MB'ı aşıyor.",
+  "app.liveHeld.folderTooLarge": "Bu sayfa artık güncellenmiyor: klasörü 5 MB'ı aşıyor.",
+  "app.liveHeld.tooManyFiles": "Bu sayfa artık güncellenmiyor: klasöründe çok fazla dosya var.",
+  "app.liveHeld.noIndex": "Bu sayfa artık güncellenmiyor: klasöründe index.html yok.",
+  "app.liveHeld.missing": "Bu sayfa artık güncellenmiyor: klasörü taşındı veya silindi.",
+  "app.liveHeld.told": "{bot} botundan bunu düzeltmesi istendi."
 }
