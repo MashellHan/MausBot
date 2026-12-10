@@ -274,12 +274,57 @@ describe("Computer panel tab", () => {
     expect(selected()).toBe("Bot");
   });
 
-  it("has no tab row in Simple mode, and links the Screen to Browser and Files", async () => {
+  it("exposes Bot, Browser, Data, Files, and Mini Apps tabs in Simple/Raw mode and switches cleanly", async () => {
     fixture.advanced = false;
     await open(makeBot());
-    expect(tabs()).toEqual([]);
-    expect([...document.querySelectorAll<HTMLElement>("[data-computer-panel-link]")].map((link) => link.dataset.computerPanelLink))
-      .toEqual(["browser", "files"]);
+    expect(tabLabels()).toEqual(["Bot", "Browser", "Data", "Files", "Mini Apps"]);
+
+    flushSync(() => tab("Mini Apps").click());
+    await settle();
+    expect(document.querySelector('[data-testid="mini-apps-panel"]')).not.toBeNull();
+
+    flushSync(() => tab("Data").click());
+    await settle();
+    expect(document.querySelector('[data-testid="data-panel"]')).not.toBeNull();
+
+    flushSync(() => tab("Files").click());
+    await settle();
+    expect(document.querySelector('[data-testid="computer-files"]')).not.toBeNull();
+
+    flushSync(() => tab("Browser").click());
+    await settle();
+    expect(document.querySelector('[data-testid="browser-off"]')).not.toBeNull();
+  });
+
+  it("opens pinned Mini Apps via initialBotPanelView in Simple/Raw mode", async () => {
+    fixture.advanced = false;
+    localStorage.setItem("omb-mini-app-bot-pin:scout", "pinned-app-1");
+    await open(makeBot());
+    expect(selected()).toBe("Mini Apps");
+    expect(document.querySelector('[data-testid="mini-apps-panel"]')).not.toBeNull();
+    localStorage.removeItem("omb-mini-app-bot-pin:scout");
+  });
+
+  it("omits Mini Apps tab in Remote PWA mode while keeping Data and Files", async () => {
+    fixture.advanced = false;
+    const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      await open(makeBot());
+      expect(tabLabels()).toEqual(["Bot", "Browser", "Data", "Files"]);
+    } finally {
+      setActivePwaAuth(null);
+    }
   });
 
   it("points every selected trigger at its panel and the panel back", async () => {

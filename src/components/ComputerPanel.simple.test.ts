@@ -110,7 +110,7 @@ const { ComputerPanel } = await import("./ComputerPanel");
 const { WorksOnGrid } = await import("./WorksOnGrid");
 const { FullScreenButton } = await import("./FullScreenButton");
 const { CloudBackendPicker } = await import("./CloudBackendPicker");
-const { PanelBotSettingsButton, SimplePanelHeading, SimplePanelLinks } = await import("./ComputerPanelHeading");
+const { PanelBotSettingsButton, SimplePanelHeading } = await import("./ComputerPanelHeading");
 const { SimpleVpsChoices } = await import("./SimpleVpsChoices");
 const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
 const { KeyRow } = await import("./keys/KeyRow");
@@ -175,16 +175,12 @@ function render(forBot: Bot, props: { onOpenVmWorkspace?: (botId: string) => voi
   return { html, nodes: all, buttons, button };
 }
 
-function panelLinks(rendered: ReturnType<typeof render>): Node[] {
-  const found = rendered.nodes.find((node) => node.type === SimplePanelLinks);
-  return found ? nodes(SimplePanelLinks(found.props as Parameters<typeof SimplePanelLinks>[0])).filter((node) => node.props["data-computer-panel-link"]) : [];
-}
-
-function renderOn(view: "files" | "browser", forBot: Bot) {
-  const heading = render(forBot).nodes.find((node) => node.type === SimplePanelHeading)!;
-  if (heading.props.view !== "computer") (heading.props.onChoose as (view: string) => void)("computer");
-  const link = panelLinks(render(forBot)).find((node) => node.props["data-computer-panel-link"] === view)!;
-  (link.props.onClick as () => void)();
+function renderOn(view: "files" | "browser" | "data" | "mini-apps", forBot: Bot) {
+  const rendered = render(forBot);
+  const bar = rendered.nodes.find((node) => node.props["data-testid"] === "computer-tabs")!;
+  const tabId = `computer-panel-tabs-tab-${view}`;
+  const btn = nodes(bar.props.children).find((node) => node.type === "button" && node.props.id === tabId)!;
+  (btn.props.onClick as () => void)();
   return render(forBot);
 }
 
@@ -223,10 +219,10 @@ beforeEach(() => {
 });
 
 describe("Computer panel tabs", () => {
-  it("centres Advanced's tabs as a pill with close pinned right, and gives Simple no tab row and no close", () => {
+  it("centres Advanced's tabs as a pill with close pinned right, and gives Simple a top tab row with close pinned right", () => {
     const simple = render(makeBot());
-    expect(simple.nodes.find((node) => node.props.role === "tablist")).toBeUndefined();
-    expect(simple.nodes.find((node) => node.props["aria-label"] === "Close the Screen panel")).toBeUndefined();
+    expect(simple.nodes.find((node) => node.props.role === "tablist")).toBeDefined();
+    expect(simple.nodes.find((node) => node.props["aria-label"] === "Close the Screen panel")).toBeDefined();
     const simpleRow = simple.nodes.find((node) => Children.toArray(node.props.children)
       .some((child) => isValidElement(child) && (child as Node).type === SimplePanelHeading))!;
     expect(String(simpleRow.props.className).split(" ")).toContain("min-h-[34px]");
@@ -270,17 +266,20 @@ describe("Computer panel tabs", () => {
     expect(rendered.nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
   });
 
-  it("opens on the Screen view in Simple whatever view was stored, with a Screen back from any other view", () => {
-    fixture.view.current = "files";
-    const opened = render(makeBot());
-    expect(opened.nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
+  it("restores the stored view in Simple, with a Screen back from any other view", () => {
     const heading = (rendered: ReturnType<typeof render>) => {
       const found = rendered.nodes.find((node) => node.type === SimplePanelHeading)!;
       return nodes(SimplePanelHeading(found.props as Parameters<typeof SimplePanelHeading>[0]));
     };
+    const opened = render(makeBot());
+    expect(opened.nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
     expect(heading(opened).find((node) => node.props["data-computer-panel-back"])?.props["data-computer-panel-back"]).toBe("panel");
-    expect(opened.html).not.toContain("data-computer-panel-close");
-    const files = renderOn("files", makeBot());
+    expect(opened.html).toContain("data-computer-panel-close");
+
+    fixture.values = [];
+    fixture.own = 0;
+    fixture.view.current = "files";
+    const files = render(makeBot());
     expect(files.html).toContain('data-testid="computer-files"');
     const back = heading(files).find((node) => node.props["data-computer-panel-back"])!;
     expect(back.props["data-computer-panel-back"]).toBe("screen");
@@ -289,31 +288,24 @@ describe("Computer panel tabs", () => {
     expect(render(makeBot()).nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
   });
 
-  it("links the Screen view in Simple to the browser, the files this chat changed, and a phone while one is connected", () => {
-    const links = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.type === SimplePanelLinks)?.props.views;
+  it("shows Bot, Browser, Data, Files, and Mini Apps tabs in Simple mode", () => {
     const opened = render(makeBot());
-    expect(links(opened)).toEqual(["browser", "files"]);
-    expect(opened.html).toContain('data-computer-panel-link="browser"');
-    expect(opened.html).toContain('data-computer-panel-link="files"');
-    (panelLinks(opened).find((node) => node.props["data-computer-panel-link"] === "files")!.props.onClick as () => void)();
-    expect(render(makeBot()).html).toContain('data-testid="computer-files"');
+    expect(tabs(opened)).toEqual(["Bot", "Browser", "Data", "Files", "Mini Apps"]);
+    expect(renderOn("files", makeBot()).html).toContain('data-testid="computer-files"');
     fixture.values = [];
     fixture.own = 0;
     expect(renderOn("browser", makeBot()).html).toContain("BROWSER-PANEL");
     fixture.values = [];
     fixture.own = 0;
     fixture.android = true;
-    expect(links(render(makeBot()))).toEqual(["android", "browser", "files"]);
-    fixture.advanced = true;
-    expect(links(render(makeBot()))).toBeUndefined();
+    expect(tabs(render(makeBot()))).toEqual(["Bot", "Phone", "Browser", "Data", "Files", "Mini Apps"]);
   });
 
-  it("opens on the Browser view in Simple only when the open asked for it, once", () => {
+  it("opens on the Browser view in Simple when asked or stored, and consumes the one-shot request", () => {
     askComputerPanelView("scout", "browser");
     expect(render(makeBot()).html).toContain("BROWSER-PANEL");
     fixture.values = [];
     fixture.own = 0;
-    fixture.view.current = "browser";
     expect(render(makeBot()).html).not.toContain("BROWSER-PANEL");
   });
 
@@ -663,7 +655,7 @@ describe("Technical controls", () => {
     expect(simple.nodes.some((node) => node.type === PanelBotSettingsButton)).toBe(false);
     expect(simple.nodes.some((node) => node.type === CloudBackendPicker)).toBe(false);
     expect(simple.html).not.toContain("Works on");
-    expect(simple.nodes.find((node) => node.props["data-testid"] === "computer-tabs")).toBeUndefined();
+    expect(tabs(simple)).not.toContain("Routines");
 
     fixture.advanced = true;
     fixture.values = [];
