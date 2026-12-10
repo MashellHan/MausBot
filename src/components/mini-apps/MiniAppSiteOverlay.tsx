@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
+import { randomUuid } from "@/lib/random-uuid";
 import { REPORT_SITE_FRAME_ALLOW, SITE_THUMB_SANDBOX } from "@/lib/published-apps";
 import { SiteFrame } from "../published-apps/SiteFrame";
 import { dailyXPageAllowed } from "./daily-x-host";
@@ -37,7 +38,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
     };
     const challenge = () => {
       if (failed) return;
-      nonce = window.crypto.randomUUID();
+      nonce = randomUuid();
       loading();
       element.contentWindow?.postMessage({ [channel]: 1, type: "challenge", nonce }, origin);
     };
