@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "15d2d6af85dc98a53bb6bbe6d8acd4099c2d84bf",
-  "lastSyncedUpstreamTag": "v0.1.200-28-g15d2d6af85",
-  "lastSyncedAt": "2026-12-10",
+  "lastSyncedUpstreamSha": "462f1874f0f9c3d74fba783406504a2e299413fb",
+  "lastSyncedUpstreamTag": "v0.1.201-5-g462f1874f0",
+  "lastSyncedAt": "2026-12-11",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -49,7 +49,10 @@
     "#2300",
     "#2301",
     "#2302",
-    "#2303"
+    "#2303",
+    "#2336",
+    "#2337",
+    "#2338"
   ],
   "explicitDispositions": [
     {
@@ -1876,6 +1879,87 @@
       "upstreamSha": "8f23bf6eab,36f5e324bc,01b5742ee3",
       "decision": "DEFERRED_PREREQ_GAP",
       "reason": "Q21 (decisions-2026-12-10.md): Routine scripts VM, confirmable cards/fetch, and approved-app/memory/call caps directly import psychoscript introduced by excluded #8736 (Skill Burgers); held with #8857 pending user ruling on standalone psychoscript."
+    },
+    {
+      "upstreamPrs": [
+        "#9330",
+        "#9342"
+      ],
+      "upstreamSha": "76bee28698,3597bf62b6",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2336"
+      ],
+      "reason": "Ported live pages 2 MB index.html limit, size-refusal wake, and Windows test fix across 16 maintained locales with rebuilt fork agent-catalog goldens in #2336 (Wave 13C, 8fdedfba8e); excluded shared/app-frame/app-host.html (per D2/Q6) and fa/id/th locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9297",
+        "#9315",
+        "#9329"
+      ],
+      "upstreamSha": "6edbee7519,ad8f542fea,793533dc75",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2337"
+      ],
+      "reason": "Ported Skill Finder page and workspace skills library across all 16 maintained locales in #2337 (Wave 13B, 68c7998f11), preserving fork Agent Team, Bot Sections, Quote Reply, Usage, Mini Apps, and Tailscale; excluded fa/id/th locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9286",
+        "#9339",
+        "#9347",
+        "#9346",
+        "#9343",
+        "#9344",
+        "#9310",
+        "#9326"
+      ],
+      "upstreamSha": "3d05444ccd,05ea0cdd45,7513970d37,b8864985a7,ebbcf844d4,a02d06632d,c9b53d6a2f,462f1874f0",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2338"
+      ],
+      "reason": "Ported Composio disconnect guard (#9286), cloud-home lent memory priming (#9339), phone dashboard routes (#9347), concise replies (#9346), bot-link backup exclusion (#9343), My Cloud export job and backoff (#9344), backup limit recovery (#9310, preserving Q10-b and fork Claude noUsage), and MausBot MCP cloud-move handover (#9326) in #2338 (Wave 13A, 52d274b78e); omitted absent server/bot-link/link-peers.ts and link-state.ts from #9343."
+    },
+    {
+      "upstreamPrs": [
+        "#9311",
+        "#9349"
+      ],
+      "upstreamSha": "cc4c43608d,edecb2c79b",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream v0.1.201 release version bump, upstream ratchet table snapshot, and v0.1.201 release announcement card."
+    },
+    {
+      "upstreamPrs": [
+        "#9338"
+      ],
+      "upstreamSha": "b7974662a0",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Rebuilds shared/app-frame/app-host.html for 2 MB page index; app-host.html is explicitly excluded per D2/Q6 to protect fork Mini Apps sandbox."
+    },
+    {
+      "upstreamPrs": [
+        "#9331",
+        "#9348"
+      ],
+      "upstreamSha": "7d819b013f,ff950dbaae",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Q21: Routine scripts updates (Composio meta-tools/exact toolkits/waiting turns and memory check cutoff) build directly on Q21-held psychoscript stack (#8940/#9256/#9275; absent routine-script* files)."
+    },
+    {
+      "upstreamPrs": [
+        "#9257"
+      ],
+      "upstreamSha": "6698062964",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Streamline Devices settings, mode-card add flow, Tailscale discovery, and device-row bot moves depends on 8 absent upstream Devices/Places files (DevicesPage.tsx, AddDevicePanel.tsx, DeviceDetails.tsx, AccessList.tsx, ServerSetup.tsx, src/lib/devices.ts) and conflicts with fork custom Tailscale UI (#2157/#2132)."
     }
   ],
   "historicalGapBackfill": {
