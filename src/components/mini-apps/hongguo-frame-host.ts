@@ -1,4 +1,5 @@
 import { api, ApiError } from "@/state/api";
+import { randomUuid } from "@/lib/random-uuid";
 import { utf8Bytes } from "../../../shared/app";
 import { type HongguoFrameContext, type HongguoFrameNotice, type HongguoFramePlayback,
   type HongguoFrameReply, type HongguoPlayerBounds, type HongguoPlayerPosition, type HongguoPlayerRestore } from "../../../shared/hongguo-frame";
@@ -239,7 +240,7 @@ export function mountManagedHongguoFrame({ container, iframe, document, getState
       }
       if (playback.status !== "ready" || !series || !episode) return fail(503);
       const source = scopedMediaUrl(playback.mediaUrl, app.id, app.revision);
-      const playbackId = win.crypto.randomUUID();
+      const playbackId = typeof win.crypto?.randomUUID === "function" ? win.crypto.randomUUID() : randomUuid();
       handles.set(playbackId, { source, durationSeconds: playback.durationSeconds, entry: { seriesId: series.id,
         seriesTitle: series.title, coverUrl: series.coverUrl, episodeId: episode.id, episodeTitle: episode.title, episodeNumber: episode.number } });
       for (const key of handles.keys()) {

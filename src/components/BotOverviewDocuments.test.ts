@@ -41,6 +41,7 @@ const render = (selected = bot()) => act(async () => root.render(createElement(B
 const entry = (kind: string) => host.querySelector<HTMLButtonElement>(`[data-panel-page="${kind}"]`)!;
 const page = () => host.querySelector<HTMLElement>("[data-bot-document]");
 const editor = () => page()?.querySelector<HTMLTextAreaElement>("textarea");
+const backButton = () => page()!.querySelector<HTMLButtonElement>("[data-panel-back]")!;
 const button = (label: string) => [...page()!.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === label)!;
 const click = (item: HTMLElement) => act(async () => item.click());
 const type = (text: string) => act(async () => {
@@ -72,7 +73,8 @@ describe("Bot overview documents", () => {
     await render();
     expect([...host.firstElementChild!.children].map((node) => node.textContent)).toEqual(["Suggested", "SoulMemoryAgent MD", "Computer"]);
     await click(entry("soul"));
-    expect(document.activeElement).toBe(button("Back"));
+    expect(document.activeElement).toBe(backButton());
+    expect(backButton().getAttribute("aria-label")).toBe("Back to Back");
     expect(fixture.api).toHaveBeenNthCalledWith(1, "/api/bots/atlas/documents/soul", expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(editor()?.getAttribute("aria-label")).toBe("SOUL.md");
     expect(editor()?.value).toBe("");
@@ -247,7 +249,7 @@ describe("Bot overview documents", () => {
     await click(entry("memory"));
     expect(editor()).toBeNull();
     expect(fixture.api).not.toHaveBeenCalled();
-    await click(button("Back"));
+    await click(backButton());
     await click(entry("soul"));
     expect(page()?.querySelector('[role="alert"]')?.textContent).toBe("Cannot read this bot");
     expect(editor()).toBeNull();

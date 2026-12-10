@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2, Pin, RotateCw } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
+import { randomUuid } from "@/lib/random-uuid";
 import { api, ApiError, useStore } from "@/state/store";
 import type { MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
@@ -19,10 +20,7 @@ import { parseMiniAppUpdateInfo, type MiniAppUpdateApply, type MiniAppUpdateCand
 import { PwaMiniAppUpdateBanner, PwaMiniAppUpdateButton, type PwaMiniAppUpdateNotice } from "./PwaMiniAppUpdateButton";
 
 function createUpdateRequestKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `pwa-update-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return randomUuid();
 }
 
 type InventoryResponse = { apps: MiniAppSummary[] };
