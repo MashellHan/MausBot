@@ -21,8 +21,8 @@ vi.mock("@/state/store", async (importOriginal) => {
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("@/lib/use-slash-skills", () => ({
-  useSlashSkills: (_botId: string | undefined, _threadId: string, active: boolean) =>
-    active ? [{ name: "standup", description: "Writes the weekly standup note." }] : [],
+  useSlashSkills: (botIds: readonly string[] | undefined, _threadId: string, active: boolean) =>
+    active && botIds?.length ? [{ name: "standup", description: "Writes the weekly standup note." }] : [],
 }));
 vi.mock("./CallView", () => ({ CallButton: () => null }));
 const sideApi = vi.hoisted(() => vi.fn());
@@ -70,8 +70,8 @@ describe("the / menu in the composer", () => {
     vi.unstubAllGlobals();
   });
 
-  function fill(text: string, caret = text.length) {
-    flushSync(() => restoreComposerDraft(draftId, { text, attachments: [] }));
+  function fill(text: string, caret = text.length, on = draftId) {
+    flushSync(() => restoreComposerDraft(on, { text, attachments: [] }));
     const input = container.querySelector("textarea")!;
     input.setSelectionRange(caret, caret);
     flushSync(() => input.dispatchEvent(new KeyboardEvent("keyup", { key: "/", bubbles: true })));
@@ -198,6 +198,17 @@ describe("the / menu in the composer", () => {
     expect(input.value).toBe("use /standup later");
   });
 
+  it("offers the room's shared skills in a room", () => {
+    const room: Group = {
+      id: "room", threadId: "room-thread", name: "Launch", memberIds: [bot.id],
+      defaultResponder: { kind: "member", botId: bot.id }, bulletin: "", unread: false, createdAt: 1, messages: [],
+    };
+    flushSync(() => root.render(createElement(Composer, { group: room, members: [bot] })));
+    const roomDraft = `group:${room.id}:${room.threadId}`;
+    fill("/", 1, roomDraft);
+    expect(labels()).toEqual(expect.arrayContaining(["/standup"]));
+    restoreComposerDraft(roomDraft, { text: "", attachments: [] });
+  });
   it("opens nothing inside a path or link", () => {
     fill("open notes/st");
     expect(options()).toEqual([]);
