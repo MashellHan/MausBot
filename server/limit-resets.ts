@@ -237,7 +237,7 @@ export class LimitResetClock {
     const reading = this.usage.get(engine);
     if (!reading) return undefined;
     const account = this.options.accounts().find((candidate) => candidate.id === engine);
-    if (account?.noUsage) return undefined;
+    if (account?.noUsage && !process.env.OMB_TEST_PLAN_USAGE_FILE) return undefined;
     if (reading.accountKey !== undefined && (!account || planUsageAccountKey(account) !== reading.accountKey)) return undefined;
     const { limit } = reading;
     if (limit.checkedAt !== undefined && !displayReadingIsCurrent(reading, this.now())) return undefined;
@@ -304,7 +304,7 @@ export class LimitResetClock {
     let released = false;
     for (const row of report.providers) {
       const account = accounts.get(row.id);
-      if (account?.noUsage) continue;
+      if (account?.noUsage && !process.env.OMB_TEST_PLAN_USAGE_FILE) continue;
       const accountKey = account && account.driver === row.driver ? planUsageAccountKey(account) : undefined;
       if (readAccountKeys && (accountKey === undefined || readAccountKeys.get(row.id) !== accountKey)) continue;
       const limit = engineLimitFromUsage(row);

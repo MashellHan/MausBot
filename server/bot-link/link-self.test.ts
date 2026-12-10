@@ -28,7 +28,7 @@ function open(record: unknown, environmentId?: string) {
   const text = JSON.stringify(record), lines: string[] = [];
   writeFileSync(join(dir, "bot-link.json"), text);
   const link = createBotLink({ dataDir: dir, ...(environmentId ? { environmentId } : {}), coordinator: () => { throw new Error("not run"); }, bots: () => [], bot: () => undefined, level: () => "full",
-    openThread: () => undefined, hasThread: () => false, personName: () => undefined, sentRow: () => {}, resultRow: () => {}, kick: () => {}, log: (line) => lines.push(line) });
+    senderProblem: () => undefined, openThread: () => undefined, hasThread: () => false, personName: () => undefined, sentRow: () => {}, resultRow: () => {}, kick: () => {}, log: (line) => lines.push(line) });
   links.push(link);
   return { link, lines, kept: () => readFileSync(join(dir, "bot-link.json"), "utf8") === text };
 }

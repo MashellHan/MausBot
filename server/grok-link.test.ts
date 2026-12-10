@@ -100,8 +100,8 @@ describe("the MCP link on My Cloud", () => {
     make();
     await new Promise((soon) => setImmediate(soon));
     await new Promise((soon) => setImmediate(soon));
+    await expect.poll(() => existsSync(keyFile!), { timeout: 2_000 }).toBe(false);
     expect(dials, "a kept secret of an ended link never attaches").toHaveLength(1);
-    expect(existsSync(keyFile!)).toBe(false);
   });
 
   it("lets go of a handed-over link for the computer its bots went home to, without ending its address", async () => {

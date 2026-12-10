@@ -47,7 +47,7 @@ const AUTH: Record<string, RequestAuth> = {
   owner: { kind: "loopback", scopes: ["admin", "client"] },
   service: { kind: "loopback", scopes: ["client"], trust: "service" },
   cloudOwner: asSession(signedIn({}, "owner's browser")),
-  guest: asSession(signedIn({ audience: "guest", scopes: ["client"] }, "a friend's phone")),
+  guest: asSession(signedIn({ scopes: ["client"] }, "a friend's phone")),
 };
 /** The link where index.ts puts it: on the desktop app's own server, on a personal My Cloud, or nowhere. */
 const linkOn = (place: { desktopManaged?: boolean; cloudHome?: boolean; cloudPersonal?: boolean; hosted?: boolean }) => mcpLinkPlace({
