@@ -39,7 +39,7 @@ describe("body builders", () => {
   it("builds the rounded Baymax cursor outline on the 200x200 stage", () => {
     const cursor = BODY_DEFS.find(s => s.id === "cursor");
     expect(cursor.viewBox).toEqual([0, 0, 200, 200]);
-    expect(cursor.d.startsWith("M100 8C") || cursor.d.startsWith("M100 8 C")).toBe(true);
-    expect(cursor.d.trimEnd().endsWith("100 8Z") || cursor.d.trimEnd().endsWith("100 8 Z")).toBe(true);
+    expect(cursor.d.startsWith("M100 20C") || cursor.d.startsWith("M100 20 C")).toBe(true);
+    expect(cursor.d.trimEnd().endsWith("100 20Z") || cursor.d.trimEnd().endsWith("100 20 Z")).toBe(true);
   });
 });

@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v18", shell);
+    harness.storeMap.set("omb-pwa-shell-v19", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -185,7 +185,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v18", shell);
+    harness.storeMap.set("omb-pwa-shell-v19", shell);
 
     for (const url of [
       "https://mausbot.mxhan.com/mini-app-frame",
