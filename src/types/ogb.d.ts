@@ -435,6 +435,9 @@ const __APP_VERSION__: string;
       onOpenAppSettings?(cb: (section?: "organization" | "cloud" | "cloud-settings" | "cloud-add" | "cloud-add-howto" | import("../state/store").SettingsPageId) => void): () => void;
       /** Context-menu Reload triggered inside an embedded Mini App subframe: reload only the active Mini App. */
       onMiniAppReload?(cb: () => void): () => void;
+      openMiniAppPip?(options: { kind: "daily-x"; url?: string }): Promise<boolean>;
+      closeMiniAppPip?(): Promise<boolean>;
+      onMiniAppPipState?(cb: (state: { open: boolean }) => void): () => void;
       /** Updates the native Dock/taskbar unread indicator. */
       setUnreadCount?(count: number): void;
       /** Opens a live desktop as a sandboxed window owned by OpenMausBot. */

@@ -50,6 +50,7 @@ import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs
 import { appPermissionHandlers, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameBlinkSettings, createAppFrameFallback } from "./app-frame-guard.mjs";
 import { installDailyXFrameGuards } from "./daily-x-frame.mjs";
+import { createMiniAppPipController, createPipStateFile } from "./mini-app-pip-window.mjs";
 import { createGithubActivityFrameGuards } from "./github-activity-frame.mjs";
 import { writeClipboardText } from "./clipboard-write.mjs";
 import {
@@ -173,6 +174,13 @@ let unreadCount = 0;
 let unreadOverlayIcon;
 
 const windowStateFile = createWindowStateFile({ file: () => path.join(app.getPath("userData"), "window-state.json"), log: message => slog(message) });
+const miniAppPip = createMiniAppPipController({
+  createWindow: (options) => new BrowserWindow(options),
+  getWorkAreas: () => screen.getAllDisplays().map((d) => d.workArea),
+  stateFile: createPipStateFile({ file: () => path.join(app.getPath("userData"), "mini-app-pip-window-state.json"), log: (msg) => slog(msg) }),
+  openExternal: (safeUrl) => shell.openExternal(safeUrl),
+  onStateChanged: (next) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mini-app-pip:state", next); },
+});
 
 function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
@@ -2186,6 +2194,14 @@ ipcMain.handle("window:state", (event) => {
 });
 
 // Links resolved after Chromium's click gesture ended would be blocked as popups via window.open.
+ipcMain.handle("mini-app-pip:open", localOnly("mini-app-pip:open", (event, input) => {
+  requireMainWindowSender(event);
+  return miniAppPip.open(input);
+}));
+ipcMain.handle("mini-app-pip:close", localOnly("mini-app-pip:close", (event) => {
+  requireMainWindowSender(event);
+  return miniAppPip.close();
+}));
 ipcMain.handle("desktop:open-external", localOnly("desktop:open-external", async (_event, rawUrl) => {
   await shell.openExternal(externalLinkUrl(rawUrl));
   return true;

@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Maximize, Minimize, Pin, RotateCw, Shrink } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Maximize, Minimize, PictureInPicture2, Pin, RotateCw, Shrink } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -106,8 +106,8 @@ function MiniAppPinButton({ pinBotName, pinnedToBot, portalContainer, onToggle }
 }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
-  canRestore, canReorder = false, pinBotName, pinnedToBot = false, maximized = false, fullscreen = false, portalContainer = null,
-  libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder, onMaximize, onFullscreen }: {
+  canRestore, canReorder = false, pinBotName, pinnedToBot = false, maximized = false, fullscreen = false, pipOpen = false, portalContainer = null,
+  libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder, onMaximize, onFullscreen, onTogglePip }: {
   apps: MiniAppSummary[] | null;
   selected: MiniAppSummary | null;
   selectedId: string | null;
@@ -122,6 +122,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   pinnedToBot?: boolean;
   maximized?: boolean;
   fullscreen?: boolean;
+  pipOpen?: boolean;
   portalContainer?: HTMLElement | null;
   libraryPopover: ReactNode;
   tabListRef: RefObject<HTMLDivElement | null>;
@@ -134,6 +135,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   onReorder?(appIds: string[]): void;
   onMaximize?(): void;
   onFullscreen?(): void;
+  onTogglePip?(): void;
 }) {
   const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const appIds = apps?.map((app) => app.id) ?? [];
@@ -201,6 +203,19 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
           )}
           <MiniAppHeaderActionsSlot />
           <button type="button" disabled={checking || actionsBusy} aria-label={t("computer.miniApps.refresh")} title={t("computer.miniApps.refresh")} onClick={onRefresh} className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"><RotateCw size={15} aria-hidden="true" /></button>
+          {onTogglePip && (
+            <button
+              type="button"
+              data-mini-app-pip
+              aria-pressed={pipOpen}
+              aria-label={t(pipOpen ? "browser.pip.close" : "browser.pip.open")}
+              title={t(pipOpen ? "browser.pip.close" : "browser.pip.open")}
+              onClick={onTogglePip}
+              className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <PictureInPicture2 size={15} aria-hidden="true" />
+            </button>
+          )}
           {onMaximize && (
             <button
               type="button"
@@ -302,7 +317,7 @@ export function MiniAppsEmptyState({ onOpenLibrary }: { onOpenLibrary(): void })
 }
 
 export function MiniAppContent({ selected, document, appState, owner, nativeGuard, currentHead, stale, storageKey, frameEpoch,
-  refreshKey, error, addDefault, revoked, changed, handleRuntimeReady }: {
+  refreshKey, error, addDefault, revoked, changed, handleRuntimeReady, onSiteUrlChange }: {
   selected: MiniAppSummary;
   document: MiniAppDocument | null;
   appState: MiniAppState | null;
@@ -318,6 +333,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   revoked(): void;
   changed(): void;
   handleRuntimeReady(info: { appId: string; revision: number; templateVersion: number }): void;
+  onSiteUrlChange?(url: string): void;
 }) {
   const frameGuard = nativeGuard || canRunMiniAppFrame();
   const trustedDesktopPage = isTrustedDesktopMiniAppPage();
@@ -358,7 +374,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
       {document && appState ? <>
         {managedSite || managedHongguo
           ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState}
-            site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} />
+            site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onSiteUrlChange={onSiteUrlChange} />
           : appState.status === "active" && frameGuard && nativeInstalled ? hongguoCurrent
           ? <HongguoView key={JSON.stringify([storageKey, document.app.id, document.app.revision])} document={document} state={appState}
             storageKey={storageKey} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
@@ -380,7 +396,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
             ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
             : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
-              document={document} state={appState} onRevoked={revoked} />
+              document={document} state={appState} onRevoked={revoked} onSiteUrlChange={onSiteUrlChange} />
             : githubActivityCurrent ? <GitHubActivityWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
               document={document} state={appState} onRevoked={revoked} />
             : <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onRuntimeReady={handleRuntimeReady} />

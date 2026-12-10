@@ -13,10 +13,11 @@ type Phase = "loading" | "ready" | "failed";
 const views = ["web", "saved"] as const;
 type View = typeof views[number];
 
-export function DailyXWholePage({ document, state, onRevoked }: {
+export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   onRevoked(): void;
+  onSiteUrlChange?(url: string): void;
 }) {
   const tabId = useId();
   const tabs = useRef<HTMLDivElement>(null);
@@ -51,8 +52,12 @@ export function DailyXWholePage({ document, state, onRevoked }: {
       if (message.type === "ready") {
         if (challenge.current === null || message.nonce !== challenge.current) return;
         challenge.current = null;
+        onSiteUrlChange?.(`${DAILY_X_ORIGIN}${message.path}`);
         setPhase("ready");
-      } else if (message.type === "shown") beginHandshake();
+      } else if (message.type === "shown") {
+        onSiteUrlChange?.(`${DAILY_X_ORIGIN}${message.path}`);
+        beginHandshake();
+      }
       else {
         challenge.current = null;
         setNavigation((value) => value + 1);
@@ -61,7 +66,7 @@ export function DailyXWholePage({ document, state, onRevoked }: {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [beginHandshake]);
+  }, [beginHandshake, onSiteUrlChange]);
 
   const retry = () => {
     challenge.current = null;
