@@ -4712,5 +4712,6 @@
   "extensionLogin.deny": "Refuser",
   "extensionLogin.failed": "Impossible de connecter MausBot. Réessayez depuis MausBot.",
   "composer.takePhoto": "Prendre une photo",
-  "composer.attachPhotoOrFile": "Photo ou fichier"
+  "composer.attachPhotoOrFile": "Photo ou fichier",
+  "settings.appearance.homeLayout": "Disposition des bots"
 }

@@ -8008,5 +8008,6 @@
   "extensionLogin.deny": "Odrzuć",
   "extensionLogin.failed": "Nie udało się połączyć MausBota. Spróbuj ponownie z poziomu MausBota.",
   "composer.takePhoto": "Zrób zdjęcie",
-  "composer.attachPhotoOrFile": "Zdjęcie lub plik"
+  "composer.attachPhotoOrFile": "Zdjęcie lub plik",
+  "settings.appearance.homeLayout": "Układ strony głównej botów"
 }

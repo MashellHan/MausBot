@@ -4570,5 +4570,6 @@
   "extensionLogin.deny": "अस्वीकार करें",
   "extensionLogin.failed": "MausBot कनेक्ट नहीं हो सका। MausBot से फिर से कोशिश करें।",
   "composer.takePhoto": "फ़ोटो लें",
-  "composer.attachPhotoOrFile": "फ़ोटो या फ़ाइल"
+  "composer.attachPhotoOrFile": "फ़ोटो या फ़ाइल",
+  "settings.appearance.homeLayout": "बॉट होम लेआउट"
 }

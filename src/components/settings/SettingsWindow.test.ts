@@ -186,7 +186,7 @@ describe("the Settings window", () => {
     expect(simple).toContain("Light or dark");
     expect(simple).toContain("Browse themes");
     expect(simple).toContain('data-settings-block="home-layout"');
-    expect(simple).toContain("Home layout");
+    expect(simple).toContain("Bot home layout");
     for (const option of ["List", "Cards", "Compact"]) expect(simple).toContain(`>${option}</option>`);
   });
 

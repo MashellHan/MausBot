@@ -8062,5 +8062,6 @@
   "extensionLogin.deny": "Отклонить",
   "extensionLogin.failed": "Не удалось подключить MausBot. Попробуйте снова из MausBot.",
   "composer.takePhoto": "Сделать фото",
-  "composer.attachPhotoOrFile": "Фото или файл"
+  "composer.attachPhotoOrFile": "Фото или файл",
+  "settings.appearance.homeLayout": "Макет главной для ботов"
 }

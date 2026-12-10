@@ -4414,10 +4414,48 @@ button:disabled.bg-danger {
 [data-testid="pwa-profile-view"] .settings-card {
   background-color: var(--color-card);
 }
-[data-testid="pwa-profile-view"] [data-setting-row]:not(:has([data-settings-control]:has(select, [data-settings-segmented], [data-settings-drop]))) > .flex-wrap {
+[data-testid="pwa-profile-view"] [data-setting-row] > .flex-wrap {
   flex-wrap: nowrap;
+  align-items: center;
   column-gap: 0.75rem;
 }
-[data-testid="pwa-profile-view"] [data-setting-row]:not(:has([data-settings-control]:has(select, [data-settings-segmented], [data-settings-drop]))) > .flex-wrap > :first-child {
+[data-testid="pwa-profile-view"] [data-setting-row] > .flex-wrap > :first-child {
   min-width: 0;
+  flex: 1 1 auto;
+}
+[data-testid="pwa-profile-view"] [data-settings-control]:has(select) {
+  flex-basis: auto;
+  margin-inline-start: auto;
+  width: auto;
+  max-width: 58%;
+}
+[data-testid="pwa-profile-view"] [data-settings-control] > [data-settings-select] {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  max-width: 180px;
+}
+[data-testid="pwa-profile-view"] [data-settings-control] > [data-settings-select] > select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+@container rows (max-width: 480px) {
+  [data-testid="pwa-profile-view"] [data-settings-control]:has(select) {
+    flex-basis: auto;
+    margin-inline-start: auto;
+    width: auto;
+    max-width: 58%;
+  }
+  [data-testid="pwa-profile-view"] [data-settings-control] > [data-settings-select] {
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+    max-width: 100%;
+  }
+  [data-testid="pwa-profile-view"] [data-settings-control] > [data-settings-select] > select {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
 }

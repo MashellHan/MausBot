@@ -9819,7 +9819,7 @@
   "settings.app.updateReadyLine": "{version} · 更新已就绪",
   "settings.appearance.chat": "聊天",
   "settings.appearance.hideThemes": "隐藏主题",
-  "settings.appearance.homeLayout": "主页布局",
+  "settings.appearance.homeLayout": "Bot 主页布局",
   "settings.appearance.homeLayout.cards": "卡片",
   "settings.appearance.homeLayout.compact": "紧凑",
   "settings.appearance.homeLayout.list": "列表",

@@ -4989,5 +4989,6 @@
   "extensionLogin.deny": "Відхилити",
   "extensionLogin.failed": "Не вдалося підключити MausBot. Спробуйте знову з MausBot.",
   "composer.takePhoto": "Зробити фото",
-  "composer.attachPhotoOrFile": "Фото або файл"
+  "composer.attachPhotoOrFile": "Фото або файл",
+  "settings.appearance.homeLayout": "Макет головної для ботів"
 }

@@ -12355,5 +12355,6 @@
   "extensionLogin.connecting": "Conectando…",
   "extensionLogin.deny": "Recusar",
   "extensionLogin.failed": "Não foi possível conectar o MausBot. Tente de novo pelo MausBot.",
-  "composer.attachPhotoOrFile": "Foto ou arquivo"
+  "composer.attachPhotoOrFile": "Foto ou arquivo",
+  "settings.appearance.homeLayout": "Layout inicial dos bots"
 }
