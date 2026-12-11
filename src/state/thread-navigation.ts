@@ -118,7 +118,7 @@ function waitingMarkedThread(bot: BotRow, threadsShown: boolean): string | null 
   return marked && waitingThread(bot, marked) ? marked : null;
 }
 
-export function waitingThread(bot: BotRow, threadId: string): boolean {
+export function waitingThread(bot: Pick<NotificationThreadOwner, "threadId" | "tasks"> & { activity?: string; busy?: boolean }, threadId: string): boolean {
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   return task ? isBlockingWait(task) : threadId === bot.threadId && isBlockingWait(bot);
 }
