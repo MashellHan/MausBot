@@ -80,7 +80,7 @@ describe("claudeCompactionDisabled", () => {
 describe("compactConversation", () => {
   const bot = { id: "bot" } as BotRecord;
   const thread = "thread";
-  function setup(options: { tokens: number; nativeCompaction?: boolean; engineCompactionOn?: boolean; engineCompact?: boolean | "stale"; compactAt?: number;
+  function setup(options: { tokens: number; floor?: number; nativeCompaction?: boolean; engineCompactionOn?: boolean; engineCompact?: boolean | "stale"; compactAt?: number;
     generateText?: ConversationCompactionDeps["generateText"]; claimIsCurrent?: () => boolean; resumes?: boolean; applied?: string; record?: { by?: string; tokensBefore?: number } }) {
     const messages: Message[] = ["one", "two", "three", "four"].flatMap((word, index) => [
       { id: `u${index}`, role: "user", kind: "text", text: `ask ${word}`, at: index * 2 } as Message,
@@ -92,7 +92,7 @@ describe("compactConversation", () => {
     const patches: Array<Record<string, unknown>> = [];
     const deps: ConversationCompactionDeps = {
       store: {
-        taskByThread: () => ({ lastContextModel: "engine:model", usage: { context: { tokens: options.tokens, window: 200_000 } }, resumeCursors: {}, appliedCompactionId: options.applied }) as never,
+        taskByThread: () => ({ lastContextModel: "engine:model", usage: { context: { tokens: options.tokens, window: 200_000 } }, resumeCursors: {}, appliedCompactionId: options.applied, contextFloor: options.floor }) as never,
         activePath: () => messages,
         patchTask: (_botId: string, _threadId: string, patch: Record<string, unknown>) => { patches.push(patch); return undefined as never; },
         appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -228,6 +228,11 @@ describe("compactConversation", () => {
     await shrank.run(false);
     expect(shrank.folds()).toHaveLength(1);
     expect(shrank.notes()).toHaveLength(0);
+    // Normal multi-turn regrowth after a fold that actually shrank the context (recorded in contextFloor) folds again.
+    const regrew = setup({ tokens: 213_000, floor: 59_849, nativeCompaction: false, applied: "rec", record: { by: "harness", tokensBefore: 224_758 } });
+    await regrew.run(false);
+    expect(regrew.folds()).toHaveLength(1);
+    expect(regrew.notes()).toHaveLength(0);
   });
 
   it("says it is summarizing while a summary someone waits on is written, and clears it on every way out", async () => {

@@ -9,6 +9,7 @@ describe("classifyError", () => {
     ["API Error: 503: exceeded 422 concurrent connections", "server_error"],
     ["(status 503 Service Unavailable): request 404 failed", "server_error"],
     ["(status 503 Service Unavailable: request 401 failed)", "server_error"],
+    ["HTTP 503: request 413 failed", "server_error"],
   ])("does not read body numbers as terminal statuses: %s", (text, reason) => {
     for (const error of [new Error(text), { text }, { exitCode: 1, stderr: text }]) {
       expect(classifyError(error)).toEqual({ transient: true, reason });
@@ -23,6 +24,8 @@ describe("classifyError", () => {
     ["API Error: 503: interrupted", "interrupted"],
     ["unexpected status 401", "auth"],
     ["400 invalid request body", "invalid_request"],
+    ["HTTP 413: Chat upstream request failed", "request_too_large"],
+    ["Payload Too Large", "request_too_large"],
   ])("keeps explicit terminal failures terminal: %s", (text, reason) => {
     expect(classifyError({ text })).toEqual({ transient: false, reason });
   });
@@ -79,6 +82,7 @@ describe("classifyError", () => {
     [401, "auth"],
     [403, "auth"],
     [404, "not_found"],
+    [413, "request_too_large"],
     [422, "invalid_request"],
   ])("keeps unexpected status %s terminal", (status, reason) => {
     expect(classifyError({ text: `unexpected status ${status}` })).toEqual({ transient: false, reason });

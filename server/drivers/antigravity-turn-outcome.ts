@@ -99,6 +99,8 @@ function classifyAntigravityErrorText(
   const [, httpStatus, message, status] = apiError;
   if (httpStatus === "429" || status === "RESOURCE_EXHAUSTED") return restarting(usageLimit(provider, text, now, options.timeZone));
   const http = Number(httpStatus);
+  // An oversized native trajectory fails every resumed turn with 413 until a fresh session rebuilds from context.
+  if (http === 413) return brokenSession(provider);
   // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
   const transient = http >= 500 || (http === 404 && options.reachedModel === true);
   return restarting(new AcpReportedFailure(engineFailure(provider, message!.trim(), { kind: transient ? "server" : "refused", status: http })!, false));
@@ -244,7 +246,7 @@ export function antigravityHarnessFailure(provider: string, line: string, now: n
   const apiError = API_ERROR.exec(line) ?? statusError(line);
   const exhausted = QUOTA_EXHAUSTED.test(line) || apiError?.[1] === "429" || apiError?.[3] === "RESOURCE_EXHAUSTED";
   if (exhausted) return usageLimit(provider, line, now);
-  return UNDECODABLE_MEDIA.test(line) || CORRUPTED_TRAJECTORY.test(line) ? brokenSession(provider) : undefined;
+  return apiError?.[1] === "413" || UNDECODABLE_MEDIA.test(line) || CORRUPTED_TRAJECTORY.test(line) ? brokenSession(provider) : undefined;
 }
 
 /**

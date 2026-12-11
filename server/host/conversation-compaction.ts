@@ -37,12 +37,11 @@ export function foldDue(input: {
     budget: compactBudget(window, input.configuredCompactAt, nativeCompactAt) * (input.idleFraction ?? 1), floor: input.floor, window, nativeCompactAt });
 }
 
-/** A harness fold keeps only the last two exchanges and summarizes the rest, so a reading taken after it should sit far
- * below what the fold measured. A reading back this close to the fold's own `tokensBefore` means the context refills
- * every turn — something in it (a file that was read, a tool's output) is too large to fold away — and folding again
- * only thrashes: fold, refill, fold, within a few turns each time. */
-export function foldThrashing(tokensBefore: number | undefined, tokensNow: number | undefined): boolean {
-  return positive(tokensBefore) && positive(tokensNow) && tokensNow >= tokensBefore * 0.9;
+/** A harness fold keeps only the last two exchanges and summarizes the rest, so the first reading taken after it
+ * (`contextFloor`) should sit far below what the fold measured. Comparing that post-fold floor — rather than a later
+ * regrown reading — catches a fold that failed to shrink the context without locking out normal multi-turn regrowth. */
+export function foldThrashing(tokensBefore: number | undefined, tokensAfter: number | undefined): boolean {
+  return positive(tokensBefore) && positive(tokensAfter) && tokensAfter >= tokensBefore * 0.9;
 }
 
 interface CompactionInstance {
@@ -115,7 +114,7 @@ export function createConversationCompaction(deps: ConversationCompactionDeps) {
       window, nativeCompactAt: deps.nativeCompactTokens(instance, model), floor, idleFraction: idle ? deps.idleFraction : 1 })) return;
     // A fold that did not shrink the context refills within a few turns and would fold again each time. Say what is
     // happening once, and leave the conversation for the person instead of thrashing. Compact now still folds.
-    if (!manual && record?.by === "harness" && foldThrashing(record.tokensBefore, measurement?.tokens)) {
+    if (!manual && record?.by === "harness" && foldThrashing(record.tokensBefore, floor ?? measurement?.tokens)) {
       const note = serverLine(conversationLanguage(threadId), "server.compaction.thrashing");
       if (!messages.some((m) => m.kind === "activity" && m.tool?.name === note)) {
         store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: note, ok: false } });

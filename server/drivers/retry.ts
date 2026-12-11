@@ -21,6 +21,7 @@ export type TerminalReason =
   | "quota"
   | "unknown_model"
   | "invalid_request"
+  | "request_too_large"
   | "not_found"
   | ProviderErrorCode
   | "terminal_exit"
@@ -72,6 +73,7 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; reason: TerminalReason }> = [
   { pattern: /\bmodel not found\b|\bunknown model\b|\bdoes not exist for model\b|\bunsupported model\b/i, reason: "unknown_model" },
   { pattern: MODEL_NO_ROUTE, reason: "unknown_model" },
   { pattern: MODEL_NO_ROUTE_PLAIN, reason: "unknown_model" },
+  { pattern: /\b413\b|\b(?:request entity|payload|request) too large\b/i, reason: "request_too_large" },
   { pattern: /\b400\b|\b422\b|\binvalid request\b|\bmalformed\b/i, reason: "invalid_request" },
   { pattern: /\b404\b|\bno such thread\b|\bthread gone\b/i, reason: "not_found" },
   // A turn the user stopped must never come back as an auto-retry.
@@ -103,7 +105,7 @@ function terminalPatternText(text: string): string {
     statusOffsets.add(match.index + match[0].search(/\d{3}/));
   }
   if (!statusOffsets.size) return text;
-  return text.replace(/\b(?:40[0-4]|422)\b/g, (status, offset: number) => statusOffsets.has(offset) ? status : "?");
+  return text.replace(/\b(?:40[0-4]|413|422)\b/g, (status, offset: number) => statusOffsets.has(offset) ? status : "?");
 }
 
 /** A nonzero exit with no error text is terminal (`terminal_exit`): the CLI already reported its own
