@@ -102,6 +102,8 @@ const sessionSchema = z.object({
   /** Chosen at pairing from platform, user agent, or label heuristics — not from an arbitrary display name alone. Display
    * only (the device list's icon and group): a kind this version doesn't know reads as none, so the file still loads. */
   deviceKind: z.enum(["phone", "laptop", "desktop"]).optional().catch(undefined),
+  /** Who the link that opened it was made for when sharing this computer: the person's own computer or browser, or someone else. */
+  audience: z.enum(["own", "guest"]).optional().catch(undefined),
   /** The copy of MausBot this session belongs to, from the code it redeemed. */
   installation: z.string().regex(INSTALLATION_PATTERN).optional().catch(undefined),
 });
@@ -131,10 +133,13 @@ export interface PublicSession {
   /** Who this device belongs to, when the server can tell and it is not just the device's own label. */
   person?: string;
   deviceKind?: SessionDeviceKind;
+  audience?: ShareAudience;
   /** The copy of MausBot it belongs to: its own sign-in names its installation; a listing shows only an opaque key that
    * groups one person's sessions of one copy (session-ends.ts installationGroup), so Devices shows and removes it as one. */
   installation?: string;
 }
+
+export type ShareAudience = "own" | "guest";
 
 export interface PairingCode {
   id: string;
@@ -242,6 +247,7 @@ function publicSession(record: SessionRecord, personName?: (record: SessionRecor
   if (record.cookieOnly) view.browser = true;
   if (record.dpopJwk) view.dpopBound = true;
   if (record.deviceKind) view.deviceKind = record.deviceKind;
+  if (record.audience) view.audience = record.audience;
   if (record.installation) view.installation = listed ? installationGroup(record.installation, record.email) : record.installation;
   const person = personName?.(record).trim();
   if (person && person !== record.label) view.person = person;
