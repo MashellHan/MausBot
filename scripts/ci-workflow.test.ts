@@ -59,6 +59,17 @@ describe("CI concurrency", () => {
     expect(workflow.on.pull_request).toBeDefined();
   });
 
+  it("enforces PR size and atomicity on pull_request events", () => {
+    const step = workflow.jobs.static.steps.find((candidate: { name?: string }) => candidate.name === "Check PR size and atomicity");
+    expect(step).toBeDefined();
+    expect(step.if).toBe("github.event_name == 'pull_request'");
+    expect(step.run).toBe("node scripts/ci-pr-size.mjs");
+    expect(step.env).toEqual({
+      PR_BASE_SHA: "${{ github.event.pull_request.base.sha }}",
+      PR_BODY: "${{ github.event.pull_request.body }}",
+    });
+  });
+
   it.each(["qa:triaged", "qa:p1", "qa:kind:product", "qa:scope:agents", "owner:upstream", "bug", "upstream-sync"])(
     "keeps %s metadata separate while its required proof gate stays pending", (label) => {
       for (const action of ["labeled", "unlabeled"]) {
