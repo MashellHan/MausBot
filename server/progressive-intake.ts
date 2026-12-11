@@ -429,6 +429,7 @@ export interface ProgressiveIntakeTracker {
     dataContext?: Message["dataContext"];
     app?: { fromApp?: Message["fromApp"]; pointed?: Message["pointed"] };
     sender?: Message["sender"];
+    fromDevice?: Message["fromDevice"];
     intake: NonNullable<Message["intake"]>;
     steered?: true;
     spoken?: Pick<Message, "via" | "callId">;
@@ -589,7 +590,7 @@ export function createProgressiveIntakeTracker(
       }
       return priorUser?.text;
     },
-    recordUserRow({ store: targetStore, botId, threadId, text, replyToId, sendId, dataContext, app, sender, intake, steered, spoken }) {
+    recordUserRow({ store: targetStore, botId, threadId, text, replyToId, sendId, dataContext, app, sender, fromDevice, intake, steered, spoken }) {
       const message = targetStore.appendMessage(threadId, {
         role: "user",
         kind: "text",
@@ -601,6 +602,7 @@ export function createProgressiveIntakeTracker(
         ...(app?.pointed ? { pointed: app.pointed } : {}),
         ...(steered ? { steered } : {}),
         sender,
+        ...(fromDevice ? { fromDevice } : {}),
         intake,
         ...spoken,
       });

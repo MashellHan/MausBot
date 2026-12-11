@@ -140,7 +140,8 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       const session = req.headers["x-test-session"];
-      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, scopes: ["admin"] } : { kind: "loopback", scopes: ["admin"] }) as RequestAuth;
+      const device = req.headers["x-test-device"];
+      const auth = (typeof session === "string" ? { kind: "session", session: { id: session, ...(typeof device === "string" ? { label: device } : {}) }, scopes: ["admin"] } : { kind: "loopback", scopes: ["admin"] }) as RequestAuth;
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -1256,6 +1257,31 @@ describe("POST /api/bots/:id/messages with a page from the browser", () => {
     expect((await post({ threadId, sendId: SEND, text: "x", page, expectedActiveLeafId: null }, "/guarded")).status).toBe(400);
     expect((await post({ threadId, sendId: SEND, text: "x", page, mode: "goal" })).status).toBe(400);
     expect(state.accepted).toEqual([]);
+  });
+});
+
+describe("fromDevice capture on POST /api/bots/:id/messages", () => {
+  it("omits fromDevice for local loopback sends and captures session.label for paired sessions", async () => {
+    const { threadId, state, post } = await fixture();
+    expect((await post({ threadId, sendId: SEND, text: "local message" })).status).toBe(202);
+    expect(state.accepted[0]!.fromDevice).toBeUndefined();
+
+    const remote = await fixture({}, false);
+    const remoteRes = await remote.post(
+      { threadId: remote.threadId, sendId: OTHER_SEND, text: "remote message" },
+      "",
+      { "x-test-session": "sess_1", "x-test-device": "Mengxiong-iPhone" },
+    );
+    expect(remoteRes.status).toBe(202);
+    expect(remote.state.accepted[0]!.fromDevice).toBe("Mengxiong-iPhone");
+  });
+
+  it("ignores x-omb-from-device from service-trust loopback and desktopMain", async () => {
+    const serviceAuth: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
+    const { requestFromDevice } = await import("../request-auth.ts");
+    expect(requestFromDevice(serviceAuth, { "x-omb-from-device": "Spoofed-Mac" })).toBeUndefined();
+    expect(requestFromDevice({ kind: "loopback", scopes: ["admin", "client"], desktopMain: true }, { "x-omb-from-device": "Spoofed-Mac" })).toBeUndefined();
+    expect(requestFromDevice({ kind: "loopback", scopes: ["admin", "client"] }, { "x-omb-from-device": "Office-Mac" })).toBe("Office-Mac");
   });
 });
 

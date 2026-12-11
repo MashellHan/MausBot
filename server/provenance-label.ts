@@ -53,7 +53,7 @@ export const routineWho = (name: string | undefined): string => name?.trim() ? `
 export const webhookWho = (name: string | undefined): string => name?.trim() ? `webhook ${JSON.stringify(name.trim())}` : "a webhook";
 export const appEventWho = (app: string, event?: string): string => `${app}${event ? ` (${event})` : ""}, a connected app's event`;
 
-export type ProvenanceLine = Partial<Pick<Message, "role" | "kind" | "relayed" | "via" | "apiAsOwner" | "sender" | "peerAsk" | "aside" | "reaction">>;
+export type ProvenanceLine = Partial<Pick<Message, "role" | "kind" | "relayed" | "via" | "apiAsOwner" | "sender" | "fromDevice" | "peerAsk" | "aside" | "reaction">>;
 
 /** What a chat's person lines need: `shared` when more than one person can write in the chat, so each person's line is
  * named; `role` the team role of a line's sender, if any. */

@@ -94,6 +94,20 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
   return auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin");
 }
 
+/** Remote device label for `[Sent from <device>]`, or undefined for local desktop sends and untrusted callers. */
+export function requestFromDevice(auth: RequestAuth, headers?: IncomingHttpHeaders): string | undefined {
+  if (auth.kind === "session") {
+    const label = (auth.session.label ?? "").replace(/[\r\n\t]+/g, " ").trim();
+    return label || undefined;
+  }
+  if (auth.kind === "loopback" && auth.trust !== "service" && !auth.desktopMain) {
+    const raw = headers?.["x-omb-from-device"];
+    const value = (Array.isArray(raw) ? raw[0] : raw)?.replace(/[\r\n\t]+/g, " ").trim();
+    return value || undefined;
+  }
+  return undefined;
+}
+
 /** Packaged desktop: `owner`. Else OMB_LOOPBACK_TRUST=owner|service; unset, a hosted workspace (any OMB_ADMIN_*)
  * gets `service` and a headless server `owner`. Any other value fails closed. `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {

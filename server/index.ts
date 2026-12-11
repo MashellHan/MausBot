@@ -417,6 +417,7 @@ import { checkSoulDrift } from "./bot-folder.ts";
 import {
   botPersona,
   buildSystemPrompt,
+  hostIdentityPrompt,
   userProfileSystemPrompt,
   cloudHomePrompt, syncedFolders,
   computerPrompt,
@@ -2999,7 +3000,9 @@ function previewSystemPrompt(bot: BotRecord) {
     browserOn: caps?.browserMcp === true && builtInBrowserEnabled(cfg) && bot.browser !== false,
   });
   const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind);
+  const hostLabel = cfg.computerName?.trim() || environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED }).label;
   const built = buildSystemPrompt(persona, bot.soul ?? "", [
+    { id: "host", label: "Host", text: hostIdentityPrompt(hostLabel) },
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(CLOUD_TEAM ? botMainThread(bot.id) ?? "" : bot.threadId, cfg.profile)) },
     {
       id: "setup",
@@ -7134,7 +7137,7 @@ function drainQueuedSendsNow() {
   );
 }
 
-async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: DirectApp, mentions?: string[], apps?: string[]) {
+async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: DirectApp, mentions?: string[], apps?: string[], fromDevice?: string) {
   const decision = admit("direct", {}, {
     atCapacity: botAtThreadCapacity(botId, threadId),
     threadBusy: threadBusy(botId, threadId),
@@ -7147,8 +7150,9 @@ async function startOrQueueDirectMessage(botId: string, threadId: string, text: 
       sendId,
       dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions,
       reason: decision.reason,
-      prompt: (app?.context ?? "") + appMentionPrompt(apps) + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(text, dataContext), replyTo, userNameFor(threadId))),
+      prompt: (app?.context ?? "") + appMentionPrompt(apps) + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(text, dataContext), replyTo, userNameFor(threadId)), fromDevice),
       sender,
+      ...(fromDevice ? { fromDevice } : {}),
       trigger,
       via,
       callId,
@@ -7156,7 +7160,7 @@ async function startOrQueueDirectMessage(botId: string, threadId: string, text: 
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, reason: decision.reason, why: waitWords.queued(threadId, decision.reason) };
   }
-  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, allowRoomTurnElsewhere: true });
+  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, dataContext, app, mentions, apps, allowRoomTurnElsewhere: true });
   return { ok: true as const, threadId, message };
 }
 
@@ -7176,7 +7180,7 @@ async function acceptDirectSend(
   input: DirectSendInput,
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {
-  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, callId, dataContext, personPresent, app, followUp, mentions, apps, admin } = input, lead = (app?.context ?? "") + appMentionPrompt(apps);
+  const { botId, threadId, text, sendId, replyTo, sender, fromDevice, trigger, via, callId, dataContext, personPresent, app, followUp, mentions, apps, admin } = input, lead = (app?.context ?? "") + appMentionPrompt(apps);
   const refused = directSendRefusal(botId, threadId);
   if (refused) throw refused;
   return sendSequencer.run(
@@ -7224,9 +7228,9 @@ async function acceptDirectSend(
       if (planPaused) throw Object.assign(new Error(planPaused), { status: 409, code: BOT_PAUSED_CODE });
       if (currentAtStart.busy) {
         const personsOwn = personPresent && !app?.fromApp && (trigger.kind === "user" || trigger.kind === "owner");
-        const queuedPrompt = lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(text, dataContext), replyTo, userNameFor(threadId)));
+        const queuedPrompt = lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(text, dataContext), replyTo, userNameFor(threadId)), fromDevice);
         if (runOwners.arrival(threadId, sender, personPresent && Boolean(sender?.id)) === "queue") {
-          const queued = queueSteeredMessage(currentAtStart.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, prompt: queuedPrompt, sender, trigger, via, callId, first: personPresent && Boolean(sender?.id) });
+          const queued = queueSteeredMessage(currentAtStart.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, prompt: queuedPrompt, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, first: personPresent && Boolean(sender?.id) });
           return { ok: true as const, queued: true as const, threadId, queueId: queued.id, at: queued.queuedAt };
         }
         let instance = runningTurnInstance(currentAtStart, threadId);
@@ -7244,14 +7248,14 @@ async function acceptDirectSend(
           instance = runningTurnInstance(afterForward, threadId);
           if (forwarded.delivered) {
             if (personPresent) clearUnattended(threadId);
-            const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app: app?.pointed ? { pointed: app.pointed } : undefined, sender, intake: createProgressiveIntakeMeta({ mode: "delegation-forward", state: "processing", targetTurnId: activeTurnId, workerTurnId: forwarded.outcomes[0]?.threadId }), steered: true, spoken: spokenLineFields(via, callId) });
+            const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app: app?.pointed ? { pointed: app.pointed } : undefined, sender, ...(fromDevice ? { fromDevice } : {}), intake: createProgressiveIntakeMeta({ mode: "delegation-forward", state: "processing", targetTurnId: activeTurnId, workerTurnId: forwarded.outcomes[0]?.threadId }), steered: true, spoken: spokenLineFields(via, callId) });
             return { ok: true as const, steered: true as const, threadId, message };
           }
         }
         // A chosen wait (queue, or restart's Stop) is never cut short by person-first.
         const chose = intakeClass.chose;
         if (intakeClass.mode === "live-steer" && instance?.adapter.steer) {
-          const prompt = withAttachmentContents(lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(steerInput.text, dataContext), replyTo, userNameFor(threadId))), !supportsWorkspaceFiles(instance.driverKind) || guestDrivenTurns.has(threadId));
+          const prompt = withAttachmentContents(lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(steerInput.text, dataContext), replyTo, userNameFor(threadId)), fromDevice), !supportsWorkspaceFiles(instance.driverKind) || guestDrivenTurns.has(threadId));
           steered = await (steerInput.images.length > 0 ? instance.adapter.steer(threadId, prompt, steerInput.images) : instance.adapter.steer(threadId, prompt)).catch((): SteerOutcome => "indeterminate");
         }
         // steer() awaits the adapter: re-check ownership before appending, or a late acknowledgement writes into a task the bot no longer owns.
@@ -7263,13 +7267,13 @@ async function acceptDirectSend(
           if (steered === "steered" && !current.busy) throw Object.assign(new Error("the running turn ended before the steered message could be recorded"), { status: 409 });
           // "indeterminate" is recorded too: the words may already be in a turn, and a resend could run them twice.
           if (personPresent) clearUnattended(threadId);
-          const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, intake: buildInitialIntakeMeta(intakeClass, liveTurnByThread.get(threadId)), steered: true, spoken: spokenLineFields(via, callId) });
+          const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, ...(fromDevice ? { fromDevice } : {}), intake: buildInitialIntakeMeta(intakeClass, liveTurnByThread.get(threadId)), steered: true, spoken: spokenLineFields(via, callId) });
           handoffs.steered(threadId, steerTarget, instance?.instanceId, message.id);
           signInSettle.answerInChat(botId, threadId);
-          if (personsOwn) personFirst.wait(threadId, steered === "steered" ? { requeue: (note) => void queueSteeredMessage(current.id, threadId, text, { prompt: note ? `${queuedPrompt}\n\n${note}` : queuedPrompt, rowId: message.id, first: true, queuedAt: message.at, replyToId: replyTo?.id, dataContext, pointedRefs: app?.pointed, sender, trigger, via, callId, mentions, aheadOfOthers: runOwners.askerFirst(threadId) }) } : {});
+          if (personsOwn) personFirst.wait(threadId, steered === "steered" ? { requeue: (note) => void queueSteeredMessage(current.id, threadId, text, { prompt: note ? `${queuedPrompt}\n\n${note}` : queuedPrompt, rowId: message.id, first: true, queuedAt: message.at, replyToId: replyTo?.id, dataContext, pointedRefs: app?.pointed, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, mentions, aheadOfOthers: runOwners.askerFirst(threadId) }) } : {});
           return { ok: true as const, steered: true as const, threadId, message };
         }
-        if (!current.busy) return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps);
+        if (!current.busy) return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, fromDevice);
         const targetTurnId = liveTurnByThread.get(threadId), now = Date.now(), isSoftRedirect = humanTrigger && !app && intakeClass.mode === "soft-redirect";
         const actor = { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true }, owner = directRequestOwners.get(threadId);
         const refusedStop = (chose === "restart" || isSoftRedirect) && humanTrigger ? runOwners.stopRefusal(threadId, actor) : null;
@@ -7280,8 +7284,8 @@ async function acceptDirectSend(
         });
         const supersededText = plan.shouldSupersedePrior ? progressiveIntake.supersedePriorUser(threadId, owner?.messageId, targetTurnId, queuedSteerRowIds(threadId), now) : undefined;
         const intake = chose === "restart" ? createProgressiveIntakeMeta({ mode: "progressive-continue", state: "received", updatedAt: now }) : buildInitialIntakeMeta(isSoftRedirect ? intakeClass : { ...intakeClass, mode: plan.effectiveMode, initialState: "received" }, targetTurnId, now);
-        const message = progressiveIntake.recordUserRow({ store, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, intake, spoken: spokenLineFields(via, callId) });
-        const queued = queueSteeredMessage(current.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, prompt: queuedPrompt, sender, trigger, via, callId, rowId: message.id, showInSnapshot: true, first: personsOwn || plan.shouldInterruptTurn, aheadOfOthers: runOwners.askerFirst(threadId) });
+        const message = progressiveIntake.recordUserRow({ store, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, ...(fromDevice ? { fromDevice } : {}), intake, spoken: spokenLineFields(via, callId) });
+        const queued = queueSteeredMessage(current.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, prompt: queuedPrompt, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, rowId: message.id, showInSnapshot: true, first: personsOwn || plan.shouldInterruptTurn, aheadOfOthers: runOwners.askerFirst(threadId) });
         const recorded = store.patchMessage(threadId, message.id, { queueId: queued.id }) ?? { ...message, queueId: queued.id };
         if (chose !== "restart") progressiveIntake.saveRedirectContext(threadId, queued.id, { supersededText, targetTurnId, earlyFold: plan.earlyFold, explicitQueue: chose === "queue" });
         if (chose === "restart") await restartForPerson(botId, threadId, trigger);
@@ -7289,7 +7293,7 @@ async function acceptDirectSend(
         else if (personsOwn && !chose) personFirst.wait(threadId, {});
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, message: recorded, intake };
       }
-      return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps);
+      return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, fromDevice);
     },
   );
 }
@@ -7471,6 +7475,7 @@ async function beginTurn(
     userMessage?: Message;
     editedMessageId?: string;
     sender?: ResolvedSender;
+    fromDevice?: string;
     trigger?: UsageTrigger;
     excludeMessageIds?: string[];
     threadId?: string;
@@ -7624,6 +7629,7 @@ async function beginTurn(
           ...(opts?.dataContext ? { dataContext: opts.dataContext } : {}), ...(opts?.app?.fromApp ? { fromApp: opts.app.fromApp } : {}), ...(opts?.app?.pointed ? { pointed: opts.app.pointed } : {}),
           peerAsk: opts?.peerAsk,
           sender: opts?.sender,
+          ...(opts?.fromDevice ? { fromDevice: opts.fromDevice } : {}),
           ...spokenLineFields(opts?.via, opts?.callId),
           ...(opts?.relayed ? { relayed: true } : {}), ...(automated ? { automated: true } : {}), ...(waitContinuation ? { waitContinuation: true } : {}),
         });
@@ -8331,7 +8337,9 @@ async function beginTurn(
       const pinnedSharedComputer = integrations.agents && (botLending() || (Boolean(turnBot.sharedComputerId) && !CLOUD_TEAM))
         ? pinnedSharedComputerForTurn(turnBot, sharedComputerPrincipal({ botId: bot.id, threadId, generation: dispatchClaimId }))
         : undefined;
+      const hostLabel = cfg.computerName?.trim() || environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED }).label;
       setup.lap("sync"); const prompt = buildSystemPrompt(persona, liveBot?.soul ?? bot.soul ?? "", [
+        { id: "host", label: "Host", text: hostIdentityPrompt(hostLabel) },
         { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(threadId, cfg.profile)) }, { id: "people", label: "People", text: teamMessages.prompt(bot.id, threadId, Boolean(integrations.agents)) }, { id: "long-waits", label: "Waiting on the person", text: teammatePrompts.personBehind(bot.id, threadId) ? teamMessages.longWaits(threadId) : "" },
         { id: "setup", label: "Setup", text: setupSystemPrompt(setupMode, {
           skills: skillAuthoring, chief: Boolean((liveBot ?? bot).chiefOfStaff),
@@ -10136,7 +10144,9 @@ async function runClaimedGroupMemberTurn(
   // The start-up probe of this engine is part of setup, and the bridge decision needs the engine's version.
   const engineRead = registry.engineRead(instance.instanceId); if (engineRead) await engineRead; await lendingMemory?.prime(bot.id);
   applyAgentsBridge(threadId, integrations, cfg, bot, turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), cwd));
+  const hostLabel = cfg.computerName?.trim() || environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED }).label;
   const roomSystem = buildSystemPrompt(system, store.bot(bot.id)?.soul ?? bot.soul ?? "", [
+    { id: "host", label: "Host", text: hostIdentityPrompt(hostLabel) },
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(threadId, cfg.profile)) }, { id: "people", label: "People", text: teamMessages.prompt(bot.id, threadId, Boolean(integrations.agents)) },
     { id: "files", label: "File locations", text: workspace ? workspaceLocationsPrompt(bot.id, cwd, readyBot.cwd, { attachFile: Boolean(integrations.agents) && !CLOUD_HOME && !HOSTED_WORKSPACE }) + teamFilesHost.promptLine(bot.id) : "" },
     { id: "shell", label: "Long-running commands", text: workspace ? longCommandsPrompt(roomComputerPromptKind) : "" },
@@ -10716,6 +10726,7 @@ type StartGroupTurnOptions = {
   goalRunId?: string; mentions?: string[];
   via?: "api";
   sender?: ResolvedSender;
+  fromDevice?: string;
   trigger?: UsageTrigger;
   queuedGroup?: ChannelQueueItem[];
   pointed?: RoomPick;
@@ -10777,7 +10788,7 @@ function startGroupTurn(
             channelMode: item.mode,
             queueId: item.id,
             via: item.via,
-            sender: item.sender, ...(item.pointed ? { pointed: item.pointed.refs } : {}),
+            sender: item.sender, ...(item.fromDevice ? { fromDevice: item.fromDevice } : {}), ...(item.pointed ? { pointed: item.pointed.refs } : {}),
           });
         }
         const last = queuedGroup[queuedGroup.length - 1]!;
@@ -10791,7 +10802,7 @@ function startGroupTurn(
           channelMode: last.mode,
           queueId: last.id,
           via: last.via,
-          sender: last.sender, ...(last.pointed ? { pointed: last.pointed.refs } : {}),
+          sender: last.sender, ...(last.fromDevice ? { fromDevice: last.fromDevice } : {}), ...(last.pointed ? { pointed: last.pointed.refs } : {}),
         });
       })()
     : store.appendMessage(threadId, {
@@ -10804,7 +10815,7 @@ function startGroupTurn(
         channelMode,
         queueId,
         via: options.via,
-        sender: options.sender, ...(options.pointed ? { pointed: options.pointed.refs } : {}),
+        sender: options.sender, ...(options.fromDevice ? { fromDevice: options.fromDevice } : {}), ...(options.pointed ? { pointed: options.pointed.refs } : {}),
       });
   if (options.trigger) turnTriggers.set(threadId, options.trigger);
   const titleText = extractTurnImages(text).text, titled = group.dm ? null : store.titleGroupTaskFromFirstMessage(group.id, titleText, threadId);

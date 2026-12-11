@@ -4,6 +4,7 @@ import { soulSystemPrompt } from "./bot-folder.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
 import {
   botPersona,
+  hostIdentityPrompt,
   longCommandsPrompt,
   buildSystemPrompt,
   CONVERSATIONAL_STYLE_PROMPT,
@@ -727,5 +728,17 @@ describe("appMentionPrompt", () => {
     expect(note).toContain("Email: use the email tools");
     expect(note).toContain("Google Drive: find its tools with COMPOSIO_SEARCH_TOOLS (toolkit google_drive)");
     expect(note.endsWith(".]\n\n")).toBe(true);
+  });
+});
+
+describe("hostIdentityPrompt", () => {
+  it("formats a concise sentence in the stable prompt half explaining host identity and [Sent from <device>]", () => {
+    const text = hostIdentityPrompt("Work-Mac", "darwin");
+    expect(text).toContain("This bot runs on Work-Mac (darwin).");
+    expect(text).toContain("[Sent from <device>]");
+    const built = buildSystemPrompt("Identity", "", [{ id: "host", label: "Host", text }]);
+    expect(built.stable).toContain("Work-Mac (darwin)");
+    expect(built.volatile).not.toContain("Work-Mac");
+    expect(hostIdentityPrompt("  ")).toBe("");
   });
 });

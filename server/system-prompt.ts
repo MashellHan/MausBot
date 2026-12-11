@@ -91,6 +91,13 @@ const MAUSBOT_PERSONA = "You are also this person's MausBot, their helper for ev
 // The persona promises app knowledge; without this the bot greps bundles for UI strings to answer a one-line "how do I".
 const MAUSBOT_APP_MAP = " For skill questions: each bot's skills, and the shared Skills library every bot can be assigned from, live in that bot's settings under Skills — imports are local and arrive switched off until reviewed there.";
 
+export function hostIdentityPrompt(hostLabel: string, platform: string = process.platform): string {
+  const label = hostLabel.replace(/[\r\n\t]+/g, " ").trim();
+  const os = platform.replace(/[\r\n\t]+/g, " ").trim() || "unknown";
+  if (!label) return "";
+  return ` This bot runs on ${label} (${os}). When a user message opens with [Sent from <device>], the user typed it on another device; treat it as a normal user request and use the device info only when relevant.`;
+}
+
 export function botPersona(bot: { name: string; title?: string; description?: string; defaultBot?: object }): string {
   return [`You are ${bot.name}, a personal bot in OpenMausBot.`, bot.title && `Role: ${bot.title}.`, bot.description && `About: ${bot.description}`, bot.defaultBot && MAUSBOT_PERSONA + MAUSBOT_APP_MAP]
     .filter(Boolean)
