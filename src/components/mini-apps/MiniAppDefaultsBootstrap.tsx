@@ -3,8 +3,8 @@ import { usePageVisible } from "@/lib/page-visible";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api, useStore } from "@/state/store";
 import type { MiniAppDefaultsResult } from "../../../shared/mini-apps";
-import bookkeepingHtml from "../../../examples/mini-apps/bookkeeping/index.html?raw";
-import agentTeamHtml from "../../../examples/mini-apps/agent-team/index.html?raw";
+import bookkeepingHtml from "../../../docs/examples/mini-apps/bookkeeping/index.html?raw";
+import agentTeamHtml from "../../../docs/examples/mini-apps/agent-team/index.html?raw";
 import { miniAppNativeFrameGuard } from "./native-frame-guard";
 
 let pending: Promise<MiniAppDefaultsResult> | null = null;

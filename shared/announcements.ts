@@ -10,9 +10,9 @@
 // audience key does.
 import { z } from "zod";
 
-export const ANNOUNCEMENTS_FILE = "announcements/announcements.json";
-export const ANNOUNCEMENTS_SCHEMA_FILE = "announcements/announcements.schema.json";
-export const ANNOUNCEMENTS_URL = `https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/${ANNOUNCEMENTS_FILE}`;
+export const ANNOUNCEMENTS_FILE = "docs/announcements/announcements.json";
+export const ANNOUNCEMENTS_SCHEMA_FILE = "docs/announcements/announcements.schema.json";
+export const ANNOUNCEMENTS_URL = "https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/announcements/announcements.json";
 /** Pictures: files in the repository's announcements/ folder on main, as raw.githubusercontent.com serves them. */
 export const ANNOUNCEMENT_IMAGE_PREFIX = "https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/announcements/";
 

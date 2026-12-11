@@ -12,11 +12,11 @@ on:
     branches: [main]
     tags: ["v*"]
     paths:
-      - relay/**
+      - infra/relay/**
       - .github/workflows/relay-image.yml
   pull_request:
     paths:
-      - relay/**
+      - infra/relay/**
       - .github/workflows/relay-image.yml
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build Rust relay image
-        run: docker build -f relay/Dockerfile.rust -t omb-relay:ci relay/
+        run: docker build -f infra/relay/Dockerfile.rust -t omb-relay:ci infra/relay/
       - name: Boot hardened container and verify healthcheck + graceful drain
         run: |
           set -euo pipefail
@@ -96,8 +96,8 @@ jobs:
       - id: build
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
-          context: relay
-          file: relay/Dockerfile.rust
+          context: infra/relay
+          file: infra/relay/Dockerfile.rust
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

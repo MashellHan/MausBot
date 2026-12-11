@@ -173,7 +173,7 @@ function agentTeamInstall(extra: Partial<MiniAppPublish> = {}): MiniAppPublish {
     slug: "agent-team",
     title: "Agent Team",
     description: "Teams and activity.",
-    html: readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8"),
+    html: readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8"),
     bindings: [],
     dashboardKind: "agent-team",
     ...extra,
@@ -317,7 +317,7 @@ describe("MiniAppReleaseSource and MiniApps release lifecycle", () => {
     expect(ADOPTABLE_AGENT_TEAM_HTML_SHA256).toContain(SHA_48);
     const opt45Path = process.env.OMB_TEST_AGENT_TEAM_45_HTML;
     const opt48Path = process.env.OMB_TEST_AGENT_TEAM_48_HTML;
-    const fallbackReviewed = readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
+    const fallbackReviewed = readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
     const html45 = opt45Path && existsSync(opt45Path) ? readFileSync(opt45Path, "utf8") : fallbackReviewed;
     const html48 = opt48Path && existsSync(opt48Path) ? readFileSync(opt48Path, "utf8") : fallbackReviewed;
     if (opt45Path && existsSync(opt45Path)) expect(sha256(html45)).toBe(SHA_45);
@@ -474,8 +474,8 @@ describe("MiniAppReleaseSource and MiniApps release lifecycle", () => {
       routines: () => ({ listRoutines: () => [] }),
       reports: new ReportStore(data, createReportTemplate),
     });
-    const reviewedHtml = readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
-    const bookkeepingHtml = readFileSync(new URL("../../examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
+    const reviewedHtml = readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
+    const bookkeepingHtml = readFileSync(new URL("../../docs/examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
     const ensured = await defaults.ensure(owner, { bookkeepingHtml, agentTeamHtml: reviewedHtml });
     const team = ensured.apps.find((a) => a.dashboardIdentity === "agent-team")!;
     const updated = await apps.applyUpdate(owner, team.id, {
@@ -948,8 +948,8 @@ process.exit(1);
       routines: () => ({ listRoutines: () => [] }),
       reports: new ReportStore(data, createReportTemplate),
     });
-    const reviewedHtml = readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
-    const bookkeepingHtml = readFileSync(new URL("../../examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
+    const reviewedHtml = readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
+    const bookkeepingHtml = readFileSync(new URL("../../docs/examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
     const ensured = await defaults.ensure(owner, { bookkeepingHtml, agentTeamHtml: reviewedHtml });
     const team = ensured.apps.find((a) => a.dashboardIdentity === "agent-team")!;
     const updated = await apps.applyUpdate(owner, team.id, {

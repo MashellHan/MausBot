@@ -70,7 +70,7 @@ retain actual validation failures, source binding and data/security decisions.
 Recover useful mistakenly closed PRs or link verified adoption through another
 PR, preserving source and review/check history.
 
-UI changes follow [`DESIGN.md`](DESIGN.md).
+UI changes follow [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Comments
 
@@ -117,4 +117,4 @@ allowed within existing scope; direct login-Keychain access remains restricted.
 Never silently substitute a model, conflate requested context with observed
 provider limits, or claim a runtime configuration was verified from a role file
 alone.
-Use small coherent commits and focused PRs as described in `CONTRIBUTING-FORK.md`.
+Use small coherent commits and focused PRs as described in `docs/CONTRIBUTING-FORK.md`.

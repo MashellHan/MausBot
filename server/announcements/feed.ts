@@ -2,7 +2,7 @@
 // the bundled copy, the disk cache and the hourly download, as the model manifest keeps its list).
 import { join } from "node:path";
 
-import bundledFeedJson from "../../announcements/announcements.json" with { type: "json" };
+import bundledFeedJson from "../../docs/announcements/announcements.json" with { type: "json" };
 import { ANNOUNCEMENTS_URL, liveCards, parseAnnouncementFeed, type AnnouncementCard, type AnnouncementFeed } from "../../shared/announcements.ts";
 import { DATA_DIR } from "../config.ts";
 import {

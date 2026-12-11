@@ -86,9 +86,9 @@ describe("complete CI and trusted QA health", () => {
   it.each([
     { source: "evals/runners/run-evals.ts", job: "behavior-evals", expectedName: "behavior evals (offline tiers 1-3)" },
     { source: "enterprise/license.ts", job: "foss", expectedName: "open-source edition builds without enterprise/" },
-    { source: "relay/src/server.ts", job: "relay", expectedName: "relay typecheck + tests + fuzz + audit" },
+    { source: "infra/relay/src/server.ts", job: "relay", expectedName: "relay typecheck + tests + fuzz + audit" },
     { source: "companion/src/e2e/vectors/v1.json", job: "relay", expectedName: "relay typecheck + tests + fuzz + audit" },
-    { source: "pwa-relay/src/bridge.ts", job: "pwa-relay", expectedName: "pwa-relay typecheck + tests + audit" },
+    { source: "infra/pwa-relay/src/bridge.ts", job: "pwa-relay", expectedName: "pwa-relay typecheck + tests + audit" },
   ])("requires $job on fast PRs and focused pushes when $source changes", async ({ source, job, expectedName }) => {
     const policy = readCheckPolicy();
     const selected = selectCheckPlan({ files: [source], policy, fastPr: true, present: () => true });
@@ -257,7 +257,7 @@ describe("complete CI and trusted QA health", () => {
   it("requires the broker owning lane for a broad source-only fast PR", async () => {
     const policy = readCheckPolicy();
     const allCore = [...policy.core, ...(policy.serverCore ?? [])].sort();
-    const selected = selectCheckPlan({ files: ["cloudflare/composio-broker/src/triggers.ts", "package.json"], policy, fastPr: true });
+    const selected = selectCheckPlan({ files: ["infra/cloudflare/composio-broker/src/triggers.ts", "package.json"], policy, fastPr: true });
     expect(selected.areas).toEqual(["everything"]);
     expect(selected.scope.checks).toEqual(["build", "control-plane"]);
     expect(selected.fastFiles).toEqual(allCore);

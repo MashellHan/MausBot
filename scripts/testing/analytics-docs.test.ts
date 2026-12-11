@@ -40,7 +40,7 @@ describe("docs/analytics.md", () => {
 
   it("is the page the docs site shows", () => {
     const docs = read("docs/analytics.md");
-    const site = read("apps/docs/content/docs/security/analytics.mdx");
+    const site = read("docs/site/content/docs/security/analytics.mdx");
     expect(site.slice(site.indexOf("\n---\n", 3) + "\n---\n".length)).toBe(docs.slice(docs.indexOf("\n") + 1));
   });
 });

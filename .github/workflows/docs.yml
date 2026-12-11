@@ -3,7 +3,7 @@ name: Docs
 on:
   pull_request:
     paths:
-      - "apps/docs/**"
+      - "docs/site/**"
       - "docs/screenshots/**"
       - "public/app-icon.svg"
       - "package.json"
@@ -13,7 +13,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "apps/docs/**"
+      - "docs/site/**"
       - "docs/screenshots/**"
       - "public/app-icon.svg"
       - "package.json"

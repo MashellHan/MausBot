@@ -6,7 +6,7 @@ name: Connector e2e
 on:
   pull_request:
     paths:
-      - connector/**
+      - infra/connector/**
       - .github/workflows/connector-e2e.yml
   workflow_dispatch:
 
@@ -35,7 +35,7 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       - name: The connector's unit tests, on Linux and Node 24
-        run: pnpm exec vitest run connector/test --maxWorkers=2
+        run: pnpm exec vitest run infra/connector/test --maxWorkers=2
       - name: Leave the 20 GB a server needs free for Docker
         # The installer refuses a server with less, as it should; a runner sometimes has less to start with.
         run: |
@@ -49,7 +49,7 @@ jobs:
       - name: Install, start, update, kill and roll back
         env:
           OUT: ${{ runner.temp }}/connector-e2e
-        run: bash connector/e2e/run.sh
+        run: bash infra/connector/e2e/run.sh
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { BOX_WARN_ONLY_CHECKS } from "../shared/bot-sandbox.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-const SCRIPT = join(ROOT, "deploy", "install.sh");
+const SCRIPT = join(ROOT, "infra", "deploy", "install.sh");
 const script = readFileSync(SCRIPT, "utf8");
 const posix = process.platform !== "win32";
 const dirs: string[] = [];
@@ -403,7 +403,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("with a code, checks that MausBot is reachable and hands the code to the connector's own installer, unchanged", () => {
     const blocked = run(["--check", "--domain", "maus.example.com", CODE], { env: { FAKE_BLOCKED: "admin.example.test" } });
     expect(blocked.fixes).toEqual(["This server can't reach admin.example.test over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again."]);
-    const connectorScript = readFileSync(join(ROOT, "connector", "install.sh"), "utf8");
+    const connectorScript = readFileSync(join(ROOT, "infra", "connector", "install.sh"), "utf8");
     expect(connectorScript).toContain("CONNECTOR=mausbot-connector");
     expect(connectorScript).toContain("--install-docker) MAUSBOT_INSTALL_DOCKER=1 ;;");
     expect(connectorScript).toContain('ADMIN_URL="${MAUSBOT_ADMIN_URL:-@MAUSBOT_ADMIN_URL@}"');
@@ -665,7 +665,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("reads the image's sandbox marker as update.sh does, and still takes the old one", () => {
     const marker = (text: string) => /image_has_sandbox\(\) \{\n(?:.*\n){2}/.exec(text)?.[0];
     expect(marker(script)).toContain(`*'"OMB_SERVER_IMAGE=1"'* | *'"OMB_IMAGE=server"'*) return 0 ;;`);
-    expect(marker(readFileSync(join(ROOT, "deploy", "update.sh"), "utf8"))).toBe(marker(script));
+    expect(marker(readFileSync(join(ROOT, "infra", "deploy", "update.sh"), "utf8"))).toBe(marker(script));
     const legacy = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","OMB_IMAGE=server"]' } });
     expect(legacy.status).toBe(0);
     expect(readFileSync(join(legacy.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
@@ -729,7 +729,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   // update.sh moves an install from before Caddy had its own container, writing these two files as the installer does.
-  const UPDATE = join(ROOT, "deploy", "update.sh");
+  const UPDATE = join(ROOT, "infra", "deploy", "update.sh");
   it.skipIf(!existsSync(UPDATE))("hands update.sh the very compose.yaml and Caddyfile it writes", () => {
     const heredoc = (text: string, mark: string) => text.slice(text.indexOf(`<<'${mark}'\n`) + `<<'${mark}'\n`.length, text.indexOf(`\n${mark}\n`));
     const updater = readFileSync(UPDATE, "utf8");
@@ -737,10 +737,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("writes the Caddyfile and the server's settings the manual Compose setup uses", () => {
-    const caddyfile = readFileSync(join(ROOT, "deploy", "Caddyfile"), "utf8");
+    const caddyfile = readFileSync(join(ROOT, "infra", "deploy", "Caddyfile"), "utf8");
     const result = run(["--domain", "maus.example.com"]);
     expect(readFileSync(join(result.install, "Caddyfile"), "utf8")).toBe(caddyfile.slice(caddyfile.indexOf("{$DOMAIN} {")));
-    const manual = readFileSync(join(ROOT, "deploy", "docker-compose.yml"), "utf8");
+    const manual = readFileSync(join(ROOT, "infra", "deploy", "docker-compose.yml"), "utf8");
     const written = readFileSync(join(result.install, "compose.yaml"), "utf8");
     const settings = (text: string) => [...text.matchAll(/^ {6}(OMB_[A-Z_]+:.*)$/gm)].map((match) => match[1]);
     expect(settings(written)).toEqual(settings(manual));

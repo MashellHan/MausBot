@@ -10,7 +10,7 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
-      - deploy/**
+      - infra/deploy/**
       - server/**
       - src/**
       - enterprise/**
@@ -23,13 +23,13 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
-      - deploy/**
+      - infra/deploy/**
       - server/bot-box/**
       - server/procs.ts
       - server/drivers/**
       - server/engine-homes/**
       - shared/bot-sandbox.ts
-      - connector/profiles/**
+      - infra/connector/profiles/**
       - .github/workflows/docker.yml
 
 permissions:
@@ -116,7 +116,7 @@ jobs:
           fi
           echo "unreachable on $ip: loopback-only holds"
       - name: Run the tenant stack (server + Caddy) and pair like a browser would
-        # deploy/docker-compose.yml is the product here: through TLS, prove that
+        # infra/deploy/docker-compose.yml is the product here: through TLS, prove that
         # nothing but the descriptor and the UI shell is served before pairing,
         # that a code minted inside the container turns into a Secure cookie
         # session, that the cookie is same-origin only, that the event stream is
@@ -125,12 +125,12 @@ jobs:
           set -euo pipefail
           docker rm -f omb >/dev/null
           docker tag openmausbot:ci ghcr.io/milind-soni/openmausbot:latest
-          printf 'DOMAIN=localhost\nENGINES=\n' > deploy/.env
-          docker compose -f deploy/docker-compose.yml up -d --no-build
+          printf 'DOMAIN=localhost\nENGINES=\n' > infra/deploy/.env
+          docker compose -f infra/deploy/docker-compose.yml up -d --no-build
           for i in $(seq 1 45); do
             curl -sk -o /dev/null --max-time 2 https://localhost/.well-known/openmausbot/environment && break
             sleep 2
-            if [ "$i" = "45" ]; then docker compose -f deploy/docker-compose.yml logs; echo "caddy never answered"; exit 1; fi
+            if [ "$i" = "45" ]; then docker compose -f infra/deploy/docker-compose.yml logs; echo "caddy never answered"; exit 1; fi
           done
           code() { curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$@"; }
           body() { curl -sk --max-time 10 "$@"; }
@@ -141,7 +141,7 @@ jobs:
           grep -q 'pair this device' <<<"$(body $H/api/bots)"
           grep -qi '<html' <<<"$(body $H/pair)"                                    # the UI shell is served so /pair can load
           test "$(code http://localhost/)" = 308                                   # HTTP redirects to HTTPS
-          pairing=$(docker compose -f deploy/docker-compose.yml exec -T omb node dist-server/pair-cli.js --label ci)
+          pairing=$(docker compose -f infra/deploy/docker-compose.yml exec -T omb node dist-server/pair-cli.js --label ci)
           echo "$pairing"
           pcode=$(grep -o 'code=[A-Z2-9-]*' <<<"$pairing" | head -1 | cut -d= -f2)
           test -n "$pcode"
@@ -166,7 +166,7 @@ jobs:
           # Caddy has its own container and reaches the server over a Unix socket, so HTTPS comes back by itself
           # whenever the server does. When Caddy shared the server's network, each of these left it in the old,
           # dead network: 443 refused while both containers said healthy.
-          C="docker compose -f deploy/docker-compose.yml"
+          C="docker compose -f infra/deploy/docker-compose.yml"
           back() { # $1: what happened; HTTPS through Caddy answers again within two minutes, and is still remote
             for i in $(seq 1 60); do
               if grep -q '^{"app":"openmausbot"}$' <<<"$(body $H/api/health || true)" && [ "$(code $H/api/bots)" = 403 ]; then echo "HTTPS back after: $1"; return 0; fi
@@ -182,11 +182,11 @@ jobs:
           $C stop omb && $C start omb && back "docker compose stop omb, then start omb"
           $C stop && $C start && back "docker compose stop, then start (the documented backup)"
           grep -q error <<<"$(body -X POST $H/hooks/wh_nope)"                      # hooks reach the receiver's socket again
-          docker compose -f deploy/docker-compose.yml down -v
+          docker compose -f infra/deploy/docker-compose.yml down -v
       - name: The bots' sandbox in the server image, on a stock host and on a host prepared by deploy/box
         # A stock Docker host does not let a container build the sandbox: the image then runs as before and says so, and
         # with OMB_BOT_BOX=required (the installer's compose.box.yaml) it refuses bots' commands instead. On a host
-        # prepared with deploy/box/prepare-host.sh, with compose.box.yaml's four security settings, the real box runs: one
+        # prepared with infra/deploy/box/prepare-host.sh, with compose.box.yaml's four security settings, the real box runs: one
         # command confined as a bot's turn is, in the server's own layout, cannot read a file in the server's data folder
         # or reach the host's Docker socket mounted into the server's container, while the server itself can (the controls).
         run: |
@@ -219,8 +219,8 @@ jobs:
           docker stop -t 30 omb-required >/dev/null && docker rm omb-required >/dev/null
 
           # The host prepared (twice: it is idempotent), the server started with compose.box.yaml's settings.
-          sudo sh deploy/box/prepare-host.sh
-          sudo sh deploy/box/prepare-host.sh
+          sudo sh infra/deploy/box/prepare-host.sh
+          sudo sh infra/deploy/box/prepare-host.sh
           sudo grep '^omb-home-narrow ' /sys/kernel/security/apparmor/profiles
           box=(--security-opt seccomp=/etc/mausbot/seccomp-omb-home.json --security-opt apparmor=omb-home-narrow --security-opt systempaths=unconfined --security-opt no-new-privileges=true)
           docker run -d --init --shm-size=512m --name omb-box "${box[@]}" -e OMB_BOT_BOX=required -v /var/run/docker.sock:/var/run/docker.sock:ro openmausbot:ci >/dev/null
@@ -285,7 +285,7 @@ jobs:
           docker logs omb-checkfail 2>&1 | grep -F "bot box: REQUIRED and its self-check failed (" | grep -F "config-hidden"
           jq -e '.engines == 0 and .sandbox == "refusing"' <<<"$(engines omb-checkfail)"
           docker stop -t 30 omb-checkfail >/dev/null && docker rm omb-checkfail >/dev/null
-          sudo sh deploy/box/prepare-host.sh --remove
+          sudo sh infra/deploy/box/prepare-host.sh --remove
           test ! -e /etc/apparmor.d/omb-home-narrow && test ! -e /etc/mausbot/seccomp-omb-home.json
       - name: Cloud Pro home image (--target cloud-home) boots, stays private and pairs on a signed request
         # The Fly home machine, built from the same runtime as the image above, with the environment

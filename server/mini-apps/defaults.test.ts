@@ -35,10 +35,10 @@ const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const close of cleanups.splice(0)) await close(); });
 const owner: MiniAppActor = { writeAllowed: true, assertActive: () => undefined, canBind: () => true };
 const input: MiniAppDefaultsInput = { bookkeepingHtml: "<h1>Ledger</h1>" };
-const bundledTeamHtml = readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
+const bundledTeamHtml = readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
 const teamInput: MiniAppDefaultsInput = { ...input, agentTeamHtml: bundledTeamHtml };
 const legacyTeamHtml = '<!doctype html><html lang="en"><meta charset="utf-8"><title>Built-in dashboard</title><body>Open this app in the OpenMausBot desktop app.</body></html>';
-const bundledBookkeepingHtml = readFileSync(new URL("../../examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
+const bundledBookkeepingHtml = readFileSync(new URL("../../docs/examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
 const ledgerSql = 'CREATE TABLE ledger_master ("分类" VARCHAR, "时间" VARCHAR, "金额" VARCHAR, "账户" VARCHAR, "账本" VARCHAR, "货币" VARCHAR, "备注" VARCHAR)';
 
 function fixture() {

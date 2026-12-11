@@ -8,8 +8,8 @@ import { api, ApiError } from "@/state/store";
 import { LEGACY_MINI_APP_IDS } from "../../../shared/mini-app-release-packages";
 import type { DefaultMiniAppKind, MiniAppArchive, MiniAppDefaultsResult, MiniAppDocument,
   MiniAppMutationResult, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
-import bookkeepingHtml from "../../../examples/mini-apps/bookkeeping/index.html?raw";
-import agentTeamHtml from "../../../examples/mini-apps/agent-team/index.html?raw";
+import bookkeepingHtml from "../../../docs/examples/mini-apps/bookkeeping/index.html?raw";
+import agentTeamHtml from "../../../docs/examples/mini-apps/agent-team/index.html?raw";
 import { revealSelectedTab } from "../computer-panel-tabs";
 import { ensureMiniAppDefaults } from "./MiniAppDefaultsBootstrap";
 import { iconKindForApp } from "./MiniAppIcon";

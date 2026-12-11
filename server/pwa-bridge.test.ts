@@ -8,8 +8,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
-import { startBridge } from "../pwa-relay/src/bridge.ts";
-import { loadConfig as loadRelayConfig } from "../pwa-relay/src/config.ts";
+import { startBridge } from "../infra/pwa-relay/src/bridge.ts";
+import { loadConfig as loadRelayConfig } from "../infra/pwa-relay/src/config.ts";
 import type { PwaPairingPayload } from "../shared/pwa-bridge.ts";
 import {
   DPOP_VERSION,

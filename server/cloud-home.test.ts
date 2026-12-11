@@ -473,7 +473,7 @@ it("refuses a fallback CA setting the edge's config would read as more", () => {
 const caddyBin = process.env.OMB_CADDY_BIN || (spawnSync("caddy", ["version"], { stdio: "ignore" }).status === 0 ? "caddy" : "");
 it.skipIf(!caddyBin)("renders a Caddyfile.tls that Caddy accepts, with Let's Encrypt alone unless the setting is there", () => {
   const dir = directory();
-  for (const file of ["Caddyfile.tls", "edge-routes.caddy"]) copyFileSync(join(import.meta.dirname, "../deploy/fly", file), join(dir, file));
+  for (const file of ["Caddyfile.tls", "edge-routes.caddy"]) copyFileSync(join(import.meta.dirname, "../infra/deploy/fly", file), join(dir, file));
   const base = { PATH: "/usr/bin:/bin", HOME: dir, XDG_DATA_HOME: join(dir, "data"), XDG_CONFIG_HOME: join(dir, "config"), OMB_CLOUD_PUBLIC_HOST: "validate.example.com",
     OMB_CLOUD_EDGE_STORAGE: join(dir, "edge"), OMB_CLOUD_EDGE_TRUSTED_PROXIES: "", OMB_CLOUD_EDGE_CLIENT_IP_HEADER: "X-Forwarded-For", OMB_CLOUD_EDGE_HOLD: "0s" };
   const run = (command: string, issuers?: string) => {
@@ -576,7 +576,7 @@ it("the root supervisor runs and trusts only root's code, never the volume's or 
 });
 
 it("ships an edge and a Fly template that keep the server private", () => {
-  const edgeFile = (name: string) => readFileSync(join(import.meta.dirname, "../deploy/fly", name), "utf8");
+  const edgeFile = (name: string) => readFileSync(join(import.meta.dirname, "../infra/deploy/fly", name), "utf8");
   const caddy = edgeFile("edge-routes.caddy");
   expect(edgeFile("Caddyfile")).toMatch(/^:8080 \{\n\timport edge-routes\.caddy\n\}\n/m);
   expect(edgeFile("Caddyfile")).toMatch(/^\tauto_https off$/m);
@@ -613,7 +613,7 @@ it("ships an edge and a Fly template that keep the server private", () => {
   expect(image.slice(check)).toMatch(/^untrusted=.*\n && if \[ -n "\$untrusted" \]; then .*exit 1; fi \\\n/);
   expect(check).toBeGreaterThan(image.lastIndexOf("COPY "));
   expect(check).toBeLessThan(image.indexOf("CMD ["));
-  expect(image).toContain("COPY deploy/fly/Caddyfile deploy/fly/Caddyfile.tls deploy/fly/Caddyfile.tunnel deploy/fly/edge-routes.caddy /app/cloud/");
+  expect(image).toContain("COPY infra/deploy/fly/Caddyfile infra/deploy/fly/Caddyfile.tls infra/deploy/fly/Caddyfile.tunnel infra/deploy/fly/edge-routes.caddy /app/cloud/");
   // The build's own Caddy validates Caddyfile.tls as the launcher renders it with a fallback CA.
   expect(image).toContain('OMB_CLOUD_EDGE_CERT_ISSUERS="$(OMB_CLOUD_EDGE_ACME_EMAIL=validate@example.com node --input-type=module -e \'import { edgeCertIssuers } from "/app/dist-server/cloud-home-start.js"; process.stdout.write(edgeCertIssuers(process.env));\')" caddy validate --config /app/cloud/Caddyfile.tls');
   // The bot box (server/bot-box) needs bubblewrap and socat in the image; pnpm is what bots' projects ask for.
@@ -624,7 +624,7 @@ it("ships an edge and a Fly template that keep the server private", () => {
   expect(image).toMatch(/ARG UV_VERSION=\d+\.\d+\.\d+/);
   expect(image).toContain("install -m 0755 /tmp/uv-install/uv /tmp/uv-install/uvx /usr/local/bin/");
   expect(image).toContain('uv --version | grep -qF "uv ${UV_VERSION}"');
-  const fly = readFileSync(join(import.meta.dirname, "../deploy/fly/fly.toml"), "utf8");
+  const fly = readFileSync(join(import.meta.dirname, "../infra/deploy/fly/fly.toml"), "utf8");
   expect(fly).toMatch(/internal_port = 8080/);
   expect(fly).toMatch(/destination = "\/data"/);
   expect(fly).toMatch(/path = "\/api\/health"/);

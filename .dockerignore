@@ -31,18 +31,22 @@ tmp
 
 # Workspaces, platforms, and docs not used by the server/cloud-home Docker build
 # (keep workspace manifests needed by `pnpm install --frozen-lockfile`)
-apps/docs/**
-!apps/docs/package.json
-cloudflare/**
-!cloudflare/control-plane/package.json
+docs/**
+# The pages scripts/bundle-server.mjs ships beside the server (shipAboutDocs) stay,
+# along with the docs workspace manifest and bundled announcements/mini-app examples.
+!docs/*.md
+!docs/site/package.json
+!docs/announcements/**
+!docs/examples/**
+infra/cloudflare/**
+!infra/cloudflare/control-plane/package.json
+infra/relay/**
+infra/pwa-relay/**
+infra/oss-scanner/**
 # electron/ and companion/ stay: the server and the web app import many of their modules.
 electron/resources/cloudflared*
 ios
 android
-relay
-docs
-# The pages scripts/bundle-server.mjs ships beside the server (shipAboutDocs) stay.
-!docs/*.md
 evals
 third_party
 integrations
@@ -53,7 +57,7 @@ integrations
 **/*.test.mjs
 **/*.node-test.mjs
 src/locales/source-hashes.json
-*-preview.html
+src/previews/*-preview.html
 chief-*.html
 src/*-preview.tsx
 src/chief-*.tsx

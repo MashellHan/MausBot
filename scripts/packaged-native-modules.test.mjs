@@ -43,7 +43,7 @@ describe("packaged native modules", () => {
   });
 
   it("stages the native tree in the Podman image where the server looks for it", () => {
-    const text = readFileSync(join(root, "deploy", "podman", "Containerfile"), "utf8");
+    const text = readFileSync(join(root, "infra", "deploy", "podman", "Containerfile"), "utf8");
     expect(text.indexOf("RUN node scripts/prepare-duckdb.mjs")).toBeGreaterThan(text.indexOf("COPY . ."));
     expect(text).toMatch(/^COPY --from=build \S+ \/src\/dist-native\/duckdb\/linux-x64 \.\/duckdb$/m);
     expect(text).toMatch(/^WORKDIR \/app$/m);

@@ -576,7 +576,7 @@ function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signin
     "/usr/bin/codesign",
     buildOuterCodesignArgs({
       appPath: stagedApp,
-      entitlementsPath: join(worktree, "build", "entitlements.mac.plist"),
+      entitlementsPath: join(worktree, "electron", "build", "entitlements.mac.plist"),
       identity: signing.identity,
       keychain: signing.keychain,
     }),
@@ -594,7 +594,7 @@ function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
     timeout: 600_000,
   });
   const builtApp = join(pkgOut, "mac-arm64", "MausBot.app");
-  const entitlements = join(worktree, "build", "entitlements.mac.plist");
+  const entitlements = join(worktree, "electron", "build", "entitlements.mac.plist");
   unlockDedicatedCodesignKeychain(signing);
   const signArgs = {
     osxSignPath: resolveOsxSignPath(worktree),

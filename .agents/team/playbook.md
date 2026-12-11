@@ -255,7 +255,7 @@ source, choose an available `mausbot-review`, `mausbot-review2` or
 resolves ownership conflicts and handles transfers with their existing findings
 and evidence. The assigned reviewer's acceptance satisfies source review.
 
-Follow `CONTRIBUTING-FORK.md`. Keep a factual, short project runbook for build
+Follow `docs/CONTRIBUTING-FORK.md`. Keep a factual, short project runbook for build
 commands and incident recovery. No secrets in commits, prompts or artifacts.
 All PR titles, descriptions and comments must be entirely in English, with no
 Chinese text. Code comments must also be in English. Keep actual conversation,

@@ -120,7 +120,7 @@ describe("managed Mini App defaults", () => {
         nativeId = (await apps.publish(owner, { requestKey: "old-native", expectedRevision: 0, slug: "native-team", title: "Native team",
           description: "", html: NATIVE_DEFAULT_HTML, bindings: [], dashboardKind: "agent-team" })).app.id;
         detailedId = (await apps.publish(owner, { requestKey: "old-reviewed", expectedRevision: 0, slug: "reviewed-team", title: "Reviewed team",
-          description: "", html: await readFile(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8"),
+          description: "", html: await readFile(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8"),
           bindings: [], dashboardKind: "agent-team" }, undefined, true)).app.id;
         previous.exec(`
           ALTER TABLE mini_apps DROP COLUMN agent_team_detail_grant;

@@ -51,6 +51,7 @@ export const EXCLUDED_PRODUCT_PREFIXES = [
   "server/skill-burger/",
   "src/locales/th.json",
   "announcements/",
+  "docs/announcements/",
 ];
 
 export function parseArgs(argv) {

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import workerProxy from "../../deploy/pwa-cf/worker-proxy";
+import workerProxy from "../../infra/deploy/pwa-cf/worker-proxy";
 
 const ROOT = resolve(__dirname, "../..");
 
@@ -12,10 +12,10 @@ describe("Stage 8 Cloudflare Pages headers & optional Worker proxy", () => {
   });
 
   it("defines no-cache for sw.js, immutable for assets, isolated /mini-app-frame(.html) CSP, and strict top-level CSP allowing relay.mxhan.com + blob:", () => {
-    const headersPath = resolve(ROOT, "deploy/pwa-cf/public/_headers");
+    const headersPath = resolve(ROOT, "infra/deploy/pwa-cf/public/_headers");
     const rootHeadersPath = resolve(ROOT, "public/_headers");
     const shellHtmlPath = resolve(ROOT, "public/mini-app-frame.html");
-    const caddyPath = resolve(ROOT, "pwa-relay/deploy/Caddyfile.pwa-site.example");
+    const caddyPath = resolve(ROOT, "infra/pwa-relay/deploy/Caddyfile.pwa-site.example");
     expect(existsSync(headersPath)).toBe(true);
     expect(existsSync(rootHeadersPath)).toBe(true);
     expect(existsSync(shellHtmlPath)).toBe(true);

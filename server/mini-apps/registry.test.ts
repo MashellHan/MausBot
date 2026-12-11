@@ -13,7 +13,7 @@ import type { LocalDashboardProviders } from "../routes/local-dashboard.ts";
 import { MiniApps, MINI_APPS_OWNER, miniAppDocRefs, type MiniAppActor } from "./registry.ts";
 
 const DATASET = "7c39027b-cbb0-461a-aec8-0d7b6e553ec6";
-const reviewedHtml = readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
+const reviewedHtml = readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
 const binding: MiniAppDataBinding = { id: "inventory", datasetId: DATASET, source: { schema: "main", table: "inventory" },
   fields: { item: { column: "item", sourceType: "VARCHAR", as: "text" } },
   queries: { stock: { kind: "rows", columns: ["item"], parameters: {}, filters: [], orderBy: [], pageSize: 10 } } };

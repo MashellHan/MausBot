@@ -17,7 +17,7 @@ import { admissionTraceArgs, admissionTraceEnv, type AdmissionTrace } from "./ad
 import { startFakeHarness, type FakeHarness } from "./fake-harness.ts";
 
 const ENTRY = fileURLToPath(new URL("../../src/index.ts", import.meta.url));
-const RELAY_MAIN = fileURLToPath(new URL("../../../relay/src/main.ts", import.meta.url));
+const RELAY_MAIN = fileURLToPath(new URL("../../../infra/relay/src/main.ts", import.meta.url));
 
 /** Distinct ports: each is held until all are found, so two calls can't hand back the same one. */
 export async function freePorts(count: number): Promise<number[]> {

@@ -58,7 +58,7 @@ describe("the stable channel", () => {
     }
     expect(next.history.map((entry) => entry.version)).toEqual(["0.1.153", "0.1.152", "0.1.151"]);
     // deploy/update.sh's own reader, run on the record as the workflow writes it.
-    const script = readFileSync(join(import.meta.dirname, "..", "..", "deploy", "update.sh"), "utf8");
+    const script = readFileSync(join(import.meta.dirname, "..", "..", "infra", "deploy", "update.sh"), "utf8");
     const reader = /^json_top\(\) \{\n[\s\S]*?\n\}\n/m.exec(script)?.[0];
     expect(reader).toBeDefined();
     const read = (key: string) => spawnSync("bash", ["-c", `${reader}\njson_top "$1"`, "json_top", key], { input: JSON.stringify(next, null, 2), encoding: "utf8" });

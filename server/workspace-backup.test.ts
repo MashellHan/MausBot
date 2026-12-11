@@ -183,7 +183,7 @@ describe("encrypted full workspace backups", () => {
         async readNamed() { throw new Error("Unexpected Data read"); } }, access: { database: () => db, write: (work) => work(db) } });
     const owner = { writeAllowed: true, assertActive() {}, canBind: () => false };
     const { app: team } = await miniApps.publish(owner, { requestKey: "team", expectedRevision: 0, slug: "team", title: "Team", description: "",
-      html: readFileSync(new URL("../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8"), bindings: [],
+      html: readFileSync(new URL("../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8"), bindings: [],
       publisherBotIds: ["bot"], dashboardKind: "agent-team" }, undefined, true);
     const { app: video } = await miniApps.publish(owner, { requestKey: "video", expectedRevision: 0, slug: "video", title: "Video", description: "",
       html: "<p>Video</p>", bindings: [], nativeKind: "hongguo" });
