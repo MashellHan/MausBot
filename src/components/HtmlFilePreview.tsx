@@ -58,29 +58,115 @@ export function htmlBrowserBridge(): ((source: string, name: string) => Promise<
   return ogb?.remoteClient?.active ? undefined : ogb?.openHtmlInBrowser;
 }
 
-/** The preview dialog for an HTML, Markdown or PDF file in a message, opened by the eye button or by the file's name. */
-export function useHtmlPreview(path: string, name: string, message?: MessageAttachmentContext) {
+/** The desktop app opens an existing local .html/.htm file directly in this computer's default browser. */
+export function htmlFileBridge(): ((filePath: string) => Promise<"opened" | "not-html" | "missing" | "invalid" | "failed">) | undefined {
+  const ogb = typeof window === "undefined" ? undefined : window.ogb;
+  return ogb?.remoteClient?.active ? undefined : ogb?.openHtmlFile;
+}
+
+/** Opens an HTML file directly in the system default browser on desktop, trying the real local file first so relative
+ * scripts/styles/assets work, and falling back to fetching the HTML copy when the path is relative or managed by the server. */
+async function openHtmlDirectlyInBrowser(
+  path: string,
+  name: string,
+  message: MessageAttachmentContext,
+  hostPath?: string,
+): Promise<string | null> {
+  const openLocalFile = htmlFileBridge();
+  if (openLocalFile) {
+    const candidates = hostPath && hostPath !== path ? [hostPath, path] : [path];
+    for (const candidate of candidates) {
+      try {
+        const result = await openLocalFile(candidate);
+        if (result === "opened") return null;
+      } catch {
+        // Fall through to the server-backed browser copy if direct file open isn't allowed for this path.
+      }
+    }
+  }
+  const openCopy = htmlBrowserBridge();
+  if (!openCopy) return t("html.openFailed");
+  const controller = new AbortController();
+  let answered = false;
+  try {
+    let response: Response;
+    try {
+      response = await requestMessageFile(path, message, controller.signal);
+    } catch (reason) {
+      if (refusedAsOutsideWorkspace(reason) && canOpenOutsideWorkspace(reason)) {
+        response = await requestMessageFile(path, message, controller.signal, { allowOutsideWorkspace: true });
+      } else {
+        throw reason;
+      }
+    }
+    answered = true;
+    const source = await readHtml(response, controller.signal);
+    await openCopy(source, name);
+    return null;
+  } catch (reason) {
+    if (refusedAsOutsideWorkspace(reason)) return t("attach.previewOutsideWorkspace");
+    if (!answered && reason instanceof Error && !(reason instanceof TypeError) && reason.message) {
+      return t("html.refused", { reason: reason.message });
+    }
+    if (reason instanceof Error && reason.message === "size") return t("html.tooLarge");
+    if (answered && reason instanceof Error && reason.message) return reason.message;
+    return t("html.loadFailed");
+  }
+}
+
+/** The preview dialog for an HTML, Markdown or PDF file in a message, opened by the eye button or by the file's name.
+ * On the desktop app, clicking an HTML file opens it directly in the system default browser instead of showing the
+ * sandboxed preview modal. */
+export function useHtmlPreview(path: string, name: string, message?: MessageAttachmentContext, hostPath?: string) {
   const [open, setOpen] = useState(false);
+  const [openingBrowser, setOpeningBrowser] = useState(false);
+  const [browserError, setBrowserError] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const kind = message === undefined ? null
     : isHtmlFile(name) || isHtmlFile(path) ? "html"
       : isMarkdownFile(name) || isMarkdownFile(path) ? "markdown"
         : (isPdfFile(name) || isPdfFile(path)) && showsPdf() ? "pdf" : null;
+  const opensHtmlInBrowser = kind === "html" && Boolean(htmlFileBridge() || htmlBrowserBridge());
   const key = message ? `${message.threadId}:${message.messageId}:${path}` : "";
+  const launchBrowser = () => {
+    if (!message || openingBrowser) return;
+    setBrowserError(null);
+    setOpeningBrowser(true);
+    void openHtmlDirectlyInBrowser(path, name, message, hostPath).then((error) => {
+      setOpeningBrowser(false);
+      if (error) {
+        setBrowserError(error);
+        setOpen(true);
+      }
+    });
+  };
   return {
     opens: kind !== null,
-    label: t(kind === "markdown" || kind === "pdf" ? "markdown.preview" : "html.preview", { name }),
+    external: opensHtmlInBrowser,
+    busy: openingBrowser,
+    label: opensHtmlInBrowser
+      ? t("html.openInBrowser", { name })
+      : t(kind === "markdown" || kind === "pdf" ? "markdown.preview" : "html.preview", { name }),
     show: (event: { currentTarget: HTMLElement }) => {
       opener.current = event.currentTarget;
+      if (opensHtmlInBrowser) {
+        launchBrowser();
+        return;
+      }
       setOpen(true);
     },
     dialog: kind && open && message
-      ? <TableDialog title={name} returnFocus={opener.current} onClose={() => setOpen(false)}>
-        {kind === "html"
-          ? <HtmlFileContent key={key} path={path} name={name} message={message} />
-          : kind === "pdf"
-            ? <PdfFileContent key={key} path={path} name={name} message={message} />
-            : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
+      ? <TableDialog title={name} returnFocus={opener.current} onClose={() => { setOpen(false); setBrowserError(null); }}>
+        {opensHtmlInBrowser && browserError
+          ? <div className="p-8 text-center text-sm">
+            <p role="alert" className="mb-3 text-ink-secondary">{browserError}</p>
+            <button type="button" className="rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={() => { setOpen(false); launchBrowser(); }}>{t("chat.retry")}</button>
+          </div>
+          : kind === "html"
+            ? <HtmlFileContent key={key} path={path} name={name} message={message} />
+            : kind === "pdf"
+              ? <PdfFileContent key={key} path={path} name={name} message={message} />
+              : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
       </TableDialog>
       : null,
   };
@@ -89,7 +175,9 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
 export function HtmlFileButton({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const preview = useHtmlPreview(path, name, message);
   return <>
-    <button type="button" className="table-action" title={preview.label} aria-label={preview.label} onClick={preview.show}><Eye size={14} /></button>
+    <button type="button" className="table-action" title={preview.label} aria-label={preview.label} onClick={preview.show}>
+      {preview.external ? <ExternalLink size={14} /> : <Eye size={14} />}
+    </button>
     {preview.dialog}
   </>;
 }

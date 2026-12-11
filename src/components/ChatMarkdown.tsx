@@ -4,7 +4,7 @@ import Markdown, { defaultUrlTransform, type Components, type ExtraProps, type O
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-from-markdown";
-import { Check, Download, Eye, FolderOpen, LoaderCircle, RotateCcw, WrapText } from "lucide-react"; import { CopyFeedbackIcon } from "./CopyFeedbackIcon";
+import { Check, Download, ExternalLink, Eye, FolderOpen, LoaderCircle, RotateCcw, WrapText } from "lucide-react"; import { CopyFeedbackIcon } from "./CopyFeedbackIcon";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -382,7 +382,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
 // source: the original a delivered copy came from, offered on right-click (Show in Finder) like in the gallery.
 function LocalFileLink({ filePath, shownPath, shownName, name, source, children, message }: { filePath: string; shownPath: string; shownName: string; name?: string; source?: string; children?: ReactNode; message?: MessageAttachmentContext }) {
   const save = useLocalFileSave(filePath, name, message);
-  const preview = useFilePreview(filePath, shownName, message);
+  const preview = useFilePreview(filePath, shownName, message, shownPath);
   const revealMenu = useRevealOriginalMenu();
   const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message, shownPath);
   const revealHere = Boolean(revealBridge());
@@ -423,13 +423,15 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
       <button
         type="button"
         onClick={(event) => void pathAction(event)}
-        disabled={!preview.available && (save.state === "saving" || probing)}
+        disabled={preview.available ? preview.busy : (save.state === "saving" || probing)}
         title={pathTitle}
         className="inline-flex max-w-full min-w-0 items-center gap-1 break-all [overflow-wrap:anywhere] text-start text-accent underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
       >
         <span className="min-w-0 flex-1 break-all [overflow-wrap:anywhere]">{children}</span>
         {preview.available ? (
-          <Eye size={12} className="shrink-0" aria-hidden="true" />
+          preview.busy ? <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
+            : preview.external ? <ExternalLink size={12} className="shrink-0" aria-hidden="true" />
+              : <Eye size={12} className="shrink-0" aria-hidden="true" />
         ) : probing ? (
           <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
         ) : revealOnClick ? (

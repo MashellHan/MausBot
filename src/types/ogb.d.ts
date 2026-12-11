@@ -492,6 +492,8 @@ const __APP_VERSION__: string;
       saveFile?(filePath: string): Promise<string | null>;
       /** Desktop only: opens HTML this page already showed in the default browser, from a temp copy main writes. */
       openHtmlInBrowser?(source: string, name: string): Promise<unknown>;
+      /** Desktop only: opens an existing local .html/.htm file directly in the default browser. */
+      openHtmlFile?(filePath: string): Promise<"opened" | "not-html" | "missing" | "invalid" | "failed">;
       /** Points this computer's file manager at a file a bot linked outside
        * its workspace, without opening or reading it. Local app only. */
       revealInFolder?(filePath: string): Promise<"shown" | "missing" | "invalid">;

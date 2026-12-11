@@ -182,6 +182,41 @@ export async function openLogsFolder(folder, { open, fsp = fs.promises }) {
   return { folder, opened: !error, ...(error ? { error: String(error).slice(0, 300) } : {}) };
 }
 
+// Opens a local .html/.htm regular file in the default browser. Verifies extension and regular-file type AFTER
+// realpath so a symlink like page.html -> executable or a network share can never reach shell.openPath.
+export async function openHtmlFile(rawPath, { open, fsp = fs.promises, pathApi = path, checkMs = 3_000, openMs = 10_000 }) {
+  if (typeof rawPath !== "string" || !rawPath.trim() || rawPath.includes("\0")) return "invalid";
+  let candidate = rawPath;
+  if (/^file:\/\//i.test(rawPath)) {
+    try {
+      candidate = fileURLToPath(rawPath);
+    } catch {
+      return "invalid";
+    }
+  }
+  const target = localTarget(candidate, pathApi);
+  if (!target) return "invalid";
+  const checked = await settleWithin(plainHtmlFile(target, fsp, pathApi), checkMs, { problem: "not-html" });
+  if (checked.problem) return checked.problem;
+  let error = "";
+  try { error = await settleWithin(Promise.resolve(open(checked.real)), openMs, ""); } catch (failure) { error = failure?.message ?? String(failure); }
+  return error ? "failed" : "opened";
+}
+
+async function plainHtmlFile(target, fsp, pathApi) {
+  let real;
+  let stats;
+  try {
+    real = await fsp.realpath(target);
+    if (/^[\\/]{2}/.test(real)) return { problem: "invalid" };
+    stats = await fsp.stat(real);
+  } catch {
+    return { problem: "missing" };
+  }
+  if (!stats.isFile() || !/\.html?$/i.test(pathApi.basename(real))) return { problem: "not-html" };
+  return { real };
+}
+
 export const OPEN_HTML_MAX_BYTES = 2 * 1024 * 1024;
 
 /** A file name safe to write in our own folder: no folders, control or reserved characters, no Windows device name

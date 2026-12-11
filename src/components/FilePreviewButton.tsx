@@ -6,8 +6,8 @@ import { isHtmlFile, isPdfFile, useHtmlPreview } from "./HtmlFilePreview";
 import { MessageFilePreview } from "./MessageFilePreview";
 import { TableDialog } from "./RichTable";
 
-export function useFilePreview(path: string, name: string, message?: MessageAttachmentContext) {
-  const inline = useHtmlPreview(path, name, message);
+export function useFilePreview(path: string, name: string, message?: MessageAttachmentContext, hostPath?: string) {
+  const inline = useHtmlPreview(path, name, message, hostPath);
   const openPanel = useFilePanelOpener();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
@@ -16,6 +16,8 @@ export function useFilePreview(path: string, name: string, message?: MessageAtta
   const label = inline.opens ? inline.label : t(kind === "table" ? "table.preview" : "file.preview", { name });
   return {
     available,
+    external: inline.external,
+    busy: inline.busy,
     label,
     show: (event: { currentTarget: HTMLElement }) => {
       if (isHtmlFile(name) || isHtmlFile(path) || ((isPdfFile(name) || isPdfFile(path)) && inline.opens)) { inline.show(event); return; }
@@ -33,6 +35,6 @@ export function useFilePreview(path: string, name: string, message?: MessageAtta
 }
 
 export function chipNameAction(preview: ReturnType<typeof useFilePreview>, save: ReturnType<typeof useLocalFileSave>, name: string, retryable: boolean) {
-  if (preview.available) return { onClick: preview.show, disabled: false, "aria-label": preview.label };
+  if (preview.available) return { onClick: preview.show, disabled: preview.busy, "aria-label": preview.label };
   return { onClick: () => void save.save(), disabled: save.state === "saving", "aria-label": t(retryable ? "attach.retrySaveAria" : "attach.saveAria", { name }) };
 }
