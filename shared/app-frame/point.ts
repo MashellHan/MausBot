@@ -587,6 +587,8 @@ export const APP_POINT_SOURCE = `(function () {
   var set = function (next) {
     on = next;
     root.style.cursor = on ? "crosshair" : "";
+    if (on) root.setAttribute("data-maus-point-active", "1");
+    else root.removeAttribute("data-maus-point-active");
     if (!on && box) box.style.display = "none";
     current = null;
     if (on) reportSelection(describeSelection(selectionOf()).state);

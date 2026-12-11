@@ -180,6 +180,13 @@ function buildMiniAppSdkSource(
     createdBlobUrls.clear();
     if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("click", onExternalLinkClick);
+      document.removeEventListener("pointerdown", onTrustedGesture, true);
+      document.removeEventListener("pointerup", onTrustedGesture, true);
+      document.removeEventListener("click", onTrustedGesture, true);
+      document.removeEventListener("keydown", onTrustedGesture, true);
+      document.removeEventListener("pointerdown", onSelectGuardPointerDown, true);
+      document.removeEventListener("pointermove", onSelectGuardPointerMove, true);
+      document.removeEventListener("click", onSelectGuardClick, true);
     }
   }
   window.addEventListener("message", function (event) {
@@ -233,6 +240,11 @@ function buildMiniAppSdkSource(
       siteListeners.forEach(function (listener) {
         listener({ site: message.site, opening: message.opening, phase: message.phase });
       });
+    } else if (message.type === "clipboard-result" && pending.has(message.id)) {
+      var clipAnswer = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.ok) clipAnswer.resolve(true);
+      else clipAnswer.reject(makeAppError(message.error || "Clipboard write failed.", "CLIPBOARD_FAILED"));
     } else if (message.type === "action-result" && pending.has(message.id)) {
       var actionAnswer = pending.get(message.id);
       pending.delete(message.id);
@@ -282,8 +294,93 @@ function buildMiniAppSdkSource(
     event.preventDefault();
     openSource(parsed.href).catch(function () {});
   }
+  var lastTrustedGestureAt = -1;
+  function onTrustedGesture(event) {
+    if (event && event.isTrusted) lastTrustedGestureAt = Date.now();
+  }
+  function hasUserGesture() {
+    var nav = typeof navigator !== "undefined" ? navigator : null;
+    if (nav && nav.userActivation && nav.userActivation.isActive) return true;
+    return lastTrustedGestureAt >= 0 && (Date.now() - lastTrustedGestureAt) <= 5000;
+  }
+  var dragStart = null;
+  var dragged = false;
+  function isInteractiveTarget(target) {
+    return !!(target && typeof target.closest === "function" && target.closest("button, a[href], input, textarea, select, label, [data-action], [data-copy]"));
+  }
+  function isPointModeActive() {
+    return !!(root && typeof root.getAttribute === "function" && root.getAttribute("data-maus-point-active") === "1")
+      || !!(document && typeof document.querySelector === "function" && document.querySelector("[data-mausbot-point]"));
+  }
+  function onSelectGuardPointerDown(event) {
+    if (closed || isPointModeActive()) { dragStart = null; dragged = false; return; }
+    if (event.button !== undefined && event.button !== 0) { dragStart = null; dragged = false; return; }
+    dragStart = { x: Number(event.clientX) || 0, y: Number(event.clientY) || 0 };
+    dragged = false;
+  }
+  function onSelectGuardPointerMove(event) {
+    if (!dragStart || dragged) return;
+    var dx = (Number(event.clientX) || 0) - dragStart.x;
+    var dy = (Number(event.clientY) || 0) - dragStart.y;
+    if (dx * dx + dy * dy > 16) dragged = true;
+  }
+  function onSelectGuardClick(event) {
+    var wasDragged = dragged;
+    dragStart = null;
+    dragged = false;
+    if (closed || !wasDragged || isPointModeActive() || isInteractiveTarget(event.target)) return;
+    var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed && String(sel).trim().length > 0) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  }
+  function copyViaHost(text) {
+    if (closed) return Promise.reject(makeAppError("This app was closed.", "CLOSED"));
+    if (typeof text !== "string" || !text.length) return Promise.resolve(false);
+    if (!hasUserGesture()) return Promise.reject(makeAppError("Clipboard write requires user interaction.", "USER_GESTURE_REQUIRED"));
+    return ready.then(function () {
+      return request({ mausMiniApp: 1, type: "clipboard-write", text: text });
+    });
+  }
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("click", onExternalLinkClick);
+    document.addEventListener("pointerdown", onTrustedGesture, true);
+    document.addEventListener("pointerup", onTrustedGesture, true);
+    document.addEventListener("click", onTrustedGesture, true);
+    document.addEventListener("keydown", onTrustedGesture, true);
+    document.addEventListener("pointerdown", onSelectGuardPointerDown, true);
+    document.addEventListener("pointermove", onSelectGuardPointerMove, true);
+    document.addEventListener("click", onSelectGuardClick, true);
+  }
+  if (window.origin === "null" || (typeof location !== "undefined" && location.protocol === "about:")) {
+    try {
+      var clip = typeof navigator !== "undefined" ? navigator.clipboard : null;
+      var nativeWrite = clip && typeof clip.writeText === "function" ? clip.writeText.bind(clip) : null;
+      var bridgedWrite = function (text) {
+        var str = typeof text === "string" ? text : String(text == null ? "" : text);
+        if (nativeWrite) {
+          return nativeWrite(str).catch(function () {
+            return copyViaHost(str).then(function () {});
+          });
+        }
+        return copyViaHost(str).then(function () {});
+      };
+      if (clip && typeof clip.writeText === "function") {
+        try {
+          Object.defineProperty(clip, "writeText", { value: bridgedWrite, configurable: true, writable: true });
+        } catch (e) {
+          try { clip.writeText = bridgedWrite; } catch (e2) {}
+        }
+      } else if (typeof navigator !== "undefined") {
+        try {
+          Object.defineProperty(navigator, "clipboard", {
+            value: Object.freeze({ writeText: bridgedWrite }),
+            configurable: true
+          });
+        } catch (e) {}
+      }
+    } catch (e) {}
   }
   var base = {
     version: 2,
@@ -339,6 +436,9 @@ function buildMiniAppSdkSource(
       if (typeof listener !== "function") throw new TypeError("A listener is required.");
       visibilityListeners.add(listener);
       return function () { visibilityListeners.delete(listener); };
+    },
+    copyText: function (text) {
+      return copyViaHost(text).catch(function () { return false; });
     },
     get openSource() { return canOpenSources ? openSource : undefined; }
   };

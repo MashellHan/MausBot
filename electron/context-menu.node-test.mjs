@@ -405,3 +405,33 @@ test("names stay inside the folder and away from Windows device names", () => {
   assert.equal(savedName(downloadItem({ filename: "report.pdf", mime: "application/pdf" })), "report.pdf");
   assert.equal(savedName(downloadItem({ filename: "", mime: "image/png" })), "download.png");
 });
+
+test("subframe selection context menu writes selectionText directly to clipboard when Copy is clicked", () => {
+  const mainFrame = { url: `${CLOUD}/`, parent: null };
+  const miniAppFrame = { url: "about:srcdoc", name: "maus-mini-app:app_a", parent: mainFrame };
+  let copied = null;
+  const webContents = { mainFrame, paste: () => {}, reload: () => {} };
+  const clipboard = {
+    writeText: (text) => { copied = text; },
+    availableFormats: () => [],
+    readImage: () => ({ isEmpty: () => true }),
+  };
+  const downloads = { start: () => true };
+
+  const items = contextMenuTemplate(
+    { ...base, frame: miniAppFrame, selectionText: "Selected Mini App row", editFlags: { ...base.editFlags, canCopy: true } },
+    { webContents, clipboard, downloads },
+  );
+  const copy = items.find((item) => item.label === "Copy");
+  assert.equal(copy?.enabled, true);
+  assert.equal(typeof copy?.click, "function");
+  copy.click();
+  assert.equal(copied, "Selected Mini App row");
+
+  const editableItems = contextMenuTemplate(
+    { ...base, frame: miniAppFrame, isEditable: true, editFlags: { ...base.editFlags, canPaste: true } },
+    { webContents, clipboard, downloads },
+  );
+  const paste = editableItems.find((item) => item.label === "Paste");
+  assert.equal(paste?.enabled, true);
+});
