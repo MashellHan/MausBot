@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v26`;
+const CACHE_NAME = `${CACHE_PREFIX}v27`;
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v4`;
 const MAX_CACHED_ASSETS = 192;
@@ -292,14 +292,32 @@ function parsePushPayload(event) {
   return raw;
 }
 
-async function syncSwBadge(unreadCount) {
+const SW_BADGE_LOG_MAX = 50;
+let lastSwBadgeCount = null;
+
+function recordSwBadgeTransition(entry) {
+  const log = Array.isArray(self.__ombBadgeLog) ? self.__ombBadgeLog : [];
+  log.push(entry);
+  if (log.length > SW_BADGE_LOG_MAX) log.splice(0, log.length - SW_BADGE_LOG_MAX);
+  self.__ombBadgeLog = log;
+}
+
+async function syncSwBadge(unreadCount, source = "sw-msg", reason = "sw-sync") {
   if (typeof unreadCount !== "number" || !Number.isFinite(unreadCount)) return;
+  const safeCount = Math.max(0, Math.floor(unreadCount));
+  const prev = lastSwBadgeCount;
+  lastSwBadgeCount = safeCount;
+  const entry = { ts: Date.now(), source, reason, prev, next: safeCount };
+  recordSwBadgeTransition(entry);
+  if (prev !== safeCount) {
+    console.debug("[badge]", entry);
+  }
   const nav = self.navigator;
   if (!nav) return;
   try {
-    if (unreadCount > 0 && typeof nav.setAppBadge === "function") {
-      await nav.setAppBadge(Math.max(0, Math.floor(unreadCount)));
-    } else if (unreadCount <= 0 && typeof nav.clearAppBadge === "function") {
+    if (safeCount > 0 && typeof nav.setAppBadge === "function") {
+      await nav.setAppBadge(safeCount);
+    } else if (safeCount <= 0 && typeof nav.clearAppBadge === "function") {
       await nav.clearAppBadge();
     }
   } catch {}
@@ -385,7 +403,7 @@ self.addEventListener("push", (event) => {
     );
   }
   if (payload && typeof payload.unreadCount === "number") {
-    tasks.push(syncSwBadge(payload.unreadCount));
+    tasks.push(syncSwBadge(payload.unreadCount, "sw-push", `push:${kind}`));
   }
   event.waitUntil(Promise.all(tasks));
 });
@@ -480,7 +498,8 @@ self.addEventListener("message", (event) => {
   const data = event && event.data;
   if (!data || typeof data !== "object") return;
   if (data.type === SW_SET_BADGE_TYPE) {
-    const task = syncSwBadge(data.unreadCount);
+    const reason = typeof data.reason === "string" && data.reason ? data.reason : "sw-msg";
+    const task = syncSwBadge(data.unreadCount, "sw-msg", reason);
     if (typeof event.waitUntil === "function") {
       event.waitUntil(task);
     }

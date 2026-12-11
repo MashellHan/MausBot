@@ -73,7 +73,8 @@ export function filterNotifications<T extends { botId: string }>(entries: T[], b
 /** `bar` is the top bar's button class, which also selects the top-bar layout. */
 export function NotificationBell({ bar, badgeClassName, iconSize }: { bar?: string; badgeClassName?: string; iconSize?: number }) {
   const { state, dispatch } = useStore();
-  const unread = state.notifications.reduce((count, n) => count + (n.read ? 0 : 1), 0);
+  const localUnread = state.notifications.reduce((count, n) => count + (n.read ? 0 : 1), 0);
+  const unread = state.notificationUnreadCount ?? localUnread;
   return (
     <button
       type="button"

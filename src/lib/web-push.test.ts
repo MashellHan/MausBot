@@ -457,4 +457,34 @@ describe("web-push subscription & preference lifecycle", () => {
     requestWebPushPermissionOnGesture();
     expect(denied.requestPermission).not.toHaveBeenCalled();
   });
+
+  it("syncAppBadge supports force resync and records bounded badge transition logs", () => {
+    const setAppBadge = vi.fn(async () => {});
+    const clearAppBadge = vi.fn(async () => {});
+    const postMessage = vi.fn();
+    vi.stubGlobal("navigator", {
+      setAppBadge,
+      clearAppBadge,
+      serviceWorker: { controller: { postMessage } },
+    });
+    const host = globalThis as typeof globalThis & { __ombBadgeLog?: unknown[] };
+    host.__ombBadgeLog = [];
+
+    syncAppBadge(2, { reason: "state-sync", hydrated: true, cachedHydrated: false, botUnread: 2, groupUnread: 0, notifUnread: 5 });
+    syncAppBadge(2, { reason: "state-sync" });
+    expect(setAppBadge).toHaveBeenCalledTimes(1);
+
+    syncAppBadge(2, { force: true, reason: "foreground-resume", hydrated: true, cachedHydrated: false });
+    expect(setAppBadge).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: SW_SET_BADGE_TYPE,
+      unreadCount: 2,
+      reason: "foreground-resume",
+    });
+
+    for (let i = 0; i < 60; i += 1) {
+      syncAppBadge(i + 10, { reason: `tick-${i}` });
+    }
+    expect(host.__ombBadgeLog?.length).toBe(50);
+  });
 });

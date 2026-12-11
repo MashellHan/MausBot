@@ -177,8 +177,9 @@ export interface WebPushOptions {
   liveSseKeys?: () => ReadonlySet<string>;
   /** Maps a focus key to a person/owner group so active viewing on desktop or another paired device suppresses duplicate pushes for the same person. */
   focusGroup?: (key: string) => string | null;
-  /** Unread visible notifications count for badge updates per device key. */
+  /** Unread visible notifications count (or breakdown) for badge updates per device key. */
   unreadCount?: (key: string) => number | undefined;
+  unreadBreakdown?: (key: string) => { total: number; bots: number; groups: number; asks: number } | undefined;
   room?: (notification: WebPushNotificationInput) => WebPushRoomInfo | undefined;
   bot?: (botId: string) => WebPushBotState | undefined;
   botOfThread?: (threadId: string) => string | undefined;
@@ -543,13 +544,21 @@ export class WebPushService {
       const idKey = notification.id ? `${sub.key}|${sub.endpoint}|${notification.id}` : null;
       if (idKey && this.hasSeenNotifyId(idKey)) continue;
 
+      const breakdown = this.options.unreadBreakdown?.(sub.key);
+      const unreadCount = breakdown ? breakdown.total : this.options.unreadCount?.(sub.key);
       const payload = buildNotificationPayload(notification, {
         id,
         ts: now,
         room,
-        unreadCount: this.options.unreadCount?.(sub.key),
+        unreadCount,
       });
       if (!payload) continue;
+      if (unreadCount !== undefined) {
+        const parts = breakdown
+          ? ` (bots=${breakdown.bots}, groups=${breakdown.groups}, asks=${breakdown.asks})`
+          : "";
+        this.log(`[web-push] badge unreadCount=${unreadCount}${parts} kind=${notification.kind} thread=${notification.threadId}`);
+      }
 
       const sigKey = `${sub.key}|${sub.endpoint}|${notification.threadId}|${notification.kind}|${payload.body ?? ""}`;
       const prevSigAt = this.recentNotifySignatures.get(sigKey);

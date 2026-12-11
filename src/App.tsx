@@ -125,7 +125,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const store = useStoreRef();
   const dispatch = store.dispatch;
   const {
-    config, bots, groups, notifications, forkPanel, hydrated, connected, cachedHydrated, cloudAdd,
+    config, bots, groups, notifications, notificationUnreadCount, forkPanel, hydrated, connected, cachedHydrated, cloudAdd,
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, requestedMiniAppId,
@@ -135,6 +135,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     bots: s.bots,
     groups: s.groups,
     notifications: s.notifications,
+    notificationUnreadCount: s.notificationUnreadCount,
     forkPanel: s.forkPanel,
     hydrated: s.hydrated,
     connected: s.connected,
@@ -169,9 +170,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const showThreads = useShowThreads();
   const { capabilities } = useDesktopCapabilities();
   const captionChrome = useCaptionChrome();
-  const unreadCount =
-    bots.filter((bot) => !bot.hidden).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
-    groups.filter((group) => group.unread).length;
+  const botUnread = bots.filter((bot) => !bot.hidden).reduce((sum, bot) => sum + botUnreadCount(bot), 0);
+  const groupUnread = groups.filter((group) => group.unread).length;
+  const unreadCount = botUnread + groupUnread;
+  const notifUnread = notificationUnreadCount ?? unreadNotificationCount(notifications);
   const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
   const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
@@ -431,15 +433,25 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   }, [bots, selectedId, shortcutsOpen, activeView, appSettingsOpen, pluginsOpen, cloudAdd, group, chiefStep, firstRun, teamWelcomeOn, team, remoteClient, localVmWorkspaceBotId, paletteOpen, chatBot, showThreads, dispatch]);
 
   useReadShownChatOnFocus();
+  const badgeSnapshotRef = useRef({ unreadCount, hydrated: Boolean(hydrated), cachedHydrated: Boolean(cachedHydrated), botUnread, groupUnread, notifUnread });
+  badgeSnapshotRef.current = { unreadCount, hydrated: Boolean(hydrated), cachedHydrated: Boolean(cachedHydrated), botUnread, groupUnread, notifUnread };
   useEffect(() => {
     if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(unreadCount);
     else if (remotePwa) {
+      if (!hydrated || cachedHydrated) return;
       document.title = titleWithUnread(document.title, unreadCount);
-      syncAppBadge(unreadCount);
+      syncAppBadge(unreadCount, {
+        reason: "state-sync",
+        hydrated: true,
+        cachedHydrated: false,
+        botUnread,
+        groupUnread,
+        notifUnread,
+      });
     } else {
       showBrowserUnread(unreadCount);
     }
-  }, [unreadCount, remotePwa]);
+  }, [unreadCount, remotePwa, hydrated, cachedHydrated, botUnread, groupUnread, notifUnread]);
 
   useEffect(() => {
     if (!remotePwa) return;
@@ -450,7 +462,21 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       void syncPushSubscriptionOnForeground();
     }, 2_500);
     const resync = () => {
-      if (document.visibilityState === "visible") void syncPushSubscriptionOnForeground();
+      if (document.visibilityState === "visible") {
+        void syncPushSubscriptionOnForeground();
+        const snap = badgeSnapshotRef.current;
+        if (snap.hydrated && !snap.cachedHydrated) {
+          syncAppBadge(snap.unreadCount, {
+            force: true,
+            reason: "foreground-resume",
+            hydrated: snap.hydrated,
+            cachedHydrated: snap.cachedHydrated,
+            botUnread: snap.botUnread,
+            groupUnread: snap.groupUnread,
+            notifUnread: snap.notifUnread,
+          });
+        }
+      }
     };
     window.addEventListener("focus", resync);
     document.addEventListener("visibilitychange", resync);
@@ -765,7 +791,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {pwaBottomNav.visible && (
         <PwaBottomNav
           activeTab={pwaBottomNav.activeTab}
-          unreadNotifications={unreadNotificationCount(notifications)}
+          unreadNotifications={notifUnread}
           onSelectTab={handleSelectPwaTab}
         />
       )}

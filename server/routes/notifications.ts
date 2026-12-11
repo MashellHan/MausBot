@@ -61,14 +61,15 @@ export function createNotificationRoutes(deps: {
   return async ({ res, url, path, method, auth, json }) => {
     if (method === "GET" && path === "/api/notifications") {
       const entries = visible(listed(auth));
+      const unreadCount = entries.filter((entry) => !entry.read).length;
       const rawLimit = url.searchParams.get("limit");
       if (rawLimit !== null) {
         const parsed = Number(rawLimit);
         if (Number.isInteger(parsed) && parsed > 0) {
-          return json(res, 200, { notifications: entries.slice(0, parsed) });
+          return json(res, 200, { notifications: entries.slice(0, parsed), unreadCount });
         }
       }
-      return json(res, 200, { notifications: entries });
+      return json(res, 200, { notifications: entries, unreadCount });
     }
     if (method !== "POST") return PASS;
     const listing = listed(auth);
