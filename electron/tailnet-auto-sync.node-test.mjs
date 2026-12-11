@@ -626,3 +626,72 @@ test("installDesktopTailnetAutoSync replaces a saved broken 443 peer in-place an
   assert.equal(requestedUrls.some((url) => url.startsWith("https://macmini-2.tail2fae13.ts.net")), false);
   assert.deepEqual(requestedUrls, ["http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=4&compact=1"]);
 });
+
+test("installDesktopTailnetAutoSync resets stale activeId to local instead of keeping it on a tailnetAuto replacement", async () => {
+  let state = {
+    activeId: "peer-stale",
+    environments: [
+      { id: "local", kind: "local", name: "MacBook Pro" },
+      { id: "peer-stale", kind: "remote", name: "MacMini-2", origin: "https://macmini-2.tail2fae13.ts.net", tailnetAuto: true },
+    ],
+  };
+  const handlers = new Map();
+  const autoSync = installDesktopTailnetAutoSync({
+    ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
+    guard: (fn) => fn,
+    window: () => null,
+    remoteClient: () => false,
+    serverReady: () => true,
+    onTailnet: () => true,
+    policyAllowed: () => true,
+    focused: () => true,
+    companionSettings: () => ({ routes: { tailscale: { computers: true } } }),
+    phoneLinkRoutes: { setTailscaleComputers: async () => {} },
+    tailnetPeers: {
+      scan: async () => ({
+        tailnetReady: true,
+        scannedAt: 6_000,
+        peers: [{
+          status: "ready",
+          sameAccount: true,
+          environmentId: "env-mini2",
+          label: "MacMini-2",
+          origin: "https://macmini-2.tail2fae13.ts.net",
+          fallbackOrigin: "http://macmini-2.tail2fae13.ts.net:8799",
+          dnsName: "macmini-2.tail2fae13.ts.net",
+          hostName: "MacMini-2",
+          https: true,
+          online: true,
+        }],
+      }),
+    },
+    environments: () => state,
+    withEnvironment: (prev, input, makeId) => ({
+      ...prev,
+      environments: [...prev.environments, { id: makeId(), kind: "remote", name: input.name, origin: input.origin, tailnetAuto: input.tailnetAuto }],
+    }),
+    withActive: (prev, id) => ({ ...prev, activeId: id }),
+    persistEnvironments: (next) => { state = next; },
+    randomUUID: () => "peer-new",
+    localOrigin: () => "http://127.0.0.1:8799",
+    localHostName: () => "MacBook Pro",
+    accountEmail: () => "alice@example.com",
+    localRequest: async () => new Response(JSON.stringify({ bots: [] }), { status: 200 }),
+    switchToLocal: async () => {},
+    switchToId: async () => {},
+    navigateMainWindow: async () => {},
+    fetch: async (url) => {
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=4&compact=1") return new Response("{}", { status: 401 });
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer") return new Response("{}", { status: 403 });
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/.well-known/openmausbot/environment") {
+        return new Response(JSON.stringify({ environmentId: "env-mini2", label: "MacMini-2" }), { status: 200 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/auth/tailnet-peer") return new Response(JSON.stringify({ session: { id: "s1" } }), { status: 200 });
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=4&compact=1") return new Response(JSON.stringify({ bots: [] }), { status: 200 });
+      throw new Error(`Unexpected fetch ${url}`);
+    },
+  });
+
+  await autoSync.sync({ force: true });
+  assert.equal(state.activeId, "local");
+});
