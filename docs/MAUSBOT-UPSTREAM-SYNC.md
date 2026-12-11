@@ -31,9 +31,17 @@ publish to `upstream` or `legacy-fork`.
    - **No half-ports**: verify that any synced config flag, env var, or schema
      profile actually wires its runtime enforcement path and tests (not only
      constants or comments).
-   - **Update `.agents/team/upstream-sync-state.json`** in the final sync PR of
-     each wave so `lastSyncedUpstreamSha` advances strictly in lockstep with
-     merged work.
+   - **Atomic PR splitting (no multi-feature Wave bundling)**: enforce **1
+     upstream PR (or 1 minimal indivisible dependency group) = 1 sync PR**,
+     targeting **<= 400 effective changed lines** and **<= 15 effective files**.
+     If a sync PR is genuinely indivisible above either threshold, the PR body
+     MUST include `Split-Exception: <reason>`; otherwise reviewers issue
+     `REQUEST_CHANGES` / `SOURCE_REJECT`.
+   - **Isolate mechanical and ledger diffs**: split bulk generated changes —
+     such as 16-locale translation updates (`src/locales/*`),
+     `agents-catalog-goldens` / golden fixtures, and watermark ledger updates
+     (`.agents/team/upstream-sync-state.json`) — into dedicated standalone
+     sync PRs instead of mixing them into core business or driver logic PRs.
 3. If there are no new upstream commits and no pending integration changes,
    record the check without creating an empty commit or PR. A feature stack
    behind `origin/main` is a real integration change even when both remotes
@@ -51,8 +59,10 @@ publish to `upstream` or `legacy-fork`.
    Address findings and request a delta review of corrections.
 6. Lead decides the merge order and merges into the personal repository only
    when Reviewer has no unresolved findings and required checks pass.
-   Reviewer must verify contiguous watermark coverage (no skipped range) and
-   reject any unexplained skip of driver/MCP/security commits.
+   Reviewer must verify contiguous watermark coverage (no skipped range),
+   reject any unexplained skip of driver/MCP/security commits, and issue
+   `REQUEST_CHANGES` / `SOURCE_REJECT` if a sync PR exceeds `> 400` effective
+   lines or `> 15` effective files without `Split-Exception: <reason>`.
    An unavailable local screen check alone does not block an otherwise eligible
    merge. Report development, verification and integration separately; merged
    source may still await native verification. Keep the same source batch and
