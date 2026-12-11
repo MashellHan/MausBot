@@ -12436,5 +12436,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} を {department} から外しました。",
   "computer.miniApps.back": "戻る",
   "computer.miniApps.backToApp": "{name} に戻る",
-  "computer.miniApps.backInApp": "{name} の前のページに戻る"
+  "computer.miniApps.backInApp": "{name} の前のページに戻る",
+  "activity.tool.team.react": "リアクション",
+  "folder.dropOut": "フォルダーから外す",
+  "model.switch.botModelKept": "このチャットのみ切り替えました。ルームで使われる {name} 自身のモデルはそのままです。",
+  "native.splash.restoringBackup": "バックアップを復元しています。数分かかる場合があります。",
+  "task.bulk.archive": "{count} 件をアーカイブ",
+  "task.bulk.archiveResult": "{count} 件をアーカイブしました。",
+  "voice.callPause": "話し終えた後の待ち時間",
+  "voice.callPause.help": "「交互に話す」通話で、どれくらいの無音であなたのターンを終えるかを設定します。長めにすると、ゆっくり話す場合や文中の考える間に合いやすくなります。",
+  "voice.callPause.seconds": "{seconds} 秒",
+  "routines.model.specific": "特定のモデル",
+  "routines.model.default": "ボットの現在のデフォルト",
+  "routines.model.label": "このルーティンのモデル",
+  "routines.model.control": "ルーティンモデル",
+  "routines.model.permissions": "このルーティンの新しい会話ではこのモデルが使われます（ボットの現在の権限に対応している必要があります）。会話を続ける場合は元のモデルが維持されます。",
+  "routines.model.follows": "新しい会話は将来の変更も含めてボットのデフォルトに従います。会話を続ける場合は元のモデルが維持されます。",
+  "routines.model.cloudUnavailable": "このモデルは選択したクラウドデスクトップでは利用できません。別のモデルを選ぶか、このコンピューターで実行してください。"
 }

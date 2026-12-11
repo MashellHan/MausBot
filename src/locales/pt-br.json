@@ -12461,5 +12461,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} removido de {department}.",
   "computer.miniApps.back": "Voltar",
   "computer.miniApps.backToApp": "Voltar para {name}",
-  "computer.miniApps.backInApp": "Voltar em {name}"
+  "computer.miniApps.backInApp": "Voltar em {name}",
+  "activity.tool.team.react": "Reagir",
+  "folder.dropOut": "Remover da pasta",
+  "model.switch.botModelKept": "Só esta conversa mudou. O modelo do próprio {name}, que as salas usam, ficou como estava.",
+  "native.splash.restoringBackup": "Restaurando seu backup. Isso pode levar alguns minutos.",
+  "task.bulk.archive": "Arquivar {count}",
+  "task.bulk.archiveResult": "Arquivadas: {count}.",
+  "voice.callPause": "Esperar depois que você parar de falar",
+  "voice.callPause.help": "Quanto tempo de silêncio encerra sua vez em uma chamada Um de cada vez. Uma espera maior ajuda quem fala devagar ou faz uma pausa para pensar no meio da frase.",
+  "voice.callPause.seconds": "{seconds} s",
+  "routines.model.specific": "Modelo específico",
+  "routines.model.default": "Modelo padrão atual do bot",
+  "routines.model.label": "Modelo para esta rotina",
+  "routines.model.control": "Modelo da rotina",
+  "routines.model.permissions": "Novas conversas desta rotina usam este modelo, que precisa ser compatível com as permissões atuais do bot. Ao continuar uma conversa, o modelo dela é mantido.",
+  "routines.model.follows": "Novas conversas seguem o modelo padrão do bot, inclusive alterações futuras. Ao continuar uma conversa, o modelo dela é mantido.",
+  "routines.model.cloudUnavailable": "Este modelo não está disponível na área de trabalho na nuvem selecionada. Escolha outro modelo ou execute neste computador."
 }

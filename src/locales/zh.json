@@ -13104,5 +13104,21 @@
   "skillsFinder.notice.clipboardCopy": "已将 {count} 项复制到剪贴板。",
   "skillsFinder.notice.clipboardCut": "已剪切 {count} 项。粘贴到目标文件夹即可移动。",
   "skillsFinder.notice.botMoved": "已将 {bot} 移至 {department}。",
-  "skillsFinder.notice.botUnassigned": "已将 {bot} 从 {department} 移除。"
+  "skillsFinder.notice.botUnassigned": "已将 {bot} 从 {department} 移除。",
+  "activity.tool.team.react": "回应表情",
+  "folder.dropOut": "移出文件夹",
+  "model.switch.botModelKept": "仅切换了当前对话。{name} 自身及所在群组使用的默认模型保持不变。",
+  "native.splash.restoringBackup": "正在恢复你的备份。这可能需要几分钟。",
+  "task.bulk.archive": "归档 {count}",
+  "task.bulk.archiveResult": "已归档：{count}。",
+  "voice.callPause": "停止说话后的等待",
+  "voice.callPause.help": "在轮流说话通话中，停顿多久后结束你的发言。较长的等待适合语速较慢或在句中停下来思考。",
+  "voice.callPause.seconds": "{seconds} 秒",
+  "routines.model.specific": "指定模型",
+  "routines.model.default": "机器人当前默认",
+  "routines.model.label": "此定时任务的模型",
+  "routines.model.control": "定时任务模型",
+  "routines.model.permissions": "此定时任务的新对话将使用该模型，且该模型必须支持机器人当前的权限。继续已有对话会保留其原有模型。",
+  "routines.model.follows": "新对话将跟随机器人的默认模型，包括后续更改。继续已有对话会保留其原有模型。",
+  "routines.model.cloudUnavailable": "所选云电脑上无法使用此模型。请选择其他模型，或改在这台电脑上运行。"
 }

@@ -5094,5 +5094,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} вилучено з відділу «{department}».",
   "computer.miniApps.back": "Назад",
   "computer.miniApps.backToApp": "Назад до {name}",
-  "computer.miniApps.backInApp": "Назад у {name}"
+  "computer.miniApps.backInApp": "Назад у {name}",
+  "activity.tool.team.react": "Реакція",
+  "folder.dropOut": "Прибрати з теки",
+  "model.switch.botModelKept": "Змінено лише цей чат. Власна модель {name}, яку використовують його кімнати, залишилася без змін.",
+  "native.splash.restoringBackup": "Відновлюємо резервну копію. Це може тривати кілька хвилин.",
+  "task.bulk.archive": "Архівувати {count}",
+  "task.bulk.archiveResult": "Архівовано: {count}.",
+  "voice.callPause": "Очікування після завершення мовлення",
+  "voice.callPause.help": "Яка тривалість тиші завершує вашу чергу у дзвінку «По черзі». Довше очікування підходить для повільнішого мовлення або пауз на роздуми посеред речення.",
+  "voice.callPause.seconds": "{seconds} с",
+  "routines.model.specific": "Конкретна модель",
+  "routines.model.default": "Поточна типова для бота",
+  "routines.model.label": "Модель для цього сценарію",
+  "routines.model.control": "Модель сценарію",
+  "routines.model.permissions": "Нові розмови цього сценарію використовують цю модель, яка має підтримувати чинні дозволи бота. Продовження розмови зберігає її модель.",
+  "routines.model.follows": "Нові розмови дотримуються типової моделі бота, зокрема майбутніх змін. Продовження розмови зберігає її модель.",
+  "routines.model.cloudUnavailable": "Ця модель недоступна на вибраному хмарному робочому столі. Виберіть іншу модель або запустіть на цьому комп’ютері."
 }

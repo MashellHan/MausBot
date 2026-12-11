@@ -6910,5 +6910,21 @@
   "skillsFinder.notice.botUnassigned": "{bot}, {department} departmanından çıkarıldı.",
   "computer.miniApps.back": "Geri",
   "computer.miniApps.backToApp": "{name} uygulamasına dön",
-  "computer.miniApps.backInApp": "{name} içinde geri"
+  "computer.miniApps.backInApp": "{name} içinde geri",
+  "activity.tool.team.react": "Tepki ver",
+  "folder.dropOut": "Klasörden çıkar",
+  "model.switch.botModelKept": "Yalnızca bu sohbet değiştirildi. Odalarının kullandığı {name} botunun kendi modeli olduğu gibi kaldı.",
+  "native.splash.restoringBackup": "Yedeğiniz geri yükleniyor. Bu birkaç dakika sürebilir.",
+  "task.bulk.archive": "{count} öğeyi arşivle",
+  "task.bulk.archiveResult": "Arşivlendi: {count}.",
+  "voice.callPause": "Konuşmayı bıraktıktan sonraki bekleme",
+  "voice.callPause.help": "Sırayla konuş aramasında ne kadarlık sessizliğin sıranızı bitireceğini belirler. Daha uzun bekleme süresi daha yavaş konuşmaya veya cümle ortasında düşünme duraklamalarına uygundur.",
+  "voice.callPause.seconds": "{seconds} sn",
+  "routines.model.specific": "Belirli model",
+  "routines.model.default": "Botun geçerli varsayılanı",
+  "routines.model.label": "Bu rutin için model",
+  "routines.model.control": "Rutin modeli",
+  "routines.model.permissions": "Bu rutinin yeni sohbetleri bu modeli kullanır ve botun mevcut izinlerini desteklemelidir. Bir sohbeti sürdürmek kendi modelini korur.",
+  "routines.model.follows": "Yeni sohbetler gelecekteki değişiklikler dahil botun varsayılanını izler. Bir sohbeti sürdürmek kendi modelini korur.",
+  "routines.model.cloudUnavailable": "Bu model seçili bulut masaüstünde kullanılamıyor. Başka bir model seçin veya bu bilgisayarda çalıştırın."
 }

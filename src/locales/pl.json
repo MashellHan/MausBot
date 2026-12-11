@@ -8113,5 +8113,21 @@
   "skillsFinder.notice.botUnassigned": "Usunięto {bot} z działu {department}.",
   "computer.miniApps.back": "Wstecz",
   "computer.miniApps.backToApp": "Wróć do {name}",
-  "computer.miniApps.backInApp": "Wstecz w {name}"
+  "computer.miniApps.backInApp": "Wstecz w {name}",
+  "activity.tool.team.react": "Reaguj",
+  "folder.dropOut": "Usuń z folderu",
+  "model.switch.botModelKept": "Zmieniono tylko ten czat. Własny model bota {name}, używany w jego pokojach, pozostał bez zmian.",
+  "native.splash.restoringBackup": "Przywracanie kopii zapasowej. Może to potrwać kilka minut.",
+  "task.bulk.archive": "Archiwizuj ({count})",
+  "task.bulk.archiveResult": "Zarchiwizowano: {count}.",
+  "voice.callPause": "Czas oczekiwania po zakończeniu mówienia",
+  "voice.callPause.help": "Jak długa chwila ciszy kończy Twoją turę w rozmowie po kolei. Dłuższe oczekiwanie sprawdza się przy wolniejszej mowie lub pauzach na zastanowienie w środku zdania.",
+  "voice.callPause.seconds": "{seconds} s",
+  "routines.model.specific": "Konkretny model",
+  "routines.model.default": "Obecny domyślny bota",
+  "routines.model.label": "Model dla tej rutyny",
+  "routines.model.control": "Model rutyny",
+  "routines.model.permissions": "Nowe rozmowy tej rutyny używają tego modelu, który musi obsługiwać obecne uprawnienia bota. Kontynuowanie rozmowy zachowuje jej dotychczasowy model.",
+  "routines.model.follows": "Nowe rozmowy używają domyślnego modelu bota, łącznie z przyszłymi zmianami. Kontynuowanie rozmowy zachowuje jej dotychczasowy model.",
+  "routines.model.cloudUnavailable": "Ten model nie jest dostępny na wybranym pulpicie w chmurze. Wybierz inny model lub uruchom na tym komputerze."
 }

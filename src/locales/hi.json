@@ -4675,5 +4675,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} को {department} से हटाया गया।",
   "computer.miniApps.back": "वापस",
   "computer.miniApps.backToApp": "{name} पर वापस जाएं",
-  "computer.miniApps.backInApp": "{name} में वापस"
+  "computer.miniApps.backInApp": "{name} में वापस",
+  "activity.tool.team.react": "प्रतिक्रिया दें",
+  "folder.dropOut": "फ़ोल्डर से हटाएँ",
+  "model.switch.botModelKept": "केवल यह चैट बदली गई। {name} का अपना मॉडल, जिसे उसके रूम उपयोग करते हैं, वैसा ही रहा।",
+  "native.splash.restoringBackup": "आपका बैकअप पुनर्स्थापित किया जा रहा है। इसमें कुछ मिनट लग सकते हैं।",
+  "task.bulk.archive": "{count} संग्रहीत करें",
+  "task.bulk.archiveResult": "संग्रहीत: {count}।",
+  "voice.callPause": "बोलना बंद करने के बाद प्रतीक्षा",
+  "voice.callPause.help": "बारी-बारी से बात कॉल में कितनी देर की चुप्पी पर आपकी बारी समाप्त होती है। अधिक प्रतीक्षा धीमी गति से बोलने या वाक्य के बीच सोचने के विराम के लिए उपयुक्त है।",
+  "voice.callPause.seconds": "{seconds} से",
+  "routines.model.specific": "विशिष्ट मॉडल",
+  "routines.model.default": "बॉट का वर्तमान डिफ़ॉल्ट",
+  "routines.model.label": "इस रूटीन के लिए मॉडल",
+  "routines.model.control": "रूटीन मॉडल",
+  "routines.model.permissions": "इस रूटीन की नई बातचीत इसी मॉडल का उपयोग करती हैं, जिसे बॉट की मौजूदा अनुमतियों का समर्थन करना होगा। पुरानी बातचीत जारी रखने पर उसका मॉडल बना रहता है।",
+  "routines.model.follows": "नई बातचीत भविष्य के बदलावों सहित बॉट के डिफ़ॉल्ट का अनुसरण करती हैं। पुरानी बातचीत जारी रखने पर उसका मॉडल बना रहता है।",
+  "routines.model.cloudUnavailable": "यह मॉडल चयनित क्लाउड डेस्कटॉप पर उपलब्ध नहीं है। कोई अन्य मॉडल चुनें या इस कंप्यूटर पर चलाएँ।"
 }
