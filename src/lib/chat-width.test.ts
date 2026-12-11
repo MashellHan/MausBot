@@ -27,13 +27,30 @@ describe("chat width", () => {
     expect(readChatWidth()).toBe("standard");
   });
 
-  it("sizes the standard width like Grok Bot: a 960px column and bubbles of min(80%, 560px)", () => {
+  it("sizes the standard width comfortably: a 960px column and bubbles of min(88%, 704px)", () => {
     const body = css.match(/:root\s*\{\s*(--chat-bubble-max[^}]*)\}/)?.[1] ?? "";
-    expect(body).toMatch(/--chat-bubble-max:\s*35rem/);
-    expect(body).toMatch(/--chat-bubble-pct:\s*80%/);
-    expect(body).toMatch(/--chat-bubble-inset:\s*82px/);
-    expect(body).toMatch(/--chat-card-pct:\s*88%/);
+    expect(body).toMatch(/--chat-bubble-max:\s*44rem/);
+    expect(body).toMatch(/--chat-bubble-pct:\s*88%/);
+    expect(body).toMatch(/--chat-bubble-inset:\s*48px/);
+    expect(body).toMatch(/--chat-card-pct:\s*92%/);
     expect(body).toMatch(/--chat-column-max:\s*60rem/);
+  });
+
+  it("lets Raw mode inherit :root chat width tokens instead of clobbering data-chat-width", () => {
+    const rawBlock = css.match(/\[data-interface-mode="raw"\]\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rawBlock).not.toMatch(/--chat-bubble-max\s*:/);
+    expect(rawBlock).not.toMatch(/--chat-bubble-pct\s*:/);
+    expect(rawBlock).not.toMatch(/--chat-column-max\s*:/);
+  });
+
+  it("relaxes narrow chat-column (<= 720px) gutters and floats actions for all width modes including standard", () => {
+    const narrow = css.match(/@container chat-column \(max-width: 720px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(narrow).toMatch(/\[data-chat-bubble\][\s\S]*--chat-bubble-inset:\s*12px/);
+    expect(narrow).toMatch(/--chat-bubble-pct:\s*96%/);
+    expect(narrow).toMatch(/--chat-card-pct:\s*100%/);
+    expect(narrow).toMatch(/\[data-look="user-bubble"\][\s\S]*--chat-bubble-pct:\s*88%;[\s\S]*--chat-bubble-inset:\s*40px/);
+    expect(narrow).toMatch(/\[data-message-row\]\s+\[data-testid="message-actions"\]/);
+    expect(narrow).toMatch(/\[data-message-row\]\s+\[data-message-time\]\s*\{\s*display:\s*none;/);
   });
 
   it("widens phone bubbles and formatted replies below 768px while keeping user bubbles indented", () => {
@@ -70,11 +87,12 @@ describe("chat width", () => {
   function simpleBubbleCap(id: (typeof CHAT_WIDTH_IDS)[number], columnPx: number): number {
     const rootBody = css.match(/:root\s*\{\s*(--chat-bubble-max[^}]*)\}/)?.[1] ?? "";
     const ownBody = id === DEFAULT_CHAT_WIDTH ? "" : css.match(new RegExp(`:root\\[data-chat-width="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "";
-    const narrowBody = columnPx <= 720 && id !== DEFAULT_CHAT_WIDTH
+    const narrowBody = columnPx <= 720
       ? css.match(/@container chat-column \(max-width: 720px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? ""
       : "";
+    const narrowBubble = narrowBody.match(/\[data-chat-bubble\][\s\S]*?\{([^}]*)\}/)?.[1] ?? "";
     const declared = (body: string, name: string) => body.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`))?.[1]?.trim();
-    const token = (name: string) => (narrowBody.includes(`data-chat-width="${id}"`) ? declared(narrowBody, name) : undefined) ?? declared(ownBody, name) ?? declared(rootBody, name);
+    const token = (name: string) => declared(narrowBubble, name) ?? declared(ownBody, name) ?? declared(rootBody, name);
     const px = (value: string | undefined) => {
       if (!value) return columnPx;
       if (value.endsWith("%")) return columnPx * Number.parseFloat(value) / 100;
@@ -85,11 +103,13 @@ describe("chat width", () => {
     return Math.min(px(token("chat-bubble-max")), px(token("chat-bubble-pct")), columnPx - px(token("chat-bubble-inset")));
   }
 
-  it("keeps Full width ahead of Standard in a thread opened beside the chat", () => {
+  it("gives narrow chat columns near-full bubble width without an 82px+ right gutter", () => {
     const beside = 440;
-    expect(simpleBubbleCap("full", beside)).toBeGreaterThan(simpleBubbleCap("standard", beside) + 40);
-    expect(simpleBubbleCap("wide", beside)).toBeGreaterThan(simpleBubbleCap("standard", beside) + 40);
-    expect(simpleBubbleCap("full", 1100)).toBe(Math.min(1100, 1100 * 0.96, 1100 - 82));
+    expect(simpleBubbleCap("standard", beside)).toBeCloseTo(beside * 0.96, 1);
+    expect(simpleBubbleCap("wide", beside)).toBeCloseTo(beside * 0.96, 1);
+    expect(simpleBubbleCap("full", beside)).toBeCloseTo(beside * 0.96, 1);
+    expect(simpleBubbleCap("standard", 960)).toBe(704);
+    expect(simpleBubbleCap("full", 1100)).toBe(Math.min(1100, 1100 * 0.96, 1100 - 48));
   });
 
   it("centers the transcript and the composer in one column, in a chat and in a room", () => {
