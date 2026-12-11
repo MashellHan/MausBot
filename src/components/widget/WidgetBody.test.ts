@@ -176,7 +176,7 @@ describe("WidgetBody ListView limit and Show all expansion", () => {
     });
     expect(radios()).toHaveLength(4);
     expect(radios()[3]!.getAttribute("aria-checked")).toBe("true");
-    expect(host.textContent).not.toContain("Show all");
+    expect(host.textContent).not.toContain(t("widget.showAll", { count: 4 }));
   });
 });
 
@@ -184,7 +184,7 @@ describe("WidgetBody ChoiceRows radiogroup navigation, takesOther, and locked mo
   it("sets accessibility attributes, ignores nested control clicks, and selects row on body click", () => {
     const setValue = vi.fn();
     const fields = new Map<string, WidgetField>([
-      ["choice", { name: "choice", label: "Preferred option", type: "ListView", required: true, node: n("ListView") }],
+      ["choice", { name: "choice", label: "Preferred option", type: "ListView", node: n("ListView") }],
     ]);
     const list = n("ListView", { name: "choice", required: true }, [
       n("ListViewItem", { value: "a" }, [n("Text", { value: "First" }), n("Button", { label: "Inspect" })]),
