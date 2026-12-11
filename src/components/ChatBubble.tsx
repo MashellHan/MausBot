@@ -25,7 +25,7 @@ import { isLiveReply, streamedReply, useLiveRow } from "@/state/live-reply";
 import { formatTime, type Action, type AppState, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
 import { stripThoughtTags } from "../../shared/thought-tags.ts";
-import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, useUserMessageAttachments } from "./AttachmentGallery"; import { pickPictures } from "./browser/annotation-target";
+import { AttachedFilesCard, AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, useUserMessageAttachments } from "./AttachmentGallery"; import { pickPictures } from "./browser/annotation-target";
 import { BubbleEditor } from "./BubbleEditor";
 import {
   joinedCorners,
@@ -111,11 +111,11 @@ export const Bubble = memo(function Bubble({
   onRegenerate,
   replyTarget,
   onReply,
-  forked = false, earlierRound,
+  forked = false, earlierRound, fileGroup,
 }: {
   message: Message;
   /** A conversation was forked from this message. */
-  forked?: boolean; /** Check before done sent this answer back for fixing in this round: it shows as one line until opened. */ earlierRound?: number;
+  forked?: boolean; /** Check before done sent this answer back for fixing in this round: it shows as one line until opened. */ earlierRound?: number; /** The files-only lines this one draws as one card, itself first. */ fileGroup?: readonly Message[];
   emerging?: boolean;
   eagerAttachments?: boolean;
   /** Simple mode: this bubble meets the one above (or below) in its sender's group. */
@@ -349,7 +349,7 @@ export const Bubble = memo(function Bubble({
                   ))}
                 </div>
               )}
-              {!group && generatedPaths.length + linkedFiles.length > 0 && <AttachmentGallery images={generatedPaths} files={linkedFiles} originals={attached.originals} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
+              {fileGroup ? <AttachedFilesCard threadId={threadId} messages={fileGroup} eager={eagerAttachments} /> : !group && generatedPaths.length + linkedFiles.length > 0 && <AttachmentGallery images={generatedPaths} files={linkedFiles} originals={attached.originals} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
               {split ? (
                 <ConversationalReply simple={simple} join={join} segments={reply.segments} firstNew={reply.firstNew} citation={{ messageId: message.id, botId, threadId }}
                   renderSegment={(segment) => <ChatMarkdown text={segment} mentionPeers={mentionPeers} mentionPerson={mentionPerson} message={{ threadId, messageId: message.id }} delivered={group?.delivered} originals={group?.originals} />} />
