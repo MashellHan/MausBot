@@ -68,7 +68,7 @@ import {
   writeComputerPanelView,
   type ComputerPanelView,
 } from "@/lib/computer-panel-view";
-import { initialBotPanelView } from "./mini-apps/mini-app-bot-pin";
+import { initialBotPanelView } from "./mini-apps/mini-app-bot-pin"; import { useComputerPanelSectionExpanded } from "@/lib/computer-panel-prefs";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { localComputerName, localPlaceLabel, openPlaceAction, panelCloudRefusal, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view"; import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-view";
@@ -231,8 +231,8 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   const [controlPending, setControlPending] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [error, setError] = useState<Error | string | null>(null);
-  const [computerExpanded, setComputerExpanded] = useState(false);
-  const [worksExpanded, setWorksExpanded] = useState(false);
+  const [computerExpanded, setComputerExpanded] = useComputerPanelSectionExpanded("screen");
+  const [worksExpanded, setWorksExpanded] = useComputerPanelSectionExpanded("works");
   const [requestedApp, setRequestedApp] = useState<{ id: string; nonce: number }>();
   const errorText = panelErrorText(error);
   const advanced = useAdvancedMode();

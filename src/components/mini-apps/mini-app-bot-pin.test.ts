@@ -55,14 +55,14 @@ describe("mini-app-bot-pin", () => {
     expect(readPinnedMiniApp("bot-finance")).toBeNull();
   });
 
-  it("prefers mini-apps as the initial panel view when the bot has a pinned app", () => {
-    writeComputerPanelView("bot-finance", "computer");
-    expect(initialBotPanelView("bot-finance", "bot-finance", "computer", false)).toBe("computer");
-
+  it("prefers mini-apps when pinned with no saved view, but respects an explicit saved tab across relaunch", () => {
     writePinnedMiniApp("bot-finance", "app-wealth");
     expect(initialBotPanelView("bot-finance", "bot-finance", "computer", false)).toBe("mini-apps");
     expect(initialBotPanelView("bot-finance", "bot-finance", "computer", true)).toBe("computer");
     expect(initialBotPanelView("group:g1", "bot-finance", "computer", false)).toBe("computer");
+
+    writeComputerPanelView("bot-finance", "files");
+    expect(initialBotPanelView("bot-finance", "bot-finance", "computer", false)).toBe("files");
   });
 
   it("keeps usePinnedMiniApp reactive across writes for the matching bot only", async () => {
