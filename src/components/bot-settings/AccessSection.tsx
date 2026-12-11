@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable } from "@/lib/local-computer";
-import { openPlaceAction, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
+import { localComputerName, localPlaceLabel, openPlaceAction, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
 import { shortPath } from "@/lib/short-path";
 import { isOwnThreadFolder } from "../../../shared/thread-folder";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -326,6 +326,7 @@ function DraftWorksOn({ bot, patch, seat, sharedComputers }: {
   const providerSupportsLocal = instanceSupportsLocalComputer(state.instances, bot);
   const localReason = localComputerDisabledReason({ capabilities, providerSupportsLocal });
   const named = { ...bot, name: bot.name || t("sidebar.newBotSimple") };
+  const hostName = localComputerName(state.config);
   const options = worksOnChoices(state.config, capabilities).map(([mode, labelKey, descriptionKey, Icon]) => {
     const view = placeViewFor(placeFacts({
       bot: named, place: mode ?? "auto", seat, config: state.config, instances: state.instances,
@@ -336,7 +337,7 @@ function DraftWorksOn({ bot, patch, seat, sharedComputers }: {
     }));
     const managedBy = placeManagedBy(mode, bot.cloudBackend, state.config?.managedPolicy);
     return {
-      mode, labelKey, descriptionKey, Icon, view, managedBy,
+      mode, labelKey, ...(mode === "local" ? { label: localPlaceLabel(hostName) } : {}), descriptionKey, Icon, view, managedBy,
       selected: worksOnSelected(mode, bot.computer, capabilities, bot.sharedComputerId),
       disabled: Boolean(managedBy) || placeBlocked(view),
       issue: !managedBy && placeHasIssue(view),

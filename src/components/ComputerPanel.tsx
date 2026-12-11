@@ -69,7 +69,7 @@ import {
 } from "@/lib/computer-panel-view";
 import { initialBotPanelView } from "./mini-apps/mini-app-bot-pin";
 import { approvalModeFor } from "../../shared/approval-mode";
-import { openPlaceAction, panelCloudRefusal, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view"; import { isRemotePwaMode } from "@/lib/pwa-transport";
+import { localComputerName, localPlaceLabel, openPlaceAction, panelCloudRefusal, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view"; import { isRemotePwaMode } from "@/lib/pwa-transport";
 import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-view";
 import { t } from "@/lib/i18n";
 import { LocalizedPanelError, panelErrorText } from "@/lib/computer-messages";
@@ -1120,6 +1120,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   const autoView = viewOf("auto");
   const { computers: sharedComputers, summaryLine: sharedSummaryLine } = useBotSharedComputers(profileBot, panelView === "computer");
   const localHidden = pageOnRemoteServer(capabilities);
+  const hostName = localComputerName(state.config);
   const placeOptions = worksOnChoices(state.config, capabilities).map(([mode, labelKey, descriptionKey, Icon]) => {
     const selected = worksOnSelected(mode, profileBot.computer, capabilities, profileBot.sharedComputerId);
     const managedBy = placeManagedBy(mode, profileBot.cloudBackend, managedPolicy);
@@ -1127,7 +1128,8 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     const disabled = Boolean(managedBy) || placeBlocked(view);
     const issue = !managedBy && placeHasIssue(view);
     const unavailableTitle = managedBy ?? (issue ? view.line : mode === "browser" ? t("computer.browserOnlyTitle") : undefined);
-    return { mode, labelKey, descriptionKey, Icon, simpleLabel: worksOnSimpleLabel(mode ?? undefined, capabilities.host.platform), selected, managedBy, disabled, unavailableTitle, view, issue };
+    const label = mode === "local" ? localPlaceLabel(hostName) : undefined;
+    return { mode, labelKey, label, descriptionKey, Icon, simpleLabel: worksOnSimpleLabel(mode ?? undefined, capabilities.host.platform, hostName), selected, managedBy, disabled, unavailableTitle, view, issue };
   });
   const worksOnView = placeOptions.find(({ selected }) => selected)?.view ?? autoView;
   const worksSummaryLine = sharedSummaryLine ?? worksOnView.line;
@@ -1686,7 +1688,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
           <div id="bot-overview-works-content" hidden={!worksExpanded}>{worksExpanded && <>
         {advanced ? renderAdvancedWorks({ hintKey: worksOnHintKey(state.config, capabilities), options: placeOptions, selectPlace,
           sharedComputers, selectedSharedComputerId: profileBot.sharedComputerId, onSelectSharedComputer: selectSharedComputer, sharedSummaryLine,
-          livePin, view: worksOnView, placeActionButton, cloudSelected: !profileBot.sharedComputerId && profileBot.computer === "cloud", cloudBackend,
+          livePin, livePinLabel: livePin === "local" ? localPlaceLabel(hostName) : undefined, view: worksOnView, placeActionButton, cloudSelected: !profileBot.sharedComputerId && profileBot.computer === "cloud", cloudBackend,
           onBackend: (backend) => updateComputerSelection({ cloudBackend: backend }) }) : (
           <div className="mt-4 rounded-xl bg-card p-4" data-testid="where-works">
             <div className="text-[15px] font-medium text-ink">{t("computer.simple.whereWorks", { name: bot.name })}</div>
@@ -1708,7 +1710,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
                   )}
                 >
                   <Icon size={16} className={cn("shrink-0", selected ? "text-accent" : "text-ink-secondary")} aria-hidden="true" />
-                  <span className="w-full truncate text-[12px] font-medium leading-4">{simpleLabel}</span>
+                  <span className="w-full truncate text-[12px] font-medium leading-4" title={simpleLabel}>{simpleLabel}</span>
                   {issue && <span className="w-full truncate text-[11px] leading-3 text-ink-secondary">{view.short}</span>}
                 </button>
               ))}

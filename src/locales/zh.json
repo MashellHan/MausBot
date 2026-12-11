@@ -7706,6 +7706,7 @@
   "place.view.ccWaking.line": "正在唤醒 {bot} 的云端桌面，这需要几秒钟。",
   "place.view.ccWaking.short": "正在唤醒…",
   "place.view.local.line": "{bot} 可以在这里使用你的文件和应用。",
+  "place.view.local.lineNamed": "{bot} 可以在 {computer} 上使用你的文件和应用。",
   "place.view.local.short": "你的文件和应用",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.localUnavailable.short": "暂时还不能使用",

@@ -52,11 +52,18 @@ function engineFacts(instance: InstanceInfo | undefined, model: string | undefin
   };
 }
 
+export function localComputerName(config: Pick<ConfigStatus, "computerName" | "hostLabel"> | null | undefined): string | undefined {
+  const computerName = config?.computerName?.trim();
+  if (computerName) return computerName;
+  const hostLabel = config?.hostLabel?.trim();
+  return hostLabel || undefined;
+}
+
 export function placeFacts(input: {
   bot: Pick<Bot, "name" | "modelSelection" | "toolScope" | "cloudBackend">;
   place: PlaceFacts["place"];
   seat: PlaceSeat;
-  config: (FeatureFlagConfig & Pick<ConfigStatus, "box">) | null | undefined;
+  config: (FeatureFlagConfig & Pick<ConfigStatus, "box" | "computerName" | "hostLabel">) | null | undefined;
   instances: InstanceInfo[];
   local?: PlaceFacts["local"];
   computer?: PlaceFacts["computer"];
@@ -64,6 +71,9 @@ export function placeFacts(input: {
 }): PlaceFacts {
   const { bot, config, seat } = input;
   const instance = input.instances.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
+  const computer = localComputerName(config);
+  const local = input.local ? (computer && !input.local.computer ? { ...input.local, computer } : input.local)
+    : computer ? { ready: true, computer } : undefined;
   return {
     place: input.place,
     server: seat.server,
@@ -76,7 +86,7 @@ export function placeFacts(input: {
     browserOn: builtInBrowserEnabled(config) && browserAvailable(config),
     role: seat.role,
     mode: seat.mode,
-    ...(input.local ? { local: input.local } : {}),
+    ...(local ? { local } : {}),
     ...(input.computer ? { computer: input.computer } : {}),
     ...(input.teamComputer ? { teamComputer: input.teamComputer } : {}),
   };
@@ -176,7 +186,20 @@ export const SIMPLE_PLACE_LABEL = {
   off: "vm.dest.off",
 } as const satisfies Record<string, LocaleKey>;
 
-export function worksOnSimpleLabel(computer: Bot["computer"], platform: DesktopCapabilities["host"]["platform"]): string {
-  if (computer === "local") return t(platform === "darwin" ? "computer.simple.dest.thisMac" : "computer.simple.dest.thisPc");
+export function worksOnSimpleLabel(
+  computer: Bot["computer"],
+  platform: DesktopCapabilities["host"]["platform"],
+  computerName?: string,
+): string {
+  if (computer === "local") {
+    const named = computerName?.trim();
+    if (named) return named;
+    return t(platform === "darwin" ? "computer.simple.dest.thisMac" : "computer.simple.dest.thisPc");
+  }
   return t(SIMPLE_PLACE_LABEL[computer ?? "auto"]);
+}
+
+export function localPlaceLabel(computerName?: string): string {
+  const named = computerName?.trim();
+  return named || t("place.local");
 }

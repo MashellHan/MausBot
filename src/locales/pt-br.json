@@ -7126,6 +7126,7 @@
   "place.view.ccWaking.line": "Acordando o desktop na nuvem de {bot}. Isso leva alguns segundos.",
   "place.view.ccWaking.short": "Acordando…",
   "place.view.local.line": "{bot} pode usar seus arquivos e apps aqui.",
+  "place.view.local.lineNamed": "{bot} pode usar seus arquivos e apps em {computer}.",
   "place.view.local.short": "Seus arquivos e apps",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.localUnavailable.short": "Ainda não pode usar",
