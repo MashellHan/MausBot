@@ -17,14 +17,20 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange, onInAppBackChange }: 
   const onSiteUrlChangeRef = useRef(onSiteUrlChange);
   onSiteUrlChangeRef.current = onSiteUrlChange;
   const { site, opening, attempt, url, signal } = view;
-  const [navUrl, setNavUrl] = useState(url);
+  const [navOverride, setNavOverride] = useState<{ baseUrl: string; attempt: number; url: string; nonce: number } | null>(null);
+  const navUrl = navOverride && navOverride.baseUrl === url && navOverride.attempt === attempt ? navOverride.url : url;
+  const backStepNonce = navOverride && navOverride.baseUrl === url && navOverride.attempt === attempt ? navOverride.nonce : 0;
+  const baseRef = useRef({ url, attempt });
   const visitedRef = useRef<string[]>([url]);
   const steppingBackRef = useRef(false);
   const onInAppBackChangeRef = useRef(onInAppBackChange);
   onInAppBackChangeRef.current = onInAppBackChange;
-  useEffect(() => {
-    setNavUrl(url);
+  if (baseRef.current.url !== url || baseRef.current.attempt !== attempt) {
+    baseRef.current = { url, attempt };
     visitedRef.current = [url];
+    steppingBackRef.current = false;
+  }
+  useEffect(() => {
     onInAppBackChangeRef.current?.(null);
   }, [url, attempt]);
   const publishBack = useRef(() => {});
@@ -38,7 +44,12 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange, onInAppBackChange }: 
       visitedRef.current.pop();
       const prevUrl = visitedRef.current[visitedRef.current.length - 1]!;
       steppingBackRef.current = true;
-      setNavUrl(prevUrl);
+      setNavOverride((prev) => ({
+        baseUrl: url,
+        attempt,
+        url: prevUrl,
+        nonce: (prev && prev.baseUrl === url && prev.attempt === attempt ? prev.nonce : 0) + 1,
+      }));
       publishBack.current();
     });
   };
@@ -120,7 +131,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange, onInAppBackChange }: 
     };
   }, [site, opening, attempt, signal, visible, origin, channel]);
 
-  return <iframe key={attempt} ref={frame} data-mini-app-report-frame={site} src={navUrl} name={name} title={t(title)}
+  return <iframe key={`${attempt}:${backStepNonce}`} ref={frame} data-mini-app-report-frame={site} src={navUrl} name={name} title={t(title)}
     sandbox="allow-scripts allow-same-origin allow-popups" allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen referrerPolicy="no-referrer"
     className="min-h-0 w-full flex-1 border-0" />;
 }

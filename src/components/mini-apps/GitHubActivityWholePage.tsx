@@ -31,6 +31,8 @@ export function GitHubActivityWholePage({ document, state, onRevoked, onInAppBac
   const [attempt, setAttempt] = useState(0);
   const [navigation, setNavigation] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
+  const [navVersion, setNavVersion] = useState(0);
+  const [backStepNonce, setBackStepNonce] = useState(0);
   const visitedUrlsRef = useRef<string[]>([GITHUB_ACTIVITY_URL]);
   const steppingBackUrlRef = useRef(false);
   const viewHistoryRef = useRef<View[]>([]);
@@ -73,6 +75,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked, onInAppBac
         if (stack[stack.length - 1] !== nextUrl) {
           stack.push(nextUrl);
           if (stack.length > 30) stack.shift();
+          setNavVersion((v) => v + 1);
         }
       };
       if (message.type === "ready") {
@@ -132,7 +135,9 @@ export function GitHubActivityWholePage({ document, state, onRevoked, onInAppBac
         visitedUrlsRef.current.pop();
         const prevUrl = visitedUrlsRef.current[visitedUrlsRef.current.length - 1]!;
         steppingBackUrlRef.current = true;
+        setNavVersion((v) => v + 1);
         setWebUrl(prevUrl);
+        setBackStepNonce((v) => v + 1);
         return;
       }
       if (view !== "web" && frameGoBack) {
@@ -143,7 +148,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked, onInAppBac
       if (prevView) choose(prevView, false);
     });
     return () => onInAppBackChangeRef.current?.(null);
-  }, [view, phase, webUrl, frameGoBack, choose]);
+  }, [view, phase, webUrl, navVersion, frameGoBack, choose]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const index = views.indexOf(view);
@@ -168,7 +173,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked, onInAppBac
       <button type="button" className="ui-button" onClick={() => choose("saved")}>{t("computer.miniApps.report.githubOpenNative")}</button>
     </div>
   </div> : <div className="relative min-h-0 min-w-0 flex-1 bg-panel" data-testid="github-activity-web">
-    <iframe key={attempt} ref={frame} data-github-activity-frame="" src={webUrl} name={GITHUB_ACTIVITY_FRAME_NAME}
+    <iframe key={`${attempt}:${backStepNonce}`} ref={frame} data-github-activity-frame="" src={webUrl} name={GITHUB_ACTIVITY_FRAME_NAME}
       title={t("computer.miniApps.report.githubTitle")} sandbox={GITHUB_ACTIVITY_SANDBOX} allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen
       referrerPolicy="no-referrer" onLoad={beginHandshake} onError={() => { challenge.current = null; setPhase("failed"); }}
       className="absolute inset-0 h-full w-full border-0 bg-white" />

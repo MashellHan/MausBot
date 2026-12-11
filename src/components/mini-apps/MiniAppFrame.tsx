@@ -129,6 +129,7 @@ export interface MiniAppFrameMount {
   setGithubSelection(selection: GithubActivitySelection | null): void;
   setGithubView(view: "videos" | "saved" | null): void;
   contextChanged(width: number): void;
+  goBack(): void;
   refresh(refreshKey: number): void;
   agentRoleChanged(): void;
   retire(): void;
@@ -150,6 +151,7 @@ export function mountMiniAppFrame(options: {
   githubSelection?: GithubActivitySelection | null;
   githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
+  onNavStateChange?(canGoBack: boolean): void;
   bridgeChannel?: MiniAppBridgeChannel | null;
 }): MiniAppFrameMount {
   if (!canRunMiniAppFrame()) throw new Error("This Mini App requires the guarded desktop window.");
@@ -527,7 +529,7 @@ export function mountMiniAppFrame(options: {
       options.onAgentRoleEdit?.({ agentId: selection.agentId, occupantId: selection.occupantId, appId: installed.id, revision: installed.revision });
       return replyDashboard(id);
     }
-    if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "nav-state") { if (typeof event.data.canGoBack === "boolean") options.onNavStateChange?.(event.data.canGoBack); return; }
+    if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "nav-state") { if (frameInitialized && event.origin === "null" && typeof event.data.canGoBack === "boolean") options.onNavStateChange?.(event.data.canGoBack); return; }
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "runtime-ready") {
       if (event.origin !== "null" || Object.keys(event.data).length !== 2) return;
       if (runtimeReadyNotified || !canRunMiniAppFrame() || !frameInitialized

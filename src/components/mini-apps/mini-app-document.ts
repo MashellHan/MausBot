@@ -529,32 +529,54 @@ function buildMiniAppSdkSource(
 
   var navBackHandler = null;
   var customCanGoBack = false;
-  var internalNavDepth = 0;
+  var currentLocationKey = function () {
+    return (window.location ? (String(window.location.pathname || "") + String(window.location.search || "") + String(window.location.hash || "")) : "");
+  };
+  var navStack = [currentLocationKey()];
+  var steppingBack = false;
   var lastReportedCanGoBack = false;
   function reportNavState() {
-    var next = Boolean((navBackHandler && customCanGoBack) || internalNavDepth > 0);
+    var next = Boolean((navBackHandler && customCanGoBack) || navStack.length > 1);
     if (next === lastReportedCanGoBack || closed) return;
     lastReportedCanGoBack = next;
     post({ mausMiniApp: 1, type: "nav-state", canGoBack: next });
+  }
+  function pushNavEntry(entry) {
+    if (navStack[navStack.length - 1] === entry) return;
+    navStack.push(entry);
+    if (navStack.length > 30) navStack.shift();
+    reportNavState();
+  }
+  function handleBrowserBackEvent() {
+    var key = currentLocationKey();
+    if (steppingBack) {
+      steppingBack = false;
+      if (navStack.length > 1 && navStack[navStack.length - 1] !== key) {
+        navStack.pop();
+      }
+      reportNavState();
+      return;
+    }
+    if (navStack.length > 1 && navStack[navStack.length - 2] === key) {
+      navStack.pop();
+      reportNavState();
+      return;
+    }
+    if (navStack[navStack.length - 1] !== key) {
+      pushNavEntry(key);
+    }
   }
   if (typeof window.addEventListener === "function") {
     var origPushState = window.history && typeof window.history.pushState === "function" ? window.history.pushState.bind(window.history) : null;
     if (origPushState) {
       window.history.pushState = function (state, title, url) {
-        internalNavDepth += 1;
-        reportNavState();
-        return origPushState(state, title, url);
+        var res = origPushState(state, title, url);
+        pushNavEntry(typeof url === "string" && url ? url : currentLocationKey() + "#" + navStack.length);
+        return res;
       };
     }
-    window.addEventListener("popstate", function () {
-      if (internalNavDepth > 0) internalNavDepth -= 1;
-      reportNavState();
-    });
-    window.addEventListener("hashchange", function () {
-      if (window.location && window.location.hash) internalNavDepth += 1;
-      else if (internalNavDepth > 0) internalNavDepth -= 1;
-      reportNavState();
-    });
+    window.addEventListener("popstate", handleBrowserBackEvent);
+    window.addEventListener("hashchange", handleBrowserBackEvent);
     window.addEventListener("message", function (event) {
       if (event.source !== window.parent) return;
       var msg = event.data;
@@ -563,7 +585,8 @@ function buildMiniAppSdkSource(
         try { navBackHandler(); } catch {}
         return;
       }
-      if (internalNavDepth > 0 && window.history && typeof window.history.back === "function") {
+      if (navStack.length > 1 && window.history && typeof window.history.back === "function") {
+        steppingBack = true;
         window.history.back();
       }
     });

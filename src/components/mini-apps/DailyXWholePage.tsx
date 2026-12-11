@@ -32,6 +32,8 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange, o
   const [navigation, setNavigation] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [webUrl, setWebUrl] = useState(DAILY_X_URL);
+  const [navVersion, setNavVersion] = useState(0);
+  const [backStepNonce, setBackStepNonce] = useState(0);
   const visitedUrlsRef = useRef<string[]>([DAILY_X_URL]);
   const steppingBackUrlRef = useRef(false);
   const viewHistoryRef = useRef<View[]>([]);
@@ -70,6 +72,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange, o
         if (stack[stack.length - 1] !== nextUrl) {
           stack.push(nextUrl);
           if (stack.length > 30) stack.shift();
+          setNavVersion((v) => v + 1);
         }
       };
       if (message.type === "ready") {
@@ -124,7 +127,9 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange, o
         visitedUrlsRef.current.pop();
         const prevUrl = visitedUrlsRef.current[visitedUrlsRef.current.length - 1]!;
         steppingBackUrlRef.current = true;
+        setNavVersion((v) => v + 1);
         setWebUrl(prevUrl);
+        setBackStepNonce((v) => v + 1);
         return;
       }
       if (view === "saved" && savedGoBack) {
@@ -135,7 +140,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange, o
       if (prevView) choose(prevView, false);
     });
     return () => onInAppBackChangeRef.current?.(null);
-  }, [view, phase, webUrl, savedGoBack, choose]);
+  }, [view, phase, webUrl, navVersion, savedGoBack, choose]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const next = event.key === "ArrowRight" || event.key === "End" ? "saved"
@@ -151,7 +156,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange, o
       <button type="button" className="ui-button" onClick={() => choose("saved")}>{t("computer.miniApps.report.open")}</button>
     </div>
   </div> : <div className="relative min-h-0 min-w-0 flex-1 bg-panel" data-testid="daily-x-web">
-    <iframe key={attempt} ref={frame} data-daily-x-frame="" src={webUrl} name={DAILY_X_FRAME_NAME}
+    <iframe key={`${attempt}:${backStepNonce}`} ref={frame} data-daily-x-frame="" src={webUrl} name={DAILY_X_FRAME_NAME}
       title={t("computer.miniApps.report.xTitle")} sandbox={DAILY_X_SANDBOX} allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen
       referrerPolicy="no-referrer" onLoad={beginHandshake} onError={() => { challenge.current = null; setPhase("failed"); }}
       className="absolute inset-0 h-full w-full border-0 bg-white" />

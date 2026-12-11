@@ -88,20 +88,6 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
   const [episodeGroup, setEpisodeGroup] = useState(0);
   const [saveError, setSaveError] = useState("");
   const [restoration] = useState(createPlaybackRestoration);
-  useEffect(() => {
-    if (page === "home") {
-      onInAppBackChangeRef.current?.(null);
-      return;
-    }
-    onInAppBackChangeRef.current?.(() => {
-      if (page === "watch") {
-        pauseAndSave(); abortCurrent(); resetSpeculation(); setPage("home");
-      } else {
-        setPage("home");
-      }
-    });
-    return () => onInAppBackChangeRef.current?.(null);
-  });
   const episodes = series?.episodes ?? [];
   const episode = episodes.find((entry) => entry.id === episodeId) ?? null;
 
@@ -333,6 +319,23 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
     setRequestedEpisodeId(resumeEpisodeId); setSeriesId(id); setPage("watch");
   };
   const leaveWatch = (to: Page) => { pauseAndSave(); abortCurrent(); resetSpeculation(); setPage(to); };
+  const hongguoActionsRef = useRef({ pauseAndSave: () => {}, abortCurrent: () => {}, resetSpeculation: () => {} });
+  hongguoActionsRef.current = { pauseAndSave, abortCurrent, resetSpeculation };
+  useEffect(() => {
+    if (page === "home") {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (page === "watch") {
+        hongguoActionsRef.current.pauseAndSave();
+        hongguoActionsRef.current.abortCurrent();
+        hongguoActionsRef.current.resetSpeculation();
+      }
+      setPage("home");
+    });
+    return () => onInAppBackChangeRef.current?.(null);
+  }, [page]);
   const chooseEpisode = (next: HongguoEpisode) => {
     if (history === null || next.id === episodeId) return;
     pauseAndSave(); abortCurrent(); progress.current = null; lastQueuedPosition.current = -Infinity;
