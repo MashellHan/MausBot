@@ -7073,5 +7073,21 @@
   "skillsFinder.notice.botUnassigned": "Đã gỡ {bot} khỏi {department}.",
   "computer.miniApps.back": "Quay lại",
   "computer.miniApps.backToApp": "Quay lại {name}",
-  "computer.miniApps.backInApp": "Quay lại trong {name}"
+  "computer.miniApps.backInApp": "Quay lại trong {name}",
+  "activity.tool.team.react": "Thả biểu cảm",
+  "folder.dropOut": "Gỡ khỏi thư mục",
+  "model.switch.botModelKept": "Chỉ đổi cuộc trò chuyện này. Mô hình riêng của {name} mà các phòng dùng vẫn giữ nguyên.",
+  "native.splash.restoringBackup": "Đang khôi phục bản sao lưu của bạn. Việc này có thể mất vài phút.",
+  "task.bulk.archive": "Lưu trữ {count}",
+  "task.bulk.archiveResult": "Đã lưu trữ: {count}.",
+  "voice.callPause": "Chờ sau khi bạn ngừng nói",
+  "voice.callPause.help": "Khoảng lặng bao lâu sẽ kết thúc lượt của bạn trong cuộc gọi Luân phiên. Thời gian chờ lâu hơn phù hợp với giọng nói chậm hoặc khi ngừng nghĩ giữa câu.",
+  "voice.callPause.seconds": "{seconds} giây",
+  "routines.model.specific": "Mô hình cụ thể",
+  "routines.model.default": "Mặc định hiện tại của bot",
+  "routines.model.label": "Mô hình cho tác vụ định kỳ này",
+  "routines.model.control": "Mô hình tác vụ định kỳ",
+  "routines.model.permissions": "Các cuộc trò chuyện mới của tác vụ này dùng mô hình này và phải hỗ trợ quyền hiện tại của bot. Tiếp tục một cuộc trò chuyện sẽ giữ nguyên mô hình của nó.",
+  "routines.model.follows": "Các cuộc trò chuyện mới theo mặc định của bot, bao gồm các thay đổi sau này. Tiếp tục một cuộc trò chuyện sẽ giữ nguyên mô hình của nó.",
+  "routines.model.cloudUnavailable": "Mô hình này không khả dụng trên máy tính đám mây đã chọn. Hãy chọn mô hình khác hoặc chạy trên máy tính này."
 }

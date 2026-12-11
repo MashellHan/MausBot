@@ -12480,5 +12480,21 @@
   "skillsFinder.notice.botUnassigned": "已將 {bot} 從 {department} 移除。",
   "computer.miniApps.back": "返回",
   "computer.miniApps.backToApp": "返回 {name}",
-  "computer.miniApps.backInApp": "返回 {name} 上一頁"
+  "computer.miniApps.backInApp": "返回 {name} 上一頁",
+  "activity.tool.team.react": "表情回應",
+  "folder.dropOut": "移出資料夾",
+  "model.switch.botModelKept": "僅切換了目前對話。{name} 自身及所在群組使用的預設模型維持不變。",
+  "native.splash.restoringBackup": "正在還原你的備份。這可能需要幾分鐘。",
+  "task.bulk.archive": "封存 {count}",
+  "task.bulk.archiveResult": "已封存：{count}。",
+  "voice.callPause": "停止說話後的等待",
+  "voice.callPause.help": "在輪流對話中，靜默多久會結束你的回合。較長的等待適合說話較慢或中途停下來思考的人。",
+  "voice.callPause.seconds": "{seconds} 秒",
+  "routines.model.specific": "指定模型",
+  "routines.model.default": "機器人目前預設",
+  "routines.model.label": "此排程任務的模型",
+  "routines.model.control": "排程任務模型",
+  "routines.model.permissions": "此排程任務的新對話會使用此模型，且該模型必須支援機器人現有的權限。繼續對話時會保留其原有模型。",
+  "routines.model.follows": "新對話會跟隨機器人的預設模型，包含未來的變更。繼續對話時會保留其原有模型。",
+  "routines.model.cloudUnavailable": "所選雲端桌面上無法使用此模型。請選擇其他模型，或改在這台電腦上執行。"
 }

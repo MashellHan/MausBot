@@ -8643,5 +8643,21 @@
   "skillsFinder.notice.botUnassigned": "{bot}을(를) {department}에서 제외했습니다.",
   "computer.miniApps.back": "뒤로",
   "computer.miniApps.backToApp": "{name}(으)로 돌아가기",
-  "computer.miniApps.backInApp": "{name} 이전 페이지로"
+  "computer.miniApps.backInApp": "{name} 이전 페이지로",
+  "activity.tool.team.react": "반응",
+  "folder.dropOut": "폴더에서 빼기",
+  "model.switch.botModelKept": "이 채팅만 전환했습니다. 룸에서 사용하는 {name}의 자체 모델은 그대로 유지되었습니다.",
+  "native.splash.restoringBackup": "백업을 복원하는 중입니다. 몇 분 정도 걸릴 수 있습니다.",
+  "task.bulk.archive": "{count}개 보관",
+  "task.bulk.archiveResult": "보관됨: {count}개.",
+  "voice.callPause": "말을 멈춘 뒤 대기 시간",
+  "voice.callPause.help": "번갈아 말하기 통화에서 얼마나 조용하면 내 차례가 끝나는지 정합니다. 더 길게 설정하면 천천히 말하거나 문장 중간에 생각할 때 유리합니다.",
+  "voice.callPause.seconds": "{seconds}초",
+  "routines.model.specific": "특정 모델",
+  "routines.model.default": "봇의 현재 기본값",
+  "routines.model.label": "이 루틴의 모델",
+  "routines.model.control": "루틴 모델",
+  "routines.model.permissions": "이 루틴의 새 대화는 이 모델을 사용하며, 봇의 기존 권한을 지원해야 합니다. 기존 대화를 이어가면 그 대화의 모델이 유지됩니다.",
+  "routines.model.follows": "새 대화는 향후 변경 사항을 포함해 봇의 기본 모델을 따릅니다. 기존 대화를 이어가면 그 대화의 모델이 유지됩니다.",
+  "routines.model.cloudUnavailable": "선택한 클라우드 데스크톱에서는 이 모델을 사용할 수 없습니다. 다른 모델을 선택하거나 이 컴퓨터에서 실행하세요."
 }

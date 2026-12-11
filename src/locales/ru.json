@@ -8167,5 +8167,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} убран из отдела «{department}».",
   "computer.miniApps.back": "Назад",
   "computer.miniApps.backToApp": "Назад к {name}",
-  "computer.miniApps.backInApp": "Назад в {name}"
+  "computer.miniApps.backInApp": "Назад в {name}",
+  "activity.tool.team.react": "Реакция",
+  "folder.dropOut": "Убрать из папки",
+  "model.switch.botModelKept": "Изменён только этот чат. Собственная модель {name}, которую используют его комнаты, осталась прежней.",
+  "native.splash.restoringBackup": "Восстанавливаем резервную копию. Это может занять несколько минут.",
+  "task.bulk.archive": "В архив ({count})",
+  "task.bulk.archiveResult": "В архиве: {count}.",
+  "voice.callPause": "Пауза после окончания речи",
+  "voice.callPause.help": "Сколько тишины завершает ваш ход в звонке «По очереди». Более длинная пауза подходит для неспешной речи или остановок на раздумье посреди фразы.",
+  "voice.callPause.seconds": "{seconds} с",
+  "routines.model.specific": "Конкретная модель",
+  "routines.model.default": "Текущая модель бота по умолчанию",
+  "routines.model.label": "Модель для этого сценария",
+  "routines.model.control": "Модель сценария",
+  "routines.model.permissions": "Новые диалоги этого сценария используют эту модель; она должна поддерживать текущие права бота. Продолжение существующего диалога сохраняет его модель.",
+  "routines.model.follows": "Новые диалоги используют модель бота по умолчанию, включая будущие изменения. Продолжение существующего диалога сохраняет его модель.",
+  "routines.model.cloudUnavailable": "Эта модель недоступна на выбранном облачном рабочем столе. Выберите другую модель или запустите на этом компьютере."
 }

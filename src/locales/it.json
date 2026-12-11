@@ -12460,5 +12460,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} rimosso da {department}.",
   "computer.miniApps.back": "Indietro",
   "computer.miniApps.backToApp": "Torna a {name}",
-  "computer.miniApps.backInApp": "Indietro in {name}"
+  "computer.miniApps.backInApp": "Indietro in {name}",
+  "activity.tool.team.react": "Reagisci",
+  "folder.dropOut": "Rimuovi dalla cartella",
+  "model.switch.botModelKept": "È cambiata solo questa chat. Il modello proprio di {name}, usato dalle sue stanze, è rimasto invariato.",
+  "native.splash.restoringBackup": "Ripristino del backup in corso. Potrebbero volerci alcuni minuti.",
+  "task.bulk.archive": "Archivia {count}",
+  "task.bulk.archiveResult": "Archiviate: {count}.",
+  "voice.callPause": "Attesa dopo aver smesso di parlare",
+  "voice.callPause.help": "Durata del silenzio che conclude il tuo turno in una chiamata A turni. Un’attesa più lunga è utile per chi parla più lentamente o fa pause per pensare a metà frase.",
+  "voice.callPause.seconds": "{seconds} s",
+  "routines.model.specific": "Modello specifico",
+  "routines.model.default": "Predefinito attuale del bot",
+  "routines.model.label": "Modello per questa routine",
+  "routines.model.control": "Modello della routine",
+  "routines.model.permissions": "Le nuove conversazioni di questa routine usano questo modello, che deve supportare i permessi attuali del bot. Continuare una conversazione ne mantiene il modello.",
+  "routines.model.follows": "Le nuove conversazioni seguono il modello predefinito del bot, incluse le modifiche future. Continuare una conversazione ne mantiene il modello.",
+  "routines.model.cloudUnavailable": "Questo modello non è disponibile sul desktop cloud selezionato. Scegli un altro modello o esegui su questo computer."
 }

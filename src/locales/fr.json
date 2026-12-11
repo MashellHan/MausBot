@@ -4817,5 +4817,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} retiré de {department}.",
   "computer.miniApps.back": "Retour",
   "computer.miniApps.backToApp": "Retour à {name}",
-  "computer.miniApps.backInApp": "Retour dans {name}"
+  "computer.miniApps.backInApp": "Retour dans {name}",
+  "activity.tool.team.react": "Réagir",
+  "folder.dropOut": "Retirer du dossier",
+  "model.switch.botModelKept": "Seule cette discussion a changé. Le modèle propre de {name}, utilisé par ses salons, est resté tel quel.",
+  "native.splash.restoringBackup": "Restauration de votre sauvegarde. Cela peut prendre quelques minutes.",
+  "task.bulk.archive": "Archiver {count}",
+  "task.bulk.archiveResult": "Archivées : {count}.",
+  "voice.callPause": "Attente après avoir fini de parler",
+  "voice.callPause.help": "Durée de silence mettant fin à votre tour lors d’un appel Chacun son tour. Une attente plus longue convient à un débit plus lent ou aux pauses de réflexion en milieu de phrase.",
+  "voice.callPause.seconds": "{seconds} s",
+  "routines.model.specific": "Modèle spécifique",
+  "routines.model.default": "Modèle par défaut actuel du bot",
+  "routines.model.label": "Modèle pour cette routine",
+  "routines.model.control": "Modèle de la routine",
+  "routines.model.permissions": "Les nouvelles discussions de cette routine utilisent ce modèle, qui doit prendre en charge les autorisations actuelles du bot. Poursuivre une discussion conserve son modèle.",
+  "routines.model.follows": "Les nouvelles discussions suivent le modèle par défaut du bot, y compris ses modifications futures. Poursuivre une discussion conserve son modèle.",
+  "routines.model.cloudUnavailable": "Ce modèle n’est pas disponible sur le bureau cloud sélectionné. Choisissez un autre modèle ou exécutez sur cet ordinateur."
 }

@@ -5121,5 +5121,21 @@
   "skillsFinder.notice.botUnassigned": "{bot} aus {department} entfernt.",
   "computer.miniApps.back": "Zurück",
   "computer.miniApps.backToApp": "Zurück zu {name}",
-  "computer.miniApps.backInApp": "Zurück in {name}"
+  "computer.miniApps.backInApp": "Zurück in {name}",
+  "activity.tool.team.react": "Reagieren",
+  "folder.dropOut": "Aus Ordner entfernen",
+  "model.switch.botModelKept": "Nur dieser Chat wurde gewechselt. Das eigene Modell von {name}, das seine Räume nutzen, blieb unverändert.",
+  "native.splash.restoringBackup": "Backup wird wiederhergestellt. Dies kann einige Minuten dauern.",
+  "task.bulk.archive": "{count} archivieren",
+  "task.bulk.archiveResult": "Archiviert: {count}.",
+  "voice.callPause": "Wartezeit nach dem Sprechen",
+  "voice.callPause.help": "Wie lange Stille deinen Zug in einem „Abwechselnd sprechen“-Anruf beendet. Eine längere Wartezeit eignet sich für langsameres Sprechen oder Denkpausen mitten im Satz.",
+  "voice.callPause.seconds": "{seconds} s",
+  "routines.model.specific": "Bestimmtes Modell",
+  "routines.model.default": "Aktueller Bot-Standard",
+  "routines.model.label": "Modell für diese Routine",
+  "routines.model.control": "Routine-Modell",
+  "routines.model.permissions": "Neue Unterhaltungen dieser Routine verwenden dieses Modell, das die bestehenden Berechtigungen des Bots unterstützen muss. Fortgesetzte Unterhaltungen behalten ihr Modell.",
+  "routines.model.follows": "Neue Unterhaltungen folgen dem Standard des Bots, einschließlich künftiger Änderungen. Fortgesetzte Unterhaltungen behalten ihr Modell.",
+  "routines.model.cloudUnavailable": "Dieses Modell ist auf dem ausgewählten Cloud-Desktop nicht verfügbar. Wähle ein anderes Modell oder führe die Routine auf diesem Computer aus."
 }
