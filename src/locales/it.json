@@ -7121,6 +7121,7 @@
   "place.view.ccWaking.line": "Risveglio del desktop cloud di {bot}. Servono pochi secondi.",
   "place.view.ccWaking.short": "Risveglio…",
   "place.view.local.line": "{bot} può utilizzare i file e le app qui.",
+  "place.view.local.lineNamed": "{bot} può utilizzare i file e le app su {computer}.",
   "place.view.local.short": "I tuoi file e app",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.localUnavailable.short": "Non ancora utilizzabile",

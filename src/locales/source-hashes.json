@@ -34492,7 +34492,8 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -46928,7 +46929,8 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -76147,7 +76149,8 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -116496,7 +116499,8 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -128976,7 +128980,8 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
     }
   }
 }

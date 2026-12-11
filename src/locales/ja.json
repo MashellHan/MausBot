@@ -7107,6 +7107,7 @@
   "place.view.ccWaking.line": "{bot} のクラウドデスクトップのスリープを解除中です。数秒かかります。",
   "place.view.ccWaking.short": "スリープ解除中…",
   "place.view.local.line": "{bot} はここであなたのファイルとアプリを使えます。",
+  "place.view.local.lineNamed": "{bot} は {computer} であなたのファイルとアプリを使えます。",
   "place.view.local.short": "あなたのファイルとアプリ",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.localUnavailable.short": "まだ使えません",

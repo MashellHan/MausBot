@@ -6,7 +6,7 @@ import type { ComputerPanelView } from "@/lib/computer-panel-view";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { Place } from "@/lib/place";
-import { placeHasIssue, worksOnSimpleLabel } from "@/lib/place-view";
+import { localComputerName, placeHasIssue, worksOnSimpleLabel } from "@/lib/place-view";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import { useStore, type Bot } from "@/state/store";
 import { BotAvatar } from "../Avatar";
@@ -50,7 +50,8 @@ export function usePlaceChoices(bot: Bot) {
   const current: PlaceChoice = bot.computer ?? "auto";
   const myChrome = state.config?.browserEngine?.myChrome === true
     && (state.config?.browserProfiles ?? []).some((profile) => profile.id === bot.browserProfile && profile.browser === "chrome");
-  const placeLabel = (place: Place) => (place === "browser" && myChrome ? t("settings.profiles.myChrome") : worksOnSimpleLabel(place, platform));
+  const hostName = localComputerName(state.config);
+  const placeLabel = (place: Place) => (place === "browser" && myChrome ? t("settings.profiles.myChrome") : worksOnSimpleLabel(place, platform, hostName));
   const choice = (place: Place): PlaceOption => {
     const { view, reachable } = placeViews[place];
     return { value: place, label: placeLabel(place), disabled: !reachable, hint: !reachable || placeHasIssue(view) ? view.line : undefined };

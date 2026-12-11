@@ -48,6 +48,7 @@ export function placeManagedBy(mode: WorksOnMode, cloudBackend: Bot["cloudBacken
 export interface WorksOnOption {
   mode: WorksOnMode;
   labelKey: LocaleKey;
+  label?: string;
   descriptionKey: LocaleKey;
   Icon: LucideIcon;
   selected: boolean;
@@ -62,7 +63,7 @@ export interface WorksOnOption {
 export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOption[]; onSelect: (mode: WorksOnMode) => void }) {
   return (
     <div role="group" aria-label={t("computer.destinationAria")} className="mt-3 grid auto-rows-fr grid-cols-2 gap-2">
-      {options.map(({ mode, labelKey, descriptionKey, Icon, selected, managedBy, disabled, unavailableTitle, note, issue, view }) => (
+      {options.map(({ mode, labelKey, label, descriptionKey, Icon, selected, managedBy, disabled, unavailableTitle, note, issue, view }) => (
         <button
           key={mode ?? "auto"}
           disabled={disabled}
@@ -82,7 +83,7 @@ export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOp
         >
           <span className="flex items-center gap-2 text-[12px] font-medium leading-4">
             {selected ? <Check size={14} className="shrink-0 text-accent" /> : <Icon size={14} className="shrink-0 text-ink-secondary" />}
-            <span>{t(labelKey)}</span>
+            <span className="truncate">{label ?? t(labelKey)}</span>
           </span>
           <span className="mt-1.5 block text-[11px] leading-4 text-ink-secondary">
             {managedBy ?? note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey))}

@@ -8,7 +8,7 @@ import { SharedComputersWorksGrid, WorksOnGrid, type WorksOnMode, type WorksOnOp
 import type { SharedComputerItem } from "@/lib/shared-computers";
 import type { LocaleKey } from "@/locales";
 
-export function renderAdvancedWorks({ hintKey, options, selectPlace, sharedComputers, selectedSharedComputerId, onSelectSharedComputer, sharedSummaryLine, livePin, view, placeActionButton, cloudSelected, cloudBackend, onBackend }: {
+export function renderAdvancedWorks({ hintKey, options, selectPlace, sharedComputers, selectedSharedComputerId, onSelectSharedComputer, sharedSummaryLine, livePin, livePinLabel, view, placeActionButton, cloudSelected, cloudBackend, onBackend }: {
   hintKey: LocaleKey;
   options: WorksOnOption[];
   selectPlace: (mode: WorksOnMode) => void;
@@ -17,6 +17,7 @@ export function renderAdvancedWorks({ hintKey, options, selectPlace, sharedCompu
   onSelectSharedComputer?: (computer: SharedComputerItem) => void;
   sharedSummaryLine?: string | null;
   livePin?: Exclude<WorksOnMode, null>;
+  livePinLabel?: string;
   view: PlaceView;
   placeActionButton: (view: PlaceView, className?: string) => ReactNode;
   cloudSelected: boolean;
@@ -35,7 +36,7 @@ export function renderAdvancedWorks({ hintKey, options, selectPlace, sharedCompu
       />
     )}
     {livePin && <p className="mt-2 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-      {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
+      {t("place.pinnedNote", { place: livePinLabel ?? t(placeLabelKey(livePin)) })}
     </p>}
     <div className="mt-3 border-t border-hairline/40 pt-3 text-[12px] leading-5 text-ink-secondary" aria-live="polite" data-testid="place-line">
       {sharedSummaryLine ?? view.line}

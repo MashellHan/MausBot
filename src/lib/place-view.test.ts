@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activeLocale, setLocale, t } from "@/lib/i18n";
 import type { Action, Bot, ConfigStatus, InstanceInfo } from "@/state/store";
 import {
+  localComputerName,
+  localPlaceLabel,
   openPlaceAction,
   panelCloudRefusal,
   placeBlocked,
@@ -304,6 +306,8 @@ describe("place-view", () => {
 
   describe("worksOnSimpleLabel", () => {
     it("formats local per platform and maps all simple place keys", () => {
+      expect(worksOnSimpleLabel("local", "darwin", "MacMini-2")).toBe("MacMini-2");
+      expect(worksOnSimpleLabel("local", "darwin", "  ")).toBe(t("computer.simple.dest.thisMac"));
       expect(worksOnSimpleLabel("local", "darwin")).toBe(t("computer.simple.dest.thisMac"));
       expect(worksOnSimpleLabel("local", "win32")).toBe(t("computer.simple.dest.thisPc"));
       expect(worksOnSimpleLabel("local", "linux")).toBe(t("computer.simple.dest.thisPc"));
@@ -311,6 +315,36 @@ describe("place-view", () => {
       for (const [place, key] of Object.entries(SIMPLE_PLACE_LABEL)) {
         expect(worksOnSimpleLabel(place as Bot["computer"], "darwin")).toBe(t(key));
       }
+    });
+  });
+
+  describe("localComputerName & localPlaceLabel", () => {
+    it("prefers computerName over hostLabel and falls back cleanly", () => {
+      expect(localComputerName({ computerName: "MacMini-2", hostLabel: "host.local" })).toBe("MacMini-2");
+      expect(localComputerName({ computerName: "  ", hostLabel: "MengxiongHans-MacBook-Pro" })).toBe("MengxiongHans-MacBook-Pro");
+      expect(localComputerName({ computerName: "", hostLabel: "" })).toBeUndefined();
+      expect(localPlaceLabel("MacMini-2")).toBe("MacMini-2");
+      expect(localPlaceLabel("")).toBe(t("place.local"));
+    });
+
+    it("names the local computer in place.view.local.line when available", () => {
+      const named = placeViewFor(placeFacts({
+        bot: makeBot(),
+        place: "local",
+        seat: adminSeat,
+        config: makeConfig({ computerName: "MacMini-2" }),
+        instances: [makeInstance()],
+      }));
+      expect(named.line).toBe("Ada can use your files and apps on MacMini-2.");
+
+      const fallback = placeViewFor(placeFacts({
+        bot: makeBot(),
+        place: "local",
+        seat: adminSeat,
+        config: makeConfig(),
+        instances: [makeInstance()],
+      }));
+      expect(fallback.line).toBe("Ada can use your files and apps here.");
     });
   });
 });

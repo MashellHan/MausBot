@@ -7868,6 +7868,7 @@
   "place.view.ccWaking.line": "Waking {bot}'s cloud desktop. This takes a few seconds.",
   "place.view.ccWaking.short": "Waking…",
   "place.view.local.line": "{bot} can use your files and apps here.",
+  "place.view.local.lineNamed": "{bot} can use your files and apps on {computer}.",
   "place.view.local.short": "Your files and apps",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.localUnavailable.short": "Can't use it yet",

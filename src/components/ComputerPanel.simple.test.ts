@@ -442,6 +442,18 @@ describe("Where the bot works", () => {
     expect(placeLine(rendered)).toBe("Uses the built-in browser, a private desktop on this computer, or this computer's screen, whichever the task needs.");
   });
 
+  it("shows the actual computer name in Where it works when computerName or hostLabel is configured", () => {
+    fixture.config = { ...fixture.config, computerName: "MacMini-2" } as typeof fixture.config;
+    const named = render(makeBot({ computer: "local" }));
+    expect(grid(named).map((node) => text(node.props.children))).toEqual(["Auto", "MacMini-2", "Private desktop", "Cloud desktop", "Browser", "Off"]);
+    expect(placeLine(named)).toBe("Scout can use your files and apps on MacMini-2.");
+
+    fixture.config = { ...fixture.config, computerName: "", hostLabel: "MengxiongHans-MacBook-Pro" } as typeof fixture.config;
+    const hostNamed = render(makeBot({ computer: "local" }));
+    expect(grid(hostNamed).map((node) => text(node.props.children))).toContain("MengxiongHans-MacBook-Pro");
+    expect(placeLine(hostNamed)).toBe("Scout can use your files and apps on MengxiongHans-MacBook-Pro.");
+  });
+
   it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {
     fixture.platform = "win32";
     const rendered = render(makeBot());
