@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import {
   Check,
   Download,
+  ExternalLink,
   Eye,
   ImageOff,
   LoaderCircle,
@@ -669,7 +670,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
         >
           {icon ?? <FileTypeIcon name={file.name} size={14} />}
           <span className="min-w-0 flex-1 truncate text-ink">{file.name}</span>{note && <span className="min-w-0 max-w-[45%] shrink truncate text-[11px] text-ink-tertiary">{note}</span>}
-          {preview.available ? <Eye size={13} className="shrink-0" /> : save.state === "saving" ? (
+          {preview.available ? (preview.busy ? <LoaderCircle size={13} className="shrink-0 animate-spin" /> : preview.external ? <ExternalLink size={13} className="shrink-0" /> : <Eye size={13} className="shrink-0" />) : save.state === "saving" ? (
             <LoaderCircle size={13} className="shrink-0 animate-spin" />
           ) : save.state === "saved" ? (
             <Check size={13} className="shrink-0 text-success" />
@@ -744,7 +745,7 @@ function CompactFileChip({ file, message, linked, save, preview, className }: {
         >
           <FileTypeIcon name={file.name} size={14} />
           {name}
-          {preview.available ? <Eye size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" /> : save.state === "saving" ? (
+          {preview.available ? (preview.busy ? <LoaderCircle size={13} className="shrink-0 animate-spin" aria-hidden="true" /> : preview.external ? <ExternalLink size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" /> : <Eye size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />) : save.state === "saving" ? (
             <LoaderCircle size={13} className="shrink-0 animate-spin" aria-hidden="true" />
           ) : save.state === "saved" ? (
             <Check size={13} className="shrink-0 text-success" aria-hidden="true" />

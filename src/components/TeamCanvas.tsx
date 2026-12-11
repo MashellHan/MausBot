@@ -144,6 +144,15 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     instances: store.instances,
   }), sameFields);
   const viewport = useRef<HTMLDivElement>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const dragCache = useRef<{
+    viewportRect: DOMRect;
+    teams: Array<{ key: string; left: number; right: number; top: number; bottom: number }>;
+    cards: Array<{ botId: string; midY: number }>;
+    dropKey: string | null;
+    insertion: { botId: string; after: boolean } | null;
+    point: Point;
+  } | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
   const keyboardFocus = useRef(false);
@@ -307,6 +316,14 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     // Capture only after the drag threshold: capturing earlier retargets a plain click to the canvas.
   };
   const destinationAt = (x: number, y: number) => {
+    const cached = dragCache.current;
+    if (cached && cached.teams.length > 0) {
+      for (let i = cached.teams.length - 1; i >= 0; i -= 1) {
+        const team = cached.teams[i]!;
+        if (x >= team.left && x <= team.right && y >= team.top && y <= team.bottom) return team.key;
+      }
+      return null;
+    }
     const section = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-team-key]");
     return section && viewport.current?.contains(section) ? section.dataset.teamKey ?? null : null;
   };
@@ -315,8 +332,13 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     if (!section) return null;
     const lane = orderBots(bot.chiefOfStaff ? section.chiefs : section.members, personalOrder(section.key));
     const remaining = lane.filter((item) => item.id !== bot.id);
-    const cards = [...(viewport.current?.querySelectorAll<HTMLElement>("[data-bot-id]") ?? [])];
+    const cachedCards = dragCache.current?.cards;
     const index = remaining.findIndex((item) => {
+      if (cachedCards) {
+        const hit = cachedCards.find((card) => card.botId === item.id);
+        return hit ? y < hit.midY : false;
+      }
+      const cards = [...(viewport.current?.querySelectorAll<HTMLElement>("[data-bot-id]") ?? [])];
       const bounds = cards.find((card) => card.dataset.botId === item.id)?.closest("article")?.getBoundingClientRect();
       return bounds ? y < bounds.top + bounds.height / 2 : false;
     });
@@ -328,19 +350,48 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     if (event.buttons === 0) { finish(event, true); return; }
     const dx = event.clientX - active.start.x, dy = event.clientY - active.start.y;
     if (!active.moved && Math.hypot(dx, dy) < 5) return;
+    const starting = !active.moved;
     active.moved = true;
     event.currentTarget.setPointerCapture(event.pointerId);
     if (active.kind === "pan") setView({ ...active.view, x: active.view.x + dx, y: active.view.y + dy });
     if (active.kind === "team") setPositions({ ...active.positions, [active.key]: { x: active.origin.x + dx / view.scale, y: active.origin.y + dy / view.scale } });
     if (active.kind === "bot") {
-      const bounds = event.currentTarget.getBoundingClientRect();
-      setDragged({ bot: active.bot, point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top } });
+      if (starting || !dragCache.current) {
+        const viewportRect = event.currentTarget.getBoundingClientRect();
+        const teams = [...(viewport.current?.querySelectorAll<HTMLElement>("[data-team-key]") ?? [])].map((el) => {
+          const rect = el.getBoundingClientRect();
+          return { key: el.dataset.teamKey ?? "", left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+        });
+        const cards = [...(viewport.current?.querySelectorAll<HTMLElement>("[data-bot-id]") ?? [])].flatMap((el) => {
+          const id = el.dataset.botId;
+          const rect = el.closest("article")?.getBoundingClientRect();
+          return id && rect ? [{ botId: id, midY: rect.top + rect.height / 2 }] : [];
+        });
+        const point = { x: event.clientX - viewportRect.left, y: event.clientY - viewportRect.top };
+        dragCache.current = { viewportRect, teams, cards, dropKey: null, insertion: null, point };
+        setDragged({ bot: active.bot, point });
+      } else {
+        const point = { x: event.clientX - dragCache.current.viewportRect.left, y: event.clientY - dragCache.current.viewportRect.top };
+        dragCache.current.point = point;
+        if (ghostRef.current) {
+          ghostRef.current.style.transform = `translate3d(${point.x + 16}px, ${point.y + 16}px, 0)`;
+        }
+      }
       const destination = destinationAt(event.clientX, event.clientY);
       const sameTeam = destination === (active.bot.section?.trim() ?? "");
-      setDropKey(sameTeam || canManage ? destination : null);
+      const nextDropKey = sameTeam || canManage ? destination : null;
+      if (dragCache.current.dropKey !== nextDropKey) {
+        dragCache.current.dropKey = nextDropKey;
+        setDropKey(nextDropKey);
+      }
       const position = sameTeam ? insertionAt(active.bot, event.clientY) : null;
       const anchor = position?.remaining[position.index] ?? position?.remaining.at(-1);
-      setInsertion(position && anchor ? { botId: anchor.id, after: position.index === position.remaining.length } : null);
+      const nextInsertion = position && anchor ? { botId: anchor.id, after: position.index === position.remaining.length } : null;
+      const prevIns = dragCache.current.insertion;
+      if (prevIns?.botId !== nextInsertion?.botId || prevIns?.after !== nextInsertion?.after) {
+        dragCache.current.insertion = nextInsertion;
+        setInsertion(nextInsertion);
+      }
     }
   };
   const finish = (event?: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
@@ -349,6 +400,8 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     gesture.current = null;
     suppressClick.current = active.moved;
     window.setTimeout(() => { suppressClick.current = false; }, 0);
+    const cacheForDrop = dragCache.current;
+    dragCache.current = null;
     setDragged(null);
     setDropKey(null);
     setInsertion(null);
@@ -360,13 +413,16 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
       y: active.origin.y + (event.clientY - active.start.y) / active.view.scale,
     } });
     if (active.kind === "bot" && event) {
+      dragCache.current = cacheForDrop;
       const destination = destinationAt(event.clientX, event.clientY);
-      if (destination === null) return;
+      if (destination === null) { dragCache.current = null; return; }
       if (destination === (active.bot.section?.trim() ?? "")) {
         const position = insertionAt(active.bot, event.clientY);
+        dragCache.current = null;
         if (position) saveBotOrder(position.section, position.lane, active.bot, position.index);
         return;
       }
+      dragCache.current = null;
       if (!canManage) return;
       setMoving(active.bot.id);
       setAnnouncement(t("canvas.reviewMove", { name: active.bot.name, team: destination || t("settings.section.general") }));
@@ -461,7 +517,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
             connected={connectedBotIds.includes(bot.id)} tagged={taggedBotIds.includes(bot.id)} sent={sent?.botIds.includes(bot.id) ? sent.key : undefined} onComputer={onComputer} onArrange={layoutLoaded ? arrangeBot : undefined} />
         </div>;
         return <section key={section.key} data-team-key={section.key} aria-label={t("canvas.teamRegion", { name: section.name })}
-          className={cn("absolute rounded-2xl border bg-panel/90 shadow-sm has-[details[open]]:z-20 data-[computer-dropping=true]:border-accent data-[computer-dropping=true]:ring-2 data-[computer-dropping=true]:ring-accent/25", dropping ? "border-accent ring-2 ring-accent/25" : "border-hairline/50")}
+          className={cn("absolute rounded-2xl border bg-panel/90 shadow-sm transition-[border-color,box-shadow,background-color] duration-150 ease-out motion-reduce:transition-none has-[details[open]]:z-20 data-[computer-dropping=true]:border-accent data-[computer-dropping=true]:ring-2 data-[computer-dropping=true]:ring-accent/25", dropping ? "border-accent bg-accent/[0.04] ring-2 ring-accent/25" : "border-hairline/50")}
           style={{ left: tile.x, top: tile.y, width: tile.width, height: tile.height }}>
           <header className="flex h-16 items-center gap-2 px-5">
             <button data-arrange-team={section.key} disabled={!layoutLoaded} aria-label={t("canvas.arrange", { name: section.name })}
@@ -539,7 +595,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
       <TeamCanvasDeptLinks lines={deptLinks} live={liveDeptLinks} />
       <TeamCanvasDeptLinkLabels lines={placedDeptLinks} live={liveDeptLinks} />
     </div>
-    {dragged && <div className="pointer-events-none absolute z-40 rounded-xl border border-accent/40 bg-card px-4 py-3 text-[13px] shadow-lg" style={{ left: dragged.point.x + 16, top: dragged.point.y + 16 }}>
+    {dragged && <div ref={ghostRef} className="pointer-events-none absolute left-0 top-0 z-40 rounded-xl border border-accent/40 bg-card px-4 py-3 text-[13px] shadow-lg will-change-transform" style={{ transform: `translate3d(${(dragCache.current?.point.x ?? dragged.point.x) + 16}px, ${(dragCache.current?.point.y ?? dragged.point.y) + 16}px, 0)` }}>
       <span className="flex items-center gap-2"><BotAvatar bot={dragged.bot} size={24} animated={false} />{dragged.bot.name}</span>
       {dropHint && <p className="mt-1 text-[10px] text-ink-secondary">{dropHint}</p>}
     </div>}

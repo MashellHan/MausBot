@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { collisionFreeDownloadPath, defaultSaveName, htmlCopyName, openFolder, openHtmlCopy, openLogsFolder, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
+import { collisionFreeDownloadPath, defaultSaveName, htmlCopyName, openFolder, openHtmlCopy, openHtmlFile, openLogsFolder, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 
 // Creating a symlink on Windows needs elevation or developer mode.
 const canSymlink = (() => {
@@ -417,6 +417,52 @@ describe("openLogsFolder", () => {
     const main = fs.readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
     assert.match(main, /ipcMain\.handle\("desktop:open-logs", localOrHome\("desktop:open-logs", \(\) => openLogsFolder\(LOG_DIR, \{ open: \(folder\) => shell\.openPath\(folder\) \}\)\)\);/);
     assert.match(main, /const LOG_DIR = app\.getPath\("logs"\);/);
+  });
+});
+
+describe("openHtmlFile", () => {
+  it("opens an existing local .html/.htm file (by path or file:// URL) in the default browser", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-open-html-file-"));
+    try {
+      const html = path.join(dir, "index.html");
+      fs.writeFileSync(html, "<h1>hi</h1>");
+      const opened = [];
+      const open = async (file) => { opened.push(file); return ""; };
+      assert.equal(await openHtmlFile(html, { open }), "opened");
+      assert.equal(await openHtmlFile(pathToFileURL(html).href, { open }), "opened");
+      const real = await fs.promises.realpath(html);
+      assert.deepEqual(opened, [real, real]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses non-html files, directories, symlinks to non-html targets, missing files, and network shares", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-open-html-file-refuse-"));
+    try {
+      const txt = path.join(dir, "note.txt");
+      fs.writeFileSync(txt, "plain");
+      const opened = [];
+      const open = async (file) => { opened.push(file); return ""; };
+      assert.equal(await openHtmlFile(txt, { open }), "not-html");
+      assert.equal(await openHtmlFile(dir, { open }), "not-html");
+      assert.equal(await openHtmlFile(path.join(dir, "missing.html"), { open }), "missing");
+      assert.equal(await openHtmlFile("relative/index.html", { open }), "invalid");
+      assert.equal(await openHtmlFile("\\\\server\\share\\index.html", { open, pathApi: path.win32 }), "invalid");
+      if (canSymlink) {
+        const spoof = path.join(dir, "spoof.html");
+        fs.symlinkSync(txt, spoof);
+        assert.equal(await openHtmlFile(spoof, { open }), "not-html");
+      }
+      assert.deepEqual(opened, []);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("is wired in main for this computer only via desktop:open-html-file", () => {
+    const main = fs.readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
+    assert.match(main, /ipcMain\.handle\("desktop:open-html-file", localOnly\("desktop:open-html-file",/);
   });
 });
 

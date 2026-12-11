@@ -66,6 +66,55 @@ describe("HTML file preview errors", () => {
   });
 });
 
+describe("HTML direct open in default browser on desktop", () => {
+  it("opens a local HTML file directly via window.ogb.openHtmlFile without showing the preview dialog", async () => {
+    const openHtmlFile = vi.fn(async () => "opened" as const);
+    const openHtmlInBrowser = vi.fn(async () => true);
+    const fetch = vi.fn();
+    vi.stubGlobal("ogb", { openHtmlFile, openHtmlInBrowser });
+    vi.stubGlobal("fetch", fetch);
+
+    await act(async () => root.render(createElement(HtmlFileButton, { path: "/Users/test/report/index.html", name: "index.html", message })));
+    const trigger = host.querySelector<HTMLButtonElement>("button")!;
+    expect(trigger.getAttribute("aria-label")).toBe("Open index.html in your browser");
+    await act(async () => trigger.click());
+
+    await vi.waitFor(() => expect(openHtmlFile).toHaveBeenCalledExactlyOnceWith("/Users/test/report/index.html"));
+    expect(openHtmlInBrowser).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(document.body.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("falls back to fetching the HTML (including owner-allowed outside files) and calling openHtmlInBrowser when direct file open is unavailable", async () => {
+    const openHtmlFile = vi.fn(async () => "invalid" as const);
+    const openHtmlInBrowser = vi.fn(async () => true);
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "outside", code: "outside_workspace", canOpenOutside: true }), { status: 403, headers: { "content-type": "application/json" } }))
+      .mockResolvedValueOnce(new Response("<h1>Works in browser</h1>"));
+    vi.stubGlobal("ogb", { openHtmlFile, openHtmlInBrowser });
+    vi.stubGlobal("fetch", fetch);
+
+    await act(async () => root.render(createElement(HtmlFileButton, { path: "reports/index.html", name: "index.html", message })));
+    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+
+    await vi.waitFor(() => expect(openHtmlInBrowser).toHaveBeenCalledExactlyOnceWith("<h1>Works in browser</h1>", "index.html"));
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]!.body))).toEqual({ path: "reports/index.html", allowOutsideWorkspace: true });
+    expect(document.body.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("never uses direct browser open on a remote client", async () => {
+    const openHtmlFile = vi.fn(async () => "opened" as const);
+    vi.stubGlobal("ogb", { openHtmlFile, openHtmlInBrowser: vi.fn(), remoteClient: { active: true } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<h1>Remote preview</h1>")));
+
+    await act(async () => root.render(createElement(HtmlFileButton, { path: "/remote/index.html", name: "index.html", message })));
+    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+
+    await vi.waitFor(() => expect(document.body.querySelector("iframe")?.getAttribute("srcdoc")).toContain("<h1>Remote preview</h1>"));
+    expect(openHtmlFile).not.toHaveBeenCalled();
+  });
+});
+
 describe("PDF file preview", () => {
   it("shows the PDF from a blob typed as PDF whatever the server said, with Download beside it", async () => {
     const made: Blob[] = [];

@@ -783,8 +783,8 @@ describe("inline overview model settings", () => {
     expect(menu()).toBeNull();
     expect(chip()).toBeNull();
     expect(select("Provider").value).toBe(provider("claude"));
-    expect(select("Model type").value).toBe("claudeAgent");
-    expect(select("Model type").selectedOptions[0]!.textContent).toBe("Claude");
+    expect(select("Agent type").value).toBe("claudeAgent");
+    expect(select("Agent type").selectedOptions[0]!.textContent).toBe("Claude");
     expect(host.querySelector('[data-current-model-settings]')).toBeNull();
     expect(select("Choose model").selectedOptions[0]!.textContent).toBe("Claude Opus 5.5");
     expect(select("Reasoning effort").value).toBe("high");
@@ -813,20 +813,20 @@ describe("inline overview model settings", () => {
     fixture.instances.push({ ...claude([{ id: "proxy-model", label: "Proxy model" }]),
       instanceId: "proxy", driverKind: "openai-compat", displayName: "Custom connection" });
     fixture.instances.push({ ...claude([{ id: "future-model", label: "Future model" }]),
-      instanceId: "future", driverKind: "__proto__", displayName: "Not a model type" });
+      instanceId: "future", driverKind: "__proto__", displayName: "Not an agent type" });
     render(scout(), options);
     await settle();
     choose(select("Provider"), provider("codex"));
     expect(fixture.dispatch).not.toHaveBeenCalled();
-    expect(select("Model type").value).toBe("codex");
-    expect(select("Model type").selectedOptions[0]!.textContent).toBe("Codex");
+    expect(select("Agent type").value).toBe("codex");
+    expect(select("Agent type").selectedOptions[0]!.textContent).toBe("Codex");
     expect(host.querySelector('[data-current-model-settings]')?.textContent).toContain("Current model settings · Claude Opus 5.5");
     expect(select("Choose model").selectedOptions[0]!.textContent).toBe("Choose model");
     expect([...select("Choose model").options].map((option) => option.textContent)).not.toContain("Claude Opus 5.5");
     choose(select("Provider"), provider("proxy"));
-    expect(select("Model type").selectedOptions[0]!.textContent).toBe("OpenAI-compatible");
+    expect(select("Agent type").selectedOptions[0]!.textContent).toBe("OpenAI-compatible");
     choose(select("Provider"), provider("future"));
-    expect(select("Model type").selectedOptions[0]!.textContent).toBe("Unknown model type");
+    expect(select("Agent type").selectedOptions[0]!.textContent).toBe("Unknown agent type");
     expect(fixture.dispatch).not.toHaveBeenCalled();
     render({ ...scout(), id: "another-bot" }, options);
     await settle();
@@ -852,10 +852,10 @@ describe("inline overview model settings", () => {
     render(bot, options);
     await settle();
     expect([...select("Provider").options].map((option) => option.textContent)).toEqual(["Raven (Local)"]);
-    expect([...select("Model type").options].map((option) => option.value)).toEqual(["codex", "piAgent"]);
+    expect([...select("Agent type").options].map((option) => option.value)).toEqual(["codex", "piAgent"]);
     expect([...select("Choose model").options].find((option) => option.value.includes(unsupported.id))?.disabled).toBe(true);
     expect([...select("Reasoning effort").options].map((option) => option.value)).toEqual(["", "high", "xhigh"]);
-    choose(select("Model type"), "piAgent");
+    choose(select("Agent type"), "piAgent");
     expect(fixture.dispatch).not.toHaveBeenCalled();
     expect(select("Reasoning effort").closest("fieldset")?.disabled).toBe(true);
     expect([...select("Choose model").options].map((option) => option.textContent)).toEqual(["Choose model", "Gemini Carbon", "Gemini Flash"]);
@@ -864,7 +864,7 @@ describe("inline overview model settings", () => {
       selection: { instanceId: "pi", model: carbon.id } }));
     render({ ...bot, modelSelection: { instanceId: "pi", model: carbon.id, effort: "high" } }, options);
     await settle();
-    expect(select("Model type").value).toBe("piAgent");
+    expect(select("Agent type").value).toBe("piAgent");
     expect([...select("Reasoning effort").options].map((option) => option.value)).toEqual(["", "high"]);
     choose(select("Choose model"), JSON.stringify(["pi", flash.id]));
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "setModel",
@@ -960,8 +960,8 @@ describe("inline overview model settings", () => {
     expect([...providers.options].map((option) => option.textContent).join(" ")).not.toMatch(/connection-[ab]|native:openai/);
 
     choose(providers, provider("connection-a", "native:openai"));
-    expect(select("Model type").value).toBe("codex");
-    expect(select("Model type").selectedOptions[0]!.textContent).toBe("Codex");
+    expect(select("Agent type").value).toBe("codex");
+    expect(select("Agent type").selectedOptions[0]!.textContent).toBe("Codex");
     expect([...select("Choose model").options].map((option) => option.textContent)).not.toContain("Local model");
     expect(fixture.dispatch).not.toHaveBeenCalled();
     choose(select("Choose model"), JSON.stringify(["connection-a", "same"]));
@@ -992,7 +992,7 @@ describe("inline overview model settings", () => {
     render(busy, options);
     await settle();
     expect(select("Provider").disabled).toBe(true);
-    expect(select("Model type").disabled).toBe(true);
+    expect(select("Agent type").disabled).toBe(true);
     expect(select("Choose model").disabled).toBe(true);
     expect(host.querySelector('[data-model-busy-reason]')?.textContent).toContain("Stop this thread's turn before changing its model");
     expect(host.querySelector('[data-model-busy-reason]')?.textContent).toContain("Reasoning level applies from the next message");
@@ -1079,18 +1079,18 @@ describe("inline overview model settings", () => {
     await settle();
 
     expect([...select("Provider").options].map((option) => option.textContent)).toEqual(["Raven (Local)"]);
-    expect(select("Model type").disabled).toBe(false);
-    expect([...select("Model type").options].map((option) => [option.value, option.textContent])).toEqual([
+    expect(select("Agent type").disabled).toBe(false);
+    expect([...select("Agent type").options].map((option) => [option.value, option.textContent])).toEqual([
       ["piAgent", "pi"],
       ["antigravityAgent", "Antigravity"],
       ["opencodeGo", "OpenCode"],
       ["codex", "Codex"],
     ]);
-    expect(select("Model type").value).toBe("codex");
+    expect(select("Agent type").value).toBe("codex");
     expect([...select("Context window").options][0]!.textContent).toBe("Auto (1,050,000)");
     expect(select("Context window").value).toBe("256000");
 
-    choose(select("Model type"), "opencodeGo");
+    choose(select("Agent type"), "opencodeGo");
     expect(fixture.dispatch).not.toHaveBeenCalled();
     expect([...select("Choose model").options].map((option) => option.textContent)).toEqual(["Choose model", "Gemini 4 Neon"]);
     choose(select("Choose model"), JSON.stringify(["opencode", openCodeModel.id]));
@@ -1102,7 +1102,7 @@ describe("inline overview model settings", () => {
     bot = { ...bot, modelSelection: { instanceId: "opencode", model: openCodeModel.id } };
     render(bot, options);
     await settle();
-    expect(select("Model type").value).toBe("opencodeGo");
+    expect(select("Agent type").value).toBe("opencodeGo");
     expect([...select("Reasoning variant").options].map((option) => option.textContent)).toEqual(["Use session setting", "Low", "High"]);
     expect(host.querySelector("[data-model-context-window]")).not.toBeNull();
     expect(host.querySelector("[data-context-window-readonly]")).toBeNull();
@@ -1125,7 +1125,7 @@ describe("inline overview model settings", () => {
     render(bot, options);
     fixture.dispatch.mockClear();
 
-    choose(select("Model type"), "antigravityAgent");
+    choose(select("Agent type"), "antigravityAgent");
     expect(fixture.dispatch).not.toHaveBeenCalled();
     expect([...select("Choose model").options].map((option) => option.textContent)).toEqual(["Choose model", "Gemini 4 Neon"]);
     choose(select("Choose model"), JSON.stringify(["antigravity", agyModel.id]));
@@ -1137,7 +1137,7 @@ describe("inline overview model settings", () => {
     bot = { ...bot, modelSelection: { instanceId: "antigravity", model: agyModel.id } };
     render(bot, options);
     await settle();
-    expect(select("Model type").value).toBe("antigravityAgent");
+    expect(select("Agent type").value).toBe("antigravityAgent");
     expect([...select("Reasoning variant").options].map((option) => option.textContent)).toEqual([
       "Use session setting", "Low", "Medium", "High", "Extra",
     ]);
@@ -1150,7 +1150,7 @@ describe("inline overview model settings", () => {
     expect(document.getElementById(contextLabelId!)?.textContent).toBe("Context window");
     expect(contextOutput.textContent).toBe("1,048,576");
 
-    choose(select("Model type"), "piAgent");
+    choose(select("Agent type"), "piAgent");
     choose(select("Choose model"), JSON.stringify(["pi", piModel.id]));
     bot = { ...bot, modelSelection: { instanceId: "pi", model: piModel.id } };
     render(bot, options);
@@ -1158,6 +1158,47 @@ describe("inline overview model settings", () => {
     expect([...select("Reasoning effort").options].map((option) => option.value)).toEqual(["", "high"]);
     expect(host.querySelector("[data-model-context-window]")).toBeNull();
     expect(host.querySelector("[data-context-window-readonly] output")?.textContent).toBe("1,050,000");
+  });
+
+  it("includes Freehand as an agent type under a shared loopback provider and prefers non-generic provider labels", async () => {
+    const group = "loopback:2222333344445555";
+    const freehandModel: Option = {
+      id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, contextWindow: 1_048_576,
+      effortLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+      providerRoute: { id: "configured:freehand", connectionGroup: group, label: "Freehand (Local)", provenance: "configured" },
+    };
+    const codexModel: Option = {
+      id: "raven::gpt-6.1-sol", label: "GPT 6.1 Sol", custom: true, contextWindow: 1_050_000,
+      effortLevels: ["high", "xhigh"],
+      providerRoute: { id: "configured:raven", connectionGroup: group, label: "Raven (Local)", provenance: "configured" },
+    };
+    fixture.instances = [
+      { ...claude([freehandModel]), instanceId: "freehand", driverKind: "freehandAgent", displayName: "Freehand", capabilities: { effortLevels: ["none", "low", "medium", "high", "xhigh", "max"] } },
+      { ...claude([codexModel]), instanceId: "codex", driverKind: "codex", displayName: "Codex", capabilities: { effortLevels: ["low", "high", "xhigh"] } },
+    ];
+    let bot: Bot = { ...scout(), modelSelection: { instanceId: "codex", model: codexModel.id } };
+    render(bot, options);
+    await settle();
+
+    expect([...select("Provider").options].map((option) => option.textContent)).toEqual(["Raven (Local)"]);
+    expect([...select("Agent type").options].map((option) => [option.value, option.textContent])).toEqual([
+      ["freehandAgent", "Freehand"],
+      ["codex", "Codex"],
+    ]);
+
+    choose(select("Agent type"), "freehandAgent");
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    choose(select("Choose model"), JSON.stringify(["freehand", freehandModel.id]));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "setModel",
+      selection: { instanceId: "freehand", model: freehandModel.id },
+    }));
+
+    bot = { ...bot, modelSelection: { instanceId: "freehand", model: freehandModel.id } };
+    render(bot, options);
+    await settle();
+    expect(select("Agent type").value).toBe("freehandAgent");
+    expect(host.querySelector("[data-context-window-readonly] output")?.textContent).toBe("1,048,576");
   });
 
   it("prefers a non-Antigravity configured label over a generic Antigravity label in a shared group", async () => {

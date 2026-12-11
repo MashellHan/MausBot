@@ -104,6 +104,21 @@ export function QwenMark({ size = 16, className }: IconProps) {
   );
 }
 
+/** Freehand mark — minimal script "f" stroke inspired by Freehand's ribbon mark. */
+export function FreehandMark({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M16.5 4.75c-2.6 0-4.25 1.85-4.7 4.75L9.9 19.25M7.5 11.75h8.25"
+        stroke="var(--color-ink)"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** Official pi (pi.dev) mark — geometric "Pi" wordmark from pi.dev/logo.svg. */
 export function PiMark({ size = 16, className }: IconProps) {
   return (
@@ -206,6 +221,8 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
       return <HermesMark size={size} className={className} />;
     case "deepseekAgent":
       return <DeepSeekMark size={size} className={className} />;
+    case "freehandAgent":
+      return <FreehandMark size={size} className={className} />;
     case "piAgent":
       return <PiMark size={size} className={className} />;
     case "copilotAgent":

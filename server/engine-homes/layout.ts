@@ -72,6 +72,7 @@ export const ENGINE_FOLDERS: readonly EngineFolder[] = [
   { env: "XDG_DATA_HOME", home: ".local/share", shared: ["opencode/auth.json"], drivers: ["opencodeGo"] },
   { home: ".gemini", shared: ["oauth_creds.json", "google_accounts.json", "settings.json"], drivers: ["geminiAgent"] },
   { env: "PI_CODING_AGENT_DIR", home: ".pi/agent", shared: ["auth.json"], drivers: ["piAgent"] },
+  { env: "FREEHAND_HOME", home: ".freehand", shared: ["auth.json", "config.json"], drivers: ["freehandAgent"] },
 ];
 
 /** Folder variables that move with HOME besides those above. */

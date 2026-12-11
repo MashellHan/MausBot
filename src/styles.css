@@ -2647,6 +2647,18 @@ body {
 .stagger > * {
   animation-delay: calc(var(--stagger, 40ms) * var(--i, 0));
 }
+@keyframes bot-drop-line-in {
+  from { opacity: 0; transform: scaleX(0.86); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+.bot-drop-line {
+  transform-origin: center;
+  animation: bot-drop-line-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-drop-line { animation: none; }
+}
+:root[data-reduced-motion="true"] .bot-drop-line { animation: none; }
 ::view-transition-group(*.sidebar-bot) {
   animation-duration: 0.28s;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);

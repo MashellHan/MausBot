@@ -1,14 +1,19 @@
-import { useRef, useState, type Dispatch, type DragEvent } from "react";
+import { useEffect, useRef, useState, type Dispatch, type DragEvent } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { PINNED_CIRCLE_DRAG_TYPE } from "@/lib/pinned-circle-order";
 import { nextRename } from "@/lib/rename";
-import { BOTS_SECTION_ID, userSectionName } from "@/lib/sidebar-layout";
+import { BOTS_SECTION_ID, userSectionId, userSectionName } from "@/lib/sidebar-layout";
 import { BOT_ROW_DRAG_TYPE, botDropPlace, botListOf, planBotDrop, sameBotDrop, stepBot, unusedName, type BotDrop, type BotDropPlace, type BotMove } from "@/lib/sidebar-bot-drop";
 import type { Action, Bot } from "@/state/store";
 import { moveBotsToSection, renameDepartment, saveBotOrder, useMayMoveBots } from "./bot-sections";
+import { withSidebarMove } from "./sidebar-move";
 
 /** The department being named, before it exists. The server trims names and never keeps a control character. */
 export const NEW_DEPARTMENT = "\u0000new";
+
+/** Hovering a dragged bot over a collapsed department for this long opens it so the person can place the bot inside. */
+const SPRING_OPEN_MS = 450;
 
 type DropHandlers = { onDragOver: (event: DragEvent<HTMLElement>) => void; onDrop: (event: DragEvent<HTMLElement>) => void };
 
@@ -23,29 +28,51 @@ type Naming = { kind: "new"; botIds: string[]; name: string } | { kind: "rename"
 
 type Arranged = { enabled: boolean; lists: Map<string, string[]>; bots: Bot[]; taken: string[]; withinList: boolean };
 
-const carries = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes(BOT_ROW_DRAG_TYPE);
+type CachedRowRect = { botId: string; top: number; bottom: number; height: number };
+type CachedZone = { scrollEl: Element | null; scrollTop: number; rows: CachedRowRect[] };
+
+const carriesRow = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes(BOT_ROW_DRAG_TYPE);
+const carriesTile = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes(PINNED_CIRCLE_DRAG_TYPE);
+const carriesBot = (event: DragEvent<HTMLElement>) => carriesRow(event) || carriesTile(event);
 const failure = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
+function scrollContainerOf(element: HTMLElement): Element | null {
+  return typeof element.closest === "function" ? element.closest("[data-scroll-area], .overflow-y-auto") : null;
+}
+
 export function botRowDropClass(drop: BotDropPlace | null | undefined, dragging: boolean | undefined): string {
-  return cn(dragging && "opacity-40", drop === "group" && "rounded-[8px] bg-accent/10 outline outline-2 -outline-offset-2 outline-accent/70");
+  return cn(
+    dragging && "opacity-40 scale-[0.985] transition-[opacity,transform] duration-150 ease-out motion-reduce:scale-100 motion-reduce:transition-none",
+    drop === "group" && "rounded-[8px] bg-accent/10 outline outline-2 -outline-offset-2 outline-accent/70 transition-[background-color,outline-color] duration-150 ease-out motion-reduce:transition-none",
+  );
 }
 
 export function BotDropLine({ place }: { place: BotDropPlace | null | undefined }) {
   if (place !== "before" && place !== "after") return null;
-  return <span aria-hidden="true" className={cn("pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-accent", place === "before" ? "-top-[2px]" : "-bottom-[2px]")} />;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "bot-drop-line pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-accent",
+        place === "before" ? "-top-[2px]" : "-bottom-[2px]",
+      )}
+    />
+  );
 }
 
 /** Dragging bots between the rows outside any department and each department's, onto a bot to start a department,
  * Alt+Up/Down, and the name field a new or renamed department shows in its heading. With `withinList` a drop may only
  * reorder the bot inside the list it already belongs to: the icons-only rail draws no department heading, so it shows
  * neither the department a bot would join nor the field that names a new one. */
-export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onError, onCancelled }: {
+export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onError, onCancelled, isSectionCollapsed, onExpandSection }: {
   dispatch: Dispatch<Action>;
   announce: (text: string) => void;
   onNamed: (name: string) => void;
   onRenamed: (from: string, to: string) => void;
   onError: (message: string) => void;
   onCancelled: () => void;
+  isSectionCollapsed?: (sectionId: string) => boolean;
+  onExpandSection?: (sectionId: string) => void;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<BotDrop | null>(null);
@@ -53,31 +80,76 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
   const mayMove = useMayMoveBots();
   const latest = useRef<Arranged>({ enabled: false, lists: new Map(), bots: [], taken: [], withinList: false });
   const moving = useRef<{ botId: string | null; drop: BotDrop | null }>({ botId: null, drop: null });
+  const zoneCache = useRef<Map<HTMLElement, CachedZone>>(new Map());
+  const rowRectCache = useRef<WeakMap<HTMLElement, { scrollEl: Element | null; scrollTop: number; top: number; height: number }>>(new WeakMap());
+  const springOpen = useRef<{ sectionId: string | null; timer: ReturnType<typeof setTimeout> | null }>({ sectionId: null, timer: null });
   const controller = useRef<BotRowDrag | null>(null);
-  const actions = useRef({ dispatch, announce });
-  actions.current = { dispatch, announce };
+  const actions = useRef({ dispatch, announce, isSectionCollapsed, onExpandSection });
+  actions.current = { dispatch, announce, isSectionCollapsed, onExpandSection };
+
+  const clearSpringOpen = () => {
+    if (springOpen.current.timer !== null) {
+      clearTimeout(springOpen.current.timer);
+      springOpen.current.timer = null;
+    }
+    springOpen.current.sectionId = null;
+  };
+
+  const clearGeometryCache = () => {
+    zoneCache.current.clear();
+    rowRectCache.current = new WeakMap();
+  };
+
+  const scheduleSpringOpen = (sectionId: string | null) => {
+    if (!sectionId || !actions.current.isSectionCollapsed?.(sectionId) || !actions.current.onExpandSection) {
+      clearSpringOpen();
+      return;
+    }
+    if (springOpen.current.sectionId === sectionId) return;
+    clearSpringOpen();
+    springOpen.current.sectionId = sectionId;
+    springOpen.current.timer = setTimeout(() => {
+      const target = springOpen.current.sectionId;
+      clearSpringOpen();
+      if (!target) return;
+      clearGeometryCache();
+      actions.current.onExpandSection?.(target);
+    }, SPRING_OPEN_MS);
+  };
+
+  useEffect(() => clearSpringOpen, []);
 
   const show = (next: BotDrop | null) => {
     if (sameBotDrop(moving.current.drop, next)) return;
     moving.current.drop = next;
     setDrop(next);
   };
+
   const end = () => {
+    clearSpringOpen();
+    clearGeometryCache();
     moving.current = { botId: null, drop: null };
     setDragging(null);
     setDrop(null);
   };
+
   const startNew = (botIds: string[]) => setNaming({ kind: "new", botIds, name: unusedName(t("sidebar.section.newName"), latest.current.taken) });
+
   const apply = (botId: string, move: BotMove, keyboard: boolean) => {
     if (move.kind === "group") return startNew(move.botIds);
     const { lists, bots } = latest.current;
-    if (botListOf(lists, botId) !== move.section) moveBotsToSection(actions.current.dispatch, [botId], move.section);
-    saveBotOrder(actions.current.dispatch, bots, move.order);
+    const sectionChanged = botListOf(lists, botId) !== move.section;
+    const commit = () => {
+      if (sectionChanged) moveBotsToSection(actions.current.dispatch, [botId], move.section);
+      saveBotOrder(actions.current.dispatch, bots, move.order);
+    };
+    withSidebarMove(commit);
     if (!keyboard) return;
     const name = bots.find((bot) => bot.id === botId)?.name ?? "";
     actions.current.announce(t("sidebar.section.moved", { name, position: move.order.indexOf(botId) + 1, count: move.order.length }));
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-sidebar-bot-row="${CSS.escape(botId)}"]`)?.focus());
   };
+
   const allowed = (botId: string, move: BotMove | null): BotMove | null => {
     if (!move) return null;
     if (!latest.current.withinList) return move;
@@ -85,18 +157,54 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     if (move.kind !== "move" || move.section !== from) return null;
     return move;
   };
-  const finish = (target: BotDrop | null) => {
+
+  const finish = (target: BotDrop | null, droppedTileId?: string) => {
     const botId = moving.current.botId;
     end();
+    if (!botId && droppedTileId && target && latest.current.enabled && !latest.current.withinList) {
+      const targetSection = target.kind === "end"
+        ? target.list
+        : botListOf(latest.current.lists, target.botId);
+      if (targetSection !== undefined && latest.current.lists.has(targetSection)) {
+        const currentOrder = latest.current.lists.get(targetSection) ?? [];
+        const nextOrder = currentOrder.filter((id) => id !== droppedTileId);
+        if (target.kind === "row" && target.place !== "group") {
+          const at = nextOrder.indexOf(target.botId) + (target.place === "after" ? 1 : 0);
+          nextOrder.splice(Math.max(0, at), 0, droppedTileId);
+        } else {
+          nextOrder.push(droppedTileId);
+        }
+        withSidebarMove(() => {
+          actions.current.dispatch({ type: "updateBot", botId: droppedTileId, patch: { pinned: false, section: targetSection } });
+          saveBotOrder(actions.current.dispatch, latest.current.bots, nextOrder);
+        });
+      }
+      return;
+    }
     const move = botId && target && latest.current.enabled ? planBotDrop(latest.current.lists, botId, target) : null;
     if (botId && move) {
       const next = allowed(botId, move);
       if (next) apply(botId, next, false);
     }
   };
-  const rowDrop = (event: DragEvent<HTMLElement>, botId: string): BotDrop => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const canGroup = !latest.current.withinList && botListOf(latest.current.lists, botId) === "";
+
+  const cachedRowMetrics = (element: HTMLElement): { top: number; height: number } => {
+    const cached = rowRectCache.current.get(element);
+    if (cached) {
+      const delta = cached.scrollEl ? cached.scrollEl.scrollTop - cached.scrollTop : 0;
+      return { top: cached.top - delta, height: cached.height };
+    }
+    const box = element.getBoundingClientRect();
+    const scrollEl = scrollContainerOf(element);
+    if (typeof element.getBoundingClientRect === "function" && box.height > 0) {
+      rowRectCache.current.set(element, { scrollEl, scrollTop: scrollEl?.scrollTop ?? 0, top: box.top, height: box.height });
+    }
+    return { top: box.top, height: box.height };
+  };
+
+  const rowDrop = (event: DragEvent<HTMLElement>, botId: string, allowGroup: boolean): BotDrop => {
+    const box = cachedRowMetrics(event.currentTarget);
+    const canGroup = allowGroup && !latest.current.withinList && botListOf(latest.current.lists, botId) === "";
     return { kind: "row", botId, place: botDropPlace(event.clientY - box.top, box.height, canGroup) };
   };
 
@@ -108,24 +216,31 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
         event.stopPropagation();
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData(BOT_ROW_DRAG_TYPE, botId);
+        clearGeometryCache();
         moving.current = { botId, drop: null };
         setDragging(botId);
       },
       onDragEnd: end,
       onDragOver: (event) => {
-        if (!carries(event) || !moving.current.botId) return;
+        const isRow = carriesRow(event) && Boolean(moving.current.botId);
+        const isTile = !isRow && carriesTile(event) && !latest.current.withinList;
+        if (!isRow && !isTile) return;
         // Within one list only (the collapsed rail): another list's row shows no drop line, since the drop is refused.
-        if (latest.current.withinList && botListOf(latest.current.lists, botId) !== botListOf(latest.current.lists, moving.current.botId)) return show(null);
+        if (isRow && latest.current.withinList && botListOf(latest.current.lists, botId) !== botListOf(latest.current.lists, moving.current.botId!)) return show(null);
         event.preventDefault();
         event.stopPropagation();
         event.dataTransfer.dropEffect = "move";
-        show(botId === moving.current.botId ? null : rowDrop(event, botId));
+        clearSpringOpen();
+        show(isRow && botId === moving.current.botId ? null : rowDrop(event, botId, isRow));
       },
       onDrop: (event) => {
-        if (!carries(event)) return;
+        const isRow = carriesRow(event);
+        const isTile = !isRow && carriesTile(event) && !latest.current.withinList;
+        if (!isRow && !isTile) return;
         event.preventDefault();
         event.stopPropagation();
-        finish(botId === moving.current.botId ? null : rowDrop(event, botId));
+        const tileId = isTile ? event.dataTransfer.getData(PINNED_CIRCLE_DRAG_TYPE) : undefined;
+        finish(isRow && botId === moving.current.botId ? null : rowDrop(event, botId, isRow), tileId);
       },
     }),
     step: (botId, direction) => {
@@ -138,7 +253,8 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     setNaming(null);
     if (current.kind === "new") {
       const name = draft.trim() || current.name;
-      moveBotsToSection(dispatch, current.botIds.filter((id) => latest.current.bots.some((bot) => bot.id === id && !bot.hidden)), name);
+      const validIds = current.botIds.filter((id) => latest.current.bots.some((bot) => bot.id === id && !bot.hidden));
+      withSidebarMove(() => moveBotsToSection(dispatch, validIds, name));
       onNamed(name);
       return;
     }
@@ -159,18 +275,38 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
       for (const name of departments) if (name !== NEW_DEPARTMENT) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
       latest.current = { enabled: movable, lists, bots, taken, withinList };
       const active = movable && dragging !== null && botListOf(lists, dragging) !== undefined ? dragging : null;
-      const shown = active ? drop : null;
+      const shown = drop;
       const mainIds = lists.get("")!.filter((id) => id !== active);
       const listFor = (sectionId: string) => (sectionId === BOTS_SECTION_ID ? "" : userSectionName(sectionId));
+
       // Between rows, or under the last one, the nearest row places the bot; a department's heading takes it in.
+      // Row rects are cached per drag session and shifted by scroll delta to avoid forced reflows on every dragover frame.
       const zoneDrop = (event: DragEvent<HTMLElement>, list: string): BotDrop => {
         const ids = lists.get(list)!;
-        const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-sidebar-bot-row]")]
-          .filter((element) => ids.includes(element.dataset.sidebarBotRow ?? "")).map((element) => ({ botId: element.dataset.sidebarBotRow!, box: element.getBoundingClientRect() }));
-        if (!rows.length || (list !== "" && event.clientY < rows[0]!.box.top)) return { kind: "end", list };
-        const row = rows.find(({ box }) => event.clientY < box.bottom) ?? rows.at(-1)!;
-        return { kind: "row", botId: row.botId, place: event.clientY < row.box.top + row.box.height / 2 ? "before" : "after" };
+        const container = event.currentTarget;
+        let cached = zoneCache.current.get(container);
+        if (!cached) {
+          const idSet = new Set(ids);
+          const scrollEl = scrollContainerOf(container);
+          const measured: CachedRowRect[] = [];
+          for (const element of container.querySelectorAll<HTMLElement>("[data-sidebar-bot-row]")) {
+            const id = element.dataset.sidebarBotRow ?? "";
+            if (!idSet.has(id)) continue;
+            const box = element.getBoundingClientRect();
+            measured.push({ botId: id, top: box.top, bottom: box.bottom, height: box.height });
+          }
+          cached = { scrollEl, scrollTop: scrollEl?.scrollTop ?? 0, rows: measured };
+          // Only cache when real DOM elements exist (avoids pinning synthetic test containers that mutate their row arrays).
+          if (scrollEl && measured.length > 0) zoneCache.current.set(container, cached);
+        }
+        const delta = cached.scrollEl ? cached.scrollEl.scrollTop - cached.scrollTop : 0;
+        const rows = cached.rows;
+        if (!rows.length || (list !== "" && event.clientY < rows[0]!.top - delta)) return { kind: "end", list };
+        const row = rows.find((item) => event.clientY < item.bottom - delta) ?? rows.at(-1)!;
+        const top = row.top - delta;
+        return { kind: "row", botId: row.botId, place: event.clientY < top + row.height / 2 ? "before" : "after" };
       };
+
       return {
         row: (botId: string): { botDrag?: BotRowDrag; botDrop?: BotDropPlace | null; botDragging?: boolean } => {
           if (!movable || botListOf(lists, botId) === undefined) return {};
@@ -181,25 +317,35 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
         into: (name: string | null) => shown?.kind === "end" && name !== null && name !== "" && shown.list === name,
         zone: (sectionId: string, fallback: DropHandlers): DropHandlers => ({
           onDragOver: (event) => {
-            if (!carries(event)) return fallback.onDragOver(event);
+            if (!carriesBot(event)) return fallback.onDragOver(event);
             const list = listFor(sectionId);
+            const isRow = carriesRow(event);
+            const isTile = !isRow && carriesTile(event) && !withinList;
             const dragged = moving.current.botId;
-            if (!dragged || list === null || !lists.has(list)) return show(null);
-            if (withinList && list !== botListOf(lists, dragged)) return show(null);
+            if ((isRow && !dragged) || (!isRow && !isTile) || list === null || !lists.has(list)) return show(null);
+            if (isRow && withinList && list !== botListOf(lists, dragged!)) return show(null);
             event.preventDefault();
             event.dataTransfer.dropEffect = "move";
             const target = zoneDrop(event, list);
-            show(target.kind === "row" && target.botId === moving.current.botId ? null : target);
+            if (target.kind === "end" && list !== "") {
+              scheduleSpringOpen(userSectionId(list));
+            } else {
+              clearSpringOpen();
+            }
+            show(isRow && target.kind === "row" && target.botId === moving.current.botId ? null : target);
           },
           onDrop: (event) => {
-            if (!carries(event)) return fallback.onDrop(event);
+            if (!carriesBot(event)) return fallback.onDrop(event);
             event.preventDefault();
+            const isTile = !carriesRow(event) && carriesTile(event) && !withinList;
+            const tileId = isTile ? event.dataTransfer.getData(PINNED_CIRCLE_DRAG_TYPE) : undefined;
+            if (isTile) event.stopPropagation();
             const list = listFor(sectionId);
-            finish(list !== null && lists.has(list) ? zoneDrop(event, list) : null);
+            finish(list !== null && lists.has(list) ? zoneDrop(event, list) : null, tileId);
           },
         }),
         slot: active !== null && mainIds.length === 0 && botListOf(lists, active) !== ""
-          ? <div data-bot-drop-slot="" className={cn("mx-2 flex h-10 items-center justify-center rounded-[8px] border border-dashed text-[13px] leading-[18px]",
+          ? <div data-bot-drop-slot="" className={cn("mx-2 flex h-10 items-center justify-center rounded-[8px] border border-dashed text-[13px] leading-[18px] transition-colors duration-150 motion-reduce:transition-none",
             shown?.kind === "end" && shown.list === "" ? "border-accent bg-accent/10 text-ink" : "border-ink/20 text-ink-secondary")}>{t("sidebar.section.removeFromDepartment")}</div>
           : null,
         naming: (name: string | null): SectionNaming | undefined => {
