@@ -339,6 +339,55 @@ describe("dragging a bot", () => {
     expect(actions()).toEqual([]);
   });
 
+  it("moves a pinned tile directly into a department when dropped over its heading or row", () => {
+    fixture.state = {
+      ...fixture.state,
+      bots: [bot("pin0", { pinned: true }), bot("atlas"), bot("dodo", { section: "Work" })],
+    };
+    const tileTransfer = transfer();
+    tileTransfer.setData("application/x-openmausbot-pinned-circle", "pin0");
+    const overEvent = { ...at(10), dataTransfer: tileTransfer };
+    section(userSectionId("Work")).onDragOver(overEvent as never);
+    expect(overEvent.preventDefault).toHaveBeenCalled();
+    expect(header("Work").dropInto).toBe(true);
+    section(userSectionId("Work")).onDrop(overEvent as never);
+    expect(actions()).toEqual([
+      { type: "updateBot", botId: "pin0", patch: { pinned: false, section: "Work" } },
+      { type: "botsOrdered", botIds: ["dodo", "pin0"] },
+    ]);
+  });
+
+  it("expands a collapsed department after hovering a dragged bot over it", () => {
+    vi.useFakeTimers();
+    try {
+      header("Work").onToggle!();
+      expect(header("Work").collapsed).toBe(true);
+      drag("atlas");
+      section(userSectionId("Work")).onDragOver(at(10) as never);
+      expect(header("Work").collapsed).toBe(true);
+      vi.advanceTimersByTime(460);
+      expect(header("Work").collapsed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("caches row geometry within a scroll container across repeated dragover frames", () => {
+    drag("atlas");
+    const getRect = vi.fn(() => ({ top: 30, bottom: 84, height: 54 }));
+    const scrollEl = { scrollTop: 0 };
+    const zoneEl = {
+      closest: () => scrollEl,
+      querySelectorAll: () => [{ dataset: { sidebarBotRow: "dodo" }, getBoundingClientRect: getRect }],
+    };
+    const evt = (y: number) => ({ dataTransfer: carried, clientY: y, currentTarget: zoneEl, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    section(userSectionId("Work")).onDragOver(evt(40) as never);
+    section(userSectionId("Work")).onDragOver(evt(70) as never);
+    section(userSectionId("Work")).onDragOver(evt(75) as never);
+    expect(getRect).toHaveBeenCalledTimes(1);
+    expect(row("dodo").botDrop).toBe("after");
+  });
+
   it("works the same in Advanced, where the bots' list has a heading", () => {
     fixture.advanced = true;
     drag("dodo");

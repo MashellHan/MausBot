@@ -251,11 +251,11 @@ export function BotContextMenu({
     const moveItems = [
       ...departments.map((name) => item(
         <span className="flex size-4 shrink-0 items-center justify-center">{name === current && <Check size={15} className="text-accent" />}</span>,
-        name, () => moveBotsToSection(dispatch, [bot.id], name), { disabled: name === current },
+        name, () => withSidebarMove(() => moveBotsToSection(dispatch, [bot.id], name)), { disabled: name === current },
       )),
       ...(departments.length ? [divider("move-new")] : []),
       ...(onNewSection ? [item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.section.newContext"), () => onNewSection(bot.id))] : []),
-      ...(current ? [item(<FolderMinus size={16} className="text-ink-secondary" />, t("sidebar.section.removeFromDepartment"), () => moveBotsToSection(dispatch, [bot.id], ""))] : []),
+      ...(current ? [item(<FolderMinus size={16} className="text-ink-secondary" />, t("sidebar.section.removeFromDepartment"), () => withSidebarMove(() => moveBotsToSection(dispatch, [bot.id], "")))] : []),
     ];
     const flyoutButton = (key: Flyout, ref: React.RefObject<HTMLButtonElement | null>, icon: React.ReactNode, label: string) => (
       <button

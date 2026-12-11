@@ -77,7 +77,7 @@ export function SidebarSectionHeader({
       ? t("sidebar.section.expand", { name })
       : t("sidebar.section.collapse", { name });
 
-  const dropMark = dropInto ? "bg-accent/10 outline outline-2 -outline-offset-2 outline-accent/70" : undefined;
+  const dropMark = dropInto ? "bg-accent/10 outline outline-2 -outline-offset-2 outline-accent/70 transition-[background-color,outline-color] duration-150 ease-out motion-reduce:transition-none" : "transition-[background-color,outline-color] duration-150 ease-out motion-reduce:transition-none";
 
   if (line) {
     const mark = department && (
