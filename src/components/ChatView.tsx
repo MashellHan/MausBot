@@ -38,7 +38,7 @@ import { detectMissingPermissions } from "../../shared/permissions";
 import { openSystemPermissionsModal } from "@/lib/system-permissions-modal";
 import { claudeUpdateTarget, connectionFailureText, failedTurnCause, failedTurnNotice, signedOutEngine } from "@/lib/failed-turn";
 import { plainErrorLine } from "@/lib/plain-error";
-import { openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
+import { localComputerName, openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
 import type { PlaceRow } from "../../shared/place-view";
 import { trialCreditKind, type TrialCreditRefusal } from "../../shared/trial-credit";
 import { TrialCreditNotice } from "./TrialCreditNotice";
@@ -227,7 +227,7 @@ function PlaceFailedRow({ place, botId, threadId, onRetry }: {
   const { capabilities } = useDesktopCapabilities();
   const seat = usePlaceSeat(config, capabilities);
   const computer = useStoreSelector((state) => state.bots.find((candidate) => candidate.id === botId)?.computer);
-  const view = placeRowViewFor(place, seat, worksOnSimpleLabel(computer, capabilities.host.platform));
+  const view = placeRowViewFor(place, seat, worksOnSimpleLabel(computer, capabilities.host.platform, localComputerName(config)));
   const id = view.action?.id;
   const onClick = !id ? undefined
     : id === "try-again" ? onRetry

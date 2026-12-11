@@ -74,6 +74,18 @@ describe("PlaceChip composer trigger", () => {
     expect(html).toContain("This computer — From this bot&#x27;s Works on setting");
     expect(html).not.toMatch(/<span class="truncate">This computer<\/span>/);
   });
+
+  it("uses the configured computer name for the local place when available", () => {
+    fixture.config = { computerName: "MacMini-2" };
+    const html = renderToStaticMarkup(createElement(PlaceChip, {
+      bot,
+      live: false,
+      onPin: () => {},
+    } satisfies ComponentProps<typeof PlaceChip>));
+    expect(html).toContain('aria-label="Where this conversation works: MacMini-2"');
+    expect(html).toContain("MacMini-2 — From this bot&#x27;s Works on setting");
+    fixture.config = null;
+  });
 });
 
 describe("the menu's first row", () => {

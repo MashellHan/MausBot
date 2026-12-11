@@ -7144,6 +7144,7 @@
   "place.view.ccWaking.line": "正在喚醒 {bot} 的雲端桌面，這需要幾秒鐘。",
   "place.view.ccWaking.short": "正在喚醒…",
   "place.view.local.line": "{bot} 可以在此使用你的檔案與應用程式。",
+  "place.view.local.lineNamed": "{bot} 可以在 {computer} 上使用你的檔案與應用程式。",
   "place.view.local.short": "你的檔案與應用程式",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.localUnavailable.short": "目前還不能使用",

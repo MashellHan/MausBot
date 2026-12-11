@@ -44,6 +44,7 @@ export interface PlaceParams {
   bot?: string;
   engine?: string;
   model?: string;
+  /** The host's display name (computerName / hostLabel) when available. */
   computer?: string;
   hours?: number;
   month?: string;
@@ -107,8 +108,8 @@ export interface PlaceFacts {
   computer?: "none" | "starting" | "waking" | "on" | "asleep";
   /** Auto uses a team's shared cloud computer by this name. */
   teamComputer?: string;
-  /** This computer can be picked; `reason` says why not. */
-  local?: { ready: boolean; reason?: string };
+  /** This computer's name (when known) and whether it can be picked; `reason` says why not. */
+  local?: { ready: boolean; reason?: string; computer?: string };
   /** A refusal already read from a failed start (cloudRefusal). */
   refusal?: { state: PlaceState; params: PlaceParams };
 }
@@ -170,6 +171,7 @@ export const PLACE_EN = {
   "place.view.browserCannot.line": "{model} can't use the built-in browser.",
   "place.view.local.short": "Your files and apps",
   "place.view.local.line": "{bot} can use your files and apps here.",
+  "place.view.local.lineNamed": "{bot} can use your files and apps on {computer}.",
   "place.view.localUnavailable.short": "Can't use it yet",
   "place.view.localUnavailable.line": "{reason}",
   "place.view.vm.short": "Can't see your files",
@@ -317,9 +319,10 @@ export function placeState(facts: PlaceFacts): { state: PlaceState; params: Plac
     return facts.browserOn ? { state: "browser", params: { bot } } : { state: "browser-off", params: { bot } };
   }
   if (facts.place === "local") {
+    const computer = facts.local?.computer?.trim();
     return facts.local?.ready === false
       ? { state: "local-unavailable", params: { bot, reason: facts.local.reason ?? "" } }
-      : { state: "local", params: { bot } };
+      : { state: "local", params: computer ? { bot, computer } : { bot } };
   }
   if (facts.place === "vm") {
     return facts.engine.computer ? { state: "vm", params: { bot } } : { state: "vm-cannot", params: { bot, model } };
@@ -371,6 +374,7 @@ function lineKey(state: PlaceState, params: PlaceParams, server?: ServerKind): P
     if (!params.holders?.length || !params.plan || params.max === undefined) return "place.view.ccAtOnce.lineUnknown";
     return params.max === 1 ? "place.view.ccAtOnce.lineOne" : "place.view.ccAtOnce.lineMany";
   }
+  if (state === "local" && params.computer) return "place.view.local.lineNamed";
   return `place.view.${segment}.line` as PlaceKey;
 }
 
