@@ -292,7 +292,13 @@ function buildMiniAppSdkSource(
     try { parsed = new URL(rawHref); } catch (e) { return; }
     if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) return;
     event.preventDefault();
-    openSource(parsed.href).catch(function () {});
+    openSource(parsed.href).catch(function (e) {
+      // Teardown cancellation is benign; surface unexpected host rejections when the frame is still open.
+      if (closed || (e && e.code === "CLOSED")) return;
+      if (typeof console !== "undefined" && typeof console.warn === "function") {
+        console.warn("[mausApp] Failed to open external link:", e);
+      }
+    });
   }
   var lastTrustedGestureAt = -1;
   function onTrustedGesture(event) {
@@ -370,7 +376,14 @@ function buildMiniAppSdkSource(
         try {
           Object.defineProperty(clip, "writeText", { value: bridgedWrite, configurable: true, writable: true });
         } catch (e) {
-          try { clip.writeText = bridgedWrite; } catch (e2) {}
+          try {
+            clip.writeText = bridgedWrite;
+          } catch (e2) {
+            // Non-fatal: hardened WebViews may freeze navigator.clipboard; mausApp.copyText remains available.
+            if (typeof console !== "undefined" && typeof console.warn === "function") {
+              console.warn("[mausApp] Failed to bridge navigator.clipboard.writeText:", e2);
+            }
+          }
         }
       } else if (typeof navigator !== "undefined") {
         try {
@@ -378,9 +391,19 @@ function buildMiniAppSdkSource(
             value: Object.freeze({ writeText: bridgedWrite }),
             configurable: true
           });
-        } catch (e) {}
+        } catch (e) {
+          // Non-fatal: navigator.clipboard can be non-configurable in locked-down sandboxes; mausApp.copyText remains available.
+          if (typeof console !== "undefined" && typeof console.warn === "function") {
+            console.warn("[mausApp] Failed to define navigator.clipboard bridge:", e);
+          }
+        }
       }
-    } catch (e) {}
+    } catch (e) {
+      // SecurityError when reading navigator.clipboard in strict opaque sandboxes is expected; warn on unexpected failures.
+      if (!(e && e.name === "SecurityError") && typeof console !== "undefined" && typeof console.warn === "function") {
+        console.warn("[mausApp] Failed to initialize clipboard bridge:", e);
+      }
+    }
   }
   var base = {
     version: 2,

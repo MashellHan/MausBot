@@ -541,4 +541,159 @@ describe("injected mausApp runtime SDK", () => {
     dispatchDoc("click", { isTrusted: true, target: nonInteractiveTarget, stopPropagation: stopTap, preventDefault: vi.fn() });
     expect(stopTap).not.toHaveBeenCalled();
   });
+
+  it("logs unexpected external link failures while suppressing benign teardown rejections", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const frameDoc = miniAppFrameDocument(makeDocument(), true);
+    const sdkSource = extractSdkScript(frameDoc.srcdoc);
+
+    const posted: Array<{ message: Record<string, unknown>; targetOrigin: string }> = [];
+    const parent = {
+      postMessage(message: Record<string, unknown>, targetOrigin: string) {
+        posted.push({ message, targetOrigin });
+      },
+    };
+    const docListeners = new Map<string, Array<(ev: any) => void>>();
+    const winListeners = new Map<string, Array<(ev: any) => void>>();
+    const rootEl = { lang: "", style: { colorScheme: "", setProperty: vi.fn() }, setAttribute: vi.fn(), getAttribute: () => null };
+    const fakeWindow: Record<string, unknown> = {
+      parent,
+      addEventListener(type: string, handler: (ev: any) => void) {
+        const list = winListeners.get(type) ?? [];
+        list.push(handler);
+        winListeners.set(type, list);
+      },
+    };
+    const fakeDocument = {
+      documentElement: rootEl,
+      addEventListener(type: string, handler: (ev: any) => void) {
+        const list = docListeners.get(type) ?? [];
+        list.push(handler);
+        docListeners.set(type, list);
+      },
+      removeEventListener: vi.fn(),
+      querySelector: () => null,
+    };
+
+    const runner = new Function("window", "document", "console", "URL", sdkSource);
+    const testUrl = Object.assign(
+      function TestURL(input: string, base?: string) {
+        return new URL(input, base);
+      },
+      { createObjectURL: vi.fn(), revokeObjectURL: vi.fn() },
+    );
+    runner(fakeWindow, fakeDocument, console, testUrl);
+
+    const sendFromHost = (data: unknown) => {
+      for (const h of winListeners.get("message") ?? []) h({ source: parent, data });
+    };
+    const initMsg = posted.find((e) => e.message.method === "ui/initialize")!.message;
+    sendFromHost({ jsonrpc: "2.0", id: initMsg.id, result: { hostCapabilities: { openLinks: true }, hostContext: {} } });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const clickAnchor = () => {
+      const preventDefault = vi.fn();
+      const anchor = { hasAttribute: () => false, getAttribute: () => "https://example.com/article" };
+      for (const h of docListeners.get("click") ?? []) {
+        h({
+          defaultPrevented: false,
+          isTrusted: true,
+          button: 0,
+          altKey: false,
+          target: { closest: (sel: string) => (sel === "a[href]" ? anchor : null) },
+          preventDefault,
+        });
+      }
+      return preventDefault;
+    };
+
+    // 1. Host rejects ui/open-link while open -> warns with diagnostic error.
+    expect(clickAnchor()).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(posted.some((e) => e.message.method === "ui/open-link")).toBe(true));
+    const openReq1 = posted.filter((e) => e.message.method === "ui/open-link").at(-1)!.message;
+    sendFromHost({ jsonrpc: "2.0", id: openReq1.id, error: { message: "Link blocked by host policy" } });
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith("[mausApp] Failed to open external link:", expect.objectContaining({ message: "Link blocked by host policy" }));
+    });
+
+    // 2. Pending ui/open-link rejected by frame teardown -> suppressed without extra warnings.
+    warn.mockClear();
+    expect(clickAnchor()).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(posted.filter((e) => e.message.method === "ui/open-link")).toHaveLength(2));
+    sendFromHost({ jsonrpc: "2.0", id: "teardown-link", method: "ui/resource-teardown", params: {} });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("handles clipboard bridge restrictions cleanly and warns only on unexpected setup errors", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const sdkSource = extractSdkScript(miniAppFrameDocument(makeDocument(), true).srcdoc);
+
+    const bootWithNavigator = (fakeNavigator: unknown) => {
+      const posted: Array<{ message: Record<string, unknown> }> = [];
+      const docListeners = new Map<string, Array<(ev: any) => void>>();
+      const fakeWindow: Record<string, unknown> = {
+        origin: "null",
+        parent: { postMessage: (message: Record<string, unknown>) => posted.push({ message }) },
+        addEventListener: vi.fn(),
+      };
+      const fakeDocument = {
+        documentElement: { lang: "", style: { colorScheme: "", setProperty: vi.fn() }, setAttribute: vi.fn(), getAttribute: () => null },
+        addEventListener(type: string, handler: (ev: any) => void) {
+          const list = docListeners.get(type) ?? [];
+          list.push(handler);
+          docListeners.set(type, list);
+        },
+        removeEventListener: vi.fn(),
+        querySelector: () => null,
+      };
+      const runner = new Function("window", "document", "navigator", "console", "URL", sdkSource);
+      runner(fakeWindow, fakeDocument, fakeNavigator, console, { createObjectURL: vi.fn(), revokeObjectURL: vi.fn() });
+      return fakeWindow.mausApp as MausAppRuntimeApi & { copyText(text: string): Promise<boolean> };
+    };
+
+    // 1. Frozen navigator.clipboard -> warns and keeps mausApp.copyText operational.
+    const frozenClipApp = bootWithNavigator({
+      userActivation: { isActive: false },
+      clipboard: Object.freeze({ writeText: vi.fn() }),
+    });
+    expect(warn).toHaveBeenCalledWith("[mausApp] Failed to bridge navigator.clipboard.writeText:", expect.any(TypeError));
+    expect(await frozenClipApp.copyText("")).toBe(false);
+
+    // 2. Frozen navigator without clipboard -> warns when defineProperty fails.
+    warn.mockClear();
+    const frozenNavApp = bootWithNavigator(Object.freeze({ userActivation: { isActive: false } }));
+    expect(warn).toHaveBeenCalledWith("[mausApp] Failed to define navigator.clipboard bridge:", expect.any(TypeError));
+    expect(await frozenNavApp.copyText("")).toBe(false);
+
+    // 3. SecurityError when reading navigator.clipboard in strict sandbox -> suppressed silently.
+    warn.mockClear();
+    const secNav = { userActivation: { isActive: false } };
+    Object.defineProperty(secNav, "clipboard", {
+      get() {
+        const err = new Error("Clipboard blocked");
+        err.name = "SecurityError";
+        throw err;
+      },
+    });
+    const secApp = bootWithNavigator(secNav);
+    expect(warn).not.toHaveBeenCalled();
+    expect(await secApp.copyText("")).toBe(false);
+
+    // 4. Unexpected error when reading navigator.clipboard -> logged via console.warn.
+    warn.mockClear();
+    const brokenNav = { userActivation: { isActive: false } };
+    Object.defineProperty(brokenNav, "clipboard", {
+      get() {
+        throw new Error("Unexpected clipboard getter failure");
+      },
+    });
+    const brokenApp = bootWithNavigator(brokenNav);
+    expect(warn).toHaveBeenCalledWith("[mausApp] Failed to initialize clipboard bridge:", expect.objectContaining({ message: "Unexpected clipboard getter failure" }));
+    expect(await brokenApp.copyText("")).toBe(false);
+  });
 });
