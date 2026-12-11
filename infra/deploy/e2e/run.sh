@@ -160,7 +160,7 @@ step "the bots' sandbox: on and holding where the image has it, left out with a 
 if sudo grep -qx "COMPOSE_FILE=compose.yaml:compose.box.yaml" "$DIR/.env"; then
   contains "$OUT/install.txt" "The bots' sandbox is on: a bot cannot read the server's settings, keys or database, or other bots' work folders." "the install did not say the sandbox is on"
   sudo cmp "$ROOT/infra/deploy/box/compose.box.yaml" "$DIR/compose.box.yaml" || fail "the sandbox's Compose settings are not the repository's"
-  sudo cmp "$ROOT/connector/profiles/seccomp-omb-home.json" /etc/mausbot/seccomp-omb-home.json || fail "the seccomp profile on the host is not the repository's"
+  sudo cmp "$ROOT/infra/connector/profiles/seccomp-omb-home.json" /etc/mausbot/seccomp-omb-home.json || fail "the seccomp profile on the host is not the repository's"
   sudo grep -q '^omb-home-narrow ' /sys/kernel/security/apparmor/profiles || fail "the AppArmor profile is not loaded"
   container=$(cd "$DIR" && sudo docker compose ps -q omb)
   [ "$(sudo docker inspect -f '{{.AppArmorProfile}}' "$container")" = omb-home-narrow ] || fail "the server does not run under the sandbox's AppArmor profile"
