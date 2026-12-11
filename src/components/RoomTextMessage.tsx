@@ -144,7 +144,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
     <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full flex-col has-[[data-shown=true]]:relative has-[[data-shown=true]]:z-20", user ? "items-end" : "items-start")}>
       {!user && m.concurrentWorker && <ConcurrentWorkerNote worker={m.concurrentWorker} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div className={cn("relative flex w-full items-end gap-1.5 has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9", user ? "justify-end" : "justify-start")}>
+      <div data-bubble-row className={cn("relative flex w-full items-end gap-1.5 has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9", user ? "justify-end" : "justify-start")}>
         {user && (
           <MessageActions side="user" reactionTarget={canReact && !m.id.startsWith("optimistic-") ? { threadId, message: m } : undefined} menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={replyMenu(display)}>
             {replyAllowed && <ReplyAction onReply={() => onReply(m)} />}
@@ -154,7 +154,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
         <div
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           className={cn(
-            tabled ? "w-full" : "w-fit",
+            tabled ? "w-full min-w-0" : "w-fit min-w-0",
             simple ? cn(!tabled && SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT) : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
             !user && emerging && !streamedReply(m.id) && "turn-answer",
             tabled || (!user && !m.text?.trim() && !m.replyToId && m.attachments?.length)
@@ -228,7 +228,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
           )}
         </div>
         {!tabled && botActions}
-        <span className="self-end pb-1 text-[12px] font-medium leading-4 tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 touch:hidden">
+        <span data-message-time className="self-end pb-1 text-[12px] font-medium leading-4 tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 touch:hidden">
           {formatTime(m.at)}
         </span>
       </div>

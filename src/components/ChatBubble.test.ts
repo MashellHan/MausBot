@@ -275,4 +275,25 @@ describe("ChatBubble", () => {
       expect(contrastRatio(m![1]!, "#303030"), `${token} on #303030`).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it("marks bubble row, min-w-0 bubble, and message-time hook for narrow chat-column container queries", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        ChatRowsContext.Provider,
+        { value: makeRows({ simple: true, raw: true }) },
+        createElement(Bubble, {
+          message: makeMessage({ id: "b-hooks", role: "bot", text: "Hello narrow column" }),
+          editing: false,
+          pinned: false,
+          onStartEdit: vi.fn(),
+          onCancelEdit: vi.fn(),
+          onSubmitEdit: vi.fn(),
+          onReply: vi.fn(),
+        }),
+      ),
+    );
+    expect(html).toContain("data-bubble-row");
+    expect(html).toContain("data-message-time");
+    expect(html).toContain('data-chat-bubble="simple"');
+  });
 });

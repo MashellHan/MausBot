@@ -230,10 +230,10 @@
 /* Tokens that no utility generates — declared outside `@theme` so Tailwind
    can't tree-shake them away, and so a skin can redefine them freely. */
 :root {
-  --chat-bubble-max: 35rem;
-  --chat-bubble-pct: 80%;
-  --chat-bubble-inset: 82px;
-  --chat-card-pct: 88%;
+  --chat-bubble-max: 44rem;
+  --chat-bubble-pct: 88%;
+  --chat-bubble-inset: 48px;
+  --chat-card-pct: 92%;
   --chat-prose-max: 44rem;
   /* .chat-column: fills a narrow pane, then stops at this width and centers, so wider windows only grow the gutters. */
   --chat-column-max: 60rem;
@@ -253,8 +253,8 @@
 }
 :root[data-chat-width="wide"] {
   --chat-bubble-max: 64rem;
-  --chat-bubble-pct: 92%;
-  --chat-card-pct: 94%;
+  --chat-bubble-pct: 94%;
+  --chat-card-pct: 95%;
   --chat-prose-max: 64rem;
   --chat-column-max: 80rem;
 }
@@ -2347,11 +2347,39 @@ body {
   container-type: inline-size;
   container-name: chat-column;
 }
-/* A thread beside the chat is narrower than Simple's 82px gutter, which would pin Wide and Full back to Standard. */
+/* When the chat column itself narrows (e.g. beside a widened Mini App or Computer panel), relax bubble gutters
+   for every width mode and float inline hover actions/timestamps so they never squeeze the reply bubble. */
 @container chat-column (max-width: 720px) {
-  :root[data-chat-width="wide"] [data-chat-bubble="simple"],
-  :root[data-chat-width="full"] [data-chat-bubble="simple"] {
-    --chat-bubble-inset: 4%;
+  [data-chat-bubble],
+  [data-reply-bubble] {
+    --chat-bubble-inset: 12px;
+    --chat-bubble-pct: 96%;
+    --chat-card-pct: 100%;
+  }
+  [data-look="user-bubble"] {
+    --chat-bubble-pct: 88%;
+    --chat-bubble-inset: 40px;
+  }
+  [data-message-row] [data-testid="message-actions"] {
+    position: absolute;
+    bottom: -0.75rem;
+    border-radius: 9999px;
+    background: var(--color-composer);
+    padding: 0.125rem;
+    box-shadow: var(--shadow-float);
+    outline: 0.5px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+  }
+  [data-look="message-bot"] [data-testid="message-actions"] {
+    inset-inline-end: 0;
+  }
+  [data-look="message-user"] [data-testid="message-actions"] {
+    inset-inline-start: 0;
+  }
+  [data-message-row] [data-bubble-row]:has([data-force-open]) {
+    padding-bottom: 2.25rem;
+  }
+  [data-message-row] [data-message-time] {
+    display: none;
   }
 }
 .chat-column-dock {
@@ -4013,9 +4041,6 @@ button:disabled.bg-danger {
   --color-bubble-user-ink: #fcfcfc;
   --color-focus: light-dark(#424242, #9ec9ff);
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --chat-column-max: 60rem;
-  --chat-bubble-max: 35rem;
-  --chat-bubble-pct: 80%;
   color-scheme: var(--code-color-scheme);
   font-family: var(--font-sans);
 }
