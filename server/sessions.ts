@@ -456,6 +456,14 @@ export class SessionRegistry {
     return this.pairings.map((p) => ({ id: p.id, label: p.label, scopes: [...p.scopes], createdAt: p.createdAt, expiresAt: p.expiresAt }));
   }
 
+  /** Someone other than the server's own person or a team member may sign in: a chat-only device has signed in or
+   * holds a code or link that has not expired yet. */
+  guestMaySignIn(): boolean {
+    this.prune();
+    const other = (one: { scopes: Scope[] }, member: boolean) => !member && !one.scopes.includes("admin");
+    return this.sessions.some((session) => other(session, session.teamRole !== undefined)) || this.pairings.some((pairing) => other(pairing, pairing.member !== undefined));
+  }
+
   /** Someone other than the server's own person has signed in: a device paired to chat only (non-admin).
    * An open code or link counts for nobody until it is redeemed. */
   hasOtherPeople(): boolean {
