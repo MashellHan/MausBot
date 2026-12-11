@@ -9911,7 +9911,7 @@ async function runClaimedGroupMemberTurn(
     coordinator.beginTurn({
       id: internalGeneration, address: { groupId: readyGroup.id, threadId, botId: bot.id },
       brief: roomTurnBrief(threadId, bot, hop > 0 && !orchestration ? hop : 0, latestUser),
-      level: preparedApprovalMode, ...(opener ? { opener } : {}), origin: requestWorkOrigin({ line: latestUser }),
+      level: preparedApprovalMode, ...(opener ? { opener } : {}), origin: operation?.personStarted === false ? OUTSIDE : requestWorkOrigin({ line: latestUser }),
       ...(orchestration?.goalRunId ? { goalRunId: orchestration.goalRunId } : {}),
     });
   }
@@ -10325,7 +10325,7 @@ async function runClaimedGroupMemberTurn(
         ...(roomRecalled ? { recalled: roomRecalled } : {}),
         images: turnImages, videos: turnVideos,
         approvalMode: turnApprovalMode,
-        toolScope: roomToolScope, ...engineImages.turn(threadId, Boolean(roomRun(internalGeneration)?.requestMessageId) && !guestDrivenTurns.hasGeneration(threadId, internalGeneration), readyBot.toolsOff),
+        toolScope: roomToolScope, ...engineImages.turn(threadId, (Boolean(roomRun(internalGeneration)?.requestMessageId) || Boolean(addressedRequest?.parentId && turnOrigin({ threadId, generation: internalGeneration, roomHandoffId: addressedRequest.id }).kind === "user")) && !guestDrivenTurns.hasGeneration(threadId, internalGeneration), readyBot.toolsOff),
         ...(roomGuestConfined ? { guestConfined: true, confinedWhy: confinedWhy(threadId) } : {}),
         system: roomSystem.text,
         systemStable: roomSystem.stable,
@@ -10821,7 +10821,6 @@ function startGroupTurn(
         via: options.via,
         sender: options.sender, ...(options.fromDevice ? { fromDevice: options.fromDevice } : {}), ...(options.pointed ? { pointed: options.pointed.refs } : {}),
       });
-  if (options.trigger) turnTriggers.set(threadId, options.trigger);
   const titleText = extractTurnImages(text).text, titled = group.dm ? null : store.titleGroupTaskFromFirstMessage(group.id, titleText, threadId);
 
   const archived = members.filter((member) => member.hidden);
@@ -10924,6 +10923,7 @@ function startGroupTurn(
       });
       return;
     }
+    if (options.trigger) turnTriggers.set(threadId, options.trigger);
     if (goalCoordinator) {
       await runGroupGoalOperation({ groupId, threadId, coordinator: goalCoordinator, members, operation });
     } else {
