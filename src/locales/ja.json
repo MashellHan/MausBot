@@ -12433,5 +12433,8 @@
   "skillsFinder.notice.clipboardCopy": "{count} 件をクリップボードにコピーしました。",
   "skillsFinder.notice.clipboardCut": "{count} 件を切り取りました。移動先のフォルダーに貼り付けてください。",
   "skillsFinder.notice.botMoved": "{bot} を {department} に移動しました。",
-  "skillsFinder.notice.botUnassigned": "{bot} を {department} から外しました。"
+  "skillsFinder.notice.botUnassigned": "{bot} を {department} から外しました。",
+  "computer.miniApps.back": "戻る",
+  "computer.miniApps.backToApp": "{name} に戻る",
+  "computer.miniApps.backInApp": "{name} の前のページに戻る"
 }

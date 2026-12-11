@@ -15,10 +15,11 @@ type Phase = "loading" | "ready" | "failed";
 const views = ["videos", "web", "saved"] as const;
 type View = typeof views[number];
 
-export function GitHubActivityWholePage({ document, state, onRevoked }: {
+export function GitHubActivityWholePage({ document, state, onRevoked, onInAppBackChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   onRevoked(): void;
+  onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const tabId = useId();
   const tabs = useRef<HTMLDivElement>(null);
@@ -30,6 +31,12 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
   const [attempt, setAttempt] = useState(0);
   const [navigation, setNavigation] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
+  const visitedUrlsRef = useRef<string[]>([GITHUB_ACTIVITY_URL]);
+  const steppingBackUrlRef = useRef(false);
+  const viewHistoryRef = useRef<View[]>([]);
+  const [frameGoBack, setFrameGoBack] = useState<(() => void) | null>(null);
+  const onInAppBackChangeRef = useRef(onInAppBackChange);
+  onInAppBackChangeRef.current = onInAppBackChange;
 
   const beginHandshake = useCallback(() => {
     const nonce = randomUuid();
@@ -56,13 +63,27 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
         challenge.current = null;
         return setPhase("failed");
       }
+      const nextUrl = `${GITHUB_ACTIVITY_ORIGIN}${message.path}`;
+      const recordVisited = () => {
+        if (steppingBackUrlRef.current) {
+          steppingBackUrlRef.current = false;
+          return;
+        }
+        const stack = visitedUrlsRef.current;
+        if (stack[stack.length - 1] !== nextUrl) {
+          stack.push(nextUrl);
+          if (stack.length > 30) stack.shift();
+        }
+      };
       if (message.type === "ready") {
         if (challenge.current === null || message.nonce !== challenge.current) return;
         challenge.current = null;
         setSelection(parsed.selection);
+        recordVisited();
         setPhase("ready");
       } else if (message.type === "shown") {
         setSelection(parsed.selection);
+        recordVisited();
         beginHandshake();
       } else {
         challenge.current = null;
@@ -80,17 +101,49 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
     setAttempt((value) => value + 1);
     setPhase("loading");
   };
-  const choose = (next: View) => {
+  const choose = useCallback((next: View, pushHistory = true) => {
+    if (next !== view && pushHistory) {
+      viewHistoryRef.current.push(view);
+      if (viewHistoryRef.current.length > 30) viewHistoryRef.current.shift();
+    }
     if (next !== "web") {
       challenge.current = null;
       if (phase === "ready") setPhase("loading");
     } else if (view !== "web") {
-      setWebUrl(githubWebUrlForSelection(selection));
+      const targetUrl = githubWebUrlForSelection(selection);
+      visitedUrlsRef.current = [targetUrl];
+      setWebUrl(targetUrl);
       if (phase !== "failed") setPhase("loading");
     }
     setView(next);
     tabs.current?.querySelector<HTMLButtonElement>(`[data-github-activity-tab="${next}"]`)?.focus();
-  };
+  }, [view, phase, selection]);
+
+  useEffect(() => {
+    const canStepWeb = view === "web" && visitedUrlsRef.current.length > 1;
+    const canStepFrame = view !== "web" && frameGoBack !== null;
+    const canStepView = viewHistoryRef.current.length > 0;
+    if (!canStepWeb && !canStepFrame && !canStepView) {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (view === "web" && visitedUrlsRef.current.length > 1) {
+        visitedUrlsRef.current.pop();
+        const prevUrl = visitedUrlsRef.current[visitedUrlsRef.current.length - 1]!;
+        steppingBackUrlRef.current = true;
+        setWebUrl(prevUrl);
+        return;
+      }
+      if (view !== "web" && frameGoBack) {
+        frameGoBack();
+        return;
+      }
+      const prevView = viewHistoryRef.current.pop();
+      if (prevView) choose(prevView, false);
+    });
+    return () => onInAppBackChangeRef.current?.(null);
+  }, [view, phase, webUrl, frameGoBack, choose]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const index = views.indexOf(view);
@@ -140,7 +193,7 @@ export function GitHubActivityWholePage({ document, state, onRevoked }: {
       {view === name && (name === "web" ? hosted : <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={name === "videos" ? "github-activity-videos" : "github-activity-saved"}>
         <MiniAppFrame document={document} state={state} onRevoked={onRevoked}
           githubView={name === "videos" ? "videos" : "saved"}
-          githubSelection={selection} onGithubSelectionChange={setSelection} />
+          githubSelection={selection} onGithubSelectionChange={setSelection} onInAppBackChange={(fn) => setFrameGoBack(() => fn)} />
       </div>)}
     </section>)}
   </div>;

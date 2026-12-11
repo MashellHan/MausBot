@@ -8164,5 +8164,8 @@
   "skillsFinder.notice.clipboardCopy": "Скопировано в буфер обмена: {count}.",
   "skillsFinder.notice.clipboardCut": "Вырезано: {count}. Вставьте в папку для перемещения.",
   "skillsFinder.notice.botMoved": "{bot} перемещён в отдел «{department}».",
-  "skillsFinder.notice.botUnassigned": "{bot} убран из отдела «{department}»."
+  "skillsFinder.notice.botUnassigned": "{bot} убран из отдела «{department}».",
+  "computer.miniApps.back": "Назад",
+  "computer.miniApps.backToApp": "Назад к {name}",
+  "computer.miniApps.backInApp": "Назад в {name}"
 }

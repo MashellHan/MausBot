@@ -4814,5 +4814,8 @@
   "skillsFinder.notice.clipboardCopy": "{count} copiés dans le presse-papiers.",
   "skillsFinder.notice.clipboardCut": "{count} coupés. Collez dans un dossier pour déplacer.",
   "skillsFinder.notice.botMoved": "{bot} déplacé vers {department}.",
-  "skillsFinder.notice.botUnassigned": "{bot} retiré de {department}."
+  "skillsFinder.notice.botUnassigned": "{bot} retiré de {department}.",
+  "computer.miniApps.back": "Retour",
+  "computer.miniApps.backToApp": "Retour à {name}",
+  "computer.miniApps.backInApp": "Retour dans {name}"
 }

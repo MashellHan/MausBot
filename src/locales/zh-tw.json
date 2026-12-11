@@ -12477,5 +12477,8 @@
   "skillsFinder.notice.clipboardCopy": "已將 {count} 項複製到剪貼簿。",
   "skillsFinder.notice.clipboardCut": "已剪下 {count} 項。貼到目標資料夾即可移動。",
   "skillsFinder.notice.botMoved": "已將 {bot} 移至 {department}。",
-  "skillsFinder.notice.botUnassigned": "已將 {bot} 從 {department} 移除。"
+  "skillsFinder.notice.botUnassigned": "已將 {bot} 從 {department} 移除。",
+  "computer.miniApps.back": "返回",
+  "computer.miniApps.backToApp": "返回 {name}",
+  "computer.miniApps.backInApp": "返回 {name} 上一頁"
 }

@@ -7070,5 +7070,8 @@
   "skillsFinder.notice.clipboardCopy": "Đã sao chép {count} vào bảng nhớ tạm.",
   "skillsFinder.notice.clipboardCut": "Đã cắt {count}. Dán vào một thư mục để di chuyển.",
   "skillsFinder.notice.botMoved": "Đã chuyển {bot} sang {department}.",
-  "skillsFinder.notice.botUnassigned": "Đã gỡ {bot} khỏi {department}."
+  "skillsFinder.notice.botUnassigned": "Đã gỡ {bot} khỏi {department}.",
+  "computer.miniApps.back": "Quay lại",
+  "computer.miniApps.backToApp": "Quay lại {name}",
+  "computer.miniApps.backInApp": "Quay lại trong {name}"
 }

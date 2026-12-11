@@ -12458,5 +12458,8 @@
   "skillsFinder.notice.clipboardCopy": "Copiados {count} para a área de transferência.",
   "skillsFinder.notice.clipboardCut": "Recortados {count}. Cole em uma pasta para mover.",
   "skillsFinder.notice.botMoved": "{bot} movido para {department}.",
-  "skillsFinder.notice.botUnassigned": "{bot} removido de {department}."
+  "skillsFinder.notice.botUnassigned": "{bot} removido de {department}.",
+  "computer.miniApps.back": "Voltar",
+  "computer.miniApps.backToApp": "Voltar para {name}",
+  "computer.miniApps.backInApp": "Voltar em {name}"
 }

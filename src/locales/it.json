@@ -12457,5 +12457,8 @@
   "skillsFinder.notice.clipboardCopy": "Copiati {count} negli appunti.",
   "skillsFinder.notice.clipboardCut": "Tagliati {count}. Incolla in una cartella per spostare.",
   "skillsFinder.notice.botMoved": "{bot} spostato in {department}.",
-  "skillsFinder.notice.botUnassigned": "{bot} rimosso da {department}."
+  "skillsFinder.notice.botUnassigned": "{bot} rimosso da {department}.",
+  "computer.miniApps.back": "Indietro",
+  "computer.miniApps.backToApp": "Torna a {name}",
+  "computer.miniApps.backInApp": "Indietro in {name}"
 }

@@ -2358,4 +2358,61 @@ describe("Mini App independent release updates", () => {
     expect(docCallsB).toBeGreaterThanOrEqual(3);
     expect(host.textContent).not.toContain(t("computer.miniApps.changedDuringRead"));
   });
+
+  it("navigates back through Mini App history A -> B -> C, skips archived apps, and supports Alt+ArrowLeft / Cmd+[", async () => {
+    const appA = { ...app("app-a", "App A"), updatedAt: 300 };
+    const appB = { ...app("app-b", "App B"), updatedAt: 200 };
+    const appC = { ...app("app-c", "App C"), updatedAt: 100 };
+    fixture.apps = [appA, appB, appC];
+
+    await act(async () => { root.render(createElement(MiniAppsPanel)); });
+    await settle();
+    expect(selected()?.dataset.appId).toBe("app-a");
+    const backBtn = () => host.querySelector<HTMLButtonElement>("[data-mini-app-back]")!;
+    const tabFor = (id: string) => host.querySelector<HTMLButtonElement>(`[role="tab"][data-app-id="${id}"]`);
+    expect(backBtn().disabled).toBe(true);
+
+    // Switch A -> B -> C
+    await act(async () => { tabFor("app-b")?.click(); });
+    await settle();
+    expect(selected()?.dataset.appId).toBe("app-b");
+    expect(backBtn().disabled).toBe(false);
+    expect(backBtn().getAttribute("title")).toBe("Back to App A");
+
+    await act(async () => { tabFor("app-c")?.click(); });
+    await settle();
+    expect(selected()?.dataset.appId).toBe("app-c");
+    expect(backBtn().getAttribute("title")).toBe("Back to App B");
+
+    // Click Back: C -> B (no duplicate push)
+    await act(async () => { backBtn().click(); });
+    await settle();
+    expect(selected()?.dataset.appId).toBe("app-b");
+    expect(backBtn().getAttribute("title")).toBe("Back to App A");
+
+    // Keyboard shortcut Alt+ArrowLeft inside surface: B -> A
+    const surface = host.querySelector<HTMLElement>("[data-mini-app-surface]")!;
+    await act(async () => {
+      surface.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(selected()?.dataset.appId).toBe("app-a");
+    expect(backBtn().disabled).toBe(true);
+
+    // Switch A -> B -> C, archive B, then Cmd+[ skips archived B and lands on A
+    await act(async () => { tabFor("app-b")?.click(); });
+    await settle();
+    await act(async () => { tabFor("app-c")?.click(); });
+    await settle();
+    fixture.apps = [appA, appC];
+    await act(async () => { refresh()?.click(); });
+    await settle();
+    expect(backBtn().getAttribute("title")).toBe("Back to App A");
+    await act(async () => {
+      surface.dispatchEvent(new KeyboardEvent("keydown", { key: "[", metaKey: true, bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(selected()?.dataset.appId).toBe("app-a");
+    expect(backBtn().disabled).toBe(true);
+  });
 });

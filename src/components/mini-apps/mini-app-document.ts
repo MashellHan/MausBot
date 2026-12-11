@@ -526,6 +526,66 @@ function buildMiniAppSdkSource(
       }
     });
   }
+
+  var navBackHandler = null;
+  var customCanGoBack = false;
+  var internalNavDepth = 0;
+  var lastReportedCanGoBack = false;
+  function reportNavState() {
+    var next = Boolean((navBackHandler && customCanGoBack) || internalNavDepth > 0);
+    if (next === lastReportedCanGoBack || closed) return;
+    lastReportedCanGoBack = next;
+    post({ mausMiniApp: 1, type: "nav-state", canGoBack: next });
+  }
+  if (typeof window.addEventListener === "function") {
+    var origPushState = window.history && typeof window.history.pushState === "function" ? window.history.pushState.bind(window.history) : null;
+    if (origPushState) {
+      window.history.pushState = function (state, title, url) {
+        internalNavDepth += 1;
+        reportNavState();
+        return origPushState(state, title, url);
+      };
+    }
+    window.addEventListener("popstate", function () {
+      if (internalNavDepth > 0) internalNavDepth -= 1;
+      reportNavState();
+    });
+    window.addEventListener("hashchange", function () {
+      if (window.location && window.location.hash) internalNavDepth += 1;
+      else if (internalNavDepth > 0) internalNavDepth -= 1;
+      reportNavState();
+    });
+    window.addEventListener("message", function (event) {
+      if (event.source !== window.parent) return;
+      var msg = event.data;
+      if (!msg || msg.mausMiniApp !== 1 || msg.type !== "nav-back") return;
+      if (navBackHandler && customCanGoBack) {
+        try { navBackHandler(); } catch {}
+        return;
+      }
+      if (internalNavDepth > 0 && window.history && typeof window.history.back === "function") {
+        window.history.back();
+      }
+    });
+  }
+  base.navigation = Object.freeze({
+    onBack: function (handler) {
+      if (typeof handler !== "function") throw new TypeError("A back handler function is required.");
+      navBackHandler = handler;
+      reportNavState();
+      return function () {
+        if (navBackHandler === handler) {
+          navBackHandler = null;
+          reportNavState();
+        }
+      };
+    },
+    setCanGoBack: function (canGoBack) {
+      customCanGoBack = Boolean(canGoBack);
+      reportNavState();
+    }
+  });
+
   ${hongguo ? HONGGUO_FRAME_SDK_SOURCE : ""}
   ${MAUS_UI_SDK_HELPERS_SOURCE}
   var api = Object.freeze(base);

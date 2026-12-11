@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { t } from "@/lib/i18n";
 import { SITE_THUMB_SANDBOX } from "@/lib/published-apps";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
@@ -9,20 +9,47 @@ import { MOJO_POETRY_FRAME_NAME, MOJO_POETRY_URL } from "./mojo-host";
 type View = "quotes" | "poetry";
 type Gesture = { pointerId: number; x: number; y: number };
 
-export function MojoWholePage({ document, state, onRevoked }: {
+export function MojoWholePage({ document, state, onRevoked, onInAppBackChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   onRevoked(): void;
+  onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const [view, setView] = useState<View>("quotes");
   const [poetryOpened, setPoetryOpened] = useState(false);
+  const viewHistoryRef = useRef<View[]>([]);
+  const [frameGoBack, setFrameGoBack] = useState<(() => void) | null>(null);
+  const onInAppBackChangeRef = useRef(onInAppBackChange);
+  onInAppBackChangeRef.current = onInAppBackChange;
   const gesture = useRef<Gesture | null>(null);
   const suppressClickUntil = useRef(0);
   const tabs = useRef<HTMLDivElement>(null);
-  const choose = (next: View) => {
+  const choose = useCallback((next: View, pushHistory = true) => {
+    if (next !== view && pushHistory) {
+      viewHistoryRef.current.push(view);
+      if (viewHistoryRef.current.length > 30) viewHistoryRef.current.shift();
+    }
     if (next === "poetry") setPoetryOpened(true);
     setView(next);
-  };
+  }, [view]);
+
+  useEffect(() => {
+    const canStepFrame = view === "quotes" && frameGoBack !== null;
+    const canStepView = viewHistoryRef.current.length > 0;
+    if (!canStepFrame && !canStepView) {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (view === "quotes" && frameGoBack) {
+        frameGoBack();
+        return;
+      }
+      const prevView = viewHistoryRef.current.pop();
+      if (prevView) choose(prevView, false);
+    });
+    return () => onInAppBackChangeRef.current?.(null);
+  }, [view, frameGoBack, choose]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const next = event.key === "ArrowRight" || event.key === "End" ? "poetry"
@@ -75,7 +102,7 @@ export function MojoWholePage({ document, state, onRevoked }: {
     <section id="mojo-panel-quotes" role="tabpanel" aria-labelledby="mojo-tab-quotes" tabIndex={0}
       hidden={view !== "quotes"} inert={view !== "quotes"}
       className={`${view === "quotes" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-accent`}>
-      <MiniAppFrame document={document} state={state} onRevoked={onRevoked} />
+      <MiniAppFrame document={document} state={state} onRevoked={onRevoked} onInAppBackChange={(fn) => setFrameGoBack(() => fn)} />
     </section>
     <section id="mojo-panel-poetry" role="tabpanel" aria-labelledby="mojo-tab-poetry" tabIndex={0}
       hidden={view !== "poetry"} inert={view !== "poetry"}

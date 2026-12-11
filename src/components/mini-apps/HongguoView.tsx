@@ -29,8 +29,8 @@ function enqueueHistoryMutation<T>(appId: string, operation: () => Promise<T>): 
   void tail.then(() => { if (historyMutationTailByApp.get(appId) === tail) historyMutationTailByApp.delete(appId); });
   return result;
 }
-export function HongguoView({ document, state, storageKey, refreshKey, onRevoked, onChanged }: {
-  document: MiniAppDocument; state: MiniAppState; storageKey: string | null; refreshKey: number; onRevoked(): void; onChanged(): void;
+export function HongguoView({ document, state, storageKey, refreshKey, onRevoked, onChanged, onInAppBackChange }: {
+  document: MiniAppDocument; state: MiniAppState; storageKey: string | null; refreshKey: number; onRevoked(): void; onChanged(): void; onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const appId = document.app.id;
   const revision = document.app.revision;
@@ -41,6 +41,8 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
   const homeKey = storageKey ? JSON.stringify([storageKey, appId, revision]) : null;
   const initialHome = useRef(valid ? recentHome(homeKey) : null).current;
   const lastRefreshKey = useRef(refreshKey);
+  const onInAppBackChangeRef = useRef(onInAppBackChange);
+  onInAppBackChangeRef.current = onInAppBackChange;
   const callbacks = useRef({ onRevoked, onChanged });
   callbacks.current = { onRevoked, onChanged };
   const mounted = useRef(true);
@@ -86,6 +88,20 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
   const [episodeGroup, setEpisodeGroup] = useState(0);
   const [saveError, setSaveError] = useState("");
   const [restoration] = useState(createPlaybackRestoration);
+  useEffect(() => {
+    if (page === "home") {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (page === "watch") {
+        pauseAndSave(); abortCurrent(); resetSpeculation(); setPage("home");
+      } else {
+        setPage("home");
+      }
+    });
+    return () => onInAppBackChangeRef.current?.(null);
+  });
   const episodes = series?.episodes ?? [];
   const episode = episodes.find((entry) => entry.id === episodeId) ?? null;
 

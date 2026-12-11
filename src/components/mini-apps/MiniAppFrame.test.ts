@@ -1809,4 +1809,41 @@ describe("persistent Mini App frame", () => {
       mount.retire();
     }
   });
+
+  it("forwards nav-state from the frame and posts nav-back when the host Back handler runs", async () => {
+    const container = window.document.createElement("div");
+    window.document.body.appendChild(container);
+    const navStates: boolean[] = [];
+    const posted = vi.fn();
+    const mount = mountMiniAppFrame({
+      container,
+      document,
+      state,
+      onRevoked: vi.fn(),
+      onNavStateChange: (canGoBack) => navStates.push(canGoBack),
+    });
+    const view = { postMessage: posted };
+    Object.defineProperty(mount.iframe, "contentWindow", { value: view, configurable: true });
+    try {
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { jsonrpc: "2.0", method: "ui/notifications/initialized" },
+      }));
+      window.dispatchEvent(new MessageEvent("message", {
+        source: view as unknown as MessageEventSource,
+        origin: "null",
+        data: { mausMiniApp: 1, type: "nav-state", canGoBack: true },
+      }));
+      expect(navStates).toEqual([true]);
+      mount.goBack();
+      expect(posted).toHaveBeenCalledWith({ mausMiniApp: 1, type: "nav-back" }, "*");
+      const built = miniAppFrameDocument(document, false);
+      expect(built.srcdoc).toContain("navigation");
+      expect(built.srcdoc).toContain("nav-back");
+    } finally {
+      mount.retire();
+      container.remove();
+    }
+  });
 });
