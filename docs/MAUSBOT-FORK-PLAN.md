@@ -1,6 +1,6 @@
 # Historical MausBot fork delivery plan, 2026-11-03
 
-Current canonical repository: https://github.com/MashellHan/mymausbot. The plan below
+Current canonical repository: https://github.com/MashellHan/MausBot. The plan below
 retains its November 3 repository and evidence context.
 
 Current follow-up work is tracked in the [MausBot backlog](MAUSBOT-BACKLOG.md).

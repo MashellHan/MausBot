@@ -21,7 +21,7 @@ TO=${TO_VERSION:-0.1.151}
 mkdir -p "$OUT"
 # Fixture releases 0.1.150/0.1.151 are published upstream. Only this disposable copy changes its image trust root.
 FIXTURE_UPDATE="$OUT/update.sh"
-sed '/^REPO=/s|mashellhan/mymausbot|milind-soni/openmausbot|; /^PINNED=/s|mashellhan/mymausbot|milind-soni/openmausbot|' \
+sed '/^REPO=/s|mashellhan/mausbot|milind-soni/openmausbot|; /^PINNED=/s|mashellhan/mausbot|milind-soni/openmausbot|' \
   "$ROOT/infra/deploy/update.sh" >"$FIXTURE_UPDATE" || exit 1
 grep -Fqx "REPO=\"$REPO\"" "$FIXTURE_UPDATE" || exit 1
 grep -Fqx 'PINNED="^ghcr\.io/milind-soni/openmausbot@sha256:[0-9a-f]{64}$"' "$FIXTURE_UPDATE" || exit 1

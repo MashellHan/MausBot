@@ -4,10 +4,10 @@
   "private": true,
   "version": "0.1.169",
   "description": "A local-first chat app for running a team of AI agents.",
-  "homepage": "https://github.com/MashellHan/mymausbot",
+  "homepage": "https://github.com/MashellHan/MausBot",
   "repository": {
     "type": "git",
-    "url": "https://github.com/MashellHan/mymausbot.git"
+    "url": "https://github.com/MashellHan/MausBot.git"
   },
   "author": {
     "name": "Milind Soni",

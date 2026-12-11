@@ -15,7 +15,7 @@ const LOCAL = "http://127.0.0.1:8799";
 const CLOUD = "https://home-7f3k2.fly.dev";
 const OTHER = "https://bots.example.test";
 const OWN = "https://omb-c-a.fly.dev";
-const UPDATE_CONFIG = "provider: github\nowner: MashellHan\nrepo: mymausbot\nupdaterCacheDirName: openmausbot-updater\n";
+const UPDATE_CONFIG = "provider: github\nowner: MashellHan\nrepo: MausBot\nupdaterCacheDirName: openmausbot-updater\n";
 const originalResourcesPath = process.resourcesPath;
 
 const fixture = vi.hoisted(() => ({ autoUpdater: null, handlers: new Map(), home: "" }));
@@ -180,7 +180,7 @@ it("offers only the personal manual release when a packaged local install has no
   const { updater, autoUpdater, handlers } = await load(() => true);
   updater.startUpdater();
   expect(handlers.get("update:get-state")({})).toMatchObject({
-    status: "idle", manualReleaseUrl: "https://github.com/MashellHan/mymausbot/releases",
+    status: "idle", manualReleaseUrl: "https://github.com/MashellHan/MausBot/releases",
   });
   expect(await updater.updateForServerPage(async () => true)).toBe("unavailable");
   await vi.advanceTimersByTimeAsync(15_000);
@@ -201,7 +201,7 @@ it.each(["\n", "\r\n"])("keeps a configured personal updater active with %j line
 it.each([
   "provider: github\nowner: milind-soni\nrepo: OpenMausBot\n",
   `${UPDATE_CONFIG}owner: milind-soni\n`,
-  "provider: generic\nowner: MashellHan\nrepo: mymausbot\n",
+  "provider: generic\nowner: MashellHan\nrepo: MausBot\n",
   `${UPDATE_CONFIG}channel: beta\n`,
   `${UPDATE_CONFIG}channel: beta # alternate channel\n`,
   `${UPDATE_CONFIG}channel: "beta"\n`,
@@ -215,7 +215,7 @@ it.each([
   updater.startUpdater();
   expect(handlers.get("update:get-state")({})).toMatchObject({
     status: "error", messageCode: "feed", retryable: false,
-    manualReleaseUrl: "https://github.com/MashellHan/mymausbot/releases",
+    manualReleaseUrl: "https://github.com/MashellHan/MausBot/releases",
   });
   await vi.advanceTimersByTimeAsync(15_000);
   expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();

@@ -353,7 +353,8 @@ if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then
   echo kept-through-update | sudo tee "$DIR/data/e2e-update-marker" >/dev/null
   status=0
   # shellcheck disable=SC2024 # the evidence file is the runner's, not root's
-  sudo "$DIR/update.sh" --image "$OMB_INSTALL_IMAGE" --allow-older >"$OUT/update.txt" 2>&1 || status=$?
+  # --replace-local-build: OLD_IMAGE is published under ghcr.io/milind-soni/openmausbot, which does not match this fork's REPO.
+  sudo "$DIR/update.sh" --image "$OMB_INSTALL_IMAGE" --allow-older --replace-local-build >"$OUT/update.txt" 2>&1 || status=$?
   cat "$OUT/update.txt"
   [ "$status" = 0 ] || fail "update.sh exited $status"
   healthy_again

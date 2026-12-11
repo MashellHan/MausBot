@@ -89,7 +89,7 @@ function updaterLogger() {
 // electron-updater would install a .deb through a polkit root prompt and `dpkg -i` (no dependency resolution) over the running app.
 // A .deb is installed by elevated-install.mjs when a password prompt can be shown; every system package otherwise gets the hand-off below.
 const HAND_OFF_TYPES = new Set(HAND_OFF_PACKAGE_TYPES);
-const PERSONAL_UPDATE_FEED = { provider: "github", owner: "MashellHan", repo: "mymausbot" };
+const PERSONAL_UPDATE_FEED = { provider: "github", owner: "MashellHan", repo: "MausBot" };
 const PERSONAL_RELEASES_URL = `https://github.com/${PERSONAL_UPDATE_FEED.owner}/${PERSONAL_UPDATE_FEED.repo}/releases`;
 const UPDATE_CONFIG_KEYS = new Set([...Object.keys(PERSONAL_UPDATE_FEED), "updaterCacheDirName", "channel", "releaseType"]);
 
