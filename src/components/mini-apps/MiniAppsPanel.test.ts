@@ -2297,11 +2297,11 @@ describe("Mini App independent release updates", () => {
   it("clears stale document/state when restored switches selectedId and recovers from mismatched documentRef or transient revision skew", async () => {
     const appA: MiniAppSummary = {
       id: "app-a", slug: "app-a", title: "Alpha", description: "First app",
-      status: "active", revision: 1, templateVersion: 1, createdAt: 1_000, updatedAt: 1_000,
+      status: "active", revision: 1, templateVersion: 1, publisherBotIds: [], createdAt: 1_000, updatedAt: 1_000,
     };
     const appB: MiniAppSummary = {
       id: "app-b", slug: "app-b", title: "Activities", description: "Usage app",
-      status: "active", revision: 1, templateVersion: 1, createdAt: 1_000, updatedAt: 1_000,
+      status: "active", revision: 1, templateVersion: 1, publisherBotIds: [], createdAt: 1_000, updatedAt: 1_000,
       dashboardIdentity: "usage", dashboard: usageDashboard,
     };
     fixture.apps = [appA, appB];
@@ -2325,11 +2325,11 @@ describe("Mini App independent release updates", () => {
         docCallsB += 1;
         if (docCallsB === 1) {
           await new Promise<void>((resolve) => { holdDocB = resolve; });
-          return { app: { ...appB, revision: 1 }, html: "<html>b1</html>", bindings: [] } as MiniAppDocument;
+          return { app: { ...appB, revision: 1 }, html: "<html>b1</html>", bindings: [], versions: [] } as MiniAppDocument;
         }
         // Second doc read simulates transient skew (rev 1) followed by retry read (rev 2).
         const rev = docCallsB === 2 ? 1 : 2;
-        return { app: { ...appB, revision: rev }, html: `<html>b${rev}</html>`, bindings: [] } as MiniAppDocument;
+        return { app: { ...appB, revision: rev }, html: `<html>b${rev}</html>`, bindings: [], versions: [] } as MiniAppDocument;
       }
       return baseApi(path, opts);
     });
