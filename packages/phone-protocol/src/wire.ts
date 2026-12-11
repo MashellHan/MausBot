@@ -518,8 +518,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** Which person sent this user message, when the workspace has more than
    * one. Absent reads as the profile name. */
   sender?: ResolvedSender;
-  /** Sanitized label of the remote device (paired session or trusted owner proxy) that sent this user message; absent for local desktop sends. */
-  fromDevice?: string;
+  /** Sanitized remote device label for non-local user sends. */ fromDevice?: string;
   /** Provider turn that produced this message. */
   turnId?: string; /** A stopped row where several people use the server: who pressed Stop. */ stoppedBy?: ResolvedSender; /** A bot reply: the `itemId` its words streamed under, so a client swaps the streamed text for this message. */ itemId?: string;
   /** Server-proven originating user message, including supported harness
