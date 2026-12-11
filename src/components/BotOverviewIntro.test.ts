@@ -6,8 +6,8 @@ import type { MiniAppSuggestion, MiniAppSuggestionsResult } from "../../shared/m
 import type { Bot, InstanceInfo } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ api: vi.fn(), owner: true, visible: true, instances: [] as InstanceInfo[] }));
-vi.mock("@/state/store", () => ({ api: fixture.api, useStore: () => ({ state: { instances: fixture.instances } }) }));
+const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn(), owner: true, visible: true, instances: [] as InstanceInfo[] }));
+vi.mock("@/state/store", () => ({ api: fixture.api, useStore: () => ({ state: { instances: fixture.instances }, dispatch: fixture.dispatch }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.owner }));
 vi.mock("@/lib/page-visible", () => ({ usePageVisible: () => fixture.visible }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
@@ -33,9 +33,11 @@ const response = (selected: Bot, suggestions: MiniAppSuggestion[] = [], status: 
 let root: Root;
 let host: HTMLDivElement;
 const onOpenApps = vi.fn();
-const render = async (selected = bot()) => {
+const onOpenThreads = vi.fn();
+const render = async (selected = bot(), withThreads = false) => {
   await act(async () => { root.render(createElement(BotOverviewIntro, {
     bot: selected, routines: [], runs: [], defaultRunOn: "maus", onOpenApps,
+    ...(withThreads ? { onOpenThreads } : {}),
   })); });
 };
 const card = (name: string) => host.querySelector<HTMLButtonElement>(`button[title="${name}"]`);
@@ -44,6 +46,8 @@ const more = () => host.querySelector<HTMLButtonElement>('button[aria-label="All
 beforeEach(() => {
   setLocale("en");
   fixture.api.mockReset();
+  fixture.dispatch.mockReset();
+  onOpenThreads.mockReset();
   fixture.owner = true;
   fixture.visible = true;
   fixture.instances = [];
@@ -230,5 +234,45 @@ describe("Bot overview suggestions", () => {
     expect(fixture.api).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
     expect(fixture.api).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Bot overview unread banner", () => {
+  it("shows unread thread count with View threads and Mark all as read actions, and clears all unread threads", async () => {
+    const selected: Bot = {
+      ...bot(),
+      unread: true,
+      tasks: [
+        { threadId: "scout-task", title: "Main", createdAt: 1, unread: false },
+        { threadId: "bg-1", title: "Meeting 1", createdAt: 2, unread: true },
+        { threadId: "bg-2", title: "Meeting 2", createdAt: 3, unread: true },
+        { threadId: "run-1", title: "Routine run", createdAt: 4, unread: true, routineRunId: "r1" },
+      ],
+    };
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/mini-apps/suggestions") return response(selected);
+      const { threadId } = JSON.parse(String(init?.body));
+      return { bot: { ...selected, unread: false, tasks: selected.tasks!.map((task) => task.threadId === threadId ? { ...task, unread: false } : task) } };
+    });
+
+    await render(selected, true);
+    const banner = host.querySelector("[data-overview-unread]");
+    expect(banner).not.toBeNull();
+    expect(banner!.textContent).toContain("Unread threads (2)");
+
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-overview-view-threads]")!.click(); });
+    expect(onOpenThreads).toHaveBeenCalledOnce();
+
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-overview-mark-read]")!.click(); });
+    const readCalls = fixture.api.mock.calls.filter(([path]) => path === "/api/bots/scout/read");
+    expect(readCalls.map(([, init]) => JSON.parse(String(init?.body)).threadId)).toEqual(["bg-1", "bg-2", "run-1"]);
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "botPatched" }));
+  });
+
+  it("hides the unread banner when every visible conversation is read", async () => {
+    const quiet = bot();
+    fixture.api.mockResolvedValue(response(quiet));
+    await render(quiet, true);
+    expect(host.querySelector("[data-overview-unread]")).toBeNull();
   });
 });

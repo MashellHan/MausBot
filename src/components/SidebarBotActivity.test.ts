@@ -1,7 +1,7 @@
 import { BellDot, CircleAlert, Clock3, Loader2 } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import type { Bot, Group, GroupTask, Task } from "@/state/store";
-import { botShowsUnread } from "@/lib/bot-unread";
+import { botShowsUnread, botVisibleUnreadCount } from "@/lib/bot-unread";
 import { t } from "@/lib/i18n";
 import { attentionHasRunningWork, attentionJumpAction, attentionOwnerName, attentionRowStatus, attentionTriggerLabel, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, sidebarBotActivityTasks, sidebarGroupActivityTasks, threadsWaitingOnPerson, threadsWhenTreeHidden } from "./SidebarBotActivity";
 
@@ -38,6 +38,18 @@ describe("botShowsUnread", () => {
       task("p1", "Put away", { archivedAt: 5, unread: true }),
     ], { unread: true });
     expect(botShowsUnread(archived)).toBe(false);
+  });
+
+  it("counts only visible non-routine, non-archived unread threads and falls back to bot.unread when tasks are absent", () => {
+    expect(botVisibleUnreadCount(bot("s", "Solo", "s0", undefined, { unread: true }))).toBe(1);
+    expect(botVisibleUnreadCount(bot("s", "Solo", "s0", [], { unread: false }))).toBe(0);
+    expect(botVisibleUnreadCount(bot("s", "Solo", "s0", [
+      task("s0", "Main", { unread: false }),
+      task("t1", "Meeting 1", { unread: true }),
+      task("t2", "Meeting 2", { unread: true }),
+      task("r1", "Run", { unread: true, routineRunId: "run-1" }),
+      task("a1", "Archived", { unread: true, archivedAt: 1 }),
+    ], { unread: true }))).toBe(2);
   });
 });
 

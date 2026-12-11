@@ -3,9 +3,13 @@ type UnreadBot = {
   tasks?: ReadonlyArray<{ unread?: boolean; routineRunId?: string; archivedAt?: number; openAsks?: number }> | null;
 };
 
+export function botVisibleUnreadCount(bot: UnreadBot): number {
+  if (!bot.tasks?.length) return bot.unread ? 1 : 0;
+  return bot.tasks.filter((task) => Boolean(task.unread) && !task.routineRunId && task.archivedAt === undefined).length;
+}
+
 export function botShowsUnread(bot: UnreadBot): boolean {
-  if (!bot.tasks?.length) return Boolean(bot.unread);
-  return bot.tasks.some((task) => Boolean(task.unread) && !task.routineRunId && task.archivedAt === undefined);
+  return botVisibleUnreadCount(bot) > 0;
 }
 
 /** The asks waiting on the person in a bot's conversations: on a team, the ones in their inbox. */

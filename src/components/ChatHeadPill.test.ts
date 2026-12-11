@@ -55,3 +55,19 @@ it("fades out and leaves the tab order while the bot panel is open, and comes ba
   expect(shut).not.toContain("inert");
   expect(shut).not.toContain("opacity-0");
 });
+
+it("explains the elsewhere activity dot in the pill and dot tooltips when another conversation is unread", () => {
+  const withUnread: Bot = {
+    ...bot("main"),
+    tasks: [
+      { threadId: "main", title: "Main", createdAt: 1, unread: false },
+      { threadId: "own", title: "Background", createdAt: 2, unread: true },
+      { threadId: "more", title: "Older", createdAt: 3, unread: true },
+    ],
+  };
+  const markup = pill(withUnread, null);
+  expect(markup).toContain('title="Details and conversations · Other activity (2)"');
+  expect(markup).toContain('data-chathead-elsewhere="true" title="Other activity (2)"');
+  expect(pill(bot("main"), null)).toContain('title="Details and conversations"');
+  expect(pill(withUnread, null, "60 lines are not being loaded")).toContain('title="60 lines are not being loaded"');
+});
