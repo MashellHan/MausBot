@@ -7,6 +7,7 @@ import { remoteFetch } from "../lib/pwa-config";
 import { noteRefusedRequest } from "../lib/session-ended";
 import { forgetSharedSession } from "../lib/session-reuse";
 import { serverErrorText } from "../lib/server-error";
+import { resolvePeerApiPath } from "../lib/active-peer";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -34,7 +35,7 @@ export function parseRetryAfterMs(header: string | null | undefined, now: () => 
   return Math.max(0, timestamp - now());
 }
 
-type ApiInit = RequestInit & { timeoutMs?: number; background?: boolean };
+type ApiInit = RequestInit & { timeoutMs?: number; background?: boolean; local?: boolean };
 /** Background reads waiting for a hidden page to show again, one per path: a poll that ticks while hidden asks once. */
 const heldReads = new Map<string, Promise<unknown>>();
 
@@ -50,8 +51,9 @@ const isBridgeRouteForbidden = (body: unknown): boolean => {
  * page is hidden (a background tab, a minimized window) a background request waits until it shows again, so a page out of
  * sight never reaches a Cloud home on its own: a Cloud home asleep is woken by any request that reaches it. */
 export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
-  const { timeoutMs, signal, background, headers, ...rest } = init ?? {};
-  if (background && pageHidden()) return heldUntilShown<T>(path, init!);
+  const { timeoutMs, signal, background, local, headers, ...rest } = init ?? {};
+  const resolvedPath = resolvePeerApiPath(path, undefined, { local });
+  if (background && pageHidden()) return heldUntilShown<T>(resolvedPath, init!);
   if (cloudAsleep()) {
     if (background) throw new ApiError("My Cloud is asleep", 503, { error: "asleep" });
     markCloudAwake();
@@ -62,7 +64,7 @@ export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
   // answer from before it is served again.
   const writes = (rest.method ?? "GET").toUpperCase() !== "GET";
   if (writes) forgetSharedSession();
-  const res = await remoteFetch(path, {
+  const res = await remoteFetch(resolvedPath, {
     ...rest,
     headers: sent,
     signal: timeoutMs === undefined

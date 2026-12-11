@@ -51,7 +51,8 @@ export function usePlaceMenuItem({ bot, task, disabled = false, onPin }: {
 }): SidebarMenuItem {
   const places = usePlaceViews(bot);
   const { state } = useStore();
-  const hostName = localComputerName(state.config);
+  const peerConfig = bot.peerId ? state.peerConfigs?.[bot.peerId] : undefined;
+  const hostName = bot.peerId ? (localComputerName(peerConfig) ?? bot.peerName) : localComputerName(state.config);
   const placeName = (place: EffectivePlace) => (place === "local" ? localPlaceLabel(hostName) : t(placeLabelKey(place)));
   const effective = effectivePlace(bot, task);
   const pin = personPin(task);
@@ -112,7 +113,8 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const places = usePlaceViews(bot);
   const { state } = useStore();
-  const hostName = localComputerName(state.config);
+  const peerConfig = bot.peerId ? state.peerConfigs?.[bot.peerId] : undefined;
+  const hostName = bot.peerId ? (localComputerName(peerConfig) ?? bot.peerName) : localComputerName(state.config);
   const placeName = (place: EffectivePlace) => (place === "local" ? localPlaceLabel(hostName) : t(placeLabelKey(place)));
   const effective = effectivePlace(bot, task);
   const pin = personPin(task);

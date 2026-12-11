@@ -64,8 +64,8 @@ export async function refreshTailnetAutoSync(): Promise<TailnetAutoSyncState | n
   return next;
 }
 
-export function openTailnetSyncedBot(peerId: string, botId: string): void {
-  void bridge()?.openBot(peerId, botId).catch(() => {});
+export function openTailnetSyncedBot(_peerId: string, _botId: string): void {
+  // Replaced by seamless in-place peer switching via /api/peers/:peerId/proxy; no full-page navigation.
 }
 
 export function resetTailnetAutoSyncForTest(): void {

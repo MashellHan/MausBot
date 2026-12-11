@@ -1,4 +1,5 @@
 // DOM-free remote PWA transport helpers shared by renderer modules that also typecheck under tsconfig.server.json.
+import { resolvePeerApiPath } from "./active-peer.ts";
 import { prepareDpopSignedFetch } from "./pwa-dpop.ts";
 
 export interface PwaAuthRecord {
@@ -180,12 +181,13 @@ export function isRelayMediaPath(path: string | null | undefined): boolean {
 }
 
 export function remoteUrl(path: string): string {
+  const peerAwarePath = resolvePeerApiPath(path);
   const auth = getPwaAuth();
-  if (!auth) return path;
-  if (path.startsWith("/") && !path.startsWith("//")) {
-    return `${auth.relayUrl}${path}`;
+  if (!auth) return peerAwarePath;
+  if (peerAwarePath.startsWith("/") && !peerAwarePath.startsWith("//")) {
+    return `${auth.relayUrl}${peerAwarePath}`;
   }
-  return path;
+  return peerAwarePath;
 }
 
 export function remoteFetchInit(init?: RequestInit): RequestInit {
