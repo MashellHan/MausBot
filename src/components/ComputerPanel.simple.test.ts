@@ -23,7 +23,7 @@ const fixture = vi.hoisted(() => {
     index: 0,
     own: 0,
     seed: {} as Record<string, unknown>,
-    config: {} as FeatureFlagConfig & { cloudHome?: boolean; box?: { configured: boolean; last4?: string } },
+    config: {} as FeatureFlagConfig & { cloudHome?: boolean; box?: { configured: boolean; last4?: string }; computerName?: string; hostLabel?: string },
     instances: [] as InstanceInfo[],
     android: false,
     dispatch: (() => {}) as (...args: unknown[]) => void,
@@ -453,6 +453,15 @@ describe("Where the bot works", () => {
     const hostNamed = render(makeBot({ computer: "local" }));
     expect(grid(hostNamed).map((node) => text(node.props.children))).toContain("MengxiongHans-MacBook-Pro");
     expect(placeLine(hostNamed)).toBe("Scout can use your files and apps on MengxiongHans-MacBook-Pro.");
+  });
+
+  it("shows the remote peer host computer name in Where it works for a peer-hosted bot", () => {
+    fixture.config = { ...fixture.config, computerName: "LocalBook", hostLabel: "LocalHost" } as typeof fixture.config;
+    const remote = render(makeBot({ id: "peer:peer-mini2:scout", peerId: "peer-mini2", peerName: "MacMini-2", computer: "local" }));
+    expect(grid(remote).map((node) => text(node.props.children))).toEqual(["Auto", "MacMini-2", "Private desktop", "Cloud desktop", "Browser", "Off"]);
+    expect(placeLine(remote)).toBe("Scout can use your files and apps on MacMini-2.");
+    // Local config remains untouched for local bots.
+    expect(fixture.config.computerName).toBe("LocalBook");
   });
 
   it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {

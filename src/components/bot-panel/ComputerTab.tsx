@@ -50,7 +50,8 @@ export function usePlaceChoices(bot: Bot) {
   const current: PlaceChoice = bot.computer ?? "auto";
   const myChrome = state.config?.browserEngine?.myChrome === true
     && (state.config?.browserProfiles ?? []).some((profile) => profile.id === bot.browserProfile && profile.browser === "chrome");
-  const hostName = localComputerName(state.config);
+  const peerConfig = bot.peerId ? state.peerConfigs?.[bot.peerId] : undefined;
+  const hostName = bot.peerId ? (localComputerName(peerConfig) ?? bot.peerName) : localComputerName(state.config);
   const placeLabel = (place: Place) => (place === "browser" && myChrome ? t("settings.profiles.myChrome") : worksOnSimpleLabel(place, platform, hostName));
   const choice = (place: Place): PlaceOption => {
     const { view, reachable } = placeViews[place];

@@ -75,6 +75,9 @@ import { noteRefusedRequest } from "@/lib/session-ended";
 import { unlessRefused } from "@/lib/admin-scope";
 import { olderRunsSince, routinesSnapshotRequest, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
 import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } from "./queue-receipts";
+import { applyPeerSelectionOnAction, preservePeerBotsOnHydrate, reducePeerAction, startActivePeerSync } from "./peer-store";
+import { fetchPeerBots } from "@/lib/peer-bots";
+import { setActivePeerId } from "@/lib/active-peer";
 
 export type { MausColor } from "@/lib/mascot";
 export type { RoutineRunCardData } from "../../shared/routine-run";
@@ -279,6 +282,10 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   toolScope?: ToolScope;
   waitingForTeammates?: boolean;
   id: string;
+  /** Present on bots hosted by another same-account Tailnet peer; `id` is namespaced as `peer:<peerId>:<peerBotId>`. */
+  peerId?: string;
+  peerBotId?: string;
+  peerName?: string;
   threadId: string;
   mainThreadId?: string;
   tasks?: Task[];
@@ -519,6 +526,9 @@ export interface AppState {
   liveCallLookupSeq: number;
   selectedId: string;
   activeView: "chat" | "team-map" | "routines" | "files" | "web-panel" | "published-apps" | "team-files" | "announcements" | "mini-apps" | "skills";
+  activePeerId?: string | null;
+  peerConfigs?: Record<string, ConfigStatus | null>;
+  peerInstances?: Record<string, InstanceInfo[]>;
   requestedMiniAppId?: string | null;
   /** Folders a finished move left on this computer, for Files to offer sharing. */
   filesSuggest: string[] | null; webPanelId?: string; skillsFocusBotId?: string | null;
@@ -599,6 +609,10 @@ export type Action =
       taskIdsAtStart?: ReadonlySet<string>;
       resumeId?: string;
     }
+  | { type: "peerBotsLoaded"; peerBots: import("@/lib/peer-bots").PeerBotSummary[] }
+  | { type: "peerBotHydrated"; peerId: string; peerName: string; bot: Bot }
+  | { type: "peerConfigLoaded"; peerId: string; config: ConfigStatus | null }
+  | { type: "peerInstancesLoaded"; peerId: string; instances: InstanceInfo[] }
   | { type: "botQueues"; queues: AppState["pendingQueued"] }
   | { type: "sections"; sections: string[] } | { type: "departmentMeta"; departmentMeta: DepartmentMetaSnapshot }
   | { type: "botsOrdered"; botIds: string[] } | { type: "groupsOrdered"; groupIds: string[] }
@@ -869,8 +883,9 @@ function dismissOnboardingCard(state: AppState, botId: string): AppState {
 
 export const CLOUD_LINK_SETTINGS = { type: "toggleAppSettings", open: true, section: "cloudAccount", cloudLink: true } as const satisfies Action;
 export function reducer(state: AppState, action: Action): AppState {
-  const [newChatState, newChatOnly] = reduceNewChat(state, action); if (newChatOnly) return newChatState;
-  return olderThanHeld(newChatState, action) ? newChatState : capHeldInBackground(reduceApp(newChatState, action), action);
+  const [newChatState, newChatOnly] = reduceNewChat(state, action); if (newChatOnly) return applyPeerSelectionOnAction(newChatState, action);
+  const next = olderThanHeld(newChatState, action) ? newChatState : capHeldInBackground(reduceApp(newChatState, action), action);
+  return applyPeerSelectionOnAction(next, action);
 }
 function reduceApp(state: AppState, action: Action): AppState {
   if (action.type === "send" || action.type === "sendGroup") state = addForkOptimistic(state, action);
@@ -900,11 +915,17 @@ function reduceApp(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "hydrateFromCache": return reduceHydrateFromCache(state, action);
     case "pwaOutboxOverlay": return overlayPwaOutboxOnState(state);
+    case "peerBotsLoaded":
+    case "peerBotHydrated":
+    case "peerConfigLoaded":
+    case "peerInstancesLoaded":
+      return reducePeerAction(state, action);
     case "hydrate": {
-      const selectedId = hydratedSelectedId(state.selectedId, action.bots, action.groups, action.resumeId);
+      const mergedActionBots = preservePeerBotsOnHydrate(state.bots, action.bots);
+      const selectedId = hydratedSelectedId(state.selectedId, mergedActionBots, action.groups, action.resumeId);
       const hydrated = {
         ...state,
-        bots: action.bots.map((sent) => {
+        bots: mergedActionBots.map((sent) => {
           const bot = sent.messages ? sent : { ...sent, messages: [] };
           const previous = state.bots.find((candidate) => candidate.id === bot.id);
           return keepBotNavigation(previous, previous ? { ...bot, tasks: mergeTaskStamps(previous.tasks, bot.tasks) } : bot,
@@ -2749,7 +2770,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {
         key: "config",
         request: async () => {
-          const config = await api("/api/config");
+          const config = await api("/api/config", { local: true });
           return () => rawDispatch({ type: "configStatus", config });
         },
       },
@@ -2829,7 +2850,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const since = stateRef.current.liveCallVersion;
       const seq = nextLiveCallLookup();
       if (!isRemoteClientSession()) {
-        void unlessRefused<unknown>("/api/live/call", () => api<unknown>("/api/live/call"), null)
+        void unlessRefused<unknown>("/api/live/call", () => api<unknown>("/api/live/call", { local: true }), null)
           .then((body) => {
             const answer = liveCallFromFrame(body);
             if (alive && answer) flushSync(() => rawDispatch({ type: "liveCallLookup", call: answer.call, since, seq }));
@@ -2837,7 +2858,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           .catch(() => {});
       }
       const chat = () =>
-        readChatSnapshot(store.getState, readLastConversation() ?? undefined).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
+        readChatSnapshot(store.getState, readLastConversation() ?? undefined, (path) => api(path, { local: true })).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
           if (!alive) return;
           rawDispatch({
             type: "hydrate",
@@ -2851,6 +2872,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             taskIdsAtStart,
             resumeId: resolveLiveResumeId(bots, groups ?? [], readLastConversation() ?? undefined),
           });
+          if (!isRemoteClientSession()) {
+            void fetchPeerBots((path) => api(path, { local: true })).then((peerBots) => {
+              if (alive && peerBots.length > 0) rawDispatch({ type: "peerBotsLoaded", peerBots });
+            });
+          }
         });
       const peripherals = peripheralParts.map((part) => ({
         key: part.key,
@@ -3032,6 +3058,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!alive) return;
       if (since === null) hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
       stopLive = openLiveEvents({
+        peerId: null,
         ...(since === null ? {} : { since }),
         onOpen: () => { forgetSharedSession(); setMacOffline(false); rawDispatch({ type: "connected", value: true }); reportWindowPrefs(); },
         onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
@@ -3063,6 +3090,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       stopLive(); stopFrames();
     };
   }, []);
+
+  useEffect(() => {
+    const peerId = state.activePeerId ?? null;
+    setActivePeerId(peerId);
+    if (!peerId || isRemoteClientSession()) return;
+    const peerName = stateRef.current.bots.find((bot) => bot.peerId === peerId)?.peerName ?? peerId;
+    return startActivePeerSync({
+      peerId,
+      peerName,
+      read: (path) => api(path.startsWith("/api/peers") ? path : `/api/peers/${encodeURIComponent(peerId)}/proxy${path}`),
+      onBot: (bot) => rawDispatch({ type: "peerBotHydrated", peerId, peerName, bot }),
+      onConfig: (config) => rawDispatch({ type: "peerConfigLoaded", peerId, config }),
+      onInstances: (instances) => rawDispatch({ type: "peerInstancesLoaded", peerId, instances }),
+      onFrame: (frame) => store.enqueueFrame(withoutScreenPixels(frame), frame.kind === "live.call"),
+    });
+  }, [state.activePeerId, store]);
 
   const instanceProbes = useRef(new Map<string, Promise<void>>());
   const refreshInstances = useCallback(async (options?: { reportErrors?: boolean; cached?: boolean }) => {
