@@ -252,7 +252,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
         </div>
       </div>
       {apps && !barCollapsed && <div id="mini-apps-bar" className="mt-2 flex min-w-0 items-center gap-2">
-        {apps.length ? <div ref={tabListRef} role="tablist" aria-label={t("computer.miniApps.chooseApp")} onKeyDown={onNavKey} onWheel={scrollTabsWithWheel} className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
+        {apps.length ? <div ref={tabListRef} role="tablist" aria-label={t("computer.miniApps.chooseApp")} onKeyDown={onNavKey} onWheel={scrollTabsWithWheel} className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto p-0.5 pb-1 [scrollbar-width:thin]">
           {apps.map((app) => {
             const isDragging = draggingId === app.id;
             const drop = dropTarget?.id === app.id && !isDragging ? dropTarget.place : null;
@@ -269,7 +269,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
                 onPointerDown={(event) => startPress(app.id, event)}
                 onClick={() => { if (!consumeSuppressedClick()) choose(app.id); }}
                 aria-label={miniAppDisplayName(app)} title={miniAppDisplayName(app)}
-                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-focus ${canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing ring-2 ring-accent/60" : "cursor-grab") : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
+                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing ring-2 ring-accent/60" : "cursor-grab") : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
                 <MiniAppIcon kind={iconKindForApp(app)} app={app} launcher /><span className="line-clamp-2 min-h-8 w-full text-center leading-4">{miniAppDisplayName(app)}</span>
               </button>
               {app.id === selectedId && !isDragging && (() => {
@@ -369,9 +369,11 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
     localOwner: owner === true && trustedDesktopPage, nativeGuard });
 
 
+  const switching = !!document && !!appState && (document.app.id !== selected.id || appState.appId !== selected.id);
+
   return (
     <div id="mini-app-content" role="tabpanel" aria-labelledby={`mini-app-tab-${selected.id}`} tabIndex={0} className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-focus">
-      {document && appState ? <>
+      {document && appState && !switching ? <>
         {managedSite || managedHongguo
           ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState}
             site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onSiteUrlChange={onSiteUrlChange} />

@@ -745,6 +745,18 @@ describe("MiniAppsPanelViews", () => {
       })));
       expect(host.querySelector('[data-testid="mock-github-activity-whole-page"]')).not.toBeNull();
     });
+
+    it("shows Opening… while document or appState is still switching to a different selected app", async () => {
+      const appA = makeSummary({ id: "app_a", title: "Alpha" });
+      const appB = makeSummary({ id: "app_b", title: "Activities", dashboardIdentity: "usage" });
+      await render(createElement(MiniAppContent, baseContentProps({
+        selected: appB,
+        document: makeDoc(appA),
+        appState: makeState({ appId: appA.id }),
+        currentHead: false,
+      })));
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(t("computer.miniApps.opening"));
+    });
   });
 
   describe("MiniAppsHeader maximize and fullscreen controls", () => {
@@ -898,6 +910,34 @@ describe("MiniAppsPanelViews", () => {
 
       await act(async () => root.render(createElement(MiniAppsHeader, props(true))));
       expect(host.querySelector<HTMLButtonElement>("[data-mini-app-pip]")!.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("keeps tab focus outline inset and tablist padded so focus-visible ring is not clipped", async () => {
+      const appA = makeSummary({ id: "app_a", title: "Activities" });
+      await render(createElement(MiniAppsHeader, {
+        apps: [appA],
+        selected: appA,
+        selectedId: appA.id,
+        selectedUpdate: null,
+        barCollapsed: false,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        canReorder: false,
+        libraryPopover: null,
+        tabListRef: createRef<HTMLDivElement>(),
+        choose: vi.fn(),
+        toggleBar: vi.fn(),
+        onReorder: vi.fn(),
+        onAddArchived: vi.fn(),
+        onRestorePrevious: vi.fn(),
+        onRefresh: vi.fn(),
+      }));
+      const tablist = host.querySelector<HTMLElement>('[role="tablist"]')!;
+      const tab = host.querySelector<HTMLButtonElement>('[role="tab"]')!;
+      expect(tablist.className).toContain("p-0.5");
+      expect(tab.className).toContain("focus-visible:outline-offset-[-2px]");
     });
   });
 });
