@@ -4,7 +4,7 @@ The user's assistant owns the existing daily 00:00 Asia/Shanghai schedule.
 The upstream developer checks the personal repository when that schedule runs; no
 second scheduler is needed.
 
-`origin` targets the standalone `MashellHan/mymausbot` repository. `upstream`
+`origin` targets the standalone `MashellHan/MausBot` repository. `upstream`
 tracks read-only `milind-soni/OpenMausBot`; `legacy-fork` names the old
 `MashellHan/openmausbot` repository and its historical PR, review and CI links.
 Use the authoritative migration mapping for new PR and issue numbers. Never

@@ -322,10 +322,10 @@ describe("overnight QA runner", () => {
       "qa:untriaged",
     ]);
 
-    expect(resolveGitHubRepository(process.cwd(), { GITHUB_REPOSITORY: "MashellHan/mymausbot" })).toBe("MashellHan/mymausbot");
+    expect(resolveGitHubRepository(process.cwd(), { GITHUB_REPOSITORY: "MashellHan/MausBot" })).toBe("MashellHan/MausBot");
     const execCalls: Array<{ cmd: string; args: string[] }> = [];
     const fallbackApi = createOvernightGitHubApi({
-      env: { GITHUB_REPOSITORY: "MashellHan/mymausbot" },
+      env: { GITHUB_REPOSITORY: "MashellHan/MausBot" },
       exec: ((cmd: string, args: string[]) => {
         execCalls.push({ cmd, args });
         if (args[0] === "--version") return "gh version 2.0.0";
@@ -336,7 +336,7 @@ describe("overnight QA runner", () => {
     expect(issues).toEqual([{ number: 1 }]);
     expect(execCalls[1]).toEqual({
       cmd: "gh",
-      args: ["api", "--method", "GET", "/repos/MashellHan/mymausbot/issues?state=open&labels=qa:overnight"],
+      args: ["api", "--method", "GET", "/repos/MashellHan/MausBot/issues?state=open&labels=qa:overnight"],
     });
   });
 });

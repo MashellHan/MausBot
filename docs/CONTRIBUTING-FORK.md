@@ -1,7 +1,7 @@
 # Personal repository workflow
 
 This standalone repository (`fork=false`) preserves upstream licensing and history.
-`origin` is `MashellHan/mymausbot`; `upstream` tracks read-only
+`origin` is `MashellHan/MausBot`; `upstream` tracks read-only
 `milind-soni/OpenMausBot`. `legacy-fork` names the former
 `MashellHan/openmausbot` repository, whose PR, issue, review and CI links are
 historical. Never push to `upstream` or `legacy-fork`.
@@ -11,7 +11,7 @@ product and security requirements.
 
 The product name is exactly lowercase `mymausbot`, including desktop bundles,
 window titles and phone installation metadata. Updates come from
-`MashellHan/mymausbot`. Keep existing application IDs, data paths, pairing and
+`MashellHan/MausBot`. Keep existing application IDs, data paths, pairing and
 protocol identifiers compatible, and preserve upstream attribution during sync.
 
 - Commit each coherent, working slice with a message describing behavior and
@@ -55,7 +55,7 @@ protocol identifiers compatible, and preserve upstream attribution during sync.
 - The user has authorized reviewed merges into the personal repository. Lead
   decides merge order and merges only after Reviewer has no unresolved findings
   and required checks pass. Create PRs and push feature branches only to
-  verified `origin` at `MashellHan/mymausbot`.
+  verified `origin` at `MashellHan/MausBot`.
 - Old `MashellHan/openmausbot` PR and issue numbers are historical. Use the
   authoritative migration mapping for new numbers; do not infer them from old links.
 - For upstream sync, record exact source SHAs and any new upstream commit range.
