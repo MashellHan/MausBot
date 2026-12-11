@@ -37,6 +37,7 @@ vi.mock("./lazy-screens", async original => ({ ...await original<typeof import("
 vi.mock("@/components/EngineLibrary", () => ({ engineReady: (instance: { snapshot: { state: string; authenticated?: boolean } }) =>
   instance.snapshot.state === "available" && instance.snapshot.authenticated !== false }));
 import { AppNotices } from "./AppNotices";
+import { Select } from "./Select";
 import { TwoPlacesCard } from "./TwoPlacesCard";
 import { BOAT_OFFER_NOTICE, CLOUD_INTRO, GROK_MOVE_NOTICE, launchNotice, localDay, MODELGO_OFFER_NOTICE, PRODUCT_HUNT_NOTICE, PRODUCT_HUNT_UNTIL, PRODUCT_HUNT_URL, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { BOAT_OFFER, boatClaimMailto } from "@/lib/boat-offer";
@@ -126,6 +127,8 @@ type Node = ReactElement<Record<string, any>>;
 const nodes = (value: ReactNode): Node[] => {
   if (!isValidElement(value)) return [];
   const node = value as Node;
+  // Select calls hooks of its own; these tests unfold only the notices' own components.
+  if (node.type === Select) return [node];
   if (typeof node.type === "function") return nodes((node.type as (props: unknown) => ReactNode)(node.props));
   return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
 };
@@ -1136,6 +1139,13 @@ describe("the Simple mode popup after the update", () => {
     session.clear();
     expect(await launch()).not.toContain(TITLE);
     expect(prompts()).toHaveLength(2);
+  });
+
+  it("starts the language picker at the server's language, else the language the page shows", async () => {
+    f.state.config.language = "fr";
+    expect(await launch()).toContain('<option value="fr" selected="">Français</option>');
+    f.state.config.language = "";
+    expect(await relaunch()).toContain('<option value="en" selected="">English</option>');
   });
 
   it("changes the mode live from the popup, both ways, while its words stay", async () => {

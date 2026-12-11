@@ -152,6 +152,13 @@ describe("configuration boundaries", () => {
     expect(() => parseConfigPatch({ tts: { fishModel: "s1" } })).toThrow("fishModel");
   });
 
+  it("accepts only a call pause between half a second and five seconds", () => {
+    for (const callPauseMs of [500, 1_700, 5_000]) {
+      expect(parseConfigPatch({ tts: { callPauseMs } }).tts).toEqual({ callPauseMs });
+      expect(parseStoredConfig({ tts: { callPauseMs } }).tts).toEqual({ callPauseMs });
+    }
+    for (const callPauseMs of [499, 5_001, 1_700.5]) expect(() => parseConfigPatch({ tts: { callPauseMs } })).toThrow("callPauseMs");
+  });
   it("defaults to what each host holds, and a saved number wins except over a plan's limit", () => {
     const GB = 1024 ** 3;
     const desktop = (gb: number) => ({ memoryGate: false, totalBytes: gb * GB, oneThreadPerBot: false });
