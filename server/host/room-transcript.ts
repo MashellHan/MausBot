@@ -1,6 +1,6 @@
 import { DRAIN_COALESCE_MAX_ITEMS } from "../admission.ts";
 import { digestPromptLine } from "../digest.ts";
-import { escapeNotes, peerProvenanceNote, webhookPostNote } from "../peer-provenance.ts";
+import { escapeNotes, peerProvenanceNote, sentFromDevicePrefix, webhookPostNote } from "../peer-provenance.ts";
 import { lineNote } from "../provenance-label.ts";
 import { peerName } from "../peer-roster.ts";
 import { roomReactionNote } from "../reactions.ts";
@@ -63,7 +63,10 @@ export function createRoomTranscript({ store, teammateReportContext }: RoomTrans
         if (m.webhookPost && m.role === "bot") return `${webhookPostNote(m.from?.name ?? "Bot")}\n${speaker}: ${JSON.stringify(body)}`;
         const note = lineNote(m, { shared: false, name: () => person });
         if (note) return `${note}\n${speaker}: ${JSON.stringify(body)}${felt}`;
-        const line = `${speaker}: ${body}${felt}`;
+        const devicePrefix = m.role === "user" && !m.peerAsk && !m.aside && !m.relayed && m.via !== "api"
+          ? sentFromDevicePrefix(m.fromDevice)
+          : "";
+        const line = `${devicePrefix}${speaker}: ${body}${felt}`;
         if (!m.peerPost || !m.from || m.from.botId === readerBotId) return line;
         return `${peerProvenanceNote({ botName: m.from.name, delivery: "post_to_room", unattended: m.peerPost.unattended })}\n${line}`;
       });

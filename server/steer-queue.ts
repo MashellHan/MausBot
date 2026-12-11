@@ -33,6 +33,7 @@ interface QueueEntry {
     peerAsk?: Message["peerAsk"];
     origin?: WorkOrigin;
     sender?: ResolvedSender;
+    fromDevice?: string;
     trigger?: UsageTrigger;
     queuedAt: number;
     via?: "call";
@@ -145,7 +146,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; showInSnapshot?: boolean; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; fromDevice?: string; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; showInSnapshot?: boolean; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -162,6 +163,7 @@ export function queueSteeredMessage(
     peerAsk: options.peerAsk,
     ...(options.origin ? { origin: options.origin } : {}),
     sender: options.sender,
+    ...(options.fromDevice ? { fromDevice: options.fromDevice } : {}),
     trigger: options.trigger,
     queuedAt: options.queuedAt ?? Date.now(),
     ...spokenLineFields(options.via, options.callId),
@@ -285,6 +287,7 @@ export function drainSteeredMessages(
           queueId: item.messageId,
           peerAsk: item.peerAsk,
           sender: item.sender,
+          ...(item.fromDevice ? { fromDevice: item.fromDevice } : {}),
           ...spokenLineFields(item.via, item.callId),
           ...(item.fromApp ? { fromApp: item.fromApp } : {}),
           ...(item.pointedRefs?.length ? { pointed: item.pointedRefs } : {}),

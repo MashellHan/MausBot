@@ -22,7 +22,7 @@ import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed
 import { refusalBody } from "../user-errors.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { promptWithReply, type PersonName } from "../replies.ts";
-import { clientGroupPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
+import { clientGroupPatchViolation, requestFromDevice, requestSource, type RequestAuth } from "../request-auth.ts";
 import type { RoomContextTracker } from "../room-context.ts";
 import { parseConversationTurnTimeout } from "../room-turn-timeout.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -427,6 +427,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (via) {
         console.warn(`room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
       }
+      const fromDevice = via ? undefined : requestFromDevice(auth, req.headers);
       const receipt = await sendSequencer.run(
         sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
         sendFingerprint(text, replyTo?.id, channelMode),
@@ -486,13 +487,14 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
               mode: channelMode,
               via,
               sender: messageSender(auth),
+              ...(fromDevice ? { fromDevice } : {}),
               trigger,
               mentions,
               ...(pick ? { pointed: pick } : {}),
             });
             return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt };
           }
-          const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), trigger, threadId, mentions, ...(pick ? { pointed: pick } : {}) });
+          const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), ...(fromDevice ? { fromDevice } : {}), trigger, threadId, mentions, ...(pick ? { pointed: pick } : {}) });
           return { ok: true as const, threadId, message };
         },
       );

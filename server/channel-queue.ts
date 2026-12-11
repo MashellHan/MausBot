@@ -16,6 +16,7 @@ export interface ChannelQueueItem {
   mode: "chat" | "goal";
   via?: "api";
   sender?: ResolvedSender;
+  fromDevice?: string;
   trigger?: UsageTrigger;
   reaction?: string;
   /** Bot ids picked from the @ list; the turn that drains this line reads its @names with them. */
@@ -66,6 +67,7 @@ export function queueChannelMessage(
     mode?: "chat" | "goal";
     via?: "api";
     sender?: ResolvedSender;
+    fromDevice?: string;
     trigger?: UsageTrigger;
     reaction?: string;
     mentions?: string[];
@@ -82,6 +84,7 @@ export function queueChannelMessage(
     mode: options.mode ?? "chat",
     via: options.via,
     sender: options.sender,
+    ...(options.fromDevice ? { fromDevice: options.fromDevice } : {}),
     trigger: options.trigger,
     ...(options.reaction ? { reaction: options.reaction } : {}),
     ...(options.mentions?.length ? { mentions: options.mentions } : {}),

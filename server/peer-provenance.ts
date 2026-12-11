@@ -5,7 +5,7 @@ import { redactSecretsInText } from "../shared/redact.ts";
 import type { RoutineRunTrigger } from "../shared/routines.ts";
 import type { WireMessage as Message } from "../shared/wire.ts";
 import { peerName } from "./peer-roster.ts";
-import { AUTHORITY, botWho, fromNoteWith, informationOnly, lineNote, type LineLabels, type ProvenanceLine } from "./provenance-label.ts";
+import { AUTHORITY, botWho, fromNoteWith, informationOnly, lineNote, noteField, type LineLabels, type ProvenanceLine } from "./provenance-label.ts";
 
 const REQUEST_QUOTE_MAX = 400;
 
@@ -124,7 +124,7 @@ export function reportNote(rawName: string): string {
 }
 
 const DELIVERED_NOTES = ["message from", "delegated by", "thread opened by", "retry requested by", "aside from"];
-const NOTE_OPENINGS = [...DELIVERED_NOTES, "from", "messages this conversation", "delivered earlier by", "posted by", "assigned by",
+const NOTE_OPENINGS = [...DELIVERED_NOTES, "from", "sent from", "messages this conversation", "delivered earlier by", "posted by", "assigned by",
   "report from", "teammate report", "teammate result", "thread you opened", "incident report", "escalation notice"].map(opening => opening.split(" "));
 const HEADER_WORDS = new Set(["openmausbot", "omb"]);
 const FIRST_WORDS = new Set([...NOTE_OPENINGS.map(words => words[0]!), ...HEADER_WORDS]);
@@ -188,13 +188,22 @@ export function peerLineText(rawName: string, text: string, kind: "report" | "de
   return `${fromNoteWith(botWho(peerName(rawName)), "message", AUTHORITY.info, "delivered earlier, not your user; an older note it opens with says what it is")}\n${JSON.stringify(note + escapeNotes(text.slice(note.length)))}`;
 }
 
+export function sentFromDevicePrefix(fromDevice: string | undefined): string {
+  const device = fromDevice ? noteField(fromDevice) : "";
+  return device ? `[Sent from ${device}]\n` : "";
+}
+
 /** A person-role line as a bot reads it: the person's own typed line in a one-on-one chat as it is; every other one
  * (relayed, through the API, or one person of several in a shared chat) under its note, an information-only body
  * JSON-encoded so it cannot start a line of its own that reads as the person. */
 export function labelledLine(line: ProvenanceLine, text: string, labels: LineLabels): string {
   const note = lineNote(line, labels);
-  if (!note) return text;
-  return `${note}\n${informationOnly(note) ? JSON.stringify(escapeNotes(text)) : escapeNotes(text)}`;
+  const devicePrefix = line.role === "user" && !line.peerAsk && !line.aside && !line.relayed && line.via !== "api"
+    ? sentFromDevicePrefix(line.fromDevice)
+    : "";
+  if (!note) return devicePrefix ? `${devicePrefix}${escapeNotes(text)}` : text;
+  const body = informationOnly(note) ? JSON.stringify(escapeNotes(text)) : escapeNotes(text);
+  return `${note}\n${devicePrefix}${body}`;
 }
 
 export function peerProvenanceAuthor(text: string): string | null {

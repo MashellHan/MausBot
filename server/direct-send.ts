@@ -24,6 +24,8 @@ export interface DirectSendInput {
   sendId?: string;
   replyTo?: Message;
   sender?: ResolvedSender;
+  /** Sanitized label of the remote device (paired session or trusted owner proxy) that sent this message; absent for local desktop sends. */
+  fromDevice?: string;
   trigger: UsageTrigger;
   via?: "call";
   callId?: string;
