@@ -2,7 +2,7 @@
 // beside the announcement cards, and handed to pages with them at GET /api/announcements.
 import { join } from "node:path";
 
-import bundledReleasesJson from "../../announcements/releases.json" with { type: "json" };
+import bundledReleasesJson from "../../docs/announcements/releases.json" with { type: "json" };
 import { parseReleaseFeed, RELEASES_URL, type ReleaseEntry, type ReleaseFeed } from "../../shared/release-notes.ts";
 import { DATA_DIR } from "../config.ts";
 import { RemoteJsonFile, type RemoteFileOptions } from "./remote-file.ts";

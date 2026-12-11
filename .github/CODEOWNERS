@@ -5,8 +5,8 @@
 /server/enterprise.test.ts      @milind-soni
 /server/brand.ts                @milind-soni
 /server/tunnel.ts               @milind-soni
-/cloudflare/control-plane/      @milind-soni
+/infra/cloudflare/control-plane/      @milind-soni
 /LICENSE                        @milind-soni
-/LICENSING.md                   @milind-soni
-/CLA.md                         @milind-soni
+/docs/LICENSING.md                   @milind-soni
+/docs/CLA.md                         @milind-soni
 /.github/                       @milind-soni

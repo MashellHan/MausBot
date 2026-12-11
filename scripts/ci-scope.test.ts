@@ -113,7 +113,7 @@ const checks = (...areas: string[]) => [...new Set(areas.flatMap((area) => AREA_
 describe("CI path scope", () => {
   it("runs only the docs tests, without the build, for documentation, its evidence and the docs site", () => {
     expect(selectCiScope([
-      "README.md", "AGENTS.md", "docs/guide.md", "docs/nested/guide.md", ".github/FUNDING.yml", "apps/docs/content/index.mdx",
+      "README.md", "AGENTS.md", "docs/guide.md", "docs/nested/guide.md", ".github/FUNDING.yml", "docs/site/content/index.mdx",
       ".agents/team/playbook.md", ".agents/team/roles/leader.md", ".agents/team/roles/upstream.md",
       "docs/verification/evidence/mentions/rtl-dom.json", "docs/screenshots/home.png",
     ])).toEqual({ areas: ["docs"], checks: ["docs-tests"] });
@@ -125,7 +125,7 @@ describe("CI path scope", () => {
   });
 
   it("runs the build, macOS full tests and renderer smoke for a wider renderer change", () => {
-    expect(selectCiScope(["src/App.tsx", "public/icon.svg", "cloud-buy-preview.html", "src/locales/en.json", "docs/guide.md"]))
+    expect(selectCiScope(["src/App.tsx", "public/icon.svg", "src/previews/cloud-buy-preview.html", "src/locales/en.json", "docs/guide.md"]))
       .toEqual({ areas: ["docs", "web"], checks: ["build", "docs-tests", "host-tests", "ui-smoke"] });
   });
 
@@ -137,7 +137,7 @@ describe("CI path scope", () => {
 
   it.each([
     ["server/index.ts"], ["shared/types.ts"], ["companion/src/index.ts"],
-    ["skills/pdf/SKILL.md"], ["Dockerfile"], ["deploy/podman/run.sh"],
+    ["skills/pdf/SKILL.md"], ["Dockerfile"], ["infra/deploy/podman/run.sh"],
     ...SRC_OUTSIDE_RENDERER.map((file) => [file]),
   ])("runs every check that runs the server for %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
@@ -159,32 +159,32 @@ describe("CI path scope", () => {
       expect(selectCiScope([file]).checks).not.toContain("windows-cua");
     });
 
-  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks for the desktop's %j", (file) => {
+  it.each([["electron/main.mjs"], ["electron/build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks for the desktop's %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: checks("server") });
   });
 
   it("runs nothing beyond static, which validates them, for the announcements file, its schema and pictures", () => {
-    expect(selectCiScope(["announcements/announcements.json", "announcements/announcements.schema.json", "announcements/images/phone.png"]))
+    expect(selectCiScope(["docs/announcements/announcements.json", "docs/announcements/announcements.schema.json", "docs/announcements/images/phone.png"]))
       .toEqual({ areas: ["announcements"], checks: [] });
-    expect(selectCiScope(["announcements/announcements.json", "docs/announcements.md"])).toEqual({ areas: ["announcements", "docs"], checks: ["docs-tests"] });
+    expect(selectCiScope(["docs/announcements/announcements.json", "docs/announcements.md"])).toEqual({ areas: ["announcements", "docs"], checks: ["docs-tests"] });
   });
 
   it("runs only the control-plane job for the control plane", () => {
-    expect(selectCiScope(["cloudflare/control-plane/src/index.ts"])).toEqual({ areas: ["control-plane"], checks: ["control-plane"] });
+    expect(selectCiScope(["infra/cloudflare/control-plane/src/index.ts"])).toEqual({ areas: ["control-plane"], checks: ["control-plane"] });
   });
 
   it("keeps broker-only changes on their own checked and tested job", () => {
-    expect(selectCiScope(["cloudflare/composio-broker/src/index.ts"]))
+    expect(selectCiScope(["infra/cloudflare/composio-broker/src/index.ts"]))
       .toEqual({ areas: ["broker"], checks: ["build", "control-plane"] });
-    expect(ciOutputs(selectCiScope(["cloudflare/composio-broker/src/index.ts"]), LINUX).jobs).toEqual(["control-plane"]);
+    expect(ciOutputs(selectCiScope(["infra/cloudflare/composio-broker/src/index.ts"]), LINUX).jobs).toEqual(["control-plane"]);
   });
 
-  it.each([["relay/src/server.ts"], ["relay/pnpm-lock.yaml"], ["relay/Dockerfile"], ["relay/deploy/Caddyfile"], ["relay/README.md"]])(
+  it.each([["infra/relay/src/server.ts"], ["infra/relay/pnpm-lock.yaml"], ["infra/relay/Dockerfile"], ["infra/relay/deploy/Caddyfile"], ["infra/relay/README.md"]])(
     "runs only the relay job for the relay's %j", (file) => {
       expect(selectCiScope([file])).toEqual({ areas: ["relay"], checks: ["relay"] });
     });
 
-  it.each([["pwa-relay/src/bridge.ts"], ["pwa-relay/pnpm-lock.yaml"], ["pwa-relay/deploy/Caddyfile"], ["pwa-relay/deploy/Dockerfile"]])(
+  it.each([["infra/pwa-relay/src/bridge.ts"], ["infra/pwa-relay/pnpm-lock.yaml"], ["infra/pwa-relay/deploy/Caddyfile"], ["infra/pwa-relay/deploy/Dockerfile"]])(
     "runs only the pwa-relay job for the pwa-relay's %j", (file) => {
       expect(selectCiScope([file])).toEqual({ areas: ["pwa-relay"], checks: ["pwa-relay"] });
     });
@@ -195,7 +195,7 @@ describe("CI path scope", () => {
   });
 
   it("selects every area's checks for a change across areas", () => {
-    expect(selectCiScope(["src/App.tsx", "src/locales/de.json", "cloudflare/control-plane/src/index.ts"]))
+    expect(selectCiScope(["src/App.tsx", "src/locales/de.json", "infra/cloudflare/control-plane/src/index.ts"]))
       .toEqual({ areas: ["control-plane", "locales", "web"], checks: ["build", "control-plane", "host-tests", "locale-tests", "ui-smoke"] });
   });
 
@@ -458,7 +458,7 @@ describe("Windows on a pull request", () => {
   });
 
   it.each([
-    "electron/main.mjs", "build/installer.nsh", "electron-builder.yml", "maus.ps1", "scripts/build-cua-win.mjs",
+    "electron/main.mjs", "electron/build/installer.nsh", "electron-builder.yml", "infra/maus.ps1", "scripts/build-cua-win.mjs",
     "scripts/smoke-cua-win-embedded.mjs", "server/win32-paths.ts", "server/shell/windows.ts", "server/foo.win32.test.ts",
     ".github/workflows/package-win.yml", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitattributes", "vite.config.ts",
     "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml", "scripts/ci-scope.mjs",
@@ -547,7 +547,7 @@ describe("the repository's import graph", () => {
     const frameSmoke = readFileSync(join(ROOT, "scripts/smoke-app-frames.mjs"), "utf8");
     expect(frameSmoke).toContain('resolveDir: join(ROOT, "src/components/app")');
     expect(frameSmoke).toContain("from \\\"./app-frame-host.ts\\\"");
-    const runtime = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "cloudflare"]
+    const runtime = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "infra/cloudflare"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .filter((file) => !TEST_FILE.test(relative(ROOT, file).split("\\").join("/")));
     expect(runtime.length).toBeGreaterThan(500);
@@ -558,7 +558,7 @@ describe("the repository's import graph", () => {
   });
 
   it("runs every test outside the renderer that reads a translation other than English with the locale tests", () => {
-    const files = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "cloudflare"]
+    const files = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "infra/cloudflare"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       // The selection, delivery, and upstream-sync audit classifiers name the catalogs without reading them.
       .filter((file) => !/[/\\](?:ci-scope|ci-pr-size|desktop-delivery|upstream-sync-audit)\.(?:mjs|test\.ts)$/.test(file));
@@ -583,8 +583,8 @@ describe("the repository's import graph", () => {
     const inStatic = (ci.jobs.static.steps as { run?: string }[]).flatMap((step) => step.run?.startsWith("pnpm exec vitest run ") ? step.run.split(" ").slice(4) : []);
     expect(inStatic).toContain("scripts/testing/verification-docs.test.ts");
     // A docs path a test reads from the repository root: join(ROOT, "docs", ...), new URL("docs/...", ROOT) or read("docs/...").
-    const DOCS_READ = /(?:(?:join|resolve)\(\s*ROOT\s*,\s*|new URL\(\s*|\bread\w*\(\s*)["'`]((?:apps\/docs|docs)\b[^"'`]*|[A-Z][A-Z_]+\.md)["'`]/g;
-    const readers = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "src", "cloudflare"]
+    const DOCS_READ = /(?:(?:join|resolve)\(\s*ROOT\s*,\s*|new URL\(\s*|\bread\w*\(\s*)["'`](docs\/(?!announcements\/|examples\/)[^"'`]*|[A-Z][A-Z_]+\.md)["'`]/g;
+    const readers = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "src", "infra/cloudflare"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .filter((file) => /\.(?:test|node-test)\.[cm]?[jt]sx?$/.test(file) && !file.endsWith("ci-scope.test.ts"))
       .filter((file) => [...readFileSync(file, "utf8").replace(/(["'`])\s*,\s*(["'`])/g, "/").matchAll(DOCS_READ)]
@@ -595,7 +595,7 @@ describe("the repository's import graph", () => {
   });
 
   it("never loads a test file from other code, so a test under scripts/ affects only the jobs that run it", () => {
-    const code = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "src", "cloudflare"]
+    const code = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "src", "infra/cloudflare"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)));
     const loaders = code.filter((file) => imports(file).some((target) => /\.test\.[cm]?[jt]sx?$/.test(target)));
     expect(loaders.map((file) => relative(ROOT, file))).toEqual([]);
@@ -1036,10 +1036,10 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     for (const [source, job] of [
       ["evals/runners/run-evals.ts", "behavior-evals"],
       ["enterprise/license.ts", "foss"],
-      ["relay/src/server.ts", "relay"],
+      ["infra/relay/src/server.ts", "relay"],
       ["companion/src/e2e/vectors/v1.json", "relay"],
-      ["cloudflare/control-plane/src/index.ts", "control-plane"],
-      ["pwa-relay/src/bridge.ts", "pwa-relay"],
+      ["infra/cloudflare/control-plane/src/index.ts", "control-plane"],
+      ["infra/pwa-relay/src/bridge.ts", "pwa-relay"],
     ] as const) {
       const plan = selectCheckPlan({ files: [source], policy, fastPr: true, present: () => true });
       expect(plan.scope.checks, source).toEqual(["build", job]);
@@ -1057,7 +1057,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     for (const [source, job] of [
       ["evals/runners/run-evals.ts", "behavior-evals"],
       ["enterprise/license.ts", "foss"],
-      ["relay/src/server.ts", "relay"],
+      ["infra/relay/src/server.ts", "relay"],
       ["companion/src/e2e/vectors/v1.json", "relay"],
     ] as const) {
       const { directory, git, base } = fixture(source);

@@ -30,7 +30,7 @@ it("renders canonical DuckDB month buckets and sorts the complete ledger across 
       ('Food', '2026-11-06', '-100.00', 'Card', 'Daily', 'CNY', 'Synthetic groceries'),
       ('Transfer', '2026-11-06', '30.00', 'Card', 'Daily', 'CNY', 'Synthetic income')) AS added(category, date, amount, account, book, currency, note)` });
     (view as unknown as { mausApp: unknown }).mausApp = { query, onDataChanged: (listener: () => void) => { changed = listener; } };
-    view.document.write(readFileSync(new URL("../../examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8"));
+    view.document.write(readFileSync(new URL("../../docs/examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8"));
     await vi.waitFor(() => expect(text("daily-trend")).toContain("Peak 100.00"), { timeout: 15_000 });
     expect(text("records-totals")).toContain("156.40");
     expect(text("records-totals")).toContain("Spending entries: 2");

@@ -24,6 +24,7 @@ const page = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 function railPage(): Plugin {
   const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
     if (req.url === "/rail" || req.url?.startsWith("/rail?")) req.url = `/rail.html${req.url.slice("/rail".length)}`;
+    else if (/^\/[^/?]+-preview\.html(?:\?|$)/.test(req.url ?? "")) req.url = `/src/previews${req.url}`;
     next();
   };
   return {
@@ -38,7 +39,7 @@ function pwaCloudflareHeaders(): Plugin {
     name: "pwa-cloudflare-headers",
     apply: "build",
     writeBundle(options) {
-      const source = fileURLToPath(new URL("./deploy/pwa-cf/public/_headers", import.meta.url));
+      const source = fileURLToPath(new URL("./infra/deploy/pwa-cf/public/_headers", import.meta.url));
       if (!existsSync(source)) return;
       const outDir = options.dir ? resolve(options.dir) : fileURLToPath(new URL("./dist", import.meta.url));
       mkdirSync(outDir, { recursive: true });
@@ -56,7 +57,7 @@ const include = [
   "packages/**/*.test.ts",
   "companion/**/*.test.ts",
   "enterprise/**/*.test.ts",
-  "connector/**/*.test.ts",
+  "infra/connector/**/*.test.ts",
   "scripts/**/*.test.mjs",
   "scripts/**/*.test.ts",
 ];

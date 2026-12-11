@@ -10,7 +10,7 @@ import { startFakeDocker } from "./fake-compose-fixture.ts";
 
 import { parseRun, parseRunner } from "../../server/server-update.ts";
 
-const DEPLOY = join(import.meta.dirname, "..", "..", "deploy");
+const DEPLOY = join(import.meta.dirname, "..", "..", "infra", "deploy");
 const RUNNER = join(DEPLOY, "update-runner.sh");
 
 const REPO = "ghcr.io/mashellhan/mymausbot";

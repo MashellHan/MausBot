@@ -62,7 +62,7 @@ refusing the bump if `DATA_FORMAT` would skip past an unpublished reader and
 writing `server/data-format-released.json` into the version-bump commit. The
 next release's changes are tested against that record, so a version never
 writes data the last published release cannot read
-([CONTRIBUTING.md, "Changing how data is stored"](../CONTRIBUTING.md#changing-how-data-is-stored)).
+([CONTRIBUTING.md, "Changing how data is stored"](../.github/CONTRIBUTING.md#changing-how-data-is-stored)).
 A version bump made by hand needs the same command, or
 `server/data-format.test.ts` fails on the mismatched version.
 

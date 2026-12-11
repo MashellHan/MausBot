@@ -217,7 +217,7 @@ describe("persistent Mini App frame", () => {
     } });
     const child = new HappyWindow({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } });
     try {
-      const html = await readFile("examples/mini-apps/agent-team/index.html", "utf8");
+      const html = await readFile("docs/examples/mini-apps/agent-team/index.html", "utf8");
       const published = await apps.publish(owner, { requestKey: "trace-fixture", expectedRevision: 0,
         slug: "trace-fixture", title: "Synthetic trace", description: "Synthetic activity fixture",
         bindings: [], dashboardKind: "agent-team", html }, undefined, true);

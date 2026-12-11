@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../announcements/announcements.schema.json",
+  "$schema": "../../../docs/announcements/announcements.schema.json",
   "version": 1,
   "updatedAt": "2026-12-01T09:00:00Z",
   "cards": [

@@ -5,7 +5,7 @@ import { randomUuid } from "@/lib/random-uuid";
 import { api } from "@/state/store";
 import type { MiniAppDataset, MiniAppMutationResult, MiniAppSources, MiniAppSummary } from "../../../shared/mini-apps";
 import { BOOKKEEPING_FIELDS, createBookkeepingPublish, suggestedBookkeepingColumns, type BookkeepingColumns } from "../../../shared/bookkeeping-mini-app";
-import bookkeepingHtml from "../../../examples/mini-apps/bookkeeping/index.html?raw";
+import bookkeepingHtml from "../../../docs/examples/mini-apps/bookkeeping/index.html?raw";
 import { SourceTablePreview } from "./SourceTablePreview";
 import { Select } from "../Select";
 import { miniAppNativeFrameGuard } from "./native-frame-guard";

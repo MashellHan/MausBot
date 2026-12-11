@@ -53,9 +53,9 @@ function main() {
   const plan = selectCheckPlan({ files: source.files, policy, lines: changedCodeLines(source.base), mode: process.env.MAUSBOT_CI_MODE || "shadow" });
   console.log(JSON.stringify({ ...plan, source }, null, 2));
   if (action === "plan") return;
-  const nativeRelay = plan.nativeRelay || extra.some((file) => file.startsWith("relay/test/"));
-  const nativePwaRelay = plan.nativePwaRelay || extra.some((file) => file.startsWith("pwa-relay/test/"));
-  const files = [...new Set([...plan[action], ...extra.filter((file) => !file.startsWith("relay/test/") && !file.startsWith("pwa-relay/test/"))])].sort();
+  const nativeRelay = plan.nativeRelay || extra.some((file) => file.startsWith("infra/relay/test/"));
+  const nativePwaRelay = plan.nativePwaRelay || extra.some((file) => file.startsWith("infra/pwa-relay/test/"));
+  const files = [...new Set([...plan[action], ...extra.filter((file) => !file.startsWith("infra/relay/test/") && !file.startsWith("infra/pwa-relay/test/"))])].sort();
   if (!files.length && !nativeRelay && !nativePwaRelay) throw new Error("No mapped contract test: supply --test <file>, then record the mapping for review");
   const slot = acquireLocalTestSlot({ label: `check:${action}`, detectBuildProcess: process.env.OMB_LOCAL_LOCK_DIR ? () => false : undefined });
   try {
@@ -67,14 +67,14 @@ function main() {
     const workers = slot.buildActive ? 1 : localVitestWorkers(action);
     const env = { OMB_VITEST_WORKERS: String(workers), OMB_VITEST_E2E: "all", OMB_DASHBOARD_UI: files.includes("scripts/testing/local-dashboard-ui.e2e.test.ts") ? "1" : "0" };
     const result = files.length ? spawnSync(process.execPath, command, { stdio: "inherit", env: { ...process.env, ...env } }) : null;
-    const nativeCommand = nativeRelay ? ["pnpm", "--dir", "relay", "test"] : null;
+    const nativeCommand = nativeRelay ? ["pnpm", "--dir", "infra/relay", "test"] : null;
     const nativeResult = nativeCommand ? spawnSync(nativeCommand[0], nativeCommand.slice(1), { encoding: "utf8", env: process.env }) : null;
     const nativeOutput = `${nativeResult?.stdout ?? ""}${nativeResult?.stderr ?? ""}`;
     if (nativeResult) {
       process.stdout.write(nativeOutput);
       writeFileSync(join(directory, "relay.tap"), nativeOutput);
     }
-    const nativePwaCommand = nativePwaRelay ? ["pnpm", "--dir", "pwa-relay", "test"] : null;
+    const nativePwaCommand = nativePwaRelay ? ["pnpm", "--dir", "infra/pwa-relay", "test"] : null;
     const nativePwaResult = nativePwaCommand ? spawnSync(nativePwaCommand[0], nativePwaCommand.slice(1), { encoding: "utf8", env: process.env }) : null;
     const nativePwaOutput = `${nativePwaResult?.stdout ?? ""}${nativePwaResult?.stderr ?? ""}`;
     if (nativePwaResult) {

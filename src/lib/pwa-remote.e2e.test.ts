@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { startBridge, type BridgeServer } from "../../pwa-relay/src/bridge.ts";
-import { loadConfig as loadRelayConfig } from "../../pwa-relay/src/config.ts";
+import { startBridge, type BridgeServer } from "../../infra/pwa-relay/src/bridge.ts";
+import { loadConfig as loadRelayConfig } from "../../infra/pwa-relay/src/config.ts";
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
 import { api } from "@/state/api";
 import { attachmentImageUrl, imageAttachmentFromFile } from "./composer-attachments";

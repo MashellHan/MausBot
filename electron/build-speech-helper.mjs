@@ -45,7 +45,7 @@ export function buildSpeechHelper() {
       "--options",
       "runtime",
       "--entitlements",
-      path.join(projectDir, "build", "entitlements.mac.plist"),
+      path.join(projectDir, "electron", "build", "entitlements.mac.plist"),
       speechHelperBundle,
     ],
     { stdio: "inherit", timeout: 30_000 },

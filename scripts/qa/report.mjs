@@ -25,7 +25,7 @@ export function signature(contract, platform) {
 const UNKNOWN_TEST_FILE = "unknown test file";
 
 function relativeTest(value) {
-  return String(value).replaceAll("\\", "/").match(/(?:^|\/)((?:src|server|shared|scripts|evals|cloudflare|electron)\/.*?\.test\.[cm]?[jt]sx?)$/)?.[1] ?? UNKNOWN_TEST_FILE;
+  return String(value).replaceAll("\\", "/").match(/(?:^|\/)((?:src|server|shared|scripts|evals|infra\/cloudflare|electron)\/.*?\.test\.[cm]?[jt]sx?)$/)?.[1] ?? UNKNOWN_TEST_FILE;
 }
 
 function testIssueKey(file, title, platform) {

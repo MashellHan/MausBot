@@ -20,13 +20,13 @@ release
 .wrangler/
 .dev.vars
 .dev.vars.*
-!cloudflare/control-plane/.dev.vars.example
-cloudflare/composio-broker/worker-configuration.d.ts
-cloudflare/control-plane/worker-configuration.d.ts
+!infra/cloudflare/control-plane/.dev.vars.example
+infra/cloudflare/composio-broker/worker-configuration.d.ts
+infra/cloudflare/control-plane/worker-configuration.d.ts
 .claude/worktrees/
 .vercel/
 .pi/
-relay/rust/target/
+infra/relay/rust/target/
 
 # Release signing material. The signing keys for the mobile stores belong to the
 # maintainer and never enter this repository; these patterns are the second line
@@ -36,13 +36,13 @@ relay/rust/target/
 *.keystore
 *.p12
 
-# per-tenant deploy settings (see deploy/.env.example)
-deploy/.env
+# per-tenant deploy settings (see infra/deploy/.env.example)
+infra/deploy/.env
 # update.sh's journal, log and the settings it keeps for a rollback
-deploy/.update/
-deploy/podman/.env
-deploy/podman/.env.*
-!deploy/podman/.env.example
+infra/deploy/.update/
+infra/deploy/podman/.env
+infra/deploy/podman/.env.*
+!infra/deploy/podman/.env.example
 /.env
 
 /qa-plan.json

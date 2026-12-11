@@ -10,7 +10,7 @@ import { issueLabels } from "./contracts.mjs";
 export const DEFAULT_MIN_DAILY_ISSUES = 20;
 const PROD_EXT = /\.(?:ts|tsx|mjs)$/;
 const IGNORED_PATH = /(?:\.(?:test|spec|node-test|d)\.|(?:^|\/)(?:testing|fixtures)\/|(?:^|\/)loca(?:les)\/|(?:^|\/)[^/]+-preview\.tsx$)/;
-const PROD_ROOTS = /^(?:src|server|electron|shared|pwa-relay)\//;
+const PROD_ROOTS = /^(?:src|server|electron|shared|infra\/pwa-relay)\//;
 const AUDIT_MARKER_PREFIX = "mausbot-qa-audit:";
 
 export function auditSignature(rule, target) {
@@ -19,7 +19,7 @@ export function auditSignature(rule, target) {
 
 export function classifyAuditScope(file) {
   if (/mini-apps?/i.test(file)) return { scope: "mini-apps", owner: "front" };
-  if (/(?:^|\/)pwa/i.test(file) || file.startsWith("pwa-relay/")) return { scope: "pwa", owner: "front" };
+  if (/(?:^|\/)pwa/i.test(file) || file.startsWith("infra/pwa-relay/")) return { scope: "pwa", owner: "front" };
   if (/memory/i.test(file)) return { scope: "memory", owner: "back" };
   if (file.startsWith("server/drivers/")) return { scope: "drivers", owner: "back" };
   if (/agent-team|AgentTeam|AgentTown/i.test(file)) return { scope: "agents", owner: "front" };
@@ -453,7 +453,7 @@ export function scanCodebaseFindings({
     }
   }
 
-  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|pwa-relay\/src\/|src\/components\/|src\/lib\/)/;
+  const guardedDirs = /^(?:server\/routes\/|server\/mini-apps\/|infra\/pwa-relay\/src\/|src\/components\/|src\/lib\/)/;
   for (const file of tracked) {
     if (!guardedDirs.test(file) || !isProdSource(file) || !fileExists(file)) continue;
     const isClient = file.startsWith("src/");

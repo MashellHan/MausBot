@@ -355,7 +355,7 @@ Local chat, Mini Apps, and Tailnet sync work with zero external accounts. Add op
 | Local Mini Apps & built-in dashboards | [docs/mini-apps.md](docs/mini-apps.md) · [docs/mini-app-reports.md](docs/mini-app-reports.md) |
 | Multi-device Tailnet desktop sync | [docs/desktop-companion.md](docs/desktop-companion.md) |
 | Installable Mobile PWA | [docs/phone-web-app.md](docs/phone-web-app.md) |
-| Custom engines & model providers | [docs/custom-engines.md](docs/custom-engines.md) · [Model providers](apps/docs/content/docs/providers/model-providers.mdx) |
+| Custom engines & model providers | [docs/custom-engines.md](docs/custom-engines.md) · [Model providers](docs/site/content/docs/providers/model-providers.mdx) |
 | Custom MCP servers & MCP control plane | [docs/custom-mcp-servers.md](docs/custom-mcp-servers.md) · [docs/mcp-server.md](docs/mcp-server.md) |
 | Headless CLI & CI automation | [docs/headless-cli.md](docs/headless-cli.md) |
 | Self-hosting & VPS deployment | [docs/self-hosting.md](docs/self-hosting.md) · [docs/deploy-vps.md](docs/deploy-vps.md) |
@@ -382,7 +382,7 @@ MausBot builds directly on upstream [OpenMausBot](https://github.com/milind-soni
 
 ## License
 
-[Apache License 2.0](LICENSE) © 2026 Milind Soni and OpenMausBot contributors, except `enterprise/`, which is source-available under its [own license](enterprise/LICENSE); delete that folder and what remains is the open-source edition. See [LICENSING.md](LICENSING.md).
+[Apache License 2.0](LICENSE) © 2026 Milind Soni and OpenMausBot contributors, except `enterprise/`, which is source-available under its [own license](enterprise/LICENSE); delete that folder and what remains is the open-source edition. See [docs/LICENSING.md](docs/LICENSING.md).
 
 Packaged Cua Driver components retain their upstream MIT, SIL OFL 1.1, MPL-2.0, and other dependency terms; notices and SBOMs live in [`third_party/cua-driver/`](third_party/cua-driver/).
 

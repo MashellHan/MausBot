@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { announcementProblems, lf, MAX_DAYS_AHEAD, MAX_FILE_BYTES, MAX_IMAGE_BYTES, schemaText } from "./check-announcements.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const committed = read("announcements/announcements.json");
+const committed = read("docs/announcements/announcements.json");
 const example = JSON.parse(read("scripts/testing/fixtures/announcements.example.json"));
 const NOW = Date.parse("2026-12-01T10:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,7 +21,7 @@ describe("the committed file", () => {
   });
 
   it("has its JSON Schema beside it, up to date with the app's own rules", () => {
-    expect(lf(read("announcements/announcements.schema.json")), "run node scripts/check-announcements.mjs --write-schema").toBe(schemaText());
+    expect(lf(read("docs/announcements/announcements.schema.json")), "run node scripts/check-announcements.mjs --write-schema").toBe(schemaText());
   });
 
   it("the JSON Schema an editor reads takes the committed file and the documented examples", () => {
@@ -67,7 +67,7 @@ describe("what the check refuses", () => {
 
   it("a picture that is not in the repository, or too large", () => {
     const pictured = tip({ image: { url: "https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/announcements/images/tip.png", alt: "A tip" } });
-    expect(problems(withCards(pictured))).toEqual(["tip-first-api-key: the picture announcements/images/tip.png is not in the repository"]);
+    expect(problems(withCards(pictured))).toEqual(["tip-first-api-key: the picture docs/announcements/images/tip.png is not in the repository"]);
     expect(problems(withCards(pictured), { fileSize: () => MAX_IMAGE_BYTES + 1 })[0]).toMatch(/larger than/);
     expect(problems(withCards(pictured), { fileSize: () => 40_000 })).toEqual([]);
   });

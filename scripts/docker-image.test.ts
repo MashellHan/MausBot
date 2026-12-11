@@ -399,7 +399,7 @@ describe("container images", () => {
   // An init collects browser processes whose parents exit, and Chrome gets the
   // shared memory OpenMausBot's desktop containers give it.
   it("runs every compose service of the server image with an init and Chrome's shared memory", () => {
-    for (const file of ["../compose.yaml", "../deploy/docker-compose.yml", "../deploy/podman/compose.yaml"]) {
+    for (const file of ["../infra/compose.yaml", "../infra/deploy/docker-compose.yml", "../infra/deploy/podman/compose.yaml"]) {
       const service = parse(readFileSync(new URL(file, import.meta.url), "utf8")).services.omb;
       expect(service.init, file).toBe(true);
       expect(service.shm_size, file).toBe("512m");
@@ -410,7 +410,7 @@ describe("container images", () => {
   // container restarted alone, and HTTPS was refused while both looked healthy. It reaches the server over sockets in
   // a volume both mount instead, and the Caddyfile names the paths the server listens on.
   it("runs Caddy in its own container, reaching the server's sockets, never in the server's network", () => {
-    for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/Caddyfile"]]) {
+    for (const [file, caddyfile] of [["../infra/compose.yaml", "../infra/deploy/local/Caddyfile"], ["../infra/deploy/docker-compose.yml", "../infra/deploy/Caddyfile"]]) {
       const { services, volumes } = parse(readFileSync(new URL(file, import.meta.url), "utf8"));
       expect(services.caddy.network_mode, file).toBeUndefined();
       // `OMB_PHONE_RELAY=1` in .env reaches the server, never Caddy.

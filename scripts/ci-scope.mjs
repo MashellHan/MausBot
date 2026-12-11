@@ -232,27 +232,28 @@ export const SRC_OUTSIDE_RENDERER = [
   "src/lib/receipts.ts",
 ];
 
-export const DOCS = /^(?:[^/]+\.md|docs\/.+\.md|\.agents\/team\/(?:playbook|roles\/[^/]+)\.md|\.github\/FUNDING\.yml)$/;
+export const DOCS = /^(?:[^/]+\.md|docs\/(?!announcements\/|examples\/).+\.md|\.agents\/team\/(?:playbook|roles\/[^/]+)\.md|\.github\/(?:FUNDING\.yml|(?:CODE_OF_CONDUCT|CONTRIBUTING|SECURITY)\.md))$/;
 
 // The first matching rule names a path's area; a path no rule names can affect
 // anything. English is the source every test reads, so en.json is web.
 const AREAS = [
+  [/^docs\/announcements\//, "announcements"],
+  [/^docs\/examples\//, "server"],
   [DOCS, "docs"],
-  [/^(?:apps\/)?docs\//, "docs"],
+  [/^docs\//, "docs"],
   [/^scripts\/.+\.test\.[cm]?[jt]sx?$/, "script-tests"],
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
-  [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
+  [/^(?:src|public)\//, "web"],
   [/^companion\/src\/e2e\/vectors\//, "e2e-vectors"],
-  [/^cloudflare\/composio-broker\//, "broker"],
+  [/^infra\/cloudflare\/composio-broker\//, "broker"],
   [/^enterprise\//, "enterprise"],
   [/^evals\//, "evals"],
-  [/^(?:server|shared|packages\/phone-protocol|companion|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
+  [/^(?:server|shared|packages\/phone-protocol|companion|skills|infra\/deploy|infra\/connector)\/|^(?:Dockerfile|\.dockerignore|infra\/compose\.yaml)$/, "server"],
   [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
-  [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
-  [/^cloudflare\/control-plane\//, "control-plane"],
-  [/^announcements\//, "announcements"],
-  [/^relay\//, "relay"],
-  [/^pwa-relay\//, "pwa-relay"],
+  [/^electron\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
+  [/^infra\/cloudflare\/control-plane\//, "control-plane"],
+  [/^infra\/relay\//, "relay"],
+  [/^infra\/pwa-relay\//, "pwa-relay"],
 ];
 
 export function areaOf(file) {
@@ -306,10 +307,10 @@ const SETTINGS_PLACES_INPUTS = new Set([
   "src/locales/en.json", "src/locales/index.ts", "shared/settings-places.ts", "scripts/gen-settings-places.ts",
   "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", "vite.config.ts",
 ]);
-const RELAY_NATIVE_TEST = /^relay\/test\/.*\.test\.ts$/;
-const PWA_RELAY_NATIVE_TEST = /^pwa-relay\/test\/.*\.test\.ts$/;
-const BROKER_OWN_TEST = /^cloudflare\/composio-broker\/src\/.*\.test\.ts$/;
-const FAST_EXPENSIVE_TEST = /^(?:scripts\/testing\/.*\.e2e\.test\.ts|server\/browser\/.*\.e2e\.test\.ts|electron\/.*\.electron\.test\.mjs|server\/index\.test\.ts|relay\/test\/.*\.test\.ts|pwa-relay\/test\/.*\.test\.ts)$/;
+const RELAY_NATIVE_TEST = /^infra\/relay\/test\/.*\.test\.ts$/;
+const PWA_RELAY_NATIVE_TEST = /^infra\/pwa-relay\/test\/.*\.test\.ts$/;
+const BROKER_OWN_TEST = /^infra\/cloudflare\/composio-broker\/src\/.*\.test\.ts$/;
+const FAST_EXPENSIVE_TEST = /^(?:scripts\/testing\/.*\.e2e\.test\.ts|server\/browser\/.*\.e2e\.test\.ts|electron\/.*\.electron\.test\.mjs|server\/index\.test\.ts|infra\/relay\/test\/.*\.test\.ts|infra\/pwa-relay\/test\/.*\.test\.ts)$/;
 const unique = (values) => [...new Set(values)].sort();
 
 export function readCheckPolicy(text = readFileSync(POLICY_PATH, "utf8"), present = existsSync) {
@@ -342,8 +343,8 @@ export function selectCheckPlan({ files, policy, labels = [], lines = [], mode =
   const focused = fastPr || focusedPush;
   const settingsPlaces = !Array.isArray(files) || changed.some((file) => SETTINGS_PLACES_INPUTS.has(file));
   const ciVerify = !Array.isArray(files) || !changed.length || changed.some((file) => CI_VERIFY_PATH.test(file));
-  const nativeRelay = changed.some((file) => file.startsWith("relay/"));
-  const nativePwaRelay = changed.some((file) => file.startsWith("pwa-relay/"));
+  const nativeRelay = changed.some((file) => file.startsWith("infra/relay/"));
+  const nativePwaRelay = changed.some((file) => file.startsWith("infra/pwa-relay/"));
   const vitestAffected = affected.filter((file) => !RELAY_NATIVE_TEST.test(file) && !PWA_RELAY_NATIVE_TEST.test(file) && !BROKER_OWN_TEST.test(file));
   const sensitiveLine = lines.some((line) => /^[+-](?![+-]{2})/.test(line) && SENSITIVE_LINE.test(line));
   const sensitivePath = changed.some((file) => SENSITIVE_PATH.test(file));
@@ -410,7 +411,7 @@ export const WINDOWS_LABEL = "windows";
 export const WINDOWS_PATH = new RegExp([
   String.raw`(?:^|[/._-])(?:win|win32|win64|windows|nsis|powershell|pwsh)(?:[/._-]|$)`,
   String.raw`\.(?:ps1|psm1|psd1|cmd|bat|exe|msi|nsh|nsi)$`,
-  String.raw`^(?:electron|build|third_party)/`,
+  String.raw`^(?:electron|third_party)/`,
   String.raw`^(?:electron-builder\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
   String.raw`^\.github/workflows/ci\.yml$|^scripts/ci-scope\.mjs$`,
   String.raw`^scripts/testing/(?:host-e2e\.ts|duration-sequencer\.ts|vitest-shard-weights\.json|ci-retry-[^/]+)$|^server/testing/host-timeout\.ts$`,

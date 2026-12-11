@@ -12,7 +12,7 @@ export const TYPECHECK_CONFIGS = {
   "phone-protocol": "packages/phone-protocol/tsconfig.json",
 };
 
-const SERVER_TS_PREFIXES = ["server/", "companion/", "enterprise/", "connector/"];
+const SERVER_TS_PREFIXES = ["server/", "companion/", "enterprise/", "infra/connector/"];
 const UI_TS_PREFIXES = ["src/"];
 const PHONE_PROTOCOL_PREFIXES = ["packages/phone-protocol/"];
 const SHARED_TS_PREFIXES = ["shared/"];

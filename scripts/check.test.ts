@@ -67,24 +67,24 @@ describe("shared local and CI check policy", () => {
   });
 
   it("runs broker tests in their own lane without counting them as root Vitest coverage", () => {
-    const broker = "cloudflare/composio-broker/src/app-events.test.ts";
+    const broker = "infra/cloudflare/composio-broker/src/app-events.test.ts";
     const portable = "server/forwarded-json.e2e.test.ts";
     const selected = plan([broker, portable], { policy, fastPr: true });
     expect(selected.fastFiles).toEqual([...allCore, portable].sort());
     expect(selected.deferred).toEqual([]);
     for (const files of [selected.edit, selected.ready, selected.core]) expect(files).not.toContain(broker);
-    expect(plan(["cloudflare/composio-broker/src/triggers.ts"], { policy, fastPr: true }).fastFiles)
+    expect(plan(["infra/cloudflare/composio-broker/src/triggers.ts"], { policy, fastPr: true }).fastFiles)
       .toEqual([...policy.core].sort());
     expect(selected.scope.checks).toEqual(["build", "control-plane"]);
     expect(ciOutputs(selected.scope, ["ubuntu-latest"]).jobs).toEqual(["control-plane"]);
-    expect(plan(["cloudflare/composio-broker/src/triggers.ts"], { policy, fastPr: true }).scope.checks)
+    expect(plan(["infra/cloudflare/composio-broker/src/triggers.ts"], { policy, fastPr: true }).scope.checks)
       .toEqual(["build", "control-plane"]);
     const broad = plan([broker, portable, "unknown/runtime.conf"], { policy, fastPr: true });
     expect(broad.areas).toEqual(["everything"]);
     expect(broad.scope.checks).toEqual(["build", "control-plane"]);
     expect(broad.fastFiles).toEqual([...allCore, portable].sort());
     for (const extra of ["package.json", "unknown/runtime.conf"]) {
-      const sourceOnly = plan(["cloudflare/composio-broker/src/triggers.ts", extra], { policy, fastPr: true });
+      const sourceOnly = plan(["infra/cloudflare/composio-broker/src/triggers.ts", extra], { policy, fastPr: true });
       expect(sourceOnly.areas).toEqual(["everything"]);
       expect(sourceOnly.scope.checks).toEqual(["build", "control-plane"]);
       expect(sourceOnly.fastFiles).toEqual(allCore);
@@ -94,18 +94,18 @@ describe("shared local and CI check policy", () => {
   });
 
   it("routes Relay's node:test suite away from Vitest while reporting fast deferral", () => {
-    const file = "relay/test/fuzz.test.ts";
+    const file = "infra/relay/test/fuzz.test.ts";
     const selected = plan([file], { policy, fastPr: true });
     expect(selected.nativeRelay).toBe(true);
     expect(selected.fastFiles).toEqual([...policy.core].sort());
     expect(selected.deferred).toContain(file);
     expect(selected.edit).not.toContain(file);
     expect(selected.ready).not.toContain(file);
-    expect(plan(["relay/src/server.ts"], { policy }).nativeRelay).toBe(true);
+    expect(plan(["infra/relay/src/server.ts"], { policy }).nativeRelay).toBe(true);
   });
 
   it("routes pwa-relay's node:test suite away from Vitest and requires the pwa-relay job on fast PRs", () => {
-    const file = "pwa-relay/test/bridge.test.ts";
+    const file = "infra/pwa-relay/test/bridge.test.ts";
     const selected = plan([file], { policy, fastPr: true });
     expect(selected.nativePwaRelay).toBe(true);
     expect(selected.scope.checks).toEqual(["build", "pwa-relay"]);
@@ -113,7 +113,7 @@ describe("shared local and CI check policy", () => {
     expect(selected.deferred).toContain(file);
     expect(selected.edit).not.toContain(file);
     expect(selected.ready).not.toContain(file);
-    expect(plan(["pwa-relay/src/bridge.ts"], { policy, fastPr: true }).scope.checks).toEqual(["build", "pwa-relay"]);
+    expect(plan(["infra/pwa-relay/src/bridge.ts"], { policy, fastPr: true }).scope.checks).toEqual(["build", "pwa-relay"]);
   });
 
   it("keeps a targeted server regression while deferring the whole entrypoint suite", () => {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startFakeDocker } from "./fake-compose-fixture.ts";
 
-const SCRIPT = join(import.meta.dirname, "..", "..", "deploy", "update.sh");
+const SCRIPT = join(import.meta.dirname, "..", "..", "infra", "deploy", "update.sh");
 
 const REPO = "ghcr.io/mashellhan/mymausbot";
 const posix = process.platform !== "win32";

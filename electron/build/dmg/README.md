@@ -1,0 +1,1 @@
+`background.svg` is the macOS install window art (720 × 440 pt, drawn around the `dmg.contents` icon centres in `electron-builder.yml`); after editing it, run `node electron/build/dmg/render.mjs` to rewrite `electron/build/background.png` and `electron/build/background@2x.png`.

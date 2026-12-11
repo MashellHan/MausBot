@@ -74,7 +74,7 @@ export async function launchMiniAppsFixture({ scripted = false, defaultApps = fa
       return result.structuredContent;
     };
     await dataCall("data_sql", { sql: SYNTHETIC_LEDGER_SQL });
-    const html = readFileSync(new URL("../../examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
+    const html = readFileSync(new URL("../../docs/examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
     const defaults = defaultApps ? await api<MiniAppDefaultsResult>("POST", "/api/mini-apps/defaults", { bookkeepingHtml: html }) : null;
     const { dataset } = await api<{ dataset: MiniAppDataset }>("POST", "/api/mini-apps/sources", { botId: bot.id });
     const table = dataset.tables.find((candidate) => candidate.name === "ledger_master")!;

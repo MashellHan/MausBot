@@ -70,7 +70,7 @@ it("proves #45, #48, custom-HTML protection, upgrade/rollback, restart persisten
     const { api, bot } = fixture;
     const opt45Path = process.env.OMB_TEST_AGENT_TEAM_45_HTML;
     const opt48Path = process.env.OMB_TEST_AGENT_TEAM_48_HTML;
-    const fallbackReviewed = readFileSync(new URL("../../examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
+    const fallbackReviewed = readFileSync(new URL("../../docs/examples/mini-apps/agent-team/index.html", import.meta.url), "utf8");
     const html45 = opt45Path && existsSync(opt45Path) ? readFileSync(opt45Path, "utf8") : fallbackReviewed;
     const html48 = opt48Path && existsSync(opt48Path) ? readFileSync(opt48Path, "utf8") : fallbackReviewed;
     if (opt45Path && existsSync(opt45Path)) expect(sha256(html45)).toBe(SHA_45);

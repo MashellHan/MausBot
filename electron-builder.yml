@@ -19,7 +19,7 @@ publish:
     repo: mymausbot
 
 directories:
-  buildResources: build
+  buildResources: electron/build
   output: release
 
 # electron-builder makes copied directories group-writable by default. The
@@ -120,12 +120,12 @@ mac:
       arch: [arm64, x64]
     - target: zip
       arch: [arm64, x64]
-  icon: build/icon.icns
+  icon: electron/build/icon.icns
   category: public.app-category.productivity
   hardenedRuntime: true
   gatekeeperAssess: false
-  entitlements: build/entitlements.mac.plist
-  entitlementsInherit: build/entitlements.mac.plist
+  entitlements: electron/build/entitlements.mac.plist
+  entitlementsInherit: electron/build/entitlements.mac.plist
   # the dictation helper is a signed background app — Windows and Linux never see it
   extraResources:
     - from: electron/resources/OpenMausBot Speech.app
@@ -171,7 +171,7 @@ dmg:
   # top-level and mac-level artifactName, so it must carry the arch itself)
   artifactName: MausBot-${version}-${arch}.dmg
   # x/y are icon centres in points. electron-builder 26.15.3 sizes the window
-  # from build/background.png and ignores dmg.window whenever a background is set.
+  # from electron/build/background.png and ignores dmg.window whenever a background is set.
   iconSize: 112
   iconTextSize: 13
   contents:
@@ -188,7 +188,7 @@ win:
       arch: x64
     - target: zip
       arch: x64
-  icon: build/icon.ico
+  icon: electron/build/icon.ico
   extraResources:
     - from: dist-native/cloudflared/win32-x64/cloudflared.exe
       to: cloudflared/cloudflared.exe
@@ -230,7 +230,7 @@ linux:
       arch: x64
   # Keep the vector source in the freedesktop scalable icon hierarchy. A
   # lone 1024px PNG is not indexed by GNOME's hicolor theme on Ubuntu 24.04.
-  icon: build/icon.svg
+  icon: electron/build/icon.svg
   category: Utility
   executableName: openmausbot
   synopsis: Your own team of AI bots, in a chat app
@@ -249,7 +249,7 @@ linux:
       to: browser-engine
     - from: dist-native/duckdb/linux-x64/node_modules
       to: duckdb/node_modules
-    - from: build/linux-openmausbot-browser.apparmor
+    - from: electron/build/linux-openmausbot-browser.apparmor
       to: openmausbot-browser.apparmor
   desktop:
     entry:
@@ -265,14 +265,14 @@ deb:
   fpm: ["--depends", "apparmor"]
   # dpkg can preserve legacy directory modes during an upgrade. This
   # idempotent hook repairs only the exact package-owned CUA path.
-  afterInstall: build/linux-after-install.sh
-  afterRemove: build/linux-after-remove.sh
+  afterInstall: electron/build/linux-after-install.sh
+  afterRemove: electron/build/linux-after-remove.sh
 
 pacman:
   packageCategory: utils
   fpm: ["--depends", "fuse3", "--depends", "gtk3", "--depends", "nss", "--depends", "alsa-lib", "--depends", "libcups", "--depends", "mesa"]
-  afterInstall: build/linux-after-install.sh
-  afterRemove: build/linux-after-remove.sh
+  afterInstall: electron/build/linux-after-install.sh
+  afterRemove: electron/build/linux-after-remove.sh
 
 # Static AppImage runtime: Ubuntu 24.04 can launch it without legacy FUSE 2.
 toolsets:

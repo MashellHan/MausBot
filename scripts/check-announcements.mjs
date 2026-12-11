@@ -48,7 +48,7 @@ export function announcementProblems(raw, { previous: rawPrevious = null, now = 
     if (card.kind === "sponsor" && !card.label) problems.push(`${card.id}: a sponsor's card needs a label, such as "Sponsor", so people can tell it is one`);
     if (Date.parse(card.ends) > now + MAX_DAYS_AHEAD * DAY) problems.push(`${card.id}: ends is more than ${MAX_DAYS_AHEAD} days away`);
     if (card.image && "url" in card.image) {
-      const path = `announcements/${card.image.url.slice(ANNOUNCEMENT_IMAGE_PREFIX.length)}`;
+      const path = `docs/announcements/${card.image.url.slice(ANNOUNCEMENT_IMAGE_PREFIX.length)}`;
       const size = fileSize(path);
       if (size === null) problems.push(`${card.id}: the picture ${path} is not in the repository`);
       else if (size > MAX_IMAGE_BYTES) problems.push(`${card.id}: the picture ${path} is larger than ${MAX_IMAGE_BYTES} bytes`);

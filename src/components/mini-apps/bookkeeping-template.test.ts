@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BOOKKEEPING_FIELDS, createBookkeepingPublish } from "../../../shared/bookkeeping-mini-app";
 import type { MiniAppDataset, MiniAppSourceTable } from "../../../shared/mini-apps";
 
-const html = readFileSync(new URL("../../../examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("../../../docs/examples/mini-apps/bookkeeping/index.html", import.meta.url), "utf8");
 const table = { schema: "main", name: "synthetic_ledger", rowCount: 0,
   columns: BOOKKEEPING_FIELDS.map((name) => ({ name, type: name === "amount" ? "DECIMAL(18,2)" : name === "date" ? "DATE" : "VARCHAR" })) } as MiniAppSourceTable;
 const dataset = { datasetId: "synthetic-dataset", tables: [table] } as MiniAppDataset;

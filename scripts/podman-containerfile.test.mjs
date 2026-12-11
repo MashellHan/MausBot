@@ -10,6 +10,6 @@ describe("Podman image build", () => {
     const server = read("../Dockerfile").split(/^FROM runtime AS server$/m)[1];
     expect(server).toBeDefined();
     expect(buildCopies(server)).toContain("/src/skills ./skills");
-    expect(buildCopies(read("../deploy/podman/Containerfile"))).toContain("/src/skills ./skills");
+    expect(buildCopies(read("../infra/deploy/podman/Containerfile"))).toContain("/src/skills ./skills");
   });
 });

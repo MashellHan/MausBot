@@ -11,8 +11,8 @@ const entry = (version, items = ["**Faster.** Much faster."]) => ({ version, dat
 
 describe("the committed release notes", () => {
   it("are valid, with their JSON Schema up to date", () => {
-    expect(releaseProblems(read("announcements/releases.json"))).toEqual([]);
-    expect(lf(read("announcements/releases.schema.json")), "run node scripts/check-announcements.mjs --write-schema").toBe(releasesSchemaText());
+    expect(releaseProblems(read("docs/announcements/releases.json"))).toEqual([]);
+    expect(lf(read("docs/announcements/releases.schema.json")), "run node scripts/check-announcements.mjs --write-schema").toBe(releasesSchemaText());
   });
 });
 
