@@ -4,12 +4,13 @@ import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { t } from "@/lib/i18n";
 import { api, type Action, type Bot } from "@/state/store";
 
-type ReadableBot = Pick<Bot, "id" | "threadId" | "unread" | "tasks">;
+type ReadableBot = Pick<Bot, "id" | "threadId" | "tasks"> & { unread?: boolean };
 
 export function useMarkBotRead(bot: ReadableBot, dispatch?: Dispatch<Action>) {
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const readInFlight = useRef(false);
+  const target = { ...bot, unread: Boolean(bot.unread) };
 
   useEffect(() => {
     setReadError(null);
@@ -21,7 +22,7 @@ export function useMarkBotRead(bot: ReadableBot, dispatch?: Dispatch<Action>) {
     setReading(true);
     setReadError(null);
     try {
-      await markBotRead(bot, api, (updated) => dispatch?.({ type: "botPatched", bot: updated }));
+      await markBotRead(target, api, (updated) => dispatch?.({ type: "botPatched", bot: updated }));
       return true;
     } catch (error) {
       const guidance = t("sidebar.bot.markAllReadFailed");
@@ -37,6 +38,6 @@ export function useMarkBotRead(bot: ReadableBot, dispatch?: Dispatch<Action>) {
     markAllRead,
     reading,
     readError,
-    hasUnread: botUnreadThreadIds(bot).length > 0,
+    hasUnread: botUnreadThreadIds(target).length > 0,
   };
 }
