@@ -21,7 +21,7 @@ import { describeSpawnFailure, execCliBoxed, killCliTree, spawnCli } from "../pr
 import { openStartupModelCatalog, startupRefreshNow, unconfirmedModelCatalog, writeStartupModelCache } from "../startup-model-catalog.ts";
 import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
 import { appendNative } from "./native.ts";
-import { promptHalves, splitSessionPrompt, writePromptSplitReceipt, type PromptSplitReceipt } from "./prompt-split.ts";
+import { promptHalves, readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt, type PromptSplitReceipt } from "./prompt-split.ts";
 
 const DRIVER_KIND = "freehandAgent";
 const EMPTY: ModelCatalog = { default: "", options: [] };
@@ -311,14 +311,20 @@ export const FreehandDriver: ProviderDriver<FreehandConfig> = {
       let pendingReceipt: { key: string; receipt: PromptSplitReceipt } | null = null;
       const halves = promptHalves(turn);
       let promptText = turn.text;
-      if (resumeId) {
-        const split = splitSessionPrompt("freehand", JSON.stringify([threadId, resumeId]), halves, turn.text, PROMPT_RE_ANCHOR_TURNS, {
-          skipReanchor: false,
-          system: turn.system,
-        });
+      if (resumeId && halves.stable !== null) {
+        const key = JSON.stringify([threadId, resumeId]);
+        const split = splitSessionPrompt(
+          halves.stable,
+          halves.volatile,
+          readPromptSplitReceipt("freehand", key),
+          turn.system,
+          turn.text,
+          Boolean(turn.mentionTurn),
+          PROMPT_RE_ANCHOR_TURNS,
+        );
         promptText = split.text;
-        if (split.receipt) pendingReceipt = { key: JSON.stringify([threadId, resumeId]), receipt: split.receipt };
-      } else {
+        pendingReceipt = { key, receipt: split.receipt };
+      } else if (!resumeId) {
         const prefix = (turn.system ?? [halves.stable, halves.volatile].filter(Boolean).join("\n\n")).trim();
         promptText = prefix ? `${prefix}\n\n${turn.text}` : turn.text;
       }
@@ -367,15 +373,20 @@ export const FreehandDriver: ProviderDriver<FreehandConfig> = {
               try {
                 writePromptSplitReceipt("freehand", pendingReceipt.key, pendingReceipt.receipt);
               } catch {}
-            } else if (!resumeId && (halves.stable !== null || turn.system)) {
-              const split = splitSessionPrompt("freehand", JSON.stringify([threadId, sessionId]), halves, "", PROMPT_RE_ANCHOR_TURNS, {
-                system: turn.system,
-              });
-              if (split.receipt) {
-                try {
-                  writePromptSplitReceipt("freehand", JSON.stringify([threadId, sessionId]), split.receipt);
-                } catch {}
-              }
+            } else if (!resumeId && halves.stable !== null) {
+              const key = JSON.stringify([threadId, sessionId]);
+              const split = splitSessionPrompt(
+                halves.stable,
+                halves.volatile,
+                null,
+                turn.system,
+                "",
+                Boolean(turn.mentionTurn),
+                PROMPT_RE_ANCHOR_TURNS,
+              );
+              try {
+                writePromptSplitReceipt("freehand", key, split.receipt);
+              } catch {}
             }
           }
           emit({
