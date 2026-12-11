@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStoreSelector } from "@/state/store-select";
 import { CheckCircle2, ChevronRight } from "lucide-react";
+import { isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
 import { hiddenFromSidebar } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
@@ -15,7 +16,7 @@ import { isArchived, threadRecency } from "./SidebarThreadRow";
 type RecentThreadStatus = "working" | "waiting" | "finished";
 
 function recentThreadStatus(task: AttentionThread["task"]): RecentThreadStatus {
-  if (task.activity === "waiting-on-you" || task.waitingForTeammates === true) return "waiting";
+  if (isBlockingWait(task) || task.waitingForTeammates === true) return "waiting";
   if (task.busy === true || task.activity === "working" || task.queued === true) return "working";
   return "finished";
 }

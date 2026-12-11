@@ -21,7 +21,7 @@ const bot: Bot = {
   tasks: [
     { threadId: "current", title: "Current chat", createdAt: 1, busy: true, activity: "working" },
     { threadId: "idle", title: "Quiet history", createdAt: 2, busy: false },
-    { threadId: "waiting", title: "Approval needed", createdAt: 3, busy: false, activity: "waiting-on-you" },
+    { threadId: "waiting", title: "Approval needed", createdAt: 3, busy: true, activity: "waiting-on-you" },
     { threadId: "working", title: "Research", createdAt: 4, busy: true, activity: "working" },
     { threadId: "queued", title: "Next job", createdAt: 5, busy: false },
     { threadId: "unread", title: "Finished reply", createdAt: 6, unread: true },
@@ -160,7 +160,7 @@ describe("optional bot thread picker", () => {
         setValue.call(select, "waiting");
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "switchTask", botId: "pepper", threadId: "waiting" });
+      expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "switchTask", botId: "pepper", threadId: "waiting", focusWait: true });
     } finally {
       flushSync(() => root.unmount());
       host.remove();

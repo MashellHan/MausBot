@@ -7,7 +7,8 @@ import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, 
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
 import { SidebarWorkingStep, workingThreadId } from "./SidebarWorkingStep"; import { FadeLine } from "./FadeLine";
-import { openBotRow } from "@/state/thread-navigation";
+import { isBlockingWait } from "@/lib/blocking-wait";
+import { openBotRow, openBotTaskThread } from "@/state/thread-navigation";
 
 import { BotAvatar } from "./Avatar";
 import { BotEngineMark, BotModelBadge, botTooltip } from "./BotModelBadge"; import { SidebarBotRole } from "./BotRole";
@@ -187,9 +188,14 @@ export function BotThreadList({ bot, selected, drafting, query, pendingQueued, r
   latest.current = bot;
   const botId = bot.id;
   const actions = useMemo(() => ({
-    onSelect: (task: { threadId: string }) => {
-      if (task.threadId !== latest.current.threadId) dispatch({ type: "switchTask", botId, threadId: task.threadId });
-      else dispatch({ type: "select", id: botId });
+    onSelect: (task: { threadId: string; activity?: string; busy?: boolean }) => {
+      if (isBlockingWait(task)) {
+        openBotTaskThread(dispatch, latest.current, task.threadId, true);
+      } else if (task.threadId !== latest.current.threadId) {
+        dispatch({ type: "switchTask", botId, threadId: task.threadId });
+      } else {
+        dispatch({ type: "select", id: botId });
+      }
     },
     ...threadRowActions(botId, dispatch),
     onRefreshPermissions: (task: { threadId: string }) => {
@@ -250,7 +256,7 @@ export function BotThreadList({ bot, selected, drafting, query, pendingQueued, r
         const visible = visibleTasks.filter((task) => task.projectId === project.id);
         if (query && visible.length === 0 && !project.name.toLowerCase().includes(query.toLowerCase())) return null;
         const open = Boolean(query) || bulk.active || !isCollapsed(project.id);
-        const waiting = projectTasks.some((task) => task.activity === "waiting-on-you");
+        const waiting = projectTasks.some(isBlockingWait);
         const working = projectTasks.some((task) => task.busy);
         return <div key={project.id} data-sidebar-project={project.id}>
           <div data-sidebar-folder-row={project.id} draggable={!reordering}

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Group } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { activeLocale, t } from "@/lib/i18n";
+import { botHasBlockingWait } from "@/lib/blocking-wait";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { groupDisplayName } from "@/lib/group-name";
 import { BulkSelectFilters, ThreadListFooter, deleteThreadsInBulk, useBulkSelect } from "./BulkSelectBar";
@@ -13,11 +14,12 @@ export function GroupThreadList({ group, selected, query = "" }: { group: Group;
   const now = useRelativeNow();
   const [showAll, setShowAll] = useState(false);
   const tasks = (group.tasks ?? [{ threadId: group.threadId, title: groupDisplayName(group), createdAt: group.createdAt }]).map((task) => {
+    const busy = roomThreadWorking(group, task.threadId);
     const speakerId = roomThreadSpeakerId(group, task.threadId);
-    const waiting = Boolean(speakerId) && bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
+    const waiting = Boolean(speakerId) && botHasBlockingWait(bots.find((bot) => bot.id === speakerId));
     return {
-      ...task, busy: roomThreadWorking(group, task.threadId), unread: task.unread ?? (task.threadId === group.threadId && group.unread),
-      activity: waiting || task.activity === "waiting-on-you" ? "waiting-on-you" as const : undefined,
+      ...task, busy, unread: task.unread ?? (task.threadId === group.threadId && group.unread),
+      activity: waiting || (busy && task.activity === "waiting-on-you") ? "waiting-on-you" as const : undefined,
     };
   });
   const bulk = useBulkSelect();

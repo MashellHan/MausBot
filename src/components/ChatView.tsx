@@ -129,7 +129,9 @@ import { useMayAct, useSharedRun } from "./SharedQueueLine";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer"; import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { pendingApprovals } from "./PendingApproval";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
+import { isBlockingWait } from "@/lib/blocking-wait";
 import { JumpToLatestButton } from "./JumpToLatestButton";
+import { activeWaitingTarget, WaitingJumpBar } from "./WaitingJumpBar";
 import { isBotTextRow, needsStamp, quietRow, simpleRowLayout, SIMPLE_STACKED } from "./chat-bubble";
 import { shouldDeferRowPaint, transcriptRowPerfStyle } from "@/lib/transcript-perf";
 import { Bubble, ChatRowsContext, useChatRows, type ChatRows } from "./ChatBubble";
@@ -516,6 +518,14 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     hasMore: bot.hasMore, rests: staysInView,
   });
 
+  const waitingTarget = useMemo(() => activeWaitingTarget(messages, { busy: Boolean(bot.busy) }), [messages, bot.busy]);
+  const waitingTargetDrawn = Boolean(waitingTarget && windowedMessages.some((message) => message.id === waitingTarget.messageId));
+  const waitingFallback = isBlockingWait(bot) && !waitingTarget && bot.hasMore === true;
+  const jumpToWaiting = useCallback(() => {
+    if (waitingTarget) dispatch({ type: "focusMessage", threadId: bot.threadId, messageId: waitingTarget.messageId });
+    else if (waitingFallback) dispatch({ type: "switchTask", botId: bot.id, threadId: bot.threadId, whole: true, focusWait: true });
+  }, [waitingTarget, waitingFallback, dispatch, bot.id, bot.threadId]);
+
   const lastBotTextId = useMemo(
     () => regenerateTarget(messages, bot.id),
     [messages, bot.id],
@@ -889,6 +899,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           <JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" />
         </div>
       )}
+      <WaitingJumpBar target={waitingTarget} fallbackWaiting={waitingFallback} drawn={waitingTargetDrawn} scrollRef={scrollRef} transcriptRef={transcriptRef} onJump={jumpToWaiting} />
       <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
       {canWrite === false ? (
         <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
