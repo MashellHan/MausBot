@@ -661,7 +661,7 @@ describe("injected mausApp runtime SDK", () => {
       userActivation: { isActive: false },
       clipboard: Object.freeze({ writeText: vi.fn() }),
     });
-    expect(warn).toHaveBeenCalledWith("[mausApp] Failed to bridge navigator.clipboard.writeText:", expect.any(TypeError));
+    expect(warn).toHaveBeenCalledWith("[mausApp] Failed to bridge clipboard.writeText:", expect.any(TypeError));
     expect(await frozenClipApp.copyText("")).toBe(false);
 
     // 2. Frozen navigator without clipboard -> warns when defineProperty fails.
@@ -695,5 +695,20 @@ describe("injected mausApp runtime SDK", () => {
     const brokenApp = bootWithNavigator(brokenNav);
     expect(warn).toHaveBeenCalledWith("[mausApp] Failed to initialize clipboard bridge:", expect.objectContaining({ message: "Unexpected clipboard getter failure" }));
     expect(await brokenApp.copyText("")).toBe(false);
+  });
+
+  it("logs errors from custom nav-back handlers without falling back to history.back", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { mausApp, sendFromHost } = bootSdkFromDocument(makeDocument());
+    const navApi = (mausApp as unknown as {
+      navigation: { onBack(handler: () => void): () => void; setCanGoBack(canGoBack: boolean): void };
+    }).navigation;
+    navApi.setCanGoBack(true);
+    navApi.onBack(() => {
+      throw new Error("back handler boom");
+    });
+
+    sendFromHost({ mausMiniApp: 1, type: "nav-back" });
+    expect(warn).toHaveBeenCalledWith("[mausApp] Back navigation handler failed:", expect.objectContaining({ message: "back handler boom" }));
   });
 });

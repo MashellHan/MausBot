@@ -381,7 +381,7 @@ function buildMiniAppSdkSource(
           } catch (e2) {
             // Non-fatal: hardened WebViews may freeze navigator.clipboard; mausApp.copyText remains available.
             if (typeof console !== "undefined" && typeof console.warn === "function") {
-              console.warn("[mausApp] Failed to bridge navigator.clipboard.writeText:", e2);
+              console.warn("[mausApp] Failed to bridge clipboard.writeText:", e2);
             }
           }
         }
@@ -605,7 +605,14 @@ function buildMiniAppSdkSource(
       var msg = event.data;
       if (!msg || msg.mausMiniApp !== 1 || msg.type !== "nav-back") return;
       if (navBackHandler && customCanGoBack) {
-        try { navBackHandler(); } catch {}
+        try {
+          navBackHandler();
+        } catch (e) {
+          // Surface errors from app-supplied back handlers without falling through to browser history.back().
+          if (typeof console !== "undefined" && typeof console.warn === "function") {
+            console.warn("[mausApp] Back navigation handler failed:", e);
+          }
+        }
         return;
       }
       if (navStack.length > 1 && window.history && typeof window.history.back === "function") {
