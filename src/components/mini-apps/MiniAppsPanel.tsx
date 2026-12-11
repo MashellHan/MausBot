@@ -201,7 +201,13 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     const saved = savedApp(storageKey);
     const initial = preferred && apps.some((app) => app.id === preferred) ? preferred
       : saved && apps.some((app) => app.id === saved) ? saved : null;
-    if (initial) setSelectedId(initial);
+    if (initial && initial !== selectedRef.current) {
+      setSelectedId(initial);
+      setDocument(null);
+      setAppState(null);
+      setError("");
+      setStale(false);
+    }
   }, [storageKey, apps, requestedApp, bot?.id]);
 
   useEffect(() => {
@@ -265,10 +271,10 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         inventoryRef.current = mergedInventory;
         setInventory(mergedInventory);
         const activeApps = mergedInventory.filter((app) => app.status === "active");
-        setApps(activeApps);
         const target = selectedRef.current && activeApps.some((app) => app.id === selectedRef.current) ? selectedRef.current
           : activeApps[0]?.id ?? null;
         if (target !== selectedRef.current) {
+          setApps(activeApps);
           if (selectedRef.current) forgetHongguoHome(storageKey, selectedRef.current);
           setSelectedId(target);
           setDocument(null);
@@ -278,6 +284,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           return;
         }
         if (!target) {
+          setApps(activeApps);
           setDocument(null);
           setAppState(null);
           setStale(false);
@@ -285,11 +292,17 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           setUpdateCheckError("");
           return;
         }
-        if (staleAppIds.has(target)) return;
+        if (staleAppIds.has(target)) {
+          setApps(activeApps);
+          return;
+        }
         const currentDocument = documentRef.current;
         const listed = activeApps.find((app) => app.id === target)!;
         const lostHongguoGrant = currentDocument?.app.nativeIdentity === "hongguo" && (listed.nativeIdentity !== "hongguo" || listed.nativeKind !== "hongguo");
-        if (lostHongguoGrant) forgetHongguoHome(storageKey, target);
+        if (lostHongguoGrant) {
+          forgetHongguoHome(storageKey, target);
+          setApps(activeApps);
+        }
         const grantChanged = (currentDocument?.app.dashboard?.kind ?? null) !== (listed.dashboard?.kind ?? null)
           || (currentDocument?.app.dashboard?.renderer ?? null) !== (listed.dashboard?.renderer ?? null)
           || (currentDocument?.app.dashboardIdentity ?? null) !== (listed.dashboardIdentity ?? null)
@@ -305,14 +318,18 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         const docPromise = needDocFetch
           ? api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(target)}`, { background: true, signal: controller.signal, timeoutMs: 10_000 })
           : null;
-        const [nextState, fetchedDoc] = await Promise.all([statePromise, docPromise ?? Promise.resolve<MiniAppDocument | null>(null)]);
+        let [nextState, fetchedDoc] = await Promise.all([statePromise, docPromise ?? Promise.resolve<MiniAppDocument | null>(null)]);
         if (!active || target !== selectedRef.current || startMutationEpoch !== mutationEpochRef.current) return;
         if (isStaleStateRead(target, nextState)) {
+          setApps(activeApps);
           return;
         }
-        if (changedState(stateRef.current, nextState) || grantChanged) {
-          if (!currentDocument || currentDocument.app.id !== target || currentDocument.app.revision !== nextState.revision
-            || currentDocument.app.templateVersion !== nextState.templateVersion || grantChanged) {
+        const docMissingOrMismatched = !currentDocument || currentDocument.app.id !== target
+          || currentDocument.app.revision !== nextState.revision
+          || currentDocument.app.templateVersion !== nextState.templateVersion
+          || grantChanged;
+        if (changedState(stateRef.current, nextState) || docMissingOrMismatched) {
+          if (docMissingOrMismatched) {
             let nextDocument = fetchedDoc && fetchedDoc.app.revision === nextState.revision && fetchedDoc.app.templateVersion === nextState.templateVersion
               ? fetchedDoc
               : cachedDoc && cachedDoc.app.revision === nextState.revision && cachedDoc.app.templateVersion === nextState.templateVersion
@@ -322,10 +339,28 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
               nextDocument = await api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(target)}`, { background: true, signal: controller.signal, timeoutMs: 10_000 });
             }
             if (!active || target !== selectedRef.current || startMutationEpoch !== mutationEpochRef.current) return;
-            if (nextDocument.app.revision !== nextState.revision || nextDocument.app.templateVersion !== nextState.templateVersion) throw new Error(t("computer.miniApps.changedDuringRead"));
+            if (nextDocument.app.revision !== nextState.revision || nextDocument.app.templateVersion !== nextState.templateVersion) {
+              const [retriedState, retriedDoc] = await Promise.all([
+                api<MiniAppState>(`/api/mini-apps/${encodeURIComponent(target)}/state`, { background: true, signal: controller.signal, timeoutMs: 10_000 }),
+                api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(target)}`, { background: true, signal: controller.signal, timeoutMs: 10_000 }),
+              ]);
+              if (!active || target !== selectedRef.current || startMutationEpoch !== mutationEpochRef.current) return;
+              if (isStaleStateRead(target, retriedState)) {
+                setApps(activeApps);
+                return;
+              }
+              if (retriedDoc.app.revision !== retriedState.revision || retriedDoc.app.templateVersion !== retriedState.templateVersion) {
+                throw new Error(t("computer.miniApps.changedDuringRead"));
+              }
+              nextState = retriedState;
+              nextDocument = retriedDoc;
+            }
             clientCache.setDocument(nextDocument);
             const docReconcile = reconcileFetchedDocument(target, nextDocument.app);
-            if (docReconcile === "stale") return;
+            if (docReconcile === "stale") {
+              setApps(activeApps);
+              return;
+            }
             const promotedDuringDocRead = docReconcile === "promoted";
             if (lostHongguoGrant || currentDocument?.app.nativeIdentity === "hongguo"
               && (nextDocument.app.nativeIdentity !== "hongguo" || nextDocument.app.nativeKind !== "hongguo")) forgetHongguoHome(storageKey, target);
@@ -338,6 +373,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           stateRef.current = nextState;
           setAppState(nextState);
         }
+        setApps(activeApps);
         setStale(false);
         setError("");
         const prevCheck = updateCheckedAtRef.current[target];

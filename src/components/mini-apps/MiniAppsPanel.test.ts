@@ -2293,4 +2293,69 @@ describe("Mini App independent release updates", () => {
     expect(portalRoot().contains(infoContent)).toBe(true);
     expect(surface().contains(infoContent)).toBe(true);
   });
+
+  it("clears stale document/state when restored switches selectedId and recovers from mismatched documentRef or transient revision skew", async () => {
+    const appA: MiniAppSummary = {
+      id: "app-a", slug: "app-a", title: "Alpha", description: "First app",
+      status: "active", revision: 1, templateVersion: 1, publisherBotIds: [], createdAt: 1_000, updatedAt: 1_000,
+    };
+    const appB: MiniAppSummary = {
+      id: "app-b", slug: "app-b", title: "Activities", description: "Usage app",
+      status: "active", revision: 1, templateVersion: 1, publisherBotIds: [], createdAt: 1_000, updatedAt: 1_000,
+      dashboardIdentity: "usage", dashboard: usageDashboard,
+    };
+    fixture.apps = [appA, appB];
+    localStorage.setItem("omb-mini-app:fixture-environment", "app-b");
+
+    // 1. Delay environment resolution so first sync loads app-a, then restored switches to app-b.
+    let resolveEnv!: () => void;
+    fixture.environmentHold = new Promise<void>((resolve) => { resolveEnv = resolve; });
+    let docCallsB = 0;
+    let stateCallsB = 0;
+    let holdDocB: (() => void) | null = null;
+    const baseApi = fixture.api.getMockImplementation()!;
+    fixture.api.mockImplementation(async (path: string, opts?: RequestInit) => {
+      if (path === "/api/mini-apps/app-b/state") {
+        stateCallsB += 1;
+        // First read returns rev 1; second read (after simulated revision bump) returns rev 2.
+        const rev = stateCallsB >= 2 ? 2 : 1;
+        return { appId: "app-b", status: "active", revision: rev, templateVersion: 1, data: [] } as MiniAppState;
+      }
+      if (path === "/api/mini-apps/app-b") {
+        docCallsB += 1;
+        if (docCallsB === 1) {
+          await new Promise<void>((resolve) => { holdDocB = resolve; });
+          return { app: { ...appB, revision: 1 }, html: "<html>b1</html>", bindings: [], versions: [] } as MiniAppDocument;
+        }
+        // Second doc read simulates transient skew (rev 1) followed by retry read (rev 2).
+        const rev = docCallsB === 2 ? 1 : 2;
+        return { app: { ...appB, revision: rev }, html: `<html>b${rev}</html>`, bindings: [], versions: [] } as MiniAppDocument;
+      }
+      return baseApi(path, opts);
+    });
+
+    await act(async () => { root.render(createElement(MiniAppsPanel)); });
+    await settle();
+    expect(frame()?.getAttribute("data-id")).toBe("app-a");
+
+    // Resolve environment -> restored switches selectedId to app-b while clearing stale app-a doc/state.
+    await act(async () => { resolveEnv(); });
+    await vi.waitFor(() => expect(holdDocB).not.toBeNull());
+    // Must show Opening… (never changedDuringRead) while app-b is loading.
+    expect(host.textContent).not.toContain(t("computer.miniApps.changedDuringRead"));
+    expect(host.textContent).toContain(t("computer.miniApps.opening"));
+
+    await act(async () => { holdDocB!(); });
+    await settle();
+    expect(host.textContent).not.toContain(t("computer.miniApps.changedDuringRead"));
+
+    // 2. Trigger refresh where state advances to rev 2 and first doc read lags at rev 1 -> one-shot retry recovers at rev 2.
+    fixture.apps = [appA, { ...appB, revision: 2 }];
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t("computer.miniApps.refresh")}"]`)?.click();
+    });
+    await settle();
+    expect(docCallsB).toBeGreaterThanOrEqual(3);
+    expect(host.textContent).not.toContain(t("computer.miniApps.changedDuringRead"));
+  });
 });
