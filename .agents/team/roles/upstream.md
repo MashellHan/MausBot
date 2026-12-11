@@ -10,7 +10,7 @@ effort: high
 
 ## Runtime and reading
 
-- Read [the playbook](../playbook.md), [repository rules](../../../CONTRIBUTING-FORK.md) and [the upstream sync runbook](../../../docs/MAUSBOT-UPSTREAM-SYNC.md).
+- Read [the playbook](../playbook.md), [repository rules](../../../docs/CONTRIBUTING-FORK.md) and [the upstream sync runbook](../../../docs/MAUSBOT-UPSTREAM-SYNC.md).
 - The Pi launch default uses the existing Raven provider and native tool execution with `gemini-4-hydrogen` at `high`. The catalog window is 1,048,576. Verify the session separately from this definition.
 
 ## Integration scope
