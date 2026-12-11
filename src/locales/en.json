@@ -5626,6 +5626,7 @@
   "folder.markedRead": "Folder marked as read",
   "folder.markingRead": "Marking folder as read…",
   "folder.move": "Move to folder",
+  "folder.dropOut": "Remove from folder",
   "folder.moveDown": "Move folder down",
   "folder.moveNamed": "Move {title} to folder",
   "folder.moveUp": "Move folder up",
