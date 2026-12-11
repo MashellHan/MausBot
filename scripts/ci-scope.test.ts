@@ -561,7 +561,7 @@ describe("the repository's import graph", () => {
     const files = ["server", "shared", "packages", "electron", "companion", "enterprise", "evals", "scripts", "cloudflare"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       // The selection, delivery, and upstream-sync audit classifiers name the catalogs without reading them.
-      .filter((file) => !/[/\\](?:ci-scope|desktop-delivery|upstream-sync-audit)\.(?:mjs|test\.ts)$/.test(file));
+      .filter((file) => !/[/\\](?:ci-scope|ci-pr-size|desktop-delivery|upstream-sync-audit)\.(?:mjs|test\.ts)$/.test(file));
     const mentionsTranslations = (file: string) => {
       const text = readFileSync(file, "utf8");
       // A browser extension's own _locales folder is not one of ours.
