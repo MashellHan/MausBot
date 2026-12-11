@@ -16,7 +16,7 @@ import {
   storedSnapshotSchema, storedUndoSchema, TIME, type ParsedRoutineProposal, type RoutineToolChangesInput, type RoutineToolDefinitionInput,
   type RoutineToolScheduleInput,
 } from "./routine-request-schemas.ts";
-import { runsOnce } from "../shared/limit-reset.ts";
+import { runsOnce } from "../shared/limit-reset.ts"; import { keepsOneConversationByDefault } from "./routine-input.ts";
 import { limitResetOccurrence, noFutureResumeMessage } from "./routine-schedules.ts"; import { heldRoutineOf, routineOf, routineWhereOf } from "./routine-list.ts";
 import {
   intervalHasRestrictions,
@@ -367,7 +367,7 @@ function normalizeDefinition(input: RoutineToolDefinitionInput, now: number, own
     runOn: runOn(input.runOn),
     durationMinutes: duration(input.durationMinutes),
     ...(timeoutMinutes == null ? {} : { timeoutMinutes }),
-    ...(input.continuity === true ? { continuity: true } : {}), ...(input.sameConversation === true ? { sameConversation: true } : {}),
+    ...(input.continuity === true ? { continuity: true } : {}), ...((input.sameConversation ?? keepsOneConversationByDefault({ schedule: input.schedule })) ? { sameConversation: true } : {}),
     ...(input.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(input.runOnStartup === true ? { runOnStartup: true } : {}),
   };
@@ -717,7 +717,7 @@ function inputFromDefinition(definition: RoutineRequestDefinition, botId: string
     schedule: asSchedule(definition.schedule, now),
     durationMinutes: definition.durationMinutes,
     ...(definition.timeoutMinutes === undefined ? {} : { timeoutMinutes: definition.timeoutMinutes }),
-    ...(definition.continuity ? { continuity: true } : {}), ...(definition.sameConversation ? { sameConversation: true } : {}),
+    ...(definition.continuity ? { continuity: true } : {}), sameConversation: definition.sameConversation === true,
     ...(definition.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(definition.runOnStartup ? { runOnStartup: true } : {}),
   };
@@ -1151,7 +1151,7 @@ export class RoutineRequestService {
             schedule: asSchedule(before.schedule, now),
             durationMinutes: before.durationMinutes,
             ...(before.timeoutMinutes === undefined ? {} : { timeoutMinutes: before.timeoutMinutes }),
-            ...(before.continuity ? { continuity: true } : {}), ...(before.sameConversation ? { sameConversation: true } : {}),
+            ...(before.continuity ? { continuity: true } : {}), sameConversation: before.sameConversation === true,
             ...(before.overlap === "queue" ? { overlap: "queue" as const } : {}),
             ...(before.runOnStartup ? { runOnStartup: true } : {}),
             ...(before.resultsThreadId ? { resultsThreadId: before.resultsThreadId } : {}),

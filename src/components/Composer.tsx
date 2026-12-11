@@ -38,7 +38,7 @@ import {
 } from "@/lib/drafts";
 import { inMentionSections, MentionMenu, teammateChoices, typedSpaceAgain, unmatchedMention, type MentionChoice } from "./MentionMenu"; import { useMentionApps } from "./use-mention-apps"; import { appsField } from "@/lib/app-mentions"; import { useTeammates } from "@/state/team-people"; import { hiddenFromSidebar, useViewerEmail } from "@/lib/default-bot"; import { useMayAct } from "./SharedQueueLine";
 import { SlashCommandMenu } from "./SlashCommandMenu";
-import { MentionTextarea } from "./MentionTextarea";
+import { MentionTextarea, revealCaret } from "./MentionTextarea";
 import { ComposerAttachments, localPathForFile, pathForFile } from "./ComposerAttachments";
 import { PointedChips } from "./app/PointedChips"; import { SetupRequestChip, setupRequestPlaceholder } from "./SetupOffer";
 import { takePointedChips } from "@/lib/pointed-chips";
@@ -296,7 +296,7 @@ export function Composer({
 
   const slash = composerSlashTrigger(text, caret);
   const locale = activeLocale();
-  const slashSkills = useSlashSkills(group ? undefined : bot?.id, threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
+  const slashSkills = useSlashSkills((group ? members ?? [] : bot ? [bot] : []).map((member) => member.id), threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
   const clearSlashCommandText = () => { stopDictation(); editText(""); picks.clear(); setCaret(0); };
   const { threadCommandAvailable, threadCommand, contextMenu, runThreadCommand } = useComposerThreadCommand({
     bot, group, composerTask, threadId, text, busy, dispatch, onClearText: clearSlashCommandText,
@@ -308,6 +308,7 @@ export function Composer({
   const commandCandidates = useMemo(() => composerSlashCandidates({
     slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, sideAvailable: side.available, threadCommandAvailable, slashSkills,
   }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, side.available, threadCommandAvailable, locale, slashSkills]);
+
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail(); const appChoices = useMentionApps(bot, Boolean(bot && !group && !/^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(bot.id)), text, bots, teammates.people);
@@ -824,7 +825,7 @@ export function Composer({
                 return;
               }
               send(followUpFor(alternateSend(e.nativeEvent, sendKey)));
-            } else if (applyComposerListKey(e, text, caret, (n) => { if (recording) stopDictation(); editText(n.text); setCaret(n.caret); requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(n.caret, n.caret); }); })) return;
+            } else if (applyComposerListKey(e, text, caret, (n) => { if (recording) stopDictation(); editText(n.text); setCaret(n.caret); requestAnimationFrame(() => { const input = inputRef.current; if (!input) return; input.focus(); input.setSelectionRange(n.caret, n.caret); revealCaret(input); }); })) return;
             if (e.key !== "Escape") return;
             if (recording) stopDictation();
             else if (!e.defaultPrevented) {
