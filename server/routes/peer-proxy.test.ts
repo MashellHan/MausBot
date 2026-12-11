@@ -192,6 +192,7 @@ describe("peer-proxy routes", () => {
         "content-type": "application/json",
         cookie: "client_cookie=should_be_stripped",
         "x-openmausbot-desktop-owner": "local-secret",
+        "x-omb-from-device": "spoofed-device",
       },
       body: JSON.stringify({ text: "hello from afar" }),
     });
@@ -255,12 +256,19 @@ describe("peer-proxy routes", () => {
       "/api/peers/peer-off/proxy/etc/passwd",
       "/api/peers/peer-off/proxy/api/../secret",
       "/api/peers/peer-off/proxy/api/%2e%2e/secret",
+      "/api/peers/peer-off/proxy/api/%252e%252e/secret",
+      "/api/peers/peer-off/proxy/api/%252fsecret",
+      "/api/peers/peer-off/proxy/api/%255csecret",
       "/api/peers/peer-off/proxy/api/https://evil.example/steal",
       "/api/peers/../proxy/api/bots",
     ]) {
       const res = await fetch(`${fx.origin}${badPath}`);
       expect([400, 404]).toContain(res.status);
     }
+    const { resolvePeerProxyTarget } = await import("../peer-proxy.ts");
+    expect(resolvePeerProxyTarget("/api/peers/peer-off/proxy/api/bots", "?q=1\r\n")).toEqual({ status: 400, error: "invalid proxy path" });
+    expect(resolvePeerProxyTarget("/api/peers/peer-off/proxy/api/bots", "?q=1\0")).toEqual({ status: 400, error: "invalid proxy path" });
+    expect(resolvePeerProxyTarget("/api/peers/peer-off/proxy/api/%252e%252e/secret", "")).toEqual({ status: 400, error: "invalid proxy path" });
 
     // Non-loopback / service / companion auth rejections
     const rejectedAuths: RequestAuth[] = [
@@ -270,7 +278,7 @@ describe("peer-proxy routes", () => {
         kind: "session",
         via: "bearer",
         scopes: ["admin", "client"],
-        session: { id: "s1", label: "iPhone", scopes: ["admin", "client"], createdAt: 1, lastSeenAt: 1 },
+        session: { id: "s1", label: "iPhone", scopes: ["admin", "client"], tokenHash: "h", createdAt: 1, lastSeenAt: 1, expiresAt: 2 },
       },
     ];
     for (const auth of rejectedAuths) {

@@ -70,6 +70,7 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   "x-openmausbot-companion",
   "x-openmausbot-companion-device",
   "x-openmausbot-cli-owner",
+  "x-omb-from-device",
 ]);
 
 const STRIPPED_RESPONSE_HEADERS = new Set([
@@ -143,7 +144,10 @@ export function resolvePeerProxyTarget(rawPathname: string, rawSearch: string): 
     rest.startsWith("//") ||
     decoded.startsWith("//") ||
     decoded.includes("://") ||
-    /[\r\n\0]/.test(decoded)
+    /%2(?:e|f)|%5c/i.test(rest) ||
+    /%2(?:e|f)|%5c/i.test(decoded) ||
+    /[\r\n\0]/.test(decoded) ||
+    /[\r\n\0]/.test(rawSearch)
   ) {
     return { status: 400, error: "invalid proxy path" };
   }
@@ -151,7 +155,17 @@ export function resolvePeerProxyTarget(rawPathname: string, rawSearch: string): 
   if (segments.some((segment) => segment === ".." || segment === ".")) {
     return { status: 400, error: "path traversal is not allowed" };
   }
-  return { peerId, targetPathAndQuery: `${rest}${rawSearch}` };
+  const targetPathAndQuery = `${rest}${rawSearch}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(targetPathAndQuery, "http://peer.invalid");
+  } catch {
+    return { status: 400, error: "invalid proxy path" };
+  }
+  if (parsed.origin !== "http://peer.invalid" || (parsed.pathname !== "/api" && !parsed.pathname.startsWith("/api/"))) {
+    return { status: 400, error: "invalid proxy path" };
+  }
+  return { peerId, targetPathAndQuery };
 }
 
 function summarizeUnread(bot: Record<string, unknown>): number {
@@ -322,7 +336,7 @@ export function buildUpstreamHeaders(
   }
   headers.origin = peer.origin;
   const device = cleanText(localDeviceLabel, 80);
-  if (device && !headers["x-omb-from-device"]) {
+  if (device) {
     headers["x-omb-from-device"] = device;
   }
   return headers;
