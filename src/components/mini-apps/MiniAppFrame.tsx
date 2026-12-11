@@ -5,7 +5,6 @@ import { isRemotePwaMode, remoteFetch } from "@/lib/pwa-transport";
 import { copyText } from "@/lib/copy-text";
 import { api, ApiError } from "@/state/store";
 import { utf8Bytes } from "../../../shared/app";
-import { CLIPBOARD_TEXT_MAX_CHARS } from "../../../electron/clipboard-write.mjs";
 import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR, LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID } from "../../../shared/local-dashboard";
 import type { MiniAppDataBinding, MiniAppNamedQuery } from "../../../shared/mini-app-data";
 import type { MiniAppDashboardReadResult, MiniAppDashboardRequest, MiniAppDashboardResource, MiniAppDocument, MiniAppQuery, MiniAppQueryBatchRequest, MiniAppQueryBatchResult, MiniAppQueryOptions,
@@ -39,6 +38,7 @@ import {
 const MAX_ARGUMENT_BYTES = 64 * 1024;
 const MAX_RESULT_BYTES = 1_000_000;
 const MAX_READS_PER_MINUTE = 240;
+const CLIPBOARD_TEXT_MAX_CHARS = 256 * 1024;
 export const MINI_APP_FRAME_NAME_PREFIX = "maus-mini-app:";
 const ALLOWED_GITHUB_MEDIA_MIME = new Set([
   "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "video/mp4", "video/webm",

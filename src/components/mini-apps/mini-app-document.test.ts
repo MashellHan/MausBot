@@ -455,7 +455,7 @@ describe("injected mausApp runtime SDK", () => {
     let selectionText = "";
     let selectionCollapsed = true;
     const winListeners = new Map<string, Array<(ev: any) => void>>();
-    const fakeClipboard = { writeText: vi.fn(async () => { throw new DOMException("Not allowed", "NotAllowedError"); }) };
+    const fakeClipboard = { writeText: vi.fn(async (_text: string) => { throw new DOMException("Not allowed", "NotAllowedError"); }) };
     const fakeNavigator = { userActivation: { isActive: false }, clipboard: fakeClipboard };
     const fakeWindow: Record<string, unknown> = {
       origin: "null",
