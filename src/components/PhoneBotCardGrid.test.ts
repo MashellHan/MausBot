@@ -110,10 +110,11 @@ describe("PhoneBotCardGrid", () => {
     expect(routineHtml).toContain("animate-spin");
   });
 
-  it("renders a waiting badge when a bot is waiting for approval", () => {
+  it("renders a waiting badge when a bot is actively blocked waiting for approval, not for finished resting cards", () => {
     const waitingBot = makeBot({
       id: "bot-waiting",
       name: "Guard",
+      busy: true,
       activity: "waiting-on-you",
     });
     const html = renderToStaticMarkup(
@@ -121,5 +122,17 @@ describe("PhoneBotCardGrid", () => {
     );
     expect(html).toContain('data-testid="waiting-dot"');
     expect(html).toContain("Waiting for you…");
+
+    const restingBot = makeBot({
+      id: "bot-resting",
+      name: "Guard",
+      busy: false,
+      activity: "waiting-on-you",
+    });
+    const restingHtml = renderToStaticMarkup(
+      createElement(PhoneBotCardGrid, { bots: [restingBot], row: (bot) => makeRowProps(bot) }),
+    );
+    expect(restingHtml).not.toContain('data-testid="waiting-dot"');
+    expect(restingHtml).not.toContain("Waiting for you…");
   });
 });

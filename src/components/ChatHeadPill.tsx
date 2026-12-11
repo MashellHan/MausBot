@@ -2,6 +2,7 @@ import { localizedTaskTitle } from "@/lib/task-title";
 import { ChevronRight, Lock, UserRound, Users } from "lucide-react";
 import { useEffect, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 
+import { isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { resolvePwaHeaderStatus } from "@/lib/pwa-header-status";
@@ -54,7 +55,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
     connected: !offlineCached,
     cachedHydrated: offlineCached,
     busy: Boolean(bot.busy),
-    waitingOnYou: bot.activity === "waiting-on-you",
+    waitingOnYou: isBlockingWait(bot),
   });
   const composerFocused = useComposerFocused(bot.threadId);
   const glance = composerFocused && !bot.busy ? COMPOSER_GLANCE : undefined;

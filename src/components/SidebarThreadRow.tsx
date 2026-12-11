@@ -5,6 +5,7 @@ import { Archive, ArchiveRestore, BellOff, Check, ChevronRight, Clock, Clock3, F
 import type { Action, AppState, BotProject, Task } from "@/state/store";
 import { api } from "@/state/store";
 import type { RoutineRun } from "@/lib/routines";
+import { isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
 import { MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
@@ -100,7 +101,7 @@ const isWaitingOnTeammate = (task: Pick<Task, "waitingForTeammates">): boolean =
   task.waitingForTeammates === true;
 
 const demandsAttention = (task: ThreadRowTask, activeId: string) =>
-  task.threadId === activeId || task.activity === "waiting-on-you" || isWorking(task) || isWaitingOnTeammate(task) || Boolean(task.queued) || Boolean(task.unread);
+  task.threadId === activeId || isBlockingWait(task) || isWorking(task) || isWaitingOnTeammate(task) || Boolean(task.queued) || Boolean(task.unread);
 
 export function partitionHelperThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = []): { own: T[]; helpers: T[] } {
   if (query.trim()) return { own: tasks, helpers: [] };
@@ -247,7 +248,7 @@ export function useRelativeNow(): number {
   return useSharedClock(30_000);
 }
 const attentionRank = (task: ThreadRowTask, activeId: string): number => {
-  if (task.activity === "waiting-on-you") return 0;
+  if (isBlockingWait(task)) return 0;
   if (isWaitingOnTeammate(task)) return 2;
   if (task.busy || task.activity === "working") return 1;
   if (task.queued) return 3;
@@ -340,7 +341,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   const finishing = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
-  const status = task.activity === "waiting-on-you" ? t("task.waiting") : isWaitingOnTeammate(task) ? t("task.waitingOnTeammate") : isWorking(task) ? activityLabel ?? t("chat.activity.working") : task.queued ? t("task.queued") : null;
+  const waiting = isBlockingWait(task);
+  const status = waiting ? t("task.waiting") : isWaitingOnTeammate(task) ? t("task.waitingOnTeammate") : isWorking(task) ? activityLabel ?? t("chat.activity.working") : task.queued ? t("task.queued") : null;
   const byline = threadByline(task);
   const placed = panel && place !== undefined;
   const metaByline = inArchive && byline === t("task.archived") ? null : byline;
@@ -396,7 +398,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   }, [menu]);
   const markers = <>
     {task.pinned === true && <Pin size={11} className="shrink-0 text-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-    {task.activity === "waiting-on-you" ? (placed ? null : <span className="shrink-0 text-[12px] font-medium leading-4 text-warning">{t("task.waiting")}</span>) : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <><SubagentBadge messages={subagentMessages ?? []} threadId={task.threadId} /><Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /></> : task.queued ? <span className="shrink-0 text-[10px] text-ink-secondary">{t("task.queued")}</span> : null}
+    {waiting ? (placed ? null : <span className="shrink-0 text-[12px] font-medium leading-4 text-warning">{t("task.waiting")}</span>) : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <><SubagentBadge messages={subagentMessages ?? []} threadId={task.threadId} /><Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /></> : task.queued ? <span className="shrink-0 text-[10px] text-ink-secondary">{t("task.queued")}</span> : null}
     {task.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unread")} />}
   </>;
   const heading = <span className={cn("flex min-w-0 flex-1 items-baseline gap-1.5", panel && !placed && "pe-6")}>
@@ -426,8 +428,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
           <span className="flex min-w-0 items-baseline gap-2 pe-6">
             {heading}
             <span data-thread-markers="" className="flex shrink-0 items-center gap-2 self-center empty:hidden">{markers}</span>
-            <span data-thread-status="" className={cn("shrink-0 text-[12px] font-normal tabular-nums", task.activity === "waiting-on-you" ? "text-warning" : isWorking(task) ? "text-success" : "text-ink-tertiary")}>
-              {task.activity === "waiting-on-you" ? t("task.waiting")
+            <span data-thread-status="" className={cn("shrink-0 text-[12px] font-normal tabular-nums", waiting ? "text-warning" : isWorking(task) ? "text-success" : "text-ink-tertiary")}>
+              {waiting ? t("task.waiting")
                 : isWorking(task) ? <>{t("chat.activity.working")}{task.turnStartedAt ? <> <WorkingTimer since={task.turnStartedAt} /></> : null}</>
                 : updatedLabel && <time dateTime={new Date(updatedAt).toISOString()}>{updatedLabel}</time>}
             </span>

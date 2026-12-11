@@ -34,7 +34,7 @@ const bot: Bot = {
   tasks: [
     { threadId: "last-selected", title: "Last selected conversation", createdAt: 1 },
     { threadId: "idle-history", title: "Idle history", createdAt: 2, projectId: "private-folder" },
-    { threadId: "approval", title: "Review permission", createdAt: 3, busy: false, activity: "waiting-on-you", projectId: "private-folder" },
+    { threadId: "approval", title: "Review permission", createdAt: 3, busy: true, activity: "waiting-on-you", projectId: "private-folder" },
     { threadId: "working", title: "Running job", createdAt: 4, busy: true, activity: "working" },
     { threadId: "queued", title: "Next job", createdAt: 5 },
     { threadId: "unread", title: "Finished reply", createdAt: 6, unread: true },
@@ -634,8 +634,14 @@ describe("group preview", () => {
 });
 
 describe("activity-only escape hatch", () => {
-  it("includes waiting approvals even with busy false and never treats aggregate activity as every sibling's status", () => {
-    const tasks = sidebarBotActivityTasks({ ...bot, busy: true, activity: "waiting-on-you" }, fixture.state.pendingQueued!);
+  it("includes live blocking waiting approvals, omits resting non-busy leftover cards, and never treats aggregate activity as every sibling's status", () => {
+    const withResting: Bot = {
+      ...bot,
+      busy: true,
+      activity: "waiting-on-you",
+      tasks: [...bot.tasks!, { threadId: "resting-card", title: "Old proposal", createdAt: 7, busy: false, activity: "waiting-on-you" }],
+    };
+    const tasks = sidebarBotActivityTasks(withResting, fixture.state.pendingQueued!);
     expect(tasks.map((task) => task.threadId)).toEqual(["approval", "working", "queued", "unread"]);
   });
 
@@ -644,7 +650,7 @@ describe("activity-only escape hatch", () => {
     function Capture() { tree = SidebarBotActivity({ bot, rowThreadId: bot.threadId, density: "comfortable", pendingQueued: fixture.state.pendingQueued!, dispatch: fixture.dispatch }); return tree; }
     const markup = renderToStaticMarkup(createElement(Capture));
     findElement(tree, "data-sidebar-activity-row", "approval")!.props.onClick!({} as MouseEvent);
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "switchTask", botId: bot.id, threadId: "approval" });
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "switchTask", botId: bot.id, threadId: "approval", focusWait: true });
     expect(markup).not.toContain("Actions for");
     expect(markup).not.toContain("New thread");
     expect(markup).not.toContain("Delete");

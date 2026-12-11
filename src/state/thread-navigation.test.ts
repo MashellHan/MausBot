@@ -54,6 +54,11 @@ describe("what a bot's row or tile is marked for", () => {
     expect(markedThread(chief([{ threadId: "put-away", activity: "waiting-on-you", archivedAt: 0 }]), false)).toBe("put-away");
   });
 
+  it("ignores a finished turn resting card (busy: false) when choosing a marked thread", () => {
+    const resting = { threadId: "resting", activity: "waiting-on-you", busy: false };
+    expect(markedThread(chief([resting]), false)).toBeNull();
+  });
+
   it("is nothing on a quiet bot", () => {
     expect(markedThread(chief([{ threadId: "quiet" }]), false)).toBeNull();
     expect(markedThread({ id: "x", threadId: "t" } as unknown as ReturnType<typeof chief>, false)).toBeNull();
@@ -113,6 +118,15 @@ describe("a click on a bot's row or tile", () => {
     expect(opened(approving, false)).toEqual([
       { type: "select", id: "cos" },
       { type: "focusMessage", threadId: "main", messageId: "approval" },
+    ]);
+  });
+
+  it("re-focuses the waiting card when clicking the already-selected bot row on a waiting secondary thread", () => {
+    const secondary = { threadId: "ask", activity: "waiting-on-you", busy: true };
+    const bot = { ...chief([secondary], "ask"), messages: [question] };
+    expect(opened(bot, false, true)).toEqual([
+      { type: "select", id: "cos" },
+      { type: "focusMessage", threadId: "ask", messageId: "question" },
     ]);
   });
 
