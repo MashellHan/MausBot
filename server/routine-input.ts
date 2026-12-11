@@ -69,7 +69,23 @@ export function routineRunModel(routine: Pick<Routine, "id" | "botId" | "modelSe
   return own && !checks.givesWay(own, bot.modelSelection) ? own : undefined;
 }
 
-export function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
+/** A routine that keeps one conversation unless the person turns it off: a bot's own repeating routine on one bot that
+ * borrows no lent computer and reports to no daily brief. */
+export function keepsOneConversationByDefault(routine: { schedule: Parameters<typeof runsOnce>[0]; target?: Routine["target"]; useLentComputer?: boolean; botIds?: readonly string[]; deliver?: string | null }): boolean {
+  return (routine.target ?? "bot") === "bot" && !runsOnce(routine.schedule) && routine.schedule.type !== "limit_reset"
+    && routine.useLentComputer !== true && !routine.botIds?.length && routine.deliver == null;
+}
+
+/** Turns on keeping one conversation for routines saved before it was the default; returns how many. Off is saved as
+ * absent, so the caller runs this once per routines.json and saves a mark: a routine turned off afterwards stays off. */
+export function turnOnOneConversation(routines: Routine[]): number {
+  const kept = routines.filter((routine) => routine.sameConversation === undefined && keepsOneConversationByDefault(routine));
+  for (const routine of kept) routine.sameConversation = true;
+  return kept.length;
+}
+
+/** `creating`: a left-out sameConversation takes the default; an edit's never does, as a routine saved without it may be one the person turned off. */
+export function sanitizeInput(input: RoutineInput, after: number, _kept?: unknown, creating = false): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
   const name = String(input.name ?? "").trim().slice(0, 80);
   const prompt = String(input.prompt ?? "").trim().slice(0, 20_000);
   const botId = String(input.botId ?? "").trim();
@@ -101,7 +117,7 @@ export function sanitizeInput(input: RoutineInput, after: number): Omit<Routine,
   if (continuity && target === "room-goal") {
     throw new Error("Room goals do not carry continuity yet");
   }
-  const sameConversation = input.sameConversation === true;
+  let sameConversation = input.sameConversation === true;
   if (sameConversation && target === "room-goal") throw new Error("Room goals do not keep one conversation");
   if (sameConversation && useLentComputer) throw new Error("A routine that keeps one conversation can't use your lent computer: each run that uses it starts fresh");
   const modelSelection = input.modelSelection == null ? undefined : loadModelSelection(input.modelSelection);
@@ -124,6 +140,7 @@ export function sanitizeInput(input: RoutineInput, after: number): Omit<Routine,
   const computer = routineComputer(input.computer, { target, runOn });
   const botIds = cleanRoutineBots(botId, input.botIds);
   if (botIds && (target !== "bot" || checks || input.deliver != null || sameConversation || schedule.type === "limit_reset")) throw userErrorThrown("serverError.routine.severalBots");
+  if (creating && input.sameConversation === undefined) sameConversation = keepsOneConversationByDefault({ target, schedule, useLentComputer, botIds, deliver: input.deliver });
   return {
     name,
     prompt,

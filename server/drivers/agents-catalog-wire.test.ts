@@ -118,7 +118,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images": 80216,
   "default+legacy-switches": 66939,
   "default+mausbot": 67590,
-  "skills+shared+voice+mausbot": 74713,
+  "skills+shared+voice+mausbot": 76252,
   "default+no-computer-pick": 65727,
   "default+room": 60949,
   "non-chief+room": 51680,
