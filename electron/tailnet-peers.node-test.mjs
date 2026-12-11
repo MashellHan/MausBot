@@ -200,3 +200,29 @@ test("sameAccountOnly skips other users, sharee nodes, and tagged devices before
   assert.deepEqual(snapshot.peers.map((p) => [p.dnsName, p.sameAccount]), [["own-mac.tail1234.ts.net", true]]);
   assert.equal(probed.some((origin) => origin.includes("coworker-mac") || origin.includes("tagged-srv")), false);
 });
+
+test("discovery exposes direct HTTP fallbackOrigin on HTTPS peers and filters when fallbackOrigin is saved", async () => {
+  const answers = new Map([
+    ["https://macmini-2.tail1234.ts.net", { status: "ready", environmentId: "env-mini2", label: "MacMini-2", version: "0.1.200" }],
+    ["http://http-only.tail1234.ts.net:8799", { status: "ready", environmentId: "env-http", label: "HTTP Only", version: "0.1.200" }],
+  ]);
+  let saved = [];
+  const discovery = createTailnetPeerDiscovery({
+    listPeers: async () => [peer("macmini-2", { sameAccount: true }), peer("http-only", { sameAccount: true })],
+    probe: async (origin) => answers.get(origin) ?? null,
+    savedOrigins: () => saved,
+    now: () => 5_000,
+  });
+
+  const snapshot = await discovery.scan({ force: true, sameAccountOnly: true });
+  const mini2 = snapshot.peers.find((item) => item.dnsName === "macmini-2.tail1234.ts.net");
+  const httpOnly = snapshot.peers.find((item) => item.dnsName === "http-only.tail1234.ts.net");
+  assert.equal(mini2.origin, "https://macmini-2.tail1234.ts.net");
+  assert.equal(mini2.fallbackOrigin, "http://macmini-2.tail1234.ts.net:8799");
+  assert.equal(httpOnly.origin, "http://http-only.tail1234.ts.net:8799");
+  assert.equal("fallbackOrigin" in httpOnly, false);
+
+  saved = ["http://macmini-2.tail1234.ts.net:8799"];
+  const filtered = await discovery.scan();
+  assert.deepEqual(filtered.peers.map((item) => item.dnsName), ["http-only.tail1234.ts.net"]);
+});

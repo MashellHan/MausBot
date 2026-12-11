@@ -366,3 +366,151 @@ test("Windows desktop auto-syncs with a same-account peer over Tailnet and opens
   sync.arrived("https://surface-win11.tail2fae13.ts.net/");
   assert.deepEqual(sent, [["desktop-notifications:open", { botId: "surface-bot", threadId: "t-surface" }, "https://surface-win11.tail2fae13.ts.net"]]);
 });
+
+test("falls back from 443 to :8799 when HTTPS tailnet-peer auth returns 403 or network error and verifies environmentId", async () => {
+  const registered = [];
+  let authedFallback = false;
+  const sync = createTailnetAutoSync({
+    discoverPeers: async () => ({
+      tailnetReady: true,
+      scannedAt: 3_000,
+      peers: [
+        {
+          status: "ready",
+          sameAccount: true,
+          environmentId: "env-mini2",
+          label: "MacMini-2",
+          origin: "https://macmini-2.tail2fae13.ts.net",
+          fallbackOrigin: "http://macmini-2.tail2fae13.ts.net:8799",
+          dnsName: "macmini-2.tail2fae13.ts.net",
+          hostName: "MacMini-2",
+          https: true,
+          online: true,
+        },
+        {
+          status: "ready",
+          sameAccount: true,
+          environmentId: "env-mismatch",
+          label: "Wrong Env Box",
+          origin: "https://wrong.tail2fae13.ts.net",
+          fallbackOrigin: "http://wrong.tail2fae13.ts.net:8799",
+          dnsName: "wrong.tail2fae13.ts.net",
+          hostName: "Wrong Env Box",
+          https: true,
+          online: true,
+        },
+      ],
+    }),
+    localRequest: async () => new Response(JSON.stringify({ bots: [] }), { status: 200 }),
+    localHostName: () => "MacBook Pro",
+    registerPeer: (peer) => {
+      const entry = { id: `peer-${registered.length + 1}`, name: peer.name, origin: peer.origin };
+      registered.push(entry);
+      return entry;
+    },
+    localOrigin: () => "http://127.0.0.1:8799",
+    savedPeers: () => registered,
+    openOrigin: async () => {},
+    sendToShown: () => {},
+    fetch: async (url, init = {}) => {
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer") {
+        return new Response(JSON.stringify({ error: "tailnet_peer_required" }), { status: 403 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/.well-known/openmausbot/environment") {
+        return new Response(JSON.stringify({ environmentId: "env-mini2", label: "MacMini-2" }), { status: 200 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/auth/tailnet-peer") {
+        assert.equal(init.method, "POST");
+        authedFallback = true;
+        return new Response(JSON.stringify({ session: { id: "s-fallback" } }), { status: 200 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=0") {
+        assert.equal(authedFallback, true);
+        return new Response(JSON.stringify({
+          bots: [{ id: "mini-bot", threadId: "t-mini", name: "Mini Helper" }],
+        }), { status: 200 });
+      }
+      if (url === "https://wrong.tail2fae13.ts.net/api/auth/tailnet-peer") {
+        throw new TypeError("network down");
+      }
+      if (url === "http://wrong.tail2fae13.ts.net:8799/.well-known/openmausbot/environment") {
+        return new Response(JSON.stringify({ environmentId: "env-different", label: "Different" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    },
+  });
+
+  const snapshot = await sync.sync({ force: true });
+  assert.deepEqual(registered.map((p) => p.origin), ["http://macmini-2.tail2fae13.ts.net:8799"]);
+  assert.equal(snapshot.peers.length, 1);
+  assert.equal(snapshot.peers[0].state, "ready");
+  assert.equal(snapshot.peers[0].bots[0].name, "Mini Helper");
+  assert.equal(sync.allowsOrigin("http://macmini-2.tail2fae13.ts.net:8799"), true);
+  assert.equal(sync.allowsOrigin("https://macmini-2.tail2fae13.ts.net"), false);
+});
+
+test("reconciles a saved broken 443 peer origin to working :8799 fallback instead of getting stuck", async () => {
+  const saved = [{ id: "peer-mini2", name: "MacMini-2", origin: "https://macmini-2.tail2fae13.ts.net", tailnetAuto: true }];
+  let authedFallback = false;
+  const sync = createTailnetAutoSync({
+    discoverPeers: async () => ({
+      tailnetReady: true,
+      scannedAt: 4_000,
+      peers: [
+        {
+          status: "ready",
+          sameAccount: true,
+          environmentId: "env-mini2",
+          label: "MacMini-2",
+          origin: "https://macmini-2.tail2fae13.ts.net",
+          fallbackOrigin: "http://macmini-2.tail2fae13.ts.net:8799",
+          dnsName: "macmini-2.tail2fae13.ts.net",
+          hostName: "MacMini-2",
+          https: true,
+          online: true,
+        },
+      ],
+    }),
+    localRequest: async () => new Response(JSON.stringify({ bots: [] }), { status: 200 }),
+    localHostName: () => "MacBook Pro",
+    registerPeer: (peer) => {
+      const existing = saved.find((entry) => entry.id === "peer-mini2");
+      existing.origin = peer.origin;
+      existing.name = peer.name;
+      return existing;
+    },
+    localOrigin: () => "http://127.0.0.1:8799",
+    savedPeers: () => saved,
+    openOrigin: async () => {},
+    sendToShown: () => {},
+    fetch: async (url) => {
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=0") {
+        return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+      }
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer") {
+        return new Response(JSON.stringify({ error: "tailnet_identity_unverified" }), { status: 403 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/.well-known/openmausbot/environment") {
+        return new Response(JSON.stringify({ environmentId: "env-mini2", label: "MacMini-2" }), { status: 200 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/auth/tailnet-peer") {
+        authedFallback = true;
+        return new Response(JSON.stringify({ session: { id: "s-reconciled" } }), { status: 200 });
+      }
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=0") {
+        assert.equal(authedFallback, true);
+        return new Response(JSON.stringify({
+          bots: [{ id: "mini-bot", threadId: "t-mini", name: "Mini Helper" }],
+        }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    },
+  });
+
+  const snapshot = await sync.sync({ force: true });
+  assert.equal(saved[0].origin, "http://macmini-2.tail2fae13.ts.net:8799");
+  assert.equal(snapshot.peers.length, 1);
+  assert.equal(snapshot.peers[0].state, "ready");
+  assert.equal(snapshot.peers[0].bots[0].name, "Mini Helper");
+  assert.equal(sync.allowsOrigin("http://macmini-2.tail2fae13.ts.net:8799"), true);
+});
