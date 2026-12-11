@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getActivePeerId, peerBotStoreId, resolvePeerApiPath, setActivePeerId } from "@/lib/active-peer";
-import { liveEventsUrl } from "@/lib/live-events";
+import { liveEventsUrl, openLiveEvents } from "@/lib/live-events";
 import { fetchPeerBots, mergePeerBots, shouldIncludePeerBot, type PeerBotSummary } from "@/lib/peer-bots";
 import { resetTailnetAutoSyncForTest } from "@/lib/tailnet-auto-sync";
 import { applyPeerSelectionOnAction, preservePeerBotsOnHydrate, reducePeerAction } from "@/state/peer-store";
@@ -105,9 +105,20 @@ describe("In-place peer selection & proxy API/SSE routing", () => {
     expect(getActivePeerId()).toBe("peer-mini2");
 
     expect(resolvePeerApiPath(`/api/bots/${remoteStoreId}/messages`)).toBe("/api/peers/peer-mini2/proxy/api/bots/scout/messages");
-    expect(resolvePeerApiPath("/api/config")).toBe("/api/peers/peer-mini2/proxy/api/config");
+    expect(resolvePeerApiPath("/api/threads/t-1/messages?limit=50")).toBe("/api/peers/peer-mini2/proxy/api/threads/t-1/messages?limit=50");
+    // Explicit peer:<peerId>:<botId> routes to that peer even when another peer or local is active.
+    expect(resolvePeerApiPath("/api/bots/peer:peer-mini3:atlas/messages", null)).toBe("/api/peers/peer-mini3/proxy/api/bots/atlas/messages");
+    // Local global workspace endpoints must NEVER be forwarded to the active remote peer.
+    expect(resolvePeerApiPath("/api/bots")).toBe("/api/bots");
+    expect(resolvePeerApiPath("/api/bots?messages=200&tail=20")).toBe("/api/bots?messages=200&tail=20");
+    expect(resolvePeerApiPath("/api/groups")).toBe("/api/groups");
+    expect(resolvePeerApiPath("/api/config")).toBe("/api/config");
+    expect(resolvePeerApiPath("/api/sidebar-layout")).toBe("/api/sidebar-layout");
+    expect(resolvePeerApiPath("/api/sidebar-sections")).toBe("/api/sidebar-sections");
     expect(resolvePeerApiPath("/api/peers/bots")).toBe("/api/peers/bots");
-    expect(liveEventsUrl({ since: "10" })).toContain("/api/peers/peer-mini2/proxy/api/events?");
+    expect(resolvePeerApiPath("/api/bots/scout/messages", "peer-mini2", { local: true })).toBe("/api/bots/scout/messages");
+    expect(liveEventsUrl({ since: "10" })).toContain("/api/events?");
+    expect(liveEventsUrl({ since: "10", peerId: "peer-mini2" })).toContain("/api/peers/peer-mini2/proxy/api/events?");
 
     const afterSelectLocal = applyPeerSelectionOnAction(
       { ...afterSelectRemote, activeView: "chat", selectedId: "scout" },
@@ -116,6 +127,19 @@ describe("In-place peer selection & proxy API/SSE routing", () => {
     expect(afterSelectLocal.activePeerId).toBeNull();
     expect(getActivePeerId()).toBeNull();
     expect(resolvePeerApiPath("/api/bots/scout/messages")).toBe("/api/bots/scout/messages");
+  });
+
+  it("uses EventSource directly (skipping WebSocket upgrade) when handlers.peerId is set", () => {
+    const createEventSource = vi.fn(() => ({ onopen: null, onerror: null, onmessage: null, close: vi.fn() }));
+    const createWebSocket = vi.fn(() => ({ onopen: null, onerror: null, onmessage: null, close: vi.fn() }));
+    const stop = openLiveEvents(
+      { peerId: "peer-mini2", onFrame: vi.fn(), onSnapshotRequired: async () => true },
+      { createEventSource, createWebSocket, isOnline: () => true, isVisible: () => true },
+    );
+    expect(createWebSocket).not.toHaveBeenCalled();
+    expect(createEventSource).toHaveBeenCalledTimes(1);
+    expect(createEventSource.mock.calls[0]?.[0]).toContain("/api/peers/peer-mini2/proxy/api/events?");
+    stop();
   });
 
   it("preserves merged peer bots across local hydrate refreshes", () => {

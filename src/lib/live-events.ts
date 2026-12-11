@@ -2,7 +2,7 @@
 import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
 import { cloudAsleep, markCloudAsleep, onCloudPower, sleepingFrame } from "./cloud-power";
-import { resolvePeerApiPath } from "./active-peer";
+import { peerProxyBase } from "./active-peer";
 import { isJsonResponse, isRemotePwaMode, remoteFetch, remoteUrl } from "./pwa-config";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { noteTurnEvent } from "@/state/turn-status";
@@ -96,9 +96,9 @@ export function liveEventsUrl(options?: { since?: string | null; screens?: boole
   if (options?.ticket) params.set("ticket", options.ticket);
   params.set("window", "1");
   params.set("frames", "thread");
-  const basePath = options?.peerId !== undefined
-    ? resolvePeerApiPath(LIVE_EVENTS_PATH, options.peerId)
-    : resolvePeerApiPath(LIVE_EVENTS_PATH);
+  const basePath = options?.peerId
+    ? `${peerProxyBase(options.peerId)}${LIVE_EVENTS_PATH}`
+    : LIVE_EVENTS_PATH;
   return `${basePath}?${params}`;
 }
 
@@ -275,7 +275,9 @@ export function openLiveEvents(
   // A direct browser tries the socket first. One that never says hello (a proxy that blocks upgrades, or a browser this
   // server keeps on the event stream, such as an unpaired one on this computer) falls back to the event stream for good:
   // at once if no socket ever opened here, else after three in a row.
-  let socketFeed = Boolean(platform.createWebSocket);
+  // Direct peer proxy streams (/api/peers/:peerId/proxy/api/events) only proxy HTTP+SSE,
+  // so bypass WebSocket upgrade attempts when handlers.peerId is set to avoid initial connection delay.
+  let socketFeed = Boolean(platform.createWebSocket) && !handlers.peerId;
   let socketWorked = false;
   let socketMisses = 0;
   let sourceIsSocket = false;

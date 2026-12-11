@@ -29,30 +29,68 @@ export function parsePeerBotStoreId(storeId: string): { peerId: string; botId: s
 }
 
 /**
- * Rewrites a local `/api/...` path to route through `/api/peers/:peerId/proxy/api/...`
- * when an active remote peer is selected, unwrapping any namespaced `peer:<peerId>:<botId>` segment.
+ * Local workspace/global endpoints that must never be implicitly forwarded to an active
+ * remote peer, so background refreshes and sidebar layout reads stay bound to the local host.
  */
-export function resolvePeerApiPath(path: string, peerId: string | null = activePeerId): string {
-  if (!peerId || !path.startsWith("/api/") || path.startsWith("/api/peers")) return path;
-  const prefix = `peer:${peerId}:`;
-  const encodedPrefix = encodeURIComponent(prefix);
-  let normalized = path;
+const LOCAL_GLOBAL_PREFIXES = [
+  "/api/auth",
+  "/api/config",
+  "/api/department",
+  "/api/events",
+  "/api/groups",
+  "/api/instances",
+  "/api/live/call",
+  "/api/notifications",
+  "/api/peers",
+  "/api/routine-runs",
+  "/api/routines",
+  "/api/sidebar-layout",
+  "/api/sidebar-sections",
+  "/api/team",
+  "/api/webhooks",
+] as const;
+
+function isLocalGlobalPath(path: string): boolean {
+  // Exact `/api/bots` or `/api/bots?...` is the local workspace bot list refresh.
+  if (path === "/api/bots" || path.startsWith("/api/bots?")) return true;
+  return LOCAL_GLOBAL_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`),
+  );
+}
+
+/**
+ * Resolves a `/api/...` path for peer proxy routing:
+ * 1. Explicit `peer:<peerId>:<botId>` segments in `/api/bots/<id>...` always route to that peer
+ *    (even when that peer is not the currently selected active peer).
+ * 2. Otherwise, only non-global bot/thread/tool paths are rewritten when `peerId` is active.
+ */
+export function resolvePeerApiPath(
+  path: string,
+  peerId: string | null = activePeerId,
+  options?: { local?: boolean },
+): string {
+  if (options?.local || !path.startsWith("/api/") || path.startsWith("/api/peers")) return path;
+
   const botsPrefix = "/api/bots/";
-  if (normalized.startsWith(botsPrefix)) {
-    const rest = normalized.slice(botsPrefix.length);
+  if (path.startsWith(botsPrefix)) {
+    const rest = path.slice(botsPrefix.length);
     const slash = rest.indexOf("/");
     const query = rest.indexOf("?");
     const end = slash >= 0 ? slash : query >= 0 ? query : rest.length;
     const rawSegment = rest.slice(0, end);
     const tail = rest.slice(end);
-    if (rawSegment.startsWith(prefix)) {
-      normalized = `${botsPrefix}${encodeURIComponent(rawSegment.slice(prefix.length))}${tail}`;
-    } else if (rawSegment.startsWith(encodedPrefix)) {
-      const decoded = decodeURIComponent(rawSegment);
-      if (decoded.startsWith(prefix)) {
-        normalized = `${botsPrefix}${encodeURIComponent(decoded.slice(prefix.length))}${tail}`;
-      }
+    let decodedSegment = rawSegment;
+    try {
+      decodedSegment = decodeURIComponent(rawSegment);
+    } catch {
+      decodedSegment = rawSegment;
+    }
+    const parsed = parsePeerBotStoreId(decodedSegment);
+    if (parsed) {
+      return `${peerProxyBase(parsed.peerId)}${botsPrefix}${encodeURIComponent(parsed.botId)}${tail}`;
     }
   }
-  return `${peerProxyBase(peerId)}${normalized}`;
+
+  if (!peerId || isLocalGlobalPath(path)) return path;
+  return `${peerProxyBase(peerId)}${path}`;
 }

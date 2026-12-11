@@ -2746,7 +2746,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {
         key: "config",
         request: async () => {
-          const config = await api("/api/config");
+          const config = await api("/api/config", { local: true });
           return () => rawDispatch({ type: "configStatus", config });
         },
       },
@@ -2826,7 +2826,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const since = stateRef.current.liveCallVersion;
       const seq = nextLiveCallLookup();
       if (!isRemoteClientSession()) {
-        void unlessRefused<unknown>("/api/live/call", () => api<unknown>("/api/live/call"), null)
+        void unlessRefused<unknown>("/api/live/call", () => api<unknown>("/api/live/call", { local: true }), null)
           .then((body) => {
             const answer = liveCallFromFrame(body);
             if (alive && answer) flushSync(() => rawDispatch({ type: "liveCallLookup", call: answer.call, since, seq }));
@@ -2834,7 +2834,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           .catch(() => {});
       }
       const chat = () =>
-        readChatSnapshot(store.getState, readLastConversation() ?? undefined).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
+        readChatSnapshot(store.getState, readLastConversation() ?? undefined, (path) => api(path, { local: true })).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
           if (!alive) return;
           rawDispatch({
             type: "hydrate",
@@ -2849,7 +2849,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             resumeId: resolveLiveResumeId(bots, groups ?? [], readLastConversation() ?? undefined),
           });
           if (!isRemoteClientSession()) {
-            void fetchPeerBots(api).then((peerBots) => {
+            void fetchPeerBots((path) => api(path, { local: true })).then((peerBots) => {
               if (alive && peerBots.length > 0) rawDispatch({ type: "peerBotsLoaded", peerBots });
             });
           }
@@ -3046,6 +3046,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!alive) return;
       if (since === null) hydrationFallback = setTimeout(hydrate, isRemotePwaMode() ? 3_500 : 1_000);
       stopLive = openLiveEvents({
+        peerId: null,
         ...(since === null ? {} : { since }),
         onOpen: () => { forgetSharedSession(); setMacOffline(false); rawDispatch({ type: "connected", value: true }); reportWindowPrefs(); },
         onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
