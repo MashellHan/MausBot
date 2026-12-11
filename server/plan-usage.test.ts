@@ -472,6 +472,21 @@ describe("plan usage fetcher", () => {
     expect(JSON.stringify(report)).not.toContain(SECRET);
   });
 
+  it("names a 429 as the provider limiting usage reads, not an unexpected response", async () => {
+    const fetchImpl = vi.fn<PlanFetch>(async (url) => url.includes("anthropic.com")
+      ? jsonResponse({ error: { type: "rate_limit_error", message: "Rate limited" } }, 429)
+      : jsonResponse({ error: "busy" }, 418));
+    const report = await fetchPlanUsage([account("claude"), account("codex")], {
+      fetch: fetchImpl,
+      now: () => NOW,
+      credentials: { read: () => ({ token: SECRET, accountId: null, expired: false }) },
+    });
+    expect(report.providers.map((provider) => [provider.driver, provider.ok, provider.error])).toEqual([
+      ["claude", false, "Claude is limiting how often usage can be read; try again in a few minutes"],
+      ["codex", false, "Codex returned an unexpected usage response"],
+    ]);
+  });
+
   it("reads a Grok login map, skips expired entries, and ignores a settings failure", async () => {
     const fresh = "grok-fresh-fixture-token";
     const stale = "grok-stale-fixture-token";
