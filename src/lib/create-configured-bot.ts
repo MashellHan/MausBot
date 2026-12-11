@@ -33,7 +33,9 @@ export async function createConfiguredBot(
   const preset = draft.preset;
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
-    method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
+    method: "POST",
+    local: true,
+    body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}),
       ...(Object.hasOwn(template.profile, "toolScope") ? { settings: { toolScope } } : {}),

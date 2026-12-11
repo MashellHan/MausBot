@@ -147,3 +147,26 @@ export async function fetchPeerBots(read: <T>(path: string) => Promise<T>): Prom
     return [];
   }
 }
+
+export async function fetchOnlinePeers(read: <T>(path: string) => Promise<T>): Promise<PeerSummary[]> {
+  try {
+    const res = await read<{ peers?: unknown }>("/api/peers");
+    if (!Array.isArray(res?.peers)) return [];
+    return (res.peers as PeerSummary[]).filter(
+      (peer) => Boolean(peer && typeof peer.id === "string" && typeof peer.name === "string" && peer.online),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function createPeerScopedRequest<TRequest extends <T>(path: string, init?: RequestInit & { local?: boolean }) => Promise<T>>(
+  request: TRequest,
+  peerId: string,
+): TRequest {
+  const prefix = `/api/peers/${encodeURIComponent(peerId)}/proxy`;
+  return ((path: string, init?: RequestInit & { local?: boolean }) => {
+    const target = path.startsWith("/api/") && !path.startsWith("/api/peers") ? `${prefix}${path}` : path;
+    return request(target, { ...init, local: true });
+  }) as TRequest;
+}

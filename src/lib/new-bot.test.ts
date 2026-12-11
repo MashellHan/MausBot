@@ -177,4 +177,68 @@ describe("New bot", () => {
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { section: "Sales" } }]);
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
   });
+
+  it("creates a bot on a remote peer via peer proxy, namespaces its store id, and opens it in-place", async () => {
+    const calls: Array<{ method: string; path: string; local?: boolean; body: Record<string, unknown> }> = [];
+    let createdBot: Bot | null = null;
+    const request = vi.fn(async (path: string, init?: RequestInit & { local?: boolean }) => {
+      const method = init?.method ?? "GET";
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      calls.push({ method, path, local: init?.local, body });
+      if (path === "/api/peers/peer-mini2/proxy/api/bot-defaults") {
+        return {
+          defaults: { profile: {}, memory: {}, skills: [], routines: [] },
+          modelSelection: { instanceId: "remote-claude", model: "sonnet-4" },
+          suggestedName: "Atlas",
+        };
+      }
+      if (path === "/api/peers/peer-mini2/proxy/api/bots" && method === "POST") {
+        createdBot = {
+          id: "bot-remote-1",
+          threadId: "thread-remote-1",
+          name: body.name,
+          title: "",
+          description: "",
+          soul: "",
+          color: "green",
+          notifications: true,
+          unread: false,
+          messages: [],
+          modelSelection: body.modelSelection ?? { instanceId: "", model: "" },
+        } as Bot;
+        return { bot: createdBot };
+      }
+      if (path === "/api/peers/peer-mini2/proxy/api/bots/bot-remote-1" && method === "PATCH") {
+        createdBot = { ...createdBot!, ...body };
+        return { bot: createdBot };
+      }
+      return {};
+    });
+
+    const existingBots = [
+      { id: "local-atlas", name: "Atlas" },
+      { id: "peer:peer-other:b1", peerId: "peer-other", peerBotId: "b1", name: "Nova" },
+    ] as Bot[];
+    const sent = await newBot(request as never, { peerId: "peer-mini2", peerName: "Mac Mini" }, existingBots);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /api/peers/peer-mini2/proxy/api/bot-defaults",
+      "POST /api/peers/peer-mini2/proxy/api/bots",
+      "PATCH /api/peers/peer-mini2/proxy/api/bots/bot-remote-1",
+    ]);
+    expect(calls.every((c) => c.local === true)).toBe(true);
+    expect(calls[1]!.body).toMatchObject({ name: "Atlas", modelSelection: { instanceId: "remote-claude", model: "sonnet-4" } });
+    expect(sent).toEqual([
+      {
+        type: "botAdded",
+        preserveSelection: false,
+        bot: expect.objectContaining({
+          id: "peer:peer-mini2:bot-remote-1",
+          peerId: "peer-mini2",
+          peerBotId: "bot-remote-1",
+          peerName: "Mac Mini",
+          name: "Atlas",
+        }),
+      },
+    ]);
+  });
 });
