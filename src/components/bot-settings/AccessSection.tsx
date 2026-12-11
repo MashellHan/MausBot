@@ -334,6 +334,7 @@ function DraftWorksOn({ bot, patch, seat, sharedComputers }: {
       local: {
         ready: localComputerSelectable({ capabilities, providerSupportsLocal }),
         reason: localReason ?? t("computer.unavailableLocal"),
+        ...(hostName ? { computer: hostName } : {}),
       },
     }));
     const managedBy = placeManagedBy(mode, bot.cloudBackend, state.config?.managedPolicy);

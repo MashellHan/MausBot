@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getActivePeerId, peerBotStoreId, resolvePeerApiPath, setActivePeerId } from "@/lib/active-peer";
 import { liveEventsUrl, openLiveEvents } from "@/lib/live-events";
-import { fetchPeerBots, mergePeerBots, shouldIncludePeerBot, type PeerBotSummary } from "@/lib/peer-bots";
+import { fetchPeerBots, mergePeerBots, namespacePeerBotPayload, shouldIncludePeerBot, type PeerBotSummary } from "@/lib/peer-bots";
 import { resetTailnetAutoSyncForTest } from "@/lib/tailnet-auto-sync";
-import { applyPeerSelectionOnAction, preservePeerBotsOnHydrate, reducePeerAction } from "@/state/peer-store";
+import { applyPeerSelectionOnAction, preservePeerBotsOnHydrate, reducePeerAction, startActivePeerSync } from "@/state/peer-store";
 import { initialState, type Bot } from "@/state/store";
 import { TailnetSyncedBots } from "./TailnetSyncedBots";
 
@@ -29,7 +29,7 @@ function makeLocalBot(patch: Partial<Bot> = {}): Bot {
 
 describe("Unified sidebar peer bot merging & deduplication", () => {
   it("merges remote peer bots into matching departments and omits untouched default MausBot", () => {
-    const localBots = [makeLocalBot({ id: "mausbot", name: "MausBot", defaultBot: true, section: "General" })];
+    const localBots = [makeLocalBot({ id: "mausbot", name: "MausBot", defaultBot: {}, section: "General" })];
     const peerBots: PeerBotSummary[] = [
       {
         id: "mausbot",
@@ -130,8 +130,8 @@ describe("In-place peer selection & proxy API/SSE routing", () => {
   });
 
   it("uses EventSource directly (skipping WebSocket upgrade) when handlers.peerId is set", () => {
-    const createEventSource = vi.fn(() => ({ onopen: null, onerror: null, onmessage: null, close: vi.fn() }));
-    const createWebSocket = vi.fn(() => ({ onopen: null, onerror: null, onmessage: null, close: vi.fn() }));
+    const createEventSource = vi.fn((_url: string) => ({ onopen: null, onerror: null, onmessage: null, close: vi.fn() }));
+    const createWebSocket = vi.fn((_url: string) => ({ onopen: null, onerror: null, onmessage: null, close: vi.fn() }));
     const stop = openLiveEvents(
       { peerId: "peer-mini2", onFrame: vi.fn(), onSnapshotRequired: async () => true },
       { createEventSource, createWebSocket, isOnline: () => true, isVisible: () => true },
@@ -140,6 +140,58 @@ describe("In-place peer selection & proxy API/SSE routing", () => {
     expect(createEventSource).toHaveBeenCalledTimes(1);
     expect(createEventSource.mock.calls[0]?.[0]).toContain("/api/peers/peer-mini2/proxy/api/events?");
     stop();
+  });
+
+  it("hydrates peer bots in-place without double-namespacing and skips omitted empty default MausBot", async () => {
+    const remoteScout = makeLocalBot({
+      id: "scout",
+      name: "Scout Remote",
+      messages: [{ id: "m-1", role: "user", kind: "text", text: "hi", at: 1 }],
+    });
+    const emptyDefaultMausBot = makeLocalBot({
+      id: "mausbot",
+      name: "MausBot",
+      defaultBot: {},
+      messages: [],
+      tasks: [{ threadId: "t-default", title: "New chat", createdAt: 1 }],
+    });
+
+    // Idempotent namespacing never produces peer:<id>:peer:<id>:...
+    const once = namespacePeerBotPayload("peer-mini2", "MacMini-2", remoteScout);
+    const twice = namespacePeerBotPayload("peer-mini2", "MacMini-2", once);
+    expect(twice.id).toBe("peer:peer-mini2:scout");
+
+    let state = reducePeerAction(
+      { ...initialState, bots: [makeLocalBot({ id: "local-1" })] },
+      {
+        type: "peerBotsLoaded",
+        peerBots: [{ id: "scout", peerId: "peer-mini2", peerName: "MacMini-2", name: "Scout Remote", hasConversation: true }],
+      },
+    );
+
+    const hydratedBots: Bot[] = [];
+    const stop = startActivePeerSync({
+      peerId: "peer-mini2",
+      peerName: "MacMini-2",
+      read: async (path) => {
+        if (path.startsWith("/api/bots")) return { bots: [remoteScout, emptyDefaultMausBot] } as never;
+        return {} as never;
+      },
+      onBot: (bot) => {
+        hydratedBots.push(bot);
+        state = reducePeerAction(state, { type: "peerBotHydrated", peerId: "peer-mini2", peerName: "MacMini-2", bot });
+      },
+      onConfig: () => {},
+      onInstances: () => {},
+      onFrame: () => {},
+    });
+    await act(async () => {});
+    stop();
+
+    expect(hydratedBots).toHaveLength(2);
+    expect(state.bots.map((b) => b.id)).toEqual(["local-1", "peer:peer-mini2:scout"]);
+    expect(state.bots.find((b) => b.id === "peer:peer-mini2:scout")?.messages).toHaveLength(1);
+    expect(state.bots.some((b) => b.id.includes("mausbot"))).toBe(false);
   });
 
   it("preserves merged peer bots across local hydrate refreshes", () => {

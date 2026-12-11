@@ -3,7 +3,7 @@ import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
 import type { ServerFrame } from "../../shared/wire";
 import { MAUS_COLOR_NAMES, type MausColor } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
-import { peerBotStoreId } from "./active-peer";
+import { parsePeerBotStoreId, peerBotStoreId } from "./active-peer";
 
 export interface PeerSummary {
   id: string;
@@ -85,7 +85,7 @@ export function peerBotToStoreBot(summary: PeerBotSummary, existing?: Bot): Bot 
     unread: Boolean(summary.unread),
     busy: Boolean(summary.busy),
     activity,
-    defaultBot: summary.defaultBot ?? existing?.defaultBot,
+    defaultBot: summary.defaultBot ? (existing?.defaultBot ?? {}) : existing?.defaultBot,
     notifications: existing?.notifications ?? true,
     modelSelection: existing?.modelSelection ?? { instanceId: "", model: "" },
     messages: existing?.messages ?? [],
@@ -101,31 +101,40 @@ export function mergePeerBots(currentBots: readonly Bot[], peerBots: readonly Pe
   return [...localBots, ...nextPeerBots];
 }
 
+export function peerBotHasConversation(bot: Pick<Bot, "messages" | "tasks">): boolean {
+  return bot.messages.length > 0 || (bot.tasks?.length ?? 0) > 1;
+}
+
 export function namespacePeerBotPayload(peerId: string, peerName: string, bot: Bot): Bot {
+  const parsed = parsePeerBotStoreId(bot.id);
+  const rawBotId = parsed ? parsed.botId : (bot.peerBotId ?? bot.id);
+  const targetPeerId = parsed ? parsed.peerId : peerId;
   return {
     ...bot,
-    id: peerBotStoreId(peerId, bot.id),
-    peerId,
-    peerBotId: bot.id,
+    id: peerBotStoreId(targetPeerId, rawBotId),
+    peerId: targetPeerId,
+    peerBotId: rawBotId,
     peerName,
   };
 }
 
 export function namespacePeerFrame(peerId: string, peerName: string, frame: ServerFrame): ServerFrame {
   if (frame.kind === "bot") {
+    const rawBotId = parsePeerBotStoreId(frame.bot.id)?.botId ?? frame.bot.id;
     return {
       ...frame,
       bot: {
         ...frame.bot,
-        id: peerBotStoreId(peerId, frame.bot.id),
+        id: peerBotStoreId(peerId, rawBotId),
         peerId,
-        peerBotId: frame.bot.id,
+        peerBotId: rawBotId,
         peerName,
-      } as ServerFrame["bot"] & { peerId?: string; peerBotId?: string; peerName?: string },
+      } as ServerFrame extends { kind: "bot"; bot: infer B } ? B : never,
     };
   }
   if (frame.kind === "bot.deleted" || frame.kind === "screen" || frame.kind === "computer" || frame.kind === "computer-control") {
-    return { ...frame, botId: peerBotStoreId(peerId, frame.botId) };
+    const rawBotId = parsePeerBotStoreId(frame.botId)?.botId ?? frame.botId;
+    return { ...frame, botId: peerBotStoreId(peerId, rawBotId) };
   }
   return frame;
 }

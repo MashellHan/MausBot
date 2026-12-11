@@ -1,6 +1,6 @@
-import type { Frame } from "../../shared/wire";
+import type { ServerFrame } from "../../shared/wire";
 import { parsePeerBotStoreId, setActivePeerId } from "@/lib/active-peer";
-import { mergePeerBots, namespacePeerBotPayload, namespacePeerFrame, type PeerBotSummary } from "@/lib/peer-bots";
+import { mergePeerBots, namespacePeerBotPayload, namespacePeerFrame, peerBotHasConversation, shouldIncludePeerBot, type PeerBotSummary } from "@/lib/peer-bots";
 import { openLiveEvents } from "@/lib/live-events";
 import type { Action, AppState, Bot, ConfigStatus, InstanceInfo } from "./store";
 
@@ -21,6 +21,13 @@ export function reducePeerAction(
     case "peerBotHydrated": {
       const namespaced = namespacePeerBotPayload(action.peerId, action.peerName, action.bot);
       const exists = state.bots.some((bot) => bot.id === namespaced.id);
+      const isSelected = state.selectedId === namespaced.id;
+      if (!exists && !isSelected && !shouldIncludePeerBot({
+        defaultBot: Boolean(namespaced.defaultBot),
+        hasConversation: peerBotHasConversation(namespaced),
+      })) {
+        return state;
+      }
       const bots = exists
         ? state.bots.map((bot) => (bot.id === namespaced.id ? { ...bot, ...namespaced } : bot))
         : [...state.bots, namespaced];
@@ -58,7 +65,7 @@ export interface PeerLiveSyncOptions {
   onBot: (bot: Bot) => void;
   onConfig: (config: ConfigStatus | null) => void;
   onInstances: (instances: InstanceInfo[]) => void;
-  onFrame: (frame: Frame) => void;
+  onFrame: (frame: ServerFrame) => void;
 }
 
 export function startActivePeerSync(options: PeerLiveSyncOptions): () => void {
@@ -75,7 +82,7 @@ export function startActivePeerSync(options: PeerLiveSyncOptions): () => void {
       if (configRes) onConfig(configRes);
       if (Array.isArray(instancesRes?.instances)) onInstances(instancesRes.instances);
       for (const bot of botsRes?.bots ?? []) {
-        onBot(namespacePeerBotPayload(peerId, peerName, bot));
+        onBot(bot);
       }
       return true;
     } catch {
@@ -88,7 +95,7 @@ export function startActivePeerSync(options: PeerLiveSyncOptions): () => void {
     onSnapshotRequired: hydratePeer,
     onFrame: (frame) => {
       if (!alive) return;
-      onFrame(namespacePeerFrame(peerId, peerName, frame as Frame));
+      onFrame(namespacePeerFrame(peerId, peerName, frame as ServerFrame));
     },
   });
   return () => {
@@ -110,7 +117,7 @@ export function extractPeerSummariesFromBots(bots: readonly Bot[]): PeerBotSumma
       unread: bot.unread ? 1 : 0,
       busy: bot.busy,
       activity: bot.activity ?? null,
-      defaultBot: bot.defaultBot,
-      hasConversation: bot.messages.length > 0,
+      defaultBot: Boolean(bot.defaultBot),
+      hasConversation: peerBotHasConversation(bot),
     }));
 }
