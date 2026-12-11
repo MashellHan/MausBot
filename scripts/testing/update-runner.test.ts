@@ -13,7 +13,7 @@ import { parseRun, parseRunner } from "../../server/server-update.ts";
 const DEPLOY = join(import.meta.dirname, "..", "..", "infra", "deploy");
 const RUNNER = join(DEPLOY, "update-runner.sh");
 
-const REPO = "ghcr.io/mashellhan/mymausbot";
+const REPO = "ghcr.io/mashellhan/mausbot";
 const posix = process.platform !== "win32";
 
 const id = (letter: string) => `sha256:${letter.repeat(64)}`;

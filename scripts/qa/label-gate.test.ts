@@ -4,7 +4,7 @@ import { gateRun, verifyGate } from "./gate.mjs";
 import { runPlan } from "./github.mjs";
 import { executionMatches, labelGate, ordinaryMetadata, reattestMetadata } from "./label-gate.mjs";
 
-const repository = "MashellHan/mymausbot";
+const repository = "MashellHan/MausBot";
 const head = "a".repeat(40);
 const base = "b".repeat(40);
 const merge = "c".repeat(40);
