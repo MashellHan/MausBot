@@ -130,6 +130,7 @@ export function createTailnetAutoSync({
   openOrigin,
   sendToShown,
   changed = () => {},
+  syncServerPeers = () => {},
   enabled = () => true,
   now = Date.now,
   setTimer = setInterval,
@@ -161,9 +162,22 @@ export function createTailnetAutoSync({
 
   const publish = () => {
     const key = JSON.stringify(buildSnapshot());
-    if (key === lastSnapshotKey) return;
-    lastSnapshotKey = key;
-    try { changed(); } catch {}
+    if (key !== lastSnapshotKey) {
+      lastSnapshotKey = key;
+      try { changed(); } catch {}
+    }
+    try {
+      const serverPeers = [...peerState.values()]
+        .filter((entry) => entry.local !== true && (entry.sameAccount === true || verifiedOrigins.has(entry.origin)))
+        .map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          origin: entry.origin,
+          online: entry.state === "ready",
+          ...(entry.platform ? { platform: entry.platform } : {}),
+        }));
+      void syncServerPeers(serverPeers);
+    } catch {}
   };
 
   function clearPending() {
@@ -449,6 +463,7 @@ export function createTailnetAutoSync({
             origin: orig,
             ...(fallbackOrig && fallbackOrig !== orig && fallbackOrig !== localOrig ? { fallbackOrigin: fallbackOrig } : {}),
             ...(matched?.environmentId ? { environmentId: matched.environmentId } : {}),
+            ...(typeof matched?.os === "string" && matched.os.trim() ? { platform: matched.os.trim() } : {}),
             local: false,
             discovered: false,
             sameAccount: isSameAccount,
@@ -480,6 +495,7 @@ export function createTailnetAutoSync({
                 id: registered.id,
                 name: String(registered.name || cleanDiscoveredName || discovered.hostName || "").replace(/\.local$/i, "").trim() || discovered.dnsName,
                 origin: workingOrigin,
+                ...(typeof discovered.os === "string" && discovered.os.trim() ? { platform: discovered.os.trim() } : {}),
                 local: false,
                 discovered: true,
                 sameAccount: true,
@@ -766,6 +782,7 @@ export function installDesktopTailnetAutoSync(deps) {
       if (!current || !autoSync.allowsOrigin(current)) return;
       win.webContents.send("tailnet-sync:changed");
     },
+    syncServerPeers: deps.syncServerPeers,
     enabled: () => !deps.remoteClient() && deps.serverReady() && deps.onTailnet() && deps.policyAllowed(),
     log: deps.log,
   });
