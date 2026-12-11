@@ -6907,5 +6907,8 @@
   "skillsFinder.notice.clipboardCopy": "{count} panoya kopyalandı.",
   "skillsFinder.notice.clipboardCut": "{count} kesildi. Taşımak için bir klasöre yapıştırın.",
   "skillsFinder.notice.botMoved": "{bot}, {department} departmanına taşındı.",
-  "skillsFinder.notice.botUnassigned": "{bot}, {department} departmanından çıkarıldı."
+  "skillsFinder.notice.botUnassigned": "{bot}, {department} departmanından çıkarıldı.",
+  "computer.miniApps.back": "Geri",
+  "computer.miniApps.backToApp": "{name} uygulamasına dön",
+  "computer.miniApps.backInApp": "{name} içinde geri"
 }

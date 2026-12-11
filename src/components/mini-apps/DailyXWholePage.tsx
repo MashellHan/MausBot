@@ -14,11 +14,12 @@ type Phase = "loading" | "ready" | "failed";
 const views = ["web", "saved"] as const;
 type View = typeof views[number];
 
-export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }: {
+export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange, onInAppBackChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   onRevoked(): void;
   onSiteUrlChange?(url: string): void;
+  onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const tabId = useId();
   const tabs = useRef<HTMLDivElement>(null);
@@ -30,6 +31,15 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
   const [attempt, setAttempt] = useState(0);
   const [navigation, setNavigation] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
+  const [webUrl, setWebUrl] = useState(DAILY_X_URL);
+  const [navVersion, setNavVersion] = useState(0);
+  const [backStepNonce, setBackStepNonce] = useState(0);
+  const visitedUrlsRef = useRef<string[]>([DAILY_X_URL]);
+  const steppingBackUrlRef = useRef(false);
+  const viewHistoryRef = useRef<View[]>([]);
+  const [savedGoBack, setSavedGoBack] = useState<(() => void) | null>(null);
+  const onInAppBackChangeRef = useRef(onInAppBackChange);
+  onInAppBackChangeRef.current = onInAppBackChange;
 
   const beginHandshake = useCallback(() => {
     const nonce = randomUuid();
@@ -52,13 +62,28 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
       if (!message || typeof message !== "object" || message.xreport !== 1
         || !["ready", "leaving", "shown"].includes(message.type) || typeof message.path !== "string") return;
       if (!dailyXPageAllowed(`${DAILY_X_ORIGIN}${message.path}`)) { challenge.current = null; return setPhase("failed"); }
+      const nextUrl = `${DAILY_X_ORIGIN}${message.path}`;
+      const recordVisited = () => {
+        if (steppingBackUrlRef.current) {
+          steppingBackUrlRef.current = false;
+          return;
+        }
+        const stack = visitedUrlsRef.current;
+        if (stack[stack.length - 1] !== nextUrl) {
+          stack.push(nextUrl);
+          if (stack.length > 30) stack.shift();
+          setNavVersion((v) => v + 1);
+        }
+      };
       if (message.type === "ready") {
         if (challenge.current === null || message.nonce !== challenge.current) return;
         challenge.current = null;
-        onSiteUrlChangeRef.current?.(`${DAILY_X_ORIGIN}${message.path}`);
+        onSiteUrlChangeRef.current?.(nextUrl);
+        recordVisited();
         setPhase("ready");
       } else if (message.type === "shown") {
-        onSiteUrlChangeRef.current?.(`${DAILY_X_ORIGIN}${message.path}`);
+        onSiteUrlChangeRef.current?.(nextUrl);
+        recordVisited();
         beginHandshake();
       }
       else {
@@ -76,14 +101,46 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
     setAttempt((value) => value + 1);
     setPhase("loading");
   };
-  const choose = (next: View) => {
+  const choose = useCallback((next: View, pushHistory = true) => {
+    if (next !== view && pushHistory) {
+      viewHistoryRef.current.push(view);
+      if (viewHistoryRef.current.length > 30) viewHistoryRef.current.shift();
+    }
     if (next === "saved") {
       challenge.current = null;
       if (phase === "ready") setPhase("loading");
     }
     setView(next);
     tabs.current?.querySelector<HTMLButtonElement>(`[data-daily-x-tab="${next}"]`)?.focus();
-  };
+  }, [view, phase]);
+
+  useEffect(() => {
+    const canStepWeb = view === "web" && visitedUrlsRef.current.length > 1;
+    const canStepSaved = view === "saved" && savedGoBack !== null;
+    const canStepView = viewHistoryRef.current.length > 0;
+    if (!canStepWeb && !canStepSaved && !canStepView) {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (view === "web" && visitedUrlsRef.current.length > 1) {
+        visitedUrlsRef.current.pop();
+        const prevUrl = visitedUrlsRef.current[visitedUrlsRef.current.length - 1]!;
+        steppingBackUrlRef.current = true;
+        setNavVersion((v) => v + 1);
+        setWebUrl(prevUrl);
+        setBackStepNonce((v) => v + 1);
+        return;
+      }
+      if (view === "saved" && savedGoBack) {
+        savedGoBack();
+        return;
+      }
+      const prevView = viewHistoryRef.current.pop();
+      if (prevView) choose(prevView, false);
+    });
+    return () => onInAppBackChangeRef.current?.(null);
+  }, [view, phase, webUrl, navVersion, savedGoBack, choose]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const next = event.key === "ArrowRight" || event.key === "End" ? "saved"
@@ -99,7 +156,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
       <button type="button" className="ui-button" onClick={() => choose("saved")}>{t("computer.miniApps.report.open")}</button>
     </div>
   </div> : <div className="relative min-h-0 min-w-0 flex-1 bg-panel" data-testid="daily-x-web">
-    <iframe key={attempt} ref={frame} data-daily-x-frame="" src={DAILY_X_URL} name={DAILY_X_FRAME_NAME}
+    <iframe key={`${attempt}:${backStepNonce}`} ref={frame} data-daily-x-frame="" src={webUrl} name={DAILY_X_FRAME_NAME}
       title={t("computer.miniApps.report.xTitle")} sandbox={DAILY_X_SANDBOX} allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen
       referrerPolicy="no-referrer" onLoad={beginHandshake} onError={() => { challenge.current = null; setPhase("failed"); }}
       className="absolute inset-0 h-full w-full border-0 bg-white" />
@@ -122,7 +179,7 @@ export function DailyXWholePage({ document, state, onRevoked, onSiteUrlChange }:
       hidden={view !== name} inert={view !== name}
       className={`${view === name ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-accent`}>
       {view === name && (name === "web" ? hosted : <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="daily-x-saved">
-        <MiniAppFrame document={document} state={state} onRevoked={onRevoked} />
+        <MiniAppFrame document={document} state={state} onRevoked={onRevoked} onInAppBackChange={(fn) => setSavedGoBack(() => fn)} />
       </div>)}
     </section>)}
   </div>;

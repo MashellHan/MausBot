@@ -74,6 +74,8 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
   const [maximized, setMaximized] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [pipOpen, setPipOpen] = useState(false);
+  const [historyStack, setHistoryStack] = useState<string[]>([]);
+  const [inAppGoBack, setInAppGoBack] = useState<(() => void) | null>(null);
   const dailyXUrlRef = useRef<string | undefined>(undefined);
   const documentRef = useRef(document);
   const stateRef = useRef(appState);
@@ -449,14 +451,59 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     onMissed: () => { setRefreshKey((current) => current + 1); },
   });
 
-  const choose = (id: string) => {
+  const choose = (id: string, { pushHistory = true }: { pushHistory?: boolean } = {}) => {
     rememberApp(storageKey, id);
-    if (id === selectedRef.current) return;
+    const prevId = selectedRef.current;
+    if (id === prevId) return;
+    if (pushHistory && prevId) {
+      setHistoryStack((current) => {
+        if (current[current.length - 1] === prevId) return current;
+        const next = [...current, prevId];
+        return next.length > 30 ? next.slice(next.length - 30) : next;
+      });
+    }
+    setInAppGoBack(null);
     delete updateCheckedAtRef.current[id];
     setSelectedId(id); setDocument(null); setAppState(null); setError(""); setStale(false);
     setUpdateError(""); setUpdateCheckError(""); setToast(null);
   };
-  useBotPinnedMiniAppSelection({ botId: bot?.id, apps, requestedApp, onSelect: choose });
+  useBotPinnedMiniAppSelection({ botId: bot?.id, apps, requestedApp, onSelect: (id) => choose(id) });
+
+  const previousApp = useMemo(() => {
+    if (!apps?.length || !historyStack.length) return null;
+    for (let i = historyStack.length - 1; i >= 0; i--) {
+      const candidateId = historyStack[i]!;
+      if (candidateId === selectedId) continue;
+      const found = apps.find((app) => app.id === candidateId && app.status === "active");
+      if (found) return found;
+    }
+    return null;
+  }, [apps, historyStack, selectedId]);
+
+  const canGoBack = Boolean(inAppGoBack || previousApp);
+  const backLabel = inAppGoBack
+    ? (selected ? t("computer.miniApps.backInApp", { name: miniAppDisplayName(selected) }) : t("computer.miniApps.back"))
+    : previousApp
+      ? t("computer.miniApps.backToApp", { name: miniAppDisplayName(previousApp) })
+      : t("computer.miniApps.back");
+
+  const handleBack = useCallback(() => {
+    if (inAppGoBack) {
+      inAppGoBack();
+      return;
+    }
+    if (!previousApp) return;
+    setHistoryStack((current) => {
+      const idx = current.lastIndexOf(previousApp.id);
+      return idx >= 0 ? current.slice(0, idx) : [];
+    });
+    focusAfter.current = "selected";
+    choose(previousApp.id, { pushHistory: false });
+  }, [inAppGoBack, previousApp]);
+
+  const handleInAppBackChange = useCallback((goBack: (() => void) | null) => {
+    setInAppGoBack(() => goBack);
+  }, []);
 
   const addDefault = async (kind: DefaultMiniAppKind) => {
     if (owner !== true || !nativeGuard || busyKind) return;
@@ -672,11 +719,23 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         : "flex min-h-0 min-w-0 flex-1 flex-col"}
     >
       <MiniAppExtensionsProvider host={extensionHost}>
-        <div data-mini-app-surface="true" className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mini-apps-panel">
+        <div
+          data-mini-app-surface="true"
+          onKeyDown={(event) => {
+            if (!canGoBack || event.defaultPrevented) return;
+            if ((event.altKey && event.key === "ArrowLeft") || (event.metaKey && event.key === "[")) {
+              event.preventDefault();
+              event.stopPropagation();
+              handleBack();
+            }
+          }}
+          className="@container/mini-apps flex min-h-0 min-w-0 flex-1 flex-col"
+          data-testid="mini-apps-panel"
+        >
         <MiniAppsHeader apps={apps} selected={selected} selectedId={selectedId} selectedUpdate={selectedUpdate} barCollapsed={barCollapsed}
           archivedKind={archivedKind} actionsBusy={busyKind !== null || updatingAppId !== null} checking={checking} canRestore={Boolean(previousReleaseTemplate)}
           canReorder={owner === true} pinBotName={bot?.name} pinnedToBot={Boolean(bot && selected && pinnedAppId === selected.id)}
-          maximized={maximized} fullscreen={fullscreen} pipOpen={pipOpen}
+          maximized={maximized} fullscreen={fullscreen} pipOpen={pipOpen} canGoBack={canGoBack} backLabel={backLabel} onBack={handleBack}
           onTogglePip={owner === true && nativeGuard && localOwnerPage && !stale && selected?.shippedTemplateKind === "x_ai_digest" && typeof window.ogb?.openMiniAppPip === "function"
             ? () => {
                 if (pipOpen) void window.ogb?.closeMiniAppPip?.();
@@ -706,7 +765,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
               <MiniAppContent selected={selected} document={document} appState={appState} owner={owner} nativeGuard={nativeGuard}
                 currentHead={currentHead} stale={stale} storageKey={storageKey} frameEpoch={document ? frameEpochByApp[document.app.id] ?? 0 : 0}
-                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} onSiteUrlChange={handleSiteUrlChange} />
+                refreshKey={refreshKey} error={error} addDefault={addDefault} revoked={revoked} changed={changed} handleRuntimeReady={handleRuntimeReady} onSiteUrlChange={handleSiteUrlChange} onInAppBackChange={handleInAppBackChange} />
               <MiniAppFrameDrawerSlot />
             </div>
           )}

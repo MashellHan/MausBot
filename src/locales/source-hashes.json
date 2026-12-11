@@ -5121,7 +5121,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -12538,7 +12541,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -17356,7 +17362,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -22032,7 +22041,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -34493,7 +34505,10 @@
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
       "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
-      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -46930,7 +46945,10 @@
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
       "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
-      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -55574,7 +55592,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -63688,7 +63709,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -76150,7 +76174,10 @@
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
       "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
-      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -84318,7 +84345,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -91229,7 +91259,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -96324,7 +96357,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -103398,7 +103434,10 @@
       "skillsFinder.notice.clipboardCopy": "c76bb0bdc651ca94619475537eedf69f0f10e6cdf7a39d360d5dc4ba765465ce",
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
-      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6"
+      "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -116503,7 +116542,10 @@
       "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d",
       "chat.jumpToWaiting": "a979e07a840521d8ad5b4657c50bed4eaea15919f2681420ccd529d53fec3bf6",
       "chat.jumpToWaitingAria": "93ed0fc6e166b35bc62d933eb2b099b92df157b255a9ac8370aff1b99d265244",
-      "chat.jumpToWaitingNamed": "3d239b26ce4eb63bdd1973f9f2988da638b6f163e89016e8b9c9359e4af77947"
+      "chat.jumpToWaitingNamed": "3d239b26ce4eb63bdd1973f9f2988da638b6f163e89016e8b9c9359e4af77947",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -128984,7 +129026,10 @@
       "skillsFinder.notice.clipboardCut": "c504bc0fbd159a48eecd09b21ae2e2b704c49827350f9212dd52ae5c2249df72",
       "skillsFinder.notice.botMoved": "944fd1dcbe269cbe98c6e4452a3218e67e3563cbf2c4d081907da6fd701fd5b5",
       "skillsFinder.notice.botUnassigned": "d8198932ab8a047bc742cb713fbf372d10438f4aa481c792076a35bae3d66fb6",
-      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d"
+      "place.view.local.lineNamed": "6dbf32aff1f9396d802e83635c2c4be08dbcc557fedcee6a5873e116a7445b0d",
+      "computer.miniApps.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "computer.miniApps.backToApp": "11b2bf44df264af7dbb26dfd164187bd2ce06ba8cf6a756567c49b6ca1604041",
+      "computer.miniApps.backInApp": "ab93c1df65e45f9661ca501204422e474e26f4a3a38bfe1719802fa27ed0a3f2"
     }
   }
 }

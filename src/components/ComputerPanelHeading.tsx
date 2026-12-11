@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
+import { ChevronRight, PanelRightClose, Settings } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { ComputerPanelView } from "@/lib/computer-panel-view";
 import { t } from "@/lib/i18n";
@@ -25,7 +25,7 @@ export function SimplePanelHeading({ botName, view, onChoose, onPanel }: {
     <>
       <button type="button" data-computer-panel-back={toScreen ? "screen" : "panel"} onClick={() => (toScreen ? onChoose("computer") : onPanel())}
         aria-label={label} title={label} className={cn(roundButtonCls, "absolute start-0 top-1/2 -translate-y-1/2")}>
-        <ChevronLeft size={16} aria-hidden="true" className="pointer-events-none rtl:-scale-x-100" />
+        <PanelRightClose size={16} aria-hidden="true" className="pointer-events-none rtl:-scale-x-100" />
       </button>
       <span data-computer-panel-title data-tour="computer-title" title={heading} className="mx-11 truncate text-[14px] font-medium text-ink">{heading}</span>
     </>

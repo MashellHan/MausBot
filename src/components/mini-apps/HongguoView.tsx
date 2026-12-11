@@ -29,8 +29,8 @@ function enqueueHistoryMutation<T>(appId: string, operation: () => Promise<T>): 
   void tail.then(() => { if (historyMutationTailByApp.get(appId) === tail) historyMutationTailByApp.delete(appId); });
   return result;
 }
-export function HongguoView({ document, state, storageKey, refreshKey, onRevoked, onChanged }: {
-  document: MiniAppDocument; state: MiniAppState; storageKey: string | null; refreshKey: number; onRevoked(): void; onChanged(): void;
+export function HongguoView({ document, state, storageKey, refreshKey, onRevoked, onChanged, onInAppBackChange }: {
+  document: MiniAppDocument; state: MiniAppState; storageKey: string | null; refreshKey: number; onRevoked(): void; onChanged(): void; onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const appId = document.app.id;
   const revision = document.app.revision;
@@ -41,6 +41,8 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
   const homeKey = storageKey ? JSON.stringify([storageKey, appId, revision]) : null;
   const initialHome = useRef(valid ? recentHome(homeKey) : null).current;
   const lastRefreshKey = useRef(refreshKey);
+  const onInAppBackChangeRef = useRef(onInAppBackChange);
+  onInAppBackChangeRef.current = onInAppBackChange;
   const callbacks = useRef({ onRevoked, onChanged });
   callbacks.current = { onRevoked, onChanged };
   const mounted = useRef(true);
@@ -317,6 +319,23 @@ export function HongguoView({ document, state, storageKey, refreshKey, onRevoked
     setRequestedEpisodeId(resumeEpisodeId); setSeriesId(id); setPage("watch");
   };
   const leaveWatch = (to: Page) => { pauseAndSave(); abortCurrent(); resetSpeculation(); setPage(to); };
+  const hongguoActionsRef = useRef({ pauseAndSave: () => {}, abortCurrent: () => {}, resetSpeculation: () => {} });
+  hongguoActionsRef.current = { pauseAndSave, abortCurrent, resetSpeculation };
+  useEffect(() => {
+    if (page === "home") {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (page === "watch") {
+        hongguoActionsRef.current.pauseAndSave();
+        hongguoActionsRef.current.abortCurrent();
+        hongguoActionsRef.current.resetSpeculation();
+      }
+      setPage("home");
+    });
+    return () => onInAppBackChangeRef.current?.(null);
+  }, [page]);
   const chooseEpisode = (next: HongguoEpisode) => {
     if (history === null || next.id === episodeId) return;
     pauseAndSave(); abortCurrent(); progress.current = null; lastQueuedPosition.current = -Infinity;

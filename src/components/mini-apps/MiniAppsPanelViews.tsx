@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, ChevronDown, ChevronUp, History, LayoutGrid, Loader2, Maximize, Minimize, PictureInPicture2, Pin, RotateCw, Shrink } from "lucide-react";
+import { AppWindow, ArrowLeft, History, LayoutGrid, Loader2, Maximize, Minimize, PanelTopClose, PanelTopOpen, PictureInPicture2, Pin, RotateCw, Shrink } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -107,7 +107,7 @@ function MiniAppPinButton({ pinBotName, pinnedToBot, portalContainer, onToggle }
 
 export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, barCollapsed, archivedKind, actionsBusy, checking,
   canRestore, canReorder = false, pinBotName, pinnedToBot = false, maximized = false, fullscreen = false, pipOpen = false, portalContainer = null,
-  libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder, onMaximize, onFullscreen, onTogglePip }: {
+  canGoBack = false, backLabel, onBack, libraryPopover, tabListRef, choose, toggleBar, onTogglePinBot, onAddArchived, onRefresh, onRestorePrevious, onReorder, onMaximize, onFullscreen, onTogglePip }: {
   apps: MiniAppSummary[] | null;
   selected: MiniAppSummary | null;
   selectedId: string | null;
@@ -124,6 +124,9 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
   fullscreen?: boolean;
   pipOpen?: boolean;
   portalContainer?: HTMLElement | null;
+  canGoBack?: boolean;
+  backLabel?: string;
+  onBack?(): void;
   libraryPopover: ReactNode;
   tabListRef: RefObject<HTMLDivElement | null>;
   choose(id: string): void;
@@ -178,6 +181,17 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
     <header className={cn("shrink-0 border-b border-hairline/50 px-4", barCollapsed ? "py-2" : "pb-3 pt-2", maximized && macInset && "pl-[86px]")}>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            data-mini-app-back=""
+            disabled={!canGoBack}
+            aria-label={backLabel || t("computer.miniApps.back")}
+            title={backLabel || t("computer.miniApps.back")}
+            onClick={onBack}
+            className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-35"
+          >
+            <ArrowLeft size={15} aria-hidden="true" className="rtl:-scale-x-100" />
+          </button>
           <h2 className="shrink-0 text-[15px] font-semibold text-ink">{t("computer.miniApps.heading")}</h2>
           {barCollapsed && selected && <button id={`mini-app-tab-${selected.id}`} data-mini-app-collapsed-current data-app-id={selected.id} type="button"
             onClick={toggleBar} title={miniAppDisplayName(selected)}
@@ -247,7 +261,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
             title={t(barCollapsed ? "computer.miniApps.expandApps" : "computer.miniApps.collapseApps")}
             onClick={toggleBar}
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-focus">
-            {barCollapsed ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+            {barCollapsed ? <PanelTopOpen size={15} aria-hidden="true" /> : <PanelTopClose size={15} aria-hidden="true" />}
           </button>}
         </div>
       </div>
@@ -317,7 +331,7 @@ export function MiniAppsEmptyState({ onOpenLibrary }: { onOpenLibrary(): void })
 }
 
 export function MiniAppContent({ selected, document, appState, owner, nativeGuard, currentHead, stale, storageKey, frameEpoch,
-  refreshKey, error, addDefault, revoked, changed, handleRuntimeReady, onSiteUrlChange }: {
+  refreshKey, error, addDefault, revoked, changed, handleRuntimeReady, onSiteUrlChange, onInAppBackChange }: {
   selected: MiniAppSummary;
   document: MiniAppDocument | null;
   appState: MiniAppState | null;
@@ -334,6 +348,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   changed(): void;
   handleRuntimeReady(info: { appId: string; revision: number; templateVersion: number }): void;
   onSiteUrlChange?(url: string): void;
+  onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const frameGuard = nativeGuard || canRunMiniAppFrame();
   const trustedDesktopPage = isTrustedDesktopMiniAppPage();
@@ -376,10 +391,10 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
       {document && appState && !switching ? <>
         {managedSite || managedHongguo
           ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState}
-            site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onSiteUrlChange={onSiteUrlChange} />
+            site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />
           : appState.status === "active" && frameGuard && nativeInstalled ? hongguoCurrent
           ? <HongguoView key={JSON.stringify([storageKey, document.app.id, document.app.revision])} document={document} state={appState}
-            storageKey={storageKey} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
+            storageKey={storageKey} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onInAppBackChange={onInAppBackChange} />
           : hongguoRecovery ? <section lang="zh-CN" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="hongguo-recovery">
             <p>{hongguoText("computer.miniApps.dashboard.recovery")}</p>
             <button type="button" onClick={() => void addDefault("hongguo")}
@@ -388,7 +403,7 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard && dashboardInstalled ? dashboardCurrent
           ? <MiniAppDashboard key={`${document.app.id}:${document.app.revision}:${frameEpoch}`} document={document} state={appState} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} />
-          : teamHtmlCurrent || usageHtmlCurrent ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} />
+          : teamHtmlCurrent || usageHtmlCurrent ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onInAppBackChange={onInAppBackChange} />
           : recoveryKind && owner === true && localOwnerPage ? <section className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary" data-testid="dashboard-recovery">
             <p>{t("computer.miniApps.dashboard.recovery")}</p>
             <button type="button" onClick={() => void addDefault(recoveryKind)} className="mt-3 rounded-lg bg-control px-3 py-1.5 font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus">{t("computer.miniApps.dashboard.reauthorize")}</button>
@@ -396,12 +411,12 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t(owner === null ? "computer.miniApps.opening" : owner === true ? "computer.miniApps.changedDuringRead" : "computer.miniApps.accessEnded")}</p>
           : appState.status === "active" && frameGuard ? mojoCurrent
             ? <MojoWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
-              document={document} state={appState} onRevoked={revoked} />
+              document={document} state={appState} onRevoked={revoked} onInAppBackChange={onInAppBackChange} />
             : dailyXCurrent ? <DailyXWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
-              document={document} state={appState} onRevoked={revoked} onSiteUrlChange={onSiteUrlChange} />
+              document={document} state={appState} onRevoked={revoked} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />
             : githubActivityCurrent ? <GitHubActivityWholePage key={`${document.app.id}:${document.app.revision}:${document.app.templateVersion}:${frameEpoch}`}
-              document={document} state={appState} onRevoked={revoked} />
-            : <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onRuntimeReady={handleRuntimeReady} />
+              document={document} state={appState} onRevoked={revoked} onInAppBackChange={onInAppBackChange} />
+            : <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState} onRevoked={revoked} onRuntimeReady={handleRuntimeReady} onInAppBackChange={onInAppBackChange} />
           : appState.status === "active" ? <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t("computer.miniApps.desktopRequired")}</p>
           : <p role="status" className="mx-4 mt-4 rounded-lg bg-inset px-3 py-3 text-[13px] text-ink-secondary">{t("computer.miniApps.archivedContent")}</p>}
       </> : !error && <p role="status" className="flex items-center gap-2 px-4 py-8 text-[13px] text-ink-secondary"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("computer.miniApps.opening")}</p>}

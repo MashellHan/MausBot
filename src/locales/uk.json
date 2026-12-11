@@ -5091,5 +5091,8 @@
   "skillsFinder.notice.clipboardCopy": "Скопійовано до буфера обміну: {count}.",
   "skillsFinder.notice.clipboardCut": "Вирізано: {count}. Вставте в теку, щоб перемістити.",
   "skillsFinder.notice.botMoved": "{bot} переміщено до відділу «{department}».",
-  "skillsFinder.notice.botUnassigned": "{bot} вилучено з відділу «{department}»."
+  "skillsFinder.notice.botUnassigned": "{bot} вилучено з відділу «{department}».",
+  "computer.miniApps.back": "Назад",
+  "computer.miniApps.backToApp": "Назад до {name}",
+  "computer.miniApps.backInApp": "Назад у {name}"
 }
