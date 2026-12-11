@@ -38,7 +38,7 @@ export function helperSelection(cfg: HelperConfig, env: Record<string, string | 
 /** "representative": a person's assistant answering a teammate's question for them, which must never get tools. */
 /** "side-question": a /btw question beside a chat, on that chat's own engine and never added to it: the one-off text call,
  * or on an engine without one (Codex, ACP engines) its background call, which runs with no MCP servers in an empty folder. */
-export type SideJob = "compaction" | "memory" | "skill-review" | "setup-suggestions" | "mini-app-suggestions" | "representative" | "status-reply" | "thread-title" | "side-question";
+export type SideJob = "compaction" | "memory" | "skill-review" | "setup-suggestions" | "mini-app-suggestions" | "representative" | "status-reply" | "thread-title" | "side-question" | "quick-actions";
 
 export type SideJobInstance = Pick<ProviderInstance, "instanceId" | "driverKind" | "enabled" | "generateText" | "generateMemoryText" | "models" | "quickModelsUsable"> & {
   adapter: { capabilities: Pick<ProviderAdapter["capabilities"], "agentsMcp"> };
@@ -95,7 +95,7 @@ type TextCall = (prompt: string, options?: TextGenerationOptions) => Promise<str
 
 /** Jobs someone is waiting on, and the representative, which must never get tools, run only on a one-off text call:
  * generateMemoryText starts a whole agent process. */
-const ONE_OFF_ONLY: ReadonlySet<SideJob> = new Set(["compaction", "setup-suggestions", "mini-app-suggestions", "representative", "status-reply", "thread-title"]);
+const ONE_OFF_ONLY: ReadonlySet<SideJob> = new Set(["compaction", "setup-suggestions", "quick-actions", "mini-app-suggestions", "representative", "status-reply", "thread-title"]);
 
 function ownCall(job: SideJob, instance: SideJobInstance): TextCall | undefined {
   const call = ONE_OFF_ONLY.has(job) ? instance.generateText : instance.generateText ?? instance.generateMemoryText;
@@ -105,7 +105,7 @@ function ownCall(job: SideJob, instance: SideJobInstance): TextCall | undefined 
 /** A turn or a person is waiting on these, or the caller already holds a slot. */
 const NEVER_QUEUED: ReadonlySet<SideJob> = new Set(["compaction", "representative", "status-reply", "thread-title", "side-question"]);
 /** A person sees these soon (a new bot's suggestions card): they wait ahead of memory upkeep and skill review. */
-const SEEN_SOON: ReadonlySet<SideJob> = new Set(["setup-suggestions"]);
+const SEEN_SOON: ReadonlySet<SideJob> = new Set(["setup-suggestions", "quick-actions"]);
 
 export function createSideJobs(deps: SideJobsDeps): SideJobs {
   // Logged once per change, not once per call.
@@ -242,7 +242,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (call) {
       // The summary belongs to a turn that already passed the spend limit and is not booked on its own.
       if (job === "compaction") return { via: "engine", generateText: call };
-      if (job === "setup-suggestions") {
+      if (job === "setup-suggestions" || job === "quick-actions") {
         const quick = quickModel(bot, own);
         const write = booked(job, bot, own, call, { kind: "bot", botId: bot.id }, () => ({ fallback: ownFallback(bot, own), ...quick }));
         return { via: "engine", generateText: quick.model ? rememberRefusal(write, own, quick.model) : write };
