@@ -220,8 +220,15 @@ export function createTailnetAutoSync({
       const authed = await authenticatePeer(peer.fallbackOrigin, { force });
       if (!authed) return null;
       const registered = await Promise.resolve()
-        .then(() => registerPeer({ origin: peer.fallbackOrigin, name: peer.name, environmentId: verifiedEnvId }))
+        .then(() => registerPeer({
+          origin: peer.fallbackOrigin,
+          previousOrigin: peer.origin,
+          previousId: peer.id,
+          name: peer.name,
+          environmentId: verifiedEnvId,
+        }))
         .catch(() => null);
+      verifiedOrigins.delete(peer.origin);
       const nextPeer = {
         ...peer,
         id: registered?.id ?? peer.id,
@@ -381,13 +388,20 @@ export function createTailnetAutoSync({
             }
           }
         }
-        const targets = new Map();
-        for (const saved of savedPeers() ?? []) {
+        const savedList = (savedPeers() ?? []).filter((saved) => {
           const orig = cleanOrigin(saved?.origin);
-          if (!orig || orig === localOrig) continue;
-          const isSameAccount = sameAccountOrigins.has(orig) || verifiedOrigins.has(orig);
+          return Boolean(orig && orig !== localOrig);
+        });
+        const savedOriginSet = new Set(savedList.map((saved) => cleanOrigin(saved.origin)));
+        const targets = new Map();
+        for (const saved of savedList) {
+          const orig = cleanOrigin(saved.origin);
           const matched = discoveredByOrigin.get(orig);
           const fallbackOrig = cleanOrigin(matched?.fallbackOrigin);
+          // If both the primary 443 origin and its :8799 fallback are saved, prefer the working fallback entry.
+          if (fallbackOrig && fallbackOrig !== orig && savedOriginSet.has(fallbackOrig)) continue;
+          if (targets.has(orig) || (fallbackOrig && targets.has(fallbackOrig))) continue;
+          const isSameAccount = sameAccountOrigins.has(orig) || verifiedOrigins.has(orig);
           const cleanName = typeof saved.name === "string" ? saved.name.replace(/\.local$/i, "").trim() : "";
           const normalized = saved.tailnetAuto === undefined && isSameAccount
             ? await Promise.resolve().then(() => registerPeer({ origin: orig, name: cleanName || saved.name })).catch(() => saved)
@@ -626,11 +640,27 @@ export function installDesktopTailnetAutoSync(deps) {
     localRequest: deps.localRequest,
     localHostName: deps.localHostName,
     accountEmail: deps.accountEmail,
-    registerPeer: ({ origin, name }) => {
+    registerPeer: ({ origin, name, previousOrigin }) => {
       const cleanName = typeof name === "string" ? name.replace(/\.local$/i, "").trim() : name;
-      const state = deps.environments();
+      let state = deps.environments();
+      const stale = previousOrigin && previousOrigin !== origin
+        ? state.environments.find((entry) =>
+          entry.origin === previousOrigin
+          && entry.kind !== "local"
+          && !entry.home
+          && !entry.cloud
+          && !entry.team)
+        : null;
       const existing = state.environments.find((entry) => entry.origin === origin);
       if (existing) {
+        if (stale) {
+          state = {
+            ...state,
+            ...(state.activeId === stale.id ? { activeId: existing.id } : {}),
+            environments: state.environments.filter((entry) => entry !== stale),
+          };
+          deps.persistEnvironments(state);
+        }
         const shouldMarkAuto = !existing.home && !existing.cloud && !existing.team && existing.tailnetAuto === undefined;
         if (shouldMarkAuto || (existing.tailnetAuto === true && cleanName && existing.name !== cleanName)) {
           const updated = deps.withEnvironment(state, { origin, name: cleanName || existing.name, tailnetAuto: true }, deps.randomUUID);
@@ -638,6 +668,21 @@ export function installDesktopTailnetAutoSync(deps) {
           return updated.environments.find((entry) => entry.origin === origin) ?? existing;
         }
         return existing;
+      }
+      if (stale) {
+        const replaced = {
+          ...stale,
+          kind: "remote",
+          origin,
+          name: cleanName || stale.name,
+          tailnetAuto: true,
+        };
+        const updated = {
+          ...state,
+          environments: state.environments.map((entry) => (entry === stale ? replaced : entry)),
+        };
+        deps.persistEnvironments(updated);
+        return replaced;
       }
       const next = deps.withEnvironment(state, { origin, name: cleanName, tailnetAuto: true }, deps.randomUUID);
       deps.persistEnvironments(next);
