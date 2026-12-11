@@ -709,7 +709,7 @@ export function installDesktopTailnetAutoSync(deps) {
         if (stale) {
           state = {
             ...state,
-            ...(state.activeId === stale.id ? { activeId: existing.id } : {}),
+            ...(state.activeId === stale.id ? { activeId: existing.tailnetAuto === true ? "local" : existing.id } : {}),
             environments: state.environments.filter((entry) => entry !== stale),
           };
           deps.persistEnvironments(state);
@@ -717,8 +717,9 @@ export function installDesktopTailnetAutoSync(deps) {
         const shouldMarkAuto = !existing.home && !existing.cloud && !existing.team && existing.tailnetAuto === undefined;
         if (shouldMarkAuto || (existing.tailnetAuto === true && cleanName && existing.name !== cleanName)) {
           const updated = deps.withEnvironment(state, { origin, name: cleanName || existing.name, tailnetAuto: true }, deps.randomUUID);
-          deps.persistEnvironments(updated);
-          return updated.environments.find((entry) => entry.origin === origin) ?? existing;
+          const finalState = updated.activeId === existing.id ? { ...updated, activeId: "local" } : updated;
+          deps.persistEnvironments(finalState);
+          return finalState.environments.find((entry) => entry.origin === origin) ?? existing;
         }
         return existing;
       }
@@ -732,6 +733,7 @@ export function installDesktopTailnetAutoSync(deps) {
         };
         const updated = {
           ...state,
+          ...(state.activeId === stale.id ? { activeId: "local" } : {}),
           environments: state.environments.map((entry) => (entry === stale ? replaced : entry)),
         };
         deps.persistEnvironments(updated);

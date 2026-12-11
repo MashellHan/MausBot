@@ -326,7 +326,9 @@ function parseEnvironments(raw) {
     environments.push({ id, kind: "remote", name: cleanName(entry?.name, nameFromOrigin(origin)), origin, ...(entry?.microphone === true ? { microphone: true } : {}),
       ...(color ? { color } : {}), ...(entry?.home === true ? { home: true } : {}), ...(typeof entry?.tailnetAuto === "boolean" ? { tailnetAuto: entry.tailnetAuto } : {}), ...(team ? { team } : {}), ...(cloud ? { cloud } : {}) });
   }
-  const activeId = typeof value?.activeId === "string" && environments.some((e) => e.id === value.activeId) ? value.activeId : LOCAL_ID;
+  const parsedActiveId = typeof value?.activeId === "string" && environments.some((e) => e.id === value.activeId) ? value.activeId : LOCAL_ID;
+  const activeEntry = parsedActiveId !== LOCAL_ID ? environments.find((e) => e.id === parsedActiveId) : null;
+  const activeId = activeEntry?.tailnetAuto === true ? LOCAL_ID : parsedActiveId;
   const localColor = cleanColor(value?.localColor);
   return { environments, activeId, ...(localColor ? { localColor } : {}) };
 }
@@ -459,6 +461,11 @@ function activeEnvironment(state) {
   return state.environments.find((e) => e.id === state.activeId) ?? null;
 }
 
+function normalizeTailnetAutoActive(state) {
+  const active = activeEnvironment(state);
+  return active?.tailnetAuto === true ? { ...state, activeId: LOCAL_ID } : state;
+}
+
 /** Null for "This computer" and named local environments: branch on this, not activeEnvironment, for "a remote is on screen". */
 function activeRemote(state) {
   const active = activeEnvironment(state);
@@ -485,6 +492,7 @@ module.exports = {
   allowedOrigins,
   bootEnvironmentDir,
   normalizeOrigin,
+  normalizeTailnetAutoActive,
   otherPlaces,
   parseEnvironments,
   savedPlace,

@@ -502,3 +502,31 @@ test("withPlaceName gives a saved server a name kept on this computer; this comp
   assert.equal(env.withPlaceName(state, "vps", "x".repeat(80)).environments[0].name.length, 60, "capped like every saved name");
   for (const [id, name] of [["vps", "   "], ["lab", "Office"], ["gone", "Office"]]) assert.equal(env.withPlaceName(state, id, name), null, `${id} ${JSON.stringify(name)}`);
 });
+
+test("parseEnvironments and normalizeTailnetAutoActive reset stale tailnetAuto activeId to local", () => {
+  const parsed = env.parseEnvironments(JSON.stringify({
+    version: 2,
+    environments: [
+      { id: "peer-mini", kind: "remote", name: "MacMini-2", origin: "https://mini.tail1.ts.net", tailnetAuto: true },
+      { id: "manual-vps", kind: "remote", name: "VPS", origin: "https://vps.example" },
+    ],
+    activeId: "peer-mini",
+  }));
+  assert.equal(parsed.activeId, env.LOCAL_ID);
+  assert.equal(env.activeRemote(parsed), null);
+
+  const manual = env.parseEnvironments(JSON.stringify({
+    version: 2,
+    environments: [{ id: "manual-vps", kind: "remote", name: "VPS", origin: "https://vps.example" }],
+    activeId: "manual-vps",
+  }));
+  assert.equal(manual.activeId, "manual-vps");
+
+  const staleState = {
+    environments: [{ id: "peer-mini", kind: "remote", name: "MacMini-2", origin: "https://mini.tail1.ts.net", tailnetAuto: true }],
+    activeId: "peer-mini",
+  };
+  const normalized = env.normalizeTailnetAutoActive(staleState);
+  assert.equal(normalized.activeId, env.LOCAL_ID);
+  assert.equal(env.normalizeTailnetAutoActive(normalized), normalized);
+});
