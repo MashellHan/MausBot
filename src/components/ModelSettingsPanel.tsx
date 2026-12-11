@@ -12,10 +12,10 @@ type ModelSource = { instance: InstanceInfo; options: ModelOption[] };
 type ProviderRoute = NonNullable<ModelOption["providerRoute"]>;
 type ProviderGroup = { key: string; route: ProviderRoute; sources: ModelSource[] };
 
-const MODEL_TYPE_LABELS: Readonly<Record<string, string>> = {
+const AGENT_TYPE_LABELS: Readonly<Record<string, string>> = {
   antigravityAgent: "Antigravity", cerebras: "Cerebras", claudeAgent: "Claude", clineAgent: "Cline",
   codex: "Codex", commandCodeAgent: "Command Code", copilotAgent: "GitHub Copilot", cursorAgent: "Cursor",
-  customAcp: "Custom (ACP)", deepseekAgent: "DeepSeek Harness", droidAgent: "Droid", geminiAgent: "Gemini",
+  customAcp: "Custom (ACP)", deepseekAgent: "DeepSeek Harness", droidAgent: "Droid", freehandAgent: "Freehand", geminiAgent: "Gemini",
   greenference: "Greenference", grok: "Grok (API)", grokAgent: "Grok", groq: "Groq", hermesAgent: "Hermes",
   kimiAgent: "Kimi", kiroAgent: "Kiro", meta: "Meta Muse (API)", minimax: "MiniMax (API)",
   mistral: "Mistral (API)", museCode: "Muse Code", "openai-compat": "OpenAI-compatible",
@@ -29,7 +29,8 @@ function connectionKey(instance: InstanceInfo, route?: ProviderRoute): string {
 function routeLabelRank(route: ProviderRoute, driverKind: string): number {
   const label = route.label?.trim();
   if (!label) return 0;
-  if (driverKind === "antigravityAgent" && /^antigravity(?:\s*\([^)]*\))?$/i.test(label)) return 1;
+  if ((driverKind === "antigravityAgent" && /^antigravity(?:\s*\([^)]*\))?$/i.test(label))
+    || (driverKind === "freehandAgent" && /^freehand(?:\s*\([^)]*\))?$/i.test(label))) return 1;
   if (/^[a-z0-9._-]+$/.test(label)) return 2;
   if (!/[\s(]/.test(label)) return 3;
   if (/^[a-z0-9._\s()-]+$/.test(label)) return 4;
@@ -110,16 +111,16 @@ export function ModelSettingsPanel({ bot, instances, disabled, attention, summar
     const ambiguous = matching.filter((other) => connectionName(other) === connection);
     return ambiguous.length > 1 ? `${label} · ${ambiguous.indexOf(group) + 1}` : label;
   });
-  const modelTypeName = (kind: string) => (Object.hasOwn(MODEL_TYPE_LABELS, kind) ? MODEL_TYPE_LABELS[kind] : undefined)
+  const agentTypeName = (kind: string) => (Object.hasOwn(AGENT_TYPE_LABELS, kind) ? AGENT_TYPE_LABELS[kind] : undefined)
     ?? t("model.type.unknown");
-  const modelTypes = sources.map(({ instance }) => {
+  const agentTypes = sources.map(({ instance }) => {
     const sameType = sources.filter((candidate) => candidate.instance.driverKind === instance.driverKind);
     const unique = sameType.length === 1;
     const account = (candidate: InstanceInfo) => candidate.snapshot.account?.email?.trim() || engineDisplayName(candidate);
     const sameAccountLabel = sameType.filter((candidate) => account(candidate.instance) === account(instance));
     const suffix = sameAccountLabel.length > 1 ? ` · ${sameAccountLabel.findIndex((candidate) => candidate.instance === instance) + 1}` : "";
     return { instanceId: instance.instanceId, value: unique ? instance.driverKind : JSON.stringify([instance.driverKind, instance.instanceId]),
-      label: unique ? modelTypeName(instance.driverKind) : `${modelTypeName(instance.driverKind)} · ${account(instance)}${suffix}` };
+      label: unique ? agentTypeName(instance.driverKind) : `${agentTypeName(instance.driverKind)} · ${account(instance)}${suffix}` };
   });
 
   return <div data-model-settings className="space-y-3">
@@ -135,14 +136,14 @@ export function ModelSettingsPanel({ bot, instances, disabled, attention, summar
     <label className="flex items-center justify-between gap-3">
       <span className="text-[13px] text-ink-secondary">{t("model.type")}</span>
       <Select size="sm" variant="quiet" className="w-[65%]" aria-label={t("model.type")}
-        value={modelTypes.find((type) => type.instanceId === previewInstance?.instanceId)?.value ?? "current"}
-        disabled={disabled || modelTypes.length < 2}
+        value={agentTypes.find((type) => type.instanceId === previewInstance?.instanceId)?.value ?? "current"}
+        disabled={disabled || agentTypes.length < 2}
         onChange={(event) => {
-          const type = modelTypes.find((candidate) => candidate.value === event.target.value);
+          const type = agentTypes.find((candidate) => candidate.value === event.target.value);
           if (type) setPreview({ provider: preview.provider, instanceId: type.instanceId });
         }}>
-        {!previewInstance && <option value="current" disabled>{active ? modelTypeName(active.driverKind) : t("model.simple.unavailable")}</option>}
-        {modelTypes.map((type) => <option key={type.instanceId} value={type.value}>{type.label}</option>)}
+        {!previewInstance && <option value="current" disabled>{active ? agentTypeName(active.driverKind) : t("model.simple.unavailable")}</option>}
+        {agentTypes.map((type) => <option key={type.instanceId} value={type.value}>{type.label}</option>)}
       </Select>
     </label>
     <label className="flex items-center justify-between gap-3">

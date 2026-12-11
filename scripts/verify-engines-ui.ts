@@ -31,6 +31,7 @@ const instances: InstanceInfo[] = [
   ["cursor", "cursorAgent", "Cursor", false, ""],
   ["hermes", "hermesAgent", "Hermes", false, ""],
   ["qwen", "qwenAgent", "Qwen", false, ""],
+  ["freehand", "freehandAgent", "Freehand", false, ""],
   ["pi", "piAgent", "Pi", false, ""],
   ["omp", "ompAgent", "OMP", false, ""],
   ["mistralVibe", "mistralVibeAgent", "Mistral (Vibe)", false, ""],

@@ -17,6 +17,7 @@ const CHAT_ROW: EngineRow = { resume: false, transcript: true };
 const ENGINES: Readonly<Record<string, EngineRow>> = {
   claudeAgent: { resume: true },
   codex: { resume: true },
+  freehandAgent: { resume: true },
   piAgent: { resume: true },
   ompAgent: { resume: true },
   mistralVibeAgent: { resume: true },

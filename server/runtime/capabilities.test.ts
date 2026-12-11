@@ -13,6 +13,7 @@ const bare: EngineCapabilities = { resume: true, nativeReviewer: false, full: tr
 const EXPECTED: Record<string, EngineCapabilities> = {
   claudeAgent: { resume: true, nativeReviewer: true, full: true, edits: true, subagents: true },
   codex: { resume: true, nativeReviewer: true, full: true, edits: false, subagents: false },
+  freehandAgent: bare,
   piAgent: bare,
   ompAgent: bare,
   mistralVibeAgent: bare,

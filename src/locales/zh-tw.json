@@ -2351,7 +2351,7 @@
   "chat.engineCompactionHint": "AI 已將較早的訊息整理成摘要以騰出空間。完整對話仍會保留，但機器人可能無法準確記住較早的細節。",
   "chat.engineCompactionTitle": "對話已整理成摘要",
   "chat.error.askOwnerSpendLimit": "請擁有者提高費用上限。",
-  "chat.error.codexToolConversion": "目前的連線無法轉換 Codex 送出的工具。請在 Bot 設定中為這個模型選擇其他模型類型。",
+  "chat.error.codexToolConversion": "目前的連線無法轉換 Codex 送出的工具。請在 Bot 設定中為這個模型選擇其他 Agent 類型。",
   "chat.error.connectOwnAi": "連線你自己的 AI",
   "chat.error.connectionInputRefused": "模型提供者無法繼續，因為有輸入不屬於目前的連線。請與這個 Bot 開始新對話，以使用目前的連線。",
   "chat.error.details": "詳細資訊",

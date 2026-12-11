@@ -55,6 +55,7 @@ export const DEFAULT_FLEET: InstanceConfigMap = {
   qwen: { driver: "qwenAgent" },
   hermes: { driver: "hermesAgent" },
   cline: { driver: "clineAgent" },
+  freehand: { driver: "freehandAgent" },
   pi: { driver: "piAgent" },
   omp: { driver: "ompAgent" },
 };
@@ -63,6 +64,7 @@ const CUSTOM_ONLY = {
   qwen: { driver: "qwenAgent" },
   hermes: { driver: "hermesAgent" },
   cline: { driver: "clineAgent" },
+  freehand: { driver: "freehandAgent" },
   pi: { driver: "piAgent" },
   omp: { driver: "ompAgent" },
   mistralVibe: { driver: "mistralVibeAgent" },

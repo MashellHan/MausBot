@@ -277,7 +277,7 @@ describe("CodexDriver turns (fake app-server, part 6)", () => {
     await fx.create({ mode: "tool-conversion-refused", environment: { HOME: fx.scratch, CODEX_HOME: home } });
     await fx.instance.adapter.sendTurn({ threadId: "t-namespace", text: "Hello", model: "raven::gemini" });
     await expect(fx.recorder.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: false, stopReason: "refusal" });
-    expect(fx.recorder.events.find((event) => event.type === "runtime.error")).toMatchObject({ terminal: true, message: expect.stringContaining("another model type") });
+    expect(fx.recorder.events.find((event) => event.type === "runtime.error")).toMatchObject({ terminal: true, message: expect.stringContaining("another agent type") });
     expect(fx.instance.models.options.find((option) => option.id === "raven::gemini")).toMatchObject({ protocolUnsupported: true });
     expect(fx.instance.models.options.find((option) => option.id === "raven::gpt")).not.toHaveProperty("protocolUnsupported");
   });

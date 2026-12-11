@@ -23,6 +23,7 @@ import { DevinAgentDriver } from "./acp/devin.ts";
 import { OmpAgentDriver } from "./acp/omp.ts";
 import { MistralVibeAgentDriver } from "./acp/mistral-vibe.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
+import { FreehandDriver } from "./freehand.ts";
 import { PiDriver } from "./pi.ts";
 import { MistralDriver } from "./mistral.ts";
 import { CerebrasDriver } from "./cerebras.ts";
@@ -53,6 +54,7 @@ export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
   OmpAgentDriver,
   MistralVibeAgentDriver,
   CustomAcpDriver,
+  FreehandDriver,
   PiDriver,
   OpenAICompatDriver,
   ClaudeDriver,

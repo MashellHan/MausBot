@@ -10,6 +10,8 @@ export const TOOL_SCOPE_SUPPORT = {
   cursorAgent: "mcp", opencodeGo: "mcp", qwenAgent: "mcp", hermesAgent: "mcp", clineAgent: "mcp", copilotAgent: "mcp", commandCodeAgent: "mcp", kiroAgent: "mcp", devinAgent: "mcp", ompAgent: "mcp", mistralVibeAgent: "mcp", deepseekAgent: "mcp", customAcp: "mcp", antigravityAgent: "mcp", museCode: "mcp",
   // Qoder also loads MCP servers from its own settings, which a scope cannot filter.
   qoderAgent: "none",
+  // Freehand runs bash natively without harness-enforced tool scope filtering.
+  freehandAgent: "none",
 } as const;
 
 export function assertToolScopeSupported(engine: string, value: unknown): ToolScope | undefined {
