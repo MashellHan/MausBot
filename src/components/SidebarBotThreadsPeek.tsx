@@ -1,4 +1,4 @@
-import { Archive, Check, ChevronRight, Plus, Star, Trash2 } from "lucide-react";
+import { Archive, Check, ChevronRight, Loader2, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { isBlockingWait } from "@/lib/blocking-wait";
@@ -12,6 +12,7 @@ import { botOpensTo } from "@/state/thread-navigation";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MENU_GUTTER, MENU_ICON, MENU_META, MENU_ROW, MENU_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
+import { runningRoutineRun } from "./SidebarBotActivity";
 import { isArchived, isSnoozed, isWorking, nextSnoozeExpiry, threadRecency, threadRowActions, threadUpdatedLabel, useSnoozeExpiry } from "./SidebarThreadRow";
 
 export const PEEK_LIMIT = 3;
@@ -22,12 +23,13 @@ type PeekBot = Pick<Bot, "id" | "name" | "threadId" | "switchingTo" | "mainThrea
 
 export function peekThreads(bot: Pick<PeekBot, "threadId" | "mainThreadId" | "tasks">, current?: string): Task[] {
   const main = botOpensTo(bot, false);
+  const active = (task: Task) => isWorking(task) || isBlockingWait(task) || Boolean(task.unread);
   const others = (bot.tasks ?? [])
-    .filter((task) => task.threadId !== main && !task.routineRunId && !task.openedBy?.burstId && !task.closedBy && (!isArchived(task) || isBlockingWait(task)) && (!isSnoozed(task) || isBlockingWait(task)))
+    .filter((task) => task.threadId !== main && (!task.routineRunId || runningRoutineRun(task)) && !task.openedBy?.burstId && !task.closedBy && (!isArchived(task) || isBlockingWait(task)) && (!isSnoozed(task) || isBlockingWait(task)))
     .sort((a, b) => Number(isBlockingWait(b)) - Number(isBlockingWait(a)) || threadRecency(b) - threadRecency(a));
   return [
     ...(bot.tasks ?? []).filter((task) => task.threadId === main),
-    ...others.filter((task, index) => index < PEEK_LIMIT || task.threadId === current || isBlockingWait(task)),
+    ...others.filter((task, index) => index < PEEK_LIMIT || task.threadId === current || active(task)),
   ];
 }
 
@@ -188,7 +190,9 @@ export function SidebarBotThreadsPeek({ bot, onScreen = false, dispatch }: { bot
                   className={cn(MENU_ROW, "hover:bg-transparent focus:bg-transparent")} onClick={() => pick({ type: "switchTask", botId: bot.id, threadId: task.threadId, ...(waiting ? { focusWait: true } : {}) })}>
                   <span className={MENU_GUTTER}>
                     {isCurrent ? <Check size={14} className="text-accent" aria-hidden="true" />
-                      : mark ? <span role="img" aria-label={mark} title={mark} className={cn("size-1.5 rounded-full", waiting ? "bg-warning" : "bg-accent")} />
+                      : waiting ? <span role="img" aria-label={mark} title={mark} className="size-1.5 rounded-full bg-warning" />
+                      : working ? <Loader2 size={13} className="animate-spin text-success" aria-label={t("chat.activity.working")} />
+                      : mark ? <span role="img" aria-label={mark} title={mark} className="size-1.5 rounded-full bg-accent" />
                       : isMain && <span role="img" aria-label={t("sidebar.bot.simple.mainThread")} title={t("sidebar.bot.simple.mainThread")}><Star size={14} className={MENU_ICON} aria-hidden="true" /></span>}
                   </span>
                   <span id={titleId} className="min-w-0 flex-1 truncate">{localizedTaskTitle(task.title) || t("task.untitledConversation")}</span>

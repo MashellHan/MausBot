@@ -29,6 +29,18 @@ describe("sidebar working line", () => {
     act(() => root.render(createElement(SidebarWorkingStep, { bot })));
     expect(phrase()).toBe("Running a command");
   });
+
+  it("shows a background working thread's title instead of bare Thinking when the open thread is idle", () => {
+    const bgBot = {
+      threadId: "open",
+      tasks: [
+        { threadId: "open", title: "Main", createdAt: 0, busy: false },
+        { threadId: "bg", title: "Portfolio Mini App fix", createdAt: 1, busy: true },
+      ],
+    };
+    act(() => root.render(createElement(SidebarWorkingStep, { bot: bgBot })));
+    expect(phrase()).toBe("Portfolio Mini App fix");
+  });
 });
 
 describe("useHeldText", () => {
