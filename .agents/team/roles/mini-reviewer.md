@@ -16,4 +16,4 @@ runtimeArgs: ["-m", "gpt-6.2-astra", "-c", "model_reasoning_effort=\"xhigh\""]
 
 ## Review handoff
 
-- Follow the [reviewer workflow](reviewer.md) for durable intake, exact-head conclusions, GitHub comments and direct developer notification.
+- Follow the [reviewer workflow](reviewer.md) for durable intake, exact-head conclusions, atomic PR scope/size enforcement (`<= 400` effective lines / `<= 15` effective files or valid `Split justification:`, else `SOURCE_REJECT`), GitHub comments and direct developer notification.
