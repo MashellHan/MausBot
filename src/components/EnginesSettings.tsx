@@ -130,7 +130,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
     <p data-trial-credit={instance.trialCredit} className="text-[13px] leading-relaxed text-ink-secondary">{t(instance.trialCredit === "used_up" ? "engines.trialCreditUsedUp"
       : instance.trialCredit === "ended" ? "engines.trialCreditEnded" : engineReady(instance) ? "engines.trialCredit" : "engines.trialCreditOwn")}</p>
   </EngineCard>;
-  if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
+  if (instance.readOnly && !instance.ownSignIn) return <EngineCard instance={instance} bare={bare}>
     {policyNote}
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
     {!engineReady(instance) && <p className="mt-2 text-[12px] text-ink-secondary">{t("organization.engineUnavailable")}</p>}
@@ -297,6 +297,16 @@ export function AiSignInSettings() {
   return <AdminOnly><div data-ai-sign-in="">
     <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} accountsOnly more={{ id: "ai-sign-in-more", open: false, onToggle: () => {} }} />
   </div></AdminOnly>;
+}
+
+/** A Team Cloud member who isn't an admin: only their own Claude subscription sign-in, which only their own chats use. */
+export function OwnSignInSettings() {
+  const { state } = useStore();
+  const own = state.instances.filter((instance) => instance.readOnly && instance.ownSignIn);
+  if (own.length === 0) return null;
+  return <div data-own-sign-in-settings="" className="flex flex-col gap-3 px-4">
+    {own.map((instance) => <div key={instance.instanceId} data-own-sign-in={instance.instanceId}><EngineRow instance={instance} /></div>)}
+  </div>;
 }
 
 export function EnginesSettings({ simple = false, more }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void } }) {
