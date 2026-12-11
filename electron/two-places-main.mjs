@@ -54,7 +54,7 @@ export function installTwoPlacesMain({ ipcMain, guard, localRequest, fetch: fetc
       out.push({ key: `cloud:${mine.origin}`, name: t("cloudSetup.myCloud"), kind: "cloud",
         read: async () => (cloud().asleep ? null : json(await request("/api/cloud-send?move=1"))),
         tell: async (payload) => sent(await request(ROUTE, { ...put(payload), headers: { "content-type": "application/json" } }), t("cloudSetup.myCloud")),
-        ...(keep.on && !keep.moved ? { bring: () => oneHome.keep.set(false) } : {}) });
+        ...(keep.on && !keep.moved && !keep.stayed ? { bring: () => oneHome.keep.set(false) } : {}) });
     }
     for (const place of environments().filter((entry) => handSaved(entry) && ownHome.owns(entry))) {
       const server = serverRequests(place, fetchImpl);
