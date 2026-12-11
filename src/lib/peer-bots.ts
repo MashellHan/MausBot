@@ -1,0 +1,140 @@
+import { MASCOT_FACE_COLORS, type MascotFaceColor } from "../../shared/bot-avatar";
+import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
+import type { ServerFrame } from "../../shared/wire";
+import { MAUS_COLOR_NAMES, type MausColor } from "@/lib/mascot";
+import type { Bot } from "@/state/store";
+import { peerBotStoreId } from "./active-peer";
+
+export interface PeerSummary {
+  id: string;
+  name: string;
+  local: boolean;
+  online: boolean;
+  platform?: string;
+}
+
+export interface PeerBotSummary {
+  id: string;
+  peerId: string;
+  peerName: string;
+  name: string;
+  section?: string | null;
+  title?: string | null;
+  color?: string;
+  mascotBody?: string;
+  mascotFaceColor?: string;
+  chiefOfStaff?: boolean;
+  threadId?: string | null;
+  unread?: number;
+  busy?: boolean;
+  activity?: string | null;
+  defaultBot?: boolean;
+  hasConversation?: boolean;
+}
+
+function validColor(color?: string): MausColor {
+  return (MAUS_COLOR_NAMES as readonly string[]).includes(color ?? "") ? (color as MausColor) : "green";
+}
+
+function validBody(body?: string): BotBodyId | null {
+  return (BOT_BODY_IDS as readonly string[]).includes(body ?? "") ? (body as BotBodyId) : null;
+}
+
+function validFace(face?: string): MascotFaceColor | null {
+  return (MASCOT_FACE_COLORS as readonly string[]).includes(face ?? "") ? (face as MascotFaceColor) : null;
+}
+
+function validActivity(activity?: string | null): Bot["activity"] {
+  if (
+    activity === "working" ||
+    activity === "waiting-on-you" ||
+    activity === "idle" ||
+    activity === "no-signal" ||
+    activity === "dead" ||
+    activity === "parked.computer"
+  ) {
+    return activity;
+  }
+  return undefined;
+}
+
+/** Omit untouched empty default MausBot entries from remote peers so the sidebar never shows duplicates. */
+export function shouldIncludePeerBot(summary: Pick<PeerBotSummary, "defaultBot" | "hasConversation">): boolean {
+  return !(summary.defaultBot === true && summary.hasConversation !== true);
+}
+
+export function peerBotToStoreBot(summary: PeerBotSummary, existing?: Bot): Bot {
+  const storeId = peerBotStoreId(summary.peerId, summary.id);
+  const activity = validActivity(summary.activity);
+  const section = summary.section?.trim() || undefined;
+  return {
+    ...existing,
+    id: storeId,
+    peerId: summary.peerId,
+    peerBotId: summary.id,
+    peerName: summary.peerName,
+    name: summary.name,
+    title: summary.title ?? existing?.title ?? "",
+    description: existing?.description ?? "",
+    section,
+    color: validColor(summary.color),
+    mascotBody: validBody(summary.mascotBody),
+    mascotFaceColor: validFace(summary.mascotFaceColor),
+    chiefOfStaff: summary.chiefOfStaff ?? existing?.chiefOfStaff,
+    threadId: existing?.threadId || summary.threadId || "",
+    unread: Boolean(summary.unread),
+    busy: Boolean(summary.busy),
+    activity,
+    defaultBot: summary.defaultBot ?? existing?.defaultBot,
+    notifications: existing?.notifications ?? true,
+    modelSelection: existing?.modelSelection ?? { instanceId: "", model: "" },
+    messages: existing?.messages ?? [],
+  };
+}
+
+export function mergePeerBots(currentBots: readonly Bot[], peerBots: readonly PeerBotSummary[]): Bot[] {
+  const localBots = currentBots.filter((bot) => !bot.peerId);
+  const existingPeerById = new Map(currentBots.filter((bot) => Boolean(bot.peerId)).map((bot) => [bot.id, bot]));
+  const nextPeerBots = peerBots
+    .filter(shouldIncludePeerBot)
+    .map((summary) => peerBotToStoreBot(summary, existingPeerById.get(peerBotStoreId(summary.peerId, summary.id))));
+  return [...localBots, ...nextPeerBots];
+}
+
+export function namespacePeerBotPayload(peerId: string, peerName: string, bot: Bot): Bot {
+  return {
+    ...bot,
+    id: peerBotStoreId(peerId, bot.id),
+    peerId,
+    peerBotId: bot.id,
+    peerName,
+  };
+}
+
+export function namespacePeerFrame(peerId: string, peerName: string, frame: ServerFrame): ServerFrame {
+  if (frame.kind === "bot") {
+    return {
+      ...frame,
+      bot: {
+        ...frame.bot,
+        id: peerBotStoreId(peerId, frame.bot.id),
+        peerId,
+        peerBotId: frame.bot.id,
+        peerName,
+      } as ServerFrame["bot"] & { peerId?: string; peerBotId?: string; peerName?: string },
+    };
+  }
+  if (frame.kind === "bot.deleted" || frame.kind === "screen" || frame.kind === "computer" || frame.kind === "computer-control") {
+    return { ...frame, botId: peerBotStoreId(peerId, frame.botId) };
+  }
+  return frame;
+}
+
+export async function fetchPeerBots(read: <T>(path: string) => Promise<T>): Promise<PeerBotSummary[]> {
+  try {
+    const res = await read<{ bots?: unknown }>("/api/peers/bots");
+    return Array.isArray(res?.bots) ? (res.bots as PeerBotSummary[]) : [];
+  } catch {
+    return [];
+  }
+}

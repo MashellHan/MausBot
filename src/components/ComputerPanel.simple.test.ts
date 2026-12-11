@@ -454,6 +454,13 @@ describe("Where the bot works", () => {
     expect(placeLine(hostNamed)).toBe("Scout can use your files and apps on MengxiongHans-MacBook-Pro.");
   });
 
+  it("shows the remote peer host computer name in Where it works for a peer-hosted bot", () => {
+    fixture.config = { ...fixture.config, computerName: "LocalBook" } as typeof fixture.config;
+    const remote = render(makeBot({ id: "peer:peer-mini2:scout", peerId: "peer-mini2", peerName: "MacMini-2", computer: "local" }));
+    expect(grid(remote).map((node) => text(node.props.children))).toEqual(["Auto", "MacMini-2", "Private desktop", "Cloud desktop", "Browser", "Off"]);
+    expect(placeLine(remote)).toBe("Scout can use your files and apps on MacMini-2.");
+  });
+
   it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {
     fixture.platform = "win32";
     const rendered = render(makeBot());

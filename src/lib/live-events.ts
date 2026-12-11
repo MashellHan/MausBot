@@ -2,6 +2,7 @@
 import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
 import { cloudAsleep, markCloudAsleep, onCloudPower, sleepingFrame } from "./cloud-power";
+import { resolvePeerApiPath } from "./active-peer";
 import { isJsonResponse, isRemotePwaMode, remoteFetch, remoteUrl } from "./pwa-config";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { noteTurnEvent } from "@/state/turn-status";
@@ -80,6 +81,7 @@ export interface LiveEventsHandlers {
   /** Where the first connection resumes: the cursor of a snapshot already applied (`cursor` in GET /api/bots). The
    * server then sends what changed since, or asks for a new snapshot through onSnapshotRequired. */
   since?: string;
+  peerId?: string | null;
   staleMs?: number;
   retryMinMs?: number;
   retryMaxMs?: number;
@@ -87,14 +89,17 @@ export interface LiveEventsHandlers {
 
 /** `screens: false` asks the server to leave out live screen frames; `window=1` tells it an app window is open;
  * `frames=thread` that this client keeps a bot's other threads when a bot frame says `tasksPartial`. */
-export function liveEventsUrl(options?: { since?: string | null; screens?: boolean; ticket?: string | null }): string {
+export function liveEventsUrl(options?: { since?: string | null; screens?: boolean; ticket?: string | null; peerId?: string | null }): string {
   const params = new URLSearchParams();
   if (options?.since) params.set("since", options.since);
   if (options?.screens === false) params.set("screens", "off");
   if (options?.ticket) params.set("ticket", options.ticket);
   params.set("window", "1");
   params.set("frames", "thread");
-  return `${LIVE_EVENTS_PATH}?${params}`;
+  const basePath = options?.peerId !== undefined
+    ? resolvePeerApiPath(LIVE_EVENTS_PATH, options.peerId)
+    : resolvePeerApiPath(LIVE_EVENTS_PATH);
+  return `${basePath}?${params}`;
 }
 
 export interface LiveFrameListener {
@@ -411,7 +416,7 @@ export function openLiveEvents(
       helloReceived = false;
       helloBudget = 3_000;
       sourceIsSocket = socketFeed && !ticket;
-      const url = remoteUrl(liveEventsUrl({ since: cursor, screens: sourceScreens, ticket }));
+      const url = remoteUrl(liveEventsUrl({ since: cursor, screens: sourceScreens, ticket, ...(handlers.peerId !== undefined ? { peerId: handlers.peerId } : {}) }));
       current = sourceIsSocket && platform.createWebSocket ? platform.createWebSocket(url) : platform.createEventSource(url);
     } catch {
       socketMissed();

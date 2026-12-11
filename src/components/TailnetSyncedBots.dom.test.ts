@@ -1,88 +1,165 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetTailnetAutoSyncForTest, type TailnetAutoSyncState } from "@/lib/tailnet-auto-sync";
+import { getActivePeerId, peerBotStoreId, resolvePeerApiPath, setActivePeerId } from "@/lib/active-peer";
+import { liveEventsUrl } from "@/lib/live-events";
+import { fetchPeerBots, mergePeerBots, shouldIncludePeerBot, type PeerBotSummary } from "@/lib/peer-bots";
+import { resetTailnetAutoSyncForTest } from "@/lib/tailnet-auto-sync";
+import { applyPeerSelectionOnAction, preservePeerBotsOnHydrate, reducePeerAction } from "@/state/peer-store";
+import { initialState, type Bot } from "@/state/store";
 import { TailnetSyncedBots } from "./TailnetSyncedBots";
 
-let container: HTMLDivElement;
-let root: Root;
-let current: TailnetAutoSyncState;
-let notifyChanged: () => void;
+function makeLocalBot(patch: Partial<Bot> = {}): Bot {
+  return {
+    id: "scout",
+    threadId: "t-local",
+    name: "Scout",
+    title: "Research",
+    description: "",
+    notifications: true,
+    color: "green",
+    unread: false,
+    modelSelection: { instanceId: "claude", model: "sonnet" },
+    messages: [],
+    ...patch,
+  };
+}
 
-const bridge = {
-  state: vi.fn(async () => current),
-  refresh: vi.fn(async () => current),
-  openBot: vi.fn(async () => true),
-  onChanged: vi.fn((cb: () => void) => {
-    notifyChanged = cb;
-    return () => {};
-  }),
-};
-
-const render = async (query = "") => {
-  await act(async () => root.render(createElement(TailnetSyncedBots, { query })));
-  await act(async () => {});
-};
-
-beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  current = {
-    v: 1,
-    enabled: true,
-    here: { id: "local", name: "MacBook Pro", local: true },
-    peers: [
+describe("Unified sidebar peer bot merging & deduplication", () => {
+  it("merges remote peer bots into matching departments and omits untouched default MausBot", () => {
+    const localBots = [makeLocalBot({ id: "mausbot", name: "MausBot", defaultBot: true, section: "General" })];
+    const peerBots: PeerBotSummary[] = [
       {
-        id: "peer-mini2",
-        name: "MacMini-2",
-        local: false,
-        state: "ready",
-        bots: [
-          { peerId: "peer-mini2", peerName: "MacMini-2", id: "bot-1", threadId: "t-1", name: "Secretary", title: "Daily brief", unread: true },
-        ],
+        id: "mausbot",
+        peerId: "peer-mini2",
+        peerName: "MacMini-2",
+        name: "MausBot",
+        section: "General",
+        defaultBot: true,
+        hasConversation: false,
       },
-    ],
-  };
-  window.ogb = { tailnetSync: bridge } as never;
-  for (const fn of Object.values(bridge)) fn.mockClear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+      {
+        id: "bot-ops",
+        peerId: "peer-mini2",
+        peerName: "MacMini-2",
+        name: "OpsHelper",
+        section: "Operations",
+        title: "Infra monitor",
+        unread: 2,
+        busy: true,
+        activity: "working",
+        defaultBot: false,
+        hasConversation: true,
+      },
+      {
+        id: "mausbot-active",
+        peerId: "peer-mini3",
+        peerName: "MacMini-3",
+        name: "MausBot",
+        section: "Engineering",
+        defaultBot: true,
+        hasConversation: true,
+      },
+    ];
+
+    expect(shouldIncludePeerBot(peerBots[0]!)).toBe(false);
+    expect(shouldIncludePeerBot(peerBots[1]!)).toBe(true);
+    expect(shouldIncludePeerBot(peerBots[2]!)).toBe(true);
+
+    const merged = mergePeerBots(localBots, peerBots);
+    expect(merged.map((b) => ({ id: b.id, name: b.name, section: b.section, peerId: b.peerId }))).toEqual([
+      { id: "mausbot", name: "MausBot", section: "General", peerId: undefined },
+      { id: "peer:peer-mini2:bot-ops", name: "OpsHelper", section: "Operations", peerId: "peer-mini2" },
+      { id: "peer:peer-mini3:mausbot-active", name: "MausBot", section: "Engineering", peerId: "peer-mini3" },
+    ]);
+  });
+
+  it("gracefully returns empty list when /api/peers/bots returns 404 or non-array", async () => {
+    expect(await fetchPeerBots(async () => { throw new Error("404"); })).toEqual([]);
+    expect(await fetchPeerBots(async () => ({}) as never)).toEqual([]);
+  });
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  resetTailnetAutoSyncForTest();
-  vi.unstubAllGlobals();
-  delete (window as { ogb?: unknown }).ogb;
+describe("In-place peer selection & proxy API/SSE routing", () => {
+  afterEach(() => {
+    setActivePeerId(null);
+  });
+
+  it("routes /api/... and SSE URLs through /api/peers/:peerId/proxy/api/... when a remote bot is selected", () => {
+    const remoteStoreId = peerBotStoreId("peer-mini2", "scout");
+    const stateWithPeer = reducePeerAction(
+      { ...initialState, bots: [makeLocalBot({ id: "scout" })] },
+      {
+        type: "peerBotsLoaded",
+        peerBots: [{ id: "scout", peerId: "peer-mini2", peerName: "MacMini-2", name: "Scout Remote", section: "Ops", hasConversation: true }],
+      },
+    );
+
+    const afterSelectRemote = applyPeerSelectionOnAction(
+      { ...stateWithPeer, activeView: "chat", selectedId: remoteStoreId },
+      { type: "select", id: remoteStoreId },
+    );
+    expect(afterSelectRemote.activePeerId).toBe("peer-mini2");
+    expect(getActivePeerId()).toBe("peer-mini2");
+
+    expect(resolvePeerApiPath(`/api/bots/${remoteStoreId}/messages`)).toBe("/api/peers/peer-mini2/proxy/api/bots/scout/messages");
+    expect(resolvePeerApiPath("/api/config")).toBe("/api/peers/peer-mini2/proxy/api/config");
+    expect(resolvePeerApiPath("/api/peers/bots")).toBe("/api/peers/bots");
+    expect(liveEventsUrl({ since: "10" })).toContain("/api/peers/peer-mini2/proxy/api/events?");
+
+    const afterSelectLocal = applyPeerSelectionOnAction(
+      { ...afterSelectRemote, activeView: "chat", selectedId: "scout" },
+      { type: "select", id: "scout" },
+    );
+    expect(afterSelectLocal.activePeerId).toBeNull();
+    expect(getActivePeerId()).toBeNull();
+    expect(resolvePeerApiPath("/api/bots/scout/messages")).toBe("/api/bots/scout/messages");
+  });
+
+  it("preserves merged peer bots across local hydrate refreshes", () => {
+    const existing = [
+      makeLocalBot({ id: "local-1" }),
+      makeLocalBot({ id: "peer:peer-mini2:bot-1", peerId: "peer-mini2", peerBotId: "bot-1", peerName: "MacMini-2" }),
+    ];
+    const hydrated = preservePeerBotsOnHydrate(existing, [makeLocalBot({ id: "local-1", name: "Local Updated" })]);
+    expect(hydrated.map((b) => b.id)).toEqual(["local-1", "peer:peer-mini2:bot-1"]);
+  });
 });
 
-it("lists bots from other synced computers seamlessly without device section headers and opens the clicked bot on its host machine", async () => {
-  await render();
-  const section = document.body.querySelector<HTMLElement>('[data-tailnet-sync-peer="peer-mini2"]');
-  expect(section).toBeTruthy();
-  expect(document.body.textContent).not.toContain("On MacMini-2");
-  const row = document.body.querySelector<HTMLButtonElement>('[data-tailnet-bot="peer-mini2:bot-1"]');
-  expect(row).toBeTruthy();
-  expect(row!.textContent).toContain("Secretary");
-  expect(row!.getAttribute("aria-label")).toContain("Running on MacMini-2");
-  await act(async () => row!.click());
-  expect(bridge.openBot).toHaveBeenCalledWith("peer-mini2", "bot-1");
-});
+describe("TailnetSyncedBots removal of machine headers & full-page navigation", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const openBot = vi.fn(async () => true);
 
-it("filters synced peer bots with the sidebar search query and reflects offline peer status", async () => {
-  await render("brief");
-  expect(document.body.querySelector('[data-tailnet-bot="peer-mini2:bot-1"]')).toBeTruthy();
-  await render("nonexistent");
-  expect(document.body.querySelector('[data-tailnet-sync-peer="peer-mini2"]')).toBeNull();
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    window.ogb = {
+      tailnetSync: {
+        state: vi.fn(async () => ({ v: 1, enabled: true, here: { id: "local", name: "MacBook", local: true }, peers: [] })),
+        refresh: vi.fn(),
+        openBot,
+        onChanged: vi.fn(() => () => {}),
+      },
+    } as never;
+    openBot.mockClear();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
 
-  current = {
-    ...current,
-    peers: [{ ...current.peers[0]!, state: "offline" }],
-  };
-  await render("");
-  await act(async () => notifyChanged());
-  expect(document.body.querySelector('[data-tailnet-sync-status]')?.textContent).toContain("MacMini-2");
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    resetTailnetAutoSyncForTest();
+    vi.unstubAllGlobals();
+    delete (window as { ogb?: unknown }).ogb;
+  });
+
+  it("renders no separate machine sections or badges and never calls navigateMainWindow/openBot", async () => {
+    await act(async () => root.render(createElement(TailnetSyncedBots, { query: "" })));
+    expect(container.textContent).toBe("");
+    expect(openBot).not.toHaveBeenCalled();
+  });
 });

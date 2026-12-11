@@ -1104,10 +1104,12 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
       : phase === "busy-boat" ? (busyBoat.spinner ? "starting" : busyBoat.line === "computer.cloud.asleep" ? "asleep" : "none")
         : phase === "ready" ? "on"
           : boatState === "archived" || boatState === "stopped" ? "asleep" : undefined;
+  const peerConfig = bot.peerId ? state.peerConfigs?.[bot.peerId] : undefined;
+  const hostName = bot.peerId ? (localComputerName(peerConfig) ?? bot.peerName) : localComputerName(state.config);
   const viewOf = (place: PlaceFacts["place"], refusal?: PlaceFacts["refusal"]): PlaceView => placeViewFor({
     ...placeFacts({
-      bot, place, seat: placeSeat, config: state.config, instances: state.instances,
-      local: { ready: localSelectable, reason: localDisabledReason ?? t("computer.unavailableLocal") },
+      bot, place, seat: placeSeat, config: peerConfig ?? state.config, instances: state.instances,
+      local: { ready: localSelectable, reason: localDisabledReason ?? t("computer.unavailableLocal"), ...(hostName ? { computer: hostName } : {}) },
       ...(place === "cloud" ? { computer: cloudComputer } : {}),
       ...(place === "auto" && currentTeamComputer ? { teamComputer: currentTeamComputer.name } : {}),
     }),
@@ -1120,7 +1122,6 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   const autoView = viewOf("auto");
   const { computers: sharedComputers, summaryLine: sharedSummaryLine } = useBotSharedComputers(profileBot, panelView === "computer");
   const localHidden = pageOnRemoteServer(capabilities);
-  const hostName = localComputerName(state.config);
   const placeOptions = worksOnChoices(state.config, capabilities).map(([mode, labelKey, descriptionKey, Icon]) => {
     const selected = worksOnSelected(mode, profileBot.computer, capabilities, profileBot.sharedComputerId);
     const managedBy = placeManagedBy(mode, profileBot.cloudBackend, managedPolicy);
