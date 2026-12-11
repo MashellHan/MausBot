@@ -10,13 +10,17 @@ const screen = () => message({ kind: "screen", png: "frame", mime: "image/jpeg" 
 const bot = { id: "ada", name: "Ada", messages: [], busy: false } as unknown as Bot;
 
 describe("sidebar previews", () => {
-  it("names the open card a waiting bot rests on, so the person can find it", () => {
-    const waiting = { ...bot, activity: "waiting-on-you" } as Bot;
+  it("names the open card a blocked waiting bot waits on, and leaves finished-turn resting cards as normal previews", () => {
+    const waiting = { ...bot, busy: true, activity: "waiting-on-you" } as Bot;
+    const resting = { ...bot, busy: false, activity: "waiting-on-you" } as Bot;
     const card = (fields: object) => message({ kind: "options", at: Date.now(), card: { title: "", options: ["Save"], requestId: "r", ...fields } } as Partial<Message>);
     const proposal = card({ title: "Save skill \"Weekly report\"?", skillRequest: {} });
+    const approval = card({ tool: "Bash", subtitle: "rm -rf build" });
     expect(botPreview(waiting, [proposal, message({ role: "user", text: "thanks" }), message({ text: "Done." })], [], false)).toBe("Waiting for you: Save skill \"Weekly report\"?");
+    expect(botPreview(waiting, [approval], [], false)).toBe("Waiting for you: rm -rf build");
     expect(botPreview(waiting, [message({ kind: "connector", at: Date.now(), connector: { slug: "gmail", label: "Gmail", description: "", status: "required", resumeKey: "k" } } as Partial<Message>)], [], false)).toBe("Waiting for you: Gmail");
     expect(botPreview(waiting, [card({ subtitle: "Which day?" }), message({ role: "user", text: "Friday" })], [], false)).toBe("Waiting for you…");
+    expect(botPreview(resting, [proposal, message({ text: "Done." })], [], false)).toBe("Done.");
   });
 
   it("names only a card still inside the Needs you window, as the server does", () => {

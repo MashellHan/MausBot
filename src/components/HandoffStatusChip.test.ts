@@ -58,6 +58,6 @@ describe("hand-off status chip", () => {
     expect(attentionRowStatus(task).label).toBe("Working · for Mira");
     expect(attentionRowStatus({ ...task, busy: false, waitingForTeammates: true, handoff: line({ state: "waiting", waitingOn: { kind: "bot", name: "Writer" } }) }).label).toBe("Waiting on Writer");
     expect(attentionRowStatus({ ...task, busy: false, activity: "waiting-on-you", handoff: line({ state: "waiting", waitingOn: { kind: "person" } }) }).label).toBe("Waiting on you");
-    expect(attentionRowStatus({ ...plain, busy: false, activity: "waiting-on-you" }).label).toBe("Waiting");
+    expect(attentionRowStatus({ ...plain, busy: true, activity: "waiting-on-you" }).label).toBe("Waiting");
   });
 });

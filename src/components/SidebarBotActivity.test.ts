@@ -129,7 +129,7 @@ describe("group attention", () => {
     const dm = group("d", "Bot DM", "d0", { working: true, dm: true });
     expect(sidebarGroupActivityTasks(idle, [], {})).toEqual([]);
     const resting = { ...idle, tasks: [{ threadId: "card", title: "Rests on a card", createdAt: 1, activity: "waiting-on-you" as const }] };
-    expect(sidebarGroupActivityTasks(resting, [], {})).toEqual([expect.objectContaining({ threadId: "card", activity: "waiting-on-you", busy: false })]);
+    expect(sidebarGroupActivityTasks(resting, [], {})).toEqual([]);
     expect(sidebarGroupActivityTasks(dm, [], {})).toEqual([]);
   });
 
@@ -190,10 +190,13 @@ describe("group attention", () => {
     expect(attentionJumpAction(side)).toEqual({ type: "switchGroupTask", groupId: "g", threadId: "g1" });
   });
 
-  it("jumps a bot entry with switchTask", () => {
+  it("jumps a bot entry with switchTask, focusing the wait when blocked", () => {
     const alpha = bot("a", "Alpha", "a0", [task("a0", "Unread reply", { unread: true })]);
     const [entry] = crossBotAttentionThreads([alpha], {});
     expect(attentionJumpAction(entry)).toEqual({ type: "switchTask", botId: "a", threadId: "a0" });
+    const blocked = bot("b", "Beta", "b0", [task("b0", "Needs approval", { busy: true, activity: "waiting-on-you" })]);
+    const [waitingEntry] = crossBotAttentionThreads([blocked], {});
+    expect(attentionJumpAction(waitingEntry)).toEqual({ type: "switchTask", botId: "b", threadId: "b0", focusWait: true });
   });
 });
 

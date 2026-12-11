@@ -11,7 +11,8 @@ import { plainPreviewText } from "@/lib/plain-preview";
 import { isClientCancellation, isStoppedTurnName } from "../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard";
 import { isPureThoughtMessage } from "../../shared/thought-tags";
-import { restingOnPerson } from "../../shared/person-wait";
+import { botHasBlockingWait } from "@/lib/blocking-wait";
+import { openPersonWait, overtakenQuestions, restingOnPerson } from "../../shared/person-wait";
 import { NEEDS_YOU_WINDOW_MS } from "../../shared/today";
 import { roomWorkingPreview } from "@/lib/room-threads";
 import { localizedCard } from "@/lib/widget-text";
@@ -28,7 +29,7 @@ export function lastPreviewable<T extends { kind: string; role?: string; text?: 
 }
 
 export function botPreview(bot: Bot, visible: Message[], instances: InstanceInfo[], advanced: boolean): string {
-  if (bot.activity === "waiting-on-you") return waitingPreview(visible);
+  if (botHasBlockingWait(bot)) return waitingPreview(visible);
   if (bot.waitingForTeammates) return t("sidebar.preview.waitingOnTeammate");
   if (bot.busy) return t("sidebar.preview.working");
   return lastLine(bot, visible, instances, advanced);
@@ -36,8 +37,8 @@ export function botPreview(bot: Bot, visible: Message[], instances: InstanceInfo
 
 /** What a waiting bot waits for: the open card it rests on, named so the person can find it. A card past the Needs you window no longer keeps the bot waiting, so it is not named. */
 export function waitingPreview(visible: readonly Message[], now = Date.now()): string {
-  const card = restingOnPerson(visible);
-  const label = card && now - card.at < NEEDS_YOU_WINDOW_MS ? card.label.trim() : undefined;
+  const card = openPersonWait(visible, overtakenQuestions(visible, false)) ?? restingOnPerson(visible);
+  const label = card && (card.kind === "approval" || now - card.at < NEEDS_YOU_WINDOW_MS) ? card.label.trim() : undefined;
   return label
     ? `${t("sidebar.preview.waiting").replace(/(?:\.\.\.|…)$/, "")}: ${label}`
     : t("sidebar.preview.waiting");

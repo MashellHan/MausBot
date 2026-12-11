@@ -41,6 +41,12 @@ describe("peekThreads", () => {
     expect(ids(peekThreads(bot([...closed, task("open")])))).toEqual(["main", "open"]);
   });
 
+  it("keeps actively running routine runs and unread threads reachable in the peek menu", () => {
+    const runningRun = task("run-live", { routineRunId: "r1", busy: true, activity: "working", updatedAt: 1 });
+    const oldUnread = task("old-unread", { unread: true, updatedAt: 1 });
+    expect(ids(peekThreads(bot([...four, runningRun, oldUnread])))).toEqual(["main", "b", "c", "d", "run-live", "old-unread"]);
+  });
+
   it("leads with the conversation in view for a bot without a main one", () => {
     expect(ids(peekThreads({ threadId: "a", tasks: [task("a"), task("b")] }))).toEqual(["a", "b"]);
   });

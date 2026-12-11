@@ -216,6 +216,42 @@ describe("opening a bot with threads hidden", () => {
 });
 
 describe("a click on a bot's message", () => {
+  it("posts /read when switching to an unread thread even if the window is unfocused during the switch", async () => {
+    await threadsShown(false);
+    const focusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      flushSync(() => dispatch({ type: "switchTask", botId: "scout", threadId: "finished" }));
+      await settle();
+      expect(reads()).toEqual(["finished"]);
+      expect(unread("finished")).toBe(false);
+      expect(server.tasks!.find((task) => task.threadId === "finished")!.unread).toBe(false);
+    } finally {
+      focusSpy.mockRestore();
+    }
+  });
+
+  it("clears unread on the currently visible thread when the window regains focus", async () => {
+    await threadsShown(true);
+    flushSync(() => dispatch({ type: "select", id: "scout" }));
+    await settle();
+    requests.length = 0;
+    const focusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      server = { ...server, unread: true, tasks: server.tasks!.map((task) => task.threadId === "left-behind" ? { ...task, unread: true, updatedAt: 99 } : task) };
+      stream().send({ kind: "bot", bot: structuredClone(server) });
+      await settle();
+      expect(unread("left-behind")).toBe(true);
+      expect(reads()).toEqual([]);
+      focusSpy.mockReturnValue(true);
+      window.dispatchEvent(new Event("focus"));
+      await settle();
+      expect(reads()).toEqual(["left-behind"]);
+      expect(unread("left-behind")).toBe(false);
+    } finally {
+      focusSpy.mockRestore();
+    }
+  });
+
   it("opens the bot's main thread from its row without jumping to an older unread thread", async () => {
     await threadsShown(false);
     flushSync(() => openBotRow(dispatch, scoutNow(), false, false));

@@ -1,9 +1,11 @@
+import { botHasBlockingWait } from "./blocking-wait";
 import { t } from "./i18n";
 
 export type SidebarAttentionBot = {
   unread?: boolean;
   busy?: boolean;
   activity?: "working" | "waiting-on-you" | "idle" | "no-signal" | "dead" | "parked.computer";
+  tasks?: readonly { activity?: string; busy?: boolean; routineRunId?: unknown }[];
 };
 
 export type SidebarAttentionGroup = {
@@ -26,12 +28,12 @@ export function sidebarSectionAttention(
     unread:
       bots.filter((bot) => Boolean(bot.unread)).length +
       groups.filter((group) => Boolean(group.unread)).length,
-    waiting: bots.filter((bot) => bot.activity === "waiting-on-you").length,
+    waiting: bots.filter((bot) => botHasBlockingWait(bot)).length,
     working:
       bots.filter(
         (bot) =>
           bot.activity === "working" ||
-          (Boolean(bot.busy) && bot.activity !== "waiting-on-you"),
+          (Boolean(bot.busy) && !botHasBlockingWait(bot)),
       ).length + groups.filter((group) => Boolean(group.busyBotId) || Boolean(group.tasks?.some((task) => task.busyBotId))).length,
   };
 }

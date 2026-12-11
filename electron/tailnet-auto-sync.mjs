@@ -15,21 +15,57 @@ const record = (value) => value !== null && typeof value === "object" && !Array.
 const text = (value, limit) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
 const look = (value) => (typeof value === "string" && COLOR.test(value) ? value : null);
 
+const RECEIPT_KINDS = new Set(["digest", "compaction", "screen"]);
+
+function cleanPreview(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`~>#]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+}
+
+function previewLine(bot) {
+  const list = Array.isArray(bot.messages) ? bot.messages : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const msg = list[i];
+    if (!record(msg) || RECEIPT_KINDS.has(msg.kind)) continue;
+    if (msg.kind === "text") {
+      const line = cleanPreview(msg.text);
+      if (line) return line;
+    } else if (msg.kind === "options" && record(msg.card)) {
+      const line = cleanPreview(msg.card.title || msg.card.subtitle);
+      if (line) return line;
+    }
+  }
+  return "";
+}
+
+const isBlockingWait = (item) => item?.activity === "waiting-on-you" && item?.busy !== false;
+
 function rowState(bot) {
   const tasks = Array.isArray(bot.tasks)
     ? bot.tasks.filter((task) => record(task) && !task.routineRunId && task.archivedAt === undefined)
     : [];
-  const waiting = bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you");
+  const waiting = tasks.length
+    ? tasks.some(isBlockingWait) || (isBlockingWait(bot) && !tasks.some((task) => task.activity === "waiting-on-you"))
+    : isBlockingWait(bot);
   const working = !waiting && (Boolean(bot.busy) || tasks.some((task) => task.busy || task.activity === "working"));
   const unread = tasks.length ? tasks.some((task) => task.unread === true) : bot.unread === true;
   return { ...(waiting ? { waiting: true } : {}), ...(working ? { working: true } : {}), ...(unread ? { unread: true } : {}) };
 }
 
 function peerBotRow(bot, peer) {
-  if (!record(bot) || !ID.test(String(bot.id)) || !ID.test(String(bot.threadId)) || bot.hidden || bot.sidebarHidden || bot.movedTo) return null;
+  // Skip each peer's built-in default starter MausBot: every device already has its own primary MausBot.
+  if (!record(bot) || !ID.test(String(bot.id)) || !ID.test(String(bot.threadId)) || bot.hidden || bot.sidebarHidden || bot.movedTo || bot.defaultBot) return null;
   const name = text(bot.name, 80);
   if (!name) return null;
   const title = text(bot.title, 80);
+  const preview = previewLine(bot);
   const color = look(bot.color);
   const body = look(bot.mascotBody);
   const face = look(bot.mascotFaceColor);
@@ -40,6 +76,7 @@ function peerBotRow(bot, peer) {
     threadId: bot.threadId,
     name,
     ...(title ? { title } : {}),
+    ...(preview ? { preview } : {}),
     ...(color ? { color } : {}),
     ...(body ? { mascotBody: body } : {}),
     ...(face ? { mascotFaceColor: face } : {}),
@@ -219,7 +256,7 @@ export function createTailnetAutoSync({
   }
 
   async function readPeerBots(peer, { alreadyAuthed = false, force = false } = {}) {
-    const fetchBotsFrom = (origin) => fetchImpl(`${origin}/api/bots?messages=0`, {
+    const fetchBotsFrom = (origin) => fetchImpl(`${origin}/api/bots?messages=4&compact=1`, {
       credentials: "include",
       cache: "no-store",
       redirect: "error",
@@ -300,7 +337,7 @@ export function createTailnetAutoSync({
 
   async function readLocalBots(localPeer) {
     try {
-      const response = await localRequest("/api/bots?messages=0", {
+      const response = await localRequest("/api/bots?messages=4&compact=1", {
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { accept: "application/json" },
       });
