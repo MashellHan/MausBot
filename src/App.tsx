@@ -11,7 +11,7 @@ import { cloudSignInDue, noEnginesDue, workedEarlier, type WelcomeViewer } from 
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
 import { parseComputerHelp } from "@/lib/computer-control";
-import { COMPUTER_PANEL_DEFAULT_WIDTH } from "@/components/computer-panel-resize";
+import { readComputerPanelWidth, writeComputerPanelWidth } from "@/lib/computer-panel-prefs";
 import { writeComputerPanelView } from "@/lib/computer-panel-view";
 import { useAutoOpenPinnedMiniApp } from "@/components/mini-apps/mini-app-bot-pin";
 import { useFilePreviewScope } from "@/lib/file-preview";
@@ -222,7 +222,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const cloudAddOpened = useRef(false);
   cloudAddOpened.current ||= Boolean(cloudAdd);
   const [localVmWorkspaceBotId, setLocalVmWorkspaceBotId] = useState<string | null>(null);
-  const [computerPanelWidth, setComputerPanelWidth] = useState(COMPUTER_PANEL_DEFAULT_WIDTH);
+  const [computerPanelWidth, setComputerPanelWidth] = useState(() => readComputerPanelWidth());
+  const handleComputerPanelWidthChange = useCallback((width: number) => {
+    setComputerPanelWidth(width);
+    writeComputerPanelWidth(width);
+  }, []);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(activeView);
   const freshPending = useRef(new Set<string>());
@@ -691,7 +695,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
             key={`computer:${bot.id}`}
             bot={bot}
             panelWidth={computerPanelWidth}
-            onPanelWidthChange={setComputerPanelWidth}
+            onPanelWidthChange={handleComputerPanelWidthChange}
             onOpenVmWorkspace={openLocalVmWorkspace}
           />
         )
@@ -701,7 +705,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           key={`computer:group:${group.id}`}
           groupId={group.id}
           panelWidth={computerPanelWidth}
-          onPanelWidthChange={setComputerPanelWidth}
+          onPanelWidthChange={handleComputerPanelWidthChange}
           onOpenVmWorkspace={openLocalVmWorkspace}
         />
       )}

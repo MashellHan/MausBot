@@ -13,7 +13,8 @@ describe("computer panel view persistence", () => {
     writeComputerPanelView("sprout", "browser", storage);
 
     expect(readComputerPanelView("sprout", storage)).toBe("browser");
-    expect(readComputerPanelView("another-bot", storage)).toBe("computer");
+    expect(readComputerPanelView("another-bot", storage)).toBe("browser");
+    expect(readComputerPanelView("sprout", { getItem: () => null })).toBe("computer");
   });
 
   it("falls back safely for stale values or blocked storage", () => {
@@ -24,12 +25,14 @@ describe("computer panel view persistence", () => {
     expect(() => writeComputerPanelView("sprout", "browser", { setItem })).not.toThrow();
   });
 
-  it("remembers a bot's routines tab without changing another bot's view", () => {
+  it("remembers a bot's routines tab and falls back to last-used view for an unseen bot", () => {
     const values = new Map<string, string>();
     const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
     writeComputerPanelView("scout", "routines", storage);
+    writeComputerPanelView("other", "files", storage);
     expect(readComputerPanelView("scout", storage)).toBe("routines");
-    expect(readComputerPanelView("other", storage)).toBe("computer");
+    expect(readComputerPanelView("other", storage)).toBe("files");
+    expect(readComputerPanelView("brand-new", storage)).toBe("files");
   });
 
   it("preserves an explicit Bot target", () => {

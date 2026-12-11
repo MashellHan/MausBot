@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Action } from "@/state/store";
 import {
+  hasSavedComputerPanelView,
   readComputerPanelView,
   writeComputerPanelView,
   type ComputerPanelView,
@@ -91,6 +92,9 @@ export function initialBotPanelView(
   remotePwa = false,
   storage: Pick<Storage, "getItem"> = localStorage,
 ): ComputerPanelView {
+  if (hasSavedComputerPanelView(viewId, storage)) {
+    return readComputerPanelView(viewId, storage, defaultView ?? "computer");
+  }
   if (!remotePwa && viewId === botId && readPinnedMiniApp(botId, storage)) {
     return "mini-apps";
   }

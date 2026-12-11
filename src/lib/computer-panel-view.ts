@@ -19,10 +19,28 @@ export function resolveComputerPanelView(view: ComputerPanelView, context: Panel
 }
 
 const STORAGE_PREFIX = "omb-computer-panel-view";
+const LAST_VIEW_KEY = `${STORAGE_PREFIX}:last`;
 export const COMPUTER_PANEL_VIEW_REQUEST = "omb-computer-panel-view-request";
 
 function storageKey(botId: string): string {
   return `${STORAGE_PREFIX}:${botId}`;
+}
+
+function parseStoredComputerPanelView(value: string | null): ComputerPanelView | null {
+  if (value === "agent-team" || value === "usage") return "mini-apps";
+  if (value === "computer" || value === "android" || value === "browser" || value === "routines" || value === "files" || value === "data" || value === "mini-apps") return value;
+  return null;
+}
+
+export function hasSavedComputerPanelView(
+  botId: string,
+  storage: Pick<Storage, "getItem"> = localStorage,
+): boolean {
+  try {
+    return parseStoredComputerPanelView(storage.getItem(storageKey(botId))) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export function readComputerPanelView(
@@ -31,9 +49,10 @@ export function readComputerPanelView(
   fallback: ComputerPanelView = "computer",
 ): ComputerPanelView {
   try {
-    const value = storage.getItem(storageKey(botId));
-    if (value === "agent-team" || value === "usage") return "mini-apps";
-    if (value === "computer" || value === "android" || value === "browser" || value === "routines" || value === "files" || value === "data" || value === "mini-apps") return value;
+    const perBot = parseStoredComputerPanelView(storage.getItem(storageKey(botId)));
+    if (perBot) return perBot;
+    const last = parseStoredComputerPanelView(storage.getItem(LAST_VIEW_KEY));
+    if (last) return last;
   } catch {
   }
   return fallback;
@@ -46,6 +65,7 @@ export function writeComputerPanelView(
 ): void {
   try {
     storage.setItem(storageKey(botId), view);
+    storage.setItem(LAST_VIEW_KEY, view);
   } catch {
   }
 }
