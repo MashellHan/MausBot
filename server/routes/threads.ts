@@ -246,11 +246,10 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
     if (m && method === "GET") {
-      // messagesFor caches a ThreadState for any id it is handed, so unknown ids 404 first.
       if (hidesThread(visible, m[1]) || (!store.botByThread(m[1]) && !store.groupByThread(m[1]))) {
         return json(res, 404, { error: "no such conversation" });
       }
-      const message = store.messagesFor(m[1]).find((msg) => msg.id === m![2]);
+      const message = readMessage(m[1], m[2]);
       if (!message?.png || !msgVisible(visible, message)) return json(res, 404, { error: "no image on that message" });
       const bytes = Buffer.from(message.png, "base64");
       const rawMime = (message.mime ?? "image/png").split(";")[0]?.trim().toLowerCase() ?? "image/png";
@@ -291,7 +290,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const group = directBot ? undefined : store.groupByThread(threadId);
       if (hidesThread(visible, threadId) || (!directBot && !group)) return json(res, 404, { error: "no such conversation" });
 
-      const message = store.messagesFor(threadId).find((candidate) => candidate.id === m![2]);
+      const message = readMessage(threadId, m[2]!);
       if (!message || !msgVisible(visible, message)) return json(res, 404, { error: "no such message" });
       if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });
@@ -366,7 +365,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           const name = message.role === "bot" && !botAttachment && !folderEntry && (code === "outside_workspace" || status === 404)
             ? referencedFileName(href)
             : null;
-          const copy = name ? deliveredCopy(store.messagesFor(threadId), message, name, href) : null;
+          const history = name ? store.messagesFor(threadId) : undefined;
+          const linkedMessage = message.parentId === undefined
+            ? history?.find((candidate) => candidate.id === message.id) ?? message
+            : message;
+          const copy = name && history ? deliveredCopy(history, linkedMessage, name, href) : null;
           if (copy) {
             file = await openMessageFile(copy.path, [ATTACHMENTS_DIR], maxBytes);
             downloadName = copy.name;
