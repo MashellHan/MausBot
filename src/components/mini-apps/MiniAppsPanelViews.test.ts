@@ -939,5 +939,76 @@ describe("MiniAppsPanelViews", () => {
       expect(tablist.className).toContain("p-0.5");
       expect(tab.className).toContain("focus-visible:outline-offset-[-2px]");
     });
+
+    it("renders Back button on the left with ArrowLeft and uses PanelTopClose/PanelTopOpen on bar toggle", async () => {
+      const appA = makeSummary({ id: "app_a", title: "Activities" });
+      const onBack = vi.fn();
+      await render(createElement(MiniAppsHeader, {
+        apps: [appA],
+        selected: appA,
+        selectedId: appA.id,
+        selectedUpdate: null,
+        barCollapsed: false,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        canReorder: false,
+        canGoBack: false,
+        backLabel: "Back",
+        onBack,
+        libraryPopover: null,
+        tabListRef: createRef<HTMLDivElement>(),
+        choose: vi.fn(),
+        toggleBar: vi.fn(),
+        onReorder: vi.fn(),
+        onAddArchived: vi.fn(),
+        onRestorePrevious: vi.fn(),
+        onRefresh: vi.fn(),
+      }));
+
+      const backDisabled = host.querySelector<HTMLButtonElement>("[data-mini-app-back]")!;
+      expect(backDisabled).not.toBeNull();
+      expect(backDisabled.disabled).toBe(true);
+      expect(backDisabled.querySelector("svg.lucide-arrow-left")).not.toBeNull();
+      const toggleExpanded = host.querySelector<HTMLButtonElement>("[data-mini-app-bar-toggle]")!;
+      expect(toggleExpanded.querySelector("svg.lucide-panel-top-close")).not.toBeNull();
+      expect(toggleExpanded.querySelector("svg.lucide-chevron-up")).toBeNull();
+
+      await render(createElement(MiniAppsHeader, {
+        apps: [appA],
+        selected: appA,
+        selectedId: appA.id,
+        selectedUpdate: null,
+        barCollapsed: true,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        canReorder: false,
+        canGoBack: true,
+        backLabel: "Back to Notes",
+        onBack,
+        libraryPopover: null,
+        tabListRef: createRef<HTMLDivElement>(),
+        choose: vi.fn(),
+        toggleBar: vi.fn(),
+        onReorder: vi.fn(),
+        onAddArchived: vi.fn(),
+        onRestorePrevious: vi.fn(),
+        onRefresh: vi.fn(),
+      }));
+
+      const backEnabled = host.querySelector<HTMLButtonElement>("[data-mini-app-back]")!;
+      expect(backEnabled.disabled).toBe(false);
+      expect(backEnabled.getAttribute("aria-label")).toBe("Back to Notes");
+      expect(backEnabled.getAttribute("title")).toBe("Back to Notes");
+      await act(async () => backEnabled.click());
+      expect(onBack).toHaveBeenCalledTimes(1);
+
+      const toggleCollapsed = host.querySelector<HTMLButtonElement>("[data-mini-app-bar-toggle]")!;
+      expect(toggleCollapsed.querySelector("svg.lucide-panel-top-open")).not.toBeNull();
+      expect(toggleCollapsed.querySelector("svg.lucide-chevron-down")).toBeNull();
+    });
   });
 });

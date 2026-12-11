@@ -7413,5 +7413,8 @@
   "skillsFinder.notice.clipboardCopy": "Se copiaron {count} al portapapeles.",
   "skillsFinder.notice.clipboardCut": "Se cortaron {count}. Pega en una carpeta para mover.",
   "skillsFinder.notice.botMoved": "Se movió a {bot} a {department}.",
-  "skillsFinder.notice.botUnassigned": "Se quitó a {bot} de {department}."
+  "skillsFinder.notice.botUnassigned": "Se quitó a {bot} de {department}.",
+  "computer.miniApps.back": "Atrás",
+  "computer.miniApps.backToApp": "Volver a {name}",
+  "computer.miniApps.backInApp": "Atrás en {name}"
 }

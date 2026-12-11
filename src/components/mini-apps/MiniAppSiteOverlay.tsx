@@ -12,11 +12,47 @@ import { MOJO_POETRY_FRAME_NAME, MOJO_POETRY_URL } from "./mojo-host";
 
 const READY_TIMEOUT_MS = 10_000;
 
-function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppReportSiteView; visible: boolean; onSiteUrlChange?(url: string): void }) {
+function ReportSiteFrame({ view, visible, onSiteUrlChange, onInAppBackChange }: { view: MiniAppReportSiteView; visible: boolean; onSiteUrlChange?(url: string): void; onInAppBackChange?(goBack: (() => void) | null): void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const onSiteUrlChangeRef = useRef(onSiteUrlChange);
   onSiteUrlChangeRef.current = onSiteUrlChange;
   const { site, opening, attempt, url, signal } = view;
+  const [navOverride, setNavOverride] = useState<{ baseUrl: string; attempt: number; url: string; nonce: number } | null>(null);
+  const navUrl = navOverride && navOverride.baseUrl === url && navOverride.attempt === attempt ? navOverride.url : url;
+  const backStepNonce = navOverride && navOverride.baseUrl === url && navOverride.attempt === attempt ? navOverride.nonce : 0;
+  const baseRef = useRef({ url, attempt });
+  const visitedRef = useRef<string[]>([url]);
+  const steppingBackRef = useRef(false);
+  const onInAppBackChangeRef = useRef(onInAppBackChange);
+  onInAppBackChangeRef.current = onInAppBackChange;
+  if (baseRef.current.url !== url || baseRef.current.attempt !== attempt) {
+    baseRef.current = { url, attempt };
+    visitedRef.current = [url];
+    steppingBackRef.current = false;
+  }
+  useEffect(() => {
+    onInAppBackChangeRef.current?.(null);
+  }, [url, attempt]);
+  const publishBack = useRef(() => {});
+  publishBack.current = () => {
+    if (visitedRef.current.length <= 1) {
+      onInAppBackChangeRef.current?.(null);
+      return;
+    }
+    onInAppBackChangeRef.current?.(() => {
+      if (visitedRef.current.length <= 1) return;
+      visitedRef.current.pop();
+      const prevUrl = visitedRef.current[visitedRef.current.length - 1]!;
+      steppingBackRef.current = true;
+      setNavOverride((prev) => ({
+        baseUrl: url,
+        attempt,
+        url: prevUrl,
+        nonce: (prev && prev.baseUrl === url && prev.attempt === attempt ? prev.nonce : 0) + 1,
+      }));
+      publishBack.current();
+    });
+  };
   const { channel, name, title } = MINI_APP_REPORT_SITES[site];
   const origin = new URL(MINI_APP_REPORT_SITES[site].url).origin;
   useLayoutEffect(() => {
@@ -55,8 +91,22 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
         ? selectionFromGithubPath(data.path, data.editionKey, data.repo, type)
         : null;
       if (github ? !github.ok : !dailyXPageAllowed(origin + data.path)) return fail();
+      const nextUrl = origin + data.path;
+      const recordVisited = () => {
+        if (steppingBackRef.current) {
+          steppingBackRef.current = false;
+          return;
+        }
+        const stack = visitedRef.current;
+        if (stack[stack.length - 1] !== nextUrl) {
+          stack.push(nextUrl);
+          if (stack.length > 30) stack.shift();
+        }
+        publishBack.current();
+      };
       if (type === "shown") {
-        if (site === "daily-x") onSiteUrlChangeRef.current?.(origin + data.path);
+        if (site === "daily-x") onSiteUrlChangeRef.current?.(nextUrl);
+        recordVisited();
         challenge();
       } else if (type === "leaving") {
         nonce = null;
@@ -64,7 +114,8 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
       } else {
         nonce = null;
         clearTimeout(timer);
-        if (site === "daily-x") onSiteUrlChangeRef.current?.(origin + data.path);
+        if (site === "daily-x") onSiteUrlChangeRef.current?.(nextUrl);
+        recordVisited();
         signal("ready", github?.ok ? github.selection : undefined);
       }
     };
@@ -80,7 +131,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange }: { view: MiniAppRepo
     };
   }, [site, opening, attempt, signal, visible, origin, channel]);
 
-  return <iframe key={attempt} ref={frame} data-mini-app-report-frame={site} src={url} name={name} title={t(title)}
+  return <iframe key={`${attempt}:${backStepNonce}`} ref={frame} data-mini-app-report-frame={site} src={navUrl} name={name} title={t(title)}
     sandbox="allow-scripts allow-same-origin allow-popups" allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen referrerPolicy="no-referrer"
     className="min-h-0 w-full flex-1 border-0" />;
 }
@@ -91,10 +142,12 @@ export function MiniAppSiteOverlay({
   frameBox,
   view,
   onSiteUrlChange,
+  onInAppBackChange,
 }: {
   frameBox: RefObject<HTMLDivElement | null>;
   view: MiniAppSiteView;
   onSiteUrlChange?(url: string): void;
+  onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pageVisible = usePageVisible();
@@ -178,6 +231,6 @@ export function MiniAppSiteOverlay({
     {mojo
       ? <SiteFrame url={MOJO_POETRY_URL} title={t("computer.miniApps.mojo.poetry")} attempt={0}
         sandbox={SITE_THUMB_SANDBOX} frameName={MOJO_POETRY_FRAME_NAME} />
-      : <ReportSiteFrame view={view} visible={Boolean(bounds)} onSiteUrlChange={onSiteUrlChange} />}
+      : <ReportSiteFrame view={view} visible={Boolean(bounds)} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />}
   </div>;
 }

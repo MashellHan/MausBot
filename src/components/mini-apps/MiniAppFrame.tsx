@@ -129,6 +129,7 @@ export interface MiniAppFrameMount {
   setGithubSelection(selection: GithubActivitySelection | null): void;
   setGithubView(view: "videos" | "saved" | null): void;
   contextChanged(width: number): void;
+  goBack(): void;
   refresh(refreshKey: number): void;
   agentRoleChanged(): void;
   retire(): void;
@@ -150,6 +151,7 @@ export function mountMiniAppFrame(options: {
   githubSelection?: GithubActivitySelection | null;
   githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
+  onNavStateChange?(canGoBack: boolean): void;
   bridgeChannel?: MiniAppBridgeChannel | null;
 }): MiniAppFrameMount {
   if (!canRunMiniAppFrame()) throw new Error("This Mini App requires the guarded desktop window.");
@@ -527,6 +529,7 @@ export function mountMiniAppFrame(options: {
       options.onAgentRoleEdit?.({ agentId: selection.agentId, occupantId: selection.occupantId, appId: installed.id, revision: installed.revision });
       return replyDashboard(id);
     }
+    if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "nav-state") { if (frameInitialized && event.origin === "null" && typeof event.data.canGoBack === "boolean") options.onNavStateChange?.(event.data.canGoBack); return; }
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "runtime-ready") {
       if (event.origin !== "null" || Object.keys(event.data).length !== 2) return;
       if (runtimeReadyNotified || !canRunMiniAppFrame() || !frameInitialized
@@ -865,6 +868,7 @@ export function mountMiniAppFrame(options: {
       currentGithubView = view;
       postHostGithubView(view);
     },
+    goBack() { if (active && frameInitialized) host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "nav-back" }, "*"); },
     contextChanged(width) {
       host?.contextChanged({ ...appThemeContext(), locale: activeLocale(), containerDimensions: { width, maxHeight: appMaxHeight() } });
     },
@@ -895,7 +899,7 @@ export function mountMiniAppFrame(options: {
   };
 }
 
-export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange, onSiteUrlChange }: {
+export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange, onSiteUrlChange, onInAppBackChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   storageKey?: string | null;
@@ -909,11 +913,16 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   githubView?: "videos" | "saved" | null;
   onGithubSelectionChange?(selection: GithubActivitySelection): void;
   onSiteUrlChange?(url: string): void;
+  onInAppBackChange?(goBack: (() => void) | null): void;
 }) {
   const bridgeChannel = useMiniAppBridgeChannel();
   const box = useRef<HTMLDivElement>(null);
   const [siteView, setSiteView] = useState<MiniAppSiteView>();
   const [roleEditor, setRoleEditor] = useState<AgentRoleEditorSelection | null>(null);
+  const [frameCanGoBack, setFrameCanGoBack] = useState(false);
+  const [overlayGoBack, setOverlayGoBack] = useState<(() => void) | null>(null);
+  const inAppBackRef = useRef(onInAppBackChange);
+  inAppBackRef.current = onInAppBackChange;
   const mount = useRef<MiniAppFrameMount | null>(null);
   const revoked = useRef(onRevoked);
   const dashboardChanged = useRef(onChanged);
@@ -941,6 +950,8 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
 
   useLayoutEffect(() => {
     setRoleEditor(null);
+    setFrameCanGoBack(false);
+    setOverlayGoBack(null);
     if (!frameAllowed || !box.current) return;
     const current = mountMiniAppFrame({
       container: box.current,
@@ -955,6 +966,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
       githubSelection: selectionRef.current,
       githubView: githubViewRef.current,
       onGithubSelectionChange: (selection) => selectionChangeRef.current?.(selection),
+      onNavStateChange: setFrameCanGoBack,
       bridgeChannel,
     });
     mount.current = current;
@@ -971,11 +983,16 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   useEffect(() => { mount.current?.refresh(refreshKey); }, [refreshKey]);
   useEffect(() => { mount.current?.setGithubSelection(githubSelection ?? null); }, [githubSelection?.editionKey, githubSelection?.repo]);
   useEffect(() => { mount.current?.setGithubView(githubView ?? null); }, [githubView]);
+  useEffect(() => {
+    const handler = overlayGoBack ?? (frameCanGoBack ? () => mount.current?.goBack() : null);
+    inAppBackRef.current?.(handler);
+    return () => inAppBackRef.current?.(null);
+  }, [overlayGoBack, frameCanGoBack]);
   if (!frameAllowed) return null;
   const contents = <div ref={box} className="min-h-0 min-w-0 flex-1" data-testid="mini-app-frame" />;
   return site ? <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     {contents}
-    <MiniAppSiteOverlay frameBox={box} view={siteView} onSiteUrlChange={onSiteUrlChange} />
+    <MiniAppSiteOverlay frameBox={box} view={siteView} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={(fn) => setOverlayGoBack(() => fn)} />
   </div> : <>{contents}{roleEditor && roleEditor.appId === document.app.id && roleEditor.revision === document.app.revision
     && state.status === "active" && state.revision === roleEditor.revision
     && <AgentRoleEditor selection={roleEditor} onClose={() => setRoleEditor(null)} onSaved={() => mount.current?.agentRoleChanged()} />}</>;

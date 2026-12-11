@@ -4672,5 +4672,8 @@
   "skillsFinder.notice.clipboardCopy": "{count} क्लिपबोर्ड पर कॉपी किए गए।",
   "skillsFinder.notice.clipboardCut": "{count} कट किए गए। स्थानांतरित करने के लिए किसी फ़ोल्डर में पेस्ट करें।",
   "skillsFinder.notice.botMoved": "{bot} को {department} में भेजा गया।",
-  "skillsFinder.notice.botUnassigned": "{bot} को {department} से हटाया गया।"
+  "skillsFinder.notice.botUnassigned": "{bot} को {department} से हटाया गया।",
+  "computer.miniApps.back": "वापस",
+  "computer.miniApps.backToApp": "{name} पर वापस जाएं",
+  "computer.miniApps.backInApp": "{name} में वापस"
 }

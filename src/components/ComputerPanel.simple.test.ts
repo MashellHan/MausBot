@@ -283,6 +283,7 @@ describe("Computer panel tabs", () => {
     expect(files.html).toContain('data-testid="computer-files"');
     const back = heading(files).find((node) => node.props["data-computer-panel-back"])!;
     expect(back.props["data-computer-panel-back"]).toBe("screen");
+    expect((back.props.children as { type?: { displayName?: string; name?: string } })?.type?.displayName ?? (back.props.children as { type?: { name?: string } })?.type?.name).toContain("PanelRightClose");
     expect(back.props["aria-label"]).toBe("Bot");
     (back.props.onClick as () => void)();
     expect(render(makeBot()).nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();

@@ -5118,5 +5118,8 @@
   "skillsFinder.notice.clipboardCopy": "{count} in die Zwischenablage kopiert.",
   "skillsFinder.notice.clipboardCut": "{count} ausgeschnitten. In einen Ordner einfügen, um zu verschieben.",
   "skillsFinder.notice.botMoved": "{bot} nach {department} verschoben.",
-  "skillsFinder.notice.botUnassigned": "{bot} aus {department} entfernt."
+  "skillsFinder.notice.botUnassigned": "{bot} aus {department} entfernt.",
+  "computer.miniApps.back": "Zurück",
+  "computer.miniApps.backToApp": "Zurück zu {name}",
+  "computer.miniApps.backInApp": "Zurück in {name}"
 }

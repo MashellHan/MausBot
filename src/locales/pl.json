@@ -8110,5 +8110,8 @@
   "skillsFinder.notice.clipboardCopy": "Skopiowano {count} do schowka.",
   "skillsFinder.notice.clipboardCut": "Wycięto {count}. Wklej do folderu, aby przenieść.",
   "skillsFinder.notice.botMoved": "Przeniesiono {bot} do działu {department}.",
-  "skillsFinder.notice.botUnassigned": "Usunięto {bot} z działu {department}."
+  "skillsFinder.notice.botUnassigned": "Usunięto {bot} z działu {department}.",
+  "computer.miniApps.back": "Wstecz",
+  "computer.miniApps.backToApp": "Wróć do {name}",
+  "computer.miniApps.backInApp": "Wstecz w {name}"
 }
