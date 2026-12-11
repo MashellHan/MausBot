@@ -306,8 +306,8 @@ describe("CI concurrency", () => {
     const notarizeStep = release.jobs.mac.steps.find((step: { name?: string }) => step.name === "Notarize all four artifacts");
     expect(notarizeStep.run).toContain("xcrun notarytool");
     const readmeTop = readFileSync(new URL("../README.md", import.meta.url), "utf8").split("## Why")[0];
-    expect(readmeTop).toContain("MashellHan/mymausbot/releases/latest/download/MausBot.dmg");
-    expect(readmeTop).toContain("MashellHan/mymausbot/releases/latest/download/MausBot-intel.dmg");
+    expect(readmeTop).toContain("MashellHan/MausBot/releases/latest/download/MausBot.dmg");
+    expect(readmeTop).toContain("MashellHan/MausBot/releases/latest/download/MausBot-intel.dmg");
     expect(readmeTop).not.toContain("MausBot-setup.exe");
     expect(readmeTop).not.toContain("MausBot-amd64.deb");
   });
