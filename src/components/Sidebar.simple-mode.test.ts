@@ -220,6 +220,20 @@ describe("bot-first sidebar", () => {
     resetTurnLive();
   });
 
+  it("drops Thinking as soon as the open thread receives turn.completed with a settled reply", () => {
+    fixture.advanced = false;
+    fixture.showThreads = false;
+    resetTurnLive();
+    const said: Bot["messages"] = [{ id: "hi", role: "bot", kind: "text", at: 1, text: "All teams verified." }];
+    const candidate: Bot = { ...bot, threadId: "open", messages: said, unread: false, projects: [], busy: true,
+      tasks: [{ threadId: "open", title: "Open", createdAt: 1, busy: true, activity: "working" }] };
+    noteTurnEvent({ eventId: "e-done", provider: "claudeAgent", threadId: "open", createdAt: "2026-10-28T12:00:00.000Z", turnId: "t1", type: "turn.completed", ok: true } as RuntimeEvent);
+    const settled = renderToStaticMarkup(createElement(BotListItem, rowProps("comfortable", candidate)));
+    expect(settled).not.toContain("Thinking");
+    expect(settled).toContain("All teams verified.");
+    resetTurnLive();
+  });
+
   it("speaks for the conversation that is working when another one is open", () => {
     fixture.advanced = true;
     fixture.showThreads = false;
@@ -556,7 +570,7 @@ describe("bot-first sidebar", () => {
     ]);
   });
 
-  it.each(densities)("lists the bot with no thread tree in Simple mode, only a row for each thread that waits on the person, keeping its dots, in %s density", (density) => {
+  it.each(densities)("keeps every bot to a clean row with no third-line sub-rows in Simple mode, keeping its dots, in %s density", (density) => {
     // Its threads were left expanded in Advanced mode.
     fixture.advanced = true;
     let tree: ReactNode;
@@ -572,17 +586,12 @@ describe("bot-first sidebar", () => {
       expect(markup).not.toContain("data-sidebar-thread-row");
       expect(markup).not.toContain("data-sidebar-folder-row");
       expect(markup).not.toContain('aria-label="Atlas threads"');
-      if (density === "icons") expect(markup).not.toContain("data-sidebar-bot-activity");
-      else {
-        // It asks the person something, or has a reply they have not read; running, queued and idle threads stay out.
-        expect([...markup.matchAll(/data-sidebar-activity-row="([^"]+)"/g)].map((match) => match[1]).sort()).toEqual(["approval", "unread"]);
-      }
+      expect(markup).not.toContain("data-sidebar-bot-activity");
+      expect(markup).not.toContain("data-sidebar-activity-row");
       expect(markup).toContain('data-testid="waiting-dot"');
     }
     const unread = renderToStaticMarkup(createElement(BotListItem, rowProps(density, { ...bot, tasks: [bot.tasks![0]!, bot.tasks![5]!] })));
-    expect(unread.includes('data-sidebar-activity-row="unread"')).toBe(density !== "icons");
-    const read = renderToStaticMarkup(createElement(BotListItem, rowProps(density, { ...bot, unread: false, tasks: [bot.tasks![0]!, bot.tasks![1]!, bot.tasks![3]!] })));
-    expect(read).not.toContain("data-sidebar-activity-row");
+    expect(unread).not.toContain("data-sidebar-activity-row");
     expect(unread).toContain(density === "icons" ? "rounded-full border border-panel bg-accent" : density === "comfortable" ? 'data-testid="unread-dot"' : 'aria-label="Unread threads"');
     forgetSearchDisclosuresForTests();
   });
@@ -664,20 +673,22 @@ describe("activity-only escape hatch", () => {
     expect(markup).toContain('data-sidebar-activity-row="unread"');
   });
 
-  it("offers a running routine's thread under its bot in both modes, also beside an open thread tree, and drops it once the run ends", () => {
+  it("offers a running routine's thread under its bot in Advanced mode, keeps Simple mode free of extra sub-rows, and drops it once the run ends", () => {
     const runner: Bot = { ...bot, unread: false, threadId: "main", tasks: [
       { threadId: "main", title: "Main chat", createdAt: 1 },
       { threadId: "run", title: "Morning report", createdAt: 2, routineRunId: "run-1", busy: true, activity: "working" },
     ] };
     const ended: Bot = { ...runner, tasks: runner.tasks!.map((task) => task.routineRunId ? { ...task, busy: false, activity: "idle" as const, unread: true } : task) };
-    // Searching "Main" opens the thread tree, which itself keeps routine runs out: the row is the only way in.
     const rows = (candidate: Bot, query = "") => renderToStaticMarkup(createElement(BotListItem, rowProps("comfortable", candidate, query))).split('data-sidebar-activity-row="run"').length - 1;
-    for (const showThreads of [false, true]) for (const advanced of [false, true]) {
+    for (const showThreads of [false, true]) {
       fixture.showThreads = showThreads;
-      fixture.advanced = advanced;
+      fixture.advanced = true;
       expect(rows(runner)).toBe(1);
       expect(rows(ended)).toBe(0);
       if (showThreads) expect(rows(runner, "Main")).toBe(1);
+      fixture.advanced = false;
+      expect(rows(runner)).toBe(0);
+      expect(rows(ended)).toBe(0);
     }
   });
 

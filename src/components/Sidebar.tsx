@@ -8,6 +8,7 @@ import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
 import { SidebarWorkingStep, workingThreadId } from "./SidebarWorkingStep"; import { FadeLine } from "./FadeLine";
 import { isBlockingWait } from "@/lib/blocking-wait";
+import { useTurnLive } from "@/state/turn-status"; import { showWorkingDots } from "@/lib/turn-tail";
 import { openBotRow, openBotTaskThread } from "@/state/thread-navigation";
 
 import { BotAvatar } from "./Avatar";
@@ -86,7 +87,7 @@ import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useBotUnread } from "./unread-notice"; import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow";
-import { attentionHasRunningWork, attentionJumpAction, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, runningRoutineRun, SidebarBotActivity, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
+import { attentionHasRunningWork, attentionJumpAction, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, SidebarBotActivity, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
 import { DROP_ZONE, SidebarNoBots, SidebarTileGrid, useTileUnpinDrop } from "./SidebarTiles";
 import { BotContextMenu } from "./SidebarBotMenu";
 export { BotContextMenu };
@@ -419,7 +420,12 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
     selected ? rowSelectedSurface : "hover:bg-raised/50",
     simpleRow && rowSurface(selected),
   );
-  const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
+  const status = sidebarBotStatus(bot, pendingQueued, visible);
+  const workThreadId = workingThreadId(bot);
+  const workLive = useTurnLive(status.working ? workThreadId : undefined);
+  const otherTaskBusy = (bot.tasks ?? []).some((task) => task.threadId !== bot.threadId && (task.busy === true || task.activity === "working"));
+  const working = status.working && (workThreadId !== bot.threadId || otherTaskBusy || showWorkingDots(true, last, undefined, workLive.ended));
+  const { waiting, failed, teammateWait, queued } = status;
   const { unread, noticing } = useBotUnread(bot);
   const onLiveCall = liveBadgeFor(bot.id, liveMedia, liveCall);
   const body = (
@@ -521,7 +527,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
               {working ? (
                 <SidebarWorkingStep bot={bot} last={last} subagentMessages={workingThreadId(bot) === bot.threadId ? visible : []} />
               ) : (
-                <>{teammateWait && <WorkingActivityIcon size={12} />}<FadeLine>{waiting ? waitingPreview(visible) : teammateWait ? t("sidebar.preview.waitingOnTeammate") : queued && !failed ? t("task.queued") : failed ? lastLine(bot, visible, instances, advanced) : botPreview(bot, visible, instances, advanced)}</FadeLine></>
+                <>{teammateWait && <WorkingActivityIcon size={12} />}<FadeLine>{waiting ? waitingPreview(visible) : teammateWait ? t("sidebar.preview.waitingOnTeammate") : queued && !failed ? t("task.queued") : lastLine(bot, visible, instances, advanced)}</FadeLine></>
               )}
             </span>
           )}
@@ -605,7 +611,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
     {advanced && !iconOnly && threadsOpen && hasThreadList && <BotThreadList {...props} hidden={!showThreads}
       activityLabel={liveActivityLabel(sidebarMessage(last))}
       query={bot.name.toLowerCase().includes(query.toLowerCase()) || bot.title.toLowerCase().includes(query.toLowerCase()) ? "" : query} />}
-    {(advanced || (!iconOnly && (waiting || unread || bot.tasks?.some(runningRoutineRun)))) && <SidebarBotActivity bot={bot} rowThreadId={selected ? bot.threadId : botOpensTo(bot, showThreads)} density={density} pendingQueued={pendingQueued} dispatch={dispatch} waitingOnly={!advanced} runsOnly={expanded} />}
+    {advanced && <SidebarBotActivity bot={bot} rowThreadId={selected ? bot.threadId : botOpensTo(bot, showThreads)} density={density} pendingQueued={pendingQueued} dispatch={dispatch} runsOnly={expanded} />}
     {showThreads && creatingProject && <BotProjectDialog bot={bot} onClose={() => setCreatingProject(false)} />}
     </>
   );

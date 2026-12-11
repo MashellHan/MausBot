@@ -5,6 +5,7 @@ export interface TailnetSyncedBotRow {
   threadId: string;
   name: string;
   title?: string;
+  preview?: string;
   color?: string;
   mascotBody?: string;
   mascotFaceColor?: string;

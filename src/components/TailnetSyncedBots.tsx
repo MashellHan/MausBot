@@ -16,6 +16,7 @@ import {
   type TailnetSyncedPeer,
 } from "@/lib/tailnet-auto-sync";
 import { BotAvatar } from "./Avatar";
+import { AvatarActivityDot, WorkingActivityIcon, rowSurface } from "./SidebarRowMarkers";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 
 function avatarOf(row: TailnetSyncedBotRow) {
@@ -42,9 +43,18 @@ function SyncedPeerBotRow({
   iconOnly: boolean;
   simple: boolean;
 }) {
-  const line = row.waiting ? t("sidebar.preview.waiting") : row.working ? t("sidebar.preview.working") : row.title ?? "";
+  const simpleRow = simple && !iconOnly;
+  const waiting = Boolean(row.waiting);
+  const working = !waiting && Boolean(row.working);
+  const unread = Boolean(row.unread);
+  const line = waiting
+    ? t("sidebar.preview.waiting")
+    : working
+      ? t("sidebar.preview.working")
+      : row.preview || row.title || "";
   const hostNote = t("tailnetSync.runsOn", { name: row.peerName });
-  const label = [row.name, hostNote, line, row.unread ? t("task.unread") : ""].filter(Boolean).join(" · ");
+  const label = [row.name, hostNote, line, unread ? t("task.unread") : ""].filter(Boolean).join(" · ");
+  const avatarSize = iconOnly ? 36 : simpleRow ? 42 : 44;
   return (
     <button
       type="button"
@@ -54,39 +64,46 @@ function SyncedPeerBotRow({
       aria-label={label}
       onClick={() => openTailnetSyncedBot(row.peerId, row.id)}
       className={cn(
-        "flex w-full items-center rounded-xl text-left transition-colors duration-150 hover:bg-raised/50",
+        "group relative flex w-full items-center rounded-xl text-left transition-colors duration-150 hover:bg-raised/50",
         SIMPLE_ROW_FOCUS,
-        iconOnly ? "justify-center px-1 py-1.5" : simple ? "gap-2 rounded-[8px] px-2 py-2" : "gap-3 py-2 pl-2.5 pr-3",
+        iconOnly
+          ? "h-[54px] justify-center"
+          : simpleRow
+            ? cn("gap-2 rounded-[8px] py-2 pl-2 pr-2 max-md:gap-3 md:h-[54px] md:py-0", rowSurface(false))
+            : "gap-3 py-2 pl-2.5 pr-3",
         dim && "opacity-60",
       )}
     >
-      <span className="relative flex shrink-0">
-        <BotAvatar bot={avatarOf(row)} state="idle" size={iconOnly || !simple ? 44 : 36} motion="none" animated={false} />
-        {(row.waiting || row.working) && (
+      <span className={cn("relative flex shrink-0", simpleRow && "-m-[3px]")}>
+        <BotAvatar bot={avatarOf(row)} state={working ? "working" : "idle"} size={avatarSize} motion="none" animated={working} />
+        {simpleRow && <AvatarActivityDot activity={working ? "working" : null} />}
+        {!simpleRow && (waiting || working) && (
           <span
             aria-hidden="true"
             className={cn(
               "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-panel",
-              row.waiting ? "bg-warning" : "bg-success",
+              waiting ? "bg-warning" : "bg-success",
             )}
           />
         )}
       </span>
       {!iconOnly && (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span dir="auto" className={cn("truncate text-ink", simple ? "text-[14px] font-medium leading-5" : "text-[15px] font-semibold leading-5")}>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span dir="auto" className={cn("truncate text-ink", simpleRow ? "text-[14px] font-medium leading-5" : "text-[15px] font-semibold leading-5")}>
               {row.name}
             </span>
+            {simpleRow && (unread || waiting) && <span aria-hidden="true" data-testid={waiting ? "waiting-dot" : "unread-dot"} className={cn("size-2 shrink-0 self-center rounded-full", waiting ? "bg-warning" : "bg-accent")} />}
           </span>
           {line && (
-            <span dir="auto" className={cn("truncate text-[13px] leading-[18px]", row.waiting ? "text-warning" : "text-ink-secondary")}>
-              {line}
+            <span className={cn("flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px]", waiting ? (simpleRow ? "text-warning" : "font-semibold text-warning") : "text-ink-secondary")}>
+              {working && <WorkingActivityIcon size={12} />}
+              <span dir="auto" className="min-w-0 truncate">{line}</span>
             </span>
           )}
         </span>
       )}
-      {!iconOnly && row.unread && <span aria-hidden="true" data-testid="unread-dot" className="size-2 shrink-0 rounded-full bg-accent" />}
+      {!iconOnly && !simpleRow && unread && <span aria-hidden="true" data-testid="unread-dot" className="size-2 shrink-0 rounded-full bg-accent" />}
     </button>
   );
 }
