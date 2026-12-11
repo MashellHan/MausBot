@@ -3,6 +3,8 @@ import { Loader2 } from "lucide-react";
 import type { Bot, Message } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
 import { t } from "@/lib/i18n";
+import { localizedTaskTitle } from "@/lib/task-title";
+import { MAIN_THREAD_TITLE } from "../../shared/wire";
 import { sidebarMessage, sidebarStatus, turnNowPhrases } from "@/lib/live-activity";
 import { SubagentBadge } from "./SubagentBadge";
 
@@ -32,11 +34,20 @@ export function workingThreadId(bot: Pick<Bot, "threadId" | "tasks">): string {
   return tasks.find((task) => task.busy)?.threadId ?? bot.threadId;
 }
 
+function backgroundTaskLabel(bot: Pick<Bot, "threadId" | "tasks">, threadId: string): string | undefined {
+  if (threadId === bot.threadId) return undefined;
+  const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
+  const title = task?.title ? localizedTaskTitle(task.title).trim() : "";
+  if (!title || title === MAIN_THREAD_TITLE || title === t("task.mainThread") || title === t("task.newShort") || title === t("task.untitledChat")) return undefined;
+  return title;
+}
+
 export function SidebarWorkingStep({ bot, last, subagentMessages = [] }: { bot: Pick<Bot, "threadId" | "tasks">; last?: Message; subagentMessages?: readonly Message[] }) {
   const threadId = workingThreadId(bot);
   const live = useTurnLive(threadId);
   const phrase = turnNowPhrases(sidebarStatus(live.status), threadId === bot.threadId ? sidebarMessage(last) : undefined)?.phrases[0];
-  const shown = useHeldText(phrase ?? t("chat.activity.thinking"));
+  const fallback = backgroundTaskLabel(bot, threadId) ?? t("chat.activity.thinking");
+  const shown = useHeldText(phrase ?? fallback);
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <Loader2 size={12} aria-hidden="true" data-testid="working-icon" className="shrink-0 animate-spin motion-reduce:animate-none text-accent" />

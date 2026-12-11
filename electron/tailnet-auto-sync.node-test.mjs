@@ -77,11 +77,12 @@ test("auto-discovers same-account Tailscale peers, authenticates before register
       if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/session") {
         return new Response(JSON.stringify(authed ? { kind: "session" } : { error: "unauthorized" }), { status: authed ? 200 : 401 });
       }
-      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=0") {
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=4&compact=1") {
         if (!authed) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
         return new Response(JSON.stringify({
           bots: [
-            { id: "mini-bot", threadId: "t-mini", name: "Work Secretary", title: "Runs on MacMini-2", color: "blue", unread: true },
+            { id: "starter-maus", threadId: "t-starter", name: "MausBot", color: "chrome", defaultBot: {} },
+            { id: "mini-bot", threadId: "t-mini", name: "Work Secretary", title: "Runs on MacMini-2", color: "blue", unread: true, messages: [{ kind: "text", role: "bot", text: "**All checked** for today." }] },
           ],
         }), { status: 200, headers: { "content-type": "application/json" } });
       }
@@ -103,6 +104,7 @@ test("auto-discovers same-account Tailscale peers, authenticates before register
   assert.equal(snapshot.peers[0].state, "ready");
   assert.equal(snapshot.peers[0].bots.length, 1);
   assert.equal(snapshot.peers[0].bots[0].name, "Work Secretary");
+  assert.equal(snapshot.peers[0].bots[0].preview, "All checked for today.");
 
   // Opening a remote peer's bot switches the window to that peer and delivers the bot target on arrival.
   const ok = await sync.openBot("peer-mini2", "mini-bot");
@@ -214,7 +216,7 @@ test("restricts tailnet-sync IPC, offered check, change events, and desktop-noti
     onTailnet: () => true,
     fetch: async (url) => {
       if (url.endsWith("/api/auth/tailnet-peer")) return new Response(JSON.stringify({ session: { id: "s1" } }), { status: 200 });
-      if (url.endsWith("/api/bots?messages=0")) return new Response(JSON.stringify({ bots: [{ id: "b1", threadId: "t1", name: "Mini Bot" }] }), { status: 200 });
+      if (url.endsWith("/api/bots?messages=4&compact=1")) return new Response(JSON.stringify({ bots: [{ id: "b1", threadId: "t1", name: "Mini Bot" }] }), { status: 200 });
       if (url.endsWith("/api/auth/session")) return new Response(JSON.stringify({ kind: "session" }), { status: 200 });
       throw new Error(`Unexpected fetch ${url}`);
     },
@@ -345,7 +347,7 @@ test("Windows desktop auto-syncs with a same-account peer over Tailnet and opens
       if (url === "https://surface-win11.tail2fae13.ts.net/api/auth/session") {
         return new Response(JSON.stringify({ kind: "session" }), { status: 200 });
       }
-      if (url === "https://surface-win11.tail2fae13.ts.net/api/bots?messages=0") {
+      if (url === "https://surface-win11.tail2fae13.ts.net/api/bots?messages=4&compact=1") {
         if (!authed) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
         return new Response(JSON.stringify({
           bots: [{ id: "surface-bot", threadId: "t-surface", name: "Surface Helper", title: "Windows Laptop" }],
@@ -424,7 +426,7 @@ test("falls back from 443 to :8799 when HTTPS tailnet-peer auth returns 403 or n
         authedFallback = true;
         return new Response(JSON.stringify({ session: { id: "s-fallback" } }), { status: 200 });
       }
-      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=0") {
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=4&compact=1") {
         assert.equal(authedFallback, true);
         return new Response(JSON.stringify({
           bots: [{ id: "mini-bot", threadId: "t-mini", name: "Mini Helper" }],
@@ -484,7 +486,7 @@ test("reconciles a saved broken 443 peer origin to working :8799 fallback instea
     openOrigin: async () => {},
     sendToShown: () => {},
     fetch: async (url) => {
-      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=0") {
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=4&compact=1") {
         return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
       }
       if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer") {
@@ -497,7 +499,7 @@ test("reconciles a saved broken 443 peer origin to working :8799 fallback instea
         authedFallback = true;
         return new Response(JSON.stringify({ session: { id: "s-reconciled" } }), { status: 200 });
       }
-      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=0") {
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=4&compact=1") {
         assert.equal(authedFallback, true);
         return new Response(JSON.stringify({
           bots: [{ id: "mini-bot", threadId: "t-mini", name: "Mini Helper" }],
@@ -586,7 +588,7 @@ test("installDesktopTailnetAutoSync replaces a saved broken 443 peer in-place an
     navigateMainWindow: async () => {},
     fetch: async (url) => {
       requestedUrls.push(url);
-      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=0") {
+      if (url === "https://macmini-2.tail2fae13.ts.net/api/bots?messages=4&compact=1") {
         return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
       }
       if (url === "https://macmini-2.tail2fae13.ts.net/api/auth/tailnet-peer") {
@@ -599,7 +601,7 @@ test("installDesktopTailnetAutoSync replaces a saved broken 443 peer in-place an
         authedFallback = true;
         return new Response(JSON.stringify({ session: { id: "s-fallback" } }), { status: 200 });
       }
-      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=0") {
+      if (url === "http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=4&compact=1") {
         assert.equal(authedFallback, true);
         return new Response(JSON.stringify({
           bots: [{ id: "mini-bot", threadId: "t-mini", name: "Mini Helper" }],
@@ -622,5 +624,5 @@ test("installDesktopTailnetAutoSync replaces a saved broken 443 peer in-place an
   assert.equal(second.peers.length, 1);
   assert.equal(second.peers[0].state, "ready");
   assert.equal(requestedUrls.some((url) => url.startsWith("https://macmini-2.tail2fae13.ts.net")), false);
-  assert.deepEqual(requestedUrls, ["http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=0"]);
+  assert.deepEqual(requestedUrls, ["http://macmini-2.tail2fae13.ts.net:8799/api/bots?messages=4&compact=1"]);
 });

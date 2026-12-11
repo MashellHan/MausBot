@@ -39,7 +39,7 @@ beforeEach(() => {
         local: false,
         state: "ready",
         bots: [
-          { peerId: "peer-mini2", peerName: "MacMini-2", id: "bot-1", threadId: "t-1", name: "Secretary", title: "Daily brief", unread: true },
+          { peerId: "peer-mini2", peerName: "MacMini-2", id: "bot-1", threadId: "t-1", name: "Secretary", title: "Daily brief", preview: "Finished checking morning mail", unread: true },
         ],
       },
     ],
@@ -67,6 +67,7 @@ it("lists bots from other synced computers seamlessly without device section hea
   const row = document.body.querySelector<HTMLButtonElement>('[data-tailnet-bot="peer-mini2:bot-1"]');
   expect(row).toBeTruthy();
   expect(row!.textContent).toContain("Secretary");
+  expect(row!.textContent).toContain("Finished checking morning mail");
   expect(row!.getAttribute("aria-label")).toContain("Running on MacMini-2");
   await act(async () => row!.click());
   expect(bridge.openBot).toHaveBeenCalledWith("peer-mini2", "bot-1");
