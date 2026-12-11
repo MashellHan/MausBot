@@ -270,7 +270,7 @@ describe("peer-proxy routes", () => {
         kind: "session",
         via: "bearer",
         scopes: ["admin", "client"],
-        session: { id: "s1", label: "iPhone", scopes: ["admin", "client"], createdAt: 1, lastUsedAt: 1 },
+        session: { id: "s1", label: "iPhone", scopes: ["admin", "client"], createdAt: 1, lastSeenAt: 1 },
       },
     ];
     for (const auth of rejectedAuths) {
