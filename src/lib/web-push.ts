@@ -682,12 +682,61 @@ export async function sendTestWebPush(options: { fetchImpl?: typeof fetch } = {}
   }
 }
 
+export interface BadgeLogEntry {
+  ts: number;
+  source: "app" | "sw-push" | "sw-msg";
+  reason: string;
+  prev: number | null;
+  next: number;
+  hydrated?: boolean;
+  cachedHydrated?: boolean;
+  botUnread?: number;
+  groupUnread?: number;
+  notifUnread?: number;
+}
+
+export interface SyncAppBadgeOptions {
+  force?: boolean;
+  reason?: string;
+  hydrated?: boolean;
+  cachedHydrated?: boolean;
+  botUnread?: number;
+  groupUnread?: number;
+  notifUnread?: number;
+}
+
+const BADGE_LOG_MAX = 50;
 let lastSyncedBadgeCount: number | null = null;
 
-export function syncAppBadge(unreadCount: number): void {
+function recordBadgeTransition(entry: BadgeLogEntry): void {
+  const host = (typeof window !== "undefined" ? window : globalThis) as typeof globalThis & { __ombBadgeLog?: BadgeLogEntry[] };
+  const log = Array.isArray(host.__ombBadgeLog) ? host.__ombBadgeLog : [];
+  log.push(entry);
+  if (log.length > BADGE_LOG_MAX) log.splice(0, log.length - BADGE_LOG_MAX);
+  host.__ombBadgeLog = log;
+}
+
+export function syncAppBadge(unreadCount: number, options: SyncAppBadgeOptions = {}): void {
   const safeCount = Number.isFinite(unreadCount) ? Math.max(0, Math.floor(unreadCount)) : 0;
-  if (lastSyncedBadgeCount === safeCount) return;
+  const { force = false, reason = "state-sync", hydrated, cachedHydrated, botUnread, groupUnread, notifUnread } = options;
+  const prev = lastSyncedBadgeCount;
+  if (!force && prev === safeCount) return;
   lastSyncedBadgeCount = safeCount;
+  recordBadgeTransition({
+    ts: Date.now(),
+    source: "app",
+    reason,
+    prev,
+    next: safeCount,
+    ...(hydrated !== undefined ? { hydrated } : {}),
+    ...(cachedHydrated !== undefined ? { cachedHydrated } : {}),
+    ...(botUnread !== undefined ? { botUnread } : {}),
+    ...(groupUnread !== undefined ? { groupUnread } : {}),
+    ...(notifUnread !== undefined ? { notifUnread } : {}),
+  });
+  if (prev !== safeCount || force) {
+    console.debug("[badge]", { source: "app", reason, prev, next: safeCount, hydrated, cachedHydrated, botUnread, groupUnread, notifUnread });
+  }
   if (typeof navigator !== "undefined") {
     try {
       const result = safeCount > 0 ? navigator.setAppBadge?.(safeCount) : navigator.clearAppBadge?.();
@@ -697,6 +746,7 @@ export function syncAppBadge(unreadCount: number): void {
       navigator.serviceWorker?.controller?.postMessage({
         type: SW_SET_BADGE_TYPE,
         unreadCount: safeCount,
+        ...(options.reason ? { reason: options.reason } : {}),
       });
     } catch {}
   }

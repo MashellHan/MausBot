@@ -3,7 +3,7 @@ import type { NotificationLogEntry } from "../../shared/notification";
 export const NOTIFICATION_FEED_LIMIT = 500;
 
 export type NotificationFeedAction =
-  | { type: "notificationsHydrated"; notifications: NotificationLogEntry[] }
+  | { type: "notificationsHydrated"; notifications: NotificationLogEntry[]; unreadCount?: number }
   | { type: "notificationReceived"; entry: NotificationLogEntry }
   | { type: "notificationRead"; id: string }
   | { type: "notificationsRead"; ids: string[] }
@@ -41,6 +41,44 @@ export function reduceNotificationFeed(feed: NotificationLogEntry[], action: Not
     case "notificationsCleared": {
       const { before } = action;
       return before === undefined ? [] : feed.filter((entry) => entry.at >= before);
+    }
+  }
+}
+
+export function reduceNotificationUnreadCount(
+  current: number | null,
+  prevFeed: NotificationLogEntry[],
+  nextFeed: NotificationLogEntry[],
+  action: NotificationFeedAction,
+): number {
+  const nextLocalUnread = nextFeed.reduce((count, entry) => count + (entry.read ? 0 : 1), 0);
+  switch (action.type) {
+    case "notificationsHydrated": {
+      if (typeof action.unreadCount === "number" && Number.isFinite(action.unreadCount)) {
+        return Math.max(nextLocalUnread, Math.max(0, Math.floor(action.unreadCount)));
+      }
+      return nextLocalUnread;
+    }
+    case "notificationsMarkAllRead":
+      return 0;
+    case "notificationsCleared":
+      return action.before === undefined ? 0 : nextLocalUnread;
+    case "notificationReceived": {
+      const base = current ?? prevFeed.reduce((count, entry) => count + (entry.read ? 0 : 1), 0);
+      const existedUnread = prevFeed.some((entry) => entry.id === action.entry.id && !entry.read);
+      if (action.entry.read || existedUnread) return Math.max(nextLocalUnread, base);
+      return Math.max(nextLocalUnread, base + 1);
+    }
+    case "notificationRead": {
+      const base = current ?? prevFeed.reduce((count, entry) => count + (entry.read ? 0 : 1), 0);
+      const wasUnread = prevFeed.some((entry) => entry.id === action.id && !entry.read);
+      return Math.max(nextLocalUnread, Math.max(0, base - (wasUnread ? 1 : 0)));
+    }
+    case "notificationsRead": {
+      const base = current ?? prevFeed.reduce((count, entry) => count + (entry.read ? 0 : 1), 0);
+      const ids = new Set(action.ids);
+      const newlyRead = prevFeed.filter((entry) => ids.has(entry.id) && !entry.read).length;
+      return Math.max(nextLocalUnread, Math.max(0, base - newlyRead));
     }
   }
 }

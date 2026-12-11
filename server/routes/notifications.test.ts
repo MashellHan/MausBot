@@ -44,10 +44,10 @@ describe("notification routes", () => {
     const { base } = await serve([sample, second, third]);
     const res = await fetch(`${base}/api/notifications`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ notifications: [sample, second, third] });
+    expect(await res.json()).toEqual({ notifications: [sample, second, third], unreadCount: 3 });
     const limited = await fetch(`${base}/api/notifications?limit=2`);
     expect(limited.status).toBe(200);
-    expect(await limited.json()).toEqual({ notifications: [sample, second] });
+    expect(await limited.json()).toEqual({ notifications: [sample, second], unreadCount: 3 });
   });
 
   it("marks one entry read, and all entries read", async () => {

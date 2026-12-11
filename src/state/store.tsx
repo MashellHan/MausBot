@@ -16,7 +16,7 @@ import { reorderIfMoved } from "../../shared/bot-order";
 import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import type { NotificationLogEntry } from "../../shared/notification";
-import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
+import { isNotificationFeedAction, reduceNotificationFeed, reduceNotificationUnreadCount, type NotificationFeedAction } from "./notification-feed";
 import { isPanelOverlayAction, reducePanelOverlay } from "./panel-overlay";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
 import { botOpensTo, closeTrayUnlessShown, closeUnpinnedTray, focusSwitchedWait, openBot, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
@@ -551,6 +551,7 @@ export interface AppState {
   notificationsOpen: boolean;
   notificationsPinned: boolean;
   notifications: NotificationLogEntry[];
+  notificationUnreadCount?: number | null;
   appSettingsOpen: boolean;
   appSettingsSection: AppSettingsSection;
   appSettingsCloudLink: number;
@@ -910,7 +911,14 @@ function reduceApp(state: AppState, action: Action): AppState {
         : action.type === "threadActive" ? bumpTranscriptGeneration(buffered, action.threadId) : buffered;
     }
   }
-  if (isNotificationFeedAction(action)) return { ...state, notifications: reduceNotificationFeed(state.notifications, action) };
+  if (isNotificationFeedAction(action)) {
+    const notifications = reduceNotificationFeed(state.notifications, action);
+    return {
+      ...state,
+      notifications,
+      notificationUnreadCount: reduceNotificationUnreadCount(state.notificationUnreadCount ?? null, state.notifications, notifications, action),
+    };
+  }
   if (isPanelOverlayAction(action)) return reducePanelOverlay(state, action);
   switch (action.type) {
     case "hydrateFromCache": return reduceHydrateFromCache(state, action);
@@ -2784,8 +2792,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {
         key: "notifications",
         request: async () => {
-          const { notifications } = await api(isRemotePwaMode() ? "/api/notifications?limit=80" : "/api/notifications");
-          return updates => applyPeripheralSnapshot({ type: "notificationsHydrated", notifications: Array.isArray(notifications) ? notifications : [] }, updates);
+          const { notifications, unreadCount } = await api(isRemotePwaMode() ? "/api/notifications?limit=80" : "/api/notifications");
+          return updates => applyPeripheralSnapshot({
+            type: "notificationsHydrated",
+            notifications: Array.isArray(notifications) ? notifications : [],
+            ...(typeof unreadCount === "number" ? { unreadCount } : {}),
+          }, updates);
         },
       },
       ...(isRemoteClientSession() ? [] : [{
