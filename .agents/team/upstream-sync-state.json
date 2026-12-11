@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "462f1874f0f9c3d74fba783406504a2e299413fb",
-  "lastSyncedUpstreamTag": "v0.1.201-5-g462f1874f0",
-  "lastSyncedAt": "2026-12-11",
+  "lastSyncedUpstreamSha": "0c5a629c71f1cc20d97e11b84dcf508238b3e872",
+  "lastSyncedUpstreamTag": "v0.1.201-62-g0c5a629c71",
+  "lastSyncedAt": "2026-12-12",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -52,7 +52,56 @@
     "#2303",
     "#2336",
     "#2337",
-    "#2338"
+    "#2338",
+    "#2408",
+    "#2409",
+    "#2410",
+    "#2411",
+    "#2412",
+    "#2413",
+    "#2414",
+    "#2415",
+    "#2416",
+    "#2417",
+    "#2418",
+    "#2419",
+    "#2420",
+    "#2421",
+    "#2422",
+    "#2423",
+    "#2424",
+    "#2425",
+    "#2426",
+    "#2427",
+    "#2428",
+    "#2429",
+    "#2430",
+    "#2431",
+    "#2432",
+    "#2433",
+    "#2434",
+    "#2435",
+    "#2436",
+    "#2437",
+    "#2438",
+    "#2439",
+    "#2440",
+    "#2441",
+    "#2442",
+    "#2443",
+    "#2444",
+    "#2445",
+    "#2446",
+    "#2447",
+    "#2448",
+    "#2449",
+    "#2450",
+    "#2451",
+    "#2452",
+    "#2453",
+    "#2454",
+    "#2455",
+    "#2456"
   ],
   "explicitDispositions": [
     {
@@ -1960,6 +2009,208 @@
       "decision": "DEFERRED_PREREQ_GAP",
       "forkPrs": [],
       "reason": "Streamline Devices settings, mode-card add flow, Tailscale discovery, and device-row bot moves depends on 8 absent upstream Devices/Places files (DevicesPage.tsx, AddDevicePanel.tsx, DeviceDetails.tsx, AccessList.tsx, ServerSetup.tsx, src/lib/devices.ts) and conflicts with fork custom Tailscale UI (#2157/#2132)."
+    },
+    {
+      "upstreamPrs": [
+        "#9269",
+        "#9255",
+        "#9260",
+        "#9219",
+        "#9215",
+        "#9209",
+        "#9361",
+        "#9355",
+        "#9211",
+        "#9198",
+        "#9199",
+        "#9423",
+        "#9319",
+        "#9284",
+        "#9289",
+        "#9363",
+        "#9325",
+        "#9328",
+        "#9244"
+      ],
+      "upstreamSha": "93475c3295,6f222320d3,76524ece0d,7ede971c51,94170ccd1c,15da07e12d,3670746be2,a4ad0bfb59,afa0b1d3e3,5b22ff3960,38ab73d825,49c5365368,a2a013e553,456f7ca9d4,4b41345f1c,a630387858,958f5eab7e",
+      "decision": "CARRIED",
+      "forkPrs": [
+        "#2408",
+        "#2409",
+        "#2410",
+        "#2411",
+        "#2412",
+        "#2413",
+        "#2414",
+        "#2415",
+        "#2416",
+        "#2417",
+        "#2418",
+        "#2419",
+        "#2420",
+        "#2421",
+        "#2422",
+        "#2423",
+        "#2432"
+      ],
+      "reason": "Ported all 17 Batch 14 Tier-1 runtime, driver, ACP, MCP, usage cap ledger, skills, check-back/wait lent computer, and Claude model fixes as 17 atomic single-PR syncs (#2408-#2423, #2432) under PR #2383/#2384/#2385 atomic governance, preserving Q10-b and all fork guardrails."
+    },
+    {
+      "upstreamPrs": [
+        "#9252",
+        "#9233",
+        "#9301",
+        "#9317",
+        "#9295",
+        "#9293",
+        "#9282",
+        "#9276",
+        "#9367",
+        "#9240",
+        "#9334",
+        "#9324",
+        "#9433",
+        "#9435",
+        "#9249"
+      ],
+      "upstreamSha": "388466e2f5,76ab970d66,d56461fab7,59220c22f4,bbcb93e401,0d57e7dcfc,044408e578,23812f506c,90a03695c1,a1942f6d37,36fa23840b,8c52e7b820,8252efe037,0d2949b834",
+      "decision": "ADAPTED",
+      "forkPrs": [
+        "#2424",
+        "#2425",
+        "#2426",
+        "#2427",
+        "#2428",
+        "#2429",
+        "#2430",
+        "#2431",
+        "#2433",
+        "#2434",
+        "#2435",
+        "#2436",
+        "#2437",
+        "#2438",
+        "#2456"
+      ],
+      "reason": "Ported 14 Batch 14 Tier-2 server, room slash skills, team-cloud Claude auth, Gmail HTML draft, image handoffs/daily-cap removal, quick actions (adapted personLanguages), chat-only phone refusal (propagated PublicSession.audience), restore boot timeout, and update wake locks as atomic PRs (#2424-#2431, #2433-#2438), with 16-locale translations isolated in #2456."
+    },
+    {
+      "upstreamPrs": [
+        "#9352",
+        "#9298",
+        "#9248",
+        "#9216",
+        "#9371",
+        "#9373",
+        "#9372",
+        "#9285",
+        "#9291",
+        "#9225",
+        "#9378",
+        "#9274",
+        "#9201",
+        "#9383",
+        "#9231",
+        "#9251",
+        "#9203",
+        "#9384",
+        "#9385"
+      ],
+      "upstreamSha": "e4362b7fd8,2de8767e36,6e18bd4959,d9781a14d5,6a72f8c0cf,a75112b012,83ab5e32ce,64bb97c546,418595a292,22f1e2dd71,06694a32fd,1dec726e40,f898c26980,5afa396628,353e60b9a9,4deee7c72e,c96a10ab3c",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2439",
+        "#2440",
+        "#2441",
+        "#2442",
+        "#2443",
+        "#2444",
+        "#2445",
+        "#2446",
+        "#2447",
+        "#2448",
+        "#2449",
+        "#2450",
+        "#2451",
+        "#2452",
+        "#2453",
+        "#2454",
+        "#2455",
+        "#2456"
+      ],
+      "reason": "Ported 17 Batch 14 Tier-3 UI, sidebar, composer, bot settings, routines (with regenerated fork goldens in #2452), calls turn pause, room quiet reactions (wire.ts=999<=1001 and regenerated fork goldens in #2455), desktop place tabs, and one-home profile adoption as atomic PRs (#2439-#2455), with all 16 maintained non-English locales in standalone #2456; excluded binary doc screenshots, absent apps/docs/content/docs/features/voice-and-memory.mdx, and fa/th/id locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9258"
+      ],
+      "upstreamSha": "5ab3999e19",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Indonesian (src/locales/id.json) translation update; id is outside the fork's 16 maintained locales (0 fa/th/id)."
+    },
+    {
+      "upstreamPrs": [
+        "#9438"
+      ],
+      "upstreamSha": "f014518f80",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream v0.1.202 release version bump and upstream ratchet table snapshot."
+    },
+    {
+      "upstreamPrs": [
+        "#9213"
+      ],
+      "upstreamSha": "ff3c04c59c",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Bot cloud computer route extraction already superseded by fork #1960 (server/routes/bot-computer.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9228"
+      ],
+      "upstreamSha": "ea2a2ca7de",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Windows dictation language setting modifies 3 absent Windows speech helper files (electron/resources/speech-helper-windows*.ps1, electron/speech-helper-windows.test.mjs)."
+    },
+    {
+      "upstreamPrs": [
+        "#9237"
+      ],
+      "upstreamSha": "3c1e0b100c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Composer Tab suggested reply modifies 2 absent files (src/components/use-suggested-reply.ts and test) from previously deferred shared/suggested-reply.ts stack (741b0e8684)."
+    },
+    {
+      "upstreamPrs": [
+        "#9222"
+      ],
+      "upstreamSha": "b11443b2b9",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Q12: Grok Build Plus-plan fixed model settings modifies absent server/drivers/grok-build/{agent-host,bridge}.ts from Q12-held #8504 (@cursor/sdk); fork retains Grok CLI."
+    },
+    {
+      "upstreamPrs": [
+        "#9259"
+      ],
+      "upstreamSha": "79b0448464",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Waiting for saved thread before reading hand-off jobs depends on unported src/lib/use-bot-exchanges.ts / HandoffExchange.tsx hand-off job reader."
+    },
+    {
+      "upstreamPrs": [
+        "#9271"
+      ],
+      "upstreamSha": "0c5a629c71",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Places Cloud bot open-in-place depends on 15 absent upstream place-chat/place-proxy/place-ids/PlacedBotPanel files (#8623/#8649/#8745, same prereq gap as c39e2af3fd)."
     }
   ],
   "historicalGapBackfill": {
