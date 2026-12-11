@@ -102,6 +102,7 @@ describe("SkillsFinderPage", () => {
   const storage = new Map<string, string>();
 
   beforeEach(() => {
+    vi.restoreAllMocks();
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
     storage.clear();
     vi.spyOn(finderApi, "readSkillFileApi").mockResolvedValue("# SKILL\n");
@@ -111,7 +112,6 @@ describe("SkillsFinderPage", () => {
       removeItem: (k: string) => { storage.delete(k); },
       clear: () => { storage.clear(); },
     });
-    vi.restoreAllMocks();
   });
 
   afterEach(async () => {
@@ -256,7 +256,7 @@ describe("SkillsFinderPage", () => {
       origin: "computer",
       editable: false,
       readOnly: true,
-      computerLocationId: "hermes",
+      containerId: "hermes",
     });
 
     vi.spyOn(finderApi, "fetchWorkspaceSkills").mockResolvedValue(makeSnapshot([wsSkill, compSkill]));
@@ -280,7 +280,8 @@ describe("SkillsFinderPage", () => {
       click(hermesBtn);
       await flushPromises();
     });
-    expect(globalView.container.querySelector('button[aria-label*="hermes-builtin"]')).toBeNull();
+    expect(globalView.container.textContent).toContain("hermes-builtin");
+    expect(globalView.container.querySelector('button[aria-label="Disable hermes-builtin"], button[aria-label="Enable hermes-builtin"]')).toBeNull();
     await globalView.unmount();
     cleanup = null;
 
@@ -364,17 +365,23 @@ describe("SkillsFinderPage", () => {
       scope: { allBots: false, departments: ["Engineering"], bots: [] },
     });
 
-    // Selecting read-only skill and pressing Delete does not call deleteSkillItemApi
+    // Navigate back to Engineering where linked-skill lives, select it, and verify Backspace does not delete read-only skills
+    const engNav = Array.from(rendered.container.querySelectorAll('aside[aria-label="Skill folders"] button')).find((b) =>
+      b.textContent?.includes("Engineering"),
+    );
+    await act(async () => {
+      click(engNav);
+      await flushPromises();
+    });
     const roRow = Array.from(rendered.container.querySelectorAll('[role="button"]')).find((el) =>
       el.textContent?.includes("linked-skill"),
     );
-    if (roRow) {
-      await act(async () => {
-        click(roRow);
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
-        await flushPromises();
-      });
-      expect(deleteSpy).not.toHaveBeenCalled();
-    }
+    expect(roRow).toBeTruthy();
+    await act(async () => {
+      click(roRow);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+      await flushPromises();
+    });
+    expect(deleteSpy).not.toHaveBeenCalled();
   });
 });
