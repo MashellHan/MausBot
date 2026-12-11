@@ -237,7 +237,7 @@ export const Bubble = memo(function Bubble({
       {!user && message.concurrentWorker && <ConcurrentWorkerNote worker={message.concurrentWorker} />}
       {message.relay ? <RelayLabel message={message} /> : peer && <PeerLabel peer={peer} bots={bots} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div className={cn("relative flex w-full items-center gap-1.5 has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9", user ? "justify-end" : "justify-start")}>
+      <div data-bubble-row className={cn("relative flex w-full items-center gap-1.5 has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9", user ? "justify-end" : "justify-start")}>
         {user && (
           <MessageActions
             side="user" contextItems={contextItems}
@@ -261,7 +261,7 @@ export const Bubble = memo(function Bubble({
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           data-raw-bubble={raw ? "" : undefined}
           className={cn(
-            tabled ? "w-full" : "w-fit",
+            tabled ? "w-full min-w-0" : "w-fit min-w-0",
             simple ? !tabled && SIMPLE_BUBBLE_MAX : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
             emerging && !streamedReply(message.id) && "turn-answer",
             user && webhookView
@@ -367,6 +367,7 @@ export const Bubble = memo(function Bubble({
         </div>
         {!tabled && botActions}
         <span
+          data-message-time
           className={cn(
             "self-end pb-1 text-[12px] font-medium leading-4 tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 touch:hidden",
             user ? "order-first me-2" : "ms-2",
