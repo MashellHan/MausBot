@@ -399,3 +399,24 @@ describe("Ollama setup", () => {
     expect(markup).not.toContain("Ollama has no models yet.");
   });
 });
+describe("a Team Cloud member's own Claude sign-in", () => {
+  it("offers the member's own sign-in in the picker, though the server sends members no install details", () => {
+    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    const engine: InstanceInfo = {
+      ...instance({ state: "available", authenticated: false }),
+      instanceId: "claude", displayName: "Claude", driverKind: "claudeAgent",
+      readOnly: true, ownSignIn: true, authentication: { method: "paste-code" },
+    };
+    const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
+    expect(markup).toContain("Sign in to Claude");
+    expect(markup).not.toContain("not available on this machine");
+  });
+
+  it("still says an engine with nothing to install and no own sign-in isn't available", () => {
+    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    const engine: InstanceInfo = { ...instance({ state: "available", authenticated: false }), readOnly: true };
+    const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
+    expect(markup).toContain("not available on this machine");
+  });
+});
+
