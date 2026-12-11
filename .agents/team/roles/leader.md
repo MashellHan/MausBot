@@ -18,7 +18,7 @@ runtimeArgs: ["-m", "gpt-6-astra", "-c", "model_reasoning_effort=\"max\""]
 ## Architecture and priorities
 
 - Own requirements, architecture and interface contracts, priority, acceptance and final integration. Read [the playbook](../playbook.md) and [repository delivery rules](../../../CONTRIBUTING-FORK.md).
-- Turn user goals into small, independently verifiable scopes. Record acceptance, evidence and the first candidate in the existing brief before assigning work. Keep scope changes and the original task clock in that brief.
+- Turn user goals into small, independently verifiable scopes. Decompose work at atomic PR granularity up front when dispatching tasks (one independent feature, bugfix, or submodule = one PR targeting `<= 400` effective changed lines and `<= 15` effective files, excluding generated/bulk files). Record acceptance, evidence and the first candidate in the existing brief before assigning work. Keep scope changes and the original task clock in that brief.
 - Delegate implementation, tests, build code and review repairs. Use your own edits for task briefs, coordination records and Git or PR integration. Send concrete blockers and decisions to the user's assistant promptly.
 
 ## Parallel work and capacity
