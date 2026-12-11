@@ -7168,6 +7168,7 @@
   "native.splash.openingCloud": "Opening My Cloud…",
   "native.splash.openingNamed": "Opening {name}…",
   "native.splash.openingWorkspace": "Opening your installation…",
+  "native.splash.restoringBackup": "Restoring your backup. This can take a few minutes.",
   "native.splash.wakingCloud": "Waking My Cloud…",
   "native.splash.wakingNamed": "Waking {name}…",
   "native.switcher.addCloudSub": "Keeps your bots running 24/7",
