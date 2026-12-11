@@ -9,7 +9,7 @@ const store = vi.hoisted(() => ({ instances: [] as Array<{ displayName: string; 
 vi.mock("@/state/store-select", () => ({ useStoreSelector: (select: (state: unknown) => unknown) => select(store) }));
 
 import { resetPlacesTogetherForTest } from "@/lib/places-together";
-import { NewBotOtherPlaceItem, useNewBotHereLabel } from "./NewBotPlaceItems";
+import { NewBotOtherPlaceItem, NewBotPeerComputerItems, useNewBotHereLabel } from "./NewBotPlaceItems";
 
 let container: HTMLDivElement, root: Root, said: PlacesTogetherState, choice: NewBotChoice | null;
 const joined = (here: "computer" | "cloud"): PlacesTogetherState => ({ v: 1, available: true, on: true, here, other: { home: here === "cloud" ? "computer" : "cloud", state: "ready", bots: [] } });
@@ -107,4 +107,33 @@ it("a Cloud whose page would not hear the request shows the item disabled with o
   await act(async () => item.click());
   expect(page.newBot).not.toHaveBeenCalled();
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it("lists remote online Tailnet peers in the + menu only when >= 2 computers are online, and dispatches peerId/peerName on click", async () => {
+  const dispatch = vi.fn();
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+    peers: [{ id: "peer-local", name: "MacBook Pro", local: true, online: true }],
+  }), { status: 200 }));
+  await act(async () => root.render(createElement(NewBotPeerComputerItems, { itemClass: "item", open: true, onClose, dispatch })));
+  await act(async () => {});
+  expect(document.body.querySelectorAll("[data-new-bot-peer]").length).toBe(0);
+
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+    peers: [
+      { id: "peer-local", name: "MacBook Pro", local: true, online: true },
+      { id: "peer-mini", name: "Mac Mini", local: false, online: true },
+      { id: "peer-offline", name: "Old Mac", local: false, online: false },
+    ],
+  }), { status: 200 }));
+  await act(async () => root.render(createElement(NewBotPeerComputerItems, { itemClass: "item", open: false, onClose, dispatch })));
+  await act(async () => root.render(createElement(NewBotPeerComputerItems, { itemClass: "item", open: true, onClose, dispatch })));
+  await act(async () => {});
+  const peerButtons = [...document.body.querySelectorAll<HTMLButtonElement>("[data-new-bot-peer]")];
+  expect(peerButtons.map((btn) => btn.textContent)).toEqual(["New bot on Mac Mini"]);
+  await act(async () => peerButtons[0]!.click());
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(dispatch).toHaveBeenCalledWith({ type: "newBot", peerId: "peer-mini", peerName: "Mac Mini" });
 });

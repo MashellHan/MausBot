@@ -14,6 +14,7 @@ import type { LocaleKey } from "@/locales";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
+import { createLocalScopedRequest, createPeerScopedRequest, fetchOnlinePeers, namespacePeerBotPayload, type PeerSummary } from "@/lib/peer-bots";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useTeamPeople } from "@/state/team-people";
 import { visibilityFromForm, type VisibilityMode } from "./bot-settings/VisibilitySection";
@@ -81,23 +82,40 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const [checkerModel, setCheckerModel] = useState<{ other: ModelSelection | null; start: ModelSelection } | undefined>(undefined);
+  const [onlinePeers, setOnlinePeers] = useState<PeerSummary[]>([]);
+  const [selectedPeerId, setSelectedPeerId] = useState<string>("");
+  const localPeer = onlinePeers.find((peer) => peer.local) ?? null;
+  const targetPeer = selectedPeerId ? onlinePeers.find((peer) => peer.id === selectedPeerId && !peer.local) ?? null : null;
   useEffect(() => {
     let cancelled = false;
     const ready = defaultsMode || !readyBotId ? undefined : readyBot(readyBotId);
-    void api<BotDefaultsAnswer & { checkerModelSelection?: ModelSelection | null }>(`/api/bot-defaults${ready?.checker ? "?checker=1" : ""}`)
+    const readDefaults = targetPeer ? createPeerScopedRequest(api, targetPeer.id) : createLocalScopedRequest(api);
+    void readDefaults<BotDefaultsAnswer & { checkerModelSelection?: ModelSelection | null }>(`/api/bot-defaults${ready?.checker ? "?checker=1" : ""}`)
       .then(result => {
         if (cancelled) return;
         const defaults = startingTemplate(result, !defaultsMode);
         const template = ready ? readyBotTemplate(defaults, ready) : defaults;
         const start = ready?.checker ? checkerTemplate(template, result.checkerModelSelection) : template;
-        const next = new BotCreationDraft(start, () => render(value => value + 1));
+        const next = new BotCreationDraft(start, () => render(value => value + 1), readDefaults);
         if (ready) next.role = ready.id;
         if (ready?.checker && start.profile.modelSelection) setCheckerModel({ other: result.checkerModelSelection ?? null, start: start.profile.modelSelection });
+        else setCheckerModel(undefined);
         setDraft(next);
         setReady(true);
       }).catch(cause => { if (!cancelled) setError(String(cause)); });
     return () => { cancelled = true; };
-  }, [defaultsMode, readyBotId]);
+  }, [defaultsMode, readyBotId, targetPeer]);
+  useEffect(() => {
+    if (defaultsMode) return;
+    let cancelled = false;
+    void fetchOnlinePeers((path) => api(path, { local: true })).then((peers) => {
+      if (cancelled) return;
+      setOnlinePeers(peers);
+      const local = peers.find((peer) => peer.local);
+      if (local) setSelectedPeerId((current) => current || local.id);
+    });
+    return () => { cancelled = true; };
+  }, [defaultsMode]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => draft.dispose(), [draft]);
   // Disabling the focused Create button drops focus to the page in Chromium.
@@ -133,8 +151,16 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     try {
       if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await preparedBotTemplate(draft) }) });
       else {
-        const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, visibility?.ok ? visibility.visibility : undefined,
-          team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
+        const scopedRequest = targetPeer ? createPeerScopedRequest(api, targetPeer.id) : createLocalScopedRequest(api);
+        const { bot: createdBot, warnings, paused } = await createConfiguredBot(
+          draft,
+          targetPeer || scopedRequest !== api ? scopedRequest : undefined,
+          undefined,
+          undefined,
+          visibility?.ok ? visibility.visibility : undefined,
+          team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined,
+        );
+        const bot = targetPeer ? namespacePeerBotPayload(targetPeer.id, targetPeer.name, createdBot) : createdBot;
         announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: draft.preset ? "preset" : draft.role ? "template" : "blank", role: draft.role, paused });
         try { await onCreated?.(bot); }
         catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
@@ -171,7 +197,31 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         <button type="button" onClick={() => closeRef.current()} aria-label={t("common.close")}
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
       </div>
-        {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
+      {!defaultsMode && onlinePeers.length >= 2 && (
+        <div className="flex flex-wrap items-center gap-2 bg-raised/30 px-5 py-2 text-[13px] text-ink-secondary" data-new-bot-target-computer>
+          <label className="flex items-center gap-2">
+            {t("newBot.targetComputer")}
+            <Select
+              size="sm"
+              aria-label={t("newBot.targetComputer")}
+              value={selectedPeerId || localPeer?.id || onlinePeers[0]?.id || ""}
+              disabled={saving}
+              onChange={(event) => {
+                setSelectedPeerId(event.target.value);
+                setError("");
+                setReady(false);
+              }}
+            >
+              {onlinePeers.map((peer) => (
+                <option key={peer.id} value={peer.id}>
+                  {peer.local ? t("newBot.targetComputerCurrent", { name: peer.name }) : peer.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
+      )}
+      {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
         {team && !defaultsMode && teamName && <WhoCanUse team={teamName} everyone={everyone} disabled={saving} onChange={setEveryone} />}
         {choosesVisibility && (
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-[13px] text-ink-secondary" data-new-bot-visibility>

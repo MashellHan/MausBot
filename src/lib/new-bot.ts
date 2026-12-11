@@ -8,6 +8,7 @@ import { BotCreationDraft } from "./bot-creation-draft";
 import { isBotLimitRefusal, showCreatedPaused } from "./bot-limit";
 import { createConfiguredBot } from "./create-configured-bot";
 import { t } from "./i18n";
+import { createLocalScopedRequest, createPeerScopedRequest, namespacePeerBotPayload } from "./peer-bots";
 import { botCreated } from "./product-events";
 
 export interface BotDefaultsAnswer { defaults: NewBotDefaults; modelSelection: ModelSelection; suggestedName: string }
@@ -55,24 +56,48 @@ export function setNewBotNameAsker(ask: (() => Promise<string | null>) | null): 
  * and what it may do are an admin's. A paired device may not read the host's New bot defaults: the host applies them to
  * an empty request. Auto on this computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask.
  * `name`: the person's own choice, in place of a suggested one. */
-async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api, name?: string) {
+async function createNewBot(
+  section: string | undefined,
+  bots: readonly Bot[],
+  team: TeamPeople | null,
+  request: typeof api,
+  name?: string,
+  targetPeer?: { id: string; name: string },
+) {
+  const scopedRequest = targetPeer ? createPeerScopedRequest(request, targetPeer.id) : createLocalScopedRequest(request);
   if (team?.admin === false) {
-    const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
-    return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
+    const { bot, paused } = await scopedRequest<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
+    return {
+      bot: targetPeer ? namespacePeerBotPayload(targetPeer.id, targetPeer.name, bot) : bot,
+      warnings: [] as string[],
+      startsOnAsk: false,
+      ...(paused ? { paused } : {}),
+    };
   }
   if (typeof window !== "undefined" && window.ogb?.remoteClient?.active) {
-    const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify({ ...(section === undefined ? {} : { section }), ...(name ? { name } : {}) }) });
-    return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
+    const { bot, paused } = await scopedRequest<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify({ ...(section === undefined ? {} : { section }), ...(name ? { name } : {}) }) });
+    return {
+      bot: targetPeer ? namespacePeerBotPayload(targetPeer.id, targetPeer.name, bot) : bot,
+      warnings: [] as string[],
+      startsOnAsk: false,
+      ...(paused ? { paused } : {}),
+    };
   }
-  const template = startingTemplate(await request<BotDefaultsAnswer>("/api/bot-defaults"), true);
-  template.profile.name = name ?? freeName(template.profile.name!, bots);
+  const targetBots = targetPeer ? bots.filter((bot) => bot.peerId === targetPeer.id) : bots.filter((bot) => !bot.peerId);
+  const template = startingTemplate(await scopedRequest<BotDefaultsAnswer>("/api/bot-defaults"), true);
+  template.profile.name = name ?? freeName(template.profile.name!, targetBots);
   if (section !== undefined) template.profile.section = section;
-  const draft = new BotCreationDraft(template, () => {}, request);
+  const draft = new BotCreationDraft(template, () => {}, scopedRequest);
   const startsOnAsk = draft.bot.approvalMode === "auto" && draft.bot.computer === "local";
   if (startsOnAsk) draft.patch({ approvalMode: "ask" });
-  const reportsTo = team ? reportsToFor(null, draft.bot.section, bots, team) ?? undefined : undefined;
+  const reportsTo = team ? reportsToFor(null, draft.bot.section, targetBots, team) ?? undefined : undefined;
   try {
-    return { ...await createConfiguredBot(draft, request, undefined, undefined, undefined, reportsTo), startsOnAsk };
+    const created = await createConfiguredBot(draft, scopedRequest, undefined, undefined, undefined, reportsTo);
+    return {
+      ...created,
+      bot: targetPeer ? namespacePeerBotPayload(targetPeer.id, targetPeer.name, created.bot) : created.bot,
+      startsOnAsk,
+    };
   } finally {
     draft.dispose();
   }
@@ -91,9 +116,10 @@ export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bo
     name = asked;
     dispatch({ type: "botCreationPending", on: true });
   }
+  const targetPeer = action.peerId ? { id: action.peerId, name: action.peerName ?? action.peerId } : undefined;
   let made: Awaited<ReturnType<typeof createNewBot>>;
   try {
-    made = await createNewBot(action.section, bots, team, request, name);
+    made = await createNewBot(action.section, bots, team, request, name, targetPeer);
   } catch (cause) {
     if (isBotLimitRefusal(cause)) return;
     const message = t("newBot.failed", { error: cause instanceof Error ? cause.message : String(cause) });

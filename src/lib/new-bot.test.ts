@@ -9,6 +9,7 @@ vi.mock("@/state/thread-navigation", async (importOriginal) => ({
 import type { Action, Bot } from "@/state/store";
 import { setTeamChats } from "@/state/team-chats";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
+import { setActivePeerId } from "./active-peer";
 import { botLimitReason, closeBotLimit, createdPausedBot } from "./bot-limit";
 import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer } from "./new-bot";
 
@@ -45,7 +46,7 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
 }
 
 beforeEach(() => { fixture.track.mockReset(); fixture.openBot.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
+afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); setActivePeerId(null); });
 
 describe("New bot", () => {
   it("leaves an older server's refusal of a sixth Starter bot to the popup: no error line beside it, and no onError", async () => {
@@ -176,5 +177,105 @@ describe("New bot", () => {
     const sent = await newBot(request, { section: "Sales" });
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { section: "Sales" } }]);
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
+  });
+
+  it("creates a bot on a remote peer via peer proxy, namespaces its store id, and opens it in-place", async () => {
+    const calls: Array<{ method: string; path: string; local?: boolean; body: Record<string, unknown> }> = [];
+    let createdBot: Bot | null = null;
+    const request = vi.fn(async (path: string, init?: RequestInit & { local?: boolean }) => {
+      const method = init?.method ?? "GET";
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      calls.push({ method, path, local: init?.local, body });
+      if (path === "/api/peers/peer-mini2/proxy/api/bot-defaults") {
+        return {
+          defaults: { profile: {}, memory: {}, skills: [], routines: [] },
+          modelSelection: { instanceId: "remote-claude", model: "sonnet-4" },
+          suggestedName: "Atlas",
+        };
+      }
+      if (path === "/api/peers/peer-mini2/proxy/api/bots" && method === "POST") {
+        createdBot = {
+          id: "bot-remote-1",
+          threadId: "thread-remote-1",
+          name: body.name,
+          title: "",
+          description: "",
+          soul: "",
+          color: "green",
+          notifications: true,
+          unread: false,
+          messages: [],
+          modelSelection: body.modelSelection ?? { instanceId: "", model: "" },
+        } as Bot;
+        return { bot: createdBot };
+      }
+      if (path === "/api/peers/peer-mini2/proxy/api/bots/bot-remote-1" && method === "PATCH") {
+        createdBot = { ...createdBot!, ...body };
+        return { bot: createdBot };
+      }
+      return {};
+    });
+
+    const existingBots = [
+      { id: "local-atlas", name: "Atlas" },
+      { id: "peer:peer-other:b1", peerId: "peer-other", peerBotId: "b1", name: "Nova" },
+    ] as Bot[];
+    const sent = await newBot(request as never, { peerId: "peer-mini2", peerName: "Mac Mini" }, existingBots);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /api/peers/peer-mini2/proxy/api/bot-defaults",
+      "POST /api/peers/peer-mini2/proxy/api/bots",
+      "PATCH /api/peers/peer-mini2/proxy/api/bots/bot-remote-1",
+    ]);
+    expect(calls.every((c) => c.local === true)).toBe(true);
+    expect(calls[1]!.body).toMatchObject({ name: "Atlas", modelSelection: { instanceId: "remote-claude", model: "sonnet-4" } });
+    expect(sent).toEqual([
+      {
+        type: "botAdded",
+        preserveSelection: false,
+        bot: expect.objectContaining({
+          id: "peer:peer-mini2:bot-remote-1",
+          peerId: "peer-mini2",
+          peerBotId: "bot-remote-1",
+          peerName: "Mac Mini",
+          name: "Atlas",
+        }),
+      },
+    ]);
+  });
+
+  it("keeps every local creation request bound to the local host even when a remote peer bot is currently selected", async () => {
+    setActivePeerId("peer-mini2");
+    const calls: Array<{ method: string; path: string; local?: boolean }> = [];
+    let bot: Bot | null = null;
+    const request = vi.fn(async (path: string, init?: RequestInit & { local?: boolean }) => {
+      const method = init?.method ?? "GET";
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      calls.push({ method, path, local: init?.local });
+      if (path === "/api/bot-defaults") {
+        return {
+          defaults: { profile: {}, memory: { "MEMORY.md": "hello" }, skills: [], routines: [] },
+          modelSelection: { instanceId: "claude", model: "sonnet" },
+          suggestedName: "LocalPixel",
+        };
+      }
+      if (path === "/api/bots" && method === "POST") {
+        bot = { id: "local-1", threadId: "t-local-1", name: body.name, messages: [] } as unknown as Bot;
+        return { bot };
+      }
+      if (path === "/api/bots/local-1" && method === "PATCH") {
+        bot = { ...bot!, ...body };
+        return { bot };
+      }
+      return {};
+    });
+
+    const sent = await newBot(request as never);
+    expect(calls).toEqual([
+      { method: "GET", path: "/api/bot-defaults", local: true },
+      { method: "POST", path: "/api/bots", local: true },
+      { method: "PATCH", path: "/api/bots/local-1", local: true },
+      { method: "PUT", path: "/api/bots/local-1/memory/file", local: true },
+    ]);
+    expect(sent[0]).toMatchObject({ type: "botAdded", bot: { id: "local-1", name: "LocalPixel" } });
   });
 });

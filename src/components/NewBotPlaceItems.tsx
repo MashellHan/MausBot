@@ -1,10 +1,11 @@
 // The ＋ menu's New bot, with "This computer and My Cloud together" on: it asks one thing, where the bot lives. The menu's
 // own item names the place on screen; the item here is the other place, which makes the bot itself once main has opened it.
 import { useEffect, useState } from "react";
-import { Bot as BotIcon, Cloud } from "lucide-react";
+import { Bot as BotIcon, Cloud, Laptop } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { aiLabel, newBotDifference, newBotInOtherPlace, readNewBotChoice, usePlacesTogether, type BotHome, type NewBotChoice } from "@/lib/places-together";
-import type { InstanceInfo } from "@/state/store";
+import { fetchOnlinePeers, type PeerSummary } from "@/lib/peer-bots";
+import { api, type Action, type InstanceInfo } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { engineReady, providerName } from "./EngineLibrary";
 import { SIMPLE_MENU_META } from "./menu-recipe";
@@ -57,5 +58,46 @@ export function NewBotOtherPlaceItem({ itemClass, onClose }: { itemClass: string
         {line && <span data-new-bot-differs="" className={`${SIMPLE_MENU_META} whitespace-normal`}>{line}</span>}
       </span>
     </button>
+  );
+}
+
+/** Remote online computers in the same Tailnet pool, listed under New bot when >= 2 computers are online. */
+export function NewBotPeerComputerItems({ itemClass, open, onClose, dispatch }: {
+  itemClass: string;
+  open: boolean;
+  onClose(): void;
+  dispatch: (action: Action) => void;
+}) {
+  const [peers, setPeers] = useState<PeerSummary[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void fetchOnlinePeers((path) => api(path, { local: true })).then((next) => {
+      if (alive) setPeers(next);
+    });
+    return () => { alive = false; };
+  }, [open]);
+  if (peers.length < 2) return null;
+  const remotePeers = peers.filter((peer) => !peer.local);
+  if (remotePeers.length === 0) return null;
+  return (
+    <>
+      {remotePeers.map((peer) => (
+        <button
+          key={peer.id}
+          type="button"
+          role="menuitem"
+          data-new-bot-peer={peer.id}
+          className={itemClass}
+          onClick={() => {
+            onClose();
+            dispatch({ type: "newBot", peerId: peer.id, peerName: peer.name });
+          }}
+        >
+          <Laptop size={16} className="shrink-0 text-ink-secondary" />
+          <span className="min-w-0 flex-1 truncate">{t("sidebar.newBotOn.peer", { name: peer.name })}</span>
+        </button>
+      ))}
+    </>
   );
 }
