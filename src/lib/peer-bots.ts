@@ -3,7 +3,7 @@ import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
 import type { ServerFrame } from "../../shared/wire";
 import { MAUS_COLOR_NAMES, type MausColor } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
-import { parsePeerBotStoreId, peerBotStoreId } from "./active-peer";
+import { getActivePeerId, parsePeerBotStoreId, peerBotStoreId } from "./active-peer";
 
 export interface PeerSummary {
   id: string;
@@ -169,4 +169,11 @@ export function createPeerScopedRequest<TRequest extends <T>(path: string, init?
     const target = path.startsWith("/api/") && !path.startsWith("/api/peers") ? `${prefix}${path}` : path;
     return request(target, { ...init, local: true });
   }) as TRequest;
+}
+
+export function createLocalScopedRequest<TRequest extends <T>(path: string, init?: RequestInit & { local?: boolean }) => Promise<T>>(
+  request: TRequest,
+): TRequest {
+  if (!getActivePeerId()) return request;
+  return ((path: string, init?: RequestInit & { local?: boolean }) => request(path, { ...init, local: true })) as TRequest;
 }

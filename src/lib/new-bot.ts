@@ -8,7 +8,7 @@ import { BotCreationDraft } from "./bot-creation-draft";
 import { isBotLimitRefusal, showCreatedPaused } from "./bot-limit";
 import { createConfiguredBot } from "./create-configured-bot";
 import { t } from "./i18n";
-import { createPeerScopedRequest, namespacePeerBotPayload } from "./peer-bots";
+import { createLocalScopedRequest, createPeerScopedRequest, namespacePeerBotPayload } from "./peer-bots";
 import { botCreated } from "./product-events";
 
 export interface BotDefaultsAnswer { defaults: NewBotDefaults; modelSelection: ModelSelection; suggestedName: string }
@@ -64,7 +64,7 @@ async function createNewBot(
   name?: string,
   targetPeer?: { id: string; name: string },
 ) {
-  const scopedRequest = targetPeer ? createPeerScopedRequest(request, targetPeer.id) : request;
+  const scopedRequest = targetPeer ? createPeerScopedRequest(request, targetPeer.id) : createLocalScopedRequest(request);
   if (team?.admin === false) {
     const { bot, paused } = await scopedRequest<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
     return {

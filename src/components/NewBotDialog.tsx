@@ -14,7 +14,7 @@ import type { LocaleKey } from "@/locales";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
-import { createPeerScopedRequest, fetchOnlinePeers, namespacePeerBotPayload, type PeerSummary } from "@/lib/peer-bots";
+import { createLocalScopedRequest, createPeerScopedRequest, fetchOnlinePeers, namespacePeerBotPayload, type PeerSummary } from "@/lib/peer-bots";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useTeamPeople } from "@/state/team-people";
 import { visibilityFromForm, type VisibilityMode } from "./bot-settings/VisibilitySection";
@@ -89,7 +89,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   useEffect(() => {
     let cancelled = false;
     const ready = defaultsMode || !readyBotId ? undefined : readyBot(readyBotId);
-    const readDefaults = targetPeer ? createPeerScopedRequest(api, targetPeer.id) : api;
+    const readDefaults = targetPeer ? createPeerScopedRequest(api, targetPeer.id) : createLocalScopedRequest(api);
     void readDefaults<BotDefaultsAnswer & { checkerModelSelection?: ModelSelection | null }>(`/api/bot-defaults${ready?.checker ? "?checker=1" : ""}`)
       .then(result => {
         if (cancelled) return;
@@ -151,10 +151,10 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     try {
       if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await preparedBotTemplate(draft) }) });
       else {
-        const scopedRequest = targetPeer ? createPeerScopedRequest(api, targetPeer.id) : api;
+        const scopedRequest = targetPeer ? createPeerScopedRequest(api, targetPeer.id) : createLocalScopedRequest(api);
         const { bot: createdBot, warnings, paused } = await createConfiguredBot(
           draft,
-          targetPeer ? scopedRequest : undefined,
+          targetPeer || scopedRequest !== api ? scopedRequest : undefined,
           undefined,
           undefined,
           visibility?.ok ? visibility.visibility : undefined,
