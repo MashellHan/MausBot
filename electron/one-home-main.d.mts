@@ -45,8 +45,15 @@ export function installOneHome(deps: Omit<SendDeps, "local" | "move" | "moveSess
   reportTimers?: { set(work: () => void, ms: number): unknown; clear(timer: unknown): void };
   /** The move to a server of the person's own: while it is chosen no move to My Cloud starts, and its line is this computer's page's. */
   other?(): null | { view(): unknown; seen(): unknown; retry(): Promise<unknown>; active(): boolean };
+  /** This computer's own data folder, the frozen copy's: given, turning keep on can take a profile that holds the moved
+   * bots as home, and the frozen copy is never deleted while one does (one-home-stayed.mjs). */
+  dataDir?(): string;
 }): ReturnType<typeof installCloudSend> & {
   keep: { state(): KeepHereState; set(on: boolean): Promise<void> };
+  /** The profile that is this computer's own copy now (one-home-stayed.mjs), or null. */
+  stayed(): string | null;
+  /** The profile that is this computer's own copy now (one-home-stayed.mjs), or null. */
+  stayed(): string | null;
   /** Why the account signed in can't be left now, else null. */
   holding(): "moving" | null;
   kick(): Promise<void>;
