@@ -23,6 +23,7 @@ export function useSettingsContext(): SettingsContext {
   const cloud = state.config?.cloudHome === true;
   const team = Boolean(state.config?.team);
   const desktop = Boolean(ogb);
+  const ownSignIn = state.instances.some((instance) => instance.readOnly && instance.ownSignIn);
   return {
     desktop,
     here: pageIsThisComputer(),
@@ -38,6 +39,7 @@ export function useSettingsContext(): SettingsContext {
     installations: workspacesAvailable(state.config),
     skills: skillsLibraryEnabled(state.config),
     advanced,
+    ownSignIn,
   };
 }
 
