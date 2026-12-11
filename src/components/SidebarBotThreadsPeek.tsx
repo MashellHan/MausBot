@@ -1,4 +1,4 @@
-import { Archive, Check, ChevronRight, Loader2, Plus, Star, Trash2 } from "lucide-react";
+import { Archive, Check, CheckCheck, ChevronRight, Loader2, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { isBlockingWait } from "@/lib/blocking-wait";
@@ -13,13 +13,14 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { MENU_GUTTER, MENU_ICON, MENU_META, MENU_ROW, MENU_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { runningRoutineRun } from "./SidebarBotActivity";
+import { useMarkBotRead } from "./use-mark-bot-read";
 import { isArchived, isSnoozed, isWorking, nextSnoozeExpiry, threadRecency, threadRowActions, threadUpdatedLabel, useSnoozeExpiry } from "./SidebarThreadRow";
 
 export const PEEK_LIMIT = 3;
 const SHEET_WIDTH = 240;
 const EDGE = 8;
 
-type PeekBot = Pick<Bot, "id" | "name" | "threadId" | "switchingTo" | "mainThreadId" | "tasks">;
+type PeekBot = Pick<Bot, "id" | "name" | "threadId" | "switchingTo" | "mainThreadId" | "tasks"> & { unread?: boolean };
 
 export function peekThreads(bot: Pick<PeekBot, "threadId" | "mainThreadId" | "tasks">, current?: string): Task[] {
   const main = botOpensTo(bot, false);
@@ -66,6 +67,7 @@ export function SidebarBotThreadsPeek({ bot, onScreen = false, dispatch }: { bot
   const focusSheet = useRef(false);
   const focusAnchor = useRef(false);
   const typed = useRef<Typeahead | null>(null);
+  const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleting = deletingId ? bot.tasks?.find((task) => task.threadId === deletingId) : undefined;
   const labels = useId();
@@ -77,7 +79,7 @@ export function SidebarBotThreadsPeek({ bot, onScreen = false, dispatch }: { bot
   const show = () => {
     const row = anchor.current?.parentElement;
     if (!row) return;
-    setPlace(peekPlace(row.getBoundingClientRect(), threads.length + 1, { width: window.innerWidth, height: window.innerHeight }, getComputedStyle(row).direction === "rtl"));
+    setPlace(peekPlace(row.getBoundingClientRect(), threads.length + 1 + (hasUnread ? 1 : 0), { width: window.innerWidth, height: window.innerHeight }, getComputedStyle(row).direction === "rtl"));
   };
 
   useEffect(() => {
@@ -177,6 +179,22 @@ export function SidebarBotThreadsPeek({ bot, onScreen = false, dispatch }: { bot
             <span className={MENU_GUTTER}><Plus size={14} className={MENU_ICON} /></span>
             <span className="min-w-0 flex-1 truncate">{t("task.newShort")}</span>
           </button>
+          {(hasUnread || reading) && (
+            <button
+              type="button"
+              role="menuitem"
+              data-peek-mark-read
+              disabled={reading}
+              className={cn(MENU_ROW, "disabled:opacity-50")}
+              onClick={() => { void markAllRead().then((ok) => { if (ok) close(); }); }}
+            >
+              <span className={MENU_GUTTER}>
+                {reading ? <Loader2 size={14} className={cn(MENU_ICON, "animate-spin")} /> : <CheckCheck size={14} className={MENU_ICON} />}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{reading ? t("sidebar.bot.markingAllRead") : t("sidebar.bot.simple.markRead")}</span>
+            </button>
+          )}
+          {readError && <p role="alert" className="px-2.5 py-1 text-[11px] text-danger">{readError}</p>}
           <div role="separator" className={MENU_SEPARATOR} />
           {threads.map((task) => {
             const waiting = isBlockingWait(task);

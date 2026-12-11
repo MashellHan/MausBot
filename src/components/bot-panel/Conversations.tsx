@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, MessageSquare, Plus, Search } from "lucide-react";
+import { CheckCheck, ChevronDown, Loader2, MessageSquare, Plus, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -16,6 +16,7 @@ import type { SimplePageId } from "./page-registry";
 import { labelIconButtonCls, ListHeading, panelCardSurfaceCls, RowIcon, rowCls, ShowMoreRow } from "./rows";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { useSettingsPlace } from "../settings/settings-place";
+import { useMarkBotRead } from "../use-mark-bot-read";
 
 export const CONVERSATIONS_SHOWN = 3;
 const PANEL_ROW_LOOK = "[&_.font-semibold]:font-medium [&_time]:text-[12px] [&_time]:text-ink-tertiary [&_span.bg-accent]:size-2";
@@ -294,6 +295,7 @@ function ThreadLine({ task, current, now, onSelect }: { task: PanelThread; curre
     >
       <RowIcon icon={MessageSquare} />
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        {task.unread && !current && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unread")} />}
         <span className="truncate text-[14px] font-medium text-ink" title={title}>{title}</span>
       </span>
       {task.activity === "waiting-on-you" ? <span data-thread-status="" className="shrink-0 text-[12px] text-warning">{t("task.waiting")}</span>
@@ -305,7 +307,9 @@ function ThreadLine({ task, current, now, onSelect }: { task: PanelThread; curre
 }
 
 export function BotConversations({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePageId) => void }) {
+  const { dispatch } = useStore();
   const { conversations, ended, archived, select } = useBotThreads(bot);
+  const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const top = conversations.slice(0, CONVERSATIONS_SHOWN);
   const open = conversations.find((task) => task.threadId === bot.threadId);
   const shown = open && !top.includes(open) ? [...top.slice(0, CONVERSATIONS_SHOWN - 1), open] : top;
@@ -316,6 +320,19 @@ export function BotConversations({ bot, onOpen }: { bot: Bot; onOpen: (page: Sim
   return (
     <section data-panel-card="conversations" aria-label={title}>
       <ListHeading action={<>
+        {(hasUnread || reading) && (
+          <button
+            type="button"
+            data-conversations-mark-read
+            disabled={reading}
+            aria-label={reading ? t("sidebar.bot.markingAllRead") : t("sidebar.bot.markAllRead")}
+            title={reading ? t("sidebar.bot.markingAllRead") : t("sidebar.bot.markAllRead")}
+            onClick={() => { void markAllRead(); }}
+            className={cn(labelIconButtonCls, "disabled:opacity-50")}
+          >
+            {reading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={14} aria-hidden="true" />}
+          </button>
+        )}
         <button
           type="button"
           data-conversations-search
@@ -328,6 +345,7 @@ export function BotConversations({ bot, onOpen }: { bot: Bot; onOpen: (page: Sim
         </button>
         <NewThreadButton bot={bot} className={labelIconButtonCls} iconSize={14} />
       </>}>{title}</ListHeading>
+      {readError && <p role="alert" className="mb-1.5 px-1 text-[12px] text-danger">{readError}</p>}
       <div data-panel-card-surface="" className={cn("py-1", panelCardSurfaceCls(advanced))}>
         <div role="list" aria-label={title} className="px-1">
           {shown.map((task) => (
@@ -374,8 +392,10 @@ function ThreadGroup({ id, count, open, onToggle, children }: { id: GroupId; cou
 }
 
 export function ThreadsPage({ bot }: { bot: Bot }) {
+  const { dispatch } = useStore();
   const threads = useBotThreads(bot);
   const { conversations, ended, archived } = threads;
+  const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const [query, setQuery] = useState("");
   const [searchFirst] = useState(() => takeSearchNext(bot.id));
   const [folded, setFolded] = useState<ReadonlySet<GroupId>>(() => new Set(["ended", "archived"]));
@@ -421,6 +441,23 @@ export function ThreadsPage({ bot }: { bot: Bot }) {
           className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden"
         />
       </label>
+      {(hasUnread || reading || readError) && (
+        <div className="flex flex-col gap-1">
+          {(hasUnread || reading) && (
+            <button
+              type="button"
+              data-conversations-mark-read
+              disabled={reading}
+              onClick={() => { void markAllRead(); }}
+              className="inline-flex items-center justify-center gap-1.5 self-start rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+            >
+              {reading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={13} aria-hidden="true" />}
+              <span>{reading ? t("sidebar.bot.markingAllRead") : t("sidebar.bot.markAllRead")}</span>
+            </button>
+          )}
+          {readError && <p role="alert" className="px-1 text-[12px] text-danger">{readError}</p>}
+        </div>
+      )}
       {shown.map(([id, tasks]) => (
         <ThreadGroup key={id} id={id} count={tasks.length} open={Boolean(needle) || !folded.has(id)} onToggle={() => toggle(id)}>
           {tasks.map((task) => row(task, id === "archived"))}

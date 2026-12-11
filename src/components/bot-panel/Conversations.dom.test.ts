@@ -459,4 +459,43 @@ describe("a bot's conversations in its panel", () => {
     type(host.querySelector<HTMLInputElement>("[data-conversations-query]")!, "board");
     expect(listed()).toEqual(["deck"]);
   });
+
+  it("marks unread background conversations on the card and lets the person mark all conversations read from both the card and Threads page", async () => {
+    const unreadBot = research();
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/bots/research/read") {
+        const { threadId } = JSON.parse(String(init?.body));
+        return { bot: { ...unreadBot, unread: false, tasks: unreadBot.tasks!.map((item) => item.threadId === threadId ? { ...item, unread: false } : item) } };
+      }
+      const threadId = decodeURIComponent(path.split("/")[3]!);
+      return { messages: lines[threadId] ? [reply(threadId, lines[threadId])] : [], activeLeafId: null };
+    });
+
+    render(unreadBot);
+    expect(row("launch").querySelector('[aria-label="Unread"]')).not.toBeNull();
+    expect(row("who").querySelector('[aria-label="Unread"]')).toBeNull();
+    const cardButton = host.querySelector<HTMLButtonElement>("[data-conversations-mark-read]");
+    expect(cardButton).not.toBeNull();
+    click(cardButton);
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/bots/research/read", {
+      method: "POST",
+      body: JSON.stringify({ threadId: "launch" }),
+    }));
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "botPatched" }));
+
+    fixture.api.mockClear();
+    fixture.dispatch.mockClear();
+    page(unreadBot);
+    const pageButton = host.querySelector<HTMLButtonElement>("[data-conversations-mark-read]");
+    expect(pageButton).not.toBeNull();
+    click(pageButton);
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/bots/research/read", {
+      method: "POST",
+      body: JSON.stringify({ threadId: "launch" }),
+    }));
+    await settle();
+
+    page(research({ unread: false, tasks: tasks.map((item) => ({ ...item, unread: false })) }));
+    expect(host.querySelector("[data-conversations-mark-read]")).toBeNull();
+  });
 });

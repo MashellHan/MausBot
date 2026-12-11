@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Lightbulb, Loader2, Sparkles } from "lucide-react";
+import { CheckCheck, ChevronDown, ChevronRight, Lightbulb, Loader2, Sparkles } from "lucide-react";
 import type { MiniAppSuggestionReason, MiniAppSuggestionsRequest, MiniAppSuggestionsResult } from "../../shared/mini-apps";
 import type { Routine, RoutineRun, RoutineRunOn } from "@/lib/routines";
 import { t } from "@/lib/i18n";
+import { botVisibleUnreadCount } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
 import { pickerModelEffortLevels } from "@/lib/model-choices";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
@@ -10,6 +11,7 @@ import { usePageVisible } from "@/lib/page-visible";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { api, useStore, type Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
+import { useMarkBotRead } from "./use-mark-bot-read";
 import { ModelPicker } from "./ModelPicker";
 import { effortLabel } from "./ModelReasoningControls";
 import { modelName } from "@/lib/simple-model-menu";
@@ -59,14 +61,18 @@ function suggestionReason(reason: MiniAppSuggestionReason): string {
   }
 }
 
-export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps }: {
+export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps, onOpenThreads }: {
   bot: Bot;
   routines: Routine[];
   runs: RoutineRun[];
   defaultRunOn: RoutineRunOn;
   onOpenApps: (id?: string) => void;
+  onOpenThreads?: () => void;
 }) {
+  const { dispatch } = useStore();
   const owner = useOwnerOrAdmin();
+  const unreadCount = botVisibleUnreadCount(bot);
+  const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const advanced = useAdvancedMode();
   const nativeGuard = miniAppNativeFrameGuard();
   const visible = usePageVisible();
@@ -113,6 +119,39 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
       <BotAvatar bot={bot} size={52} state="happy" animated={false} />
       <h1 className="min-w-0 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
     </header>
+    {(unreadCount > 0 || reading || readError) && (
+      <div data-overview-unread className="space-y-1.5 rounded-xl border border-hairline/60 bg-card px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+          <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">
+            {unreadCount > 0 ? `${t("task.unreadMany")} (${unreadCount})` : t("sidebar.bot.markingAllRead")}
+          </span>
+          {onOpenThreads && (
+            <button
+              type="button"
+              data-overview-view-threads
+              onClick={onOpenThreads}
+              className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {t("sidebar.bot.simple.viewThreads")}
+            </button>
+          )}
+          {(hasUnread || reading) && (
+            <button
+              type="button"
+              data-overview-mark-read
+              disabled={reading}
+              onClick={() => { void markAllRead(); }}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-accent/12 px-2.5 py-1 text-[12px] font-medium text-accent transition-colors hover:bg-accent/18 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+            >
+              {reading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={13} aria-hidden="true" />}
+              <span>{reading ? t("sidebar.bot.markingAllRead") : t("team.markAllRead")}</span>
+            </button>
+          )}
+        </div>
+        {readError && <p role="alert" className="text-[12px] text-danger">{readError}</p>}
+      </div>
+    )}
     <OverviewModel key={`model:${bot.id}`} bot={bot} />
     <RoutinesSection key={bot.id} bot={bot} routines={routines} runs={runs} defaultRunOn={defaultRunOn} compact upcoming={!advanced} />
     <section aria-label={t("model.suggested")}>

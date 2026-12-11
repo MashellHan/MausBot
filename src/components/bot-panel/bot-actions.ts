@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { useCopyFeedback } from "@/lib/copy-text";
-import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
+import { useMarkBotRead } from "../use-mark-bot-read";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { api, useStore, type Bot } from "@/state/store";
+import { useStore, type Bot } from "@/state/store";
 import { announceArchiveNotice, archiveBotWithNotice } from "../bot-archive";
 import { moveBotsToSection } from "../bot-sections";
 import { currentArchivableBot, type BotConfirmKind } from "../Sidebar";
@@ -13,9 +13,7 @@ export function useBotActions(bot: Bot) {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const [confirm, setConfirm] = useState<BotConfirmKind | null>(null);
-  const [reading, setReading] = useState(false);
-  const [readError, setReadError] = useState<string | null>(null);
-  const readInFlight = useRef(false);
+  const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const copy = useCopyFeedback(bot.threadId);
 
   const visibleBotCount = state.bots.filter((candidate) => !candidate.hidden).length;
@@ -27,22 +25,6 @@ export function useBotActions(bot: Bot) {
 
   const togglePin = () => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !bot.pinned } });
   const duplicate = () => dispatch({ type: "duplicateBot", botId: bot.id });
-
-  const markAllRead = async () => {
-    if (readInFlight.current) return;
-    readInFlight.current = true;
-    setReading(true);
-    setReadError(null);
-    try {
-      await markBotRead(bot, api, (updated) => dispatch({ type: "botPatched", bot: updated }));
-    } catch (error) {
-      const guidance = t("sidebar.bot.markAllReadFailed");
-      setReadError(error instanceof Error ? `${guidance} ${error.message}` : guidance);
-    } finally {
-      readInFlight.current = false;
-      setReading(false);
-    }
-  };
 
   // The sidebar's own archive path: its corner notice says "Archived" with Undo, or why it failed.
   const archive = async (id: string) => {
@@ -91,7 +73,7 @@ export function useBotActions(bot: Bot) {
     markAllRead: () => void markAllRead(),
     reading,
     readError,
-    hasUnread: botUnreadThreadIds(bot).length > 0,
+    hasUnread,
     archiveBlocked: archiveHint !== undefined,
     archiveHint,
     requestArchive,

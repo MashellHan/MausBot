@@ -79,7 +79,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
       data-chathead-pill
       data-tour="bot-pill"
       onClick={onToggle}
-      title={memoryAlert ?? t("chat.openBotPanel")}
+      title={memoryAlert ?? (elsewhere > 0 ? `${t("chat.openBotPanel")} · ${t("task.otherActivity", { count: elsewhere })}` : t("chat.openBotPanel"))}
       aria-label={spoken}
       aria-expanded={open}
       aria-controls={open ? remoteClient ? BOT_PANEL_ID : COMPUTER_PANEL_ID : undefined}
@@ -109,7 +109,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
         </span>
       )}
       {elsewhere > 0 && (
-        <span role="img" data-chathead-elsewhere aria-label={t("task.otherActivity", { count: elsewhere })} className="size-1.5 shrink-0 rounded-full bg-accent" />
+        <span role="img" data-chathead-elsewhere title={t("task.otherActivity", { count: elsewhere })} aria-label={t("task.otherActivity", { count: elsewhere })} className="size-1.5 shrink-0 rounded-full bg-accent" />
       )}
       {!open && !conversation && (
         // Hidden at rest and folded into the gap, so the pill stays tight; it slides in on hover or keyboard focus.

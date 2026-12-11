@@ -4,6 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TYPEAHEAD_RESET_MS } from "@/lib/menu-keys";
 import type { Action, Task } from "@/state/store";
+const apiMock = vi.hoisted(() => vi.fn());
+vi.mock("@/state/store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store")>(),
+  api: (...args: unknown[]) => apiMock(...args),
+}));
 import { SidebarBotThreadsPeek } from "./SidebarBotThreadsPeek";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,7 +47,7 @@ const cross = async (from: Element, to: Element) => {
 const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
 const action = (threadId: string, kind: string) => sheet()!.querySelector(`[data-peek-thread="${threadId}"]`)!.parentElement!.querySelector<HTMLButtonElement>(`[data-peek-action="${kind}"]`)!;
 
-beforeEach(() => { vi.useFakeTimers(); dispatch.mockClear(); });
+beforeEach(() => { vi.useFakeTimers(); dispatch.mockClear(); apiMock.mockReset(); });
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   document.body.innerHTML = "";
@@ -243,5 +248,28 @@ describe("the sheet of a bot's other conversations", () => {
     await wait(TYPEAHEAD_RESET_MS);
     await type("n");
     expect(document.activeElement?.textContent).toBe("New thread");
+  });
+
+  it("offers Mark as read in the peek sheet when unread threads exist, clears them, and closes the sheet", async () => {
+    apiMock.mockResolvedValue({ bot: { id: "atlas", threadId: "main", unread: false, tasks: [task("main"), task("a", { unread: false })] } });
+    await mount([task("a", { unread: true })]);
+    await open();
+    const markRead = sheet()!.querySelector<HTMLButtonElement>("[data-peek-mark-read]");
+    expect(markRead).not.toBeNull();
+    await act(async () => {
+      markRead!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(apiMock).toHaveBeenCalledWith("/api/bots/atlas/read", {
+      method: "POST",
+      body: JSON.stringify({ threadId: "a" }),
+    });
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "botPatched" }));
+    expect(chevron().getAttribute("aria-expanded")).toBe("false");
+
+    await show([task("a", { unread: false })]);
+    await open();
+    expect(sheet()!.querySelector("[data-peek-mark-read]")).toBeNull();
   });
 });
