@@ -16,7 +16,7 @@ protocols:
 publish:
   - provider: github
     owner: MashellHan
-    repo: mymausbot
+    repo: MausBot
 
 directories:
   buildResources: electron/build

@@ -19,7 +19,7 @@ describe("desktop release destinations", () => {
     expect(branch).toBeGreaterThan(mirror);
   });
 
-  it.each(["MashellHan/mymausbot", "milind-soni/OpenMausBot"])("keeps legacy mirroring scoped to its owner in %s", repository => {
+  it.each(["MashellHan/MausBot", "milind-soni/OpenMausBot"])("keeps legacy mirroring scoped to its owner in %s", repository => {
     const expected = repository === "milind-soni/OpenMausBot";
     const context = { github: { repository }, steps: { pin: { outputs: { should_release: "true" } } } };
     for (const name of ["Refuse to overwrite a published legacy mirror", "Mirror the same draft for installed legacy clients"]) {
@@ -29,7 +29,7 @@ describe("desktop release destinations", () => {
   });
 
   it.each([
-    ["MashellHan/mymausbot", ["MashellHan/mymausbot"]],
+    ["MashellHan/MausBot", ["MashellHan/MausBot"]],
     ["milind-soni/OpenMausBot", ["milind-soni/OpenMausBot", "milind-soni/openmausbot-releases"]],
   ])("verifies only the release destinations owned by %s", (repository, expected) => {
     const run = release.jobs.assemble.steps.find((step: { name?: string }) => step.name === "Prove release drafts contain the exact staged bytes").run;

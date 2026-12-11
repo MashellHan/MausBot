@@ -1,7 +1,7 @@
 # MausBot development team
 
 The user is 大雄 (menha). This dedicated Herdr team develops the standalone
-personal repository `MashellHan/mymausbot` (`fork=false`) in
+personal repository `MashellHan/MausBot` (`fork=false`) in
 `/Users/mengxionghan/workspace/OpenMausBot`. `origin` targets this repository;
 `upstream` remains the read-only `milind-soni/OpenMausBot` repository.
 `legacy-fork` names the old `MashellHan/openmausbot` repository and its historical
@@ -262,7 +262,7 @@ Chinese text. Code comments must also be in English. Keep actual conversation,
 task and automation identifiers in local handoff records, not public documents.
 Respect upstream AGENTS.md, required hooks/checks and verification fixtures.
 Consult the github-accounts skill for identity and repository-specific auth.
-Verify `origin` points to `MashellHan/mymausbot`; push feature branches and PRs
+Verify `origin` points to `MashellHan/MausBot`; push feature branches and PRs
 only there. Never push to read-only `upstream` or historical `legacy-fork`. Map
 old PR and issue numbers through the authoritative migration mapping before
 citing their new counterparts.

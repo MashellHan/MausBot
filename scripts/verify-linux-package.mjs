@@ -72,8 +72,8 @@ function requireUpdaterTarget(resources, label) {
   const updateFile = path.join(resources, "app-update.yml");
   requireFile(updateFile);
   const update = readFileSync(updateFile, "utf8");
-  if (!/^owner: MashellHan$/m.test(update) || !/^repo: mymausbot$/m.test(update)) {
-    fail(`${label} app-update.yml does not point at MashellHan/mymausbot`);
+  if (!/^owner: MashellHan$/m.test(update) || !/^repo: MausBot$/m.test(update)) {
+    fail(`${label} app-update.yml does not point at MashellHan/MausBot`);
   }
 }
 

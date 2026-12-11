@@ -7,7 +7,7 @@ import { startFakeDocker } from "./fake-compose-fixture.ts";
 
 const SCRIPT = join(import.meta.dirname, "..", "..", "infra", "deploy", "update.sh");
 
-const REPO = "ghcr.io/mashellhan/mymausbot";
+const REPO = "ghcr.io/mashellhan/mausbot";
 const posix = process.platform !== "win32";
 
 const id = (letter: string) => `sha256:${letter.repeat(64)}`;
