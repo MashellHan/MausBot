@@ -112,9 +112,11 @@ describe("sidebar thread visibility", () => {
     const rows = tasks.map((task) => ({ ...task, queued: task.threadId === "9" }));
     expect(visibleSidebarThreads(rows, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "9"]);
   });
-  it("never hides an older approval just because its busy flag is false", () => {
-    const rows = tasks.map((task) => ({ ...task, busy: false, activity: task.threadId === "9" ? "waiting-on-you" as const : "idle" as const }));
-    expect(visibleSidebarThreads(rows, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "9"]);
+  it("keeps an older live blocking approval visible, and lets finished-turn resting cards fold normally", () => {
+    const blocking = tasks.map((task) => ({ ...task, busy: task.threadId === "9", activity: task.threadId === "9" ? "waiting-on-you" as const : "idle" as const }));
+    expect(visibleSidebarThreads(blocking, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "9"]);
+    const resting = tasks.map((task) => ({ ...task, busy: false, activity: task.threadId === "9" ? "waiting-on-you" as const : "idle" as const }));
+    expect(visibleSidebarThreads(resting, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5"]);
   });
   it("shows Queued only for idle threads, preserving Working and Waiting", () => {
     const render = (busy = false, activity?: "waiting-on-you") => renderToStaticMarkup(createElement(SidebarThreadRow, {
@@ -210,7 +212,7 @@ describe("threads a bot opened", () => {
     expect(waiting).toContain('aria-label="Unread"');
     expect(waiting).toContain("opened by Scout");
     const rows = Array.from({ length: 9 }, (_, index) => ({ threadId: String(index), title: `Thread ${index}` }));
-    const opened = [...rows, { threadId: "qa", title: "QA PR 245", openedBy, activity: "waiting-on-you" as const, busy: false }];
+    const opened = [...rows, { threadId: "qa", title: "QA PR 245", openedBy, activity: "waiting-on-you" as const, busy: true }];
     expect(visibleSidebarThreads(opened, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "qa"]);
   });
 });
@@ -218,7 +220,7 @@ describe("threads a bot opened", () => {
 describe("snoozed threads", () => {
   const rows = Array.from({ length: 9 }, (_, index) => ({ threadId: String(index), title: `Thread ${index}` }));
   it("never strands an approval: a snoozed thread that is waiting on the person stays visible", () => {
-    const snoozed = [...rows, { threadId: "approval", title: "Approve deploy", snoozedUntil: 0, activity: "waiting-on-you" as const, busy: false }];
+    const snoozed = [...rows, { threadId: "approval", title: "Approve deploy", snoozedUntil: 0, activity: "waiting-on-you" as const, busy: true }];
     expect(visibleSidebarThreads(snoozed, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "approval"]);
   });
   it("folds an idle snoozed thread out of the default list while show-all and search still list it", () => {
@@ -272,7 +274,7 @@ describe("threads a bot opened", () => {
     expect(waiting).toContain('aria-label="Unread"');
     expect(waiting).toContain("opened by Scout");
     const rows = Array.from({ length: 9 }, (_, index) => ({ threadId: String(index), title: `Thread ${index}` }));
-    const opened = [...rows, { threadId: "qa", title: "QA PR 245", openedBy, activity: "waiting-on-you" as const, busy: false }];
+    const opened = [...rows, { threadId: "qa", title: "QA PR 245", openedBy, activity: "waiting-on-you" as const, busy: true }];
     expect(visibleSidebarThreads(opened, "0").map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "qa"]);
   });
 });
@@ -507,7 +509,7 @@ describe("orderedSidebarThreads", () => {
       task("unread", { unread: true }),
       task("queued", { queued: true }),
       task("working", { activity: "working" }),
-      task("waiting", { activity: "waiting-on-you" }),
+      task("waiting", { busy: true, activity: "waiting-on-you" }),
     ], "none");
     expect(ordered.map((t) => t.threadId)).toEqual(["waiting", "working", "queued", "unread"]);
   });
@@ -525,7 +527,7 @@ describe("orderedSidebarThreads", () => {
     const ordered = orderedSidebarThreads([
       task("idle"),
       task("active"),
-      task("waiting", { activity: "waiting-on-you" }),
+      task("waiting", { busy: true, activity: "waiting-on-you" }),
     ], "active");
     expect(ordered.map((t) => t.threadId)).toEqual(["waiting", "active", "idle"]);
   });

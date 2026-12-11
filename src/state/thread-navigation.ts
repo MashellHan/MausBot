@@ -1,3 +1,4 @@
+import { isBlockingWait } from "@/lib/blocking-wait";
 import { notificationTrayPinned } from "@/lib/notification-preferences";
 import { openPersonWait, overtakenQuestions, restingOnPerson } from "../../shared/person-wait";
 import { signInWaits } from "../../shared/sign-in-request";
@@ -72,7 +73,7 @@ function openBotDestination(
 
 const markRank = (task: RowThread): number | null => {
   if (task.routineRunId) return null;
-  if (task.activity === "waiting-on-you") return 0;
+  if (isBlockingWait(task)) return 0;
   if (task.archivedAt !== undefined) return null;
   if (task.unread) return 1;
   return task.busy || task.activity === "working" ? 2 : null;
@@ -106,7 +107,9 @@ export function openBotRow(
     if (messageId) dispatch({ type: "focusMessage", threadId, messageId });
   };
   const waiting = teamChats() ? null : waitingMarkedThread(bot, threadsShown);
-  if (waiting && waiting !== botOpensTo(bot, threadsShown) && !(_onScreen && waiting === bot.threadId)) return open(waiting, true);
+  if (waiting && (waiting !== botOpensTo(bot, threadsShown) || (_onScreen && waiting === bot.threadId))) {
+    return open(waiting, waiting !== bot.threadId);
+  }
   openBotDestination(dispatch, bot, threadsShown, open);
 }
 
@@ -115,9 +118,9 @@ function waitingMarkedThread(bot: BotRow, threadsShown: boolean): string | null 
   return marked && waitingThread(bot, marked) ? marked : null;
 }
 
-function waitingThread(bot: BotRow, threadId: string): boolean {
+export function waitingThread(bot: Pick<NotificationThreadOwner, "threadId" | "tasks"> & { activity?: string; busy?: boolean }, threadId: string): boolean {
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
-  return (task ? task.activity : threadId === bot.threadId ? bot.activity : undefined) === "waiting-on-you";
+  return task ? isBlockingWait(task) : threadId === bot.threadId && isBlockingWait(bot);
 }
 
 /** The newest waiting handoff (sign-in card with a non-empty reason/instruction) in `rows`, or null. */
@@ -132,14 +135,31 @@ function newestWaitingHandoff(rows: readonly Message[]): string | null {
 
 /** The wait to focus on the loaded page, or none when older messages remain and the page lacks the selected branch's leaf:
  * such a page would be read as one flat branch, so the caller fetches the whole thread first. */
-function waitingMessageId(bot: BotRow): string | undefined {
+export function waitingMessageId(bot: BotRow): string | undefined {
   if (!bot.messages) return undefined;
   if (bot.hasMore === true && !!bot.activeLeafId && !bot.messages.some((message) => message.id === bot.activeLeafId)) return undefined;
   const path = visibleMessages({ messages: bot.messages, activeLeafId: bot.activeLeafId });
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
-  const openWait = task ? task.busy : bot.busy;
+  const openWait = task ? task.busy !== false : bot.busy !== false;
   // A running turn's approval still counts; a question the person has written past does not, busy or not.
   return newestWaitingHandoff(path) ?? (openWait ? openPersonWait(path, overtakenQuestions(path, false)) : restingOnPerson(path))?.messageId;
+}
+
+/** Opens a specific thread on `bot`, jumping directly to its waiting card when it is blocked waiting on the person. */
+export function openBotTaskThread(
+  dispatch: (action: Action) => void,
+  bot: BotRow,
+  threadId: string,
+  threadsShown: boolean,
+): void {
+  const waiting = waitingThread(bot, threadId);
+  const switchTask = threadId !== bot.threadId;
+  const loaded = !switchTask && bot.switchingTo === undefined;
+  const messageId = waiting && loaded ? waitingMessageId(bot) : undefined;
+  const focusWait = waiting && (switchTask || !loaded || (!messageId && bot.hasMore === true));
+  if (switchTask || focusWait) return openBotThread(dispatch, bot, threadId, threadsShown, focusWait);
+  dispatch({ type: "select", id: bot.id });
+  if (messageId) dispatch({ type: "focusMessage", threadId, messageId });
 }
 
 /** After a switch to a waiting thread: focuses its wait, or, when the page that came back does not reach it (or lacks the
@@ -197,7 +217,7 @@ export function openThread(
   if (group) {
     dispatch({ type: "select", id: group.id });
     if (group.threadId !== target.threadId) dispatch({ type: "switchGroupTask", groupId: group.id, threadId: target.threadId });
-  } else if (owner) openBotThread(dispatch, owner, target.threadId, threadsShown);
+  } else if (owner) openBotThread(dispatch, owner, target.threadId, threadsShown, waitingThread(owner, target.threadId));
   else if (named) openBot(dispatch, named, threadsShown);
   dispatch({ type: "revealThread", threadId: target.threadId });
   if (group || owner) return true;

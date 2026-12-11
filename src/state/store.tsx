@@ -1892,6 +1892,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() => createAppStore<AppState, Action, ServerFrame>(reducer, initialStoreStateFromPwaCache(withRememberedTrayPin(restoreBotSettingsSection(initialState)))));
   const rawDispatch = store.dispatch, state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const stateRef = useRef(state), selectionRevision = useRef(0);
+  const readsInFlight = useRef(new Map<string, { covers: number; again: boolean }>()).current;
+  const readSeq = useRef(new Map<string, number>()).current;
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  const sendBotRead = useCallback((botId: string, threadId: string | undefined, key: string, covers: number) => {
+    readsInFlight.set(key, { covers, again: false });
+    readSeq.set(key, (readSeq.get(key) ?? 0) + 1);
+    void remoteFetch(`/api/bots/${botId}/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) }).catch(() => {}).finally(() => {
+      const open = readsInFlight.get(key); readsInFlight.delete(key);
+      if (open?.again && mountedRef.current) sendBotRead(botId, threadId, key, open.covers);
+    });
+  }, [readsInFlight, readSeq]);
+  const requestBotRead = useCallback((botId: string, threadId: string | undefined, covers: number) => {
+    const key = `${botId}:${threadId ?? ""}`, open = readsInFlight.get(key);
+    if (!open) sendBotRead(botId, threadId, key, covers);
+    else if (covers > open.covers) readsInFlight.set(key, { covers, again: true });
+  }, [readsInFlight, sendBotRead]);
   stateRef.current = state;
   usePwaCacheSync(state, rawDispatch, () => stateRef.current);
   const showThreads = useShowThreads();
@@ -2594,6 +2611,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const revision = (navigation.get(action.botId) ?? 0) + 1;
           navigation.set(action.botId, revision);
           const selectedAtStart = selectionRevision.current;
+          const switchReadKey = action.type === "switchTask" ? `${action.botId}:${action.threadId}` : "";
+          const readSeqAtStart = switchReadKey ? (readSeq.get(switchReadKey) ?? 0) : 0;
           const ready = action.type === "newTask"
             ? botPatchQueue.flush(action.botId)
             : Promise.resolve();
@@ -2606,7 +2625,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               if (!r?.bot) { if (action.type === "switchTask") rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId }); return; }
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
+              const switchedTask = action.type === "switchTask" ? r.bot.tasks?.find((task) => task.threadId === action.threadId) : undefined;
+              const switchedUnread = action.type === "switchTask" && Boolean(switchedTask ? switchedTask.unread : r.bot.threadId === action.threadId && r.bot.unread);
               dispatch({ type: "taskSwitched", bot: r.bot });
+              if (action.type === "switchTask" && switchedUnread && selectionRevision.current === selectedAtStart && store.getState().activeView === "chat" && (readSeq.get(switchReadKey) ?? 0) === readSeqAtStart) {
+                requestBotRead(action.botId, action.threadId, switchedTask?.updatedAt ?? 0);
+              }
               if (selectsAfterCreation) rawDispatch({ type: "select", id: action.botId });
               else if (action.type === "switchTask" && action.focusWait && selectionRevision.current === selectedAtStart)
                 focusSwitchedWait(rawDispatch, store.getState(), action.botId, action.threadId, action.whole ? undefined : dispatch);
@@ -2895,16 +2919,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     let hydrationFallback: ReturnType<typeof setTimeout> | undefined;
 
-    // One read per conversation at a time, covering its newest message (the task's updatedAt). An unread frame meanwhile
-    // with a newer message asks for exactly one more once it finishes; one re-announcing what the read covers does not.
-    const readsInFlight = new Map<string, { covers: number; again: boolean }>();
-    const sendRead = (botId: string, threadId: string | undefined, key: string, covers: number): void => {
-      readsInFlight.set(key, { covers, again: false });
-      void remoteFetch(`/api/bots/${botId}/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) }).catch(() => {}).finally(() => {
-        const open = readsInFlight.get(key); readsInFlight.delete(key);
-        if (open?.again && alive) sendRead(botId, threadId, key, open.covers);
-      });
-    };
+
     const stopFrames = store.handleFrames((frame) => { handleFrame(frame); stateRef.current = store.getState(); });
     handleFrame = (frame) => {
       if (frame.kind === "config") {
@@ -2953,19 +2968,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           rawDispatch({ type: "threadActive", threadId: frame.threadId, activeLeafId: frame.activeLeafId });
           break;
         case "bot": {
+          const current = store.getState();
           const bot = frame.bot as BotAnnouncement, serverUnread = bot.unread;
-          markVisibleBotThreadsRead(stateRef.current, bot, isPageAttended(), (_path, threadId, newest) => {
-            const read = `${bot.id}:${threadId}`, open = readsInFlight.get(read);
-            if (!open) sendRead(bot.id, threadId, read, newest);
-            else if (newest > open.covers) readsInFlight.set(read, { covers: newest, again: true });
-          });
-          if (frame.tasksPartial && serverUnread && !bot.unread) bot.unread = unreadBeyondFrame(stateRef.current.bots.find((known) => known.id === bot.id), bot);
+          markVisibleBotThreadsRead(current, bot, isPageAttended(), (_path, threadId, newest) => requestBotRead(bot.id, threadId, newest));
+          if (frame.tasksPartial && serverUnread && !bot.unread) bot.unread = unreadBeyondFrame(current.bots.find((known) => known.id === bot.id), bot);
           rawDispatch({ type: "botPatched", bot: withTaskWrites({ ...bot, ...botPatchQueue.overlayFor(bot.id) }), ...(frame.tasksPartial ? { tasksPartial: true as const } : {}) });
           break;
         }
         case "group": {
           const group = frame.group as Partial<Group> & { id: string };
-          markVisibleGroupThreadsRead(stateRef.current, group, isPageAttended());
+          markVisibleGroupThreadsRead(store.getState(), group, isPageAttended());
           rawDispatch({ type: "groupPatched", group });
           break;
         }
@@ -3117,21 +3129,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const lastFocusProbe = useRef(0);
   useEffect(() => {
-    const onFocus = () => {
+    const markShownReadOnFocus = (attended: boolean) => {
+      if (!attended) return;
+      const current = store.getState();
+      if (current.activeView !== "chat" || !current.selectedId) return;
+      const openBot = current.bots.find((b) => b.id === current.selectedId);
+      if (openBot) {
+        const copy: BotAnnouncement = { ...openBot, tasks: openBot.tasks?.map((task) => ({ ...task })) };
+        let posted = false;
+        markVisibleBotThreadsRead(current, copy, true, (_path, threadId, newest) => { posted = true; requestBotRead(openBot.id, threadId, newest); });
+        if (posted) rawDispatch({ type: "botPatched", bot: copy });
+        return;
+      }
+      const openGroup = current.groups.find((g) => g.id === current.selectedId);
+      if (openGroup) {
+        const copy: Partial<Group> & { id: string } = { ...openGroup, tasks: openGroup.tasks?.map((task) => ({ ...task })) };
+        let posted = false;
+        markVisibleGroupThreadsRead(current, copy, true, (path, threadId) => {
+          posted = true;
+          void remoteFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) }).catch(() => {});
+        });
+        if (posted) rawDispatch({ type: "groupPatched", group: copy });
+      }
+    };
+    const probeOnReturn = () => {
       if (isRemoteClientSession()) return;
       const now = Date.now();
       if (now - lastFocusProbe.current < 30_000) return; // a status read can run engine CLIs, and a Keychain prompt refocuses the window
       lastFocusProbe.current = now;
       void refreshInstances({ cached: true });
     };
+    const onFocus = () => { markShownReadOnFocus(true); probeOnReturn(); };
     window.addEventListener("focus", onFocus);
-    const onVisible = () => { if (document.visibilityState === "visible") onFocus(); };
+    const onVisible = () => { if (document.visibilityState === "visible") { markShownReadOnFocus(isPageAttended()); probeOnReturn(); } };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refreshInstances]);
+  }, [refreshInstances, requestBotRead, store]);
 
   const flushBotPatches = useCallback(
     (botId: string) => botPatchQueue.flush(botId),

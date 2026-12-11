@@ -5,6 +5,7 @@ import { avatarCropRadius, botAvatarProfile } from "../../shared/bot-avatar";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
 import { BotAvatar } from "./Avatar";
 import { stateForBot } from "@/lib/mascot";
+import { botHasBlockingWait, isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
 import { searchMatchesThreads } from "@/lib/search-disclosure";
 import { lastNonReceipt } from "@/lib/receipts";
@@ -181,7 +182,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   const visible = useVisibleMessages(bot);
   const hasThreadList = botHasThreadList(bot, query);
   const activityTasks = sidebarBotActivityTasks(bot, pendingQueued);
-  const waiting = bot.activity === "waiting-on-you" || activityTasks.some((task) => task.activity === "waiting-on-you");
+  const waiting = botHasBlockingWait(bot) || activityTasks.some(isBlockingWait);
   const working = !waiting && (Boolean(bot.busy) || activityTasks.some((task) => task.busy || task.activity === "working"));
   const unread = bot.unread || activityTasks.some((task) => task.unread);
   const noticing = useUnreadNotice(Boolean(bot.unread));

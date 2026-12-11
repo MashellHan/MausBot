@@ -77,6 +77,7 @@ import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { roomThreadRunningIds, roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { RoomQueueList } from "./RoomQueueList";
 import { JumpToLatestButton } from "./JumpToLatestButton";
+import { activeWaitingTarget, WaitingJumpBar } from "./WaitingJumpBar";
 import { useTeammates } from "@/state/team-people";
 import { RoomWorkingFolder } from "./RoomWorkingFolder";
 import { RoomBulletin } from "./RoomBulletin";
@@ -443,6 +444,8 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
     transcriptShown: !setupPending,
     hasMore: group.hasMore, rests: staysInView,
   });
+  const waitingTarget = useMemo(() => activeWaitingTarget(group.messages, { busy: threadWorking, room: true }), [group.messages, threadWorking]);
+  const waitingTargetDrawn = Boolean(waitingTarget && windowedMessages.some((message) => message.id === waitingTarget.messageId));
   const unreadDivider = useUnreadDivider({ threadId: group.threadId, messages: group.messages, following });
 
   useEffect(() => setFolderOpen(false), [group.id]);
@@ -644,6 +647,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
       )}
 
       <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
+      <WaitingJumpBar target={waitingTarget} drawn={waitingTargetDrawn} scrollRef={scrollRef} transcriptRef={transcriptRef} onJump={() => { if (waitingTarget) dispatch({ type: "focusMessage", threadId: group.threadId, messageId: waitingTarget.messageId }); }} />
       <GroupCallOverlay group={group} members={members} />
       <RoomComposer
         key={group.threadId}
