@@ -42,8 +42,9 @@ before proceeding. A missing file in that checkout is not a missing policy.
   `agents-catalog-goldens`, snapshots/goldens,
   `.agents/team/upstream-sync-state.json`). If a PR genuinely cannot be split
   below those thresholds, its description must include
-  `Split justification: <reason>` explaining why splitting would break
-  atomicity; otherwise Reviewers issue `SOURCE_REJECT` requiring a split first.
+  `Split-Exception: <reason>` explaining why splitting would break
+  atomicity; otherwise Reviewers MUST issue `REQUEST_CHANGES` (`SOURCE_REJECT`)
+  requiring a split first.
 - Freeze a coherent source candidate and start review/CI alongside remaining
   isolated UI acceptance. Pending evidence stays pending; only changed inputs,
   findings or a failed check justify another check/review of that scope.

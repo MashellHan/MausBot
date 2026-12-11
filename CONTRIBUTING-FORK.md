@@ -26,9 +26,9 @@ protocol identifiers compatible, and preserve upstream attribution during sync.
   `src/locales/*.json` catalogs/hashes other than `en.json`,
   `agents-catalog-goldens`, snapshots/goldens,
   `.agents/team/upstream-sync-state.json`). Any PR exceeding either threshold
-  must state `Split justification: <reason>` in the PR body explaining why
-  splitting would break atomicity, or Reviewers will reject it (`SOURCE_REJECT`)
-  for splitting.
+  must state `Split-Exception: <reason>` in the PR body explaining why
+  splitting would break atomicity, or Reviewers MUST issue `REQUEST_CHANGES`
+  (`SOURCE_REJECT`) requiring a split before reviewing further.
 - Lead owns every open PR, including drafts. Twelve hours without observed
   activity and twenty-four hours open are advisory process-scan targets. Record
   the blocker, owner and next action; continue required review/checks and retain
