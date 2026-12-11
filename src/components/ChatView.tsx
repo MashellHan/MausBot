@@ -359,7 +359,7 @@ const MessagesList = memo(function MessagesList({
             </div>
           );
         }
-        const m = item.message;
+        const m = item.kind === "files" ? item.messages[0]! : item.message;
         const row = (() => {
           if (isCancelledTranscriptRow(m)) {
             return (
@@ -428,7 +428,7 @@ const MessagesList = memo(function MessagesList({
                   onSubmitEdit={onSubmitEdit}
                   onRegenerate={m.id === lastBotTextId && !m.automation && canRetryLast ? onRegenerate : undefined}
                   replyTarget={lookups.replyTarget(m)}
-                  onReply={onReply} forked={forked.has(m.id)} earlierRound={earlier.get(m.id)}
+                  onReply={onReply} forked={forked.has(m.id)} earlierRound={earlier.get(m.id)} fileGroup={item.kind === "files" ? item.messages : undefined}
                 />
               ));
             }

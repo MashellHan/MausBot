@@ -4,7 +4,8 @@ import type { ConfigStatus } from "@/state/store";
 import { cacheDesktopCapabilities, initialDesktopCapabilities } from "./desktop";
 import { createEndpointer, fishSpeech } from "./fish-speech";
 import { t } from "./i18n";
-import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, fishListeningReady, listenKeyId, listensHere, missingListenKey, recordsClips, speechBridge } from "./speech";
+import { CALL_PAUSE_MS_DEFAULT } from "../../shared/live-call";
+import { callSpeechEndFix, callSpeechEndNote, fishListeningReady, listenKeyId, listensHere, missingListenKey, recordsClips, speechBridge } from "./speech";
 
 const withDictation = (dictation: DesktopCapabilities["dictation"]): DesktopCapabilities =>
   ({ ...initialDesktopCapabilities(), dictation });
@@ -101,7 +102,7 @@ describe("listening readiness", () => {
   });
 });
 
-describe("CALL_ENDPOINT_MS", () => {
+describe("the default call pause", () => {
   const FRAME = 64;
   const run = (endpoint: number, quietMs: number) => {
     const heard = createEndpointer(endpoint, FRAME);
@@ -112,13 +113,13 @@ describe("CALL_ENDPOINT_MS", () => {
   };
 
   it("keeps listening through a short thinking pause in a call", () => {
-    expect(CALL_ENDPOINT_MS).toBeGreaterThanOrEqual(1_500);
-    expect(run(CALL_ENDPOINT_MS, 1_200)).toBe("speaking");
+    expect(CALL_PAUSE_MS_DEFAULT).toBeGreaterThanOrEqual(1_500);
+    expect(run(CALL_PAUSE_MS_DEFAULT, 1_200)).toBe("speaking");
   });
 
   it("still ends the turn once the person has stopped speaking", () => {
-    expect(CALL_ENDPOINT_MS).toBeLessThanOrEqual(2_500);
-    expect(run(CALL_ENDPOINT_MS, CALL_ENDPOINT_MS + FRAME)).toBe("done");
+    expect(CALL_PAUSE_MS_DEFAULT).toBeLessThanOrEqual(2_500);
+    expect(run(CALL_PAUSE_MS_DEFAULT, CALL_PAUSE_MS_DEFAULT + FRAME)).toBe("done");
   });
 });
 
