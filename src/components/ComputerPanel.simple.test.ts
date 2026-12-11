@@ -24,7 +24,9 @@ const fixture = vi.hoisted(() => {
     own: 0,
     seed: {} as Record<string, unknown>,
     config: {} as FeatureFlagConfig & { cloudHome?: boolean; box?: { configured: boolean; last4?: string }; computerName?: string; hostLabel?: string },
+    peerConfigs: {} as Record<string, FeatureFlagConfig & { cloudHome?: boolean; box?: { configured: boolean; last4?: string }; computerName?: string; hostLabel?: string }>,
     instances: [] as InstanceInfo[],
+    peerInstances: {} as Record<string, InstanceInfo[]>,
     android: false,
     dispatch: (() => {}) as (...args: unknown[]) => void,
     api: (() => Promise.resolve({})) as (...args: unknown[]) => Promise<unknown>,
@@ -96,7 +98,9 @@ vi.mock("@/state/store", async (importOriginal) => ({
     state: {
       bots: [],
       config: { box: { configured: true }, ...fixture.config },
+      peerConfigs: fixture.peerConfigs,
       instances: fixture.instances,
+      peerInstances: fixture.peerInstances,
       computerControl: {},
       routines: [],
       routineRuns: [],
@@ -209,7 +213,9 @@ beforeEach(() => {
   fixture.seed = {};
   phaseIndex = -1;
   fixture.config = { features: { browser: true }, browserEngine: { kind: "engine" } };
+  fixture.peerConfigs = {};
   fixture.instances = [engine()];
+  fixture.peerInstances = {};
   fixture.android = false;
   fixture.dispatch = vi.fn();
   fixture.api = vi.fn(() => Promise.resolve({ features: { browser: true } }));
@@ -462,6 +468,20 @@ describe("Where the bot works", () => {
     expect(placeLine(remote)).toBe("Scout can use your files and apps on MacMini-2.");
     // Local config remains untouched for local bots.
     expect(fixture.config.computerName).toBe("LocalBook");
+  });
+
+  it("uses peerInstances and peerConfigs for Where works when a remote peer bot is selected", () => {
+    fixture.instances = [];
+    fixture.peerConfigs = {
+      "peer-mini2": { computerName: "MacMini-2", features: { browser: false } },
+    };
+    fixture.peerInstances = {
+      "peer-mini2": [engine()],
+    };
+    const remote = render(makeBot({ id: "peer:peer-mini2:scout", peerId: "peer-mini2", peerName: "MacMini-2", computer: "local" }));
+    const localTile = grid(remote).find((node) => text(node.props.children).startsWith("MacMini-2"))!;
+    expect(localTile.props.disabled).toBe(false);
+    expect(placeLine(remote)).toBe("Scout can use your files and apps on MacMini-2.");
   });
 
   it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {
