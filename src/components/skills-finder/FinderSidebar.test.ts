@@ -36,7 +36,8 @@ const LINKED_FOLDER: LinkedSkillFolder = {
   id: "lf-1",
   label: "Shared Prompts",
   path: "/tmp/shared-prompts",
-  skillCount: 1,
+  scope: { allBots: true, departments: [], bots: [] },
+  count: 1,
 };
 
 function makeSnapshot(overrides: Partial<WorkspaceSkillsSnapshot> = {}): WorkspaceSkillsSnapshot {
@@ -47,11 +48,11 @@ function makeSnapshot(overrides: Partial<WorkspaceSkillsSnapshot> = {}): Workspa
       makeSkill({ id: "s-linked", name: "Linked Skill", origin: "linked", containerId: "lf-1", scope: { allBots: false, departments: [], bots: [] } }),
     ],
     devices: [
-      { id: "dev-cloud", label: "Cloud", kind: "cloud", status: "online", botIds: ["b-eng"], count: 1 },
+      { id: "dev-cloud", label: "Cloud", kind: "cloud", status: "online", botIds: ["b-eng"] },
     ],
     computerLocations: [
-      { id: "comp-active", label: "~/.claude/skills", path: "/Users/me/.claude/skills", exists: true, count: 2, sourceKind: "claude" },
-      { id: "comp-empty", label: "~/.empty", path: "/Users/me/.empty", exists: false, count: 0, sourceKind: "claude" },
+      { id: "comp-active", source: "claude", label: "~/.claude/skills", path: "/Users/me/.claude/skills", exists: true, count: 2 },
+      { id: "comp-empty", source: "claude", label: "~/.empty", path: "/Users/me/.empty", exists: false, count: 0 },
     ],
     linkedFolders: [LINKED_FOLDER],
     ...overrides,
@@ -200,7 +201,7 @@ describe("FinderSidebar", () => {
       snapshot: makeSnapshot({
         localAvailable: false,
         devices: [],
-        computerLocations: [{ id: "comp-empty", label: "Missing", path: "/none", exists: false, count: 0, sourceKind: "claude" }],
+        computerLocations: [{ id: "comp-empty", source: "claude", label: "Missing", path: "/none", exists: false, count: 0 }],
         linkedFolders: [],
       }),
     });
