@@ -121,6 +121,9 @@ export interface ConfigStatus {
     /** Voice note with every reply, for every bot without its own choice. Absent from older servers. */
     everyReply?: boolean;
     playbackRate?: VoicePlaybackRate;
+    /** Quiet after the person stops speaking, in milliseconds, before a Take turns call ends their turn. Absent from older
+     * servers, where the 1.7 s default applies. */
+    callPauseMs?: number;
     /** Fish Audio speech model; present only while Fish is the provider. */
     fishModel?: FishTtsModel;
     fishSynthesis?: FishSynthesis;
