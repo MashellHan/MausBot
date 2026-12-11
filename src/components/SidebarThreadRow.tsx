@@ -1,8 +1,9 @@
 import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArchiveRestore, BellOff, Check, ChevronRight, Clock, Clock3, FolderInput, Link2, Link2Off, Loader2, Monitor, MoreHorizontal, Pencil, Pin, PinOff, RefreshCw, Trash2 } from "lucide-react";
-import type { Action, AppState, BotProject, Task } from "@/state/store";
+import { Archive, ArchiveRestore, BellOff, Check, ChevronRight, CircleCheck, Clock, Clock3, FolderInput, Link2, Link2Off, Loader2, Monitor, MoreHorizontal, Pencil, Pin, PinOff, RefreshCw, Trash2 } from "lucide-react";
+import type { Action, AppState, Bot, BotProject, InstanceInfo, Task } from "@/state/store";
+import { threadOwnModel, ThreadModelMark } from "./BotModelBadge";
 import { api } from "@/state/store";
 import type { RoutineRun } from "@/lib/routines";
 import { isBlockingWait } from "@/lib/blocking-wait";
@@ -29,7 +30,7 @@ import { readAheadIntent } from "@/state/use-thread-prefetch";
 
 export { isSnoozed, orderedThreadList };
 
-type ThreadRowTask = Pick<Task, "threadId" | "title" | "sharedChat" | "private" | "shared" | "sharedWith" | "projectId" | "busy" | "activity" | "unread" | "openedBy" | "closedBy" | "archivedAt" | "snoozedUntil" | "waitingForTeammates" | "link" | "turnStartedAt"> & {
+type ThreadRowTask = Pick<Task, "threadId" | "title" | "sharedChat" | "private" | "shared" | "sharedWith" | "projectId" | "busy" | "activity" | "unread" | "openedBy" | "closedBy" | "archivedAt" | "snoozedUntil" | "waitingForTeammates" | "link" | "turnStartedAt" | "modelSelection"> & {
   queued?: boolean;
   pinned?: boolean;
   createdAt?: number;
@@ -308,6 +309,9 @@ type ThreadRowProps = {
   /** The row sits under an Archived heading, which already says so. */
   inArchive?: boolean;
   subagentMessages?: readonly import("@/state/store").Message[];
+  /** With `instances`: a sidebar row marks a conversation that runs on another model than this, its bot's. */
+  defaultModel?: Bot["modelSelection"];
+  instances?: InstanceInfo[];
 };
 
 const sameFields = <T extends object>(a: T, b: T): boolean => {
@@ -318,7 +322,7 @@ const sameFields = <T extends object>(a: T, b: T): boolean => {
 const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { task, ...next }: ThreadRowProps): boolean =>
   sameFields(previousTask, task) && sameFields(previous, next);
 
-export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onRefreshPermissions, activityLabel: liveActivity, now, selectMode = false, checked = false, onToggleSelect, panel = false, preview, place, main = false, inArchive = false, subagentMessages }: ThreadRowProps) {
+export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onRefreshPermissions, activityLabel: liveActivity, now, selectMode = false, checked = false, onToggleSelect, panel = false, preview, place, main = false, inArchive = false, subagentMessages, defaultModel, instances }: ThreadRowProps) {
   const activityLabel = useHeldText(liveActivity);
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
   const [webLink, setWebLink] = useState<string | null>(null);
@@ -350,6 +354,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   const updatedStamp = formatUpdatedAt(updatedAt);
   const updatedLabel = now === undefined ? updatedStamp : threadUpdatedLabel(updatedAt, now);
   const closed = Boolean(task.closedBy) && !status;
+  const ownModel = !panel && defaultModel && instances ? threadOwnModel(task, { modelSelection: defaultModel }, instances) : null;
   const archived = isArchived(task);
   const snoozed = isSnoozed(task);
   const tickable = isTickable(task);
@@ -397,8 +402,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
     return () => { observer?.disconnect(); window.removeEventListener("resize", keepOnScreen); };
   }, [menu]);
   const markers = <>
+    {ownModel && <ThreadModelMark model={ownModel} />}
     {task.pinned === true && <Pin size={11} className="shrink-0 text-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-    {waiting ? (placed ? null : <span className="shrink-0 text-[12px] font-medium leading-4 text-warning">{t("task.waiting")}</span>) : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <><SubagentBadge messages={subagentMessages ?? []} threadId={task.threadId} /><Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /></> : task.queued ? <span className="shrink-0 text-[10px] text-ink-secondary">{t("task.queued")}</span> : null}
+    {waiting ? (placed ? null : <span className="shrink-0 text-[12px] font-medium leading-4 text-warning">{t("task.waiting")}</span>) : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <><SubagentBadge messages={subagentMessages ?? []} threadId={task.threadId} /><Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /></> : task.queued ? <span className="shrink-0 text-[10px] text-ink-secondary">{t("task.queued")}</span> : closed && !panel ? <CircleCheck size={12} role="img" data-thread-done="" className="shrink-0 text-ink-tertiary" aria-label={t("task.closed")} /> : null}
     {task.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unread")} />}
   </>;
   const heading = <span className={cn("flex min-w-0 flex-1 items-baseline gap-1.5", panel && !placed && "pe-6")}>
