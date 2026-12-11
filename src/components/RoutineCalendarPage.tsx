@@ -1,3 +1,6 @@
+import { activeRoomMembers, roomCanRunGoal, preferredRoomLead } from "@/lib/routine-room";
+import { RoutineModelPicker, sameRoutineModel } from "@/components/routines/RoutineModelPicker";
+import type { ModelSelection } from "@/state/store";
 import { boatCapableEngine } from "@/lib/remote-desktop";
 import {
   useEffect,
@@ -110,35 +113,6 @@ export type EventSeed = {
   routine?: Routine;
   call?: CalendarCall;
 };
-
-/** No group is a goal in one bot's own chat, which any active bot can lead. */
-function activeRoomMembers(group: Group | undefined, bots: Bot[]): Bot[] {
-  if (!group) return bots.filter((bot) => !bot.hidden);
-  return group.memberIds.flatMap((id) => {
-    const bot = bots.find((candidate) => candidate.id === id);
-    return bot && !bot.hidden ? [bot] : [];
-  });
-}
-
-function roomCanRunGoal(group: Group): boolean {
-  if (group.dm) return false;
-  const hasSetupMarker =
-    Object.prototype.hasOwnProperty.call(group, "setupCompletedAt") ||
-    Object.prototype.hasOwnProperty.call(group, "setupSkippedAt");
-  return !hasSetupMarker ||
-    group.setupCompletedAt != null ||
-    group.setupSkippedAt != null ||
-    (group.messages?.length ?? 0) > 0;
-}
-
-function preferredRoomLead(group: Group | undefined, bots: Bot[], preferredId?: string): Bot | undefined {
-  const members = activeRoomMembers(group, bots);
-  const explicitLeadId = group?.defaultResponder.kind === "member" ? group.defaultResponder.botId : undefined;
-  return members.find((bot) => bot.id === preferredId)
-    ?? members.find((bot) => bot.id === explicitLeadId)
-    ?? members.find((bot) => bot.chiefOfStaff)
-    ?? members[0];
-}
 
 export function nextHour(): number {
   const date = new Date(Date.now() + 60 * 60_000);
@@ -320,9 +294,10 @@ export function EventEditor({
     ? toLocalDateInput(schedule.endsAt)
     : toLocalDateInput(addDays(startOfDay(Math.max(Date.now(), initialAt)), 7)));
   const [botIds, setBotIds] = useState(lockedBotId ? [lockedBotId] : existingRoutine ? [existingRoutine.botId] : existingCall?.botIds ?? seed.botIds);
+  const [modelSelection, setModelSelection] = useState<ModelSelection | null>(seed.routine?.modelSelection ?? null);
   const [resultsThreadId, setResultsThreadId] = useState<string | null | undefined>(() => (existingRoutine ? existingRoutine.resultsThreadId : seed.resultsThreadId ?? resultsOfPlace(state, botIds[0])) ?? null);
   const selectBots = (ids: string[]) => {
-    if (ids[0] !== botIds[0]) setResultsThreadId(resultsOfPlace(state, ids[0]) ?? null);
+    if (ids[0] !== botIds[0]) { setResultsThreadId(resultsOfPlace(state, ids[0]) ?? null); if (!existingRoutine) setModelSelection(null); }
     setBotIds(ids);
   };
   const [routineTarget, setRoutineTarget] = useState<RoutineTarget>(existingRoutine?.target ?? "bot");
@@ -337,7 +312,13 @@ export function EventEditor({
   const [attachmentPendingCount, setAttachmentPendingCount] = useState(0);
   const attachmentPending = attachmentPendingCount > 0;
   const fileInput = useRef<HTMLInputElement>(null);
-  const cloudReady = Boolean(state.config?.box.configured && botIds.length > 0 && botIds.every(id => boatCapableEngine(state.instances, bots.find(bot => bot.id === id)?.modelSelection.instanceId)?.snapshot.state === "available"));
+  const modelEditable = !creatingBot && !existingRoutine?.botIds?.length;
+  const modelAllowed = kind === "routine" && routineTarget === "bot" && recurrence !== "limit_reset" && modelEditable;
+  const convertingType = existingRoutine?.target === "bot" && existingRoutine.schedule.type !== "limit_reset" && (routineTarget === "room-goal" || recurrence === "limit_reset");
+  // Hiding the field does not mean the person chose default. Only a change to an incompatible routine type clears it.
+  const selectedModel = modelAllowed ? modelSelection : modelEditable && convertingType ? null : existingRoutine?.modelSelection ?? null;
+  const modelChanged = modelEditable && !sameRoutineModel(existingRoutine?.modelSelection, selectedModel);
+  const cloudReady = Boolean(state.config?.box.configured && botIds.length > 0 && botIds.every(id => boatCapableEngine(state.instances, (selectedModel ?? bots.find(bot => bot.id === id)?.modelSelection)?.instanceId)?.snapshot.state === "available"));
   const rooms = state.groups.filter(roomCanRunGoal);
   const selectedRoom = rooms.find((group) => group.id === groupId);
   const roomMembers = selectedRoom ? activeRoomMembers(selectedRoom, state.bots) : bots;
@@ -466,6 +447,7 @@ export function EventEditor({
           endsAt: intervalEndsAt,
         });
         if (!nextSchedule) throw new Error(cron?.error || t("routines.error.invalidSchedule"));
+        if (modelChanged && runOn === "cloud" && !cloudReady) throw new Error(t("routines.model.cloudUnavailable"));
         const input: RoutineInput = {
           name,
           prompt: description,
@@ -473,6 +455,7 @@ export function EventEditor({
           botId: lockedBotId ?? botIds[0] ?? "",
           groupId: routineTarget === "room-goal" && groupId ? groupId : null,
           runOn: routineTarget === "room-goal" ? "maus" : runOn,
+          ...(modelChanged ? { modelSelection: selectedModel } : {}),
           enabled: existingRoutine && (existingRoutine.enabled || !isDone(existingRoutine, savedAt)) ? undefined : true,
           schedule: nextSchedule,
           durationMinutes,
@@ -535,7 +518,8 @@ export function EventEditor({
     || runOn === "cloud"
     || timeoutMinutes != null
     || runOnStartup
-    || overlap === "queue");
+    || overlap === "queue"
+    || (modelAllowed && modelSelection != null));
 
   useModalDialog(dialogRef, onClose);
 
@@ -781,6 +765,9 @@ export function EventEditor({
   const resultsControl = kind === "routine" && !isRoomGoal && <div className={cn(advanced && "ml-8")}>
             <ResultsDestination bot={bots.find((bot) => bot.id === botIds[0])} value={resultsThreadId} allowCurrent={Boolean(existingRoutine)} onChange={setResultsThreadId} />
           </div>;
+  const modelControl = modelAllowed && <div className={cn(advanced && "ml-8")}>
+            <RoutineModelPicker bot={bots.find((bot) => bot.id === botIds[0])} value={modelSelection} onChange={setModelSelection} />
+          </div>;
   const attachmentsRow = (
           <div className="flex items-start gap-4">
             <Paperclip size={18} className="mt-2.5 shrink-0 text-ink-secondary" />
@@ -926,6 +913,7 @@ export function EventEditor({
             </div>
           </div>
 
+          {advanced && modelControl}
           {advanced && resultsControl}
           <div className="flex items-start gap-4">
             <FileText size={18} className="mt-2.5 shrink-0 text-ink-secondary" />
@@ -962,6 +950,7 @@ export function EventEditor({
                     {repeatDetails}
                     {runLimitControls}
                   </div>
+                  {modelControl}
                   {resultsControl}
                   {attachmentsRow}
                   {runOnRow}
