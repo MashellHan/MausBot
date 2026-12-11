@@ -18,6 +18,17 @@ protocol identifiers compatible, and preserve upstream attribution during sync.
   purpose. Keep useful checkpoints; do not split changes just to inflate counts.
 - Use one focused feature branch and PR per reviewable outcome. Open drafts
   early for visibility, then mark ready with evidence when the slice works.
+- Enforce single-responsibility atomic PRs: one independent feature, bugfix, or
+  submodule per PR (never bundle unrelated changes together, and route even small
+  fixes through a PR—never push directly to `main`). Standard feature/fix PRs
+  target `<= 400` effective changed lines (additions + deletions) and `<= 15`
+  effective files, excluding generated/bulk files (`pnpm-lock.yaml`, generated
+  `src/locales/*.json` catalogs/hashes other than `en.json`,
+  `agents-catalog-goldens`, snapshots/goldens,
+  `.agents/team/upstream-sync-state.json`). Any PR exceeding either threshold
+  must state `Split-Exception: <reason>` in the PR body explaining why
+  splitting would break atomicity, or Reviewers MUST issue `REQUEST_CHANGES`
+  (`SOURCE_REJECT`) requiring a split before reviewing further.
 - Lead owns every open PR, including drafts. Twelve hours without observed
   activity and twenty-four hours open are advisory process-scan targets. Record
   the blocker, owner and next action; continue required review/checks and retain
