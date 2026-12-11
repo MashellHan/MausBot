@@ -51,8 +51,8 @@ function makeSnapshot(overrides: Partial<WorkspaceSkillsSnapshot> = {}): Workspa
       { id: "dev-cloud", label: "Cloud", kind: "cloud", status: "online", botIds: ["b-eng"] },
     ],
     computerLocations: [
-      { id: "comp-active", source: "claude", label: "~/.claude/skills", path: "/Users/me/.claude/skills", exists: true, count: 2 },
-      { id: "comp-empty", source: "claude", label: "~/.empty", path: "/Users/me/.empty", exists: false, count: 0 },
+      { id: "comp-active", source: "claudeCode", label: "~/.claude/skills", path: "/Users/me/.claude/skills", exists: true, count: 2 },
+      { id: "comp-empty", source: "claudeCode", label: "~/.empty", path: "/Users/me/.empty", exists: false, count: 0 },
     ],
     linkedFolders: [LINKED_FOLDER],
     ...overrides,
@@ -201,7 +201,7 @@ describe("FinderSidebar", () => {
       snapshot: makeSnapshot({
         localAvailable: false,
         devices: [],
-        computerLocations: [{ id: "comp-empty", source: "claude", label: "Missing", path: "/none", exists: false, count: 0 }],
+        computerLocations: [{ id: "comp-empty", source: "claudeCode", label: "Missing", path: "/none", exists: false, count: 0 }],
         linkedFolders: [],
       }),
     });
