@@ -169,8 +169,43 @@ export function createTailnetAutoSync({
     }
   }
 
+  async function verifyFallbackDescriptor(origin, expectedEnvironmentId) {
+    try {
+      const response = await fetchImpl(`${origin}/.well-known/openmausbot/environment`, {
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { accept: "application/json" },
+      });
+      if (!response?.ok) {
+        await response?.body?.cancel?.().catch(() => {});
+        return null;
+      }
+      const body = await response.json().catch(() => null);
+      const envId = typeof body?.environmentId === "string" ? body.environmentId.trim() : "";
+      if (!envId) return null;
+      if (expectedEnvironmentId && envId !== expectedEnvironmentId) return null;
+      return envId;
+    } catch {
+      return null;
+    }
+  }
+
+  async function authenticateWithFallback(origin, fallbackOrigin, expectedEnvironmentId, { force = false } = {}) {
+    if (await authenticatePeer(origin, { force })) {
+      return { origin, usedFallback: false, environmentId: expectedEnvironmentId ?? null };
+    }
+    const fallback = cleanOrigin(fallbackOrigin);
+    if (!fallback || fallback === origin) return null;
+    const verifiedEnvId = await verifyFallbackDescriptor(fallback, expectedEnvironmentId);
+    if (!verifiedEnvId) return null;
+    if (!(await authenticatePeer(fallback, { force }))) return null;
+    return { origin: fallback, usedFallback: true, environmentId: verifiedEnvId };
+  }
+
   async function readPeerBots(peer, { alreadyAuthed = false, force = false } = {}) {
-    const fetchBots = () => fetchImpl(`${peer.origin}/api/bots?messages=0`, {
+    const fetchBotsFrom = (origin) => fetchImpl(`${origin}/api/bots?messages=0`, {
       credentials: "include",
       cache: "no-store",
       redirect: "error",
@@ -178,17 +213,63 @@ export function createTailnetAutoSync({
       headers: { accept: "application/json" },
     });
 
+    const tryFallback = async () => {
+      if (peer.sameAccount !== true || !peer.fallbackOrigin || peer.fallbackOrigin === peer.origin) return null;
+      const verifiedEnvId = await verifyFallbackDescriptor(peer.fallbackOrigin, peer.environmentId);
+      if (!verifiedEnvId) return null;
+      const authed = await authenticatePeer(peer.fallbackOrigin, { force });
+      if (!authed) return null;
+      const registered = await Promise.resolve()
+        .then(() => registerPeer({
+          origin: peer.fallbackOrigin,
+          previousOrigin: peer.origin,
+          previousId: peer.id,
+          name: peer.name,
+          environmentId: verifiedEnvId,
+        }))
+        .catch(() => null);
+      verifiedOrigins.delete(peer.origin);
+      const nextPeer = {
+        ...peer,
+        id: registered?.id ?? peer.id,
+        name: String(registered?.name || peer.name || "").replace(/\.local$/i, "").trim() || peer.name,
+        origin: peer.fallbackOrigin,
+        environmentId: verifiedEnvId,
+        discovered: true,
+      };
+      try {
+        const res = await fetchBotsFrom(nextPeer.origin);
+        if (!res.ok) {
+          await res.body?.cancel?.().catch(() => {});
+          return null;
+        }
+        const body = await res.json();
+        verifiedOrigins.add(nextPeer.origin);
+        return { state: "ready", bots: parsePeerBots(body, nextPeer), peer: nextPeer };
+      } catch {
+        return null;
+      }
+    };
+
     try {
-      let response = await fetchBots();
+      let response = await fetchBotsFrom(peer.origin);
       if (response.status === 401 || response.status === 403) {
         await response.body?.cancel?.().catch(() => {});
         if (alreadyAuthed || peer.sameAccount !== true) return { state: "signin", bots: [] };
         const authed = await authenticatePeer(peer.origin, { force });
-        if (!authed) return { state: "signin", bots: [] };
-        response = await fetchBots();
+        if (!authed) {
+          const fallbackResult = await tryFallback();
+          if (fallbackResult) return fallbackResult;
+          return { state: "signin", bots: [] };
+        }
+        response = await fetchBotsFrom(peer.origin);
       }
       if (!response.ok) {
         await response.body?.cancel?.().catch(() => {});
+        if (response.status === 401 || response.status === 403) {
+          const fallbackResult = await tryFallback();
+          if (fallbackResult) return fallbackResult;
+        }
         return { state: response.status === 401 || response.status === 403 ? "signin" : "offline", bots: [] };
       }
       const body = await response.json();
@@ -197,6 +278,8 @@ export function createTailnetAutoSync({
       }
       return { state: "ready", bots: parsePeerBots(body, peer) };
     } catch {
+      const fallbackResult = await tryFallback();
+      if (fallbackResult) return fallbackResult;
       return { state: "offline", bots: [] };
     }
   }
@@ -288,18 +371,36 @@ export function createTailnetAutoSync({
         };
 
         const snapshot = await discoverPeers({ force, sameAccountOnly: true, includeSaved: true }).catch(() => ({ tailnetReady: false, peers: [] }));
-        const sameAccountOrigins = new Set(
-          snapshot?.tailnetReady && Array.isArray(snapshot.peers)
-            ? snapshot.peers
-              .filter((discovered) => discovered?.sameAccount === true)
-              .map((discovered) => cleanOrigin(discovered.origin))
-              .filter(Boolean)
-            : [],
-        );
-        const targets = new Map();
-        for (const saved of savedPeers() ?? []) {
+        const sameAccountOrigins = new Set();
+        const discoveredByOrigin = new Map();
+        if (snapshot?.tailnetReady && Array.isArray(snapshot.peers)) {
+          for (const discovered of snapshot.peers) {
+            if (discovered?.sameAccount !== true) continue;
+            const orig = cleanOrigin(discovered.origin);
+            const fallback = cleanOrigin(discovered.fallbackOrigin);
+            if (orig) {
+              sameAccountOrigins.add(orig);
+              discoveredByOrigin.set(orig, discovered);
+            }
+            if (fallback) {
+              sameAccountOrigins.add(fallback);
+              if (!discoveredByOrigin.has(fallback)) discoveredByOrigin.set(fallback, discovered);
+            }
+          }
+        }
+        const savedList = (savedPeers() ?? []).filter((saved) => {
           const orig = cleanOrigin(saved?.origin);
-          if (!orig || orig === localOrig) continue;
+          return Boolean(orig && orig !== localOrig);
+        });
+        const savedOriginSet = new Set(savedList.map((saved) => cleanOrigin(saved.origin)));
+        const targets = new Map();
+        for (const saved of savedList) {
+          const orig = cleanOrigin(saved.origin);
+          const matched = discoveredByOrigin.get(orig);
+          const fallbackOrig = cleanOrigin(matched?.fallbackOrigin);
+          // If both the primary 443 origin and its :8799 fallback are saved, prefer the working fallback entry.
+          if (fallbackOrig && fallbackOrig !== orig && savedOriginSet.has(fallbackOrig)) continue;
+          if (targets.has(orig) || (fallbackOrig && targets.has(fallbackOrig))) continue;
           const isSameAccount = sameAccountOrigins.has(orig) || verifiedOrigins.has(orig);
           const cleanName = typeof saved.name === "string" ? saved.name.replace(/\.local$/i, "").trim() : "";
           const normalized = saved.tailnetAuto === undefined && isSameAccount
@@ -309,6 +410,8 @@ export function createTailnetAutoSync({
             id: normalized?.id ?? saved.id,
             name: cleanName || normalized?.name || new URL(orig).hostname,
             origin: orig,
+            ...(fallbackOrig && fallbackOrig !== orig && fallbackOrig !== localOrig ? { fallbackOrigin: fallbackOrig } : {}),
+            ...(matched?.environmentId ? { environmentId: matched.environmentId } : {}),
             local: false,
             discovered: false,
             sameAccount: isSameAccount,
@@ -319,23 +422,27 @@ export function createTailnetAutoSync({
           const candidates = snapshot.peers.filter((discovered) => {
             if (discovered?.status !== "ready" || discovered?.sameAccount !== true) return false;
             const orig = cleanOrigin(discovered.origin);
-            return Boolean(orig && orig !== localOrig && !targets.has(orig));
+            const fallback = cleanOrigin(discovered.fallbackOrigin);
+            return Boolean(orig && orig !== localOrig && !targets.has(orig) && (!fallback || !targets.has(fallback)));
           });
           await Promise.all(candidates.map(async (discovered) => {
             const orig = cleanOrigin(discovered.origin);
             if (!orig) return;
+            const fallback = cleanOrigin(discovered.fallbackOrigin);
+            const safeFallback = fallback && fallback !== localOrig ? fallback : null;
             // Only persist and sync a newly discovered peer after same-account authentication succeeds.
-            const authed = await authenticatePeer(orig, { force });
-            if (!authed) return;
+            const authResult = await authenticateWithFallback(orig, safeFallback, discovered.environmentId, { force });
+            if (!authResult) return;
+            const workingOrigin = authResult.origin;
             const cleanDiscoveredName = String(discovered.label || discovered.hostName || discovered.dnsName || "").replace(/\.local$/i, "").trim();
             const registered = await Promise.resolve()
-              .then(() => registerPeer({ origin: orig, name: cleanDiscoveredName || discovered.dnsName, environmentId: discovered.environmentId }))
+              .then(() => registerPeer({ origin: workingOrigin, name: cleanDiscoveredName || discovered.dnsName, environmentId: authResult.environmentId ?? discovered.environmentId }))
               .catch(() => null);
             if (registered?.id) {
-              targets.set(orig, {
+              targets.set(workingOrigin, {
                 id: registered.id,
                 name: String(registered.name || cleanDiscoveredName || discovered.hostName || "").replace(/\.local$/i, "").trim() || discovered.dnsName,
-                origin: orig,
+                origin: workingOrigin,
                 local: false,
                 discovered: true,
                 sameAccount: true,
@@ -356,10 +463,15 @@ export function createTailnetAutoSync({
         await Promise.all([...targets.values()].map(async (target) => {
           const previous = peerState.get(target.id);
           const result = await readPeerBots(target, { alreadyAuthed: target.alreadyAuthed === true, force });
-          if (target.sameAccount === true || result.state === "ready" || verifiedOrigins.has(target.origin)) {
-            nextIds.add(target.id);
-            peerState.set(target.id, {
-              ...target,
+          const effective = result.peer ?? target;
+          if (result.peer && result.peer.origin !== target.origin) {
+            targets.delete(target.origin);
+            targets.set(effective.origin, effective);
+          }
+          if (effective.sameAccount === true || result.state === "ready" || verifiedOrigins.has(effective.origin)) {
+            nextIds.add(effective.id);
+            peerState.set(effective.id, {
+              ...effective,
               state: result.state,
               bots: result.state === "ready" ? result.bots : (previous?.bots ?? []),
             });
@@ -528,11 +640,27 @@ export function installDesktopTailnetAutoSync(deps) {
     localRequest: deps.localRequest,
     localHostName: deps.localHostName,
     accountEmail: deps.accountEmail,
-    registerPeer: ({ origin, name }) => {
+    registerPeer: ({ origin, name, previousOrigin }) => {
       const cleanName = typeof name === "string" ? name.replace(/\.local$/i, "").trim() : name;
-      const state = deps.environments();
+      let state = deps.environments();
+      const stale = previousOrigin && previousOrigin !== origin
+        ? state.environments.find((entry) =>
+          entry.origin === previousOrigin
+          && entry.kind !== "local"
+          && !entry.home
+          && !entry.cloud
+          && !entry.team)
+        : null;
       const existing = state.environments.find((entry) => entry.origin === origin);
       if (existing) {
+        if (stale) {
+          state = {
+            ...state,
+            ...(state.activeId === stale.id ? { activeId: existing.id } : {}),
+            environments: state.environments.filter((entry) => entry !== stale),
+          };
+          deps.persistEnvironments(state);
+        }
         const shouldMarkAuto = !existing.home && !existing.cloud && !existing.team && existing.tailnetAuto === undefined;
         if (shouldMarkAuto || (existing.tailnetAuto === true && cleanName && existing.name !== cleanName)) {
           const updated = deps.withEnvironment(state, { origin, name: cleanName || existing.name, tailnetAuto: true }, deps.randomUUID);
@@ -540,6 +668,21 @@ export function installDesktopTailnetAutoSync(deps) {
           return updated.environments.find((entry) => entry.origin === origin) ?? existing;
         }
         return existing;
+      }
+      if (stale) {
+        const replaced = {
+          ...stale,
+          kind: "remote",
+          origin,
+          name: cleanName || stale.name,
+          tailnetAuto: true,
+        };
+        const updated = {
+          ...state,
+          environments: state.environments.map((entry) => (entry === stale ? replaced : entry)),
+        };
+        deps.persistEnvironments(updated);
+        return replaced;
       }
       const next = deps.withEnvironment(state, { origin, name: cleanName, tailnetAuto: true }, deps.randomUUID);
       deps.persistEnvironments(next);

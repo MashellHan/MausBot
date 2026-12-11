@@ -128,7 +128,7 @@ export function createTailnetPeerDiscovery({
   const filterSaved = (snapshot) => {
     const saved = readSavedOrigins(savedOrigins);
     if (saved.size === 0 || snapshot.peers.length === 0) return snapshot;
-    const peers = snapshot.peers.filter((peer) => !saved.has(peer.origin));
+    const peers = snapshot.peers.filter((peer) => !saved.has(peer.origin) && (!peer.fallbackOrigin || !saved.has(peer.fallbackOrigin)));
     return peers.length === snapshot.peers.length ? snapshot : { ...snapshot, peers };
   };
 
@@ -149,12 +149,14 @@ export function createTailnetPeerDiscovery({
         result = null;
       }
       if (result?.status === "ready" && typeof result.environmentId === "string" && result.environmentId) {
+        const fallbackOrigin = candidate.https ? candidates[1].origin : null;
         return {
           status: "ready",
           environmentId: result.environmentId,
           label: result.label || peer.hostName || dnsName.split(".")[0],
           version: result.version ?? null,
           origin: candidate.origin,
+          ...(fallbackOrigin ? { fallbackOrigin } : {}),
           https: candidate.https,
           dnsName,
           hostName: peer.hostName || dnsName.split(".")[0],
