@@ -431,4 +431,114 @@ describe("injected mausApp runtime SDK", () => {
     expect(posted.some((entry) => entry.message.id === "teardown-1" && "result" in entry.message)).toBe(true);
     await expect(mausApp.query("q-after")).rejects.toMatchObject({ name: "MausAppError", code: "CLOSED" });
   });
+
+  it("bridges mausApp.copyText and navigator.clipboard.writeText with gesture gating and drag-selection click guard", async () => {
+    const frameDoc = miniAppFrameDocument(makeDocument(), true);
+    expect(frameDoc.srcdoc).toContain("-webkit-user-select:text;user-select:text;-webkit-touch-callout:default");
+    const sdkSource = extractSdkScript(frameDoc.srcdoc);
+
+    const posted: Array<{ message: Record<string, unknown>; targetOrigin: string }> = [];
+    const parent = {
+      postMessage(message: Record<string, unknown>, targetOrigin: string) {
+        posted.push({ message, targetOrigin });
+      },
+    };
+    const docListeners = new Map<string, Array<{ fn: (ev: any) => void; capture: boolean }>>();
+    const rootAttrs = new Map<string, string>();
+    const rootEl = {
+      lang: "",
+      style: { colorScheme: "", setProperty: vi.fn() },
+      setAttribute: (k: string, v: string) => rootAttrs.set(k, v),
+      removeAttribute: (k: string) => rootAttrs.delete(k),
+      getAttribute: (k: string) => rootAttrs.get(k) ?? null,
+    };
+    let selectionText = "";
+    let selectionCollapsed = true;
+    const winListeners = new Map<string, Array<(ev: any) => void>>();
+    const fakeClipboard = { writeText: vi.fn(async (_text: string) => { throw new DOMException("Not allowed", "NotAllowedError"); }) };
+    const fakeNavigator = { userActivation: { isActive: false }, clipboard: fakeClipboard };
+    const fakeWindow: Record<string, unknown> = {
+      origin: "null",
+      parent,
+      getSelection: () => ({ isCollapsed: selectionCollapsed, toString: () => selectionText }),
+      addEventListener(type: string, handler: (ev: any) => void) {
+        const list = winListeners.get(type) ?? [];
+        list.push(handler);
+        winListeners.set(type, list);
+      },
+    };
+    const fakeDocument = {
+      documentElement: rootEl,
+      addEventListener(type: string, handler: (ev: any) => void, capture?: boolean) {
+        const list = docListeners.get(type) ?? [];
+        list.push({ fn: handler, capture: Boolean(capture) });
+        docListeners.set(type, list);
+      },
+      removeEventListener: vi.fn(),
+      querySelector: () => null,
+    };
+
+    const runner = new Function("window", "document", "navigator", "URL", sdkSource);
+    runner(fakeWindow, fakeDocument, fakeNavigator, { createObjectURL: vi.fn(), revokeObjectURL: vi.fn() });
+
+    const sendFromHost = (data: unknown) => {
+      for (const h of winListeners.get("message") ?? []) h({ source: parent, data });
+    };
+    const initMsg = posted.find((e) => e.message.method === "ui/initialize")!.message;
+    sendFromHost({ jsonrpc: "2.0", id: initMsg.id, result: { hostCapabilities: { openLinks: true }, hostContext: { theme: "light" } } });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const mausApp = fakeWindow.mausApp as MausAppRuntimeApi & { copyText(text: string): Promise<boolean> };
+    expect(typeof mausApp.copyText).toBe("function");
+
+    // 1. Without user gesture, copyText resolves false and does not post clipboard-write
+    expect(await mausApp.copyText("no gesture")).toBe(false);
+    expect(posted.some((e) => e.message.type === "clipboard-write")).toBe(false);
+
+    // 2. Trusted click unlocks gesture window and bridges navigator.clipboard.writeText fallback
+    for (const entry of docListeners.get("click") ?? []) {
+      if (entry.capture) entry.fn({ isTrusted: true, target: null });
+    }
+    const writePromise = fakeClipboard.writeText("copied via fallback");
+    await Promise.resolve();
+    await Promise.resolve();
+    const clipReq = posted.find((e) => e.message.type === "clipboard-write")!;
+    expect(clipReq.message.text).toBe("copied via fallback");
+    sendFromHost({ mausMiniApp: 1, type: "clipboard-result", id: clipReq.message.id, ok: true });
+    await expect(writePromise).resolves.toBeUndefined();
+
+    // 3. Drag-selection (> 4px) with non-empty selection stops click on non-interactive targets
+    const dispatchDoc = (type: string, ev: Record<string, unknown>) => {
+      for (const entry of docListeners.get(type) ?? []) {
+        if (entry.capture) entry.fn(ev);
+      }
+    };
+    selectionText = "Selected cell text";
+    selectionCollapsed = false;
+    const stopPropagation = vi.fn();
+    const preventDefault = vi.fn();
+    const nonInteractiveTarget = { closest: () => null };
+    dispatchDoc("pointerdown", { isTrusted: true, button: 0, clientX: 10, clientY: 10, target: nonInteractiveTarget });
+    dispatchDoc("pointermove", { clientX: 25, clientY: 12, target: nonInteractiveTarget });
+    dispatchDoc("click", { isTrusted: true, target: nonInteractiveTarget, stopPropagation, preventDefault });
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+
+    // 4. Interactive target (button) still receives click even with selection
+    const stopBtn = vi.fn();
+    const preventBtn = vi.fn();
+    const buttonTarget = { closest: (sel: string) => sel.includes("button") ? {} : null };
+    dispatchDoc("pointerdown", { isTrusted: true, button: 0, clientX: 10, clientY: 10, target: buttonTarget });
+    dispatchDoc("pointermove", { clientX: 25, clientY: 12, target: buttonTarget });
+    dispatchDoc("click", { isTrusted: true, target: buttonTarget, stopPropagation: stopBtn, preventDefault: preventBtn });
+    expect(stopBtn).not.toHaveBeenCalled();
+
+    // 5. Normal click without drag (<= 4px) is not blocked even if selection exists
+    const stopTap = vi.fn();
+    dispatchDoc("pointerdown", { isTrusted: true, button: 0, clientX: 10, clientY: 10, target: nonInteractiveTarget });
+    dispatchDoc("pointermove", { clientX: 12, clientY: 11, target: nonInteractiveTarget });
+    dispatchDoc("click", { isTrusted: true, target: nonInteractiveTarget, stopPropagation: stopTap, preventDefault: vi.fn() });
+    expect(stopTap).not.toHaveBeenCalled();
+  });
 });

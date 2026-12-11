@@ -30,6 +30,7 @@ export const APP_THEME_STYLE = [
   "--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}",
   ":where(html){-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
   ":where(body){font-family:var(--font-sans);line-height:1.385;color:var(--color-text-primary)}",
+  ":where(body,main,article,section,table,td,th,p,li,pre,code,dd,dt){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}",
 ].join("");
 
 /** The page's text selection, read by the desktop host beside the bridge: { text, left, bottom }, or { text: "" } once gone. */

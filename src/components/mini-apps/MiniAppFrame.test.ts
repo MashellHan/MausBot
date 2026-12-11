@@ -1748,4 +1748,65 @@ describe("persistent Mini App frame", () => {
       mount.retire();
     }
   });
+
+  it("handles clipboard-write safely with engagement, initialization, and length guards", async () => {
+    const copySpy = vi.fn(async () => true);
+    vi.stubGlobal("ogb", { platform: "darwin", copyText: copySpy, app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true } });
+    vi.stubGlobal("navigator", { clipboard: undefined });
+    const mount = mountMiniAppFrame({ container, document, state, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage");
+    const sendOpaque = (data: unknown) => window.dispatchEvent(new MessageEvent("message", {
+      source: view as unknown as MessageEventSource, origin: "null", data,
+    }));
+    try {
+      // Uninitialized frame is rejected
+      sendOpaque({ mausMiniApp: 1, type: "clipboard-write", id: "clip-uninit", text: "hello" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "clip-uninit")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "clip-uninit")?.[0]).toMatchObject({
+        type: "clipboard-result", id: "clip-uninit", ok: false,
+      });
+      expect(copySpy).not.toHaveBeenCalled();
+
+      sendOpaque({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+
+      // Non-engaged frame is rejected
+      sendOpaque({ mausMiniApp: 1, type: "clipboard-write", id: "clip-unengaged", text: "hello" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "clip-unengaged")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "clip-unengaged")?.[0]).toMatchObject({
+        type: "clipboard-result", id: "clip-unengaged", ok: false, error: "Interact with this Mini App before copying.",
+      });
+      expect(copySpy).not.toHaveBeenCalled();
+
+      // Engage frame
+      vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
+      vi.spyOn(window.document, "activeElement", "get").mockReturnValue(mount.iframe);
+      mount.iframe.dispatchEvent(new Event("pointerenter"));
+      mount.iframe.dispatchEvent(new Event("focus"));
+      await new Promise((r) => setTimeout(r, 10));
+
+      // Non-string or overlong text is rejected
+      sendOpaque({ mausMiniApp: 1, type: "clipboard-write", id: "clip-empty", text: "" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "clip-empty")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "clip-empty")?.[0]).toMatchObject({
+        type: "clipboard-result", id: "clip-empty", ok: false,
+      });
+
+      sendOpaque({ mausMiniApp: 1, type: "clipboard-write", id: "clip-huge", text: "a".repeat(10_000_001) });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "clip-huge")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "clip-huge")?.[0]).toMatchObject({
+        type: "clipboard-result", id: "clip-huge", ok: false,
+      });
+
+      // Valid engaged write succeeds and preserves whitespace
+      sendOpaque({ mausMiniApp: 1, type: "clipboard-write", id: "clip-ok", text: "  copied text\n" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "clip-ok")).toBe(true));
+      expect(copySpy).toHaveBeenCalledWith("  copied text\n");
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "clip-ok")?.[0]).toMatchObject({
+        type: "clipboard-result", id: "clip-ok", ok: true,
+      });
+    } finally {
+      mount.retire();
+    }
+  });
 });

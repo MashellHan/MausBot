@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { appVersion } from "@/lib/app-links";
 import { activeLocale } from "@/lib/i18n";
 import { isRemotePwaMode, remoteFetch } from "@/lib/pwa-transport";
+import { copyText } from "@/lib/copy-text";
 import { api, ApiError } from "@/state/store";
 import { utf8Bytes } from "../../../shared/app";
 import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR, LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID } from "../../../shared/local-dashboard";
@@ -37,6 +38,7 @@ import {
 const MAX_ARGUMENT_BYTES = 64 * 1024;
 const MAX_RESULT_BYTES = 1_000_000;
 const MAX_READS_PER_MINUTE = 240;
+const CLIPBOARD_TEXT_MAX_CHARS = 256 * 1024;
 export const MINI_APP_FRAME_NAME_PREFIX = "maus-mini-app:";
 const ALLOWED_GITHUB_MEDIA_MIME = new Set([
   "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "video/mp4", "video/webm",
@@ -280,6 +282,16 @@ export function mountMiniAppFrame(options: {
         : { result }),
     }, "*");
   };
+  const replyClipboard = (id: string, ok: boolean, error?: string) => {
+    if (!active) return;
+    host?.iframe.contentWindow?.postMessage({
+      mausMiniApp: 1,
+      type: "clipboard-result",
+      id,
+      ok,
+      ...(error ? { error } : {}),
+    }, "*");
+  };
   const handle = (event: MessageEvent) => {
     if (!active || !host || !host.iframe.contentWindow || event.source !== host.iframe.contentWindow) return;
     if (sitePresentation?.receive(event, host.iframe, frameInitialized)) return;
@@ -430,6 +442,34 @@ export function mountMiniAppFrame(options: {
           if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
           replyKv(id, undefined, err instanceof Error ? err.message : "Failed to delete preferences.");
         });
+      return;
+    }
+    if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "clipboard-write") {
+      const id = typeof event.data.id === "string" && event.data.id && event.data.id.length <= 100 ? event.data.id : "";
+      if (!id) return;
+      if (event.origin !== "null" || !canRunMiniAppFrame() || !frameInitialized
+        || state.status !== "active" || document.app.status !== "active"
+        || state.appId !== document.app.id || state.revision !== document.app.revision) {
+        return replyClipboard(id, false, "Clipboard access is unavailable.");
+      }
+      const engaged = typeof (host as { engaged?: () => boolean }).engaged === "function"
+        ? (host as { engaged: () => boolean }).engaged()
+        : false;
+      if (!engaged) {
+        return replyClipboard(id, false, "Interact with this Mini App before copying.");
+      }
+      const text = event.data.text;
+      if (typeof text !== "string" || text.length === 0 || text.length > CLIPBOARD_TEXT_MAX_CHARS) {
+        return replyClipboard(id, false, "Clipboard text is empty or too long.");
+      }
+      void copyText(text, { preserveWhitespace: true }).then((result) => {
+        if (!active) return;
+        if (result === "copied") replyClipboard(id, true);
+        else replyClipboard(id, false, "Failed to write to clipboard.");
+      }).catch(() => {
+        if (!active) return;
+        replyClipboard(id, false, "Failed to write to clipboard.");
+      });
       return;
     }
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "action-invoke") {
