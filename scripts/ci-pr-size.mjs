@@ -1,5 +1,5 @@
 // Automated CI gate that checks PR effective size (files and lines) and requires
-// an explicit `Split justification:` when thresholds are exceeded.
+// an explicit `Split-Exception: <reason>` when thresholds are exceeded.
 import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ export const MAX_EFFECTIVE_LINES = 400;
 export const MAX_EFFECTIVE_FILES = 15;
 
 const EXCLUDED_LOCKFILES = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock"]);
-const SPLIT_JUSTIFICATION_RE = /^[ \t]*(?:[-*][ \t]*)?split justification[ \t]*:[ \t]*(\S.*)$/im;
+const SPLIT_EXCEPTION_RE = /^[ \t]*(?:[-*][ \t]*)?split-exception[ \t]*:[ \t]*(\S.*)$/im;
 
 /** Returns true for generated/mechanical/bulk files excluded from effective PR size counts. */
 export function isExcludedFromPrSize(rawPath) {
@@ -40,10 +40,10 @@ export function parseNumstat(output) {
   return entries;
 }
 
-/** Extracts a non-empty `Split justification: <reason>` line from a PR body, or null if absent/empty. */
-export function extractSplitJustification(prBody) {
+/** Extracts a non-empty `Split-Exception: <reason>` line from a PR body, or null if absent/empty. */
+export function extractSplitException(prBody) {
   if (typeof prBody !== "string" || !prBody) return null;
-  const match = SPLIT_JUSTIFICATION_RE.exec(prBody);
+  const match = SPLIT_EXCEPTION_RE.exec(prBody);
   const reason = match?.[1]?.trim() ?? "";
   return reason.length > 0 ? reason : null;
 }
@@ -68,7 +68,7 @@ export function evaluatePrSize({
   }
 
   const exceeded = effectiveLines > maxLines || effectiveFiles > maxFiles;
-  const justification = exceeded ? extractSplitJustification(prBody) : null;
+  const justification = exceeded ? extractSplitException(prBody) : null;
   const ok = !exceeded || justification !== null;
   return {
     ok,
@@ -103,13 +103,13 @@ function main() {
     return;
   }
   if (result.ok) {
-    console.log(`pr-size: PASS with Split justification — ${stats}`);
-    console.log(`pr-size: Split justification: ${result.justification}`);
+    console.log(`pr-size: PASS with Split-Exception — ${stats}`);
+    console.log(`pr-size: Split-Exception: ${result.justification}`);
     return;
   }
   console.error(`pr-size: FAIL — ${stats}`);
   console.error(
-    "This PR exceeds the atomic size threshold. Split it into smaller focused PRs, or add a non-empty `Split justification: <reason>` line to the PR description.",
+    "This PR exceeds the atomic size threshold. Split it into smaller focused PRs, or add a non-empty `Split-Exception: <reason>` line to the PR description.",
   );
   process.exitCode = 1;
 }

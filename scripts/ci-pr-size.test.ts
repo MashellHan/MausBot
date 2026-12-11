@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   evaluatePrSize,
-  extractSplitJustification,
+  extractSplitException,
   isExcludedFromPrSize,
   MAX_EFFECTIVE_FILES,
   MAX_EFFECTIVE_LINES,
@@ -54,13 +54,14 @@ describe("parseNumstat", () => {
   });
 });
 
-describe("extractSplitJustification", () => {
-  it("extracts non-empty Split justification lines case-insensitively and rejects empty ones", () => {
-    expect(extractSplitJustification("Split justification: Single cohesive schema migration")).toBe("Single cohesive schema migration");
-    expect(extractSplitJustification("- split justification :  touches 16 callers of renamed symbol")).toBe("touches 16 callers of renamed symbol");
-    expect(extractSplitJustification("Split justification:   \nOther text")).toBeNull();
-    expect(extractSplitJustification("No justification here")).toBeNull();
-    expect(extractSplitJustification(null)).toBeNull();
+describe("extractSplitException", () => {
+  it("extracts non-empty Split-Exception lines case-insensitively and rejects empty ones", () => {
+    expect(extractSplitException("Split-Exception: Single cohesive schema migration")).toBe("Single cohesive schema migration");
+    expect(extractSplitException("- split-exception :  touches 16 callers of renamed symbol")).toBe("touches 16 callers of renamed symbol");
+    expect(extractSplitException("Split-Exception:   \nOther text")).toBeNull();
+    expect(extractSplitException("Split justification: legacy format")).toBeNull();
+    expect(extractSplitException("No justification here")).toBeNull();
+    expect(extractSplitException(null)).toBeNull();
   });
 });
 
@@ -107,7 +108,7 @@ describe("evaluatePrSize", () => {
     });
   });
 
-  it("fails when effective lines exceed MAX_EFFECTIVE_LINES without Split justification", () => {
+  it("fails when effective lines exceed MAX_EFFECTIVE_LINES without Split-Exception", () => {
     const result = evaluatePrSize({
       entries: [{ file: "server/big.ts", additions: MAX_EFFECTIVE_LINES + 1, deletions: 0, binary: false }],
       prBody: "Just a big PR",
@@ -118,21 +119,21 @@ describe("evaluatePrSize", () => {
     expect(result.justification).toBeNull();
   });
 
-  it("fails when effective files exceed MAX_EFFECTIVE_FILES without Split justification", () => {
+  it("fails when effective files exceed MAX_EFFECTIVE_FILES without Split-Exception", () => {
     const entries = Array.from({ length: MAX_EFFECTIVE_FILES + 1 }, (_, i) => ({
       file: `server/f${i}.ts`,
       additions: 1,
       deletions: 0,
       binary: false,
     }));
-    const result = evaluatePrSize({ entries, prBody: "Split justification:   " });
+    const result = evaluatePrSize({ entries, prBody: "Split-Exception:   " });
     expect(result.ok).toBe(false);
     expect(result.exceeded).toBe(true);
     expect(result.effectiveFiles).toBe(MAX_EFFECTIVE_FILES + 1);
     expect(result.justification).toBeNull();
   });
 
-  it("passes when thresholds are exceeded and a valid Split justification is provided", () => {
+  it("passes when thresholds are exceeded and a valid Split-Exception is provided", () => {
     const entries = Array.from({ length: MAX_EFFECTIVE_FILES + 2 }, (_, i) => ({
       file: `server/f${i}.ts`,
       additions: 30,
@@ -141,7 +142,7 @@ describe("evaluatePrSize", () => {
     }));
     const result = evaluatePrSize({
       entries,
-      prBody: "Acceptance:\n- Rename shared helper across callers\nSplit justification: Mechanical rename across 17 callers must land atomically.",
+      prBody: "Acceptance:\n- Rename shared helper across callers\nSplit-Exception: Mechanical rename across 17 callers must land atomically.",
     });
     expect(result.ok).toBe(true);
     expect(result.exceeded).toBe(true);
