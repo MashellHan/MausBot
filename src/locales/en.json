@@ -11468,6 +11468,8 @@
   "task.bulk.confirmTitle": "Delete selected threads ({count})?",
   "task.bulk.delete": "Delete {count}",
   "task.bulk.deleting": "Deleting…",
+  "task.bulk.archive": "Archive {count}",
+  "task.bulk.archiveResult": "Archived: {count}.",
   "task.bulk.done": "Done",
   "task.bulk.freshNote": "Every thread is selected, so a new empty conversation will be started.",
   "task.bulk.older": "Older than {days} days",
