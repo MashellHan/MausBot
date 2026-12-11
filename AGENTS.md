@@ -33,6 +33,18 @@ before proceeding. A missing file in that checkout is not a missing policy.
 - Keep PR handoffs lean: put Acceptance, Scope and Checks as 3–5 bullets inside
   the PR description instead of standalone multi-page briefs, and open small
   ready PRs early. Update when scope changes; do not add an approval stage.
+- **Single-responsibility atomic PR policy**: one independent feature, bugfix,
+  or submodule belongs in its own PR (never bundle unrelated changes; small
+  fixes still go through a PR and never push directly to `main`). Target
+  `<= 400` effective changed lines (additions + deletions) and `<= 15` effective
+  files, excluding generated/bulk files (`pnpm-lock.yaml`, generated
+  `src/locales/*.json` catalogs/hashes other than `en.json`,
+  `agents-catalog-goldens`, snapshots/goldens,
+  `.agents/team/upstream-sync-state.json`). If a PR genuinely cannot be split
+  below those thresholds, its description must include
+  `Split-Exception: <reason>` explaining why splitting would break
+  atomicity; otherwise Reviewers MUST issue `REQUEST_CHANGES` (`SOURCE_REJECT`)
+  requiring a split first.
 - Freeze a coherent source candidate and start review/CI alongside remaining
   isolated UI acceptance. Pending evidence stays pending; only changed inputs,
   findings or a failed check justify another check/review of that scope.
