@@ -296,7 +296,7 @@ export function Composer({
 
   const slash = composerSlashTrigger(text, caret);
   const locale = activeLocale();
-  const slashSkills = useSlashSkills(group ? undefined : bot?.id, threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
+  const slashSkills = useSlashSkills((group ? members ?? [] : bot ? [bot] : []).map((member) => member.id), threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
   const clearSlashCommandText = () => { stopDictation(); editText(""); picks.clear(); setCaret(0); };
   const { threadCommandAvailable, threadCommand, contextMenu, runThreadCommand } = useComposerThreadCommand({
     bot, group, composerTask, threadId, text, busy, dispatch, onClearText: clearSlashCommandText,
@@ -308,6 +308,7 @@ export function Composer({
   const commandCandidates = useMemo(() => composerSlashCandidates({
     slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, sideAvailable: side.available, threadCommandAvailable, slashSkills,
   }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, side.available, threadCommandAvailable, locale, slashSkills]);
+
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail(); const appChoices = useMentionApps(bot, Boolean(bot && !group && !/^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(bot.id)), text, bots, teammates.people);
