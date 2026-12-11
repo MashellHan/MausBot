@@ -43,6 +43,8 @@ const TIMESTAMP_ERROR = errorText(
 const MISSING_SIGNATURE_ERROR = errorText(
   'Error 400, Message: {"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0.thinking.signature: Field required"}}, Status: INVALID_ARGUMENT, Details: []',
 );
+const PAYLOAD_TOO_LARGE_ERROR =
+  "generating and executing: Error 413, Message: Chat upstream request failed, Status: 413 Request Entity Too Large, Details: []";
 const CORRUPT_MEDIA_ERROR = errorText(
   "Error 400, Message: Unable to process input: the file or media data is empty, corrupted, or malformed., Status: INVALID_ARGUMENT, Details: []",
 );
@@ -158,7 +160,7 @@ describe("watchAntigravityPromptOutcome", () => {
       return check({ stopReason: "end_turn" });
     };
     expect(await turn([[USER_INPUT, "hello"], [PLANNER_RESPONSE, "fine"]])).toBeUndefined();
-    for (const error of [MISSING_SIGNATURE_ERROR, INVALID_SIGNATURE_ERROR, CORRUPT_MEDIA_ERROR, TOOL_CALL_MAP_ERROR, PENDING_TOOL_STEP_ERROR, PENDING_FUNCTION_CALL_ERROR]) {
+    for (const error of [MISSING_SIGNATURE_ERROR, INVALID_SIGNATURE_ERROR, CORRUPT_MEDIA_ERROR, TOOL_CALL_MAP_ERROR, PENDING_TOOL_STEP_ERROR, PENDING_FUNCTION_CALL_ERROR, PAYLOAD_TOO_LARGE_ERROR]) {
       expect(await turn([[USER_INPUT, "again"], [ERROR_MESSAGE, error]])).toMatchObject({
         acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false,
         message: `${NAME}'s saved conversation can no longer be sent to the model. The next message starts a fresh ${NAME} session with this conversation's context.`,
@@ -235,6 +237,8 @@ describe("watchAntigravityPromptOutcome", () => {
       .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
     expect(antigravityHarnessFailure(NAME, harness(TOOL_CALL_MAP_ERROR.split("\n")[1]!), 0))
       .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
+    expect(antigravityHarnessFailure(NAME, harness(PAYLOAD_TOO_LARGE_ERROR), 0))
+      .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
   });
 
   it("classifies standalone Antigravity executor error chunks as typed failures and ignores normal prose", () => {
@@ -244,6 +248,8 @@ describe("watchAntigravityPromptOutcome", () => {
       .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
     expect(antigravityReplyFailure(NAME, "⚠ agent executor error: expected pending tool step at index 103, got status CORTEX_STEP_STATUS_DONE", 0))
       .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false });
+    expect(antigravityReplyFailure(NAME, "⚠ agent executor error: generating and executing: Error 413, Message: Chat upstream request failed, Status: 413 Request Entity Too Large, Details: []", 0))
+      .toMatchObject({ acpSessionBroken: true, acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("starts a fresh") });
     expect(antigravityReplyFailure(NAME, "⚠ agent executor error: generating and executing: Error 502, Message: Chat upstream transport or response failed, Status: UNAVAILABLE, Details: []", 0))
       .toMatchObject({ acpSessionFailure: true, acpUsageLimit: false, message: expect.stringContaining("temporary server problem (HTTP 502") });
     expect(antigravityReplyFailure(NAME, "Here is what I found about `⚠ agent executor error:` in the logs.", 0)).toBeNull();
