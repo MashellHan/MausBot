@@ -250,6 +250,9 @@ export const USER_ERROR = {
   "serverError.mcp.addressAsText": "Send the MCP server address as text.",
   "serverError.mcp.addressChanged": "The MCP server address changed. Reload the server and try again.",
   "serverError.attachment.alreadyInMessage": "This file is already in a message, so it stays.",
+  "serverError.attachment.storageFull": "attachments storage is full ({limit} limit)",
+  "serverError.attachment.storageFullClear":
+    "attachments storage is full ({limit} limit). Clear old attachments in Settings → Data → Storage (shown in Advanced mode; the switch is at the bottom of Settings).",
   "serverError.engine.signedOut": "{name} is signed out.",
   "serverError.bot.viewOnly": "You can view {bot}, not chat with it.",
   "serverError.bot.alwaysAllowFull": "This bot already always-allows {max} tools. Remove one under Access in its settings, then try again.",
