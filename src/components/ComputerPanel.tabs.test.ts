@@ -298,6 +298,7 @@ describe("Computer panel tab", () => {
 
   it("opens pinned Mini Apps via initialBotPanelView in Simple/Raw mode", async () => {
     fixture.advanced = false;
+    localStorage.removeItem("omb-computer-panel-view:scout");
     localStorage.setItem("omb-mini-app-bot-pin:scout", "pinned-app-1");
     await open(makeBot());
     expect(selected()).toBe("Mini Apps");
