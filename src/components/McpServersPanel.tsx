@@ -30,6 +30,7 @@ import { HostedMcpIcon } from "./HostedMcpIcon";
 import { HostedMcpAppCard, McpSignInProgress, OwnMcpServerTile, mcpProbeFailureReason, type McpProbeSnapshot } from "./McpServerHostedCards";
 import type { McpMessage } from "./McpResultBudgetField";
 import { McpServerEditor, type McpServerSubmission } from "./McpServerEditor";
+import { SavedKeysReset } from "./SavedKeysReset";
 import { isRemoteMcpListing, type McpServerListing } from "./mcp-draft";
 import { HOSTED_KEY_HEADER, HOSTED_MCP_APPS, hostedConnections, hostedMcpApp, hostedServerName, ownMcpServer, type HostedApp, type HostedConnections, type HostedMcpAppId } from "@/lib/hosted-mcp-apps";
 import { CHAT_TOOL_LIMIT, chatToolBudgetFit } from "../../shared/tool-budget";
@@ -124,6 +125,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
   /** A failed card action belongs to that card alone: the cards share one instance, and `error` shows on every one. */
   const [cardFailure, setCardFailure] = useState<{ id: HostedMcpAppId; message: string } | null>(null);
   const [keys, setKeys] = useState<Partial<Record<HostedMcpAppId, string>>>({});
+  const [signInsLocked, setSignInsLocked] = useState<"keys" | "read" | null>(null);
   const loadGeneration = useRef(0);
   const mounted = useRef(true);
   const hostedOf = (server: McpServerListing) => isRemoteMcpListing(server) ? hostedMcpApp(server) : undefined;
@@ -153,6 +155,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       .then((result) => {
         if (generation === loadGeneration.current) {
           setServers(result.servers ?? []);
+          setSignInsLocked(result.signInsLocked === "keys" || result.signInsLocked === "read" ? result.signInsLocked : null);
           updateMcpServers(result.servers ?? []);
         }
       })
@@ -179,6 +182,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       void api("/api/mcp/servers").then((result) => {
         if (!mounted.current || busyNow.current !== null || generation !== loadGeneration.current) return;
         setServers(result.servers ?? []);
+        setSignInsLocked(result.signInsLocked === "keys" || result.signInsLocked === "read" ? result.signInsLocked : null);
         updateMcpServers(result.servers ?? []);
       }).catch(() => {});
     };
@@ -548,6 +552,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
           busy={busy}
           signingIn={signingIn}
           botName={botName}
+          signInsLocked={signInsLocked}
           onCancelSignIn={() => signInAbort.current?.abort()}
           onSignIn={(target) => void signIn(target)}
           onManage={own.manage}
@@ -597,6 +602,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
         </div>
 
         {restricted && policy && <p role="status" className="mt-3 text-[13px] leading-relaxed text-ink-secondary">{t("policy.mcpRestricted", { organization: policy.organizationName })}</p>}
+        {signInsLocked && <div role="status" className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">{t(signInsLocked === "keys" ? "mcp.auth.locked" : "mcp.auth.unreadable")}{signInsLocked === "keys" && <SavedKeysReset />}</div>}
         {(editing === "new" || editingServer) && (
           <McpServerEditor key={`${editing}${fixingKeys ? ":keys" : ""}`} server={editingServer} fixKeys={fixingKeys} taken={(servers ?? []).map((server) => server.name)} team={team}
             busy={busy !== null} onCancel={closeEditor} onSubmit={(items) => void (editing === "new" ? addServers(items) : saveEdit(items))} />
@@ -638,7 +644,9 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="min-w-0 truncate text-[14px] font-medium text-ink">{hosted ? hosted.label : server.name}</span>
                         <span className={cn("rounded-full px-2 py-0.5 text-[11px]", server.enabled ? "bg-success/10 text-success" : "bg-raised text-ink-secondary")}>{t(server.enabled ? "mcp.badge.on" : "mcp.badge.off")}</span>
-                        {auth && <span className={cn("rounded-full px-2 py-0.5 text-[11px]", auth === "signed-in" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{t(auth === "signed-in" ? "mcp.auth.signedIn" : "mcp.auth.needsSignIn")}</span>}
+                        {signInsLocked !== null && isRemoteMcpListing(server)
+                          ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[11px] text-warning">{t("mcp.auth.lockedStatus")}</span>
+                          : auth && <span className={cn("rounded-full px-2 py-0.5 text-[11px]", auth === "signed-in" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{t(auth === "signed-in" ? "mcp.auth.signedIn" : "mcp.auth.needsSignIn")}</span>}
                         {server.managedBy && <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-secondary">{t("policy.managedBy", { organization: server.managedBy })}</span>}
                       </div>
                       {server.managedBy && <div className="mt-1 text-[12px] text-ink-secondary">{t("policy.mcpBlocked", { organization: server.managedBy })}</div>}

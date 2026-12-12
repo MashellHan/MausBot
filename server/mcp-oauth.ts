@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { McpServerSpec } from "./contracts.ts";
 import { discoverMcpAuth, isMicrosoftIdentityIssuer, type McpAuthMetadata } from "./mcp-oauth-discovery.ts";
-import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts";
+import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts"; import { SIGN_IN_LOCK_ERROR, type SignInLock, type SignInSeal } from "./mcp-oauth-sealed.ts"; import { USER_ERROR } from "./user-errors.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
@@ -266,13 +266,14 @@ export class McpOAuthManager {
   private firstSignInNeed: ((name: string, url: string) => void) | undefined;
 
   /** `clients` is read when needed: an app's secret is never copied into this store. `onSettled` hears each sign-in end
-   * once, except when the server shuts down. `onRefresh` hears how each refresh ended. */
+   * once, except when the server shuts down. `onRefresh` hears how each refresh ended. `seal`: where sign-ins are kept, when not where this server's own are. */
   constructor(options: {
     file: string; lifetimeMs?: number; requestTimeoutMs?: number; clients?: (name: string, url: string) => McpOAuthClientConfig | undefined; isOwnerLive?: (owner: string) => boolean;
     onSettled?(name: string, phase: McpSignInPhase, owner: string): void;
     onRefresh?(name: string, outcome: McpRefreshOutcome): void;
+    seal?: SignInSeal;
   }) {
-    this.store = new McpOAuthStore(options.file);
+    this.store = new McpOAuthStore(options.file, options.seal);
     this.isOwnerLive = options.isOwnerLive ?? (() => true);
     this.onSettled = options.onSettled ?? (() => {});
     this.onRefresh = options.onRefresh ?? (() => {});
@@ -290,6 +291,9 @@ export class McpOAuthManager {
       ? { id: record.clientId, secret: configured.clientSecret, method: record.tokenAuth }
       : null;
   }
+
+  /** Why no sign-in can be kept now (the desktop app could not read its saved keys, or its sign-ins), or null. */
+  get signInsLock(): SignInLock | null { return this.store.lock; }
 
   authState(name: string, url: string): McpAuthState {
     const record = this.store.get(name, url);
@@ -336,6 +340,9 @@ export class McpOAuthManager {
   }
 
   start(name: string, url: string, wwwAuthenticate?: string | null, owner = "loopback", browser: McpSignInBrowser = { remote: false }): Promise<McpSignInStatus> {
+    // Refused before the person goes through the provider's consent: the tokens it issued could not be kept.
+    const lock = this.store.lock;
+    if (lock) return Promise.reject(Object.assign(new McpSignInError(USER_ERROR[SIGN_IN_LOCK_ERROR[lock]], 409), { errorKey: SIGN_IN_LOCK_ERROR[lock] }));
     const current = this.flows.get(name);
     if (current?.status.phase === "waiting" && !this.isOwnerLive(current.owner)) {
       this.finish(current, "cancelled", "Your session ended. Start again.");
