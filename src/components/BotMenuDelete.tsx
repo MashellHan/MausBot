@@ -29,7 +29,7 @@ export function BotDeleteMenuItem({ deleting, onClick, className = "flex w-full 
 }
 
 export function allThreadRows(bot: Bot) {
-  return (bot.tasks ?? []).filter((task) => !task.routineRunId).map((task) => {
+  return (bot.tasks ?? []).map((task) => {
     const thread = currentTaskBot(bot, task.threadId);
     return { ...task, busy: thread.busy, activity: thread.activity };
   });
