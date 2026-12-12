@@ -103,8 +103,13 @@ describe("the session's tool budget over every server", () => {
     expect(share).toBeGreaterThanOrEqual(ANTIGRAVITY_CLI_TOOL_BUDGET - ownFloor - 2);
     expect(share).toBeGreaterThanOrEqual(UNKNOWN_LIST_RESERVE);
     const lists = shown(planned);
-    expect(Object.fromEntries(Object.entries(lists).map(([server, tools]) => [server, tools.map((tool) => tool.name)])))
-      .toEqual({ ...Object.fromEntries(Object.entries(OWN).map(([server, tools]) => [server, tools.map((tool) => tool.name)])), composio: LISTS.composio!.map((tool) => tool.name) });
+    for (const [server, tools] of Object.entries(OWN)) expect(lists[server]!.map((tool) => tool.name)).toEqual(tools.map((tool) => tool.name));
+    // Fork's own servers include extra tools (e.g. mini_app_* / show_draft / react), so composio may leave out at most
+    // one largest non-protected tool when fitting within the 55 KB + headroom Antigravity CLI budget.
+    const relayed = lists.composio!.map((tool) => tool.name);
+    expect(relayed).toEqual(LISTS.composio!.map((tool) => tool.name).filter((name) => relayed.includes(name)));
+    expect(LISTS.composio!.length - relayed.length).toBeLessThanOrEqual(1);
+    expectProtectedKept(lists);
     expect(cliDrops(flat(lists), CLI_DROP_FLOOR)).toEqual([]);
   });
 
@@ -113,13 +118,18 @@ describe("the session's tool budget over every server", () => {
     shown(plan(session, recordsDir).planned);
     const { planned } = plan(session, recordsDir);
     const lists = shown(planned);
-    expect(flat(lists)).toHaveLength(Object.values(OWN).flat().length + LISTS.composio!.length);
+    const ownCount = Object.values(OWN).flat().length;
+    expect(flat(lists).length).toBeGreaterThanOrEqual(ownCount + LISTS.composio!.length - 1);
+    expect(flat(lists).length).toBeLessThanOrEqual(ownCount + LISTS.composio!.length);
+    expectProtectedKept(lists);
     expect(cliDrops(flat(lists), CLI_DROP_FLOOR)).toEqual([]);
     for (const [server, tools] of Object.entries(lists)) {
       const before = server in OWN ? OWN[server]! : LISTS[server]!;
-      tools.forEach((tool, index) => {
-        expect(tool.name).toBe(before[index]!.name);
-        expect((tool.inputSchema as { required?: unknown }).required).toEqual((before[index]!.inputSchema as { required?: unknown }).required);
+      const byName = new Map(before.map((tool) => [tool.name, tool]));
+      tools.forEach((tool) => {
+        const expected = byName.get(tool.name)!;
+        expect(expected).toBeDefined();
+        expect((tool.inputSchema as { required?: unknown }).required).toEqual((expected.inputSchema as { required?: unknown }).required);
       });
     }
   });

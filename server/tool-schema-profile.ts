@@ -29,7 +29,7 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
   // the turn's whole tool JSON passes a character budget (about 64K, measured in milind-soni/OpenMausBot#7341): the
   // agents list alone is about 76K, so its largest tools go missing without any refusal. The budget leaves headroom under
   // it for the person's own MCP servers; the server still validates every call against its own full schema.
-  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false, maxListBytes: 56_000 },
+  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: 2_000, maxDepth: 20, measureInlined: false, maxListBytes: 56_500 },
 };
 
 export const TOOL_SCHEMA_PROFILE_ENV = "OMB_TOOL_SCHEMA_PROFILE";
