@@ -161,7 +161,7 @@ describe("a request", () => {
     const unit = readFileSync(join(dataDir, "openmausbot.service"), "utf8");
     const scriptArg = /^ExecStart=\/usr\/bin\/node ("(?:\\.|[^"])*"|\S+) serve /m.exec(unit)![1]!;
     const serverRoot = dirname(scriptArg.startsWith('"') ? JSON.parse(scriptArg) as string : scriptArg);
-    const install = installKind({ desktopManaged: false, managed: false, serverRoot, exists: () => false, env: {} });
+    const install = installKind({ desktopManaged: false, managed: false, serverRoot, exists: () => false });
     expect(install).toBe("npm");
     const quoted = `'${prefix.replaceAll("'", "'\"'\"'")}'`;
     for (const channel of ["stable", "newest"] as const) {
