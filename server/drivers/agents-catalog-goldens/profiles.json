@@ -1776,8 +1776,8 @@
     ]
   },
   "default+room": {
-    "bytes": 61978,
-    "sha256": "e91bdb1afde54f462478ae481662e4ca429f104ee342e7981886f43a9036105f",
+    "bytes": 63189,
+    "sha256": "0f965a3dd3e6cca743a74cb5199d7fae35259849db63d77767aa1510df311f97",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -1805,6 +1805,7 @@
       "mini_app_report",
       "post_to_room",
       "react",
+      "room_plan",
       "post_to_thread",
       "create_bot",
       "list_team_setup",
@@ -1837,8 +1838,8 @@
     ]
   },
   "non-chief+room": {
-    "bytes": 52709,
-    "sha256": "79fb20594485a9808fb14bec6d78dd64a7e58191fa7479993ee700ab2382fdfa",
+    "bytes": 53920,
+    "sha256": "090fc2a1c5832e2bc1107f961291119daa653c08406e39ea2e0801a8cd0b88f7",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -1866,6 +1867,7 @@
       "mini_app_report",
       "post_to_room",
       "react",
+      "room_plan",
       "post_to_thread",
       "request_credential",
       "request_sign_in",
