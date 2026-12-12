@@ -13429,5 +13429,10 @@
   "chat.plan.state.pending": "To do",
   "routines.pushLineLabel": "Words for the phone alert",
   "routines.pushLinePlaceholder": "Morning brief is ready",
-  "routines.pushLineHelp": "When a run finishes successfully and needs nothing from you while the phone app is closed, your phone shows this after the bot's name. It passes through {app}'s push service and shows on the lock screen, so leave out anything private. Leave it empty for the usual alert."
+  "routines.pushLineHelp": "When a run finishes successfully and needs nothing from you while the phone app is closed, your phone shows this after the bot's name. It passes through {app}'s push service and shows on the lock screen, so leave out anything private. Leave it empty for the usual alert.",
+  "mcp.auth.locked": "Sign-ins are locked: the app couldn't read its saved keys this launch. Restart the app. If this keeps happening, reset saved keys and sign in again.",
+  "mcp.auth.lockedStatus": "Locked: saved sign-ins couldn't be read",
+  "mcp.auth.unreadable": "Saved sign-ins couldn't be read just now. Restart the app.",
+  "serverError.mcp.signInsUnreadable": "Saved sign-ins couldn't be read just now, so this sign-in can't be saved. Restart the app and try again.",
+  "serverError.mcp.signInsLocked": "Sign-ins are locked because the app couldn't read its saved keys this launch. Restart the app. If this keeps happening, use Reset saved keys and sign in again."
 }

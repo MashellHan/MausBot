@@ -120,7 +120,7 @@ import { createHomePlaces } from "./home-places.mjs"; import { openStartPlace } 
 import { createWindowStateFile } from "./window-state-file.mjs"; import { createSystemProxyCache } from "./system-proxy.mjs"; import { createBootHeadStart } from "./boot-head-start.mjs";
 import { createEnvironmentsFile, ENVIRONMENTS_SAVE_FAILED } from "./environments-file.mjs";
 import { createOrgLibrary } from "./org-library.mjs";
-import { createCompanyBackups } from "./company-backups.mjs";
+import { createCompanyBackups } from "./company-backups.mjs"; import { createMcpSignInKey } from "./mcp-sign-in-key.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
 import { installTailscaleFunnelIpc } from "./tailscale-funnel.mjs"; import { createTailscaleSetup, installTailscaleSetupIpc } from "./tailscale-setup.mjs"; import { installDesktopTailnetAutoSync } from "./tailnet-auto-sync.mjs";
@@ -1114,6 +1114,8 @@ const savePhoneSecretOnce = createPhoneSecretSaveCoordinator((target, value) =>
   workspaceCredentialSaver.save(target, value),
 );
 
+const mcpSignInKey = createMcpSignInKey({ packaged: app.isPackaged, available: cloudEncryption.available, unreadable: () => credentialStoreUnavailable, read: () => secureCredentialState?.read() ?? secureCredentials, update: (derive) => updateSecureCredentialDocument(derive), log: slog });
+
 function receivePhoneSecretSave(proc, rawMessage) {
   const request = decodePhoneSecretSaveRequest(rawMessage);
   if (!request) return false;
@@ -1153,7 +1155,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
       : {}),
     OMB_CREDENTIAL_MODE: CREDENTIAL_MODE,
     OMB_CREDENTIAL_STORE: credentialStoreUnavailable || SESSION_CREDENTIALS ? "unavailable" : "ok",
-    ...workspaceCredentialEnv(serverCredentials),
+    ...workspaceCredentialEnv(serverCredentials), ...mcpSignInKey.env(),
   });
   delete childEnv.OMB_SESSION_CONFIG_JSON;
   if (SESSION_CREDENTIALS) Object.assign(childEnv, sessionConfigMemory.childEnvironment(dataDir));
@@ -2779,7 +2781,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     writable: !credentialStoreUnavailable,
   });
   secureCredentials = secureCredentialState.read();
-  if (app.isPackaged) await ensurePhoneSecretIdentity();
+  if (app.isPackaged) await ensurePhoneSecretIdentity(); await mcpSignInKey.ensure(); await mcpSignInKey.ensure();
   companionE2E = createDesktopCompanionE2E({ isPackaged: app.isPackaged, appVersion: app.getVersion(), readCredentials: () => secureCredentialState?.read() ?? secureCredentials, updateCredentials: updateSecureCredentialDocument, powerMonitor, log: slog, onState: phoneLinkFact.observe });
   void companionE2E.start();
   desktopRemoteAccess = desktopCompanionAccess(secureCredentials);
