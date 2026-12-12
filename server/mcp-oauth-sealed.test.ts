@@ -349,7 +349,7 @@ describe("the desktop server's sign-ins, from its environment", () => {
     const cloud = new McpOAuthManager({ file: cloudFile });
     expect(cloud.adopt("docs", URL_A, moving!)).toBe("adopted");
     expect(cloud.authState("docs", URL_A)).toBe("signed-in");
-    manager.forget("docs", true);
+    manager.forget("docs");
     expect(manager.authState("docs", URL_A)).toBe("none");
     noSecretIn(sealedFile);
     expect(new McpOAuthManager({ file }).authState("docs", URL_A)).toBe("none");
