@@ -81,7 +81,7 @@ import { startupFailureRecoverable } from "./startup-recovery.ts";
 import { engineFailure, engineFailureKind } from "../engine-errors.ts";
 import { acpRuntimeFailure, acpStopFailure } from "./failure-words.ts";
 import { narrowsNativeTools, parseToolScope } from "../../../shared/tool-scope.ts"; import { assertToolScopeSupported, TOOL_SCOPE_SUPPORT } from "../../../shared/tool-scope-support.ts";
-import { acpMcpServers, type AcpMcpServer } from "../turn-mcp.ts"; import { acpOwnMcpTransport, acpSessionMcpServers, loopbackUnproxied } from "../own-mcp-http.ts"; import { acpToolOutput, acpToolProgress } from "../tool-progress.ts";
+import { acpMcpServers, type AcpMcpServer } from "../turn-mcp.ts"; import { sessionBearers } from "./session-bearers.ts"; import { acpOwnMcpTransport, acpSessionMcpServers, loopbackUnproxied } from "../own-mcp-http.ts"; import { acpToolOutput, acpToolProgress } from "../tool-progress.ts";
 import { learnedToolCountLimit, mcpToolBudget, retryUnderToolLimit } from "../../tool-count-limit.ts"; import { instanceEnvNames, spawnAllowEnv } from "../../bot-box/env.ts";
 
 /** Failures fixed on the provider account, not by retrying; the reporting process stays pooled. */
@@ -201,7 +201,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
   /** Final sanitizer run on the composed prompt text just before session/prompt. */
   sanitizePromptText?(text: string): string;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
-  restartOnMcpChange?: boolean; /** The turn's MCP servers come from launcher-owned configuration, not ACP session parameters. */ mcpServersFromLaunch?: boolean;
+  restartOnMcpChange?: boolean; /** A resumed session keeps the app bearer it was opened with: one opened under an older bearer is rebuilt from history instead. */ freshSessionOnBearerChange?: boolean; /** The turn's MCP servers come from launcher-owned configuration, not ACP session parameters. */ mcpServersFromLaunch?: boolean;
   /** True when the ACP agent's `usage_update` context reading is accurate enough to time auto-compaction
    *  (e.g. Antigravity's live token meter) rather than being display-only. */
   trustedContextReading?: boolean;
@@ -496,7 +496,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
     // thread, for the native session's life. A generic title with no input is never remembered.
       const sessionAllows = new Map<string, Set<string>>();
       /** Native sessions whose saved history the agent can no longer send (a reported `acpSessionBroken`): never resumed. */
-      const brokenSessions = new Set<string>();
+      const brokenSessions = new Set<string>(); const bearers = sessionBearers(support.freshSessionOnBearerChange === true);
 
       /** Each turn's start timings, by turn id, until its turn.completed writes the line (perf/turn-starts.ts). */
       const clocks = new Map<string, TurnStartClock>();
@@ -1201,7 +1201,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
 
             await backgroundEnds.get(threadId); const cursor = turn.sessionReset ? null : support.backgroundWork ? support.backgroundWork.resumeCursor(turn.resumeCursor, session.sessionId) : typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
             let promptTurn = turn;
-            let rebuiltFromReplay = false;
+            let rebuiltFromReplay = false; const staleBearer = bearers.changed(threadId, cursor, mcpServers);
             for (;;) {
               const liveSessionId = session.sessionId;
               if (liveSessionId !== null && session.sessionKey === liveSessionKey(sessionKey, heldSystem()) && (cursor === null || cursor === liveSessionId)) {
@@ -1210,7 +1210,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               const selectionParams = narrowsNativeTools(turn.toolScope)
                 ? support.toolScopeSessionParams!(turn, init, mcpServers.length > 0, { config: turnConfig, env, cwd }) : {};
               let loaded = false;
-              if (cursor && !brokenSessions.has(cursor) && (!support.closeBeforeLiveLoad || liveSessionId !== cursor || await request("session/close", { sessionId: cursor }, 30_000).then(() => { session.sessionId = session.sessionKey = null; return true; }, () => false))) {
+              if (cursor && !brokenSessions.has(cursor) && !staleBearer && (!support.closeBeforeLiveLoad || liveSessionId !== cursor || await request("session/close", { sessionId: cursor }, 30_000).then(() => { session.sessionId = session.sessionKey = null; return true; }, () => false))) {
                 try {
                   await loadUntilReplayQuiet({
                     link: session.acp, sessionId: cursor, quietMs: support.loadReplayQuietMs?.(turn), replayed: () => session.sessionConfigResult ?? {},
@@ -1270,7 +1270,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               break;
             }
             const sessionId = session.sessionId;
-            if (sessionId === null) throw new Error("session/new returned no sessionId");
+            if (sessionId === null) throw new Error("session/new returned no sessionId"); bearers.opened(threadId, sessionId, mcpServers);
             let selectedModel: string | null = null;
             let sessionStarted = false;
             const emitSessionStarted = () => {
