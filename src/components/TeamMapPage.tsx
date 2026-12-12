@@ -21,7 +21,7 @@ import { TeamCanvas } from "./TeamCanvas";
 import { onTeamMap } from "@/state/team-side";
 import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
 import { DepartmentPeopleDialog } from "./DepartmentPeopleDialog";
-import { InterDepartmentDialog, REACH_LABEL } from "./InterDepartmentDialog";
+import { InterDepartmentDialog, REACH_LABEL, reachChoice } from "./InterDepartmentDialog";
 import { TeamDialog } from "./TeamDialog";
 import { TeamMemoryDialog } from "./TeamMemoryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -296,7 +296,7 @@ export function TeamMapPage() {
   const [peopleEditor, setPeopleEditor] = useState<string | null>(null);
   const [defaultsEditor, setDefaultsEditor] = useState<string | null>(null);
   const [coordinationOpen, setCoordinationOpen] = useState(false);
-  const reach = state.departmentMeta.coordination.reach ?? "open", coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
+  const reachPicked = reachChoice(state.departmentMeta.coordination), coordinationSet = reachPicked !== "open" || state.departmentMeta.coordination.enabled;
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
@@ -385,7 +385,7 @@ export function TeamMapPage() {
         {!remoteClient && <div className="flex items-center gap-2">
           <button data-coordination-open onClick={() => setCoordinationOpen(true)} className={cn("flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", coordinationSet ? "border-accent/40 bg-accent/10 text-accent" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
             <Network size={14} />
-            {coordinationSet ? t("team.coordination.buttonChoice", { choice: t(REACH_LABEL[reach]) }) : t("team.coordination.button")}
+            {coordinationSet ? t("team.coordination.buttonChoice", { choice: t(REACH_LABEL[reachPicked]) }) : t("team.coordination.button")}
           </button>
           <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
             className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", showComputers ? "border-accent/40 bg-accent/10 text-ink" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>

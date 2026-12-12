@@ -276,6 +276,7 @@ export function OwnMcpServerTile({
   busy,
   signingIn,
   botName,
+  signInsLocked = null,
   onCancelSignIn,
   onSignIn,
   onManage,
@@ -286,15 +287,19 @@ export function OwnMcpServerTile({
   busy: string | null;
   signingIn: string | null;
   botName: (id: string) => string;
+  signInsLocked?: "keys" | "read" | null;
   onCancelSignIn: () => void;
   onSignIn: (server: McpServerListing) => void;
   onManage: () => void;
   renderSignIn: (server: McpServerListing) => ReactNode;
 }) {
   const needsSignIn = isRemoteMcpListing(server) && server.auth === "needs-sign-in";
+  const lockedOut = signInsLocked !== null && isRemoteMcpListing(server);
   const result = probe[server.name];
   const failure = result && !result.ok && !result.auth ? t("mcp.check.failed", { reason: mcpProbeFailureReason(server, result) }) : null;
-  const status = needsSignIn
+  const status = lockedOut
+    ? t("mcp.auth.lockedStatus")
+    : needsSignIn
     ? t("mcp.auth.needsSignIn")
     : server.offFor?.length
       ? t("mcp.offFor", { bots: server.offFor.map(botName).join(", ") })
@@ -312,7 +317,7 @@ export function OwnMcpServerTile({
             <span className="truncate text-[14px] font-semibold leading-5 text-ink">{server.name}</span>
             {mcpServerConnected(server) && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
           </div>
-          <p className={cn("truncate text-[13px] leading-[18px]", needsSignIn ? "text-warning" : "text-ink-secondary")} title={status}>{status}</p>
+          <p className={cn("truncate text-[13px] leading-[18px]", needsSignIn || lockedOut ? "text-warning" : "text-ink-secondary")} title={status}>{status}</p>
         </div>
         {signingIn === server.name ? (
           <button type="button" onClick={onCancelSignIn} className="inline-flex h-7 shrink-0 items-center rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink">

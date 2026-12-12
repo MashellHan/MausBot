@@ -109,6 +109,11 @@ export function createPlacesElsewhere({ dataDir, now = Date.now }: { dataDir: st
       const found = where(bot);
       return found ? { where: livesElsewhere(found.bot, found.place, known.self) } : null;
     },
+    roomsHint(): string {
+      const places = read()?.places ?? [];
+      if (!places.length) return "";
+      return `Rooms on another of the person's places (${places.map((place) => place.name).join(", ")}) are not synced or reachable from here. Ask a bot on that place to list or post in them; an absent room here does not mean it does not exist elsewhere.`;
+    },
     /** What kind of place of the person's other places has `bot`, or null. */
     kindOf: (bot: string): Place["kind"] | null => where(bot)?.place.kind ?? null,
     /** The bots of the person's other places that `text` @mentions (none named like a bot `here`), each with where it

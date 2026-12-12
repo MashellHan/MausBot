@@ -49,6 +49,8 @@ let assignmentStatusCode = 200;
 let lastThreadBody: any = null;
 let threadCalls = 0;
 let threadsList: unknown = { threads: [] };
+let closeReply: unknown = {};
+let lastCloseBody: unknown = null;
 let threadResponse: unknown = { threadId: "thread-new", title: "QA: PR #1", botId: "bot-asker", botName: "Asker", self: true, state: "running", limit: 3 };
 let computerRequests: { method: string; url: string; body: unknown }[] = [];
 let computerResponse: unknown = { current: "local", available: ["local", "vm"] };
@@ -271,6 +273,16 @@ beforeAll(async () => {
     if (req.method === "GET" && req.url?.startsWith("/api/internal/threads?")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(threadsList));
+      return;
+    }
+    if (req.method === "POST" && /^\/api\/internal\/threads\/[\w-]+\/close$/.test(req.url ?? "")) {
+      let data = "";
+      req.on("data", (c) => (data += c));
+      req.on("end", () => {
+        lastCloseBody = JSON.parse(data || "{}");
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(closeReply));
+      });
       return;
     }
     if (req.method === "POST" && req.url === "/api/internal/threads") {
@@ -1363,6 +1375,23 @@ describe("agents-proxy MCP surface", () => {
     }
   });
 
+  it("close_thread passes optional archive and reports already-closed, archived, or pinned status", async () => {
+    closeReply = { closed: true, alreadyClosed: true, threadId: "t-1", title: "Export CSV", botName: "Ops", closedBy: "Clive", archived: false };
+    expect((await callTool("close_thread", { thread_id: "t-1" })).result.content[0].text)
+      .toBe("#Export CSV on @Ops was already closed by @Clive, so nothing changed. It stays in the person's sidebar, idle.");
+    expect(lastCloseBody).not.toHaveProperty("archive");
+    closeReply = { closed: true, threadId: "t-1", title: "Export CSV", botName: "Ops", archived: true, archivedNow: true };
+    expect((await callTool("close_thread", { thread_id: "t-1", archive: true })).result.content[0].text)
+      .toBe("Closed and archived #Export CSV on @Ops: it is out of the person's sidebar, in its Archived list, with a note that you closed it.");
+    expect(lastCloseBody).toMatchObject({ archive: true });
+    closeReply = { closed: true, alreadyClosed: true, threadId: "t-1", title: "Export CSV", botName: "Ops", closedBy: "Clive", archived: true, archivedNow: true };
+    expect((await callTool("close_thread", { thread_id: "t-1", archive: true })).result.content[0].text)
+      .toBe("#Export CSV on @Ops was already closed by @Clive; it is now archived, out of the person's sidebar.");
+    closeReply = { closed: true, threadId: "t-1", title: "Export CSV", botName: "Ops", archived: false, pinned: true };
+    expect((await callTool("close_thread", { thread_id: "t-1", archive: true })).result.content[0].text)
+      .toBe("Closed #Export CSV on @Ops. It stays in the person's sidebar, idle, with a note that you closed it. The person pinned it, so it was not archived.");
+  });
+
   it("assignment_status with an id renders status, outcome, the result and the assignment's own hand-offs", async () => {
     assignmentStatusResponse = {
       assignment: { id: "asg-9", botId: "bot-helper", botName: "Helper", status: "failed", outcome: "provider_error", outcomeDetail: "the engine exited early", result: "x".repeat(2_500) },
@@ -2106,7 +2135,7 @@ describe("agents-proxy MCP surface", () => {
     lastProfileRequestBody = null;
     const res = await callTool("propose_profile", { reason: "asked" });
     expect(res.result.isError).toBe(true);
-    expect(res.result.content[0].text).toContain("needs at least one of name, title, description, soul, cwd, notifications, speakReplies, or browserProfile");
+    expect(res.result.content[0].text).toContain("needs at least one of name, title, description, soul, cwd, notifications, speakReplies, browserProfile, or picture");
     expect(lastProfileRequestBody).toBeNull();
   });
 
