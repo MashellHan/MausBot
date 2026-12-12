@@ -3435,7 +3435,7 @@
   "cloudSend.choose.selectAll": "Select all",
   "cloudSend.choose.title": "Move your bots to My Cloud",
   "cloudSend.choose.unclicked": "Choose which bots move.",
-  "cloudSend.dataStays": "Tables your bots loaded in Data don't move: they stay on this computer, where moved bots can't open them, and Move everything deletes them with this computer's copy 30 days after the move, once My Cloud is paid for.",
+  "cloudSend.dataStays": "Tables your bots loaded in Data don't move: they stay on this computer, where moved bots can't open them.",
   "cloudSend.list.botOne": "1 bot",
   "cloudSend.list.bots": "{count} bots",
   "cloudSend.list.changedBotOne": "changes to 1 bot",
