@@ -13385,5 +13385,7 @@
   "routines.model.follows": "New conversations follow the bot’s default, including future changes. Continuing a conversation keeps its model.",
   "routines.model.cloudUnavailable": "This model is not available on the selected cloud desktop. Choose another model or run on this computer.",
   "page.broken.where": "Where: {area} · {component}",
-  "page.broken.whereArea": "Where: {area}"
+  "page.broken.whereArea": "Where: {area}",
+  "shortcuts.toggle-inbox": "Open or close the Inbox",
+  "shortcuts.toggle-notifications": "Open or close notifications (when the notification feed is on)"
 }
