@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 
 /** The broker sources are Worker code outside this program's type world; loaded at run time only. */
-const HARNESS = new URL("../../cloudflare/composio-broker/src/test-harness.ts", import.meta.url).href;
+const HARNESS = new URL("../../infra/cloudflare/composio-broker/src/test-harness.ts", import.meta.url).href;
 
 interface FakeAccount { id: string; user_id: string; toolkit: { slug: string }; status: string; alias?: string }
 interface Harness {
