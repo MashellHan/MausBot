@@ -339,7 +339,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   browser?: boolean;
   recordBrowserSteps?: boolean;
   memoryUpkeep?: boolean; memoryLearnAboutMe?: boolean;
-  cacheKeepWarm?: boolean | null;
+  cacheKeepWarm?: boolean | null; maxThreads?: number | null;
   helperModel?: boolean; checkWork?: import("../../shared/check-work").CheckWork | null;
   mcpServers?: string[] | null;
   browserProfile?: string | null;
@@ -2209,7 +2209,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   rawDispatch({ type: "consumePendingQueued", threadId: body.threadId, queueId });
                 }
               } else if (body?.queued === true) {
-                wrapped({ type: "notice", notice: body.blockedBy === "images" ? { kind: "steer-images", botName: null } : { kind: "note", botName: null, text: t("composer.queued.roomSteerHeld") } });
+                const key = body.blockedBy === "addressee" ? "composer.queued.roomSteerAddressee"
+                  : body.blockedBy === "speaker" ? "composer.queued.roomSteerSpeaker"
+                    : body.blockedBy === "engine" ? "composer.queued.roomSteerEngine"
+                      : body.blockedBy === "turn" ? "composer.queued.roomSteerTurn" : "composer.queued.roomSteerHeld";
+                wrapped({ type: "notice", notice: body.blockedBy === "images" ? { kind: "steer-images", botName: null } : { kind: "note", botName: null, text: t(key) } });
               }
               action.onSettled?.();
             })
