@@ -13426,5 +13426,8 @@
   "chat.plan.state.completed": "Done",
   "chat.plan.state.failed": "Failed",
   "chat.plan.state.stopped": "Not finished",
-  "chat.plan.state.pending": "To do"
+  "chat.plan.state.pending": "To do",
+  "routines.pushLineLabel": "Words for the phone alert",
+  "routines.pushLinePlaceholder": "Morning brief is ready",
+  "routines.pushLineHelp": "When a run finishes successfully and needs nothing from you while the phone app is closed, your phone shows this after the bot's name. It passes through {app}'s push service and shows on the lock screen, so leave out anything private. Leave it empty for the usual alert."
 }
