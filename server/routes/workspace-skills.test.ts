@@ -15,6 +15,7 @@ import { SKILL_FOLDER_LIMITS } from "../skill-folder.ts";
 import { installSkill, listSkills } from "../skills.ts";
 import type { Store } from "../store.ts";
 import { fakeGitHub } from "../testing/fake-github.ts";
+import { callRoute } from "./call-route.ts";
 import { dispatchRoutes, PASS } from "./table.ts";
 import { createWorkspaceSkillsRoutes, type WorkspaceSkillsRouteDeps } from "./workspace-skills.ts";
 
@@ -330,5 +331,34 @@ describe("workspace-skills routes", () => {
     expect(await call("DELETE", "/api/workspace-skills/item/bot%3Abot-eng%3Abot-two")).toEqual({ status: 200, body: { ok: true } });
     expect((await call("DELETE", "/api/workspace-skills/item/bot%3Abot-eng%3Abot-two")).status).toBe(404);
     expect((await call("DELETE", `/api/workspace-skills/item/${encodeURIComponent(linkedId)}`)).status).toBe(403);
+  });
+});
+
+// url.pathname keeps the escapes, so a segment that is not valid percent-encoding reaches the handler as typed.
+const BAD_PERCENT = "%E0%A4%A";
+
+describe("a workspace skill route and a path segment that is not valid percent-encoding", () => {
+  const routes = () => createWorkspaceSkillsRoutes({
+    store: { bots: () => [], bot: () => undefined } as never,
+    team: false,
+    localAvailable: true,
+    dataDir: makeTempDir("omb-workspace-skills-route-"),
+  });
+
+  it.each([
+    ["PATCH", `/api/workspace-skills/item/${BAD_PERCENT}`],
+    ["DELETE", `/api/workspace-skills/item/${BAD_PERCENT}`],
+    ["GET", `/api/workspace-skills/item/${BAD_PERCENT}/file`],
+    ["POST", `/api/workspace-skills/item/${BAD_PERCENT}/duplicate`],
+    ["DELETE", `/api/workspace-skills/linked-folders/${BAD_PERCENT}`],
+  ])("answers %s %s with 400 instead of throwing", async (method, path) => {
+    const reply = await callRoute(routes(), { method, path, auth: OWNER_AUTH });
+    expect(reply.status).toBe(400);
+    expect(String(reply.body.error)).toMatch(/percent-encoding/);
+  });
+
+  it("still answers a well-formed id that names no skill", async () => {
+    const reply = await callRoute(routes(), { method: "GET", path: "/api/workspace-skills/item/ws%3Amissing/file", auth: OWNER_AUTH });
+    expect(reply.status).toBe(404);
   });
 });
