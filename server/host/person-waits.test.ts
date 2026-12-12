@@ -194,6 +194,25 @@ describe("a conversation resting on the person", () => {
     expect(store.groupTaskByThread(room.id, room.threadId)?.activity).toBeUndefined();
   });
 
+  it("drops a room question after the person tags the asking bot, without settling another bot's question", () => {
+    const { store, bot } = fixture();
+    const pepper = store.createBot({ name: "Pepper" });
+    const room = store.createGroup("Launch", [bot.id, pepper.id]);
+    const asked = store.appendMessage(room.threadId, {
+      role: "bot", kind: "options", text: "Which page?", from: { botId: bot.id, name: bot.name, color: bot.color },
+      card: { title: "Which page?", subtitle: "", options: [], requestId: "room-q", requestType: "question" },
+    });
+    const other = store.appendMessage(room.threadId, {
+      role: "bot", kind: "options", text: "Which date?", from: { botId: pepper.id, name: pepper.name, color: pepper.color },
+      card: { title: "Which date?", subtitle: "", options: [], requestId: "other-q", requestType: "question" },
+    });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: `@${bot.name} use the landing page` });
+    expect(store.groupTaskByThread(room.id, room.threadId)?.activity).toBe("waiting-on-you");
+    store.patchMessage(room.threadId, other.id, { card: { title: "Which date?", subtitle: "", options: [], requestId: "other-q", requestType: "question", answered: "answer" } });
+    expect(store.groupTaskByThread(room.id, room.threadId)?.activity).toBeUndefined();
+    expect(asked.card?.answered).toBeUndefined();
+  });
+
   it("follows the branch the person is on", () => {
     const { store, thread, task, card } = fixture();
     const before = store.appendMessage(thread, { role: "user", kind: "text", text: "start" });
