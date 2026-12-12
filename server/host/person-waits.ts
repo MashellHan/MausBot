@@ -65,8 +65,11 @@ export function createPersonWaits(deps: PersonWaitsDeps) {
 
   /** What this conversation rests on: a card older than the Needs you window has been left, and no longer asks. */
   const restsOn = (threadId: string): PersonWait | undefined => {
+    const owner = store.botByThread(threadId);
+    if (owner && store.taskByThread(owner.id, threadId)?.closedBy) return undefined;
+    const group = store.groupByThread(threadId);
     const path = store.activePath(threadId);
-    const card = restingOnPerson(path, Boolean(store.groupByThread(threadId)));
+    const card = restingOnPerson(path, Boolean(group));
     const ask = restingRoutineAsk(path, now() - NEEDS_YOU_WINDOW_MS);
     const wait = card && !pastWindow(card) ? card : undefined;
     return wait && (!ask || wait.at >= ask.at) ? wait : ask;
@@ -136,7 +139,9 @@ export function createPersonWaits(deps: PersonWaitsDeps) {
         return;
       }
       if (!CARD_ROWS.has(change.message.kind)) {
-        if (withCards.has(change.threadId) && (routineReport(change.message) || (change.type === "message" && personWrote(change.message)))) refresh(change.threadId);
+        const botSettled = change.type === "message" && change.message.role === "bot"
+          && (change.message.kind === "text" || (change.message.kind === "digest" && change.message.turnSucceeded === true));
+        if (withCards.has(change.threadId) && (routineReport(change.message) || (change.type === "message" && personWrote(change.message)) || botSettled)) refresh(change.threadId);
         return;
       }
       withCards.add(change.threadId);
@@ -154,6 +159,11 @@ export function createPersonWaits(deps: PersonWaitsDeps) {
         if (!store.taskByThread(change.botId, threadId)) continue;
         if (pastWindow(wait)) refresh(threadId);
         else show(threadId, wait);
+      }
+    } else if (change.type === "group") {
+      const group = store.groups.find((one) => one.id === change.groupId);
+      if (group) {
+        for (const task of group.tasks ?? []) if (withCards.has(task.threadId)) refresh(task.threadId);
       }
     }
   });
