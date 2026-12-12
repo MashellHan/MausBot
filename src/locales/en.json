@@ -1061,6 +1061,7 @@
   "bot.keepWarm.off": "Off",
   "bot.keepWarm.on": "On",
   "bot.keepWarm.title": "Keep prompt cache warm",
+  "bot.threads.follow": "Same as Settings ({count})",
   "bot.soul.placeholder": "Who this bot is and the rules it never breaks. Keep it short; put step-by-step procedure into a skill.",
   "botAccess.addPlaceholder": "Add people by name or email",
   "botAccess.added": "Added",
