@@ -296,7 +296,7 @@ export function TeamMapPage() {
   const [peopleEditor, setPeopleEditor] = useState<string | null>(null);
   const [defaultsEditor, setDefaultsEditor] = useState<string | null>(null);
   const [coordinationOpen, setCoordinationOpen] = useState(false);
-  const reach = state.departmentMeta.coordination.reach ?? "open", reachPicked = reachChoice(state.departmentMeta.coordination), coordinationSet = reachPicked !== "open" || state.departmentMeta.coordination.enabled;
+  const reachPicked = reachChoice(state.departmentMeta.coordination), coordinationSet = reachPicked !== "open" || state.departmentMeta.coordination.enabled;
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
