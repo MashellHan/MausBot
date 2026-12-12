@@ -24,7 +24,7 @@ export function resolveRoutineResultsThread(
 }
 
 export function routineRunDefinition(routine: Routine): Pick<RoutineRun,
-  "routineName" | "prompt" | "durationMinutes" | "timeoutMinutes" | "attachments" | "target" | "groupId" | "botId" | "runOn" | "access" | "deliver" | "sameConversation" | "computer" | "useLentComputer"> {
+  "routineName" | "prompt" | "durationMinutes" | "timeoutMinutes" | "attachments" | "target" | "groupId" | "botId" | "runOn" | "access" | "deliver" | "pushLine" | "sameConversation" | "computer" | "useLentComputer"> {
   return {
     routineName: routine.name,
     prompt: routine.prompt,
@@ -37,6 +37,7 @@ export function routineRunDefinition(routine: Routine): Pick<RoutineRun,
     runOn: routine.runOn ?? "maus",
     access: routine.access,
     deliver: routine.deliver,
+    pushLine: routine.pushLine,
     sameConversation: routine.sameConversation ? true : undefined,
     computer: routineComputer(routine.computer, routine),
     ...runLent(routine),
