@@ -1049,6 +1049,8 @@
   "backup.trustWarning": "Only restore backups you trust: instructions, skills, and bot permissions are restored too. Reconnect accounts as needed. Routines, webhooks, and calendar calls arrive paused; pending work is not resumed.",
   "backup.validate": "Validate backup",
   "backup.validating": "Validating backup…",
+  "backup.uploading": "Uploading backup… {percent}%",
+  "backup.requestCut": "The server did not finish this request (error {status}). Check the connection and try again.",
   "backup.version": "App version",
   "boatOffer.body": "Boat runs the cloud computers behind MausBot. Buy Boat's $100 plan or bigger, then tell Boat that MausBot sent you, and they'll add $50 in credits to your Boat account.",
   "boatOffer.claim": "I bought it: claim my $50",
@@ -1061,6 +1063,7 @@
   "bot.keepWarm.off": "Off",
   "bot.keepWarm.on": "On",
   "bot.keepWarm.title": "Keep prompt cache warm",
+  "bot.threads.follow": "Same as Settings ({count})",
   "bot.soul.placeholder": "Who this bot is and the rules it never breaks. Keep it short; put step-by-step procedure into a skill.",
   "botAccess.addPlaceholder": "Add people by name or email",
   "botAccess.added": "Added",
@@ -9754,6 +9757,7 @@
   "serverError.install.unsafeFile": "The {name} download holds an unexpected or unsafe file, so nothing was installed.",
   "serverError.install.versionGone": "This version of {name} is no longer available to download. Update OpenMausBot, then try again.",
   "serverError.instance.defaultModelRemoved": "{model} is the default model. Choose another default model before removing it from this server.",
+  "serverError.instance.cliOutsideBoxMounts": "`{cli}` is in the data folder, which the bots' sandbox hides from turns. Put it under {roots}, or set a path outside the data folder.",
   "serverError.instance.modelsUnsupported": "Model IDs can be changed for added OpenAI-compatible servers only.",
   "serverError.instance.replyWaitUnsupported": "The reply wait is available for OpenAI-compatible servers only.",
   "serverError.instance.settingsInvalid": "Supply a valid CLI path, account name, configuration directory, boolean tools setting or a reply wait of 1 to 60 minutes.",
@@ -13168,6 +13172,7 @@
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` isn't installed, or isn't on this app's PATH. Install it for the user running {app} or use Set CLI, then check again.",
   "engineCliReason.cliNotFound": "`{cli}` CLI not found",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` isn't executable. Check its file permissions, then check again.",
+  "engineCliReason.cliOutsideBoxMounts": "`{cli}` is in the data folder, which the bots' sandbox hides from turns. Put it under {roots}, or set a path outside the data folder.",
   "engineCliReason.cliVersionTimeout": "`{cli}` version check timed out after {seconds} seconds. Check it in a terminal on the server, then try again.",
   "engineCliReason.cliVersionCheckFailed": "`{cli}` version check failed. Run it with --version on the server to diagnose the installation, then check again.",
   "engineCliReason.cliVersionEmpty": "`{cli}` returned no version. Check again.",
@@ -13378,5 +13383,7 @@
   "routines.model.control": "Routine model",
   "routines.model.permissions": "New conversations for this routine use this model, which must support the bot’s existing permissions. Continuing a conversation keeps its model.",
   "routines.model.follows": "New conversations follow the bot’s default, including future changes. Continuing a conversation keeps its model.",
-  "routines.model.cloudUnavailable": "This model is not available on the selected cloud desktop. Choose another model or run on this computer."
+  "routines.model.cloudUnavailable": "This model is not available on the selected cloud desktop. Choose another model or run on this computer.",
+  "page.broken.where": "Where: {area} · {component}",
+  "page.broken.whereArea": "Where: {area}"
 }
