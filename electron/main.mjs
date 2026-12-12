@@ -2720,7 +2720,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
   browserSession().on("will-download", (_event, item) => {
     if (mediaDownloads.claim(item)) return;
     item.setSavePath(collisionFreeDownloadPath(app.getPath("downloads"), item.getFilename()));
-    revealDownloadWhenDone(item, (filePath) => shell.showItemInFolder(filePath));
+    revealDownloadWhenDone(item, (filePath) => shell.showItemInFolder(filePath), { progress: (part) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(part); } });
   });
   // Registry before lease: the lease and the child's OMB_DATA_DIR both follow a named environment.
   environmentsState = environmentsStore.read();
