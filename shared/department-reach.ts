@@ -33,6 +33,12 @@ export function speaksForDepartment(bot: ReachBot, bots: readonly ReachBot[]): b
   return inChargeOf(bot, department) || !departmentHasChief(bots.filter((other) => other.id !== bot.id), department);
 }
 
+/** Whom the other bots hand work to while the Chief coordinates: a Chief of Staff, or a person's own MausBot. */
+export const coordinates = (bot: Pick<ReachBot, "chiefOfStaff" | "defaultBot">): boolean => bot.chiefOfStaff === true || Boolean(bot.defaultBot);
+
+/** While the Chief coordinates: a hand-off with no Chief at either end. */
+export const skipsChief = (from: ReachBot, target: ReachBot): boolean => !coordinates(from) && !coordinates(target);
+
 /** Why a department rule stops `from` reaching `target` on its own, or null when it does not. `no-chief`: neither
  * department has a Chief, and two departments only meet through one. */
 export type DepartmentWall = "closed" | "through-own-chief" | "through-their-chief" | "no-chief";

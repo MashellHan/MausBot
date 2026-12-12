@@ -4,6 +4,7 @@ import { runsOnce } from "../shared/limit-reset.ts";
 import { cleanAttachments, cleanTimeoutMinutes } from "./routine-attachments.ts";
 import { routineComputer } from "./routine-computer.ts";
 import { cleanRoutineBots, routineBots, updatedRoutineBots } from "./routine-lanes.ts";
+import { routinePushLine } from "./routine-push-line.ts";
 import { checkAccountsShape, loadCheckAccounts, loadChecks, loadModelSelection } from "./routine-load.ts";
 import { cleanSchedule, RoutineScheduleError } from "./routine-schedules.ts";
 import type { ModelSelection } from "../shared/wire.ts";
@@ -160,6 +161,7 @@ export function sanitizeInput(input: RoutineInput, after: number, _kept?: unknow
     ...(modelSelection ? { modelSelection } : {}),
     ...(input.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(input.runOnStartup === true && !runsOnce(schedule) ? { runOnStartup: true } : {}),
+    pushLine: routinePushLine(input.pushLine),
     ...(checks ? { checks } : {}),
     ...(accounts ? { accounts } : {}),
     ...(input.access === "read-and-draft" ? { access: "read-and-draft" as const } : {}),
