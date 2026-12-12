@@ -69,7 +69,8 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   // +137 on purpose: a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
   // +179 on purpose: list parallel subagent tasks clearly in the plan (e.g., marking each parallel branch as in_progress).
   // +312 on purpose: keep replies short and scannable (a few lines, under about 120 words; no restated question, bullets for points or steps, tables only to compare).
-  "reply-habits": 3426,
+  // +281 on purpose: finish every step or test they listed before replying; the length guide is for that one report.
+  "reply-habits": 3707,
   "tool-bridge": 593,
   "sign-in": 2552,
   "chief-of-staff": 4856,
@@ -88,11 +89,11 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer:box": 4034,
   "computer:vps": 4678,
   "computer:local": 5277,
-  "claude:direct-chat": 9753,
-  "claude:setup-chat": 12149,
+  "claude:direct-chat": 10034,
+  "claude:setup-chat": 12430,
   "claude:volatile-note": 178,
-  "codex:direct-chat": 9753,
-  "codex:setup-chat": 12149,
+  "codex:direct-chat": 10034,
+  "codex:setup-chat": 12430,
   "codex:resumed-instructions": 213,
   "codex:volatile-note": 97,
 };
