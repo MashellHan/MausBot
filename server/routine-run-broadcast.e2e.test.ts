@@ -74,6 +74,8 @@ function openStream() {
 
 posixOnly("a routine run's task on the event stream", () => {
   beforeAll(async () => {
+    PORT = await freePortBlock([0, 1]);
+    BASE = `http://127.0.0.1:${PORT}`;
     chmodSync(FAKE_CLI, 0o755);
     home = mkdtempSync(join(tmpdir(), "omb-routine-broadcast-"));
     const data = join(home, ".openmausbot");
@@ -101,7 +103,8 @@ posixOnly("a routine run's task on the event stream", () => {
     child.stderr!.on("data", (c) => (log += c));
     const up = await waitFor(async () => {
       try {
-        return (await fetch(`${BASE}/api/health`)).ok;
+        const health = await fetch(`${BASE}/api/health`);
+        return health.ok && (await health.json() as { pid?: unknown }).pid === child.pid;
       } catch {
         return false;
       }
