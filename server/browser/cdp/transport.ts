@@ -85,6 +85,7 @@ export function webSocketTransport(url: string, { timeoutMs = 15_000, signal }: 
   if (!/^wss?:\/\//i.test(url)) return Promise.reject(new Error(`Not a DevTools WebSocket address: ${url}`));
   if (signal?.aborted) return Promise.reject(signal.reason);
   const socket = new WebSocket(url);
+  socket.binaryType = "arraybuffer";
   const listeners = new Listeners();
   return new Promise<CdpTransport>((resolve, reject) => {
     const cleanup = () => {
