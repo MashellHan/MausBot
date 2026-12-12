@@ -26,7 +26,7 @@ export function FinderInspector({
   selectedFile,
   botContextId,
   pluginSkills = [],
-  busy,
+  busy = false,
   startEditing,
   onClearStartEditing,
   onSelectFile,
@@ -47,7 +47,7 @@ export function FinderInspector({
   selectedFile: string;
   botContextId?: string;
   pluginSkills?: readonly WorkspaceSkillItem[];
-  busy: boolean;
+  busy?: boolean;
   startEditing?: boolean;
   onClearStartEditing?: () => void;
   onSelectFile: (file: string) => void;
