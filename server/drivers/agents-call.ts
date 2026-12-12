@@ -40,6 +40,21 @@ import { callDevsTool, DEVS_TOOL_NAMES } from "./agents-devs-tools.ts";
 import { callWithdrawWaitingThread } from "./agents-withdraw-tool.ts";
 import { requestCustomSecret, requestEmailCard } from "./agents-secret-tools.ts";
 
+function pinnedKept(r: Json): string {
+  return r.pinned === true ? " The person pinned it, so it was not archived." : "";
+}
+
+function closedThreadText(r: Json): string {
+  const thread = `#${String(r.title)}${r.botName ? ` on @${String(r.botName)}` : ""}`;
+  if (r.alreadyClosed === true) {
+    const by = typeof r.closedBy === "string" && r.closedBy ? ` by @${r.closedBy}` : "";
+    if (r.archivedNow === true) return `${thread} was already closed${by}; it is now archived, out of the person's sidebar.`;
+    return `${thread} was already closed${by}, so nothing changed. ${r.archived === true ? "It is archived: it is no longer in the person's sidebar." : `It stays in the person's sidebar, idle.${pinnedKept(r)}`}`;
+  }
+  if (r.archivedNow === true) return `Closed and archived ${thread}: it is out of the person's sidebar, in its Archived list, with a note that you closed it.`;
+  return `Closed ${thread}. ${r.archived === true ? "It was archived already, so it stays out of the person's sidebar, with a note that you closed it." : `It stays in the person's sidebar, idle, with a note that you closed it.${pinnedKept(r)}`}`;
+}
+
 export interface ToolCallContext {
   botId: string;
   threadId: string;
@@ -422,9 +437,9 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (name === "close_thread") {
     const threadId = String(args.thread_id ?? "").trim();
     if (!threadId) return { text: "close_thread needs the thread_id from list_threads or start_thread.", isError: true };
-    const r = await api(`/api/internal/threads/${encodeURIComponent(threadId)}/close`, { method: "POST", body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID }) });
+    const r = await api(`/api/internal/threads/${encodeURIComponent(threadId)}/close`, { method: "POST", body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, ...(args.archive === undefined ? {} : { archive: args.archive }) }) });
     if (r.error) return { text: `Couldn't close that thread: ${String(r.error)}`, isError: true };
-    return { text: `Closed #${String(r.title)}${r.botName ? ` on @${String(r.botName)}` : ""}. It stays in the person's sidebar, idle, with a note that you closed it.` };
+    return { text: closedThreadText(r) };
   }
   if (name === "withdraw_waiting_thread") return callWithdrawWaitingThread(args, context);
   if (name === "start_thread") {
