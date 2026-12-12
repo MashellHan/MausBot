@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "0c5a629c71f1cc20d97e11b84dcf508238b3e872",
-  "lastSyncedUpstreamTag": "v0.1.201-62-g0c5a629c71",
-  "lastSyncedAt": "2026-12-12",
+  "lastSyncedUpstreamSha": "18c43af89ca3fe0ff5b5740ccff31bdc5d961e35",
+  "lastSyncedUpstreamTag": "v0.1.204-31-g18c43af89c",
+  "lastSyncedAt": "2026-12-13",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -101,7 +101,80 @@
     "#2453",
     "#2454",
     "#2455",
-    "#2456"
+    "#2456",
+    "#2507",
+    "#2508",
+    "#2509",
+    "#2510",
+    "#2511",
+    "#2512",
+    "#2513",
+    "#2514",
+    "#2515",
+    "#2516",
+    "#2517",
+    "#2518",
+    "#2519",
+    "#2520",
+    "#2521",
+    "#2522",
+    "#2523",
+    "#2524",
+    "#2525",
+    "#2526",
+    "#2527",
+    "#2528",
+    "#2529",
+    "#2530",
+    "#2531",
+    "#2532",
+    "#2533",
+    "#2534",
+    "#2535",
+    "#2536",
+    "#2537",
+    "#2538",
+    "#2539",
+    "#2540",
+    "#2541",
+    "#2542",
+    "#2543",
+    "#2544",
+    "#2545",
+    "#2546",
+    "#2547",
+    "#2548",
+    "#2549",
+    "#2550",
+    "#2551",
+    "#2552",
+    "#2553",
+    "#2554",
+    "#2555",
+    "#2556",
+    "#2557",
+    "#2558",
+    "#2559",
+    "#2560",
+    "#2561",
+    "#2562",
+    "#2563",
+    "#2564",
+    "#2565",
+    "#2566",
+    "#2567",
+    "#2568",
+    "#2569",
+    "#2570",
+    "#2571",
+    "#2572",
+    "#2573",
+    "#2574",
+    "#2575",
+    "#2576",
+    "#2577",
+    "#2578",
+    "#2579"
   ],
   "explicitDispositions": [
     {
@@ -2211,6 +2284,1016 @@
       "decision": "DEFERRED_PREREQ_GAP",
       "forkPrs": [],
       "reason": "Places Cloud bot open-in-place depends on 15 absent upstream place-chat/place-proxy/place-ids/PlacedBotPanel files (#8623/#8649/#8745, same prereq gap as c39e2af3fd)."
+    },
+    {
+      "upstreamPrs": [
+        "#9534"
+      ],
+      "upstreamSha": "18c43af89c",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream release version bump (v0.1.205); allowed skip per skipRules."
+    },
+    {
+      "upstreamPrs": [
+        "#9250"
+      ],
+      "upstreamSha": "e670e44b66",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2575"
+      ],
+      "reason": "Batch 15: ported in #2575; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9545"
+      ],
+      "upstreamSha": "e2da2adfa9",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q25: Show and tell / Point and ask follow-up pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9543"
+      ],
+      "upstreamSha": "ab8a69c4b9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2577"
+      ],
+      "reason": "Batch 15: ported in #2577; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9528"
+      ],
+      "upstreamSha": "0fc1e69166",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q26: Built-in Google Card / OAuth Relay follow-up pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9531"
+      ],
+      "upstreamSha": "68c591e7c9",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q23: AdPlug playback / feature decision pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9519"
+      ],
+      "upstreamSha": "88481b131a",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2535"
+      ],
+      "reason": "Batch 15: ported in #2535 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9523"
+      ],
+      "upstreamSha": "4169e83f57",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q25: Show and tell rename and copy update pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9412"
+      ],
+      "upstreamSha": "6081798ead",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2511"
+      ],
+      "reason": "Batch 15: ported in #2511; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9530"
+      ],
+      "upstreamSha": "ec40f7368f",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q23: AdPlug player dependency / feature decision pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9409",
+        "#9522"
+      ],
+      "upstreamSha": "cf37ded6f7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2514"
+      ],
+      "reason": "Batch 15: ported in #2514; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9527"
+      ],
+      "upstreamSha": "7be2c1d854",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2556"
+      ],
+      "reason": "Batch 15: ported in #2556; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9521"
+      ],
+      "upstreamSha": "3352491f38",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2557"
+      ],
+      "reason": "Batch 15: ported in #2557; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9525"
+      ],
+      "upstreamSha": "0d5748c01e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2553"
+      ],
+      "reason": "Batch 15: ported in #2553; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9526"
+      ],
+      "upstreamSha": "988babb3e9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2554"
+      ],
+      "reason": "Batch 15: ported in #2554; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9362"
+      ],
+      "upstreamSha": "01fb267243",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2533"
+      ],
+      "reason": "Batch 15: ported in #2533; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9524"
+      ],
+      "upstreamSha": "1ee770d41a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2552"
+      ],
+      "reason": "Batch 15: ported in #2552; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9374"
+      ],
+      "upstreamSha": "12df311786",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2549"
+      ],
+      "reason": "Batch 15: ported in #2549; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9370"
+      ],
+      "upstreamSha": "5869d60728",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2550"
+      ],
+      "reason": "Batch 15: ported in #2550; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9494"
+      ],
+      "upstreamSha": "57ee1a7706",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q26: Built-in Google Card / OAuth Relay follow-up pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9368"
+      ],
+      "upstreamSha": "6b46fe2a7d",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2573"
+      ],
+      "reason": "Batch 15: ported in #2573 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9306"
+      ],
+      "upstreamSha": "cf9b07deb6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2571"
+      ],
+      "reason": "Batch 15: ported in #2571; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9520"
+      ],
+      "upstreamSha": "4f9ee1b277",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q25: Point and ask / Show and tell follow-up pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9322"
+      ],
+      "upstreamSha": "bb7fa7cef9",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Q12: Grok Build fix depends on Q12-held grok-build (@cursor/sdk) stack; fork retains Grok CLI."
+    },
+    {
+      "upstreamPrs": [
+        "#9459"
+      ],
+      "upstreamSha": "2523cf6955",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2574"
+      ],
+      "reason": "Batch 15: ported in #2574; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9364"
+      ],
+      "upstreamSha": "852ab22996",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2513"
+      ],
+      "reason": "Batch 15: ported in #2513; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9467"
+      ],
+      "upstreamSha": "fa0d6f24d7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2572"
+      ],
+      "reason": "Batch 15: ported in #2572; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9497"
+      ],
+      "upstreamSha": "1d52bcb400",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2578"
+      ],
+      "reason": "Batch 15: ported in #2578; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9514"
+      ],
+      "upstreamSha": "a4ef20ed0c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2570"
+      ],
+      "reason": "Batch 15: ported in #2570; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9518"
+      ],
+      "upstreamSha": "c741bfc3d8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2530"
+      ],
+      "reason": "Batch 15: ported in #2530; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9485"
+      ],
+      "upstreamSha": "0674580efe",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q25: Point and ask / Show and tell browser annotation feature pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9491"
+      ],
+      "upstreamSha": "13e23f8e82",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2539"
+      ],
+      "reason": "Batch 15: ported in #2539; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9479"
+      ],
+      "upstreamSha": "c480b1d866",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2509"
+      ],
+      "reason": "Batch 15: ported in #2509; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9474"
+      ],
+      "upstreamSha": "fa2544dc0e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2547"
+      ],
+      "reason": "Batch 15: ported in #2547; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9486"
+      ],
+      "upstreamSha": "04b8291f8b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2546"
+      ],
+      "reason": "Batch 15: ported in #2546; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9447"
+      ],
+      "upstreamSha": "2c6d14bbd1",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2551"
+      ],
+      "reason": "Batch 15: ported in #2551 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9456"
+      ],
+      "upstreamSha": "71419ac2a7",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2555"
+      ],
+      "reason": "Batch 15: ported in #2555 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9463"
+      ],
+      "upstreamSha": "ad3381d90e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2548"
+      ],
+      "reason": "Batch 15: ported in #2548; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9204"
+      ],
+      "upstreamSha": "fdc003767e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2544"
+      ],
+      "reason": "Batch 15: ported in #2544; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9475"
+      ],
+      "upstreamSha": "53b52cff71",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2568"
+      ],
+      "reason": "Batch 15: ported in #2568; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9493"
+      ],
+      "upstreamSha": "1ddc63ce9c",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream release version bump (v0.1.204); allowed skip per skipRules."
+    },
+    {
+      "upstreamPrs": [
+        "#9487"
+      ],
+      "upstreamSha": "b82ab945dd",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Excluded upstream macOS DMG background asset/branding change."
+    },
+    {
+      "upstreamPrs": [
+        "#9354"
+      ],
+      "upstreamSha": "bed040b332",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2576"
+      ],
+      "reason": "Batch 15: ported in #2576; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9446"
+      ],
+      "upstreamSha": "a0af54766e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2527"
+      ],
+      "reason": "Batch 15: ported in #2527; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9443"
+      ],
+      "upstreamSha": "674ce61618",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Prerequisite gap: depends on unported upstream modules."
+    },
+    {
+      "upstreamPrs": [
+        "#9380"
+      ],
+      "upstreamSha": "29df68960a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2536"
+      ],
+      "reason": "Batch 15: ported in #2536; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9453"
+      ],
+      "upstreamSha": "b64758471d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2569"
+      ],
+      "reason": "Batch 15: ported in #2569; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9232"
+      ],
+      "upstreamSha": "9e14d18bd1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2567"
+      ],
+      "reason": "Batch 15: ported in #2567; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9234"
+      ],
+      "upstreamSha": "c3fc20c062",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2566"
+      ],
+      "reason": "Batch 15: ported in #2566; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9405"
+      ],
+      "upstreamSha": "a1acc7e323",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2524"
+      ],
+      "reason": "Batch 15: ported in #2524; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#8894"
+      ],
+      "upstreamSha": "2a5ba96a37",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2510"
+      ],
+      "reason": "Batch 15: ported in #2510; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9402"
+      ],
+      "upstreamSha": "78f3a1a0bd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2531"
+      ],
+      "reason": "Batch 15: ported in #2531; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9403"
+      ],
+      "upstreamSha": "adf9403c6e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2532"
+      ],
+      "reason": "Batch 15: ported in #2532; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9404"
+      ],
+      "upstreamSha": "d1467c8ce1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2541"
+      ],
+      "reason": "Batch 15: ported in #2541; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9407"
+      ],
+      "upstreamSha": "6071bf2015",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2525"
+      ],
+      "reason": "Batch 15: ported in #2525; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9410"
+      ],
+      "upstreamSha": "cf4bd66237",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2542"
+      ],
+      "reason": "Batch 15: ported in #2542; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9411"
+      ],
+      "upstreamSha": "4e130d63f9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2521"
+      ],
+      "reason": "Batch 15: ported in #2521; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9415"
+      ],
+      "upstreamSha": "85f101f9af",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2523"
+      ],
+      "reason": "Batch 15: ported in #2523; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9416"
+      ],
+      "upstreamSha": "cf10733c0e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2522"
+      ],
+      "reason": "Batch 15: ported in #2522; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9417"
+      ],
+      "upstreamSha": "dcb063460e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2519"
+      ],
+      "reason": "Batch 15: ported in #2519; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9418"
+      ],
+      "upstreamSha": "f677f47b66",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2543"
+      ],
+      "reason": "Batch 15: ported in #2543 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9419"
+      ],
+      "upstreamSha": "30ac8c9400",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2517"
+      ],
+      "reason": "Batch 15: ported in #2517; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9473"
+      ],
+      "upstreamSha": "261b747ed0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2565"
+      ],
+      "reason": "Batch 15: ported in #2565; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9452"
+      ],
+      "upstreamSha": "702d8a6a65",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2564"
+      ],
+      "reason": "Batch 15: ported in #2564 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9400"
+      ],
+      "upstreamSha": "a109cd5df7",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Excluded upstream-only Skill Burger feature (server/skill-burger/* absent from fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9458"
+      ],
+      "upstreamSha": "f67ff3de7f",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Excluded upstream-only Skill Burger feature (server/skill-burger/* absent from fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9369"
+      ],
+      "upstreamSha": "04f5751bf6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2508"
+      ],
+      "reason": "Batch 15: ported in #2508; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9462"
+      ],
+      "upstreamSha": "8c7fa5d902",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Excluded upstream-only Skill Burger feature (server/skill-burger/* absent from fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9144"
+      ],
+      "upstreamSha": "2aa4888cf0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2515"
+      ],
+      "reason": "Batch 15: ported in #2515; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9448"
+      ],
+      "upstreamSha": "1c8cad26e0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2563"
+      ],
+      "reason": "Batch 15: ported in #2563; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9413"
+      ],
+      "upstreamSha": "634a29340a",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Prerequisite gap: depends on unported upstream modules."
+    },
+    {
+      "upstreamPrs": [
+        "#9422"
+      ],
+      "upstreamSha": "ed6938647f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2540"
+      ],
+      "reason": "Batch 15: ported in #2540; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9406"
+      ],
+      "upstreamSha": "ac612482c9",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Prerequisite gap: depends on unported upstream modules."
+    },
+    {
+      "upstreamPrs": [
+        "#9408"
+      ],
+      "upstreamSha": "7bc207b39e",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2526"
+      ],
+      "reason": "Batch 15: ported in #2526 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9483"
+      ],
+      "upstreamSha": "099b82e93b",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q26: Built-in Google Card / OAuth Relay feature pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9414"
+      ],
+      "upstreamSha": "d0d4a54cb1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2518"
+      ],
+      "reason": "Batch 15: ported in #2518; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9420"
+      ],
+      "upstreamSha": "d66d82522a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2516"
+      ],
+      "reason": "Batch 15: ported in #2516; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9421"
+      ],
+      "upstreamSha": "4bfc5030cf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2520"
+      ],
+      "reason": "Batch 15: ported in #2520; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9430"
+      ],
+      "upstreamSha": "e7045582e6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2538"
+      ],
+      "reason": "Batch 15: ported in #2538; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9436"
+      ],
+      "upstreamSha": "44062f7ab5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2562"
+      ],
+      "reason": "Batch 15: ported in #2562; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9390"
+      ],
+      "upstreamSha": "4351ace1b4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2537"
+      ],
+      "reason": "Batch 15: ported in #2537; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9455"
+      ],
+      "upstreamSha": "88050ff08b",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Inbox refresh for secret/connect/sign-in cards depends on unported Inbox card modules."
+    },
+    {
+      "upstreamPrs": [
+        "#9393"
+      ],
+      "upstreamSha": "c4346ac815",
+      "decision": "CARRIED",
+      "forkPrs": [],
+      "reason": "Already in fork via #1985 (bot defaults routes extracted from index.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9387"
+      ],
+      "upstreamSha": "aa6d3c9acc",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2512"
+      ],
+      "reason": "Batch 15: ported in #2512; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9365"
+      ],
+      "upstreamSha": "7a19d21bef",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2529"
+      ],
+      "reason": "Batch 15: ported in #2529; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9358",
+        "#9366"
+      ],
+      "upstreamSha": "a9704dbace",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2507"
+      ],
+      "reason": "Batch 15: ported in #2507; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9389"
+      ],
+      "upstreamSha": "35a988c14f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "File comments IME fix depends on unported file-comments module."
+    },
+    {
+      "upstreamPrs": [
+        "#9391"
+      ],
+      "upstreamSha": "47fd67c86e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2528"
+      ],
+      "reason": "Batch 15: ported in #2528; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9401"
+      ],
+      "upstreamSha": "81fbac01d9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2545"
+      ],
+      "reason": "Batch 15: ported in #2545; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9399"
+      ],
+      "upstreamSha": "b6b83db932",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2560"
+      ],
+      "reason": "Batch 15: ported in #2560; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9482"
+      ],
+      "upstreamSha": "d992d7ee58",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2558"
+      ],
+      "reason": "Batch 15: ported in #2558; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9009"
+      ],
+      "upstreamSha": "50a54a7367",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Places always on / Move to carries a bot between two places depends on unported Places modules."
+    },
+    {
+      "upstreamPrs": [
+        "#9480"
+      ],
+      "upstreamSha": "86e58d7dd8",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Q24: Removing /learn command and composer Teach a task entry pending user confirmation."
+    },
+    {
+      "upstreamPrs": [
+        "#9478"
+      ],
+      "upstreamSha": "ad1a14c93c",
+      "decision": "PORTED_WITH_EXCLUSIONS",
+      "forkPrs": [
+        "#2561"
+      ],
+      "reason": "Batch 15: ported in #2561 with fork exclusions (absent modules / non-English locales deferred to #2579)."
+    },
+    {
+      "upstreamPrs": [
+        "#9444"
+      ],
+      "upstreamSha": "bbb4d7c07a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2534"
+      ],
+      "reason": "Batch 15: ported in #2534; 16-locale i18n synced in #2579."
+    },
+    {
+      "upstreamPrs": [
+        "#9472"
+      ],
+      "upstreamSha": "36c2477914",
+      "decision": "ADAPTED",
+      "forkPrs": [
+        "#2559"
+      ],
+      "reason": "Batch 15: ported place-tabs click fix without v0.1.203 release bump; i18n synced in #2579."
     }
   ],
   "historicalGapBackfill": {
