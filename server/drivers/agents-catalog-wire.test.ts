@@ -84,6 +84,7 @@ const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_b
 const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const MAUSBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
+const ROOM_ONLY_TOOLS = ["room_plan"];
 /** MausBot's tools may make its list at most this much longer than the same Chief's without them. */
 const MAUSBOT_ADDS = 0.02;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
@@ -120,8 +121,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+mausbot": 68562,
   "skills+shared+voice+mausbot": 76763,
   "default+no-computer-pick": 66699,
-  "default+room": 61921,
-  "non-chief+room": 52652,
+  "default+room": 63132,
+  "non-chief+room": 53863,
   "default+images": 70226,
   "skills+shared+voice+x+team+images+hosting": 84129,
   "default+hosting": 69774,
@@ -233,6 +234,7 @@ describe("agents proxy tools/list golden", () => {
         if (profile.env.OMB_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
         if (profile.env.OMB_MAUSBOT === "1" && MAUSBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.OMB_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
+        if (profile.env.OMB_ROOM === "1" && ROOM_ONLY_TOOLS.includes(tool.name)) continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
       }
     }
@@ -398,7 +400,9 @@ describe("agents proxy tools/list golden", () => {
     const names = (name: string) => toolsOf(wires[name]!).map((tool) => tool.name);
     expect(names("default+no-computer-pick")).toEqual(names("default").filter((tool) => tool !== "select_computer"));
     for (const name of ["default", "non-chief"]) {
-      expect(names(`${name}+room`), name).toEqual(names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "check_back", "withdraw_waiting_thread", "burst", "rename_thread", "chat_folders"].includes(tool)));
+      const expected = names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "check_back", "withdraw_waiting_thread", "burst", "rename_thread", "chat_folders"].includes(tool))
+        .flatMap((tool) => tool === "react" ? [tool, ...ROOM_ONLY_TOOLS] : [tool]);
+      expect(names(`${name}+room`), name).toEqual(expected);
     }
     for (const [name, profile] of Object.entries(PROFILES)) {
       expect(names(name).includes("select_computer"), name).toBe(profile.env.OMB_COMPUTER_SELECTION === "1");
