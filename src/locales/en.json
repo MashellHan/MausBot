@@ -494,6 +494,7 @@
   "approval.card.profileWantsToOwn": "{name} wants to update its profile",
   "approval.card.wantsTo": "Wants to {action}",
   "approval.compact.maySend": "May send",
+  "approval.lendingLift.why": "Notes steer what a bot does later, and someone else's words may have got into these. Check them before you let it use your computer.",
   "approval.compact.wantsToRun": "{name} wants to run",
   "approval.held.native": "The provider requires your approval for this action.",
   "approval.held.outbound": "This sends something on your behalf, so it asks you first.",
