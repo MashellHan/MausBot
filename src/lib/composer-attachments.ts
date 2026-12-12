@@ -372,12 +372,6 @@ function retryableUploadStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
-/** A refusal's language-pack key, kept so the notice can show it in the person's language. */
-function serverErrorFields(error: unknown): { errorKey?: string; errorParams?: unknown } {
-  const { errorKey, errorParams } = Object(error) as { errorKey?: unknown; errorParams?: unknown };
-  return typeof errorKey === "string" ? { errorKey, ...(errorParams !== undefined ? { errorParams } : {}) } : {};
-}
-
 async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
   for (let attempt = 0; attempt < UPLOAD_ATTEMPTS; attempt += 1) {
     let response: Response;
@@ -922,7 +916,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
   });
   const failed = (file: T, err: unknown): { uploadError: AttachProblem; uploadErrorText: string } => ({
     uploadError: err instanceof AttachError ? err.problem
-      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed", ...serverErrorFields(err) },
+      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed", ...(typeof (err as { errorKey?: unknown })?.errorKey === "string" ? { errorKey: (err as { errorKey: string }).errorKey, ...((err as { errorParams?: unknown }).errorParams !== undefined ? { errorParams: (err as { errorParams?: unknown }).errorParams } : {}) } : {}) },
     uploadErrorText: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
   });
   const results = await Promise.all(files.map(async (file): Promise<{
