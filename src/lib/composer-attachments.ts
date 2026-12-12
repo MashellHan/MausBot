@@ -151,7 +151,7 @@ export type AttachProblem =
   | { kind: "too-large"; name: string; limitMb: number }
   | { kind: "unsupported"; names: string[] }
   | { kind: "image-limit"; names: string[] }
-  | { kind: "upload-failed"; name: string; reason: string };
+  | { kind: "upload-failed"; name: string; reason: string; errorKey?: string; errorParams?: unknown };
 
 type TooLarge = Extract<AttachProblem, { kind: "too-large" }>;
 
@@ -387,8 +387,8 @@ async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
         await response.body?.cancel().catch(() => undefined);
         continue;
       }
-      const detail = (await response.json().catch(() => ({ error: response.statusText }))) as { error?: string };
-      throw Object.assign(new Error(detail.error ?? "upload failed"), { status: response.status });
+      const detail = (await response.json().catch(() => ({ error: response.statusText }))) as { error?: string; errorKey?: unknown; errorParams?: unknown };
+      throw Object.assign(new Error(detail.error ?? "upload failed"), { status: response.status, errorKey: detail.errorKey, errorParams: detail.errorParams });
     }
     try {
       return await response.json() as T;
@@ -916,7 +916,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
   });
   const failed = (file: T, err: unknown): { uploadError: AttachProblem; uploadErrorText: string } => ({
     uploadError: err instanceof AttachError ? err.problem
-      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed" },
+      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed", ...(typeof (err as { errorKey?: unknown })?.errorKey === "string" ? { errorKey: (err as { errorKey: string }).errorKey, ...((err as { errorParams?: unknown }).errorParams !== undefined ? { errorParams: (err as { errorParams?: unknown }).errorParams } : {}) } : {}) },
     uploadErrorText: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
   });
   const results = await Promise.all(files.map(async (file): Promise<{

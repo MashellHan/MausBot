@@ -63,6 +63,7 @@ it("shows one choice, Only through Chiefs picked, and saves another at once with
     "All botsAny bot can hand work to a bot in another department.",
     "Only through ChiefsBots work inside their own department, and each department's Chief hands work to the others.",
     "Not at allEach department works on its own. A Chief in charge of several departments still reaches each of them.",
+    "Chief coordinatesBots hand work only to a Chief, in their own department too. The Chief gives out the work and checks it.",
   ]);
   expect(radio("chiefs").getAttribute("aria-checked")).toBe("true");
   expect(document.querySelector("[role=switch]")).toBeNull();
@@ -91,4 +92,15 @@ it("lets someone who isn't an admin read the choice but not change it", async ()
   expect(radio("open").disabled).toBe(true);
   await act(async () => radio("open").click());
   expect(save).not.toHaveBeenCalled();
+});
+
+it("turns the Chief coordinating on over Only through Chiefs, says who it leaves alone, and off again with another choice", async () => {
+  await open({ reach: "open", enabled: false, mode: "all" });
+  await act(async () => radio("coordinator").click());
+  expect(save).toHaveBeenLastCalledWith({ reach: "chiefs", coordinator: true, enabled: false, mode: "all" });
+  expect([radio("coordinator").getAttribute("aria-checked"), radio("closed").getAttribute("aria-checked")]).toEqual(["true", "false"]);
+  expect(document.body.textContent).toContain("you can still message any bot yourself");
+  await act(async () => radio("closed").click());
+  expect(save).toHaveBeenLastCalledWith({ reach: "closed", coordinator: false, enabled: false, mode: "all" });
+  expect(radio("closed").getAttribute("aria-checked")).toBe("true");
 });

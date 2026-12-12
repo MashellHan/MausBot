@@ -9628,6 +9628,8 @@
   "serverError.approval.pending": "Finish this bot's pending approval change first",
   "serverError.approval.provider": "Use the bot's provider on this thread before applying its approval level",
   "serverError.attachment.alreadyInMessage": "This file is already in a message, so it stays.",
+  "serverError.attachment.storageFull": "attachments storage is full ({limit} limit)",
+  "serverError.attachment.storageFullClear": "attachments storage is full ({limit} limit). Clear old attachments in Settings → Data → Storage (shown in Advanced mode; the switch is at the bottom of Settings).",
   "serverError.backup.dataCloseFailed": "{bot}'s Data tables could not be closed for the backup ({detail}). Fully quit and reopen OpenMausBot (or restart the hosted server), then try again.",
   "serverError.backup.dataQueryRunning": "{bot}'s Data query is still running and did not stop when asked. Fully quit and reopen OpenMausBot (or restart the hosted server) to stop it, then try again.",
   "serverError.backup.legacyBursts": "This backup's burst records (bursts.db) are damaged, so nothing was restored and nothing here changed. Make a new backup where it came from.",
@@ -12762,6 +12764,9 @@
   "team.coordination.reachChiefsHint": "Bots work inside their own department, and each department's Chief hands work to the others.",
   "team.coordination.reachClosed": "Not at all",
   "team.coordination.reachClosedHint": "Each department works on its own. A Chief in charge of several departments still reaches each of them.",
+  "team.coordination.reachCoordinator": "Chief coordinates",
+  "team.coordination.reachCoordinatorHint": "Bots hand work only to a Chief, in their own department too. The Chief gives out the work and checks it.",
+  "team.coordination.reachCoordinatorNote": "Everyone's own MausBot counts as a Chief here. The rooms people make aren't limited by this, and you can still message any bot yourself.",
   "team.coordination.reachNote": "Bots outside any department, everyone's own MausBot and the rooms people make aren't limited by this.",
   "team.coordination.bridge": "Also between departments shared with different people",
   "team.coordination.bridgeHint": "Otherwise a bot only works with bots the same people can see. Everyone's own MausBot stays private.",
@@ -13426,5 +13431,13 @@
   "chat.plan.state.completed": "Done",
   "chat.plan.state.failed": "Failed",
   "chat.plan.state.stopped": "Not finished",
-  "chat.plan.state.pending": "To do"
+  "chat.plan.state.pending": "To do",
+  "routines.pushLineLabel": "Words for the phone alert",
+  "routines.pushLinePlaceholder": "Morning brief is ready",
+  "routines.pushLineHelp": "When a run finishes successfully and needs nothing from you while the phone app is closed, your phone shows this after the bot's name. It passes through {app}'s push service and shows on the lock screen, so leave out anything private. Leave it empty for the usual alert.",
+  "mcp.auth.locked": "Sign-ins are locked: the app couldn't read its saved keys this launch. Restart the app. If this keeps happening, reset saved keys and sign in again.",
+  "mcp.auth.lockedStatus": "Locked: saved sign-ins couldn't be read",
+  "mcp.auth.unreadable": "Saved sign-ins couldn't be read just now. Restart the app.",
+  "serverError.mcp.signInsUnreadable": "Saved sign-ins couldn't be read just now, so this sign-in can't be saved. Restart the app and try again.",
+  "serverError.mcp.signInsLocked": "Sign-ins are locked because the app couldn't read its saved keys this launch. Restart the app. If this keeps happening, use Reset saved keys and sign in again."
 }

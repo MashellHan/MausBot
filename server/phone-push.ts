@@ -1,7 +1,7 @@
 // Closed-app phone alerts. A paired phone registers its APNs or FCM device token here; when an approval, a question, a
 // sign-in request or a finished reply would reach a phone that holds no live event stream, this asks the push relay in
 // the hosted control plane to wake it, with the installation credential this server already has. The push is
-// content-free: kind, a title from names alone, opaque ids. Off unless `features.phonePush` (or OMB_PHONE_PUSH=1).
+// content-free: kind, a title from names alone or from the line the person wrote for that routine, opaque ids. Off unless `features.phonePush` (or OMB_PHONE_PUSH=1).
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -32,6 +32,7 @@ import {
   type PushKind,
 } from "../shared/phone-push.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import { routinePushLine } from "./routine-push-line.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "./server-lines.ts";
 
 export const PHONE_PUSH_FILE = "push-devices.json";
@@ -133,6 +134,7 @@ export interface PushableNotification {
   threadId: string;
   groupId?: string;
   routine?: true;
+  pushLine?: string;
 }
 
 interface Job {
@@ -159,9 +161,9 @@ function clip(value: string, max: number): string {
 
 function pushableOf(value: unknown): PushableNotification | null {
   if (!value || typeof value !== "object") return null;
-  const { kind, botId, botName, threadId, groupId, routine } = value as Record<string, unknown>;
+  const { kind, botId, botName, threadId, groupId, routine, pushLine } = value as Record<string, unknown>;
   if (typeof kind !== "string" || typeof botId !== "string" || typeof botName !== "string" || typeof threadId !== "string") return null;
-  return { kind, botId, botName, threadId, ...(typeof groupId === "string" ? { groupId } : {}), ...(routine === true ? { routine: true } : {}) };
+  return { kind, botId, botName, threadId, ...(typeof groupId === "string" ? { groupId } : {}), ...(routine === true ? { routine: true } : {}), ...(typeof pushLine === "string" ? { pushLine } : {}) };
 }
 
 function silenced(device: StoredDevice, job: { push: { botId: string }; routine?: true }): boolean {
@@ -169,16 +171,19 @@ function silenced(device: StoredDevice, job: { push: { botId: string }; routine?
 }
 
 /** The push for one notification, or null when it is not a kind a closed app is woken for or an id is not one the
- * relay takes. Reads the kind, the ids and the names; the title is the server's own line for that kind, from names. */
+ * relay takes. Reads the kind, the ids and the names; the title is the server's own line for that kind, from names,
+ * or the bot's name and the line the person wrote on the routine. */
 export function phonePushNotification(notification: PushableNotification, room?: { id: string; name: string }): PhonePushNotification | null {
   if (!isPushKind(notification.kind) || !PUSH_ID.test(notification.botId) || !PUSH_ID.test(notification.threadId)) return null;
   const botName = clip(notification.botName, PUSH_NAME_MAX) || "MausBot";
   const roomName = room && PUSH_ID.test(room.id) ? clip(room.name, PUSH_NAME_MAX) : "";
   const language = conversationLanguage(notification.threadId);
-  // The lock screen shows the title: the bot's name only, never the room's, which the app shows once it is open.
+  // The lock screen shows the title: the bot's name, then the line the person wrote for this routine or the usual words.
+  // Never the room's name, which the app shows once it is open.
+  const line = notification.kind === "done" ? routinePushLine(notification.pushLine) : undefined;
   return {
     kind: notification.kind,
-    title: clip(serverLine(language, TITLES[notification.kind], { who: botName }), PUSH_TITLE_MAX),
+    title: clip(line ? `${botName}: ${line}` : serverLine(language, TITLES[notification.kind], { who: botName }), PUSH_TITLE_MAX),
     botId: notification.botId,
     botName,
     threadId: notification.threadId,

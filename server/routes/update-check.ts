@@ -67,7 +67,7 @@ export function createUpdateCheckRoutes(deps: UpdateCheckRouteDeps): RouteHandle
 /** A check for the setup doctor: an answer from the last few minutes or a new lookup, never a day-old one that could
  * call this version the newest. */
 export function serverUpdateChecker(where: { desktopManaged: boolean; managed: boolean }): () => Promise<UpdateCheck> {
-  const check = createUpdateChecker({ current: serverVersion(), install: installKind({ ...where, serverRoot: SERVER_ROOT }), channel: updateChannel() });
+  const check = createUpdateChecker({ current: serverVersion(), install: installKind({ ...where, serverRoot: SERVER_ROOT }), serverRoot: SERVER_ROOT, channel: updateChannel() });
   return () => check({ fresh: true });
 }
 
@@ -82,9 +82,9 @@ export function updateRouteDeps(where: {
 }): UpdateCheckRouteDeps {
   const install = installKind({ ...where, serverRoot: SERVER_ROOT });
   const channel = updateChannel();
-  const check = createUpdateChecker({ current: serverVersion(), install, channel });
+  const check = createUpdateChecker({ current: serverVersion(), install, serverRoot: SERVER_ROOT, channel });
   const dir = process.env[SERVER_UPDATE_DIR_ENV]?.trim() || (install === "docker" ? SERVER_UPDATE_DIR : undefined);
-  const server = createServerUpdater({ dir, dataDir: where.dataDir, install, version: serverVersion(), check, activeTurns: where.activeTurns, followsStable: channel === "stable" });
+  const server = createServerUpdater({ dir, dataDir: where.dataDir, install, serverRoot: SERVER_ROOT, version: serverVersion(), check, activeTurns: where.activeTurns, followsStable: channel === "stable" });
   const clis = where.managed ? undefined : where.clis;
   return { check, server, actor: where.actor, desktopManaged: where.desktopManaged, ...(clis ? { clis } : {}) };
 }
