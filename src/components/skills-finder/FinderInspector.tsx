@@ -25,7 +25,7 @@ export function FinderInspector({
   locationLabel,
   selectedFile,
   botContextId,
-  pluginSkills,
+  pluginSkills = [],
   busy,
   startEditing,
   onClearStartEditing,
@@ -46,7 +46,7 @@ export function FinderInspector({
   locationLabel: string;
   selectedFile: string;
   botContextId?: string;
-  pluginSkills: readonly WorkspaceSkillItem[];
+  pluginSkills?: readonly WorkspaceSkillItem[];
   busy: boolean;
   startEditing?: boolean;
   onClearStartEditing?: () => void;
@@ -58,8 +58,8 @@ export function FinderInspector({
   onDuplicate: (skill: WorkspaceSkillItem) => void;
   onCopyToWorkspace: (skill: WorkspaceSkillItem) => void;
   onRemove: (skill: WorkspaceSkillItem) => void;
-  onTogglePlugin: (name: string, enabled: boolean) => void;
-  onRemovePlugin: (name: string) => void;
+  onTogglePlugin?: (name: string, enabled: boolean) => void;
+  onRemovePlugin?: (name: string) => void;
   onReveal?: (path: string) => void;
   onClose: () => void;
 }) {
@@ -221,11 +221,11 @@ export function FinderInspector({
                   checked={pluginOnHere}
                   disabled={busy || !pluginSkillsOn.length}
                   aria-label={t("skillsFinder.plugin.useWithBot")}
-                  onClick={() => onTogglePlugin(plugin.name, !pluginOnHere)}
+                  onClick={() => onTogglePlugin?.(plugin.name, !pluginOnHere)}
                 />
               )}
             </div>
-            <button type="button" disabled={busy} onClick={() => onRemovePlugin(plugin.name)} className="ui-button ui-button-sm self-start text-danger hover:bg-danger/10">
+            <button type="button" disabled={busy} onClick={() => onRemovePlugin?.(plugin.name)} className="ui-button ui-button-sm self-start text-danger hover:bg-danger/10">
               <Trash2 size={13} aria-hidden="true" />
               {t("skillsFinder.plugin.remove")}
             </button>

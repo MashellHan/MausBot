@@ -59,7 +59,7 @@ export async function importWorkspaceSkillsApi(
 }
 
 export async function togglePluginApi(name: string, botId: string, enabled: boolean): Promise<void> {
-  const res = await serverFetch(`/api/workspace-skills/plugins/${encodeURIComponent(name)}`, {
+  const res = await remoteFetch(`/api/workspace-skills/plugins/${encodeURIComponent(name)}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ botId, enabled }),
@@ -68,7 +68,7 @@ export async function togglePluginApi(name: string, botId: string, enabled: bool
 }
 
 export async function deletePluginApi(name: string): Promise<void> {
-  const res = await serverFetch(`/api/workspace-skills/plugins/${encodeURIComponent(name)}`, { method: "DELETE" });
+  const res = await remoteFetch(`/api/workspace-skills/plugins/${encodeURIComponent(name)}`, { method: "DELETE" });
   await parseJson(res, "Could not remove plugin.");
 }
 
