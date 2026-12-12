@@ -70,6 +70,15 @@ describe("where the person's other bots live", () => {
   });
 });
 
+describe("list_rooms", () => {
+  it("list_rooms says where unsynced rooms may live without claiming they exist", () => {
+    const here = createPlacesElsewhere({ dataDir: dataDir() });
+    expect(here.roomsHint()).toBe("");
+    here.write({ v: 1, self: { name: "Garage server", kind: "server" }, places: [LAPTOP] });
+    expect(here.roomsHint()).toBe("Rooms on another of the person's places (Work laptop) are not synced or reachable from here. Ask a bot on that place to list or post in them; an absent room here does not mean it does not exist elsewhere.");
+  });
+});
+
 describe("/api/places/elsewhere", () => {
   const ask = async (owner: boolean, method: string, body?: unknown) => {
     const elsewhere = createPlacesElsewhere({ dataDir: dataDir() });
