@@ -1049,6 +1049,8 @@
   "backup.trustWarning": "Only restore backups you trust: instructions, skills, and bot permissions are restored too. Reconnect accounts as needed. Routines, webhooks, and calendar calls arrive paused; pending work is not resumed.",
   "backup.validate": "Validate backup",
   "backup.validating": "Validating backup…",
+  "backup.uploading": "Uploading backup… {percent}%",
+  "backup.requestCut": "The server did not finish this request (error {status}). Check the connection and try again.",
   "backup.version": "App version",
   "boatOffer.body": "Boat runs the cloud computers behind MausBot. Buy Boat's $100 plan or bigger, then tell Boat that MausBot sent you, and they'll add $50 in credits to your Boat account.",
   "boatOffer.claim": "I bought it: claim my $50",
