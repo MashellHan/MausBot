@@ -13271,7 +13271,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               .map((member) => member.name),
           });
         }
-        return json(res, 200, { rooms: rooms.slice(0, 50), unpostable: unpostable.slice(0, 50) });
+        return json(res, 200, { rooms: rooms.slice(0, 50), unpostable: unpostable.slice(0, 50), elsewhere: placesElsewhere.roomsHint() || undefined });
       }
       const startAutomation = automationStatus(internalCapability.threadId, () => internalCapabilityIsActive(internalCapability) ? activeChatTurn(liveTurns.running(internalCapability.threadId), directRequestOwners.get(internalCapability.threadId), internalCapability.generation) : undefined, broadcast);
       const triggerContext = { from: internalSender, threadId: internalCapability.threadId, ownsThread: (botId: string, threadId: string) => Boolean(connectorThread(botId, threadId)), guestDriven: cloudGuestDriven(internalCapability.threadId), outsideDriven: () => eventTurn(internalCapability.threadId), canCommit: () => internalCapabilityIsActive(internalCapability), routineShown: (routine: Routine) => teamRoutines.inTurn(routine, internalCapability.threadId), startAutomation };
