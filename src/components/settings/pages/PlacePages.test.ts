@@ -136,6 +136,7 @@ vi.mock("../../EnginesSettings", () => ({
       more.id,
     );
   },
+  OwnSignInSettings: () => createElement("div", { "data-testid": "own-sign-in" }),
 }));
 
 vi.mock("../../ImageGenerationSettings", () => ({
