@@ -91,6 +91,7 @@ import { engineReady } from "@/components/EngineLibrary";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isFocusComposerShortcut, isNewThreadShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
+import { usePanelKeys } from "@/hooks/use-panel-keys";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread, titleWithUnread } from "@/lib/bot-unread";
 import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
@@ -432,6 +433,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [bots, selectedId, shortcutsOpen, activeView, appSettingsOpen, pluginsOpen, cloudAdd, group, chiefStep, firstRun, teamWelcomeOn, team, remoteClient, localVmWorkspaceBotId, paletteOpen, chatBot, showThreads, dispatch]);
 
+  usePanelKeys({ notifications: notificationTray, uncover: drawerOpen ? closeDrawer : hideDrawer });
   useReadShownChatOnFocus();
   const badgeSnapshotRef = useRef({ unreadCount, hydrated: Boolean(hydrated), cachedHydrated: Boolean(cachedHydrated), botUnread, groupUnread, notifUnread });
   badgeSnapshotRef.current = { unreadCount, hydrated: Boolean(hydrated), cachedHydrated: Boolean(cachedHydrated), botUnread, groupUnread, notifUnread };
