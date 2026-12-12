@@ -185,6 +185,9 @@ export function createInternalThreadRoutes(deps: {
       return json(res, 403, { error: "source conversation does not belong to sender" });
     }
     const threadId = closeMatch[1]!;
+    const closeBody = await deps.readBody() as { archive?: unknown } | null;
+    if (closeBody?.archive !== undefined && typeof closeBody.archive !== "boolean") return json(res, 400, { error: "archive must be true or false, or left out" });
+    const archiveAsked = closeBody?.archive === true;
     const owner = [from, ...reachablePeers(store.bots, from)].find((bot) => store.taskByThread(bot.id, threadId));
     const task = owner ? store.taskByThread(owner.id, threadId) : undefined;
     if (!owner || !task || !shownOne(threadId)) return json(res, 404, { error: "no such thread — call list_threads for the ones you can see" });
@@ -200,8 +203,12 @@ export function createInternalThreadRoutes(deps: {
     if (otherWork || coordinator.activeDirect(threadId)) {
       return json(res, 409, { error: `#${task.title} is still running — wait for it to finish (list_threads), or the person can stop it from the app` });
     }
+    // A pinned thread is one the person keeps at hand, so archive leaves it where it is.
+    const archiveNow = archiveAsked && task.archivedAt === undefined && task.pinned !== true;
+    const archived = () => ({ archived: archiveNow || store.taskByThread(owner.id, threadId)?.archivedAt !== undefined, ...(archiveNow ? { archivedNow: true } : {}), ...(archiveAsked && task.pinned === true ? { pinned: true } : {}) });
     if (task.closedBy) {
-      return json(res, 200, { closed: true, alreadyClosed: true, threadId, title: task.title, botName: owner.name, closedBy: task.closedBy.name });
+      if (archiveNow) store.patchTask(owner.id, threadId, { archivedAt: Date.now() });
+      return json(res, 200, { closed: true, alreadyClosed: true, threadId, title: task.title, botName: owner.name, closedBy: task.closedBy.name, ...archived() });
     }
     store.appendMessage(threadId, {
       role: "bot",
@@ -210,7 +217,9 @@ export function createInternalThreadRoutes(deps: {
       tool: { name: serverLine(conversationLanguage(threadId), "server.teammates.closedBy", { bot: from.name }), ok: true },
     });
     if (task.unread) store.patchTask(owner.id, threadId, { unread: false });
-    store.setTaskClosedBy(owner.id, threadId, { botId: from.id, name: from.name, at: Date.now() });
-    return json(res, 200, { closed: true, threadId, title: task.title, botName: owner.name });
+    const closedAt = Date.now();
+    store.setTaskClosedBy(owner.id, threadId, { botId: from.id, name: from.name, at: closedAt });
+    if (archiveNow) store.patchTask(owner.id, threadId, { archivedAt: closedAt });
+    return json(res, 200, { closed: true, threadId, title: task.title, botName: owner.name, ...archived() });
   };
 }
