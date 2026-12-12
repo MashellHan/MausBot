@@ -1,7 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { createUpdateChecker, installKind, isNewerVersion, LATEST_RELEASE_URL, STABLE_CHANNEL_URL, updateChannel } from "./update-check.ts";
+import { createUpdateChecker, installKind, isNewerVersion, LATEST_RELEASE_URL, STABLE_CHANNEL_URL, updateChannel, updateCommand } from "./update-check.ts";
 
 const release = (tag: string) =>
   ({ ok: true, status: 200, json: async () => ({ tag_name: tag, html_url: `https://github.com/MashellHan/MausBot/releases/tag/${tag}` }) }) as Response;
@@ -27,6 +29,36 @@ describe("server update check", () => {
     })).toBe("npm");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === join(root, "..", ".git") })).toBe("git");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: none })).toBe("unknown");
+  });
+
+  it("uses a local npm prefix only when its manifest declares this installed package", async () => {
+    const prefix = mkdtempSync(join(tmpdir(), "omb-npm-update-"));
+    const serverRoot = join(prefix, "node_modules", "openmausbot", "dist-server");
+    mkdirSync(serverRoot, { recursive: true });
+    const check = () => createUpdateChecker({ current: "0.1.199", install: "npm", serverRoot, fetch: github("v0.1.201", "0.1.200") })();
+    const expectedGlobal = { command: "npm install -g openmausbot@0.1.200", restart: true };
+    try {
+      expect(await check()).toMatchObject(expectedGlobal);
+      mkdirSync(join(prefix, "package.json"));
+      expect(await check()).toMatchObject(expectedGlobal);
+      rmSync(join(prefix, "package.json"), { recursive: true });
+      for (const manifest of ["{", "null", JSON.stringify({ dependencies: { unrelated: "1.0.0" } }), JSON.stringify({ dependencies: { openmausbot: false } })]) {
+        writeFileSync(join(prefix, "package.json"), manifest);
+        expect(await check()).toMatchObject(expectedGlobal);
+      }
+      writeFileSync(join(prefix, "package.json"), JSON.stringify({ dependencies: { openmausbot: "^0.1.199" } }));
+      const quoted = `'${prefix.replaceAll("'", "'\"'\"'")}'`;
+      const local = { command: `npm install --prefix ${quoted} openmausbot@0.1.200`, restart: true };
+      const target = { version: "0.1.200", stable: true };
+      expect(updateCommand("npm", target, {}, { serverRoot, platform: "win32" })).toEqual(expectedGlobal);
+      expect(updateCommand("npm", target, {}, { serverRoot, platform: "linux" })).toEqual(local);
+      expect(updateCommand("npm", target, {}, { serverRoot, platform: "darwin" })).toEqual(local);
+      expect(await check()).toMatchObject(process.platform === "linux" || process.platform === "darwin" ? local : expectedGlobal);
+      expect(await createUpdateChecker({ current: "0.1.199", install: "npm", serverRoot: join(prefix, "node_modules", "another-app", "dist-server"), fetch: github("v0.1.201", "0.1.200") })()).toMatchObject(expectedGlobal);
+      expect(await createUpdateChecker({ current: "0.1.199", install: "npm", serverRoot: join(prefix, "lib", "openmausbot", "dist-server"), fetch: github("v0.1.201", "0.1.200") })()).toMatchObject(expectedGlobal);
+    } finally {
+      rmSync(prefix, { recursive: true, force: true });
+    }
   });
 
   it("compares release versions numerically and never reports a malformed one", () => {

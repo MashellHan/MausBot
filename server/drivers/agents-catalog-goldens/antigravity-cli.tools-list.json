@@ -163,6 +163,9 @@
         "properties": {
           "thread_id": {
             "type": "string"
+          },
+          "archive": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1670,6 +1673,9 @@
           },
           "speakReplies": {
             "type": "boolean"
+          },
+          "picture": {
+            "type": "string"
           },
           "browserProfile": {
             "type": "string",
