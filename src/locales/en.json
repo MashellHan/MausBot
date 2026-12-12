@@ -13393,5 +13393,19 @@
   "page.broken.where": "Where: {area} · {component}",
   "page.broken.whereArea": "Where: {area}",
   "shortcuts.toggle-inbox": "Open or close the Inbox",
-  "shortcuts.toggle-notifications": "Open or close notifications (when the notification feed is on)"
+  "shortcuts.toggle-notifications": "Open or close notifications (when the notification feed is on)",
+  "chat.plan.title": "{name}'s plan",
+  "chat.plan.steps": "{done} of {total} steps",
+  "chat.plan.stepsCompleted": "{done} of {total} steps completed",
+  "chat.plan.progress": "Plan progress",
+  "chat.plan.showAll": "Show all {total} steps",
+  "chat.plan.chip.running": "Running",
+  "chat.plan.chip.stopped": "Stopped",
+  "chat.plan.chip.failed": "Failed",
+  "chat.plan.chip.completed": "Done",
+  "chat.plan.state.running": "In progress",
+  "chat.plan.state.completed": "Done",
+  "chat.plan.state.failed": "Failed",
+  "chat.plan.state.stopped": "Not finished",
+  "chat.plan.state.pending": "To do"
 }
