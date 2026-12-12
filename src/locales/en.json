@@ -13383,5 +13383,7 @@
   "routines.model.control": "Routine model",
   "routines.model.permissions": "New conversations for this routine use this model, which must support the bot’s existing permissions. Continuing a conversation keeps its model.",
   "routines.model.follows": "New conversations follow the bot’s default, including future changes. Continuing a conversation keeps its model.",
-  "routines.model.cloudUnavailable": "This model is not available on the selected cloud desktop. Choose another model or run on this computer."
+  "routines.model.cloudUnavailable": "This model is not available on the selected cloud desktop. Choose another model or run on this computer.",
+  "page.broken.where": "Where: {area} · {component}",
+  "page.broken.whereArea": "Where: {area}"
 }
