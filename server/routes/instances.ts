@@ -43,6 +43,7 @@ import { findCliCandidates, resetPathCache } from "../env-path.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { productName } from "../brand.ts";
 import { checkEngine, type EngineCheck } from "../engine-check.ts";
+import { cliBoxMountRoots } from "../cli-probe.ts";
 import { botBox } from "../bot-box/box.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import type { ProviderAuthSessions } from "../provider-auth-sessions.ts";
@@ -80,6 +81,9 @@ export interface InstanceRouteDeps {
   endpointModelsReadable?(config: { url: string; key: string; catalog?: unknown }): Promise<boolean>;
   /** The bots' sandbox is required here and did not start, so no engine can start a bot (bot-box/box.ts); replaced in tests. */
   boxRefusing?(): boolean;
+  /** The tool folders a custom CLI inside the data folder must sit under for a boxed turn to see it, or null when the
+   * path is not one the sandbox hides (cli-probe.ts); replaced in tests. */
+  cliBoxMountRoots?(cli: string): readonly string[] | null;
 }
 
 export function engineChosen(store: Pick<Store, "bots" | "tasks">, cfg: Pick<AppConfig, "defaultModelSelection">, instanceId: string): boolean {
@@ -569,6 +573,9 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         return json(res, 403, { error: PAIRED_DEVICE_REFUSAL.settings });
       }
       const instanceId = instancePatch[1];
+      const cli = typeof body.cli === "string" ? body.cli.trim() : "";
+      const mountRoots = cli ? (deps.cliBoxMountRoots ?? cliBoxMountRoots)(cli) : null;
+      if (mountRoots) return json(res, 400, { ...userError("serverError.instance.cliOutsideBoxMounts", { cli, roots: mountRoots.join(", ") }) });
       if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
       if (busyProviderSelections().some((selection) => selection.instanceId === instanceId)) {
         return json(res, 409, { error: "Wait for bots using this account to finish before changing its settings." });
