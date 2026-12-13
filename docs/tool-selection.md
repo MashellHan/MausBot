@@ -99,7 +99,8 @@ checked against what it does.
 | Engines | Available selection |
 | --- | --- |
 | Pi, Grok CLI, Grok API, OpenAI compatible, Mistral, MiniMax | Native and app-supplied MCP tools |
-| Claude, Codex, Gemini, Kimi, Droid, Cursor, OpenCode Go, Qwen, Hermes, Custom ACP, Antigravity | App-supplied MCP tools; keep `native:*` in Allow and do not exclude native tools |
+| Claude | App-supplied MCP tools and native exclusions by name; keep `native:*` in Allow and do not exclude `native:*` |
+| Codex, Gemini, Kimi, Droid, Cursor, OpenCode Go, Qwen, Hermes, Custom ACP, Antigravity | App-supplied MCP tools; keep `native:*` in Allow and do not exclude native tools |
 | Boat native | Meaningful tool restrictions are unsupported |
 
 Grok CLI's native contract is verified on version **1.0.41**. Other versions
@@ -111,9 +112,11 @@ profile sources and CLI tool overrides refuse scoped turns when their existing
 restrictions cannot be safely resolved. Scoped Grok disables its managed MCP gateway;
 unexpected native MCP servers prevent the prompt from starting. Scoped Claude
 requires a modern CLI with strict MCP isolation and cannot inherit its native
-MCP configuration. Scoped Codex checks its effective MCP configuration before
-starting the prompt. Each Codex MCP mount keeps independent private gate
-settings on new and resumed threads; custom servers retain approval prompts.
+MCP configuration; it removes the built-in tools Exclude names, such as
+`native:GenerateImage`, and cannot narrow built-ins with Allow. Scoped Codex
+checks its effective MCP configuration before starting the prompt. Each Codex
+MCP mount keeps independent private gate settings on new and resumed threads;
+custom servers retain approval prompts.
 
 Unsupported restrictions and malformed saved selections stop the turn with a
 setup error. The settings warning is deliberate: it does not claim an engine

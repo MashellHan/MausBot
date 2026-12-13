@@ -44,6 +44,7 @@ export interface PromptSplitReceipt {
   volatile: string;
   /** Digest of `volatile` with volatile team-availability jitter stripped, so status churn alone does not trigger a note. */
   meaningfulVolatile?: string;
+  roster?: string;
   turnsSinceFull?: number;
   lastUsed?: number;
   peakUsed?: number;
@@ -73,12 +74,13 @@ export function readPromptSplitReceipt(scope: string, key: string): PromptSplitR
   try {
     const raw = JSON.parse(readFileSync(receiptPath(scope, key), "utf8")) as unknown;
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const record = raw as { stable?: unknown; volatile?: unknown; meaningfulVolatile?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown };
+      const record = raw as { stable?: unknown; volatile?: unknown; meaningfulVolatile?: unknown; roster?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown };
       if (typeof record.stable === "string" && typeof record.volatile === "string") {
         return {
           stable: record.stable,
           volatile: record.volatile,
           ...(typeof record.meaningfulVolatile === "string" ? { meaningfulVolatile: record.meaningfulVolatile } : {}),
+          ...(typeof record.roster === "string" ? { roster: record.roster } : {}),
           ...(typeof record.turnsSinceFull === "number" ? { turnsSinceFull: record.turnsSinceFull } : {}),
           ...(typeof record.lastUsed === "number" && record.lastUsed > 0 ? { lastUsed: record.lastUsed } : {}),
           ...(typeof record.peakUsed === "number" && record.peakUsed > 0 ? { peakUsed: record.peakUsed } : {}),
@@ -156,17 +158,29 @@ export function splitSessionPrompt(
 }
 
 /** splitSessionPrompt for an agent that holds the stable half as its session's system prompt: what the turn carries is
- * the volatile half's note alone, the whole volatile half wherever splitSessionPrompt would send the full prompt. */
+ * the volatile half's note alone, the whole volatile half wherever splitSessionPrompt would send the full prompt.
+ * `roster`: the team roster, kept out of the session's system prompt and sent as a note when it changes or with a full
+ * prompt. */
 export function splitSessionNote(
   stable: string,
   volatile: string,
   previous: PromptSplitReceipt | null,
   perTurnVolatile = false,
   reAnchorAfterTurns = 0,
-  options?: SplitSessionPromptOptions,
+  rosterOrOptions?: string | SplitSessionPromptOptions,
+  maybeOptions?: SplitSessionPromptOptions,
 ): { note: string; receipt: PromptSplitReceipt } {
-  const { note, receipt } = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, options);
-  return { note, receipt };
+  const roster = typeof rosterOrOptions === "string" ? rosterOrOptions : undefined;
+  const options = typeof rosterOrOptions === "string" ? maybeOptions : rosterOrOptions;
+  const turn = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, options);
+  if (roster === undefined) return { note: turn.note, receipt: { ...turn.receipt, ...(previous?.roster === undefined ? {} : { roster: previous.roster }) } };
+  const rosterDigest = digest(roster);
+  const hadRoster = previous?.roster !== undefined && previous.roster !== EMPTY_FINGERPRINT;
+  const rosterNote = turn.full || previous?.roster !== rosterDigest
+    ? rosterContextNote(roster, hadRoster)
+    : "";
+  const note = [turn.note, rosterNote].filter(Boolean).join("\n\n");
+  return { note, receipt: { ...turn.receipt, roster: rosterDigest } };
 }
 
 /** The stable half a per-thread process is keyed on: without the team roster (`systemRoster`), which a warm process takes
