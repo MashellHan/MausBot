@@ -648,7 +648,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
 
   const ownerOnly = (id: string, label: string, help: string, where: Where, synonyms: string[], read: () => string): SettingEntry => ({ id, label, help, where, synonyms, tier: "owner-only", read });
   const owner: SettingEntry[] = [
-    ownerOnly("bots.groups", "Sidebar groups", "Departments determine bot team context and access. Move bots in the sidebar.", "the sidebar",
+    ownerOnly("bots.groups", "Sidebar groups", "Departments determine bot team context and access for this place's bots. Move bots in the sidebar. When this computer and a cloud show their bots in one list, the other place's bots stay in the department named after that place until the person drags them; this setting does not move them.", "the sidebar",
       ["group", "groups", "department", "departments", "section", "sections", "team", "folder"], () => {
         const grouped = Object.entries(groups()).map(([section, ids]) => `${section}: ${names(ids) || "(empty)"}`);
         const loose = deps.bots().filter((bot) => !bot.section).map((bot) => bot.id);
