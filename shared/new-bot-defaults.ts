@@ -1,4 +1,5 @@
-import type { WireBot } from "./wire";
+import type { ConnectorToolGrant, WireBot } from "./wire";
+import type { PhoneApps } from "./phone-apps";
 import type { RoutineInput } from "./routines";
 import type { ToolScope } from "./tool-scope";
 
@@ -16,6 +17,8 @@ export type BotDefaultsProfile = Partial<Pick<WireBot,
   browserProfile?: string | null;
   mcpServers?: string[] | null;
   toolScope?: ToolScope | null;
+  connectorTools?: Record<string, ConnectorToolGrant> | null;
+  phoneApps?: PhoneApps | null;
   parkDirectMessages?: boolean;
   helperModel?: boolean;
   /** null or absent: follows the installation's `tts.everyReply`. */

@@ -206,6 +206,14 @@ describe("reads", () => {
     }
   });
 
+  it("shows every app limit in the New bot template, whatever letters the app's name holds", async () => {
+    const { host, cfg, turn } = fixture();
+    const connectorTools = { gmail: { tools: "*" as const }, surveymonkey: { tools: "*" as const } };
+    cfg.newBotDefaults = { profile: { connectorTools }, memory: {}, skills: [], routines: [] };
+    const got = JSON.parse(String((await host.handle({ action: "get", id: "bots.newBotTemplate" }, turn)).body.text)) as { value: string };
+    expect(got.value).toContain("surveymonkey");
+  });
+
   it("keeps settings details and writes out of a turn that is not the owner's", async () => {
     const { host, turn, set, saved, pinCalls, helperCalls, bots } = fixture({ owner: false });
     bots[1]!.defaultBot = {};
