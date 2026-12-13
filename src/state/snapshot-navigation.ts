@@ -1,3 +1,4 @@
+import { branchPath } from "../../shared/conversation-branch";
 import type { Bot, Group, Message } from "./store";
 
 // One branch per transcript array and leaf: every sidebar row, the composer and the chat ask for it on each store
@@ -9,15 +10,8 @@ export function visibleMessages(bot: Pick<Bot, "messages" | "activeLeafId">): Me
   if (!leafId) return bot.messages;
   const cached = branches.get(bot.messages);
   if (cached?.leafId === leafId) return cached.path;
-  const byId = new Map(bot.messages.map((m) => [m.id, m]));
-  if (!byId.has(leafId)) return bot.messages;
-  const path: Message[] = [];
-  let cur = byId.get(leafId);
-  while (cur) {
-    path.push(cur);
-    cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-  }
-  path.reverse();
+  const path = branchPath(bot.messages, leafId);
+  if (!path.length) return bot.messages;
   branches.set(bot.messages, { leafId, path });
   return path;
 }
