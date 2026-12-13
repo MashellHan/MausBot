@@ -35,7 +35,7 @@ export interface UsageRouteDeps {
   messages: TraceServiceDeps["messages"];
   liveBot: TraceServiceDeps["liveBot"];
   /** The values a viewer holds, so a title masks one the sample shows only part of. */
-  heldValues(): readonly string[];
+  heldValues?: (() => readonly string[]) | undefined;
   /** Which threads this viewer may read today; a trace shows only those. */
   canSee(auth: RequestAuth): (threadId: string) => boolean;
   /** A row as this viewer may read it (host/private-records.ts). */
@@ -79,7 +79,7 @@ export function notBilledShare(rows: readonly UsageRow[], onPlan: (instanceId: s
 
 /** The usage endpoints: trace browsing plus the grouped token and cost summary with its CSV export. */
 export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
-  const traces = createTraceService({ dataDir: deps.dataDir, recorder: deps.recorder, messages: deps.messages, liveBot: deps.liveBot, heldValues: () => deps.heldValues() });
+  const traces = createTraceService({ dataDir: deps.dataDir, recorder: deps.recorder, messages: deps.messages, liveBot: deps.liveBot, heldValues: () => deps.heldValues?.() ?? [] });
   return async ({ res, url, path, method, auth, json }) => {
     if (method === "GET" && path === "/api/usage/traces") {
       const { range, error } = usageRange(url.searchParams);
