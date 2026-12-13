@@ -206,6 +206,14 @@ describe("reads", () => {
     }
   });
 
+  it("shows every app limit in the New bot template, whatever letters the app's name holds", async () => {
+    const { host, cfg, turn } = fixture();
+    const connectorTools = { gmail: { tools: "*" as const }, surveymonkey: { tools: "*" as const } };
+    cfg.newBotDefaults = { profile: { connectorTools }, memory: {}, skills: [], routines: [] };
+    const got = JSON.parse(String((await host.handle({ action: "get", id: "bots.newBotTemplate" }, turn)).body.text)) as { value: string };
+    expect(got.value).toContain("surveymonkey");
+  });
+
   it("keeps settings details and writes out of a turn that is not the owner's", async () => {
     const { host, turn, set, saved, pinCalls, helperCalls, bots } = fixture({ owner: false });
     bots[1]!.defaultBot = {};
@@ -363,6 +371,13 @@ describe("safe tier", () => {
     expect((await set("bots.groups", { Ops: ["clive"] })).body.error).toContain("only by the owner");
     expect(cards()).toHaveLength(1);
     expect(bots.map((bot) => bot.section)).toEqual(["Sales", undefined]);
+  });
+
+  it("says the sidebar groups setting moves only this place's bots, not the other place's in the joint list", async () => {
+    const { host, turn } = fixture();
+    const got = JSON.parse(String((await host.handle({ action: "get", id: "bots.groups" }, turn)).body.text)) as { help: string };
+    expect(got.help).toContain("this place's bots");
+    expect(got.help).toContain("the other place's bots stay in the department named after that place until the person drags them; this setting does not move them");
   });
 
   it("sets the complete pinned-bot list and refuses stale Undo after another pin changes", async () => {
