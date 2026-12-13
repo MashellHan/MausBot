@@ -10999,9 +10999,6 @@ function startGroupTurn(
         }
         if (options.routineRunId && !ran && !operation.cancelled && !operation.routineFailure) operation.routineFailure = "The scheduled message reached no responder: every bot it addresses stayed busy or was unavailable.";
       }
-        }
-      }
-      if (options.routineRunId && !ran && !operation.cancelled && !operation.routineFailure) operation.routineFailure = "The scheduled message reached no responder: every bot it addresses stayed busy or was unavailable.";
     }
   });
   const tracked = next.catch((error: unknown) => { if (operation.routineRunId) operation.routineFailure = error instanceof Error ? error.message : String(error); throw error; }).finally(() => { try { for (const id of roomPickBots(operation.pick)) if (!unsentPick.includes(id)) notePickNotSent(id); } finally { finishGroupTurnOperation(groupId, operation); } });
