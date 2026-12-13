@@ -768,6 +768,8 @@
   "attach.savedTo": "Saved to {path}",
   "attach.showInFinder": "Show in Finder",
   "attach.showInFolder": "Show in folder",
+  "attach.copyPath": "Copy full path",
+  "attach.pathCopied": "Path copied",
   "attach.showLess": "Show less",
   "attach.showMore": "Show {count} more",
   "attach.tooLarge": "{name} exceeds {limit} MB",
