@@ -163,6 +163,42 @@ describe("the Team files page", () => {
     Object.defineProperty(picker, "files", { value: [file] });
     await act(async () => picker.dispatchEvent(new Event("change", { bubbles: true })));
     expect(fetches).toEqual([{ url: "/api/team-files/file?path=&name=pending.bin", method: "PUT" }]);
+  });
+
+  it("falls back to dataTransfer.items, guards non-file drags, tracks drag depth, and reports unreadable file drops", async () => {
+    await render();
+    const dropZone = host.querySelector("[data-team-files]")!;
+    const dragEvent = (type: string, dataTransfer: Record<string, unknown>) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+      return event;
+    };
+
+    await act(async () => dropZone.dispatchEvent(dragEvent("dragover", { types: ["text/plain"], files: [], items: [] })));
+    expect(dropZone.textContent).not.toContain("Drop to upload here");
+
+    const fileDrag = { types: ["Files"], files: [], items: [] };
+    await act(async () => dropZone.dispatchEvent(dragEvent("dragenter", fileDrag)));
+    await act(async () => dropZone.dispatchEvent(dragEvent("dragenter", fileDrag)));
+    await act(async () => dropZone.dispatchEvent(dragEvent("dragleave", fileDrag)));
+    expect(dropZone.textContent).toContain("Drop to upload here");
+
+    await act(async () => dropZone.dispatchEvent(dragEvent("drop", {
+      types: ["Files"],
+      files: [],
+      items: [{ kind: "file", getAsFile: () => null }],
+    })));
+    expect(dropZone.textContent).not.toContain("Drop to upload here");
+    expect(host.querySelector("[role='alert']")?.textContent).toBe("Couldn't read the dropped file. Use the file picker or drag it directly from your file manager.");
+
+    const zip = new File([new Uint8Array([0x50, 0x4b])], "archive.zip", { type: "application/zip" });
+    await act(async () => dropZone.dispatchEvent(dragEvent("drop", {
+      types: ["Files"],
+      files: [],
+      items: [{ kind: "file", getAsFile: () => zip }],
+    })));
+    await act(async () => {});
+    expect(fetches.find((one) => one.method === "PUT")?.url).toBe("/api/team-files/file?path=&name=archive.zip");
     expect(host.querySelector("[role='alert']")).toBeNull();
   });
 
