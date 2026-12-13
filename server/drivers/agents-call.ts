@@ -24,6 +24,19 @@ import { callWhatChangedTool, WHAT_CHANGED_TOOL } from "./agents-what-changed-to
 import { callSetPlanTool, SET_PLAN_TOOL } from "./agents-plan-tool.ts";
 import { callUsageLimitsTool, USAGE_LIMITS_TOOL } from "./agents-usage-tool.ts";
 import { callThreadPostTool, THREAD_POST_TOOL } from "./agents-thread-post-tool.ts"; import { callRenameThreadTool, RENAME_THREAD_TOOL } from "./agents-thread-title-tool.ts"; import { callChatFoldersTool, CHAT_FOLDERS_TOOL } from "./agents-chat-folders-tool.ts";
+
+function recentlySettledText(r: Json): string {
+  const rows = Array.isArray(r.recentlySettled) ? r.recentlySettled.filter(jsonRecord) : [];
+  if (!rows.length) return "";
+  const lines = rows.map((row) => {
+    const who = typeof row.botName === "string" && row.botName ? `@${peerName(row.botName)}` : String(row.botId ?? "a teammate");
+    const finished = typeof row.finishedAt === "number" ? `, finished ${new Date(row.finishedAt).toISOString()}` : "";
+    const preview = typeof row.resultPreview === "string" && row.resultPreview ? ` — ${row.resultPreview}` : "";
+    const outcome = typeof row.outcome === "string" && row.outcome ? ` (${row.outcome})` : "";
+    return `- ${String(row.id)} → ${who}: ${String(row.status)}${outcome}${finished}${preview}`;
+  });
+  return `\n\nRecently settled assignments (${rows.length}):\n${lines.join("\n")}\nUse assignment_status with an id for the full result.`;
+}
 import { callReactionTool, REACTION_TOOL } from "./agents-reaction-tool.ts";
 import { callRoomPlanTool, ROOM_PLAN_TOOL } from "./agents-room-plan-tool.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { callCheckBackTool, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts";
@@ -337,9 +350,10 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     }
     if (id) return { text: renderAssignmentStatus(r, id) };
     const outstanding = Array.isArray(r.outstanding) ? r.outstanding.filter(jsonRecord) : [];
-    if (!outstanding.length) return { text: "Nothing outstanding: no assignment of this conversation is still open." };
+    const settled = recentlySettledText(r);
+    if (!outstanding.length) return { text: `Nothing outstanding: no assignment of this conversation is still open.${settled}` };
     return {
-      text: `Outstanding assignments of this conversation (${outstanding.length}):\n${outstanding.map((a) => `- ${assignmentLine(a)}`).join("\n")}\nEach resumes you when it settles; do not wait on them in this turn.`,
+      text: `Outstanding assignments of this conversation (${outstanding.length}):\n${outstanding.map((a) => `- ${assignmentLine(a)}`).join("\n")}\nEach resumes you when it settles; do not wait on them in this turn.${settled}`,
     };
   }
   if (name === "list_bots") {
@@ -424,7 +438,9 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const r = await api(`/api/internal/threads?${query.toString()}`);
     if (r.error) return { text: `Couldn't list threads: ${String(r.error)}`, isError: true };
     const threads = Array.isArray(r.threads) ? r.threads.filter(jsonRecord) : [];
-    if (!threads.length) return { text: "No threads yet: you have none of your own beyond this one, and you have not opened any on a teammate." };
+    const settled = recentlySettledText(r);
+    if (!threads.length && typeof r.total === "number" && r.total > 0) return { text: `No threads on page ${typeof r.page === "number" ? r.page : 1}: there are ${r.total}, ${typeof r.pageSize === "number" ? r.pageSize : threads.length} to a page.${settled}` };
+    if (!threads.length) return { text: settled ? settled.trimStart() : "No threads yet: you have none of your own beyond this one, and you have not opened any on a teammate." };
     const stateWord: Record<string, string> = { running: "running", "waiting-on-you": "waiting on the person", queued: "queued", idle: "idle" };
     const lines = threads.map((thread) => {
       const where = thread.own === true ? "yours" : `on @${String(thread.botName)}${typeof thread.openedBy === "string" && thread.openedBy ? `, opened by @${thread.openedBy}` : ""}`;
@@ -434,7 +450,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       const waiting = typeof thread.waiting === "string" && thread.waiting ? `: ${thread.waiting}` : "";
       return `- #${String(thread.title)} (${where}, ${state}${waiting}${unread}) [thread id: ${String(thread.threadId)}]${handoff}`;
     });
-    return { text: `Threads, newest first:\n${lines.join("\n")}` };
+    return { text: `Threads, newest first:\n${lines.join("\n")}${settled}` };
   }
   if (name === "close_thread") {
     const threadId = String(args.thread_id ?? "").trim();
