@@ -90,6 +90,9 @@ export function composerSlashCandidates({
       description: t(group ? "composer.command.goalDesc" : "composer.command.goalBotDesc"),
     });
   }
+  if (builtIns && group && !group.dm) {
+    available.push({ kind: "command", id: "schedule", label: "/schedule", description: t("composer.command.scheduleDesc") });
+  }
   if (builtIns && canLearn) {
     available.push({
       kind: "command",
