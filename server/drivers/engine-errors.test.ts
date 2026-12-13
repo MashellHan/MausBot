@@ -271,3 +271,93 @@ describe("a model the engine has no route to", () => {
     expect(classifyError({ text: "Internal error: OpenCode service failure (session/prompt)" }).reason).toBe("unknown");
   });
 });
+
+describe("classifyError reads an explicit HTTP status before body text", () => {
+  it.each([
+    ["OpenAI HTTP 409: max 500 tokens", { transient: false, reason: "invalid_request" }],
+    ["(status 409 Conflict): max 500 tokens", { transient: false, reason: "invalid_request" }],
+    ["API Error: 409 Conflict", { transient: false, reason: "invalid_request" }],
+    ["API Error: 503: proxy said HTTP 409 for backend", { transient: true, reason: "server_error" }],
+    ["Internal error: API Error: 503: proxy said HTTP 409 for backend", { transient: true, reason: "server_error" }],
+    ["API Error: 409: backend said HTTP 503 for this call", { transient: false, reason: "invalid_request" }],
+    // A nested terminal status must not shadow a transient failure the same string reports in a
+    // later clause: a CLI stderr tail, or a chained cause (messageOf joins it after "Error: ").
+    ["API Error: 410: resource gone\nHTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nHTTP 429: too many requests", { transient: true, reason: "rate_limited" }],
+    ["API Error: 410: resource gone Error: HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nxAI HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nHTTP 529: overloaded", { transient: true, reason: "overloaded" }],
+    // A later 5xx report keeps the overloaded reason when the detail sits inside the
+    // status parentheses or on the line after the report.
+    ["API Error: 410: resource gone\n(status 503 overloaded)", { transient: true, reason: "overloaded" }],
+    ["API Error: 410: resource gone\nHTTP 503 Service Unavailable\noverloaded: capacity exceeded", { transient: true, reason: "overloaded" }],
+    // Many quoted statuses on one line still leave the later report's verdict alone.
+    ["API Error: 410: resource gone" + " quoted HTTP 409".repeat(50) + " Error: HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    // ...but a status quoted inside the same clause stays nested, even on a later line.
+    ["API Error: 410: resource gone\nDetails: the backend returned HTTP 503", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone Error: proxy said HTTP 503", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone\nOpenAI HTTP 409: conflict", { transient: false, reason: "invalid_request" }],
+    ["xAI HTTP 429: too many requests", { transient: true, reason: "rate_limited" }],
+    ["(status 503 Service Unavailable)", { transient: true, reason: "server_error" }],
+    ["(status 529) overloaded", { transient: true, reason: "overloaded" }],
+    ["HTTP 408: request timed out", { transient: true, reason: "timeout" }],
+    ["Upstream returned 401 Unauthorized", { transient: false, reason: "auth" }],
+    ["Upstream returned 402 Payment Required: exceeded your quota", { transient: false, reason: "quota" }],
+  ])("classifies %s", (message, expected) => {
+    expect(classifyError({ text: message })).toEqual(expected);
+  });
+
+  it("retries a 409 from OpenAI and not from any other provider", () => {
+    expect(classifyError({ text: "API Error: 409 Conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "OpenAI HTTP 409: conflict with the current resource state" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 410: resource gone\nOpenAI HTTP 409: conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 410: resource gone\nxAI HTTP 409: conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 409 Conflict" }))
+      .toEqual({ transient: false, reason: "invalid_request" });
+    expect(classifyError({ text: "OpenAI HTTP 409: max 500 tokens" }))
+      .toEqual({ transient: false, reason: "invalid_request" });
+  });
+
+  it("reads the outer failure when an error's cause quotes a nested backend error", () => {
+    const nested = new Error("API Error: 410: resource gone", { cause: new Error("HTTP 503 Service Unavailable") });
+    expect(classifyError(nested)).toEqual({ transient: true, reason: "server_error" });
+  });
+
+  it("treats transient Antigravity 404 NOT_FOUND as server and keeps permanent 404s as refused", () => {
+    expect(engineFailureKind('Google Gemini (Antigravity) had a temporary server problem (HTTP 404; Google Gemini (Antigravity) says: "Requested entity was not found"). Try again in a few minutes.')).toBe("server");
+    expect(engineFailureKind('HTTP 404 Not Found\n\n{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND"}}')).toBe("server");
+    expect(engineFailureKind('Google Gemini (Antigravity) stopped with an error (HTTP 404; Google Gemini (Antigravity) says: "Requested entity was not found").')).toBe("refused");
+    expect(engineFailureKind("HTTP 404: model not found")).toBe("refused");
+    expect(engineFailureKind("HTTP 404 NOT_FOUND: Requested entity was not found. model not found")).toBe("refused");
+    expect(engineFailureKind("API Error: 410: NOT_FOUND (code 404): Requested entity was not found.")).toBe("refused");
+    expect(engineFailureKind("API Error: 410: NOT_FOUND (code 404): Requested entity was not found.", 404)).toBe("refused");
+    expect(engineFailureKind("NOT_FOUND (code 404): Requested entity was not found. no such thread", 404)).toBe("refused");
+    expect(engineFailureKind("HTTP 404 NOT_FOUND: Requested entity was not found. no such thread")).toBe("refused");
+    expect(engineFailureKind("NOT_FOUND (code 404): Requested entity was not found. cancelled by user", 404)).toBe("refused");
+    expect(engineFailureKind("HTTP 404 NOT_FOUND: Requested entity was not found. cancelled by user")).toBe("refused");
+    expect(engineFailureKind("HTTP 403 Forbidden: NOT_FOUND (code 404): Requested entity was not found.")).toBe("refused");
+    expect(engineFailureKind("HTTP 403 Forbidden: NOT_FOUND (code 404): Requested entity was not found.", 404)).toBe("refused");
+    expect(engineFailureKind("HTTP 404 Forbidden: NOT_FOUND (code 404): Requested entity was not found.")).toBe("refused");
+    const transientBody = '{"error":{"message":"Requested entity was not found.","status":"NOT_FOUND"}}';
+    expect(engineFailureKind(transientBody, 404)).toBe("server");
+    expect(engineFailureKind(transientBody, 410)).toBe("refused");
+    expect(engineFailureKind(`API Error: 410: ${transientBody}`, 404)).toBe("refused");
+    expect(errorReplyFailure("omp", `404 ${transientBody}`)).toEqual({
+      message: 'omp had a temporary server problem (HTTP 404; omp says: "Requested entity was not found"). Try again in a few minutes.',
+      stopReason: "rpc_error",
+    });
+    expect(errorReplyFailure("omp", `410 ${transientBody}`)).toEqual({
+      message: 'omp stopped with an error (HTTP 410; omp says: "Requested entity was not found").',
+      stopReason: "rpc_error",
+    });
+    expect(errorReplyFailure("omp", '404 {"error":{"message":"Requested entity was not found. model not found","status":"NOT_FOUND"}}')).toEqual({
+      message: 'omp stopped with an error (HTTP 404; omp says: "Requested entity was not found").',
+      stopReason: "rpc_error",
+    });
+  });
+});
+
