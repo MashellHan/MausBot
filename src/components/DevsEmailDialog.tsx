@@ -64,7 +64,7 @@ export function DevsEmailDialog({ onSaved, onClose }: { onSaved: () => void; onC
 
 export function useDevsEmailAsk() {
   const facts = useStoreSelector((state) => ({ profileEmail: state.config?.profile?.email, team: Boolean(state.config?.team),
-    usageData: state.config?.privacy?.usageData !== false }), sameFields);
+    usageData: (state.config as (ConfigStatus & { privacy?: { usageData?: boolean } }) | null | undefined)?.privacy?.usageData !== false }), sameFields);
   const [held, setHeld] = useState<{ send: () => void } | null>(null);
   const alive = useRef(true), reading = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
