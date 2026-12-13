@@ -5,6 +5,7 @@ import { isProjectEmoji, threadTitleFrom, type BotRecord, type Store, type TaskR
 import { PASS, type RouteHandler } from "./table.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { WAIT_THREAD_ENDED_REASON } from "../host/archived-waits.ts";
+import { recentlySettledFor } from "../assignment-recent.ts";
 
 type ThreadState = "running" | "waiting-on-you" | "queued" | "idle" | "closed";
 
@@ -20,7 +21,7 @@ interface ThreadRow {
 /** Only dispatch inside the internal capability gate: `from` and `fromThreadId` come from the caller's capability. */
 export function createInternalThreadRoutes(deps: {
   store: Pick<Store, "bot" | "bots" | "tasks" | "taskByThread" | "appendMessage" | "patchTask" | "setTaskClosedBy" | "renameTask" | "groupByThread" | "groupTaskByThread" | "createProject">;
-  coordinator: Pick<Coordinator, "threadActivity" | "awaitingAnswer" | "activeDirect" | "active" | "releaseParkedIn">;
+  coordinator: Pick<Coordinator, "threadActivity" | "awaitingAnswer" | "activeDirect" | "active" | "releaseParkedIn" | "requestedFrom">;
   from: BotRecord;
   fromThreadId: string;
   ownsThread(botId: string, threadId: string): boolean;
@@ -56,10 +57,14 @@ export function createInternalThreadRoutes(deps: {
       }
       const visible: { bot: BotRecord; task: TaskRecord; openedAt: number; openedBy?: string }[] = [];
       const shown = shownNow();
+      const peers = reachablePeers(store.bots, from);
+      const readableBots = new Set([from.id, ...peers.map((peer) => peer.id)]);
+      const recentlySettled = recentlySettledFor(coordinator, fromThreadId, from.id,
+        (botId) => store.bot(botId)?.name, (assignment) => readableBots.has(assignment.assignee.botId) && shown(assignment.assignee.destination.threadId));
       for (const task of store.tasks(from.id)) {
         if (shown(task.threadId)) visible.push({ bot: from, task, openedAt: task.openedBy?.at ?? task.createdAt });
       }
-      for (const peer of reachablePeers(store.bots, from)) {
+      for (const peer of peers) {
         for (const task of store.tasks(peer.id)) {
           const opener = task.openedBy;
           if (!opener || !shown(task.threadId)) continue;
@@ -70,7 +75,7 @@ export function createInternalThreadRoutes(deps: {
       }
       visible.sort((a, b) => b.openedAt - a.openedAt);
       const selected = visible.slice(0, 100);
-      if (selected.length === 0) return json(res, 200, { threads: [] });
+      if (selected.length === 0) return json(res, 200, { threads: [], recentlySettled });
       const pageThreads = new Map<string, Set<string>>();
       for (const { bot, task } of selected) {
         let bots = pageThreads.get(task.threadId);
@@ -91,7 +96,7 @@ export function createInternalThreadRoutes(deps: {
           ...(openedBy !== undefined ? { openedBy } : {}),
         };
       });
-      return json(res, 200, { threads });
+      return json(res, 200, { threads, recentlySettled });
     }
     const withdrawMatch = method === "POST" ? path.match(/^\/api\/internal\/threads\/([\w-]+)\/withdraw-wait$/) : null;
     if (withdrawMatch) {
