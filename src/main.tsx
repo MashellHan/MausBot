@@ -21,6 +21,7 @@ import { PairPage, TeamLeftPage } from "./pair/PairPage";
 import { TEAM_LEFT_REFUSAL } from "../shared/cloud-hints";
 import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
+import { PageFrame } from "./components/PageFrameBar";
 import { preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
@@ -64,33 +65,40 @@ if (appPage) startDesktopLaunchMarks();
 const teamName = () => remoteFetch("/.well-known/openmausbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { cloudTeam?: unknown } }>)
   .then((descriptor) => (descriptor.capabilities?.cloudTeam === true && typeof descriptor.label === "string" ? descriptor.label : null), () => null);
 
+/** A page that stands in for the app in the desktop window (waking, signing in, pairing): it keeps the window frame's top
+ * bar, so the places' tabs stay where the app's page had them. */
+const framed = (page: React.ReactNode): React.ReactNode => <PageFrame>{page}</PageFrame>;
+
 async function chooseRoot(
   pwaBootPromise: Promise<PwaPairingBootResult>,
   pwaCachePromise: Promise<PwaBootCache | null>,
 ): Promise<React.ReactNode> {
   const home = window.ogb?.home;
-  if (location.pathname === "/home" && home) return <HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />;
+  if (location.pathname === "/home" && home) {
+    await pageLanguage;
+    return framed(<HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />);
+  }
   const pwaBoot = await pwaBootPromise;
   pwaPerf.mark("pwa_config_ready", pwaBoot.status);
   if (pwaBoot.status === "storage-error") {
     await pageLanguage;
     pwaPerf.setBootPath("pair");
-    return <PairPage initialCode={null} reason={t("pair.pwa.storageBusy")} storageRetry />;
+    return framed(<PairPage initialCode={null} reason={t("pair.pwa.storageBusy")} storageRetry />);
   }
   if (pwaBoot.status === "dpop-key-missing") {
     await pageLanguage;
     pwaPerf.setBootPath("pair");
-    return <PairPage initialCode={null} reason={t("pair.pwa.signingKeyLost")} storageRetry />;
+    return framed(<PairPage initialCode={null} reason={t("pair.pwa.signingKeyLost")} storageRetry />);
   }
   if (pwaBoot.status === "failed") {
     await pageLanguage;
     pwaPerf.setBootPath("pair");
-    return <PairPage initialCode={null} reason={pwaBoot.error} />;
+    return framed(<PairPage initialCode={null} reason={pwaBoot.error} />);
   }
   if (pwaBoot.status === "confirm") {
     await pageLanguage;
     pwaPerf.setBootPath("pair");
-    return <PairPage initialCode={null} pendingPwaReplace={{ existing: pwaBoot.existing, payload: pwaBoot.payload }} />;
+    return framed(<PairPage initialCode={null} pendingPwaReplace={{ existing: pwaBoot.existing, payload: pwaBoot.payload }} />);
   }
   if (pwaBoot.status === "paired" && location.pathname === "/pair") {
     history.replaceState(null, "", pairedDestination(location.search));
@@ -101,10 +109,10 @@ async function chooseRoot(
     if (signIn) {
       const preview = await previewBrowserSignIn(signIn);
       await pageLanguage;
-      return preview ? <BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} /> : <PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />;
+      return framed(preview ? <BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} /> : <PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />);
     }
     await pageLanguage;
-    return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
+    return framed(<PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />);
   }
   if (location.pathname !== "/desktop-viewer") {
     const cached = await pwaCachePromise;
@@ -124,7 +132,7 @@ async function chooseRoot(
     session = await readSessionState();
   }
   if (session.kind === "unauthenticated") {
-    if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return <TeamLeftPage team={await teamName()} />;
+    if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return framed(<TeamLeftPage team={await teamName()} />);
     const ended = endedBeforeReload();
     const pair = (
       <PairPage
@@ -133,7 +141,7 @@ async function chooseRoot(
         reasonKey={ended ? undefined : session.errorKey}
       />
     );
-    return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
+    return framed(home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair);
   }
   if (session.kind === "unreachable" && !home && !isRemotePwaMode()) {
     const isStandalonePwaHost =
@@ -147,13 +155,13 @@ async function chooseRoot(
         : session.error === "Invalid session response"
           ? undefined
           : t("pair.pwa.offlineUnpaired");
-      return <PairPage initialCode={null} reason={reason} storageRetry={session.error !== "Invalid session response"} />;
+      return framed(<PairPage initialCode={null} reason={reason} storageRetry={session.error !== "Invalid session response"} />);
     }
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
   if (session.kind === "loopback" && session.trust === "service") {
-    return <PairPage initialCode={null} reason={t("pair.serviceTrust")} />;
+    return framed(<PairPage initialCode={null} reason={t("pair.serviceTrust")} />);
   }
   if (location.pathname === "/desktop-viewer") {
     const { DesktopViewer } = await import("./components/DesktopViewer");

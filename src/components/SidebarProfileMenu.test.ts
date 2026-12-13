@@ -11,6 +11,7 @@ import {
   planUsageSummary,
   profileInitials,
   profileMenuItems,
+  switchPlaceOffered,
   resetsIn,
   simpleUpdateTop,
   accountDot,
@@ -377,6 +378,14 @@ describe("Announcements in the profile menu", () => {
       announcements: { unread: false, active: true, onSelect: noop } });
     expect(simple.map((item) => item.key)).toEqual(["account", "phone-devices", "settings", "automations", "team-map", "plan", "announcements", "support"]);
     expect(simple.find((item) => item.key === "announcements")).toMatchObject({ attention: false, active: true, separatorBefore: true });
+  });
+
+  it("keeps Switch place while the places are tabs in the top bar, so there is a second way to switch; not beside the rail at the window's edge", () => {
+    const add = { cloud: false, link: false, address: false };
+    expect(switchPlaceOffered({ places: [], add }), "no rail: the menu switches").toBe(true);
+    expect(switchPlaceOffered({ places: [], add, beside: true }), "the rail at the window's edge switches").toBe(false);
+    expect(switchPlaceOffered({ places: [], add, beside: true, tabs: true }), "tabs in the top bar").toBe(true);
+    expect(switchPlaceOffered({ places: [{ id: "local", name: "", color: null, kind: "computer", opens: true }], add }), "a rail drawn on the page").toBe(false);
   });
 
   it("raises the avatar's dot red, and names it on the button, while an announcement is new", () => {

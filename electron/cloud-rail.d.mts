@@ -31,6 +31,8 @@ export interface RailPlace {
   attention?: true;
   /** A server or computer of the person's own that signed in with their account. */
   server?: true;
+  /** How a server saved by hand was last reached, when Devices checked it. */
+  reach?: "access-removed" | "needs-update" | "not-answering" | "address-unknown" | "certificate" | "something-else" | "insecure" | "unreachable";
   /** Not heard from in the last few minutes. */
   offline?: true;
   /** Temporarily reconnecting after a dropped connection. */
