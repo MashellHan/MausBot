@@ -195,9 +195,13 @@ describe("the organization library in the real renderer", () => {
     expect(profile).toBeDefined();
     await ui("click", "--ref", `@${profile![0]}`);
     // The bot's panel: where it came from, and the organization's skills under Skills, are on Bot settings, the
-    // panel's gear. The panel is a lazy chunk that slides in, so click the gear once it has painted.
+    // panel's gear. In Simple mode the profile pill opens ComputerPanel first, whose Back button opens `#bot-panel`.
     await expect.poll(async () => (await ui("eval", "--js", `(() => {
       if (document.querySelector('[data-panel-page-view="settings"]')) return true;
+      const toPanel = document.querySelector('[data-computer-panel-back="panel"]');
+      if (toPanel) { toPanel.click(); return false; }
+      const back = document.querySelector('[data-computer-panel-back]');
+      if (back) { back.click(); return false; }
       const gear = document.querySelector('[data-panel-gear]');
       if (gear) gear.click();
       return false;

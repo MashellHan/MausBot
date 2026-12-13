@@ -259,10 +259,15 @@ describe("bot setup and tools in the real renderer", () => {
       return (await agentBrowser(handle.binary, sessionEnv(handle), ["eval", js], 2_000)).result;
     };
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    // The bot's panel opens from the chat header's pill; click it only while closed.
+    // The bot's panel opens from the chat header's pill (via ComputerPanel's Back-to-panel button in Simple mode).
     const openPanel = () => expect.poll(() => evaluate(`(() => {
-      if (document.querySelector('[data-chathead-pill][aria-expanded="true"]')) return true;
-      document.querySelector('[data-chathead-pill]')?.click();
+      if (document.querySelector('#bot-panel')) return true;
+      const toPanel = document.querySelector('[data-computer-panel-back="panel"]');
+      if (toPanel) { toPanel.click(); return false; }
+      const back = document.querySelector('[data-computer-panel-back]');
+      if (back) { back.click(); return false; }
+      const pill = document.querySelector('[data-chathead-pill]');
+      if (pill && pill.getAttribute('aria-expanded') !== 'true') pill.click();
       return false;
     })()`), { timeout: 10_000 }).toBe(true);
     // The panel's ⋯ opens once the panel, a lazy chunk, has painted; other ⋯ buttons on the page share its name. A
@@ -338,6 +343,42 @@ describe("bot setup and tools in the real renderer", () => {
     expect(await evaluate("Boolean(document.querySelector('[data-simple-mcp]'))")).toBe(false);
     const settingsPage = () => evaluate("document.querySelector('[data-settings-page][aria-current=\"page\"]')?.getAttribute('data-settings-page') ?? null");
     const searchValue = () => evaluate("document.querySelector('[data-settings-search]')?.value ?? null");
+    const settleButton = async (
+      surfaceSelector: string | null,
+      buttonSelector: string,
+      match?: string,
+    ) => {
+      await evaluate("delete window.__qa507SettleRect; true");
+      await expect.poll(() => evaluate(`(() => {
+        const surface = ${surfaceSelector ? `document.querySelector(${JSON.stringify(surfaceSelector)})` : "null"};
+        if (surface && surface.getAnimations().some((animation) => animation.playState === 'running')) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const matches = ${match
+          ? `[...document.querySelectorAll(${JSON.stringify(buttonSelector)})].filter((node) => node.textContent.trim() === ${JSON.stringify(match)} && node instanceof HTMLElement && !node.disabled && node.checkVisibility())`
+          : `[...document.querySelectorAll(${JSON.stringify(buttonSelector)})].filter((node) => node instanceof HTMLElement && !node.disabled && node.checkVisibility())`};
+        if (matches.length !== 1) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const button = matches[0];
+        const { left, top, width, height } = button.getBoundingClientRect();
+        if (width <= 0 || height <= 0 || top < 0 || top + height > innerHeight) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        if (hit !== button && !button.contains(hit)) {
+          window.__qa507SettleRect = null;
+          return false;
+        }
+        const next = [Math.round(left), Math.round(top), Math.round(width), Math.round(height)].join(',');
+        const stable = window.__qa507SettleRect === next;
+        window.__qa507SettleRect = next;
+        return stable;
+      })()`), { timeout: 10_000, interval: 50 }).toBe(true);
+    };
     // Usage in the panel's ⋯ shows what this bot has spent and opens Settings on Spending, in Advanced mode.
     const openPanelUsage = async () => {
       await openPanel();

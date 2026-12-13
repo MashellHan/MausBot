@@ -99,6 +99,10 @@ function elapsedSeconds(text: string): number {
 async function openConversations(handle: string, name: string): Promise<void> {
   await waitUntil(async () => (await ui("eval", handle, "--js", `(() => {
     if (document.querySelector('[data-panel-card="conversations"] button[data-conversation]')) return true;
+    const toPanel = document.querySelector('[data-computer-panel-back="panel"]');
+    if (toPanel) { toPanel.click(); return false; }
+    const back = document.querySelector('[data-computer-panel-back]');
+    if (back) { back.click(); return false; }
     document.querySelector('[data-chathead-pill][aria-expanded="false"]')?.click();
     return false;
   })()`)).result, 10_000, `${name}'s conversations to show`);

@@ -120,9 +120,32 @@ function launch(args: string[]): Promise<Launched> {
 const ui = (verb: string, handle: string, ...args: string[]) =>
   runControlOmb(["ui", verb, "--ui", handle, ...args]) as Promise<Record<string, any>>;
 
-/** The bot panel's ⋯ holds Find in conversation, the Inspector and this thread's other actions. The panel is a lazy
- * chunk, so wait for its ⋯ to paint, then open the menu (other ⋯ buttons on the page share its name). */
+function browserCommand(path: string, args: string[]) {
+  const handle = JSON.parse(readFileSync(path, "utf8")) as UiHandle;
+  return agentBrowser(handle.binary, sessionEnv(handle), args);
+}
+
+async function desktopViewport(handle: string) {
+  await browserCommand(handle, ["set", "viewport", "1280", "900"]);
+  await expect.poll(async () => (await ui("eval", handle, "--js", "innerWidth")).result, { timeout: 10_000 }).toBe(1280);
+}
+
+async function clickUiControl(handle: string, selector: string) {
+  await expect.poll(async () => (await ui("eval", handle, "--js", `(() => {
+    const buttons = document.querySelectorAll(${JSON.stringify(selector)});
+    const button = buttons[0];
+    return buttons.length === 1 && button instanceof HTMLButtonElement && !button.disabled && button.checkVisibility();
+  })()`)).result, { timeout: 10_000 }).toBe(true);
+  await browserCommand(handle, ["click", selector]);
+}
+
+/** The bot panel's ⋯ holds Find in conversation, the Inspector and this thread's other actions. In Simple mode the
+ * chat header's pill opens ComputerPanel first, whose Back button opens `#bot-panel`. */
 const openPanelMore = (handle: string) => expect.poll(async () => (await ui("eval", handle, "--js", `(() => {
+  const toPanel = document.querySelector('[data-computer-panel-back="panel"]');
+  if (toPanel) { toPanel.click(); return false; }
+  const back = document.querySelector('[data-computer-panel-back]');
+  if (back) { back.click(); return false; }
   const more = document.querySelector('[data-panel-more]')?.closest('button');
   if (!more) return false;
   if (more.getAttribute('aria-expanded') !== 'true') more.click();
