@@ -11,6 +11,8 @@ import { antigravityNativePlanUsage, antigravityPlanUsage, antigravityRunsNative
 import { harnessHome, sealedFixture } from "./env-path.ts";
 import { openCodeAuthText } from "./plan-usage-opencode-auth.ts";
 import { appLoginKeychainForbidden } from "./app-session-credentials.ts";
+import { fetchAntigravityCliRow, parseAntigravityUsage } from "./antigravity-usage.ts";
+export { parseAntigravityUsage };
 
 export type PlanDriver = "claude" | "codex" | "grok" | "opencode" | "antigravity";
 
@@ -107,6 +109,7 @@ export interface PlanUsageDeps {
   credentials: CredentialReader;
   now?: () => number;
   timeoutMs?: number;
+  antigravity?: (account: PlanAccount) => Promise<unknown>;
 }
 
 export interface CredentialSource {
@@ -318,6 +321,7 @@ export async function loadPlanUsage(input: {
   credentials?: CredentialReader;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  antigravity?: PlanUsageDeps["antigravity"];
 }): Promise<PlanUsageReport> {
   const now = input.now ?? Date.now();
   const accounts = input.accounts.filter((account) => account.driver !== "claude");
@@ -337,6 +341,7 @@ export async function loadPlanUsage(input: {
     credentials: input.credentials ?? defaultCredentialReader(input.env),
     now: () => now,
     timeoutMs: input.timeoutMs,
+    ...(input.antigravity ? { antigravity: input.antigravity } : {}),
   });
   cachedReport = { at: now, key, accounts: new Set(accountKeys), report };
   return report;
@@ -899,7 +904,12 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
 
 async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise<PlanProviderRow | null> { // null: OpenCode, in every fleet, with no key of its own
   let credential: PlanCredential;
-  if (account.driver === "antigravity") { const native = await antigravityRunsNativeCli(account.antigravityCli, { ...process.env, ...account.environment }); const windows = await (native ? antigravityNativePlanUsage(account.id, account.environment, deps) : antigravityPlanUsage(account.id, deps)); return windows && okRow(account, windows); } // null: no sign-in, or Google gave nothing
+  if (account.driver === "antigravity") {
+    if (deps.antigravity) return fetchAntigravityCliRow(account, deps.antigravity);
+    const native = await antigravityRunsNativeCli(account.antigravityCli, { ...process.env, ...account.environment });
+    const windows = await (native ? antigravityNativePlanUsage(account.id, account.environment, deps) : antigravityPlanUsage(account.id, deps));
+    return windows && okRow(account, windows);
+  } // null: no sign-in, or Google gave nothing
   try {
     credential = await deps.credentials.read(account);
   } catch {

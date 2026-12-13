@@ -226,6 +226,7 @@ export const SRC_OUTSIDE_RENDERER = [
   "src/lib/active-peer.ts",
   "src/lib/citations.ts",
   "src/lib/composer-attachments.ts",
+  "src/lib/composer-drop-items.ts",
   "src/lib/pwa-dpop.ts",
   "src/lib/pwa-transport.ts",
   "src/lib/peer-message.ts",

@@ -1,6 +1,7 @@
 import { directMessageSent, roomMessageSent } from "@/lib/product-events"; import { groupDisplayName } from "@/lib/group-name";
 import { FollowConversationSide } from "./TeamSideSwitch";
 import { useComposerDictation } from "@/lib/use-composer-dictation"; import { DismissWarning } from "./DismissWarning"; import { composerOrderStyle, useComposerLayout } from "@/lib/composer-layout"; import { SideQuestionDrawer, useComposerSideQuestion } from "./SideQuestionDrawer";
+import { useSideQuestion } from "@/state/side-question";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Mic, Paperclip, Square, X } from "lucide-react";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
@@ -64,7 +65,7 @@ import {
   type Attachment,
   type PasteAttachment,
 } from "@/lib/composer-attachments";
-import { goalCoordinatorForComposer, jevRoomRoutingOn, openTaskWorking, roomRouteForComposer } from "@/lib/group-routing";
+import { goalCoordinatorForComposer, jevRoomRoutingOn, openTaskWorking, roomRouteForComposer, sameNameNotice, sideQuestionBotForComposer } from "@/lib/group-routing";
 import { composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton } from "./ComposerSendButton"; import { ComposerContextMenu } from "./ComposerContextMenu";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { CallButton } from "./CallView";
@@ -85,7 +86,7 @@ import { serializeThreadRefs } from "@/lib/thread-refs";
 import {
   composerSlashTrigger,
   goalTextFromComposer,
-  builtInCommandText,
+  builtInCommandText, sideQuestionFromComposer,
   replaceComposerSlashTrigger,
   type ComposerSlashCommand,
 } from "@/lib/composer-commands";
@@ -222,7 +223,8 @@ export function Composer({
     [text, editText, editAttachments],
   );
   const composerLayout = useComposerLayout(), { recording, ready: micReady, speechError, dismissSpeechError, toggle: toggleMic, stop: stopDictation } = useComposerDictation({ draftId, text, onText: editText });
-  const side = useComposerSideQuestion({ target: !group && bot && threadId ? { botId: bot.id, threadId } : undefined, text, editText, stopDictation, focusComposer: () => inputRef.current?.focus() });
+  const openSide = useSideQuestion(), sideRoute = group ? sideQuestionBotForComposer(sideQuestionFromComposer(text) ?? "", members ?? [], group, picks.ids(text), openSide?.threadId === threadId ? openSide.botId : undefined) : null, sideBot = group ? sideRoute?.bot : bot;
+  const side = useComposerSideQuestion({ target: !group?.dm && sideBot && threadId ? { botId: sideBot.id, threadId } : undefined, text, editText: (next) => { editText(next); picks.clear(); }, stopDictation, focusComposer: () => inputRef.current?.focus() });
   const micShown = !locked && !busy && micReady;
   const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null); const composerFocus = useComposerFocusHandlers(threadId);
@@ -492,6 +494,7 @@ export function Composer({
   };
   const send = (followUp: FollowUp | undefined = followUpFor(false), fromCiteCard = false) => {
     if (locked || attachmentPending || isPwaOfflineDraftBlocked({ connected: store.state().connected, cachedHydrated: state.cachedHydrated, attachments })) return;
+    if (side.command && sideRoute?.sameName) return void dispatch({ type: "error", message: sameNameNotice(sideRoute.sameName) });
     if (side.command) { setDismissedSlashAt(slash?.start ?? 0); side.submit(); return; }
     if (unresolvedReply) {
       dispatch({ type: "error", message: t("chat.reply.cancelToSend") });
@@ -612,7 +615,7 @@ export function Composer({
       {speechError && <div className="pointer-events-auto mb-2 flex w-full items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
         <span role="status" className="min-w-0 flex-1 break-words">{speechError}</span><DismissWarning onDismiss={() => { dismissSpeechError(); inputRef.current?.focus(); }} /></div>}
       <div className="pointer-events-auto relative w-full">
-        {side.target && <SideQuestionDrawer target={side.target} onClosed={side.focusComposer} />}
+        {side.target && <SideQuestionDrawer target={side.target} onClosed={side.focusComposer} forkable={!group} answerer={group ? members?.find((member) => member.id === side.target?.botId)?.name : undefined} />}
         {failedSends.map((failed) => (
           <div
             key={failed.id}

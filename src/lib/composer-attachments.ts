@@ -330,6 +330,7 @@ export function clipboardImageFiles(
 
 /** A file copied in Finder or Explorer reaches a paste in clipboardData.files (Chromium), with only its name as text.
  * Anything there but pictures is attached the way a picked file is; pictures alone keep the image paste. */
+export { dataTransferFiles, dataTransferHasFiles, type FileDropDataTransfer } from "./composer-drop-items.ts";
 export function clipboardFilesToAttach<T extends { type: string }>(
   clipboardData: { files?: Iterable<T> | null } | null | undefined,
 ): T[] {

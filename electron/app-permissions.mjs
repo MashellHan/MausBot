@@ -79,7 +79,8 @@ export function remoteClipboardWriteAllowed(permission, requestingUrlOrOrigin, a
  *   computer's and the active remote server's.
  */
 export function appPermissionHandlers({ rendererOrigin, mainContents, cloudHomeOrigin, cloudHomeRestoring = () => null, activeRemoteOrigin = () => null,
-  activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null, homeOrigin = () => null }) {
+  activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null, homeOrigin = () => null,
+  systemMicrophone = () => "unknown", askSystemMicrophone = () => null }) {
   const trustedMainOrigin = (url) => {
     const origin = webOrigin(url);
     if (!origin) return false;
@@ -128,8 +129,19 @@ export function appPermissionHandlers({ rendererOrigin, mainContents, cloudHomeO
       };
       const restoring = !decide() && asksAsCloud(contents, permission, requesting, details) ? cloudHomeRestoring() : null;
       const answer = restoring ? settle(restoring).then(decideOrAsk) : decideOrAsk();
-      if (typeof answer === "boolean") return callback(answer);
-      void answer.then(callback);
+      // macOS lists an app under Microphone only once it has asked, and Chromium refuses the microphone without its
+      // grant: ask before a grant is answered, so the person is not sent to a settings pane that cannot help them.
+      const answerWithSystemMicrophone = (granted) => {
+        // Only a request for audio: display capture (mediaTypes: []) and a camera-only request never ask for the microphone.
+        const wantsAudio = Array.isArray(details?.mediaTypes) ? details.mediaTypes.includes("audio") : details?.mediaType === "audio";
+        if (granted !== true || permission !== "media" || !wantsAudio) return callback(granted);
+        const status = systemMicrophone();
+        if (status !== "not-determined" && status !== "unknown") return callback(granted);
+        const asking = askSystemMicrophone();
+        return asking ? void settle(asking).then(() => callback(decide())) : callback(granted);
+      };
+      if (typeof answer === "boolean") return answerWithSystemMicrophone(answer);
+      void answer.then(answerWithSystemMicrophone);
     },
     check: (contents, permission, requestingOrigin, details) =>
       allowed(contents, permission, requestingOrigin || contents?.getURL?.() || "", details),
