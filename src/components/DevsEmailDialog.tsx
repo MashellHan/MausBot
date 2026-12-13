@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bug } from "lucide-react";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { analyticsEnabled } from "@/lib/analytics";
 import { asksDevsEmail, mayAskDevsEmail } from "@/lib/devs-contact";
 import { t } from "@/lib/i18n";
 import type { SessionState } from "@/lib/session";
@@ -63,8 +64,7 @@ export function DevsEmailDialog({ onSaved, onClose }: { onSaved: () => void; onC
 }
 
 export function useDevsEmailAsk() {
-  const facts = useStoreSelector((state) => ({ profileEmail: state.config?.profile?.email, team: Boolean(state.config?.team),
-    usageData: (state.config as (ConfigStatus & { privacy?: { usageData?: boolean } }) | null | undefined)?.privacy?.usageData !== false }), sameFields);
+  const facts = useStoreSelector((state) => ({ profileEmail: state.config?.profile?.email, team: Boolean(state.config?.team) }), sameFields);
   const [held, setHeld] = useState<{ send: () => void } | null>(null);
   const alive = useRef(true), reading = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -72,13 +72,14 @@ export function useDevsEmailAsk() {
   // would draw the composer again on every chat switch. While it is read the message waits, then goes or asks; another
   // Enter meanwhile is the same message, so it starts nothing.
   const asks = (text: string, botNames: readonly string[], send: () => void): boolean => {
-    if (!tagsDevs(text, botNames) || !mayAskDevsEmail(facts)) return false;
+    const usageData = analyticsEnabled();
+    if (!tagsDevs(text, botNames) || !mayAskDevsEmail({ ...facts, usageData })) return false;
     if (reading.current) return true;
     reading.current = true;
     void readSharedSessionState().catch((): SessionState | null => null).then((session) => {
       reading.current = false;
       if (!alive.current) return;
-      if (asksDevsEmail({ session, ...facts })) setHeld({ send });
+      if (asksDevsEmail({ session, ...facts, usageData })) setHeld({ send });
       else send();
     });
     return true;

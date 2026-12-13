@@ -6,18 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Bot } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), api: vi.fn(), profileEmail: "", session: vi.fn(async () => ({ kind: "loopback" })) }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), api: vi.fn(), profileEmail: "", usageData: true, session: vi.fn(async () => ({ kind: "loopback" })) }));
 const ENGINE = "claude-3f0c2b1e-9d1a-4c55-8a51-0a3a6f1e2b7c";
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, api: fixture.api, useStore: () => ({
-    state: { ...original.initialState, bots: [scout], config: { profile: { name: "", email: fixture.profileEmail }, privacy: { usageData: true } },
+    state: { ...original.initialState, bots: [scout], config: { profile: { name: "", email: fixture.profileEmail } },
       instances: [{ instanceId: ENGINE, driverKind: "claudeAgent", displayName: "Claude", capabilities: { agentsMcp: true } }] },
     dispatch: fixture.dispatch,
   }) };
 });
 vi.mock("@/lib/shared-session", () => ({ readSharedSessionState: fixture.session }));
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn(), analyticsEnabled: () => fixture.usageData }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CallView", () => ({ CallButton: () => null }));
@@ -40,6 +40,7 @@ beforeEach(async () => {
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
   restoreComposerDraft(DRAFT, { text: "", attachments: [] });
   fixture.profileEmail = "";
+  fixture.usageData = true;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -145,5 +146,13 @@ describe("a @devs report with a profile email", () => {
     send("@devs the reply froze");
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     expect(dialog()).toBeNull();
+  });
+
+  it("sends at once without asking when usage analytics are opted out", () => {
+    fixture.usageData = false;
+    send("@devs the reply froze");
+    expect(dialog()).toBeNull();
+    expect(sent()).toHaveLength(1);
+    expect(fixture.session).not.toHaveBeenCalled();
   });
 });
