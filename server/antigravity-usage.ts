@@ -85,11 +85,11 @@ const isoOrNull = (value: unknown): string | null => {
 };
 const clampPercent = (value: number): number => Math.min(100, Math.max(0, value));
 const closedWindow = (): PlanWindow => ({ available: false, remainingPercent: null, usedPercent: null, resetsAt: null });
-const openWindow = (usedPercent: number, resetsAt: string | null): PlanWindow => {
+const openWindow = (usedPercent: number, resetsAt: string | null) => {
   const used = clampPercent(usedPercent);
-  return { available: true, usedPercent: used, remainingPercent: clampPercent(100 - used), resetsAt };
+  return { available: true as const, usedPercent: used, remainingPercent: clampPercent(100 - used), resetsAt };
 };
-const extraLine = (label: string, window: PlanWindow): PlanExtra => ({
+const extraLine = (label: string, window: ReturnType<typeof openWindow>): PlanExtra => ({
   label, usedPercent: window.usedPercent, remainingPercent: window.remainingPercent, resetsAt: window.resetsAt,
 });
 
