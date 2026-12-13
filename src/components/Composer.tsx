@@ -2,7 +2,8 @@ import { directMessageSent, roomMessageSent } from "@/lib/product-events"; impor
 import { FollowConversationSide } from "./TeamSideSwitch";
 import { useComposerDictation } from "@/lib/use-composer-dictation"; import { DismissWarning } from "./DismissWarning"; import { composerOrderStyle, useComposerLayout } from "@/lib/composer-layout"; import { SideQuestionDrawer, useComposerSideQuestion } from "./SideQuestionDrawer";
 import { useSideQuestion } from "@/state/side-question";
-import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import { Mic, Paperclip, Square, X } from "lucide-react";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { visibleMessages, currentTaskBot, type Bot, type Group, type Message } from "@/state/store";
@@ -86,7 +87,7 @@ import { serializeThreadRefs } from "@/lib/thread-refs";
 import {
   composerSlashTrigger,
   goalTextFromComposer,
-  builtInCommandText, sideQuestionFromComposer,
+  builtInCommandText, scheduleTextFromComposer, sideQuestionFromComposer,
   replaceComposerSlashTrigger,
   type ComposerSlashCommand,
 } from "@/lib/composer-commands";
@@ -94,6 +95,7 @@ import { composerSlashCandidates, useComposerThreadCommand } from "./use-compose
 import { useSlashSkills } from "@/lib/use-slash-skills";
 import { randomUuid } from "@/lib/random-uuid"; import { botSupportsImagesInComposer, isComposerLocked, isPwaOfflineDraftBlocked, prepareComposerSendPayload } from "@/lib/pwa-composer"; import { isIosTouchDevice } from "@/lib/ios-touch";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
+import { RoomMessageSchedule } from "./RoomMessageSchedule";
 
 type ComposerDraftSnapshot = ComposerSendSnapshot & { reply: Message | null };
 
@@ -291,7 +293,7 @@ export function Composer({
     const route = roomRouteForComposer(message, members ?? [], group, picks.ids(message));
     return route.ambiguous || (route.responders.length > 0 && route.responders.every(botSupportsImages));
   };
-  const typedGoalText = !group?.dm ? goalTextFromComposer(text) : null;
+  const typedGoalText = !group?.dm ? goalTextFromComposer(text) : null; const typedScheduleText = group && !group.dm ? scheduleTextFromComposer(text) : null; const [scheduleOpen, setScheduleOpen] = useState(false);
   const effectiveText = typedGoalText ?? text;
   const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
   const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
@@ -498,6 +500,11 @@ export function Composer({
     if (side.command) { setDismissedSlashAt(slash?.start ?? 0); side.submit(); return; }
     if (unresolvedReply) {
       dispatch({ type: "error", message: t("chat.reply.cancelToSend") });
+      return;
+    }
+    if (typedScheduleText !== null) {
+      if (attachments.length > 0) dispatch({ type: "error", message: t("routines.editor.roomMessageAttachments") });
+      else { stopDictation(); setScheduleOpen(true); }
       return;
     }
     if (
@@ -906,6 +913,7 @@ export function Composer({
       <div className="pointer-events-auto">
       {approvalDialogs}
       </div>
+      {scheduleOpen && group && createPortal(<Suspense fallback={null}><RoomMessageSchedule group={group} members={members ?? []} bots={bots} description={typedScheduleText ?? ""} mentions={picks.ids(typedScheduleText ?? "")} onClose={() => setScheduleOpen(false)} onSaved={() => { editText(""); picks.clear(); setScheduleOpen(false); }} /></Suspense>, document.body)}
     </div>
   );
 }

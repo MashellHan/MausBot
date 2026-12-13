@@ -8,7 +8,7 @@ import type { RoutineRun } from "@/lib/routines";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { loadWebhookCredentials, removeWebhookCredential, saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import type { WebhookCredential } from "@/lib/webhooks";
-import { api, openBotThread, useStore } from "@/state/store";
+import { api, openBotThread, openRoomThread, useStore } from "@/state/store";
 
 export function useAutomationActions() {
   const { state, dispatch } = useStore();
@@ -88,6 +88,10 @@ export function useAutomationActions() {
   });
 
   const openRun = (automation: Automation, run: RoutineRun | undefined) => {
+    if (run?.target === "room-message" && run.groupId && run.threadId) {
+      openRoomThread(dispatch, { groupId: run.groupId, threadId: run.threadId }, state.groups);
+      return;
+    }
     const bot = state.bots.find((candidate) => candidate.id === automation.botId);
     if (bot && run?.threadId) openBotThread(dispatch, bot, run.threadId, showThreads);
   };
