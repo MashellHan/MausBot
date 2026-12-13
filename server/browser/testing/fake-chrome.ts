@@ -488,6 +488,13 @@ export class FakeBackend implements Backend {
     return chrome;
   }
 
+  readonly #personInput = new Set<() => void>();
+
+  /** A person pressing a key in the browser's panel. */
+  personTyped(): void {
+    for (const listener of this.#personInput) listener();
+  }
+
   async open(request: OpenRequest): Promise<OpenedBrowser> {
     this.opened.push(request);
     const chrome = this.#make(request);
@@ -501,6 +508,10 @@ export class FakeBackend implements Backend {
     let exited!: () => void;
     const done = new Promise<void>((resolve) => { exited = resolve; });
     chrome.onClose(() => exited());
-    return { browser, pageLimit: limit, pid: null, version: "153.0.8010.12", exited: done, close: async () => { await browser.close(); } };
+    const onPersonInput = (listener: () => void) => {
+      this.#personInput.add(listener);
+      return () => { this.#personInput.delete(listener); };
+    };
+    return { browser, pageLimit: limit, pid: null, version: "153.0.8010.12", exited: done, close: async () => { await browser.close(); }, onPersonInput };
   }
 }
