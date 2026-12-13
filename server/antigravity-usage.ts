@@ -72,3 +72,79 @@ export async function readAntigravityUsage(instanceId: string, cli: string | und
   });
   return JSON.parse(stdout) as unknown;
 }
+
+import type { PlanAccount, PlanExtra, PlanModelUsage, PlanProviderRow, PlanWindow, PlanWindows } from "./plan-usage.ts";
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+const finiteNumber = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
+const isoOrNull = (value: unknown): string | null => {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+};
+const clampPercent = (value: number): number => Math.min(100, Math.max(0, value));
+const closedWindow = (): PlanWindow => ({ available: false, remainingPercent: null, usedPercent: null, resetsAt: null });
+const openWindow = (usedPercent: number, resetsAt: string | null): PlanWindow => {
+  const used = clampPercent(usedPercent);
+  return { available: true, usedPercent: used, remainingPercent: clampPercent(100 - used), resetsAt };
+};
+const extraLine = (label: string, window: PlanWindow): PlanExtra => ({
+  label, usedPercent: window.usedPercent, remainingPercent: window.remainingPercent, resetsAt: window.resetsAt,
+});
+
+/** `agy usage --json` groups models that share limits; each group has a `5h` and a `weekly` bucket with the fraction
+ * left. The headline windows are the tightest group's, and with more than one group each is listed by name. */
+export function parseAntigravityUsage(body: unknown): PlanWindows {
+  const data = asRecord(asRecord(asRecord(body)?.command)?.data);
+  const groups = Array.isArray(data?.groups) ? data.groups : [];
+  let fiveHour = closedWindow(), weekly = closedWindow();
+  const models: PlanModelUsage[] = [];
+  for (const group of groups.map(asRecord)) {
+    const windows: PlanExtra[] = [];
+    for (const bucket of Array.isArray(group?.buckets) ? group.buckets.map(asRecord) : []) {
+      const left = finiteNumber(bucket?.remaining_fraction);
+      if (left == null || (bucket?.window !== "5h" && bucket?.window !== "weekly")) continue;
+      const window = openWindow(100 - left * 100, isoOrNull(bucket.reset_time));
+      if (bucket.window === "5h") {
+        if (!fiveHour.available || window.usedPercent! > fiveHour.usedPercent!) fiveHour = window;
+        windows.push(extraLine("5-hour", window));
+      } else {
+        if (!weekly.available || window.usedPercent! > weekly.usedPercent!) weekly = window;
+        windows.push(extraLine("Weekly", window));
+      }
+    }
+    if (windows.length) models.push({ name: typeof group?.name === "string" ? group.name : "Antigravity", windows });
+  }
+  return { plan: null, fiveHour, weekly, extra: [], models: models.length > 1 ? models : [] };
+}
+
+/** Antigravity has no usage endpoint of its own to call: its CLI prints the report. */
+export async function fetchAntigravityCliRow(
+  account: PlanAccount,
+  read: (account: PlanAccount) => Promise<unknown>,
+): Promise<PlanProviderRow | null> {
+  let body: unknown;
+  try {
+    body = await read(account);
+  } catch (error) {
+    return {
+      id: account.id, name: account.name, driver: account.driver, plan: null, ok: false,
+      error: error instanceof AntigravityUsageSignedOut ? "Sign in again in Antigravity" : "Could not reach Antigravity",
+      fiveHour: closedWindow(), weekly: closedWindow(), extra: [], models: [],
+    };
+  }
+  if (body === null) return null; // the Classic runtime, or a CLI too old to report usage
+  const windows = parseAntigravityUsage(body);
+  if (windows.fiveHour.available || windows.weekly.available) {
+    return {
+      id: account.id, name: account.name, driver: account.driver, plan: windows.plan, ok: true, error: null,
+      fiveHour: windows.fiveHour, weekly: windows.weekly, extra: windows.extra, models: windows.models,
+    };
+  }
+  return {
+    id: account.id, name: account.name, driver: account.driver, plan: null, ok: false,
+    error: "Unexpected Antigravity usage response",
+    fiveHour: closedWindow(), weekly: closedWindow(), extra: [], models: [],
+  };
+}

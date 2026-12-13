@@ -11,7 +11,8 @@ import { antigravityNativePlanUsage, antigravityPlanUsage, antigravityRunsNative
 import { harnessHome, sealedFixture } from "./env-path.ts";
 import { openCodeAuthText } from "./plan-usage-opencode-auth.ts";
 import { appLoginKeychainForbidden } from "./app-session-credentials.ts";
-import { AntigravityUsageSignedOut } from "./antigravity-usage.ts";
+import { fetchAntigravityCliRow, parseAntigravityUsage } from "./antigravity-usage.ts";
+export { parseAntigravityUsage };
 
 export type PlanDriver = "claude" | "codex" | "grok" | "opencode" | "antigravity";
 
@@ -76,8 +77,6 @@ export interface PlanAccount {
   driver: PlanDriver;
   environment: Record<string, string | undefined>;
   configDir?: string;
-  /** Antigravity only: the account's saved CLI path, resolved as its turns resolve it. */
-  cli?: string;
   /** No usage reading: a ChatGPT plan has no CLI login on disk, a Claude instance that runs on its own API key has no plan to read, and Claude logins remain unread (a refused turn still fails over). */
   noUsage?: true;
   /** An Antigravity account's CLI path: whether it runs the native CLI is read when its limits are. */
@@ -110,7 +109,6 @@ export interface PlanUsageDeps {
   credentials: CredentialReader;
   now?: () => number;
   timeoutMs?: number;
-  /** Antigravity's report from its CLI; null when the account's runtime has none to give. */
   antigravity?: (account: PlanAccount) => Promise<unknown>;
 }
 
@@ -250,32 +248,6 @@ export function parseGrokUsage(credits: unknown, billing?: unknown, settings?: u
   if (billing !== undefined) place(readGrokSample(billing));
   sortModelWindows(models);
   return { plan: grokPlan(settings), fiveHour, weekly, extra, models };
-}
-
-/** `agy usage --json` groups models that share limits; each group has a `5h` and a `weekly` bucket with the fraction
- * left. The headline windows are the tightest group's, and with more than one group each is listed by name. */
-export function parseAntigravityUsage(body: unknown): PlanWindows {
-  const data = asRecord(asRecord(asRecord(body)?.command)?.data);
-  const groups = Array.isArray(data?.groups) ? data.groups : [];
-  let fiveHour = closedWindow(), weekly = closedWindow();
-  const models: PlanModelUsage[] = [];
-  for (const group of groups.map(asRecord)) {
-    const windows: PlanExtra[] = [];
-    for (const bucket of Array.isArray(group?.buckets) ? group.buckets.map(asRecord) : []) {
-      const left = finiteNumber(bucket?.remaining_fraction);
-      if (left == null || (bucket?.window !== "5h" && bucket?.window !== "weekly")) continue;
-      const window = openWindow(100 - left * 100, isoOrNull(bucket.reset_time));
-      if (bucket.window === "5h") {
-        if (!fiveHour.available || window.usedPercent! > fiveHour.usedPercent!) fiveHour = window;
-        windows.push(extraLine("5-hour", window));
-      } else {
-        if (!weekly.available || window.usedPercent! > weekly.usedPercent!) weekly = window;
-        windows.push(extraLine("Weekly", window));
-      }
-    }
-    if (windows.length) models.push({ name: typeof group?.name === "string" ? group.name : "Antigravity", windows });
-  }
-  return { plan: null, fiveHour, weekly, extra: [], models: models.length > 1 ? models : [] };
 }
 
 /** OpenCode Go answers with a meter per window: the running one, the week's and the month's. */
@@ -731,7 +703,7 @@ export function planUsageAccountKey(account: PlanAccount): string {
   const environment = Object.entries(account.environment)
     .filter((entry): entry is [string, string] => typeof entry[1] === "string")
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  const identity = [account.id, account.driver, account.name, account.configDir ?? "", environment, account.noUsage === true, account.antigravityCli ?? "", account.cli ?? ""];
+  const identity = [account.id, account.driver, account.name, account.configDir ?? "", environment, account.noUsage === true, account.antigravityCli ?? ""];
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 
@@ -933,7 +905,7 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
 async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise<PlanProviderRow | null> { // null: OpenCode, in every fleet, with no key of its own
   let credential: PlanCredential;
   if (account.driver === "antigravity") {
-    if (deps.antigravity) return fetchAntigravity(account, deps);
+    if (deps.antigravity) return fetchAntigravityCliRow(account, deps.antigravity);
     const native = await antigravityRunsNativeCli(account.antigravityCli, { ...process.env, ...account.environment });
     const windows = await (native ? antigravityNativePlanUsage(account.id, account.environment, deps) : antigravityPlanUsage(account.id, deps));
     return windows && okRow(account, windows);
@@ -952,20 +924,6 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
   } catch {
     return errorRow(account, couldNotReach(account.driver));
   }
-}
-
-/** Antigravity has no usage endpoint of its own to call: its CLI prints the report. */
-async function fetchAntigravity(account: PlanAccount, deps: PlanUsageDeps): Promise<PlanProviderRow | null> {
-  if (!deps.antigravity) return null;
-  let body: unknown;
-  try {
-    body = await deps.antigravity(account);
-  } catch (error) {
-    return errorRow(account, error instanceof AntigravityUsageSignedOut ? signInAgain("antigravity") : couldNotReach("antigravity"));
-  }
-  if (body === null) return null; // the Classic runtime, or a CLI too old to report usage
-  const windows = parseAntigravityUsage(body);
-  return windows.fiveHour.available || windows.weekly.available ? okRow(account, windows) : errorRow(account, unexpectedUsage("antigravity"));
 }
 
 interface HttpResult {
