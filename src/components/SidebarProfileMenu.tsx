@@ -40,7 +40,7 @@ import { CloudTile } from "./cloud-buy/parts";
 import { usageBridge } from "./CloudUsageMeter";
 import { useCloudPlanSnapshot } from "./CloudTrialNotice";
 import type { WorkspacePlace } from "./DesktopWorkspaceSwitcher";
-import { railShown, usePlaces } from "@/lib/places";
+import { railShown, usePlaces, type RailState } from "@/lib/places";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { useCloudFilesReady } from "@/lib/cloud-files";
@@ -522,6 +522,10 @@ export function useSimpleAccount(place: WorkspacePlace, owner: string | null, ar
   return { place, owner, automationsNeedYou: useAutomationsNeedYou(), archived };
 }
 
+/** Switch place stays in the account menu while the places are tabs in the top bar, so there is a second way to switch;
+ * beside the rail at the window's edge it isn't offered twice. */
+export const switchPlaceOffered = (places: RailState): boolean => !railShown(places) || places.tabs === true;
+
 /** `circle` is the phone's round avatar button at the top of the bot list. */
 export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = false, simple: account }: {
   iconOnly?: boolean; rail?: boolean; circle?: boolean; simple?: SimpleAccount;
@@ -561,10 +565,9 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     });
     return () => { active = false; };
   }, []);
-
   const profile = profileForSession(configProfile, session);
   const name = profileLabel(profile);
-  const besideRail = railShown(usePlaces());
+  const places = usePlaces();
   const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
   const planHere = !remote && (desktop ? Boolean(window.ogb?.cloudAccount || (window.ogb?.cloudPlan && cloudHome))
@@ -595,7 +598,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
       onOpen: () => openSettings("account"),
     },
     plan: planHere ? { key: "plan", label: t("settings.page.plan"), ...(planLine ? { subtitle: planLine } : {}), icon: <CreditCard size={16} />, onSelect: () => openSettings("plan") } : null,
-    switchPlace: !besideRail && desktop && !remote && window.ogb?.workspaces && account?.place.switchable
+    switchPlace: switchPlaceOffered(places) && desktop && !remote && window.ogb?.workspaces && account?.place.switchable
       ? { key: "switch-place", label: t("sidebar.menu.switchPlace"), icon: <ArrowLeftRight size={16} />, chevron: true, onSelect: account.place.openMenu } : null,
     accounts: accountMenuItems(accounts),
     // Simple's own places to go, at every width: the phone's round avatar has them too.
