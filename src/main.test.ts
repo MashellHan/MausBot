@@ -185,6 +185,7 @@ const SignedOutAtHomeStub = stubComponent("SignedOutAtHome");
 const PairPageStub = stubComponent("PairPage");
 const TeamLeftPageStub = stubComponent("TeamLeftPage");
 const BrowserSignInPageStub = stubComponent("BrowserSignInPage");
+const PageFrameStub = ({ children }: { children?: ReactNode }) => children ?? null;
 
 vi.mock("./App", () => ({ default: AppStub }));
 vi.mock("./components/DesktopViewer", () => ({ DesktopViewer: DesktopViewerStub }));
@@ -198,6 +199,9 @@ vi.mock("./pair/PairPage", () => ({
 }));
 vi.mock("./pair/BrowserSignInPage", () => ({
   BrowserSignInPage: BrowserSignInPageStub,
+}));
+vi.mock("./components/PageFrameBar", () => ({
+  PageFrame: PageFrameStub,
 }));
 vi.mock("./components/PageBoundary", () => ({
   PageBoundary: ({ children }: { children?: ReactNode }) => children ?? null,
@@ -215,7 +219,8 @@ function setOgb(value: Record<string, unknown> | undefined) {
 
 function unwrapRenderedChild(node: ReactNode): { type: unknown; props: Record<string, unknown> } {
   const strict = node as { props: { children: { props: { children: { type: unknown; props: Record<string, unknown> } } } } };
-  return strict.props.children.props.children;
+  const child = strict.props.children.props.children;
+  return child.type === PageFrameStub ? (child.props.children as { type: unknown; props: Record<string, unknown> }) : child;
 }
 
 async function bootMain() {
