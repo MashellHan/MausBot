@@ -121,6 +121,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [reverting, setReverting] = useState<string | null>(null);
+  const [undoRefused, setUndoRefused] = useState<{ id: string; message: string } | null>(null);
   const [newTopic, setNewTopic] = useState("");
   const [upkeep, setUpkeep] = useState<UpkeepStatus | null>(null);
   const [tidying, setTidying] = useState(false);
@@ -228,6 +229,8 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const revert = async (row: MemoryJournalRow) => {
     setReverting(row.id);
     setError(null);
+    setNotice(null);
+    setUndoRefused(null);
     try {
       const result = await revertMemoryChange(bot.id, row.id);
       setOverview(result.overview);
@@ -235,9 +238,9 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       if (editing?.path === row.path && !editing.dirty) {
         setEditing({ ...editing, text: result.text, hash: result.hash });
       }
-      setNotice(t("memory.restored", { path: row.path }));
+      setNotice(t("memory.undone", { path: row.path }));
     } catch (e) {
-      setError(errorText(e));
+      setUndoRefused({ id: row.id, message: errorText(e) });
     } finally {
       setReverting(null);
     }
@@ -462,10 +465,10 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       <div className="rounded-xl bg-card p-4">
         <div className="text-[15px] font-medium text-ink">{t("memory.changes")}</div>
         <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-          {t("memory.changesHelp")}
+          {t("memory.changesHelpOneChange")}
         </p>
         <div className="mt-3">
-          <MemoryJournalList rows={journal} botName={bot.name} reverting={reverting} onRevert={(row) => void revert(row)} />
+          <MemoryJournalList rows={journal} botName={bot.name} reverting={reverting} refused={undoRefused} onRevert={(row) => void revert(row)} />
         </div>
       </div>
 
@@ -701,12 +704,14 @@ export function MemoryJournalList({
   rows,
   botName,
   reverting,
+  refused,
   onRevert,
   now = Date.now(),
 }: {
   rows: MemoryJournalRow[] | null;
   botName: string;
   reverting: string | null;
+  refused?: { id: string; message: string } | null;
   onRevert: (row: MemoryJournalRow) => void;
   now?: number;
 }) {
@@ -747,6 +752,7 @@ export function MemoryJournalList({
                 </span>
               )}
             </div>
+            {refused?.id === row.id && <p role="alert" className="mt-1 text-[13px] text-danger">{refused.message}</p>}
             {row.diff && (
               <details className="mt-1">
                 <summary className="cursor-pointer text-[12px] text-ink-secondary">
