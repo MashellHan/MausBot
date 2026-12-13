@@ -62,6 +62,20 @@ export const MODEL_NO_ROUTE = /\bunsupported package for\b|\bprovider\.no-route\
 /** The same failure in the plain words a person is shown, which stay as final as the raw ones. */
 const MODEL_NO_ROUTE_PLAIN = /\bcan't use (?:the|this bot's) model\b/i;
 
+const STATUS_404 = /\b404\b/;
+const TRANSIENT_ENTITY_NOT_FOUND_PHRASE = /\brequested entity was not found\b/i;
+const TRANSIENT_ENTITY_NOT_FOUND_MARKER = /\bNOT_FOUND\b|\bhad a temporary server problem\b/;
+const PERMANENT_ENDPOINT_NOT_FOUND = /\b(?:invalid|unknown)\s+(?:endpoint|url|route|path)\b|\b(?:endpoint|route)\s+not\s+found\b|\bno\s+endpoints?\s+found\b/i;
+
+/** Google Gemini and Antigravity intermittently answer HTTP 404 NOT_FOUND ("Requested entity was not found")
+ * on transient edge routing or stale session state; genuine 404s stay terminal. */
+export function isTransientEntityNotFound(text: string, status?: number | null): boolean {
+  return (status === 404 || (status == null && STATUS_404.test(text)))
+    && TRANSIENT_ENTITY_NOT_FOUND_PHRASE.test(text)
+    && TRANSIENT_ENTITY_NOT_FOUND_MARKER.test(text)
+    && !PERMANENT_ENDPOINT_NOT_FOUND.test(text);
+}
+
 const TERMINAL_PATTERNS: Array<{ pattern: RegExp; followedBy?: RegExp; reason: TerminalReason }> = [
   {
     pattern: /\b(?:40[13]|unauthorized|forbidden|invalid api key|missing bearer|authentication required|not logged in|logged out)\b/i,
@@ -76,7 +90,8 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; followedBy?: RegExp; reason: T
   { pattern: /\b413\b|\b(?:request entity|payload|request) too large\b/i, reason: "request_too_large" },
   { pattern: /\bHTTP 400\b/i, followedBy: /\bno models? loaded\b/i, reason: "unknown_model" },
   { pattern: /\b400\b|\b422\b|\binvalid request\b|\bmalformed\b/i, reason: "invalid_request" },
-  { pattern: /\b404\b|\bno such thread\b|\bthread gone\b/i, reason: "not_found" },
+  { pattern: STATUS_404, reason: "not_found" },
+  { pattern: /\bno such thread\b|\bthread gone\b/i, reason: "not_found" },
   // A turn the user stopped must never come back as an auto-retry.
   { pattern: /\b(?:interrupted|cancelled by user)\b/i, reason: "interrupted" },
   { pattern: /\bcertificate[ _]verify[ _]failed\b/i, reason: "unknown" },
@@ -89,6 +104,7 @@ interface CliExit {
 
 interface FailureText {
   text: string;
+  status?: number | null;
 }
 
 type FailureInput = Error | CliExit | FailureText | null;
@@ -100,17 +116,101 @@ const messageOf = (err: FailureInput): string => {
   return [err.stderr ?? "", ""].join(" ").trim();
 };
 
+const HTTP_STATUS = /\(status (\d{3})\b[^)]*\)|\bHTTP (\d{3})\b|\bAPI Error:? (\d{3})\b/i;
+
 function terminalPatternText(text: string): string {
   const statusOffsets = new Set<number>();
   for (const match of text.matchAll(/\(status (\d{3})\b|\bHTTP (\d{3})\b|\bAPI Error:? (\d{3})\b/gi)) {
     statusOffsets.add(match.index + match[0].search(/\d{3}/));
   }
   if (!statusOffsets.size) return text;
-  return text.replace(/\b(?:40[0-4]|413|422)\b/g, (status, offset: number) => statusOffsets.has(offset) ? status : "?");
+  return text.replace(/\b(?:40[0-4]|413|422)\b/g, (status, offset: number) => statusOffsets.has(offset) ? status : "?");}
+
+function opensOwnReport(
+  text: string,
+  match: RegExpExecArray,
+  gapStart: number,
+  lineStart: number,
+  lineHasMatch: boolean,
+): boolean {
+  const gap = text.slice(gapStart, match.index);
+  const causeAt = gap.lastIndexOf("Error: ");
+  if (causeAt !== -1 && /^[\w-]*\s*$/.test(gap.slice(causeAt + "Error: ".length))) return true;
+  if (lineHasMatch) return false;
+  const prefix = text.slice(lineStart, match.index).trim();
+  return prefix === "" || /^[A-Za-z][\w.-]*$/.test(prefix);
 }
 
-function terminalPatternReason(text: string): TerminalReason | undefined {
+/** The transient verdict a status carries on its own, if any: 5xx reads server_error here because this runs
+ * before the body patterns, which would read the same number the same way — unless the report body says
+ * overloaded, which keeps that reason, matching the report on its own. The body is the report itself: its
+ * status form, the rest of its line, and the line after it, where a provider puts the detail. */
+function transientStatusVerdict(
+  status: number,
+  provider: { openAi?: boolean },
+  body = "",
+): ErrorClassification | undefined {
+  if (status === 429) return { transient: true, reason: "rate_limited" };
+  if (status === 408) return { transient: true, reason: "timeout" };
+  if (status === 409 && provider.openAi) return { transient: true, reason: "server_error" };
+  if (status === 404 && isTransientEntityNotFound(body, status)) return { transient: true, reason: "server_error" };
+  if (status >= 500 && status < 600) {
+    return { transient: true, reason: /\boverloaded\b|\bcapacity\b/i.test(body) ? "overloaded" : "server_error" };
+  }
+  return undefined;
+}
+
+/** A failure line that names its HTTP status is decided by the status, not by numbers in its body: a 409
+ * whose body says "max 500 tokens" is a request the provider will refuse again, not a server failure.
+ * 429 stays a rate limit and 408 stays a timeout; 5xx stays with the body patterns (so 529 still reads
+ * as overloaded). Any other 4xx is terminal, except a 409 from OpenAI: its SDK retries one by default,
+ * so it reads as a server error when the caller says the endpoint is OpenAI's. A terminal 4xx quoted
+ * from a nested backend error does not decide when a later clause reports a transient failure of its own. */
+function httpStatusVerdict(text: string, provider: { openAi?: boolean }): ErrorClassification | undefined {
+  const match = HTTP_STATUS.exec(text);
+  const status = Number(match?.[1] ?? match?.[2] ?? match?.[3]);
+  if (status === 429) return { transient: true, reason: "rate_limited" };
+  if (status === 408) return { transient: true, reason: "timeout" };
+  if (status === 409 && provider.openAi) return { transient: true, reason: "server_error" };
+  if (status === 404 && isTransientEntityNotFound(text)) return { transient: true, reason: "server_error" };
+  if (status >= 400 && status < 500) {
+    const rest = new RegExp(HTTP_STATUS.source, "gi");
+    rest.lastIndex = match!.index + match![0].length;
+    let prevEnd = rest.lastIndex;
+    let lineStart = text.lastIndexOf("\n", match!.index - 1) + 1;
+    let lineHasMatch = true;
+    let nextNewline = text.indexOf("\n", prevEnd);
+    let later: RegExpExecArray | null;
+    while ((later = rest.exec(text)) !== null) {
+      if (nextNewline !== -1 && nextNewline < prevEnd) nextNewline = text.indexOf("\n", prevEnd);
+      while (nextNewline !== -1 && nextNewline < later.index) {
+        lineStart = nextNewline + 1;
+        lineHasMatch = false;
+        nextNewline = text.indexOf("\n", lineStart);
+      }
+      if (opensOwnReport(text, later, prevEnd, lineStart, lineHasMatch)) {
+        const matchEnd = later.index + later[0].length;
+        const lineEnd = text.indexOf("\n", matchEnd);
+        const nextLineEnd = lineEnd === -1 ? -1 : text.indexOf("\n", lineEnd + 1);
+        const verdict = transientStatusVerdict(
+          Number(later[1] ?? later[2] ?? later[3]),
+          provider,
+          text.slice(later.index, nextLineEnd === -1 ? undefined : nextLineEnd),
+        );
+        if (verdict) return verdict;
+      }
+      prevEnd = later.index + later[0].length;
+      lineHasMatch = true;
+    }
+    return { transient: false, reason: "invalid_request" };
+  }
+  return undefined;
+
+}
+
+function terminalPatternReason(text: string, skip?: RegExp): TerminalReason | undefined {
   for (const { pattern, followedBy, reason } of TERMINAL_PATTERNS) {
+    if (pattern === skip) continue;
     const match = pattern.exec(text);
     if (match && (!followedBy || followedBy.test(text.slice(match.index + match[0].length)))) return reason;
   }
@@ -119,27 +219,24 @@ function terminalPatternReason(text: string): TerminalReason | undefined {
 
 /** A nonzero exit with no error text is terminal (`terminal_exit`): the CLI already reported its own
  * failure. A signal kill (negative code) is never retried. */
-export function classifyError(err: FailureInput): ErrorClassification {
+export function classifyError(err: FailureInput, provider: { openAi?: boolean } = {}): ErrorClassification {
   const text = messageOf(err);
   const terminalText = terminalPatternText(text);
   // A surrounding HTTP 5xx/429 must not replay a provider safety block.
   if (isProviderSafetyBlock(text)) return { transient: false, reason: "provider_safety" };
-  if (err && "exitCode" in err) {
-    const { exitCode: code } = err;
-    if (code !== null && code < 0) return { transient: false, reason: "interrupted" };
-    const terminalReason = terminalPatternReason(terminalText);
-    if (terminalReason) return { transient: false, reason: terminalReason };
-    for (const { pattern, reason } of TRANSIENT_PATTERNS) {
-      if (pattern.test(text)) return { transient: true, reason };
-    }
-    return { transient: false, reason: "terminal_exit" };
-  }
-  const terminalReason = terminalPatternReason(terminalText);
+  const isExit = err !== null && "exitCode" in err;
+  if (isExit && err.exitCode !== null && err.exitCode < 0) return { transient: false, reason: "interrupted" };
+  const status = err !== null && "status" in err ? err.status : undefined;
+  const transientEntityNotFound = isTransientEntityNotFound(text, status);
+  const terminalReason = terminalPatternReason(terminalText, transientEntityNotFound ? STATUS_404 : undefined);
   if (terminalReason) return { transient: false, reason: terminalReason };
+  const statusVerdict = httpStatusVerdict(text, provider);
+  if (statusVerdict) return statusVerdict;
+  if (transientEntityNotFound) return { transient: true, reason: "server_error" };
   for (const { pattern, reason } of TRANSIENT_PATTERNS) {
     if (pattern.test(text)) return { transient: true, reason };
   }
-  return { transient: false, reason: "unknown" };
+  return { transient: false, reason: isExit ? "terminal_exit" : "unknown" };
 }
 
 /** Whether a turn whose CLI exited before its result may be sent again. Only work the provider never did is resent:

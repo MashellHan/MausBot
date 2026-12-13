@@ -187,6 +187,25 @@ describe("reads", () => {
     expect(fx.cards()).toEqual([]);
   });
 
+  it("reads the owner's own details only in the owner's own turn", async () => {
+    const owner = fixture();
+    Object.assign(owner.cfg, { profile: { name: "Sam", email: "sam@example.com", aboutMe: "Lives in Pune" } });
+    expect(JSON.parse(String((await owner.host.handle({ action: "get", id: "profile.aboutMe" }, owner.turn)).body.text))).toMatchObject({ value: "Lives in Pune" });
+
+    for (const options of [{ owner: false }, { guest: true }]) {
+      const other = fixture(options);
+      Object.assign(other.cfg, { profile: { name: "Sam", email: "sam@example.com", aboutMe: "Lives in Pune" } });
+      for (const id of ["profile.aboutMe", "profile.email", "profile.name"]) {
+        const res = await other.host.handle({ action: "get", id }, other.turn);
+        expect(res.status).toBe(403);
+        expect(JSON.stringify(res.body)).not.toMatch(/Pune|sam@example\.com|"Sam"/);
+      }
+      const found = await other.host.handle({ action: "find", query: "about me" }, other.turn);
+      expect(found.status).toBe(403);
+      expect(JSON.stringify(found.body)).not.toMatch(/Pune|sam@example\.com|"Sam"/);
+    }
+  });
+
   it("keeps settings details and writes out of a turn that is not the owner's", async () => {
     const { host, turn, set, saved, pinCalls, helperCalls, bots } = fixture({ owner: false });
     bots[1]!.defaultBot = {};
