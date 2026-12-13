@@ -9,7 +9,7 @@ import { filterCustomModels, partitionCustomModels } from "@/lib/custom-models";
 import { favoritesFirst, splitFavorites, suggestedWithFavorites, useFavoriteModels } from "@/lib/favorite-models";
 import { configuredModelInstances, engineDisplayName, hidesSignInForOwn, isClaudeAccount, isCustomOnly, isGlmInstance, modelsAwaitEngine, pickerModelInstances, SIGN_IN_FAMILY_LABEL, signInFamily, usedInstanceIds } from "@/lib/engine-rail";
 import { modelName, simpleModelMenu, variantSuffix, type ModelOption } from "@/lib/simple-model-menu";
-import { choiceIsSelected, modelChoices, modelSelectionForPick, pickerModelEffortLevels, takesTypedModels, withTypedModels, type ModelChoice } from "@/lib/model-choices";
+import { modelSelectionForPick, pickerModelEffortLevels, takesTypedModels, withTypedModels } from "@/lib/model-choices";
 export { modelSelectionForPick } from "@/lib/model-choices";
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
 import type { Typeahead } from "@/lib/menu-keys";

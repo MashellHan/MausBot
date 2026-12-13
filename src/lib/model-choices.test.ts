@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { InstanceInfo, ModelSelection } from "@/state/store";
 import { choiceIsSelected, modelChoices, modelSelectionForPick, withTypedModels } from "./model-choices";
-import { offeredEffortLevels } from "../../shared/wire";
 import { simpleModelMenu } from "./simple-model-menu";
 
 vi.hoisted(() => {
