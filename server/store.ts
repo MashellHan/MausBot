@@ -47,6 +47,7 @@ import { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 import { buildTask, newTaskIdentity, threadTitleFrom, UNTITLED_THREAD, type NewThreadLevel } from "./task-record.ts";
 import { repairLegacyWorkThreads } from "./legacy-work-threads.ts";
 import { createBotFork, createGroupFork } from "./store-forks.ts";
+import { branchPath } from "../shared/conversation-branch.ts";
 import { createThreadBotIndex } from "./thread-bot-index.ts";
 import { activeGroupTask, groupTaskByThread, groupTasks, migrateGroupTaskRead, mirrorActiveGroupTask, refreshGroupUnread, setGroupTaskRead, syncGroupReadPatch } from "./group-task-state.ts";
 export { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
@@ -1042,14 +1043,7 @@ export class Store {
 
   activePath(threadId: string): Message[] {
     const t = this.thread(threadId);
-    const byId = new Map(t.messages.map((m) => [m.id, m]));
-    const path: Message[] = [];
-    let cur = t.activeLeafId ? byId.get(t.activeLeafId) : undefined;
-    while (cur) {
-      path.push(cur);
-      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-    }
-    return path.reverse();
+    return branchPath(t.messages, t.activeLeafId);
   }
 
   markTerminalAssistantMessage(threadId: string, turnId: string): Message | null {
