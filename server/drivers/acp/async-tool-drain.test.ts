@@ -4,6 +4,7 @@ import { drainPostEndTurnAsyncTools, hasVisibleReplyAfterThoughtTags } from "./a
 import type { AcpSession, AcpTurn } from "./turn-state.ts";
 import { AppliedConfig } from "./applied-config.ts";
 import { ToolCallDetails } from "./tool-call-details.ts";
+import { AcpToolTracker } from "./tool-items.ts";
 
 function makeTurnAndSession() {
   const state: AcpTurn["state"] = {
@@ -37,6 +38,7 @@ function makeTurnAndSession() {
     ownScreenToolIds: new Set(),
     ownScreen: new Set(),
     toolDetails: new ToolCallDetails(),
+    toolItems: new AcpToolTracker(),
     interruptTimer: null,
     stopQuietWatch: null,
     flushAssistantText: () => {},
