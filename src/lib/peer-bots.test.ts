@@ -235,40 +235,44 @@ describe("namespacePeerFrame", () => {
 
 describe("fetchPeerBots and fetchOnlinePeers", () => {
   it("returns validated arrays and falls back to [] on malformed payloads or errors", async () => {
-    expect(await fetchPeerBots(async () => ({ bots: [makeSummary()] }))).toHaveLength(1);
-    expect(await fetchPeerBots(async () => ({ bots: "bad" }))).toEqual([]);
+    expect(await fetchPeerBots(async <T>() => ({ bots: [makeSummary()] }) as unknown as T)).toHaveLength(1);
+    expect(await fetchPeerBots(async <T>() => ({ bots: "bad" }) as unknown as T)).toEqual([]);
     expect(await fetchPeerBots(async () => { throw new Error("network"); })).toEqual([]);
 
     expect(
-      await fetchOnlinePeers(async () => ({
+      await fetchOnlinePeers(async <T>() => ({
         peers: [
           { id: "p1", name: "Mac 1", local: false, online: true },
           { id: "p2", name: "Mac 2", local: false, online: false },
           { id: 123, name: "Invalid", local: false, online: true },
         ],
-      })),
+      }) as unknown as T),
     ).toEqual([{ id: "p1", name: "Mac 1", local: false, online: true }]);
-    expect(await fetchOnlinePeers(async () => ({ peers: null }))).toEqual([]);
+    expect(await fetchOnlinePeers(async <T>() => ({ peers: null }) as unknown as T)).toEqual([]);
     expect(await fetchOnlinePeers(async () => { throw new Error("network"); })).toEqual([]);
   });
 });
 
 describe("createPeerScopedRequest and createLocalScopedRequest", () => {
   it("prefixes non-peer /api/ paths with peer proxy and forces local: true", async () => {
-    const base = vi.fn(async <T>(_path: string, _init?: RequestInit & { local?: boolean }) => ({ ok: true }) as T);
+    const spy = vi.fn(async (_path: string, _init?: RequestInit & { local?: boolean }) => ({ ok: true }));
+    const base = async <T>(path: string, init?: RequestInit & { local?: boolean }): Promise<T> =>
+      (await spy(path, init)) as unknown as T;
     const scoped = createPeerScopedRequest(base, "peer/1");
 
     await scoped("/api/bots/scout", { method: "POST" });
     await scoped("/api/peers/other/proxy/api/bots", { method: "GET" });
     await scoped("/health", { method: "GET" });
 
-    expect(base).toHaveBeenNthCalledWith(1, "/api/peers/peer%2F1/proxy/api/bots/scout", { method: "POST", local: true });
-    expect(base).toHaveBeenNthCalledWith(2, "/api/peers/other/proxy/api/bots", { method: "GET", local: true });
-    expect(base).toHaveBeenNthCalledWith(3, "/health", { method: "GET", local: true });
+    expect(spy).toHaveBeenNthCalledWith(1, "/api/peers/peer%2F1/proxy/api/bots/scout", { method: "POST", local: true });
+    expect(spy).toHaveBeenNthCalledWith(2, "/api/peers/other/proxy/api/bots", { method: "GET", local: true });
+    expect(spy).toHaveBeenNthCalledWith(3, "/health", { method: "GET", local: true });
   });
 
   it("returns original request when no active peer, or wraps with local: true when active", async () => {
-    const base = vi.fn(async <T>(_path: string, _init?: RequestInit & { local?: boolean }) => ({ ok: true }) as T);
+    const spy = vi.fn(async (_path: string, _init?: RequestInit & { local?: boolean }) => ({ ok: true }));
+    const base = async <T>(path: string, init?: RequestInit & { local?: boolean }): Promise<T> =>
+      (await spy(path, init)) as unknown as T;
 
     setActivePeerId(null);
     expect(createLocalScopedRequest(base)).toBe(base);
@@ -277,6 +281,6 @@ describe("createPeerScopedRequest and createLocalScopedRequest", () => {
     const localScoped = createLocalScopedRequest(base);
     expect(localScoped).not.toBe(base);
     await localScoped("/api/bots", { method: "GET" });
-    expect(base).toHaveBeenCalledWith("/api/bots", { method: "GET", local: true });
+    expect(spy).toHaveBeenCalledWith("/api/bots", { method: "GET", local: true });
   });
 });
