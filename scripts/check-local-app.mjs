@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { assertClosedSqliteCopy } from "./closed-sqlite-snapshot.mjs";
 import { acquireDesktopBuildLock, releaseDesktopBuildLock } from "./local-concurrency.mjs";
 import { inspectPrivateCredentialStorage } from "./private-credential-storage.mjs";
+import { resolveCliSpawn } from "../server/env-path.ts";
 
 const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -108,8 +109,10 @@ export function checkPackageManager(cwd, env = process.env) {
   const manager = read(join(cwd, "package.json")).packageManager;
   requireValue(typeof manager === "string" && /^pnpm@\d+\.\d+\.\d+(?:\+.+)?$/.test(manager), "Build source must pin pnpm in package.json");
   const expected = manager.slice("pnpm@".length).split("+")[0];
-  const result = spawnSync("pnpm", ["--manage-package-manager-versions=false", "--version"], { cwd, env: { ...env, COREPACK_ENABLE_NETWORK: "0" },
-    encoding: "utf8", timeout: 10_000, shell: process.platform === "win32", windowsHide: true });
+  const childEnv = { ...env, COREPACK_ENABLE_NETWORK: "0" };
+  const pnpm = resolveCliSpawn("pnpm", ["--manage-package-manager-versions=false", "--version"], childEnv);
+  const result = spawnSync(pnpm.command, pnpm.args, { cwd, env: childEnv,
+    encoding: "utf8", timeout: 10_000, windowsHide: true });
   requireValue(result.status === 0, `Packaging subprocess cannot run ${manager}; put the pinned pnpm on PATH before building and retain that PATH for packaging.`);
   same(result.stdout.trim(), expected, "Packaging pnpm version");
 }
