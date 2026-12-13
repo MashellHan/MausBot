@@ -775,6 +775,7 @@
   "attach.unavailableOld": "This older file reference is no longer available to download",
   "attach.unsupported": "Unable to attach {names}. Choose a supported image, document, or audio file.",
   "attach.uploadFailed": "{name}: {reason}",
+  "attach.dropUnavailable": "Couldn't read the dropped file. Use the file picker or drag it directly from your file manager.",
   "attach.video": "Video",
   "attach.videoHintStreams": "Plays on request",
   "attach.videoLoading": "Loading video…",
