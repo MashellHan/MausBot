@@ -7,6 +7,7 @@ describe("Activities list rates", () => {
   it.each([
     ["gpt-6-astra", "openai/gpt-6-astra", 10, 1, 50],
     ["gpt-6.2-astra", "openai/gpt-6.2-astra", 8, 0.4, 40],
+    ["gpt-6.3-astra", "openai/gpt-6.3-astra", 8, 0.4, 40],
     ["gpt-6-sol", "openai/gpt-6-sol", 2, 0.2, 10],
     ["gpt-6.1-sol", "openai/gpt-6.1-sol", 2, 0.1, 10],
     ["gpt-6.2-sol", "openai/gpt-6.2-sol", 2, 0.1, 10],
