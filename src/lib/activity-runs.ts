@@ -5,7 +5,6 @@ import { activityText } from "@/lib/activity-text";
 import { failedTurnCause } from "../../shared/failed-turn";
 import { isStoppedTurnName } from "../../shared/client-cancel";
 import { localDay } from "@/lib/transcript-derivations";
-import { isPlanStep, taskPlans } from "@/lib/task-plan";
 
 export type ActivityTranscriptItem =
   | { kind: "message"; message: Message }
@@ -132,7 +131,7 @@ function assistantTurnFolds(messages: Message[]) {
 
 /** A conversation keeps the bot's own progress lines and folds only its finished tool steps. */
 function toolStepFolds(messages: Message[]) {
-  return settledTurnFolds(messages, (message, turnId) => message.turnId === turnId && foldable(message) && !isPlanStep(message));
+  return settledTurnFolds(messages, (message, turnId) => message.turnId === turnId && foldable(message));
 }
 
 export function roomTurnFolds(messages: Message[]): {
@@ -157,7 +156,6 @@ function group(messages: Message[], foldAssistantTurns: boolean): TranscriptItem
   const folds = foldAssistantTurns
     ? toolStepFolds(messages)
     : { byAnchorId: new Map<string, TurnFold>(), hiddenIds: new Set<string>() };
-  const planAnchors = new Map(foldAssistantTurns ? taskPlans(messages).flatMap((plan) => plan.ids.map((id) => [id, id === plan.anchorId] as const)) : []);
   let run: Message[] = [];
   let files: Message[] = [];
   const flush = () => {
@@ -174,8 +172,8 @@ function group(messages: Message[], foldAssistantTurns: boolean): TranscriptItem
       items.push(turn);
       continue;
     }
-    if (folds.hiddenIds.has(message.id) || message.reaction || message.waitContinuation || planAnchors.get(message.id) === false) continue;
-    if (foldable(message) && !planAnchors.has(message.id)) {
+    if (folds.hiddenIds.has(message.id) || message.reaction || message.waitContinuation) continue;
+    if (foldable(message)) {
       const first = run[0];
       if (
         files.length ||

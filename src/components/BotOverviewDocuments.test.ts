@@ -301,11 +301,13 @@ describe("Bot overview documents", () => {
     }
   });
 
-  it("lists, toggles, installs bot-scoped, and uninstalls MCP servers from the overview MCP sub-page", async () => {
-    vi.stubGlobal("confirm", vi.fn(() => true));
+  it("lists, toggles, shows hover tooltips, installs bot-scoped, and removes MCP servers from the overview MCP sub-page", async () => {
+    const confirmMock = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmMock);
     fixture.instances = [{ instanceId: "fixture", driverKind: "claudeAgent", displayName: "Claude", capabilities: { customMcp: true } }];
     const initialServers = [
       { name: "shared-docs", type: "http", url: "https://docs.example.com/mcp", headerKeys: [], enabled: true, apps: true },
+      { name: "managed-corp", type: "http", url: "https://corp.example.com/mcp", headerKeys: [], enabled: true, apps: true, managedBy: "org" },
       { name: "atlas-own", command: "npx", args: ["-y", "atlas-mcp"], envKeys: [], enabled: true, apps: true, bot: "atlas" },
       { name: "other-own", command: "npx", args: ["other"], envKeys: [], enabled: true, apps: true, bot: "scout" },
     ];
@@ -322,6 +324,9 @@ describe("Bot overview documents", () => {
       if (path === "/api/mcp/servers/atlas-own" && init?.method === "DELETE") {
         return { servers: initialServers.filter((item) => item.name !== "atlas-own") };
       }
+      if (path === "/api/mcp/servers/shared-docs" && init?.method === "DELETE") {
+        return { servers: initialServers.filter((item) => item.name !== "atlas-own" && item.name !== "shared-docs") };
+      }
       return {};
     });
 
@@ -332,14 +337,31 @@ describe("Bot overview documents", () => {
     expect(page()?.textContent).toContain("shared-docs");
     expect(page()?.textContent).toContain("atlas-own");
     expect(page()?.textContent).not.toContain("other-own");
-    // Shared server cannot be uninstalled from one bot; bot-owned server can
-    expect(page()?.querySelector('[data-panel-action="remove-mcp:shared-docs"]')).toBeNull();
+    // Unmanaged shared and bot-owned servers can be removed; org-managed servers cannot
+    expect(page()?.querySelector('[data-panel-action="remove-mcp:shared-docs"]')).not.toBeNull();
     expect(page()?.querySelector('[data-panel-action="remove-mcp:atlas-own"]')).not.toBeNull();
+    expect(page()?.querySelector('[data-panel-action="remove-mcp:managed-corp"]')).toBeNull();
+
+    // Hovering icon-only actions immediately renders a visible portal tooltip
+    const testBtn = page()!.querySelector<HTMLButtonElement>('[data-panel-action="test-mcp:shared-docs"]')!;
+    const editBtn = page()!.querySelector<HTMLButtonElement>('[data-panel-action="edit-mcp:shared-docs"]')!;
+    const removeSharedBtn = page()!.querySelector<HTMLButtonElement>('[data-panel-action="remove-mcp:shared-docs"]')!;
+    expect(document.querySelector("[data-action-tooltip]")).toBeNull();
+    await act(async () => { testBtn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(document.querySelector('[role="tooltip"][data-action-tooltip]')?.textContent).toBe("Test");
+    await act(async () => { testBtn.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); });
+    expect(document.querySelector("[data-action-tooltip]")).toBeNull();
+    await act(async () => { editBtn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(document.querySelector('[role="tooltip"][data-action-tooltip]')?.textContent).toBe("Edit shared-docs");
+    await act(async () => { editBtn.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); });
+    await act(async () => { removeSharedBtn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(document.querySelector('[role="tooltip"][data-action-tooltip]')?.textContent).toBe("Remove shared-docs");
+    await act(async () => { removeSharedBtn.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); });
 
     // Toggling shared-docs off writes explicit per-bot mcpServers list excluding shared-docs
     const sharedSwitch = page()!.querySelector<HTMLButtonElement>('[data-panel-row="mcp:shared-docs"] [role="switch"]')!;
     await click(sharedSwitch);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "atlas", patch: { mcpServers: ["atlas-own"] } });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "atlas", patch: { mcpServers: ["managed-corp", "atlas-own"] } });
 
     // Adding a bot-scoped MCP server posts with bot: "atlas"
     await click(page()!.querySelector<HTMLButtonElement>('[data-panel-action="add-mcp"]')!);
@@ -353,9 +375,15 @@ describe("Bot overview documents", () => {
     expect(postCall).toBeDefined();
     expect(JSON.parse(String(postCall![1].body))).toMatchObject({ name: "my-bot-mcp", url: "https://bot.example.com/mcp", bot: "atlas" });
 
-    // Uninstalling bot-owned MCP calls DELETE
+    // Uninstalling bot-owned MCP calls DELETE with bot-scoped confirmation
     await click(page()!.querySelector<HTMLButtonElement>('[data-panel-action="remove-mcp:atlas-own"]')!);
+    expect(confirmMock).toHaveBeenLastCalledWith("Uninstall “atlas-own” from atlas? This removes its saved configuration.");
     expect(fixture.api).toHaveBeenCalledWith("/api/mcp/servers/atlas-own", { method: "DELETE" });
+
+    // Removing shared MCP calls DELETE with shared confirmation
+    await click(page()!.querySelector<HTMLButtonElement>('[data-panel-action="remove-mcp:shared-docs"]')!);
+    expect(confirmMock).toHaveBeenLastCalledWith("Remove the “shared-docs” MCP server?");
+    expect(fixture.api).toHaveBeenCalledWith("/api/mcp/servers/shared-docs", { method: "DELETE" });
 
     // Manage all link opens global MCPs & Tools tab
     await click(page()!.querySelector<HTMLButtonElement>('[data-panel-link="manage-all-mcp"]')!);

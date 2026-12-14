@@ -410,7 +410,7 @@ describe("WriteLockGuard, policy, tool authorization, and TurnInput sanitization
     expect(allowsTool(nativeScope, { kind: "native", name: "bash" })).toBe(false);
     expect(allowsTool(nativeScope, { kind: "mcp", server: "computer", name: "click" })).toBe(false);
 
-    for (const mcpEngine of ["claudeAgent", "codex", "geminiAgent"] as const) {
+    for (const mcpEngine of ["codex", "geminiAgent"] as const) {
       const mcpScope = sanitizeWorkerSendTurnInput(baseInput, undefined, mcpEngine).toolScope;
       expect(parseToolScope(mcpScope)).toMatchObject({ ok: true });
       expect(narrowsNativeTools(mcpScope)).toBe(false);
@@ -419,6 +419,18 @@ describe("WriteLockGuard, policy, tool authorization, and TurnInput sanitization
       expect(allowsTool(mcpScope, { kind: "mcp", server: "agents", name: "send_message" })).toBe(false);
       expect(allowsTool(mcpScope, { kind: "mcp", server: "computer", name: "click" })).toBe(false);
     }
+
+    const claudeScope = sanitizeWorkerSendTurnInput(baseInput, undefined, "claudeAgent").toolScope;
+    expect(parseToolScope(claudeScope)).toMatchObject({ ok: true });
+    expect(narrowsNativeTools(claudeScope)).toBe(true);
+    expect(() => assertToolScopeSupported("claudeAgent", claudeScope)).not.toThrow();
+    expect(allowsTool(claudeScope, { kind: "native", name: "Read" })).toBe(true);
+    expect(allowsTool(claudeScope, { kind: "native", name: "Bash" })).toBe(false);
+    expect(allowsTool(claudeScope, { kind: "native", name: "Edit" })).toBe(false);
+    expect(allowsTool(claudeScope, { kind: "native", name: "Write" })).toBe(false);
+    expect(allowsTool(claudeScope, { kind: "mcp", server: "agents", name: "list_bots" })).toBe(true);
+    expect(allowsTool(claudeScope, { kind: "mcp", server: "agents", name: "send_message" })).toBe(false);
+    expect(allowsTool(claudeScope, { kind: "mcp", server: "computer", name: "click" })).toBe(false);
   });
 });
 

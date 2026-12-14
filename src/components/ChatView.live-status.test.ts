@@ -529,6 +529,47 @@ describe("live execution plan steps in the working indicator and card", () => {
     ]);
   });
 
+  it("does not render a separate top plan card when collapsed or expanded for checklist plan tool rows", () => {
+    mode.advanced = false;
+    const planMsg: Message = {
+      id: "plan-checklist-row",
+      role: "bot",
+      kind: "activity",
+      at: started + 3_000,
+      turnId: "t1",
+      tool: {
+        name: "update_plan",
+        itemId: "call_plan_2",
+        ok: true,
+        input: "- [~] 核对本机页面和项目版本\n- [ ] 检查实机画面与运行性能\n- [ ] 对照原版梳理差异和优先级",
+      },
+    };
+    const runningBash: Message = {
+      id: "bash-row",
+      role: "bot",
+      kind: "activity",
+      at: started + 5_000,
+      turnId: "t1",
+      tool: { name: "Bash", itemId: "b1" },
+    };
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    engine({ type: "item.started", itemType: "tool", itemId: "b1", title: "Bash" } as Partial<RuntimeEvent>);
+    render(busyBot([ask, planMsg, runningBash]));
+
+    expect(statusLine()).toBe("核对本机页面和项目版本 (1/3)");
+    expect(host.querySelector("[data-task-plan]")).toBeNull();
+    expect(host.querySelector("[data-now-card]")).toBeNull();
+
+    act(() => toggle()!.click());
+    expect(host.querySelector("[data-task-plan]")).toBeNull();
+    expect(host.querySelector("[data-now-plan-count]")?.textContent).toBe("0/3");
+    expect(planRows()).toEqual([
+      "in_progress: 核对本机页面和项目版本",
+      "pending: 检查实机画面与运行性能",
+      "pending: 对照原版梳理差异和优先级",
+    ]);
+  });
+
   it("shows animated thinking dots while waiting for the first step and maps named MCP tools past generic Using a tool", () => {
     mode.advanced = false;
     engine({ type: "turn.started", requestMessageId: ask.id });
