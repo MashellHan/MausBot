@@ -11,13 +11,39 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireDesktopBuildLock } from "./local-concurrency.mjs";
+import {
+  DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
+  buildElectronBuilderArgs,
+  buildElectronBuilderEnv,
+  buildVerifyPlan,
+  checkSwitchBusyThreshold,
+  collectActiveLiveWork,
+  findActiveLiveWork,
+  isAsarExcludedElectronPath,
+  isElectronFullBuildInput,
+  pruneOldDeliveryDirs,
+  readActiveRoutineRuns,
+  readElectronVersion,
+  readInstalledElectronVersion,
+  rebuildAppAsar,
+  resolveOsxSignPath,
+  runStepsInParallel,
+} from "./desktop-delivery-fast.mjs";
+export {
+  DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
+  checkSwitchBusyThreshold,
+  collectActiveLiveWork,
+  findActiveLiveWork,
+  pruneOldDeliveryDirs,
+  readElectronVersion,
+  resolveOsxSignPath,
+};
 
 export function resolveDefaultTargetApp({
   fileExists = existsSync,
@@ -62,11 +88,9 @@ export const USAGE_HELPER_NAMES = [
 ];
 const RETAINED_WORKTREE_PATHS = ["node_modules", "dist-native", "electron/resources/OpenMausBot Speech.app"];
 const FULL_BUILD_PATTERNS = [
-  /^electron\//,
   /^build\//,
-  /^src\/locales\/.*\.json$/,
   /^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|electron-builder\.yml|vite\.config\.ts|tsconfig[^/]*|index\.html|rail\.html)$/,
-  /^(?:patches|packages|third_party)\//,
+  /^(?:patches|third_party)\//,
   /^scripts\/(?:after-pack\.mjs|mark-module-scope\.mjs|prepare-|cua-)/,
 ];
 const SERVER_SCRIPT_INPUTS = new Set([
@@ -101,12 +125,18 @@ export function isPackageJsonDependencySame(beforeText, afterText) {
   }
 }
 
-export function classifyDeliveryChanges(changedFiles, { packageJsonDepUnchanged = false, forceFull = false } = {}) {
-  const layers = { ui: false, server: false, companion: false, skills: false, usageHelpers: false };
+export function classifyDeliveryChanges(
+  changedFiles,
+  { packageJsonDepUnchanged = false, forceFull = false, installedElectronVersion = null, targetElectronVersion = null } = {},
+) {
+  const layers = { ui: false, server: false, companion: false, skills: false, usageHelpers: false, asar: false };
   if (forceFull) return { mode: "full-build", reasons: ["forced-full-build"], layers };
   if (!Array.isArray(changedFiles)) return { mode: "full-build", reasons: ["missing-diff"], layers };
 
   const reasons = [];
+  if (installedElectronVersion && targetElectronVersion && installedElectronVersion !== targetElectronVersion) {
+    reasons.push(`electron-version-mismatch:${installedElectronVersion}->${targetElectronVersion}`);
+  }
   for (const file of changedFiles) {
     if (typeof file !== "string" || !file || file.startsWith("/")) {
       reasons.push(`unsafe-path:${String(file)}`);
@@ -114,13 +144,35 @@ export function classifyDeliveryChanges(changedFiles, { packageJsonDepUnchanged 
     }
     if (file === "package.json") {
       if (!packageJsonDepUnchanged) reasons.push("package-json-dependencies");
+      else layers.asar = true;
+      continue;
+    }
+    if (file === "src/locales/source-hashes.json") continue;
+    if (/^src\/locales\/[^/]+\.json$/.test(file)) {
+      layers.asar = true;
+      layers.ui = true;
+      layers.server = true;
+      continue;
+    }
+    if (file.startsWith("electron/")) {
+      if (isElectronFullBuildInput(file)) {
+        reasons.push(`packager-input:${file}`);
+      } else if (!isAsarExcludedElectronPath(file)) {
+        layers.asar = true;
+      }
       continue;
     }
     if (FULL_BUILD_PATTERNS.some((pattern) => pattern.test(file))) {
       reasons.push(`packager-input:${file}`);
       continue;
     }
-    if (/^(?:src|public)\//.test(file)) {
+    if (file.startsWith("packages/phone-protocol/")) {
+      layers.ui = true;
+      layers.server = true;
+      layers.companion = true;
+    } else if (file.startsWith("packages/")) {
+      reasons.push(`packager-input:${file}`);
+    } else if (/^(?:src|public)\//.test(file)) {
       layers.ui = true;
     } else if (/^(?:server|enterprise|announcements)\//.test(file)) {
       layers.server = true;
@@ -135,8 +187,9 @@ export function classifyDeliveryChanges(changedFiles, { packageJsonDepUnchanged 
     } else if (file.startsWith("scripts/")) {
       if (HELPER_SCRIPT_SET.has(file)) layers.usageHelpers = true;
       if (SERVER_SCRIPT_INPUTS.has(file)) layers.server = true;
-    } else if (/^(?:docs\/|[^/]+\.md$)/.test(file)) {
-      // Documentation changes require no runtime resource rebuild.
+      if (file === "scripts/bundle-companion.mjs") layers.companion = true;
+    } else if (/^(?:docs\/|\.(?:agents|github)\/|[^/]+\.md$)/.test(file)) {
+      // Docs and repo metadata require no runtime resource rebuild.
     } else {
       reasons.push(`unclassified-input:${file}`);
     }
@@ -169,17 +222,18 @@ export function buildCompileStepEnv(baseEnv = process.env) {
 }
 
 export function buildCompilePlan({ mode, layers, skipTsc = true }) {
+  const companionArg = skipTsc ? "build:companion:fast" : "build:companion";
   const steps = [];
   if (mode === "full-build") {
     if (!skipTsc) steps.push({ name: "check-electron", cmd: "pnpm", args: ["check:electron"] });
     steps.push({ name: "build-ui", cmd: "pnpm", args: skipTsc ? ["build:ui:fast"] : ["build"] });
     steps.push({ name: "build-server", cmd: "pnpm", args: skipTsc ? ["build:server:fast"] : ["build:server"] });
-    steps.push({ name: "build-companion", cmd: "pnpm", args: ["build:companion"] });
+    steps.push({ name: "build-companion", cmd: "pnpm", args: [companionArg] });
     return steps;
   }
   if (layers.ui) steps.push({ name: "build-ui", cmd: "pnpm", args: skipTsc ? ["build:ui:fast"] : ["build"] });
   if (layers.server) steps.push({ name: "build-server", cmd: "pnpm", args: skipTsc ? ["build:server:fast"] : ["build:server"] });
-  if (layers.companion) steps.push({ name: "build-companion", cmd: "pnpm", args: ["build:companion"] });
+  if (layers.companion) steps.push({ name: "build-companion", cmd: "pnpm", args: [companionArg] });
   return steps;
 }
 
@@ -376,8 +430,11 @@ export function parseDeliveryArgs(argv) {
     forceFull: false,
     forceFresh: false,
     noSwitch: false,
+    skipVerify: false,
     dryRun: false,
     json: false,
+    maxBusyBots: DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
+    waitIdleMs: 90_000,
     keepBackups: MAX_DELIVERY_BACKUPS,
   };
   for (let i = idx; i < argv.length; i += 1) {
@@ -393,11 +450,15 @@ export function parseDeliveryArgs(argv) {
     else if (arg === "--sign-identity" && argv[i + 1]) opts.signIdentity = argv[++i];
     else if (arg === "--sign-keychain" && argv[i + 1]) opts.signKeychain = resolve(argv[++i]);
     else if (arg === "--keep-backups" && argv[i + 1]) opts.keepBackups = Math.max(1, Number(argv[++i]) || MAX_DELIVERY_BACKUPS);
+    else if (arg === "--max-busy-bots" && argv[i + 1]) opts.maxBusyBots = Math.max(0, Number(argv[++i]) || 0);
+    else if (arg === "--strict-idle") opts.maxBusyBots = 0;
+    else if (arg === "--wait-idle-ms" && argv[i + 1]) opts.waitIdleMs = Math.max(0, Number(argv[++i]) || 0);
     else if (arg === "--full-tsc") opts.skipTsc = false;
     else if (arg === "--ci-green") opts.skipTsc = true;
     else if (arg === "--force-full") opts.forceFull = true;
     else if (arg === "--fresh-worktree") opts.forceFresh = true;
     else if (arg === "--no-switch") opts.noSwitch = true;
+    else if (arg === "--skip-verify") opts.skipVerify = true;
     else if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--json") opts.json = true;
     else throw new Error(`Unknown option: ${arg}`);
@@ -425,48 +486,6 @@ function codesignCdHash(appPath) {
   const line = res.stderr.split("\n").find((entry) => entry.startsWith("CDHash="));
   if (!line) throw new Error(`Missing CDHash for ${appPath}`);
   return line.slice("CDHash=".length).trim();
-}
-
-export function pruneOldDeliveryDirs(scratchDir, keep = MAX_DELIVERY_BACKUPS) {
-  if (!existsSync(scratchDir)) return [];
-  const entries = readdirSync(scratchDir)
-    .filter((name) => /-delivery-/.test(name))
-    .map((name) => {
-      const fullPath = join(scratchDir, name);
-      return { name, fullPath, mtimeMs: statSync(fullPath).mtimeMs };
-    })
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const removed = [];
-  for (const stale of entries.slice(keep)) {
-    rmSync(stale.fullPath, { recursive: true, force: true });
-    removed.push(stale.fullPath);
-  }
-  return removed;
-}
-
-export function resolveOsxSignPath(worktree) {
-  const pnpmDir = join(worktree, "node_modules", ".pnpm");
-  if (existsSync(pnpmDir)) {
-    const entry = readdirSync(pnpmDir)
-      .filter((name) => name.startsWith("@electron+osx-sign@"))
-      .sort()
-      .at(-1);
-    if (entry) {
-      const candidate = join(pnpmDir, entry, "node_modules", "@electron", "osx-sign");
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  const direct = join(worktree, "node_modules", "@electron", "osx-sign");
-  if (existsSync(direct)) return direct;
-  throw new Error(`Could not resolve @electron/osx-sign under ${worktree}`);
-}
-
-export function readElectronVersion(worktree) {
-  const pkgPath = join(worktree, "node_modules", "electron", "package.json");
-  if (!existsSync(pkgPath)) throw new Error(`Missing installed electron package.json at ${pkgPath}`);
-  const { version } = JSON.parse(readFileSync(pkgPath, "utf8"));
-  if (typeof version !== "string" || !version) throw new Error(`Invalid Electron version in ${pkgPath}`);
-  return version;
 }
 
 export function assertDedicatedWorktreeForReset(repo, worktree) {
@@ -528,7 +547,7 @@ export function syncResidentWorktree({ repo, worktree, targetCommit, donor = nul
   return { reusedNodeModules: check.reuse, lockfileSha256: targetLockSha, reason: check.reason };
 }
 
-function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signing }) {
+async function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signing }) {
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: targetApp }), { cwd: worktree, timeout: 120_000 });
   rmSync(stagedApp, { recursive: true, force: true });
   mkdirSync(dirname(stagedApp), { recursive: true });
@@ -552,6 +571,7 @@ function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signin
   }
   if (layers.companion) syncTree("dist-companion", "companion");
   if (layers.skills) syncTree("skills", "skills");
+  if (layers.asar) await rebuildAppAsar({ worktree, stagedApp, tempDir: jobDir });
   if (layers.usageHelpers) {
     const helperDir = join(resources, "usage-helpers");
     rmSync(helperDir, { recursive: true, force: true });
@@ -588,9 +608,9 @@ function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signin
 function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
   const pkgOut = join(jobDir, "package");
   rmSync(pkgOut, { recursive: true, force: true });
-  run("pnpm", ["exec", "electron-builder", "--mac", "--arm64", "--dir", "--publish", "never", `-c.directories.output=${pkgOut}`], {
+  run("pnpm", buildElectronBuilderArgs({ pkgOut }), {
     cwd: worktree,
-    env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" },
+    env: buildElectronBuilderEnv(process.env),
     timeout: 600_000,
   });
   const builtApp = join(pkgOut, "mac-arm64", "MausBot.app");
@@ -685,29 +705,8 @@ export const CLOSED_SNAPSHOT_EXCLUDED_DIRS = new Set([
   "task-workspaces", "workspaces", "cache", "agent-browser-profiles", "browser",
   "native", "tools", "events", "attachments", "memory-journal",
   "codex-instructions", "delivered-output", "engine-runs", "app-docs",
-  "signing", ".openmausbot-server-child",
+  "providers", "signing", ".openmausbot-server-child",
 ]);
-
-function hasQueuedItems(value) {
-  return Array.isArray(value) ? value.length > 0 : typeof value === "number" ? value > 0 : Boolean(value);
-}
-
-export function findActiveLiveWork(state) {
-  const queued = Object.entries(state?.botQueuedMessages ?? {}).filter(([, value]) => hasQueuedItems(value)).map(([botId]) => botId);
-  if (queued.length > 0) return `Bot messages are queued (${queued.join(", ")})`;
-  const agents = [
-    ...(state?.bots ?? []),
-    ...((state?.bots ?? []).flatMap((bot) => bot.tasks ?? [])),
-    ...(state?.groups ?? []),
-    ...((state?.groups ?? []).flatMap((group) => group.tasks ?? [])),
-  ];
-  for (const agent of agents) {
-    if (agent.busy || agent.working || agent.waitingForTeammates || agent.pendingPermission || agent.pendingQuestion || agent.activeTurn || hasQueuedItems(agent.queue) || agent.busyBotId || (agent.activity && agent.activity !== "idle")) {
-      return `Active work on ${agent.name || agent.title || agent.id || agent.threadId || "unknown"}`;
-    }
-  }
-  return null;
-}
 
 function defaultCopySnapshotEntry(src, dest, isDir) {
   if (process.platform === "darwin") {
@@ -740,18 +739,17 @@ export function copyClosedWorkspaceSnapshot(sourceDir, copyDir, {
   return { copied, skipped };
 }
 
-async function assertLiveIdle({ targetApp }) {
-  const state = await fetchJson("http://127.0.0.1:8799/api/bots?messages=0");
-  const activeWork = findActiveLiveWork(state);
-  if (activeWork) throw new Error(activeWork);
+async function assertLiveIdle({ targetApp, maxBusyBots = DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH, waitIdleMs = 90_000 }) {
+  const deadline = Date.now() + waitIdleMs;
+  while (true) {
+    const state = await fetchJson("http://127.0.0.1:8799/api/bots?messages=0");
+    const verdict = checkSwitchBusyThreshold(state, { maxBusyBots, activeRoutineRuns: readActiveRoutineRuns(join(homedir(), ".openmausbot", "routines.json")) });
+    if (verdict.ok) break;
+    if (Date.now() >= deadline) throw new Error(verdict.reason);
+    await new Promise((r) => setTimeout(r, 15_000));
+  }
   const pairing = await fetchJson("http://127.0.0.1:8799/api/auth/pairing");
   if (pairing.pairings?.length) throw new Error("Open pairing codes active");
-  const routinesPath = join(homedir(), ".openmausbot", "routines.json");
-  if (existsSync(routinesPath)) {
-    const routines = JSON.parse(readFileSync(routinesPath, "utf8"));
-    const active = (routines.runs ?? []).find((r) => !["completed", "failed", "cancelled", "missed"].includes(r.status));
-    if (active) throw new Error(`Active routine run: ${active.id}`);
-  }
   const uid = process.getuid();
   const writerStatus = spawnSync("/bin/launchctl", ["print", `gui/${uid}/com.openmausbot.local-usage-refresh`], { encoding: "utf8" });
   if (writerStatus.status === 0 && !writerStatus.stdout.includes("state = not running")) {
@@ -872,7 +870,19 @@ export async function runDesktopDelivery(opts) {
     }
   }
 
-  const plan = classifyDeliveryChanges(changedFiles, { packageJsonDepUnchanged, forceFull: opts.forceFull });
+  const installedElectronVersion = existsSync(opts.targetApp) ? readInstalledElectronVersion(opts.targetApp) : null;
+  let targetElectronVersion = null;
+  try {
+    targetElectronVersion = readElectronVersion(opts.worktree);
+  } catch {
+    targetElectronVersion = null;
+  }
+  const plan = classifyDeliveryChanges(changedFiles, {
+    packageJsonDepUnchanged,
+    forceFull: opts.forceFull,
+    installedElectronVersion,
+    targetElectronVersion,
+  });
   if (plan.mode === "fast-patch" && !existsSync(opts.targetApp)) {
     plan.mode = "full-build";
     plan.reasons.push("live-app-missing");
@@ -913,19 +923,30 @@ export async function runDesktopDelivery(opts) {
       forceFresh: opts.forceFresh,
     });
     const compileEnv = buildCompileStepEnv(process.env);
-    for (const step of compileSteps) {
-      run(step.cmd, step.args, { cwd: opts.worktree, env: compileEnv, timeout: 600_000 });
+    if (opts.skipTsc && compileSteps.length > 1) {
+      await runStepsInParallel(compileSteps, { cwd: opts.worktree, env: compileEnv, timeout: 600_000 });
+    } else {
+      for (const step of compileSteps) {
+        run(step.cmd, step.args, { cwd: opts.worktree, env: compileEnv, timeout: 600_000 });
+      }
     }
     const stagedApp = join(jobDir, "stage", "MausBot.app");
     if (plan.mode === "fast-patch") {
-      stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing });
+      await stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing });
     } else {
       stageFullPackage({ worktree: opts.worktree, stagedApp, jobDir, signing });
     }
     const stagedCdHash = codesignCdHash(stagedApp);
+    const verifyResults = opts.skipVerify
+      ? []
+      : await runStepsInParallel(buildVerifyPlan({ stagedApp, jobDir, baseEnv: compileEnv }), {
+          cwd: opts.worktree,
+          env: compileEnv,
+          timeout: 240_000,
+        });
     let switchResult = null;
     if (summary.switchAfterBuild) {
-      const { environmentId } = await assertLiveIdle({ targetApp: opts.targetApp });
+      const { environmentId } = await assertLiveIdle({ targetApp: opts.targetApp, maxBusyBots: opts.maxBusyBots, waitIdleMs: opts.waitIdleMs });
       switchResult = await atomicSwitchAndVerify({
         worktree: opts.worktree,
         stagedApp,
@@ -950,7 +971,7 @@ export async function runDesktopDelivery(opts) {
       );
       pruneOldDeliveryDirs(scratchRoot, opts.keepBackups);
     }
-    return { ...summary, worktreeStatus, stagedApp, stagedCdHash, switchResult };
+    return { ...summary, worktreeStatus, stagedApp, stagedCdHash, verifyResults, switchResult };
   } finally {
     releaseLock();
   }

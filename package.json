@@ -67,6 +67,7 @@
     "build:server": "tsc -p scripts/tsconfig/tsconfig.server.build.json && node scripts/bundle-server.mjs",
     "build:server:fast": "node scripts/bundle-server.mjs",
     "build:companion": "tsc -p scripts/tsconfig/tsconfig.companion.build.json && node scripts/bundle-companion.mjs",
+    "build:companion:fast": "node scripts/bundle-companion.mjs",
     "delivery:desktop": "node scripts/desktop-delivery.mjs",
     "build:speech": "node electron/build-speech-helper.mjs",
     "build:cua": "node scripts/prepare-cua.mjs",
