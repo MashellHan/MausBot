@@ -42,36 +42,61 @@ describe("fast desktop delivery orchestration", () => {
     expect(classifyDeliveryChanges(["server/web-push.ts"])).toEqual({
       mode: "fast-patch",
       reasons: [],
-      layers: { ui: false, server: true, companion: false, skills: false, usageHelpers: false },
+      layers: { ui: false, server: true, companion: false, skills: false, usageHelpers: false, asar: false },
     });
 
     expect(classifyDeliveryChanges(["src/components/ChatView.tsx"])).toEqual({
       mode: "fast-patch",
       reasons: [],
-      layers: { ui: true, server: false, companion: false, skills: false, usageHelpers: false },
+      layers: { ui: true, server: false, companion: false, skills: false, usageHelpers: false, asar: false },
     });
 
     expect(classifyDeliveryChanges(["shared/wire.ts"])).toEqual({
       mode: "fast-patch",
       reasons: [],
-      layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false },
+      layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false, asar: false },
     });
 
     expect(classifyDeliveryChanges(["scripts/refresh-local-usage.py", "skills/pdf/SKILL.md"])).toEqual({
       mode: "fast-patch",
       reasons: [],
-      layers: { ui: false, server: false, companion: false, skills: true, usageHelpers: true },
+      layers: { ui: false, server: false, companion: false, skills: true, usageHelpers: true, asar: false },
     });
   });
 
-  it("falls back to full-build when electron/, locales, lockfile, version, dependencies, or packaging inputs change", () => {
-    const electronChange = classifyDeliveryChanges(["electron/main.mjs", "server/index.ts"]);
-    expect(electronChange.mode).toBe("full-build");
-    expect(electronChange.reasons).toContain("packager-input:electron/main.mjs");
+  it("hot-patches electron JS, locales, phone-protocol, and repo metadata while falling back to full-build on native/packager/version changes", () => {
+    const electronChange = classifyDeliveryChanges(["electron/main.mjs", "electron/menu.test.mjs", "server/index.ts"]);
+    expect(electronChange.mode).toBe("fast-patch");
+    expect(electronChange.layers).toEqual({
+      ui: false, server: true, companion: false, skills: false, usageHelpers: false, asar: true,
+    });
 
-    const localeChange = classifyDeliveryChanges(["src/locales/zh.json", "server/web-push.ts"]);
-    expect(localeChange.mode).toBe("full-build");
-    expect(localeChange.reasons).toContain("packager-input:src/locales/zh.json");
+    const electronBuildAsset = classifyDeliveryChanges(["electron/build/entitlements.mac.plist"]);
+    expect(electronBuildAsset.mode).toBe("full-build");
+    expect(electronBuildAsset.reasons).toContain("packager-input:electron/build/entitlements.mac.plist");
+
+    const localeChange = classifyDeliveryChanges(["src/locales/zh.json", "src/locales/source-hashes.json", "server/web-push.ts"]);
+    expect(localeChange.mode).toBe("fast-patch");
+    expect(localeChange.layers).toEqual({
+      ui: true, server: true, companion: false, skills: false, usageHelpers: false, asar: true,
+    });
+
+    const protocolAndMeta = classifyDeliveryChanges([
+      "packages/phone-protocol/src/wire.ts",
+      ".agents/team/upstream-sync-state.json",
+      ".github/workflows/ci.yml",
+    ]);
+    expect(protocolAndMeta.mode).toBe("fast-patch");
+    expect(protocolAndMeta.layers).toEqual({
+      ui: true, server: true, companion: true, skills: false, usageHelpers: false, asar: false,
+    });
+
+    const electronUpgrade = classifyDeliveryChanges(["electron/main.mjs"], {
+      installedElectronVersion: "43.8.13",
+      targetElectronVersion: "44.0.0",
+    });
+    expect(electronUpgrade.mode).toBe("full-build");
+    expect(electronUpgrade.reasons).toContain("electron-version-mismatch:43.8.13->44.0.0");
 
     const lockChange = classifyDeliveryChanges(["pnpm-lock.yaml"]);
     expect(lockChange.mode).toBe("full-build");
@@ -126,7 +151,7 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       buildCompilePlan({
         mode: "fast-patch",
-        layers: { ui: false, server: true, companion: false, skills: false, usageHelpers: false },
+        layers: { ui: false, server: true, companion: false, skills: false, usageHelpers: false, asar: false },
         skipTsc: true,
       }),
     ).toEqual([{ name: "build-server", cmd: "pnpm", args: ["build:server:fast"] }]);
@@ -134,15 +159,15 @@ describe("fast desktop delivery orchestration", () => {
     expect(
       buildCompilePlan({
         mode: "full-build",
-        layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false },
+        layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false, asar: false },
         skipTsc: true,
       }).map((step) => step.args),
-    ).toEqual([["build:ui:fast"], ["build:server:fast"], ["build:companion"]]);
+    ).toEqual([["build:ui:fast"], ["build:server:fast"], ["build:companion:fast"]]);
 
     expect(
       buildCompilePlan({
         mode: "full-build",
-        layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false },
+        layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false, asar: false },
         skipTsc: false,
       }).map((step) => step.args),
     ).toEqual([["check:electron"], ["build"], ["build:server"], ["build:companion"]]);
@@ -178,8 +203,9 @@ describe("fast desktop delivery orchestration", () => {
     expect(shouldSwitchAfterBuild({ noSwitch: false, buildOk: true })).toBe(true);
     expect(shouldSwitchAfterBuild({ noSwitch: true, buildOk: true })).toBe(false);
 
-    const parsed = parseDeliveryArgs(["deliver", "--no-switch", "--full-tsc", "--worktree", "/tmp/wt", "--sign-identity", "Custom Sign Cert"]);
+    const parsed = parseDeliveryArgs(["deliver", "--no-switch", "--skip-verify", "--full-tsc", "--worktree", "/tmp/wt", "--sign-identity", "Custom Sign Cert"]);
     expect(parsed.noSwitch).toBe(true);
+    expect(parsed.skipVerify).toBe(true);
     expect(parsed.skipTsc).toBe(false);
     expect(parsed.worktree).toBe("/tmp/wt");
     expect(parsed.signIdentity).toBe("Custom Sign Cert");
@@ -565,6 +591,7 @@ describe("fast desktop delivery orchestration", () => {
 
     expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("task-workspaces")).toBe(true);
     expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("cache")).toBe(true);
+    expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("providers")).toBe(true);
     expect(CLOSED_SNAPSHOT_EXCLUDED_DIRS.has("signing")).toBe(true);
 
     const result = copyClosedWorkspaceSnapshot(src, dest);
