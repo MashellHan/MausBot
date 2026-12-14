@@ -62,7 +62,7 @@ describe("MiniAppReleaseSourceSection", () => {
       status: "active" as const,
       revision: 1,
       templateVersion: 1,
-      publishers: [],
+      publisherBotIds: [],
       createdAt: 1,
       updatedAt: 1,
       release: {

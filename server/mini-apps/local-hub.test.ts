@@ -47,7 +47,7 @@ function createTestRegistry(fallbackReader?: MiniAppReleaseSource) {
     docs,
     data: {
       validateBinding: async () => undefined,
-      readNamed: async () => ({ rows: [], columns: [], nextCursor: null, truncated: false, totalRows: 0 }),
+      readNamed: async () => ({ rows: [], columns: [], revision: 1 }),
       listDatasets: async () => [],
     },
     validPublisher: () => true,
