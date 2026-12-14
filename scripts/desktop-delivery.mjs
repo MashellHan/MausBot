@@ -753,9 +753,12 @@ async function assertLiveIdle({ targetApp, maxBusyBots = DEFAULT_MAX_BUSY_BOTS_F
   const pairing = await fetchJson("http://127.0.0.1:8799/api/auth/pairing");
   if (pairing.pairings?.length) throw new Error("Open pairing codes active");
   const uid = process.getuid();
-  const writerStatus = spawnSync("/bin/launchctl", ["print", `gui/${uid}/com.openmausbot.local-usage-refresh`], { encoding: "utf8" });
-  if (writerStatus.status === 0 && !writerStatus.stdout.includes("state = not running")) {
-    throw new Error("Scheduled 300s usage writer is running");
+  const writerDeadline = Date.now() + 30_000;
+  while (true) {
+    const writerStatus = spawnSync("/bin/launchctl", ["print", `gui/${uid}/com.openmausbot.local-usage-refresh`], { encoding: "utf8" });
+    if (writerStatus.status !== 0 || writerStatus.stdout.includes("state = not running")) break;
+    if (Date.now() >= writerDeadline) throw new Error("Scheduled 300s usage writer is running");
+    await new Promise((r) => setTimeout(r, 2_000));
   }
   const envInfo = await fetchJson("http://127.0.0.1:8799/.well-known/openmausbot/environment");
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: targetApp }), { timeout: 60_000 });
