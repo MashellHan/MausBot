@@ -7,6 +7,7 @@ const github = { asOf: "2026-11-19", source: "https://docs.github.com/en/copilot
 const prices: Readonly<Record<string, ListPrice>> = {
   "openai/gpt-6-astra": { inputPerMillion: 10, cachedInputPerMillion: 1, outputPerMillion: 50, ...openai },
   "openai/gpt-6.2-astra": { inputPerMillion: 8, cachedInputPerMillion: 0.4, outputPerMillion: 40, ...openai },
+  "openai/gpt-6.3-astra": { inputPerMillion: 8, cachedInputPerMillion: 0.4, outputPerMillion: 40, asOf: "2026-12-14", source: openai.source },
   "openai/gpt-6-sol": { inputPerMillion: 2, cachedInputPerMillion: 0.2, outputPerMillion: 10, ...openai },
   "openai/gpt-6.1-sol": { inputPerMillion: 2, cachedInputPerMillion: 0.1, outputPerMillion: 10, ...openai },
   "openai/gpt-6.2-sol": { inputPerMillion: 2, cachedInputPerMillion: 0.1, outputPerMillion: 10, ...openai },
