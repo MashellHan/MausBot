@@ -456,9 +456,9 @@ export function mountMiniAppFrame(options: {
         || state.appId !== document.app.id || state.revision !== document.app.revision) {
         return replyClipboard(id, false, "Clipboard access is unavailable.");
       }
-      const engaged = typeof (host as { engaged?: () => boolean }).engaged === "function"
-        ? (host as { engaged: () => boolean }).engaged()
-        : false;
+      const visible = frameVisibleInForeground();
+      const engaged = visible && typeof (host as { engaged?: () => boolean }).engaged === "function"
+        ? (host as { engaged: () => boolean }).engaged() : false;
       if (!engaged) {
         return replyClipboard(id, false, "Interact with this Mini App before copying.");
       }
@@ -487,10 +487,11 @@ export function mountMiniAppFrame(options: {
         console.warn("[mini-app:action]", "revision_conflict", { appId: document.app.id, expectedRevision: state.revision, documentRevision: document.app.revision });
         return replyAction(id, undefined, "Mini App actions are unavailable.", "revision_conflict", 409);
       }
-      const hostEngaged = typeof (host as { engaged?: () => boolean }).engaged === "function"
+      const visible = frameVisibleInForeground();
+      const hostEngaged = visible && typeof (host as { engaged?: () => boolean }).engaged === "function"
         ? (host as { engaged: () => boolean }).engaged() : false;
-      const batchEngaged = Date.now() - lastEngagedActionAt <= 15_000
-        && frameVisibleInForeground() && (isTouchOrRemotePwa() || container.ownerDocument.hasFocus());
+      const batchEngaged = visible && Date.now() - lastEngagedActionAt <= 15_000
+        && (isTouchOrRemotePwa() || container.ownerDocument.hasFocus());
       if (!hostEngaged && !batchEngaged) {
         console.warn("[mini-app:action]", "not_engaged", { appId: document.app.id, hasFocus: container.ownerDocument.hasFocus(), visibility: container.ownerDocument.visibilityState });
         return replyAction(id, undefined, "Interact with this Mini App before invoking an action.", "not_engaged", 403);
