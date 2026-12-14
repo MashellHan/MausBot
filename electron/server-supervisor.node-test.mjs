@@ -236,13 +236,15 @@ function runForget(state) {
   assert.ok(start > 0 && end > start, "the forget helper exists");
   const calls = { dialogs: [], shares: [], persisted: [], navigated: [], rm: [], homeKicks: [] };
   const sessionCalls = [];
+  // Lending's goodbye settles before the logout that ends its session.
+  const order = [];
   const rmOptions = [];
   const ctx = {
     environmentsState: state,
     localSwitchInFlight: false,
     runningDataDir: null,
     dialog: { showMessageBox: async (options) => { calls.dialogs.push(options); return { response: 0 }; } },
-    sharingController: () => ({ forget: (entry) => calls.shares.push(entry.id) }),
+    sharingController: () => ({ forget: (entry) => { calls.shares.push(entry.id); order.push("forget"); }, goodbyesDone: () => new Promise((settle) => setTimeout(() => { order.push("goodbyes settled"); settle(); }, 0)) }),
     persistEnvironments: (next) => { calls.persisted.push(next); context.environmentsState = next; },
     withoutEnvironment: env.withoutEnvironment,
     navigateMainWindow: (url) => calls.navigated.push(url),
@@ -257,16 +259,18 @@ function runForget(state) {
     ownHome: { kick: async () => { calls.homeKicks.push(1); } },
     desktopDataDir: () => "/Users/me/.openmausbot",
     slog: () => {},
-    session: { defaultSession: { fetch: async () => ({ ok: true }), clearStorageData: async () => {} } },
+    session: { defaultSession: { fetch: async () => { order.push("logout"); return { ok: true }; }, clearStorageData: async () => {} } },
+    setTimeout,
+    setTimeout,
     nativeT: englishText.t,
     browserSession: () => ({
-      fetch: async (url, options) => { sessionCalls.push(["fetch", url, options]); return { ok: true }; },
+      fetch: async (url, options) => { order.push("logout"); sessionCalls.push(["fetch", url, options]); return { ok: true }; },
       clearStorageData: async (options) => { sessionCalls.push(["clear", options]); },
     }),
   };
   const context = vm.createContext(ctx);
   vm.runInContext(`${MAIN_SOURCE.slice(start, end)}; this.forgetEnvironment = forgetEnvironment;`, context);
-  return { calls, context, rmOptions, sessionCalls };
+  return { calls, context, rmOptions, sessionCalls, order };
 }
 
 test("forgetting the ACTIVE local environment is refused with {error:active} and touches nothing", async () => {
@@ -300,8 +304,9 @@ test("forgetting a local environment with files kept or purged removes it and an
 
 test("forgetting a remote environment keeps its sign-out confirmation and answers {ok:true}", async () => {
   const remote = { id: "r1", kind: "remote", name: "Office", origin: "https://box.example", missing: false };
-  const { calls, context, sessionCalls } = runForget({ environments: [remote], activeId: "r1" });
+  const { calls, context, sessionCalls, order } = runForget({ environments: [remote], activeId: "r1" });
   assert.deepEqual(plain(await context.forgetEnvironment("r1")), { ok: true });
+  assert.deepEqual(order, ["forget", "goodbyes settled", "logout"], "the computer's goodbye reaches the server before its session ends");
   assert.equal(calls.dialogs.length, 1, "the remote dialog stays");
   assert.deepEqual(sessionCalls.map(([action]) => action), ["fetch", "clear"], "the selected owner session signs out and clears only this origin");
   assert.equal(sessionCalls[0][1], "https://box.example/api/auth/logout");
