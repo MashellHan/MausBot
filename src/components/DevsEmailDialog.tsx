@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bug } from "lucide-react";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { analyticsEnabled } from "@/lib/analytics";
+import * as analytics from "@/lib/analytics";
 import { asksDevsEmail, mayAskDevsEmail } from "@/lib/devs-contact";
 import { t } from "@/lib/i18n";
 import type { SessionState } from "@/lib/session";
@@ -63,6 +63,14 @@ export function DevsEmailDialog({ onSaved, onClose }: { onSaved: () => void; onC
   );
 }
 
+function readUsageDataEnabled(): boolean {
+  try {
+    return typeof analytics.analyticsEnabled === "function" ? analytics.analyticsEnabled() : true;
+  } catch {
+    return true;
+  }
+}
+
 export function useDevsEmailAsk() {
   const facts = useStoreSelector((state) => ({ profileEmail: state.config?.profile?.email, team: Boolean(state.config?.team) }), sameFields);
   const [held, setHeld] = useState<{ send: () => void } | null>(null);
@@ -72,8 +80,9 @@ export function useDevsEmailAsk() {
   // would draw the composer again on every chat switch. While it is read the message waits, then goes or asks; another
   // Enter meanwhile is the same message, so it starts nothing.
   const asks = (text: string, botNames: readonly string[], send: () => void): boolean => {
-    const usageData = analyticsEnabled();
-    if (!tagsDevs(text, botNames) || !mayAskDevsEmail({ ...facts, usageData })) return false;
+    if (!tagsDevs(text, botNames)) return false;
+    const usageData = readUsageDataEnabled();
+    if (!mayAskDevsEmail({ ...facts, usageData })) return false;
     if (reading.current) return true;
     reading.current = true;
     void readSharedSessionState().catch((): SessionState | null => null).then((session) => {
