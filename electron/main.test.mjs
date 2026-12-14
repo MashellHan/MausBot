@@ -587,6 +587,8 @@ describe("electron/main.mjs local environment creation and purge symlink protect
       nativeT: (k) => k,
       slog: (m) => logs.push(m),
       AbortSignal,
+      setTimeout,
+      clearTimeout,
     });
     const createCode = sliceMain("function createLocalEnvironment(", "\nconst organizationEntry = createOrganizationEntry(");
     const forgetCode = sliceMain("async function forgetEnvironment(", "\nfunction showContextMenu(");
