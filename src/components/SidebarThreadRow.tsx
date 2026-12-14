@@ -14,7 +14,7 @@ import { intlLocale, t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import { imeComposing } from "@/lib/send-key";
 import { isTickable, opensRowMenuFromKey } from "@/lib/bulk-select";
-import { threadRefUrl, threadWebRefUrl } from "@/lib/thread-refs";
+import { threadLinkServer, threadRefUrl, threadWebRefUrl } from "@/lib/thread-refs";
 import { copyText } from "@/lib/copy-text";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { threadLinkLabel } from "../../shared/thread-link";
@@ -327,16 +327,17 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
 export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onRefreshPermissions, activityLabel: liveActivity, now, selectMode = false, checked = false, onToggleSelect, panel = false, preview, place, main = false, inArchive = false, subagentMessages, defaultModel, instances, draggable = false }: ThreadRowProps) {
   const activityLabel = useHeldText(liveActivity);
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
-  const [webLink, setWebLink] = useState<string | null>(null);
+  const [publicUrl, setPublicUrl] = useState<string | null>(null);
   useEffect(() => {
-    setWebLink(null);
+    setPublicUrl(null);
     if (!menu) return;
     let active = true;
     void api<{ publicUrl?: string | null }>("/api/settings/custom-domain", { background: true }).then((domain) => {
-      if (active) setWebLink(domain.publicUrl ? threadWebRefUrl({ botId: ownerId, threadId: task.threadId }, domain.publicUrl) : null);
-    }).catch(() => { if (active) setWebLink(null); });
+      if (active) setPublicUrl(domain.publicUrl || null);
+    }).catch(() => { if (active) setPublicUrl(null); });
     return () => { active = false; };
-  }, [menu, ownerId, task.threadId]);
+  }, [menu]);
+  const webLink = publicUrl ? threadWebRefUrl({ botId: ownerId, threadId: task.threadId }, publicUrl) : null;
   const menuMotion = useHeldMenuMotion(menu);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(task.title);
@@ -366,7 +367,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   const startRename = () => { if (task.sharedChat) return; finishing.current = false; setDraft(task.title); setRenaming(true); setMenu(null); };
   const copyLink = () => {
     setMenu(null);
-    void copyText(threadRefUrl({ botId: ownerId, threadId: task.threadId }));
+    void copyText(threadRefUrl({ botId: ownerId, threadId: task.threadId }, publicUrl && threadLinkServer(publicUrl)));
   };
   const regenerateTitle = () => {
     if (!onRegenerateTitle || regenerating) return;
