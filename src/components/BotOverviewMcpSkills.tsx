@@ -9,6 +9,7 @@ import { api, useStore, type Bot } from "@/state/store";
 import { OrgSkillsCard } from "./bot-settings/OrgSkillsCard";
 import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "./bot-settings/SkillsSection";
 import { BotSwitch, buttonCls, Card, ItemRow, LinkRow, NoteRow, RowIcon, rowCls, SwitchRow, TextRow, TrashButton } from "./bot-panel/rows";
+import { TooltipIconButton } from "./TooltipIconButton";
 import { McpServerEditor, type McpServerSubmission } from "./McpServerEditor";
 import { connectedLabel, type ProbeResult } from "./McpServersPanel";
 import { mcpProbeFailureReason } from "./McpServerHostedCards";
@@ -198,8 +199,12 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
   };
 
   const uninstallServer = async (server: McpServerListing) => {
-    if (busy !== null) return;
-    if (!window.confirm(t("botOverview.mcp.uninstallConfirm", { name: server.name, bot: bot.name }))) return;
+    if (busy !== null || server.managedBy) return;
+    const isOwn = server.bot === bot.id;
+    const confirmText = isOwn
+      ? t("botOverview.mcp.uninstallConfirm", { name: server.name, bot: bot.name })
+      : t("mcp.removeConfirm", { name: server.name });
+    if (!window.confirm(confirmText)) return;
     setBusy(`delete:${server.name}`);
     setError(null);
     try {
@@ -254,32 +259,30 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
                   </div>
                   <div className="mt-0.5 truncate text-[12px] text-ink-secondary" title={statusHint}>{statusHint}</div>
                 </div>
-                <button
-                  type="button"
+                <TooltipIconButton
                   data-panel-action={`test-mcp:${server.name}`}
                   aria-label={`${t("mcp.test")} ${server.name}`}
-                  title={t("mcp.test")}
+                  tooltip={t("mcp.test")}
                   disabled={busy !== null}
                   onClick={() => void testServer(server.name)}
                   className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy === `test:${server.name}` ? <Loader2 size={13} className="animate-spin" /> : <FlaskConical size={14} />}
-                </button>
-                <button
-                  type="button"
+                </TooltipIconButton>
+                <TooltipIconButton
                   data-panel-action={`edit-mcp:${server.name}`}
                   aria-label={t("mcp.editAria", { name: server.name })}
-                  title={t("mcp.editAria", { name: server.name })}
+                  tooltip={t("mcp.editAria", { name: server.name })}
                   disabled={busy !== null}
                   onClick={() => setEditing(server.name)}
                   className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Pencil size={13} />
-                </button>
-                {isOwn && (
+                </TooltipIconButton>
+                {!server.managedBy && (
                   <TrashButton
                     data-panel-action={`remove-mcp:${server.name}`}
-                    label={t("botOverview.mcp.uninstall", { name: server.name })}
+                    label={isOwn ? t("botOverview.mcp.uninstall", { name: server.name }) : t("mcp.removeAria", { name: server.name })}
                     disabled={busy !== null}
                     onClick={() => void uninstallServer(server)}
                   />
@@ -425,17 +428,16 @@ export function BotOverviewSkillsPage({ bot }: { bot: Bot }) {
             onChange={() => void skills.toggle(skill)}
             extra={skill.origin === "native" ? undefined : <>
               {canUseOnAllBots(skill) && (
-                <button
-                  type="button"
+                <TooltipIconButton
                   data-panel-action={`all-bots-skill:${skill.name}`}
                   aria-label={t("skills.allBots.useName", { name: skill.name })}
-                  title={t("skills.allBots.use")}
+                  tooltip={t("skills.allBots.use")}
                   disabled={Boolean(skills.working)}
                   onClick={() => void skills.putOnAllBots(skill)}
                   className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Users size={15} />
-                </button>
+                </TooltipIconButton>
               )}
               <TrashButton
                 data-panel-action={`remove-skill:${skill.name}`}
