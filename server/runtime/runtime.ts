@@ -452,12 +452,7 @@ export class Runtime {
     const now = this.clock.now();
     const root = n.parentId ? this.store.get(n.rootId) : n;
     if (!root) { this.log(`dispatch(${n.id}): root ${n.rootId} is missing`); return false; }
-    let input: RunInput;
-    let delivered: string[];
-    let carrying: string[];
-    let carried: Set<string>;
-    let reported: Assignment[];
-    let interruption: boolean;
+    let input: RunInput, delivered: string[], carrying: string[], carried: Set<string>, reported: Assignment[], interruption: boolean;
     try {
       const children = this.store.children(n.id);
       // Every settled result, not only new ones: the host keeps reports out of the transcript it replays.
@@ -473,10 +468,7 @@ export class Runtime {
         : n.continuation ? "continued" : "first";
       const meta = interruption ? undefined : this.safe("restartMeta", () => this.runner.restartMeta?.(n, children)) ?? undefined;
       reported = turn === "resume" ? settled : [];
-      for (const child of reported) {
-        const withheld = this.runner.validate(child, n);
-        child.delivered = { at: now, ...(withheld ? { withheld } : {}) };
-      }
+      for (const child of reported) { const withheld = this.runner.validate(child, n); child.delivered = { at: now, ...(withheld ? { withheld } : {}) }; }
       input = {
         turn,
         resumed: turn !== "first",
