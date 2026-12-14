@@ -1636,6 +1636,14 @@ body {
     box-decoration-break: clone;
     overflow-wrap: anywhere;
   }
+  .chat-md a .ui-code-chip {
+    color: inherit;
+    text-decoration: inherit;
+    text-decoration-color: inherit;
+  }
+  .chat-md a:hover .ui-code-chip {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
   /* One row of a popover menu: 30px, 14px, icon then label. */
   .ui-menu-row {
     display: flex;
