@@ -4953,7 +4953,6 @@
   "grokMove.count.routines": "Routine",
   "grokMove.count.skills": "Skills",
   "grokMove.error.credentials": "Contiene password o chiavi, quindi non è stato letto: {keys}. Chiedi al Bot di riscriverlo senza.",
-  "grokMove.error.cutOff": "La risposta sembra troncata. Chiedi al Bot di inviare il resto in un altro messaggio nello stesso formato, poi incolla entrambi.",
   "grokMove.error.newerVersion": "È stato creato con una versione più recente di OpenMausBot. Aggiorna l'app e riprova.",
   "grokMove.error.notExport": "Non sembra l'export del tuo Bot. Copia l'intera risposta oppure scegli il file che ha creato.",
   "grokMove.error.tooLarge": "Supera i 4 MB. Chiedi al Bot di dividerlo in più messaggi.",

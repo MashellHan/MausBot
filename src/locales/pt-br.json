@@ -4955,7 +4955,6 @@
   "grokMove.count.routines": "Rotinas",
   "grokMove.count.skills": "Habilidades",
   "grokMove.error.credentials": "Isso tem senhas ou chaves, por isso não lemos nada: {keys}. Peça ao seu bot que escreva novamente sem elas.",
-  "grokMove.error.cutOff": "A resposta do seu bot parece incompleta. Peça a ele que envie o restante em outra mensagem, no mesmo formato, e cole as duas.",
   "grokMove.error.newerVersion": "Isso é para uma versão mais recente do OpenMausBot. Atualize o app e tente novamente.",
   "grokMove.error.notExport": "Isso não parece uma resposta do seu bot. Copie a resposta inteira dele ou escolha o arquivo que ele criou.",
   "grokMove.error.tooLarge": "Isso tem mais de 4 MB. Peça ao seu bot que divida em várias mensagens.",
