@@ -13495,7 +13495,7 @@
   "skillsFinder.tab.mcpTools": "MCPs & Tools",
   "skillsFinder.tabsAria": "Skills and MCP tools sections",
   "skillsFinder.mcpTools.title": "MCPs & Tools",
-  "skillsFinder.mcpTools.subtitle": "Manage workspace MCP servers, global tool timeouts, and per-bot tool access.",
+  "skillsFinder.mcpTools.subtitle": "Manage installation MCP servers, global tool timeouts, and per-bot tool access.",
   "skillsFinder.mcpTools.globalTools": "Global tool settings",
   "skillsFinder.mcpTools.botTools": "Per-bot tools & MCP access",
   "skillsFinder.mcpTools.botToolsHint": "Choose a bot to configure its built-in tool groups, MCP server access, and tool allow/deny rules.",
