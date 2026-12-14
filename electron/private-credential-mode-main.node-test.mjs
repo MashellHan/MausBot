@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
 import { createAppBrowserSession } from "./browser-session.mjs";
+import { createMcpSignInKey } from "./mcp-sign-in-key.mjs";
 import { SUPPORTED_ELECTRON_VERSION } from "./private-cookie-fuse.mjs";
 import { configureDesktopCredentialMode } from "./private-credential-store.mjs";
 
@@ -69,4 +70,36 @@ test("Cloud and company grants select distinct private files without asking safe
   assert.equal(context.stores.credentialRecordStore("company-library.bin", forbidden).name, "company-library.json");
   assert.equal(context.stores.credentialRecordStore("company-backup-schedule.bin", forbidden).name, "company-backup-schedule.json");
   assert.deepEqual(names, ["cloud-account.json", "company-connection.json", "company-library.json", "company-backup-schedule.json"]);
+});
+
+test("private-file and session modes never touch safeStorage during mcpSignInKey.ensure()", async () => {
+  const first = main.indexOf("const cloudEncryption ="), last = main.indexOf("\nfunction ensureCloudAccount()", first);
+  assert(first >= 0 && last > first);
+  const safeStorageGuard = new Proxy({}, { get: () => { throw new Error("safeStorage was accessed"); } });
+  for (const [privateMode, sessionMode] of [[true, false], [false, true]]) {
+    const context = vm.createContext({
+      PRIVATE_FILE_CREDENTIALS: privateMode,
+      SESSION_CREDENTIALS: sessionMode,
+      safeStorage: safeStorageGuard,
+      createManagedDesktopStore: () => ({}),
+      privateCredentialStore: () => ({}),
+      cloudTarget: () => ({ file: "cloud-account.bin" }),
+      process: { env: {}, platform: "darwin" },
+      path,
+      app: { getPath: () => "/tmp" },
+    });
+    vm.runInContext(`${main.slice(first, last)}\nglobalThis.cloudEncryption = cloudEncryption;`, context);
+    assert.equal(await context.cloudEncryption.available(), false);
+    const mcpSignInKey = createMcpSignInKey({
+      packaged: true,
+      available: context.cloudEncryption.available,
+      unreadable: () => false,
+      read: () => ({}),
+      update: async () => { throw new Error("unexpected credential write"); },
+      log: () => {},
+      env: {},
+    });
+    await mcpSignInKey.ensure();
+    assert.deepEqual(mcpSignInKey.env(), {});
+  }
 });
