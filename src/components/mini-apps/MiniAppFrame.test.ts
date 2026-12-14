@@ -1078,6 +1078,7 @@ describe("persistent Mini App frame", () => {
 
   it("handles first-click action-invoke without revoking frame on policy/grant 403 and reloads iframe when grants change", async () => {
     const focused = vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
+    Object.defineProperties(container, { clientWidth: { value: 600, configurable: true }, clientHeight: { value: 700, configurable: true } });
     const onRevoked = vi.fn();
     const grantedApp = { ...app, responsibleBotId: "bot_worker", capabilities: ["action:dataset-write"] };
     const grantedDoc: MiniAppDocument = { ...document, app: grantedApp };
@@ -1091,6 +1092,8 @@ describe("persistent Mini App frame", () => {
         }));
       });
       const iframe1 = container.querySelector("iframe")!;
+      const frameBox = iframe1.parentElement!;
+      Object.defineProperties(frameBox, { clientWidth: { value: 600, configurable: true }, clientHeight: { value: 700, configurable: true } });
       const view1 = iframe1.contentWindow!;
       const posted1 = vi.spyOn(view1, "postMessage");
       const sendOpaque = (data: unknown, origin = "null") => window.dispatchEvent(new MessageEvent("message", {
@@ -1241,6 +1244,7 @@ describe("persistent Mini App frame", () => {
     }, "*");
 
     const focused = vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
+    Object.defineProperties(container, { clientWidth: { value: 600, configurable: true }, clientHeight: { value: 700, configurable: true } });
     try {
       // 1. query + kv-set work without window.ogb when Remote PWA auth is active
       send(view, { mausMiniApp: 1, type: "query", id: "pwa-q", queryId: "summary", parameters: {} });
@@ -1753,6 +1757,7 @@ describe("persistent Mini App frame", () => {
     const copySpy = vi.fn(async () => true);
     vi.stubGlobal("ogb", { platform: "darwin", copyText: copySpy, app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true } });
     vi.stubGlobal("navigator", { clipboard: undefined });
+    Object.defineProperties(container, { clientWidth: { value: 600, configurable: true }, clientHeight: { value: 700, configurable: true } });
     const mount = mountMiniAppFrame({ container, document, state, onRevoked: vi.fn() });
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
@@ -1921,6 +1926,21 @@ describe("persistent Mini App frame", () => {
       sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "batch-hidden", requestKey: "req-hid", action: { kind: "update-record" } });
       await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "batch-hidden")).toBe(true));
       expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "batch-hidden")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+
+      // Focused iframe collapsed to 0x0 (e.g. ancestor display:none) still rejects action-invoke even while activeElement === iframe
+      visSpy.mockReturnValue("visible");
+      Object.defineProperties(container, { clientWidth: { value: 0, configurable: true }, clientHeight: { value: 0, configurable: true } });
+      const rectSpy = vi.spyOn(mount.iframe, "getBoundingClientRect").mockReturnValue({
+        width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect);
+      mount.iframe.dispatchEvent(new Event("pointerenter"));
+      mount.iframe.focus();
+      mount.iframe.dispatchEvent(new Event("focus"));
+      expect(window.document.activeElement).toBe(mount.iframe);
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "collapsed-1", requestKey: "req-col", action: { kind: "update-record" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "collapsed-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "collapsed-1")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+      rectSpy.mockRestore();
     } finally {
       warnSpy.mockRestore();
       hasFocusSpy.mockRestore();
