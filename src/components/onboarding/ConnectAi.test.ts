@@ -309,4 +309,20 @@ describe("the ModelGo option", () => {
     f.config = {}; await show({ hosted: true }); expect(option()).toBeNull();
     f.instances.push(provider(true)); await show(); expect(option()).toBeNull();
   });
+
+  it("keeps an installed but unauthenticated Freehand in cloud setup rather than mistaking it for ready", async () => {
+    f.instances = [
+      {
+        ...engine("freehand", "freehandAgent", "Freehand", false),
+        access: "custom",
+        snapshot: { state: "available", authenticated: false },
+        install: { docsUrl: "https://github.com/microsoft/FreeHand", signInCommand: "freehand login" },
+      },
+    ];
+    await show();
+    expect(host.querySelector("[data-ai-connected]")).toBeNull();
+    const setup = host.querySelector(`[data-engine-setup="freehand"]`);
+    expect(setup).not.toBeNull();
+    expect(setup?.getAttribute("data-intent")).toBe("cloud");
+  });
 });

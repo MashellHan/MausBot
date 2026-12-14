@@ -11,6 +11,8 @@ import {
   FreehandDriver,
   parseFreehandModels,
   readFreehandLocalMeta,
+  readFreehandSettings,
+  saveFreehandSettings,
 } from "./freehand.ts";
 
 const tempDirs: string[] = [];
@@ -200,5 +202,40 @@ describe("FreehandDriver", () => {
     } finally {
       await instance.dispose();
     }
+  });
+
+  it("reads and persists Freehand gateway settings atomically with private auth.json permissions", () => {
+    const home = makeTempDir("omb-freehand-settings-");
+    const env = { FREEHAND_HOME: home };
+    expect(FreehandDriver.install?.signInCommand).toBe("freehand login");
+    expect(readFreehandSettings(env)).toEqual({
+      apiBase: "",
+      apiKeyEnv: "FREEHAND_API_KEY",
+      model: "",
+      hasSavedKey: false,
+      hasGateway: false,
+    });
+
+    const saved = saveFreehandSettings({
+      apiBase: "http://127.0.0.1:7024/v1",
+      apiKeyEnv: "RAVEN_API_KEY",
+      apiKey: "sk-freehand-secret",
+      model: "gemini-4-neon",
+    }, env);
+    expect(saved).toEqual({
+      apiBase: "http://127.0.0.1:7024/v1",
+      apiKeyEnv: "RAVEN_API_KEY",
+      model: "gemini-4-neon",
+      hasSavedKey: true,
+      hasGateway: true,
+    });
+    expect(readFreehandLocalMeta(env)).toMatchObject({
+      defaultModel: "gemini-4-neon",
+      apiBase: "http://127.0.0.1:7024/v1",
+      hasGateway: true,
+    });
+
+    expect(() => saveFreehandSettings({ apiBase: "ftp://invalid.test" }, env)).toThrow(/http/i);
+    expect(() => saveFreehandSettings({ apiKeyEnv: "bad-name" }, env)).toThrow(/uppercase/i);
   });
 });

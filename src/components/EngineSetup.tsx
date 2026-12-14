@@ -20,6 +20,7 @@ import { keyEntry, keyForInstance, type KeyId } from "./keys/key-catalog";
 import { openKeySettings } from "./keys/key-focus";
 import { KeyRow, SavedKeyLine } from "./keys/KeyRow";
 import { OllamaStatusLine } from "./OllamaStatusLine";
+import { FreehandSetupPanel } from "./FreehandSetupPanel";
 import { keyOnlyEngine } from "../../shared/engine-sign-in";
 
 function localizedEngineReason(snapshot: InstanceInfo["snapshot"] | undefined): string | undefined {
@@ -791,6 +792,10 @@ export function EngineSetup({
         <p className="mt-3 rounded-lg bg-inset px-2.5 py-2 text-[12px] leading-relaxed text-ink-secondary">
           {t("engineSetup.noInstaller")}
         </p>
+      )}
+
+      {signInOnly && instance.driverKind === "freehandAgent" && !cloudHome && (
+        <FreehandSetupPanel instance={instance} compact />
       )}
 
       {!signInOnly && install?.needsNode && !install.server && (

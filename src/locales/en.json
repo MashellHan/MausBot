@@ -13500,5 +13500,16 @@
   "skillsFinder.mcpTools.botTools": "Per-bot tools & MCP access",
   "skillsFinder.mcpTools.botToolsHint": "Choose a bot to configure its built-in tool groups, MCP server access, and tool allow/deny rules.",
   "skillsFinder.mcpTools.selectBot": "Select bot",
-  "skillsFinder.mcpTools.noBots": "Create a bot first to configure per-bot tools."
+  "skillsFinder.mcpTools.noBots": "Create a bot first to configure per-bot tools.",
+  "engineSetup.freehand.gatewayTitle": "Gateway & model settings",
+  "engineSetup.freehand.gatewayHint": "Configure a custom gateway or API endpoint in ~/.freehand/config.json, or run `freehand login` in Terminal.",
+  "engineSetup.freehand.apiBase": "Base URL",
+  "engineSetup.freehand.apiKey": "API key",
+  "engineSetup.freehand.apiKeyPlaceholder": "Paste API key",
+  "engineSetup.freehand.apiKeySaved": "Saved (enter new key to replace)",
+  "engineSetup.freehand.apiKeyEnv": "Key variable name",
+  "engineSetup.freehand.defaultModel": "Default model",
+  "engineSetup.freehand.refreshModels": "Refresh models",
+  "engineSetup.freehand.saved": "Saved",
+  "engineSetup.freehand.keyPresent": "Key saved under {env}"
 }

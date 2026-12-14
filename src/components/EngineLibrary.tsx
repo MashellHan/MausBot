@@ -12,7 +12,7 @@ import { keyOnlyEngine } from "../../shared/engine-sign-in";
 export function engineReady(instance: InstanceInfo): boolean {
   // Only found installed while its checks could not finish: its sign-in is not known yet.
   if (instance.snapshot.unverified === true) return false;
-  if (instance.driverKind === "clineAgent") {
+  if (instance.driverKind === "clineAgent" || instance.driverKind === "freehandAgent") {
     return instance.snapshot.state === "available" && instance.snapshot.authenticated === true;
   }
   return instance.snapshot.state === "available" &&

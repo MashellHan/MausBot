@@ -28,6 +28,7 @@ import { InstanceProviderMark } from "./ProviderIcons";
 import { GEMINI_PRESET, GeminiServer, hasGeminiServer } from "./OpenAiCompatServers";
 import { HiddenEngines, HiddenProviderRows, useHiddenProviders } from "./HiddenProviders";
 import { AdminOnly } from "./AdminOnly";
+import { FreehandSetupPanel } from "./FreehandSetupPanel";
 
 export { HiddenEngines };
 
@@ -140,7 +141,8 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
     <EngineCard instance={instance} bare={bare}>
       {policyNote}
       {instance.driverKind === "antigravityAgent" && <AntigravityRuntimeChoice instance={instance} />}
-      {!engineReady(instance) && <EngineSetup instance={instance} intent={instance.access === "custom" ? "inject" : "cloud"} description={instance.codexEndpoint ? t("agentEndpoints.codexHint") : undefined} unframed />}
+      {!engineReady(instance) && <EngineSetup instance={instance} intent={instance.access === "custom" && instance.driverKind !== "freehandAgent" && instance.driverKind !== "clineAgent" ? "inject" : "cloud"} description={instance.codexEndpoint ? t("agentEndpoints.codexHint") : undefined} unframed />}
+      {engineReady(instance) && instance.driverKind === "freehandAgent" && <FreehandSetupPanel instance={instance} />}
       {engineReady(instance) && <ApiKeyEngineManage instance={instance} className="mt-3" />}
       {engineReady(instance) && instance.serverKind === "ollama" && <OllamaModels instance={instance} className="mt-3" />}
       {/* A server added by address (LM Studio, Ollama, a gateway) is removed here too, not only from API keys. */}
@@ -243,7 +245,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
   const [opened, setOpened] = useState<string | null>(null);
   // A hidden provider is gone from the instance list, so without these rows nothing in Settings brings it back.
   const allHidden = useHiddenProviders(), hidden = accountsOnly ? [] : allHidden;
-  const featured = rows.filter((instance) => accountsOnly || isReady(instance) || instance.authentication !== undefined || hasGeminiServer([instance]));
+  const featured = rows.filter((instance) => accountsOnly || isReady(instance) || instance.authentication !== undefined || instance.driverKind === "freehandAgent" || hasGeminiServer([instance]));
   const others = rows.filter((instance) => !featured.includes(instance));
   // A hidden Gemini server comes back through its own hidden row; adding another would only make a second one.
   const gemini = offerGemini && !hidden.some((provider) => provider.driverKind === "openai-compat" && provider.displayName === GEMINI_PRESET.name);
