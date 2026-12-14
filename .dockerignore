@@ -43,6 +43,7 @@ infra/cloudflare/**
 infra/relay/**
 infra/pwa-relay/**
 infra/oss-scanner/**
+infra/mini-app-hub/**
 # electron/ and companion/ stay: the server and the web app import many of their modules.
 electron/resources/cloudflared*
 ios

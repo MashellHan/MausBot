@@ -9,7 +9,7 @@ import { MINI_APP_AGENT_TEAM_BASE_RESOURCES, MINI_APP_DASHBOARD_RESOURCES, type 
   type MiniAppDashboardKind, type MiniAppDashboardReadResult, type MiniAppDocument, type MiniAppMutationResult,
   type MiniAppDashboardResource, type MiniAppQuery, type MiniAppQueryBatchEntryResult, type MiniAppQueryBatchRequest, type MiniAppQueryBatchResult, type MiniAppQueryResult, type MiniAppReleaseProvenance,
   type MiniAppRollback, type MiniAppState, type MiniAppShippedTemplateKind, type MiniAppNativeKind,
-  type MiniAppSummary, type MiniAppUpdateCheckResult, type MiniAppUpdatePolicy } from "../../shared/mini-apps.ts";
+  type MiniAppHubHealthResult, type MiniAppHubPublishResult, type MiniAppReleaseSourceConfig, type MiniAppSummary, type MiniAppUpdateCheckResult, type MiniAppUpdatePolicy } from "../../shared/mini-apps.ts";
 import { AppDocs } from "../app-docs.ts";
 import { rowRate } from "../chat-apps.ts";
 import type { DataEngine } from "../data/types.ts";
@@ -22,6 +22,7 @@ import { AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256, REVIEWED_AGENT_TEAM_HTML_SHA256 }
 import { parseHongguoHistory, parseHongguoPreferences } from "./hongguo-validation.ts";
 import { hasRevokedBuiltInGrant, isCustomAppTemplate, isReleaseCompatible, miniAppReleaseMapping, MiniAppReleaseSource } from "./release-source.ts";
 import { MiniAppQueryCache } from "./query-cache.ts";
+import { checkConfiguredHubHealth, executeHubPublish, parseReleaseSourceConfigUpdate, readStoredReleaseSource, ReleaseSourceResolver, toPublicReleaseSourceConfig, writeStoredReleaseSource } from "./local-hub.ts";
 
 export const MINI_APPS_OWNER = "workspace-owner";
 export const DEFAULT_CUSTOM_MINI_APP_CAPABILITIES = [
@@ -128,7 +129,8 @@ export class MiniApps {
   readonly queryCache = new MiniAppQueryCache();
   private readonly validPublisher: (id: string) => boolean;
   private readonly dashboardProviders?: LocalDashboardProviders;
-  private readonly releaseSource: MiniAppReleaseSource;
+  private readonly releaseSourceResolver: ReleaseSourceResolver;
+  private readonly hubFetch?: typeof fetch;
 
   constructor(deps: {
     docs: AppDocs;
@@ -137,6 +139,7 @@ export class MiniApps {
     dashboardProviders?: LocalDashboardProviders;
     access?: MiniAppDatabaseAccess;
     releaseSource?: MiniAppReleaseSource;
+    hubFetch?: typeof fetch;
     onChanged?: (event: MiniAppChangedEvent) => void;
   }) {
     this.docs = deps.docs;
@@ -144,7 +147,8 @@ export class MiniApps {
     this.validPublisher = deps.validPublisher;
     this.dashboardProviders = deps.dashboardProviders;
     this.access = deps.access ?? { database: applicationDatabase, write: withApplicationWrite };
-    this.releaseSource = deps.releaseSource ?? new MiniAppReleaseSource();
+    this.hubFetch = deps.hubFetch;
+    this.releaseSourceResolver = new ReleaseSourceResolver(deps.releaseSource ?? new MiniAppReleaseSource(), deps.hubFetch);
     this.data.onChanged?.((event) => {
       this.queryCache.evictDataset(event.datasetId, event.revision);
     });
@@ -593,6 +597,45 @@ export class MiniApps {
     });
   }
 
+  releaseSourceConfig(actor: MiniAppActor): MiniAppReleaseSourceConfig {
+    this.authorize(actor);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can view Mini App release source settings.");
+    return toPublicReleaseSourceConfig(readStoredReleaseSource(this.db(), MINI_APPS_OWNER));
+  }
+
+  setReleaseSourceConfig(actor: MiniAppActor, raw: unknown): MiniAppReleaseSourceConfig {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can change Mini App release source settings.");
+    const input = parseReleaseSourceConfigUpdate(raw);
+    return this.access.write((db) => {
+      this.authorize(actor, undefined, true);
+      return writeStoredReleaseSource(db, MINI_APPS_OWNER, input);
+    });
+  }
+
+  async checkReleaseHubHealth(actor: MiniAppActor, raw?: unknown): Promise<MiniAppHubHealthResult> {
+    this.authorize(actor);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can test Mini App release hub connectivity.");
+    return await checkConfiguredHubHealth(this.db(), MINI_APPS_OWNER, raw, this.hubFetch);
+  }
+
+  async publishReleaseToHub(actor: MiniAppActor, id: string, raw: unknown): Promise<MiniAppHubPublishResult> {
+    this.authorize(actor, undefined, true);
+    if (actor.botId) throw appFailure(403, "Only the workspace owner can publish Mini App releases to a Local Hub.");
+    const published = await executeHubPublish({ db: this.db(), ownerId: MINI_APPS_OWNER, raw, document: this.document(actor, id), fetchImpl: this.hubFetch });
+    const app = this.access.write((db) => {
+      const current = this.require(actor, id, true);
+      const now = Date.now(), provenanceJson = JSON.stringify(published.provenance);
+      const updated: MiniAppSummary = { ...current, revision: current.revision + 1, release: published.provenance, updatedAt: now };
+      db.prepare("UPDATE mini_apps SET revision = ?, release_provenance = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
+        .run(updated.revision, provenanceJson, now, id, MINI_APPS_OWNER);
+      db.prepare("UPDATE mini_app_versions SET release_provenance = ? WHERE app_id = ? AND version = ?").run(provenanceJson, id, current.templateVersion);
+      this.notifyChanged(updated);
+      return updated;
+    });
+    return { tagName: published.tagName, manifest: published.manifest, app };
+  }
+
   setAppAutoUpdate(actor: MiniAppActor, id: string, raw: unknown): MiniAppSummary {
     this.authorize(actor, undefined, true);
     if (actor.botId) throw appFailure(403, "Only the workspace owner can change Mini App auto-update settings.");
@@ -612,7 +655,8 @@ export class MiniApps {
   async checkUpdate(actor: MiniAppActor, id: string, signal?: AbortSignal): Promise<MiniAppUpdateCheckResult> {
     if (actor.botId) throw appFailure(403, "Only the workspace owner can check Mini App updates.");
     const doc = this.document(actor, id);
-    const result = await this.releaseSource.checkUpdate(doc.app, doc.html, doc.bindings, signal);
+    const source = this.releaseSourceResolver.resolve(this.db(), MINI_APPS_OWNER);
+    const result = await source.checkUpdate(doc.app, doc.html, doc.bindings, signal);
     if (signal?.aborted) throw appFailure(503, "Mini App release request was cancelled.");
     this.authorize(actor);
     return result;
@@ -630,7 +674,8 @@ export class MiniApps {
     const existingDoc = this.docs.read(existingVersion.doc);
     if (!existingDoc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
     const existingBindings = parseBindings(existingVersion.bindings);
-    const verified = await this.releaseSource.fetchVerifiedUpdate(
+    const source = this.releaseSourceResolver.resolve(this.db(), MINI_APPS_OWNER);
+    const verified = await source.fetchVerifiedUpdate(
       existing,
       existingDoc.html,
       existingBindings,
@@ -650,7 +695,7 @@ export class MiniApps {
       if (retry) return retry;
       this.expected(current, input.expectedRevision);
       if (current.status !== "active") throw appFailure(409, "This Mini App is archived.");
-      const mapping = miniAppReleaseMapping(current);
+      const mapping = miniAppReleaseMapping(current, { mode: source.mode });
       const currentVersion = this.version(id, current.templateVersion);
       const currentDoc = this.docs.read(currentVersion.doc);
       if (!currentDoc) throw appFailure(503, "The Mini App document is unavailable. Restore its workspace backup.");
@@ -662,7 +707,7 @@ export class MiniApps {
       if (hasRevokedBuiltInGrant(current, mapping)) {
         throw appFailure(403, "This Mini App's built-in grant has been revoked.");
       }
-      if (verified.provenance.packageId !== mapping.packageId || !isReleaseCompatible(current, mapping, verified.provenance.requires)) {
+      if (verified.provenance.packageId !== mapping.packageId || !isReleaseCompatible(current, mapping, verified.provenance.requires, { mode: source.mode })) {
         throw appFailure(409, "The Mini App identity changed while applying the update.");
       }
       const now = Date.now();

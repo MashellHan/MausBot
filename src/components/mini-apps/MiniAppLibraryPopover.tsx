@@ -4,6 +4,7 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { t } from "@/lib/i18n";
 import type { DefaultMiniAppKind, MiniAppDefaultsResult, MiniAppSummary } from "../../../shared/mini-apps";
 import { MiniAppLibraryEntries } from "./MiniAppLibraryEntries";
+import { MiniAppReleaseSourceSection } from "./MiniAppReleaseSourceSection";
 import type { MiniAppUpdateCandidate, MiniAppUpdateInfo } from "./mini-app-update";
 
 export function MiniAppLibraryPopover({
@@ -26,6 +27,8 @@ export function MiniAppLibraryPopover({
   onRemove,
   onUpdate,
   onReorder,
+  onReleaseSourceSaved,
+  onReleasePublished,
 }: {
   open: boolean;
   inventory: MiniAppSummary[];
@@ -46,6 +49,8 @@ export function MiniAppLibraryPopover({
   onRemove(app: MiniAppSummary): void;
   onUpdate?(app: MiniAppSummary, candidate: MiniAppUpdateCandidate): void;
   onReorder?(orderedIds: string[]): void;
+  onReleaseSourceSaved?(): void;
+  onReleasePublished?(app: MiniAppSummary): void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -83,6 +88,13 @@ export function MiniAppLibraryPopover({
         onRemove={onRemove}
         onUpdate={onUpdate}
         onReorder={onReorder}
+        footer={owner === true && nativeGuard ? (
+          <MiniAppReleaseSourceSection
+            selectedApp={inventory.find((entry) => entry.id === selectedId) ?? null}
+            onSourceSaved={onReleaseSourceSaved}
+            onPublished={onReleasePublished}
+          />
+        ) : undefined}
       />
     </div>}
   </div>;

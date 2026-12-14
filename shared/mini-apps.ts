@@ -171,6 +171,41 @@ export interface MiniAppUpdateApply {
 }
 
 /** Workspace-wide default for background Mini App release updates; defaults to off (false). */
+export type MiniAppReleaseSourceMode = "github" | "local-hub";
+
+export interface MiniAppReleaseSourceConfig {
+  mode: MiniAppReleaseSourceMode;
+  hubUrl: string | null;
+  hasToken: boolean;
+}
+
+export interface MiniAppReleaseSourceConfigUpdate {
+  mode: MiniAppReleaseSourceMode;
+  hubUrl?: string | null;
+  token?: string | null;
+}
+
+export interface MiniAppHubHealthResult {
+  ok: boolean;
+  hubUrl: string;
+  service?: string;
+  protocolVersion?: number;
+  authRequired?: boolean;
+  appCount?: number;
+  error?: string;
+}
+
+export interface MiniAppHubPublishRequest {
+  appVersion: string;
+  notes?: string;
+}
+
+export interface MiniAppHubPublishResult {
+  tagName: string;
+  manifest: MiniAppReleaseManifestV1;
+  app: MiniAppSummary;
+}
+
 export interface MiniAppUpdatePolicy {
   autoUpdate: boolean;
 }
