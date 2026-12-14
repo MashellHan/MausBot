@@ -820,7 +820,17 @@ function syncPhoneSecretKey(proc) {
   }
 }
 
-const cloudEncryption = { available: async () => (await safeStorage.isAsyncEncryptionAvailable()) && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text"), encrypt: value => safeStorage.encryptStringAsync(value), decrypt: value => safeStorage.decryptStringAsync(value) };
+const cloudEncryption = (PRIVATE_FILE_CREDENTIALS || SESSION_CREDENTIALS)
+  ? {
+      available: async () => false,
+      encrypt: async () => { throw new Error("safeStorage encryption is disabled in private-file/session credential mode"); },
+      decrypt: async () => { throw new Error("safeStorage decryption is disabled in private-file/session credential mode"); },
+    }
+  : {
+      available: async () => (await safeStorage.isAsyncEncryptionAvailable()) && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text"),
+      encrypt: value => safeStorage.encryptStringAsync(value),
+      decrypt: value => safeStorage.decryptStringAsync(value),
+    };
 const credentialRecordStore = (name, encryption) => PRIVATE_FILE_CREDENTIALS
   ? privateCredentialStore(name.replace(/\.bin$/, ".json"))
   : createManagedDesktopStore({ file: path.join(app.getPath("userData"), name), encryption, sessionOnly: SESSION_CREDENTIALS });
@@ -911,12 +921,7 @@ const announceCloudReady = createCloudReadyNotice({ Notification, focused: () =>
 function ensureManagedDesktop() {
   if (managedDesktop) return managedDesktop;
   if (!app.isPackaged || desktopRemoteAccess) throw new Error("Organization sign-in requires the installed desktop app running on this computer.");
-  const encryption = {
-    available: async () => (await safeStorage.isAsyncEncryptionAvailable()) &&
-      (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text"),
-    encrypt: value => safeStorage.encryptStringAsync(value),
-    decrypt: value => safeStorage.decryptStringAsync(value),
-  };
+  const encryption = cloudEncryption;
   const store = credentialRecordStore("company-connection.bin", encryption);
   orgLibrary = createOrgLibrary({
     dataDir: path.join(desktopDataDir(), "org-library"),
