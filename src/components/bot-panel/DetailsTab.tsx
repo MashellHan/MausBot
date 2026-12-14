@@ -8,9 +8,13 @@ import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerive
 import { ComputerCard } from "./ComputerTab";
 import { BotConversations } from "./Conversations";
 import type { SimplePageId } from "./page-registry";
+import { PendingCard } from "./Pending";
 import { RoutinesCard } from "./Routines";
 import { TryAsking } from "./TryAsking";
 import { panelTabStackCls, RowIcon, rowCls, RowText } from "./rows";
+
+const PLACED_ID = /^(?:cloud|s[0-9a-f]{8}):(?=.)/;
+const isPlaceId = (value: string): boolean => PLACED_ID.test(value);
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
@@ -43,6 +47,7 @@ export function DetailsTab({ bot, derived, onOpen }: {
     <div data-panel-tabpanel="details" className={panelTabStackCls}>
       <BotConversations bot={bot} onOpen={onOpen} />
       <RoutinesCard bot={bot} routines={derived.botRoutines} onOpen={onOpen} />
+      {!isPlaceId(bot.id) && <PendingCard key={bot.id} bot={bot} />}
       <ComputerCard bot={bot} />
       <TryAsking bot={bot} />
     </div>
