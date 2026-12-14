@@ -13542,5 +13542,7 @@
   "computer.miniApps.releaseSource.versionLabel": "Release version",
   "computer.miniApps.releaseSource.publishAction": "Publish release",
   "computer.miniApps.releaseSource.published": "Published {tag} to Local Hub.",
-  "computer.miniApps.releaseSource.publishFailed": "Could not publish release to Local Hub."
+  "computer.miniApps.releaseSource.publishFailed": "Could not publish release to Local Hub.",
+  "chat.pinThread": "Pin thread",
+  "chat.unpinThread": "Unpin thread"
 }

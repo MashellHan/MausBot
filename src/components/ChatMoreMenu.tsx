@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, PinOff, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, useStore, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { api } from "@/state/api";
@@ -24,7 +24,7 @@ import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_OPEN } from "./elevated";
 import { ShortcutHint } from "./ShortcutHint";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { MainThreadMark } from "./SidebarRowMarkers";
-import { orderedThreadList } from "./SidebarThreadRow";
+import { orderedThreadList, threadRowActions } from "./SidebarThreadRow";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { UsageBars } from "./EngineUsage";
@@ -68,7 +68,9 @@ export function useChatMoreItems(
   const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
   const side = useConversationSide(profile);
   const threads = showThreads && !remotePwa ? [] : orderedThreadList((side ? tasksOfSide(profile, side) : profile.tasks ?? []).filter((task) => !task.routineRunId));
-  const sharing = shareChoices(profile, profile.tasks?.find((task) => task.threadId === bot.threadId), Boolean(useTeamName()));
+  const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
+  const placed = /^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(profile.id);
+  const sharing = shareChoices(profile, openTask, Boolean(useTeamName()));
   const shareItems: SidebarMenuItem[] = [
     { key: TEMPLATE_ITEM, label: t("template.shareAsTemplate"), icon: <LayoutTemplate size={16} />,
       onSelect: () => askBot(dispatch, profile.id, bot.threadId, TEMPLATE_SHARE_MESSAGE) },
@@ -183,6 +185,12 @@ export function useChatMoreItems(
       keepOpen: true,
       trailing: review && <span role="status" className="text-[11px] text-ink-secondary">{t(`chat.reviewNow.${review.state}`, { count: review.count ?? 0 })}</span>,
       onSelect: reviewNow,
+    } satisfies SidebarMenuItem] : []),
+    ...(openTask && !placed && !bot.switchingTo && profile.yourAccess !== "view" ? [{
+      key: "pin-thread",
+      label: t(openTask.pinned === true ? "chat.unpinThread" : "chat.pinThread"),
+      icon: openTask.pinned === true ? <PinOff size={16} /> : <Pin size={16} />,
+      onSelect: () => threadRowActions(profile.id, dispatch).onPin(openTask, openTask.pinned !== true),
     } satisfies SidebarMenuItem] : []),
     ...shareItems,
     {
