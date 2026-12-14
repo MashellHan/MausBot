@@ -4,6 +4,7 @@ import type { LiveStatus } from "@/state/turn-status";
 import type { StepQuiet, TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
 import { t } from "./i18n";
 import { toolActivityPhrases, turnNowPhrases } from "./live-activity";
+import { isPlanStep, planSteps } from "./task-plan";
 import { withWhose } from "./tool-step-label";
 
 export type NowStepState = "done" | "failed" | "now";
@@ -97,17 +98,26 @@ function parsePlanFromToolInput(raw: string | undefined): TurnPlanStep[] | undef
   return steps.length > 0 ? steps : undefined;
 }
 
+function parseChecklistPlan(raw: string | undefined): TurnPlanStep[] | undefined {
+  const parsed = planSteps(raw);
+  if (!parsed?.length) return undefined;
+  return parsed.slice(0, 12).map((step): TurnPlanStep => ({
+    label: step.text.replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80),
+    status: step.mark === "done" ? "completed" : step.mark === "doing" ? "in_progress" : "pending",
+  })).filter((step) => step.label.length > 0);
+}
+
 /** Recovers the latest plan for the current ask from persisted tool rows (e.g. after switching chats or reconnecting mid-turn). */
 export function currentTurnPlanFromMessages(messages: readonly Message[], turnId?: string): TurnPlanStep[] | undefined {
   const asked = messages.findLastIndex((message) => message.role === "user" && message.kind === "text" && !message.steered);
   const recent = messages.slice(asked + 1);
   for (let i = recent.length - 1; i >= 0; i--) {
     const message = recent[i]!;
-    if (!isCall(message) || !message.tool) continue;
+    if (message.kind !== "activity" || !message.tool || message.comm || message.tool.rescue) continue;
     if (turnId && message.turnId && message.turnId !== turnId) continue;
-    if (!PLAN_TOOL_RE.test(message.tool.name.trim())) continue;
-    const plan = parsePlanFromToolInput(message.tool.input);
-    if (plan) return plan;
+    if (!PLAN_TOOL_RE.test(message.tool.name.trim()) && !isPlanStep(message)) continue;
+    const plan = parsePlanFromToolInput(message.tool.input) ?? parseChecklistPlan(message.tool.input);
+    if (plan?.length) return plan;
   }
   return undefined;
 }
