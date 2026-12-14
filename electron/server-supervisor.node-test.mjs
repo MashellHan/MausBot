@@ -261,7 +261,6 @@ function runForget(state) {
     slog: () => {},
     session: { defaultSession: { fetch: async () => { order.push("logout"); return { ok: true }; }, clearStorageData: async () => {} } },
     setTimeout,
-    setTimeout,
     nativeT: englishText.t,
     browserSession: () => ({
       fetch: async (url, options) => { order.push("logout"); sessionCalls.push(["fetch", url, options]); return { ok: true }; },
