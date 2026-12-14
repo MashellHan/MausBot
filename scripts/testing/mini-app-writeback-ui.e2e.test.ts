@@ -332,10 +332,16 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: 10_000 }).not.toBe("");
       expect(JSON.parse(await readFrameText("delayed-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
       await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"]').style.display = ""; true`);
+      await expect.poll(() => page.evaluate(`(() => {
+        const frame = document.querySelector('[data-testid="mini-app-frame"] iframe');
+        if (!frame) return false;
+        const r = frame.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      })()`), { timeout: 5_000 }).toBe(true);
 
       // 4c. Switching away to another Mini App tab retires/hides the frame and blocks delayed writeback.
       stage = "retiredTabNegative";
-      await dispatchMouseClickAt(probePt, true);
+      await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: 5_000 }).toBe("armed");
       await selectAppTab(fixture.installed.app.id);
       await expect.poll(() => page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: 10_000 }).toBe(true);

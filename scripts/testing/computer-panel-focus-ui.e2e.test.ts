@@ -1,26 +1,27 @@
 // The real chat header button, the real panel, and real key presses: the
 // renderer's focus hand-off is only provable in a browser.
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { agentBrowser, ENABLE_ADVANCED_UI, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-omb-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.OMB_UI_E2E === "1" || Boolean(binary);
 if (!enabled) console.info("skipping computer panel focus UI e2e: set OMB_UI_E2E=1 to install the pinned browser");
 
-const ENABLE_SIMPLE_UI = `(() => {
-  localStorage.setItem("omb-advanced-mode", "0");
-  window.dispatchEvent(new StorageEvent("storage", { key: "omb-advanced-mode", storageArea: localStorage }));
+const ENABLE_SIMPLE_UI = `(async () => {
+  const { setInterfaceMode } = await import("/src/lib/interface-mode.ts");
+  setInterfaceMode("simple");
   return true;
 })()`;
 
-(enabled ? it : it.skip)("hands the keyboard's open to the panel's tab in Advanced and to Back in Simple, and the close back to the button", async () => {
+(enabled ? it : it.skip)("hands the keyboard's open to the panel's active tab in Advanced and Simple, and the close back to the button", async () => {
   let child: ChildProcess | undefined;
   let info: { ui: string } | undefined;
   try {
@@ -37,6 +38,9 @@ const ENABLE_SIMPLE_UI = `(() => {
     }, { timeout: binary ? 180_000 : 600_000, interval: 250 }).toBe(true);
     const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", info!.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
+    const handle = JSON.parse(readFileSync(info!.ui, "utf8")) as UiHandle;
+    await agentBrowser(handle.binary, sessionEnv(handle), ["set", "viewport", "1280", "900"]);
+    await expect.poll(() => evaluate("innerWidth"), { timeout: 10_000 }).toBe(1280);
     const visible = (selector: string) => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
     const entryFocus = () => evaluate(`(() => {
       const active = document.activeElement;
@@ -76,16 +80,12 @@ const ENABLE_SIMPLE_UI = `(() => {
     await expect.poll(panelOpen, { timeout: 5_000 }).toBe(false);
     await ui("eval", "--js", ENABLE_SIMPLE_UI);
     const simplePanelOpen = () => visible("[data-computer-panel-back]");
-    const backFocus = () => evaluate(`(() => {
-      const active = document.activeElement;
-      return { back: Boolean(active && active.hasAttribute('data-computer-panel-back')), ring: Boolean(active && active.matches(':focus-visible')) };
-    })()`);
     await expect.poll(() => visible('[data-tour="computer"]'), { timeout: 15_000 }).toBe(true);
     await evaluate("(() => { document.querySelector('[data-tour=\"computer\"]').focus(); return true; })()");
     await ui("press", "--keys", "Enter");
     await expect.poll(simplePanelOpen, { timeout: 15_000 }).toBe(true);
-    await expect.poll(backFocus, { timeout: 5_000 }).toEqual({ back: true, ring: true });
-    expect(await visible('[data-testid="computer-tabs"]')).toBe(false);
+    await expect.poll(entryFocus, { timeout: 5_000 }).toMatchObject({ tab: true, close: false, ring: true });
+    expect(await visible('[data-testid="computer-tabs"]')).toBe(true);
   } finally {
     await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 });
   }
