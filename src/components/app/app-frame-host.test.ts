@@ -492,4 +492,15 @@ describe("engagement", () => {
       vi.stubGlobal("matchMedia", origMatchMedia);
     }
   });
+
+  it("keeps hover engagement when the window regains focus after pointerenter before clicking the iframe", async () => {
+    const { iframe, engagement } = setup();
+    iframe.dispatchEvent(new Event("pointerenter"));
+    window.dispatchEvent(new Event("focus"));
+    iframe.focus();
+    iframe.dispatchEvent(new Event("focus"));
+    await tick();
+    expect(engagement.engaged()).toBe(true);
+    engagement.dispose();
+  });
 });

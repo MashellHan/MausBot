@@ -185,6 +185,8 @@ export function mountMiniAppFrame(options: {
   const usageFrameVisible = () => container.ownerDocument.visibilityState === "visible"
     && container.clientWidth > 0 && container.clientHeight > 0;
   let recentReads: number[] = [];
+  let lastEngagedActionAt = -Infinity;
+  const clearActionBatch = () => { lastEngagedActionAt = -Infinity; };
   const postHostSelection = (selection: GithubActivitySelection | null) => {
     if (!active || !frameInitialized || !selection || !isEligibleGithubActivityDocument(document) || !canRunMiniAppFrame()) return;
     host?.iframe.contentWindow?.postMessage({
@@ -477,34 +479,29 @@ export function mountMiniAppFrame(options: {
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "action-invoke") {
       const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
       if (!id) return;
-      if (event.origin !== "null" || !canRunMiniAppFrame() || !frameInitialized
-        || state.status !== "active" || document.app.status !== "active") {
+      if (event.origin !== "null" || !canRunMiniAppFrame() || !frameInitialized || state.status !== "active" || document.app.status !== "active") {
+        console.warn("[mini-app:action]", "action_unavailable", { appId: document.app.id, id });
         return replyAction(id, undefined, "Mini App actions are unavailable.", "action_unavailable", 503);
       }
       if (state.revision !== document.app.revision) {
+        console.warn("[mini-app:action]", "revision_conflict", { appId: document.app.id, expectedRevision: state.revision, documentRevision: document.app.revision });
         return replyAction(id, undefined, "Mini App actions are unavailable.", "revision_conflict", 409);
       }
-      const engaged = typeof (host as { engaged?: () => boolean }).engaged === "function"
-        ? (host as { engaged: () => boolean }).engaged()
-        : false;
-      if (!engaged) {
+      const hostEngaged = typeof (host as { engaged?: () => boolean }).engaged === "function"
+        ? (host as { engaged: () => boolean }).engaged() : false;
+      const batchEngaged = Date.now() - lastEngagedActionAt <= 15_000
+        && frameVisibleInForeground() && (isTouchOrRemotePwa() || container.ownerDocument.hasFocus());
+      if (!hostEngaged && !batchEngaged) {
+        console.warn("[mini-app:action]", "not_engaged", { appId: document.app.id, hasFocus: container.ownerDocument.hasFocus(), visibility: container.ownerDocument.visibilityState });
         return replyAction(id, undefined, "Interact with this Mini App before invoking an action.", "not_engaged", 403);
       }
+      if (hostEngaged) lastEngagedActionAt = Date.now();
       const requestKey = typeof event.data.requestKey === "string" && event.data.requestKey.length >= 4
         ? event.data.requestKey
         : `act-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       void api(`/api/mini-apps/${encodeURIComponent(document.app.id)}/action`, {
-        method: "POST",
-        body: JSON.stringify({
-          expectedRevision: state.revision,
-          requestKey,
-          action: event.data.action,
-        }),
-        timeoutMs: 15_000,
-      }).then((res) => {
-        if (!active) return;
-        replyAction(id, res);
-      }).catch((err: unknown) => {
+        method: "POST", body: JSON.stringify({ expectedRevision: state.revision, requestKey, action: event.data.action }), timeoutMs: 15_000,
+      }).then((res) => { if (active) replyAction(id, res); }).catch((err: unknown) => {
         if (!active) return;
         const apiError = err instanceof ApiError ? err : null;
         const errorCode = apiError && typeof apiError.body?.code === "string" ? apiError.body.code : undefined;
@@ -513,6 +510,7 @@ export function mountMiniAppFrame(options: {
           && (errorCode === "capability_denied" || errorCode === "missing_responsible_bot" || errorCode === "dataset_not_bound");
         if (apiError && (apiError.status === 401 || (apiError.status === 403 && !actionDenied))) options.onRevoked();
         const structuredCode = errorCode ?? (errorStatus === 409 ? "revision_conflict" : errorStatus === 403 ? "write_refused" : undefined);
+        console.warn("[mini-app:action]", structuredCode ?? "api_error", { appId: document.app.id, status: errorStatus, message: err instanceof Error ? err.message : String(err) });
         replyAction(id, undefined, err instanceof Error ? err.message : "The Mini App action failed.", structuredCode, errorStatus);
       });
       return;
@@ -772,26 +770,22 @@ export function mountMiniAppFrame(options: {
     }).finally(() => controllers.delete(controller));
   };
   window.addEventListener("message", handle);
-  const isTouchOrRemotePwa = () => {
-    if (isRemotePwaMode()) return true;
-    const win = container.ownerDocument.defaultView;
-    if (!win) return false;
-    if (typeof win.matchMedia === "function" && win.matchMedia("(pointer: coarse)").matches) return true;
-    return (win.navigator?.maxTouchPoints ?? 0) > 0;
-  };
-  const foregroundEngaged = () => {
+  const onActionVisibility = () => { if (container.ownerDocument.visibilityState !== "visible") clearActionBatch(); };
+  container.ownerDocument.addEventListener("visibilitychange", onActionVisibility);
+  window.addEventListener("blur", clearActionBatch);
+  const isTouchOrRemotePwa = () => isRemotePwaMode()
+    || Boolean(container.ownerDocument.defaultView?.matchMedia?.("(pointer: coarse)").matches)
+    || (container.ownerDocument.defaultView?.navigator?.maxTouchPoints ?? 0) > 0;
+  const frameVisibleInForeground = () => {
     if (!active || !frameInitialized || !canRunMiniAppFrame()) return false;
-    if (state.status !== "active" || document.app.status !== "active") return false;
-    if (state.revision !== document.app.revision) return false;
-    if (!isTouchOrRemotePwa()) return false;
+    if (state.status !== "active" || document.app.status !== "active" || state.revision !== document.app.revision) return false;
     if (container.ownerDocument.visibilityState !== "visible") return false;
     const iframe = host?.iframe;
-    if (!iframe || !iframe.isConnected) return false;
+    if (!iframe?.isConnected) return false;
     const box = iframe.getBoundingClientRect();
-    return (box.width > 0 && box.height > 0)
-      || (iframe.clientWidth > 0 && iframe.clientHeight > 0)
-      || (container.clientWidth > 0 && container.clientHeight > 0);
+    return (box.width > 0 && box.height > 0) || (iframe.clientWidth > 0 && iframe.clientHeight > 0) || (container.clientWidth > 0 && container.clientHeight > 0);
   };
+  const foregroundEngaged = () => isTouchOrRemotePwa() && frameVisibleInForeground();
   host = mountAppFrame({
     container, doc: frameDocument, title: document.app.title, frameName: `${MINI_APP_FRAME_NAME_PREFIX}${document.app.id}`, height: 160, fill: true, allowFullscreen: true,
     foregroundEngaged,
@@ -893,6 +887,9 @@ export function mountMiniAppFrame(options: {
       if (usageFrame) container.ownerDocument.removeEventListener("visibilitychange", cancelHiddenUsageReads);
       for (const [controller, id] of mediaControllers) { controller.abort(); replyMedia(id, undefined, "This app was closed."); }
       active = false;
+      clearActionBatch();
+      container.ownerDocument.removeEventListener("visibilitychange", onActionVisibility);
+      window.removeEventListener("blur", clearActionBatch);
       window.removeEventListener("message", handle);
       host?.retire();
     },
