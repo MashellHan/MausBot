@@ -455,6 +455,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
     computerMcp?: boolean;
     agentsMcp?: boolean;
     composioMcp?: boolean;
+    customMcp?: boolean;
     /** the engine can mount the native Email tools (a connected app without Composio), the paired phone's app tools and the Data tools */
     emailMcp?: boolean; deviceMcp?: boolean; dataMcp?: boolean;
     browserMcp?: boolean;
@@ -532,7 +533,7 @@ export interface AppState {
   peerInstances?: Record<string, InstanceInfo[]>;
   requestedMiniAppId?: string | null;
   /** Folders a finished move left on this computer, for Files to offer sharing. */
-  filesSuggest: string[] | null; webPanelId?: string; skillsFocusBotId?: string | null;
+  filesSuggest: string[] | null; webPanelId?: string; skillsFocusBotId?: string | null; skillsFocusTab?: "skills" | "mcp-tools" | null;
   routines: Routine[]; routineRunLimits?: RoutineRunLimits;
   routineRuns: RoutineRun[];
   routinesLoadState: "loading" | "ready" | "error"; routineRunsSince: number | null;
@@ -622,7 +623,7 @@ export type Action =
   | { type: "botsOrdered"; botIds: string[] } | { type: "groupsOrdered"; groupIds: string[] }
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
-  | { type: "showTeamMap" } | { type: "showPublishedApps" } | { type: "showTeamFiles" } | { type: "showAnnouncements" } | { type: "showMiniApps"; appId?: string | null } | { type: "showSkills"; botId?: string } | { type: "showWebPanel"; id: string }
+  | { type: "showTeamMap" } | { type: "showPublishedApps" } | { type: "showTeamFiles" } | { type: "showAnnouncements" } | { type: "showMiniApps"; appId?: string | null } | { type: "showSkills"; botId?: string; tab?: "skills" | "mcp-tools" } | { type: "showWebPanel"; id: string }
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
   | { type: "peripheralSnapshot"; snapshot: Action; updates: readonly Action[] }

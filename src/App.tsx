@@ -130,7 +130,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, requestedMiniAppId,
-    skillsFocusBotId,
+    skillsFocusBotId, skillsFocusTab,
   } = useStoreSelector((s) => ({
     config: s.config,
     bots: s.bots,
@@ -144,6 +144,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     cloudAdd: s.cloudAdd,
     activeView: s.activeView,
     skillsFocusBotId: s.skillsFocusBotId,
+    skillsFocusTab: s.skillsFocusTab,
     selectedId: s.selectedId,
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
@@ -661,7 +662,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : activeView === "web-panel" ? (
         <LazyWebPanelPage />
       ) : activeView === "skills" ? (
-        <SkillsFinderPage initialBotId={skillsFocusBotId} />
+        <SkillsFinderPage initialBotId={skillsFocusBotId} initialTab={skillsFocusTab} />
       ) : !remoteClient && activeView === "published-apps" ? (
         <PublishedAppsPage />
       ) : activeView === "announcements" ? (

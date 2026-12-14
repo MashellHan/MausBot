@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Server, Zap } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { readBotDocument, writeBotDocument, type BotDocument, type BotDocumentKind } from "@/lib/bot-documents";
@@ -9,21 +9,32 @@ import { useStore, type Bot } from "@/state/store";
 import { SoulDocumentField } from "./SoulField";
 import { MarkdownTextEditor, MemoryTextEditor } from "./bot-panel/MemoryTextEditor";
 import { buttonCls, Card, NavRow, PageHeader } from "./bot-panel/rows";
+import { BotOverviewMcpPage, BotOverviewSkillsPage } from "./BotOverviewMcpSkills";
 
 const documents = [
   { id: "soul", label: "botSettings.sections.soul", file: SOUL_PATH },
   { id: "memory", label: "botSettings.sections.memory", file: MEMORY_INDEX },
   { id: "agents", label: "botDocuments.agents", file: "AGENTS.md" },
 ] as const;
+
+const extensions = [
+  { id: "mcp", label: "connectors.tab.mcp", icon: Server },
+  { id: "skills", label: "botSettings.simple.skills", icon: Zap },
+] as const;
+
 type Document = typeof documents[number];
+type Extension = typeof extensions[number];
+type OverviewPage =
+  | { kind: "document"; entry: Document }
+  | { kind: "extension"; entry: Extension };
 
 export function BotOverviewDocuments({ bot, intro, children }: { bot: Bot; intro: ReactNode; children: ReactNode }) {
   const remotePwa = isRemotePwaMode();
   const mine = Boolean(useStore().state.config?.team);
-  const [selected, setSelected] = useState<Document | null>(null);
+  const [selected, setSelected] = useState<OverviewPage | null>(null);
   const overview = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const opener = useRef<Document["id"] | null>(null);
+  const opener = useRef<string | null>(null);
 
   useEffect(() => {
     if (selected) page.current?.querySelector<HTMLButtonElement>("[data-panel-back]")?.focus();
@@ -37,24 +48,39 @@ export function BotOverviewDocuments({ bot, intro, children }: { bot: Bot; intro
   return <>
     <div ref={overview} hidden={!remotePwa && selected !== null}>
       {intro}
-      {!remotePwa && <Card anchor="documents">
+      {!remotePwa && <Card label={t("botOverview.agentConfigs")} anchor="documents">
         {documents.map((entry) => <NavRow
           key={entry.id}
           data-panel-page={entry.id}
           title={t(entry.label)}
           icon={FileText}
-          onClick={() => { opener.current = entry.id; setSelected(entry); }}
+          onClick={() => { opener.current = entry.id; setSelected({ kind: "document", entry }); }}
+        />)}
+      </Card>}
+      {!remotePwa && <Card label={t("botOverview.extensions")} anchor="extensions">
+        {extensions.map((entry) => <NavRow
+          key={entry.id}
+          data-panel-page={entry.id}
+          title={t(entry.label)}
+          icon={entry.icon}
+          onClick={() => { opener.current = entry.id; setSelected({ kind: "extension", entry }); }}
         />)}
       </Card>}
       {children}
     </div>
-    {!remotePwa && selected && <div ref={page} className="space-y-3 pt-2" data-bot-document={selected.id}>
-      <PageHeader back={t("rail.back")} title={selected.file} onBack={back} />
-      {selected.id === "memory"
+    {!remotePwa && selected?.kind === "document" && <div ref={page} className="space-y-3 pt-2" data-bot-document={selected.entry.id}>
+      <PageHeader back={t("rail.back")} title={selected.entry.file} onBack={back} />
+      {selected.entry.id === "memory"
         ? bot.memoryEnabled === false
           ? <p className="text-[13px] text-ink-secondary">{t("botPanel.library.memoryOff", { name: bot.name })}</p>
           : <MemoryDocument key={String(mine)} bot={bot} mine={mine} onSaved={back} />
-        : <StandingDocument botId={bot.id} kind={selected.id} file={selected.file} onSaved={back} />}
+        : <StandingDocument botId={bot.id} kind={selected.entry.id} file={selected.entry.file} onSaved={back} />}
+    </div>}
+    {!remotePwa && selected?.kind === "extension" && <div ref={page} className="space-y-3 pt-2" data-bot-document={selected.entry.id}>
+      <PageHeader back={t("rail.back")} title={t(selected.entry.label)} onBack={back} />
+      {selected.entry.id === "mcp"
+        ? <BotOverviewMcpPage bot={bot} />
+        : <BotOverviewSkillsPage bot={bot} />}
     </div>}
   </>;
 }

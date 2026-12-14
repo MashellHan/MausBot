@@ -314,4 +314,51 @@ describe("SkillsFinderPage", () => {
     });
     expect(deleteSpy).not.toHaveBeenCalled();
   });
+
+  it("switches between Skills and MCPs & Tools tabs and honors initialTab", async () => {
+    vi.spyOn(finderApi, "fetchWorkspaceSkills").mockResolvedValue(makeSnapshot([]));
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const { pathname } = new URL(input, "http://x");
+      if (pathname === "/api/mcp/servers") {
+        return new Response(JSON.stringify({ servers: [] }), { headers: { "content-type": "application/json" } });
+      }
+      if (pathname.endsWith("/tool-budget")) {
+        return new Response(JSON.stringify({ budget: null }), { headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({}), { headers: { "content-type": "application/json" } });
+    }));
+
+    const rendered = await renderPage(createElement(SkillsFinderPage, { initialBotId: "b-eng" }));
+    cleanup = rendered.unmount;
+
+    const skillsTab = rendered.container.querySelector<HTMLButtonElement>('[data-skills-finder-tab="skills"]')!;
+    const mcpTab = rendered.container.querySelector<HTMLButtonElement>('[data-skills-finder-tab="mcp-tools"]')!;
+    expect(skillsTab.getAttribute("aria-selected")).toBe("true");
+    expect(mcpTab.getAttribute("aria-selected")).toBe("false");
+
+    await act(async () => {
+      click(mcpTab);
+      await flushPromises();
+    });
+    expect(mcpTab.getAttribute("aria-selected")).toBe("true");
+    expect(rendered.container.querySelector('[data-skills-finder-panel="mcp-tools"]')).not.toBeNull();
+    expect(rendered.container.querySelector('[data-mcp-servers]')).not.toBeNull();
+    expect(rendered.container.querySelector('[data-mcp-tools-section="global"]')).not.toBeNull();
+    expect(rendered.container.querySelector('[data-mcp-tools-section="bot"]')).not.toBeNull();
+
+    await act(async () => {
+      click(skillsTab);
+      await flushPromises();
+    });
+    expect(skillsTab.getAttribute("aria-selected")).toBe("true");
+    expect(rendered.container.querySelector('[data-skills-finder-panel="mcp-tools"]')).toBeNull();
+    await rendered.unmount();
+    cleanup = null;
+
+    const direct = await renderPage(createElement(SkillsFinderPage, { initialBotId: "b-sales", initialTab: "mcp-tools" }));
+    cleanup = direct.unmount;
+    expect(direct.container.querySelector('[data-skills-finder-panel="mcp-tools"]')).not.toBeNull();
+    const botSelect = direct.container.querySelector<HTMLSelectElement>('select[aria-label="Select bot"]')!;
+    expect(botSelect.value).toBe("b-sales");
+  });
 });

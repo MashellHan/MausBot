@@ -341,6 +341,15 @@ describe("ProviderRegistry", () => {
     expect(described.capabilities.effortLevels).toBeUndefined();
   });
 
+  it("forwards customMcp capability in describe()", async () => {
+    const fake = makeFakeDriver();
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" } });
+    expect((await registry.describe())[0].capabilities.customMcp).toBe(false);
+    registry.get("a")!.adapter.capabilities.customMcp = true;
+    expect((await registry.describe())[0].capabilities.customMcp).toBe(true);
+  });
+
   it("reports whether an instance supports isolated approval review", async () => {
     const fake = makeFakeDriver();
     const registry = new ProviderRegistry([fake.driver]);

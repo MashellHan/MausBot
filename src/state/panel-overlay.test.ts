@@ -84,9 +84,10 @@ describe("panel-overlay reducer slice", () => {
     expect(mini.activeView).toBe("mini-apps");
     expect(mini.requestedMiniAppId).toBe("app-42");
 
-    const skills = reducePanelOverlay(mini, { type: "showSkills", botId: "scout" });
+    const skills = reducePanelOverlay(mini, { type: "showSkills", botId: "scout", tab: "mcp-tools" });
     expect(skills.activeView).toBe("skills");
     expect(skills.skillsFocusBotId).toBe("scout");
+    expect(skills.skillsFocusTab).toBe("mcp-tools");
 
     const chat = reducePanelOverlay(skills, { type: "showChat" });
     expect(chat.activeView).toBe("chat");

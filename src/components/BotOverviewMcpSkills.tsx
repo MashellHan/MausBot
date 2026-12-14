@@ -1,0 +1,491 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, FlaskConical, FolderOpen, Globe, Loader2, Pencil, Plus, Server, Users } from "lucide-react";
+
+import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { listenLiveFrames } from "@/lib/live-events";
+import { mcpServersForBot, mcpServersOfBot, mcpSwitch, updateMcpServers } from "@/lib/mcp-servers";
+import { api, useStore, type Bot } from "@/state/store";
+import { OrgSkillsCard } from "./bot-settings/OrgSkillsCard";
+import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "./bot-settings/SkillsSection";
+import { BotSwitch, buttonCls, Card, ItemRow, LinkRow, NoteRow, RowIcon, rowCls, SwitchRow, TextRow, TrashButton } from "./bot-panel/rows";
+import { McpServerEditor, type McpServerSubmission } from "./McpServerEditor";
+import { connectedLabel, type ProbeResult } from "./McpServersPanel";
+import { mcpProbeFailureReason } from "./McpServerHostedCards";
+import { isRemoteMcpListing, type McpServerListing } from "./mcp-draft";
+
+function errorText(cause: unknown, fallback: string): string {
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}
+
+export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
+  const { state, dispatch } = useStore();
+  const team = Boolean(state.config?.team);
+  const policy = state.config?.managedPolicy;
+  const restricted = Boolean(policy && !policy.mcp.allowCustom);
+  const engine = state.instances?.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
+  const mcpUnsupported = Boolean(engine && (engine.capabilities?.customMcp === false || engine.driverKind === "freehandAgent"));
+
+  const [allServers, setAllServers] = useState<McpServerListing[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [addScope, setAddScope] = useState<"bot" | "shared">("bot");
+  const [probe, setProbe] = useState<Record<string, ProbeResult>>({});
+  const mounted = useRef(true);
+  const loadGen = useRef(0);
+
+  const applyServers = useCallback((next: McpServerListing[] | undefined) => {
+    const list = next ?? [];
+    setAllServers(list);
+    updateMcpServers(list);
+    return list;
+  }, []);
+
+  const load = useCallback(async () => {
+    const gen = ++loadGen.current;
+    setError(null);
+    try {
+      const result = (await api("/api/mcp/servers")) as { servers?: McpServerListing[] };
+      if (mounted.current && gen === loadGen.current) applyServers(result.servers);
+    } catch (cause) {
+      if (mounted.current && gen === loadGen.current) setError(errorText(cause, t("botAccess.mcpRefreshError")));
+    } finally {
+      if (mounted.current && gen === loadGen.current) setLoading(false);
+    }
+  }, [applyServers]);
+
+  useEffect(() => {
+    mounted.current = true;
+    setLoading(true);
+    setEditing(null);
+    setProbe({});
+    void load();
+    const unsub = listenLiveFrames({
+      onFrame: (frame) => { if (frame.kind === "mcp.changed") void load(); },
+      onMissedFrames: () => { void load(); },
+    });
+    return () => {
+      mounted.current = false;
+      loadGen.current += 1;
+      unsub();
+    };
+  }, [bot.id, load]);
+
+  const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
+  const mountedNames = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
+
+  const patchBotMcp = (mcpServers: string[] | null) => {
+    dispatch?.({ type: "updateBot", botId: bot.id, patch: { mcpServers } });
+  };
+
+  const toggleForBot = async (server: McpServerListing) => {
+    if (bot.busy || busy !== null) return;
+    setError(null);
+    if (server.bot === bot.id && !server.enabled) {
+      setBusy(`toggle:${server.name}`);
+      try {
+        const res = (await api(`/api/mcp/servers/${encodeURIComponent(server.name)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ enabled: true }),
+        })) as { servers?: McpServerListing[] };
+        if (!mounted.current) return;
+        applyServers(res.servers);
+        if (bot.mcpServers != null && !bot.mcpServers.includes(server.name)) {
+          patchBotMcp([...bot.mcpServers, server.name]);
+        }
+      } catch (cause) {
+        if (mounted.current) setError(errorText(cause, t("botAccess.mcpRefreshError")));
+      } finally {
+        if (mounted.current) setBusy(null);
+      }
+      return;
+    }
+    if (!server.enabled) return;
+    patchBotMcp(mcpSwitch(servers, bot.mcpServers, server.name));
+  };
+
+  const testServer = async (name: string): Promise<ProbeResult> => {
+    setBusy(`test:${name}`);
+    setError(null);
+    setProbe((prev) => { const next = { ...prev }; delete next[name]; return next; });
+    let result: ProbeResult;
+    try {
+      result = (await api(`/api/mcp/servers/${encodeURIComponent(name)}/test`, { method: "POST" })) as ProbeResult;
+    } catch (cause) {
+      result = { ok: false, error: errorText(cause, String(cause)), reason: "unreachable" };
+    }
+    if (mounted.current) {
+      setProbe((prev) => ({ ...prev, [name]: result }));
+      setBusy(null);
+    }
+    return result;
+  };
+
+  const submitAdd = async (items: McpServerSubmission[]) => {
+    setBusy("save");
+    setError(null);
+    const added: string[] = [];
+    try {
+      for (const item of items) {
+        const scopedBody = addScope === "bot" ? { ...item.body, bot: bot.id } : item.body;
+        const body = item.ownKey
+          ? { ...scopedBody, headers: Object.fromEntries(Object.keys((scopedBody.headers ?? {}) as Record<string, unknown>).map((key) => [key, ""])) }
+          : scopedBody;
+        const res = (await api("/api/mcp/servers", { method: "POST", body: JSON.stringify({ name: item.name, ...body }) })) as { servers?: McpServerListing[] };
+        applyServers(res.servers);
+        if (item.forTeam) {
+          await api("/api/team/connection-scopes", { method: "PUT", body: JSON.stringify({ kind: "mcp", id: item.name, scope: "team" }) });
+        }
+        if (item.ownKey) {
+          await api("/api/team/connection-scopes", { method: "PUT", body: JSON.stringify({ kind: "mcp", id: item.name, scope: "person" }) });
+          await api(`/api/team/my-connections/mcp/${encodeURIComponent(item.name)}/key`, { method: "PUT", body: JSON.stringify({ value: item.ownKey, url: body.url }) });
+        }
+        added.push(item.name);
+      }
+      if (mounted.current && added.length) setEditing(null);
+    } catch (cause) {
+      if (mounted.current) setError(errorText(cause, String(cause)));
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+
+    let nextBotList = bot.mcpServers != null ? [...bot.mcpServers] : null;
+    for (const name of added) {
+      const tested = await testServer(name);
+      if (!mounted.current) return;
+      if (tested.ok) {
+        try {
+          const enabled = (await api(`/api/mcp/servers/${encodeURIComponent(name)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ enabled: true }),
+          })) as { servers?: McpServerListing[] };
+          if (mounted.current) applyServers(enabled.servers);
+          if (nextBotList != null && !nextBotList.includes(name)) {
+            nextBotList = [...nextBotList, name];
+          }
+        } catch (cause) {
+          if (mounted.current) setError(errorText(cause, String(cause)));
+        }
+      }
+    }
+    if (nextBotList != null && bot.mcpServers != null && nextBotList.length !== bot.mcpServers.length) {
+      patchBotMcp(nextBotList);
+    }
+  };
+
+  const submitEdit = async ([item]: McpServerSubmission[]) => {
+    const existing = allServers?.find((server) => server.name === editing);
+    if (!item || !existing) return;
+    setBusy("save");
+    setError(null);
+    try {
+      const res = (await api(`/api/mcp/servers/${encodeURIComponent(item.name)}`, {
+        method: "PUT",
+        body: JSON.stringify({ ...item.body, enabled: existing.enabled }),
+      })) as { servers?: McpServerListing[] };
+      if (!mounted.current) return;
+      applyServers(res.servers);
+      setEditing(null);
+    } catch (cause) {
+      if (mounted.current) setError(errorText(cause, String(cause)));
+      setBusy(null);
+      return;
+    }
+    setBusy(null);
+    if (!existing.runsOn) await testServer(item.name);
+  };
+
+  const uninstallServer = async (server: McpServerListing) => {
+    if (busy !== null) return;
+    if (!window.confirm(t("botOverview.mcp.uninstallConfirm", { name: server.name, bot: bot.name }))) return;
+    setBusy(`delete:${server.name}`);
+    setError(null);
+    try {
+      const res = (await api(`/api/mcp/servers/${encodeURIComponent(server.name)}`, { method: "DELETE" })) as { servers?: McpServerListing[] };
+      if (!mounted.current) return;
+      applyServers(res.servers);
+      if (editing === server.name) setEditing(null);
+      if (bot.mcpServers?.includes(server.name)) {
+        patchBotMcp(bot.mcpServers.filter((name) => name !== server.name));
+      }
+    } catch (cause) {
+      if (mounted.current) setError(errorText(cause, String(cause)));
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const editingServer = editing && editing !== "new" ? allServers?.find((server) => server.name === editing) : undefined;
+  const openGlobal = () => dispatch?.({ type: "showSkills", botId: bot.id, tab: "mcp-tools" });
+
+  return (
+    <div className="space-y-3" data-bot-extension="mcp">
+      {mcpUnsupported && (
+        <Card>
+          <NoteRow tone="warn">{t("botOverview.mcp.unsupportedEngine", { engine: engine?.displayName ?? bot.modelSelection.instanceId })}</NoteRow>
+        </Card>
+      )}
+      <Card>
+        {loading ? (
+          <NoteRow>{t("mcp.loading")}</NoteRow>
+        ) : servers.length === 0 ? (
+          <NoteRow>{t("botAccess.mcpEmpty")}</NoteRow>
+        ) : servers.map((server) => {
+          const isOwn = server.bot === bot.id;
+          const result = probe[server.name];
+          const endpoint = isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ");
+          const statusHint = !server.enabled
+            ? (isOwn ? t("mcp.badge.off") : t("botAccess.mcpDisabled"))
+            : server.offFor?.includes(bot.id)
+              ? t("mcp.offFor", { bots: bot.name })
+              : endpoint;
+          return (
+            <div key={server.name} data-panel-row={`mcp:${server.name}`} className="px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <RowIcon icon={isRemoteMcpListing(server) ? Globe : Server} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate font-mono text-[13px] font-medium text-ink">{server.name}</span>
+                    <span className="rounded bg-ink/[0.06] px-1.5 py-px text-[11px] font-normal text-ink-secondary">
+                      {t(isOwn ? "botOverview.mcp.botOnly" : "botOverview.mcp.shared")}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[12px] text-ink-secondary" title={statusHint}>{statusHint}</div>
+                </div>
+                <button
+                  type="button"
+                  data-panel-action={`test-mcp:${server.name}`}
+                  aria-label={`${t("mcp.test")} ${server.name}`}
+                  title={t("mcp.test")}
+                  disabled={busy !== null}
+                  onClick={() => void testServer(server.name)}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy === `test:${server.name}` ? <Loader2 size={13} className="animate-spin" /> : <FlaskConical size={14} />}
+                </button>
+                <button
+                  type="button"
+                  data-panel-action={`edit-mcp:${server.name}`}
+                  aria-label={t("mcp.editAria", { name: server.name })}
+                  title={t("mcp.editAria", { name: server.name })}
+                  disabled={busy !== null}
+                  onClick={() => setEditing(server.name)}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Pencil size={13} />
+                </button>
+                {isOwn && (
+                  <TrashButton
+                    data-panel-action={`remove-mcp:${server.name}`}
+                    label={t("botOverview.mcp.uninstall", { name: server.name })}
+                    disabled={busy !== null}
+                    onClick={() => void uninstallServer(server)}
+                  />
+                )}
+                <BotSwitch
+                  color={bot.color}
+                  checked={mountedNames.has(server.name)}
+                  aria-label={t("botAccess.mcpAllow", { name: server.name })}
+                  disabled={(!server.enabled && !isOwn) || Boolean(bot.busy) || busy !== null}
+                  onClick={() => void toggleForBot(server)}
+                  className="disabled:cursor-not-allowed"
+                />
+              </div>
+              {result && (
+                <div role="status" className={cn("mt-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px]", result.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger")}>
+                  {result.ok ? <><CheckCircle2 size={13} className="shrink-0" /> {connectedLabel(result)}</> : mcpProbeFailureReason(server, result)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {error && <NoteRow tone="warn">{error}</NoteRow>}
+        {bot.busy && <NoteRow>{t("botAccess.nextTurn")}</NoteRow>}
+      </Card>
+
+      {(editing === "new" || editingServer) && (
+        <div className="space-y-2">
+          {editing === "new" && (
+            <div role="radiogroup" aria-label={t("botOverview.mcp.addForBot")} className="inline-flex rounded-lg bg-inset p-0.5 text-[12px]">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={addScope === "bot"}
+                onClick={() => setAddScope("bot")}
+                className={cn("rounded-md px-2.5 py-1 font-medium transition-colors", addScope === "bot" ? "bg-card text-ink shadow-xs" : "text-ink-secondary hover:text-ink")}
+              >
+                {t("botOverview.mcp.scopeBot", { name: bot.name })}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={addScope === "shared"}
+                onClick={() => setAddScope("shared")}
+                className={cn("rounded-md px-2.5 py-1 font-medium transition-colors", addScope === "shared" ? "bg-card text-ink shadow-xs" : "text-ink-secondary hover:text-ink")}
+              >
+                {t("botOverview.mcp.scopeShared")}
+              </button>
+            </div>
+          )}
+          <McpServerEditor
+            key={editing}
+            server={editingServer}
+            taken={(allServers ?? []).map((server) => server.name)}
+            team={team}
+            busy={busy !== null}
+            onCancel={() => setEditing(null)}
+            onSubmit={(items) => void (editing === "new" ? submitAdd(items) : submitEdit(items))}
+          />
+        </div>
+      )}
+
+      <Card>
+        {!editing && (
+          <div className={rowCls}>
+            <button
+              type="button"
+              data-panel-action="add-mcp"
+              disabled={busy !== null || (restricted && !policy?.mcp.allowlist.length)}
+              onClick={() => { setAddScope("bot"); setEditing("new"); }}
+              className={buttonCls}
+            >
+              <Plus size={14} aria-hidden="true" />
+              {t("botOverview.mcp.addForBot")}
+            </button>
+            {bot.mcpServers != null && servers.length > 0 && (
+              <button
+                type="button"
+                disabled={Boolean(bot.busy) || busy !== null}
+                onClick={() => patchBotMcp(null)}
+                className="text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
+              >
+                {t("botAccess.mcpUseAll")}
+              </button>
+            )}
+          </div>
+        )}
+        <LinkRow data-panel-link="manage-all-mcp" onClick={openGlobal}>{t("botOverview.mcp.manageAll")}</LinkRow>
+      </Card>
+    </div>
+  );
+}
+
+export function BotOverviewSkillsPage({ bot }: { bot: Bot }) {
+  const { dispatch } = useStore();
+  const skills = useManagedSkills(bot);
+  const { source, setSource, importing, imported, submit, canPick } = useSkillImport(bot.id, skills, t("botPanel.skills.importFailed"));
+  const own = skills.skills.filter((skill) => skill.origin !== "project");
+  const project = skills.skills.filter((skill) => skill.origin === "project");
+
+  const remove = async (skill: ManagedSkill) => {
+    if (skills.working) return;
+    const stale = skill.origin === "imported" && skill.sourceGone === true;
+    const confirmKey = skill.origin === "imported"
+      ? (stale ? "skills.imported.removeStaleConfirm" : "skills.imported.removeConfirm")
+      : skill.origin === "library"
+        ? "skills.unassignConfirm"
+        : skill.allBots
+          ? "skills.allBots.removeConfirm"
+          : "botPanel.skills.removeConfirm";
+    if (!window.confirm(t(confirmKey, { name: skill.name }))) return;
+    skills.setWorking(skill.name);
+    skills.setError("");
+    try {
+      const suffix = stale ? "?scope=all-bots" : skill.allBots ? "/all-bots" : "";
+      await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}${suffix}`, { method: "DELETE" });
+      await skills.refresh();
+    } catch (cause) {
+      skills.setError(errorText(cause, t("botPanel.skills.removeFailed")));
+    } finally {
+      skills.setWorking("");
+    }
+  };
+
+  const browse = () => dispatch?.({ type: "showSkills", botId: bot.id, tab: "skills" });
+
+  return (
+    <div className="space-y-3" data-bot-extension="skills">
+      <Card>
+        {skills.loading ? (
+          <NoteRow>{t("skills.loading")}</NoteRow>
+        ) : own.length === 0 ? (
+          <NoteRow>{t("botSettings.simple.noSkills")}</NoteRow>
+        ) : own.map((skill) => (
+          <SwitchRow
+            key={skill.name}
+            data-panel-row={`skill:${skill.name}`}
+            title={onAllBots(skill) ? <>{skill.name}<span data-panel-tag="all-bots" title={t("skills.allBots.tagHint")} className="ml-1.5 rounded bg-ink/[0.06] px-1.5 py-px align-[1px] text-[11px] font-normal text-ink-secondary">{t("skills.allBots.tag")}</span></> : skill.name}
+            hint={skill.description || skill.source}
+            label={t("botSettings.simple.skillToggle", { name: skill.name })}
+            color={bot.color}
+            checked={skillSwitchOn(skill)}
+            disabled={Boolean(skills.working)}
+            onChange={() => void skills.toggle(skill)}
+            extra={skill.origin === "native" ? undefined : <>
+              {canUseOnAllBots(skill) && (
+                <button
+                  type="button"
+                  data-panel-action={`all-bots-skill:${skill.name}`}
+                  aria-label={t("skills.allBots.useName", { name: skill.name })}
+                  title={t("skills.allBots.use")}
+                  disabled={Boolean(skills.working)}
+                  onClick={() => void skills.putOnAllBots(skill)}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Users size={15} />
+                </button>
+              )}
+              <TrashButton
+                data-panel-action={`remove-skill:${skill.name}`}
+                label={t("botPanel.skills.remove", { name: skill.name })}
+                disabled={Boolean(skills.working)}
+                onClick={() => void remove(skill)}
+              />
+            </>}
+          />
+        ))}
+        {skills.note && <NoteRow>{skills.note}</NoteRow>}
+        {skills.error && !skills.reviewing && <NoteRow tone="warn">{skills.error}</NoteRow>}
+      </Card>
+      {project.length > 0 && (
+        <Card label={t("botPanel.skills.project")} anchor="project-skills">
+          {project.map((skill) => (
+            <ItemRow key={skill.name} data-panel-row={`project-skill:${skill.name}`} title={skill.name} hint={skill.description || skill.source} />
+          ))}
+        </Card>
+      )}
+      <OrgSkillsCard bot={bot} onAdded={() => void skills.refresh()} />
+      <Card>
+        <TextRow
+          data-panel-form="skill-import"
+          value={source}
+          placeholder={t("botPanel.skills.importPlaceholder")}
+          label={t("skills.import.label")}
+          action={t(importing === "url" ? "skills.import.importing" : "common.add")}
+          disabled={Boolean(importing)}
+          onChange={setSource}
+          onSubmit={() => void submit("url")}
+        />
+        {canPick && (
+          <LinkRow data-panel-link="choose-skill-folder" icon={FolderOpen} disabled={Boolean(importing)} onClick={() => void submit("folder")}>
+            {t(importing === "folder" ? "skills.import.importing" : "templateImport.chooseFolder")}
+          </LinkRow>
+        )}
+        {imported?.map((line) => <NoteRow key={line}>{line}</NoteRow>)}
+        <LinkRow data-panel-link="browse-skills" onClick={browse}>{t("skillsFinder.openManager")}</LinkRow>
+      </Card>
+      {skills.reviewing && (
+        <SkillReviewDialog
+          skill={skills.reviewing.skill}
+          text={skills.reviewing.text}
+          error={skills.error}
+          working={skills.working === skills.reviewing.skill.name}
+          onCancel={() => skills.setReviewing(null)}
+          onEnable={() => void skills.enableReviewed()}
+        />
+      )}
+    </div>
+  );
+}

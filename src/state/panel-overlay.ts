@@ -107,6 +107,7 @@ export function reducePanelOverlay(state: AppState, action: PanelOverlayAction):
         filesSuggest: action.type === "showFiles" && action.suggest?.length ? action.suggest : null,
         webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
         skillsFocusBotId: action.type === "showSkills" ? (action.botId ?? null) : state.skillsFocusBotId,
+        skillsFocusTab: action.type === "showSkills" ? (action.tab ?? null) : state.skillsFocusTab,
         settingsOpen: false,
         computerOpen: false,
         inspectorOpen: false,
