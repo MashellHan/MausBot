@@ -192,6 +192,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       const name = typeof body?.name === "string" ? body.name : "";
       const parsed = parseMcpServerMutation(name, mcpServerBody(body));
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
+      if (parsed.server.bot && !deps.bot(parsed.server.bot)) return json(res, 404, userError("serverError.bot.missing"));
       const placed = deps.place ? await deps.place(parsed.server, auth) : { ok: true as const, server: parsed.server };
       if (!placed.ok) return json(res, 409, { error: placed.error });
       const added = config.add(name, placed.server, vaultKeysOf(body, ownsVault()));

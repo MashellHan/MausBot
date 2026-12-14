@@ -11,11 +11,13 @@ const fixture = vi.hoisted(() => ({
   api: vi.fn(),
   fetch: vi.fn(),
   flush: vi.fn(),
+  dispatch: vi.fn(),
   team: false,
+  instances: [] as Array<{ instanceId: string; driverKind: string; displayName: string; capabilities?: { customMcp?: boolean } }>,
 }));
 vi.mock("@/state/store", () => ({
   api: fixture.api,
-  useStore: () => ({ state: { config: { team: fixture.team } }, flushBotPatches: fixture.flush }),
+  useStore: () => ({ state: { config: { team: fixture.team }, instances: fixture.instances }, dispatch: fixture.dispatch, flushBotPatches: fixture.flush }),
   ApiError: class ApiError extends Error {
     constructor(message: string, readonly status: number, readonly body?: Record<string, unknown>) { super(message); }
   },
@@ -38,6 +40,7 @@ const render = (selected = bot()) => act(async () => root.render(createElement(B
   key: selected.id, bot: selected, intro: createElement("section", { "data-suggested": "" }, "Suggested"),
   children: createElement("section", { "data-computer": "" }, "Computer"),
 })));
+const tab = (kind: "documents" | "extensions") => host.querySelector<HTMLButtonElement>(`[data-overview-config-tab="${kind}"]`)!;
 const entry = (kind: string) => host.querySelector<HTMLButtonElement>(`[data-panel-page="${kind}"]`)!;
 const page = () => host.querySelector<HTMLElement>("[data-bot-document]");
 const editor = () => page()?.querySelector<HTMLTextAreaElement>("textarea");
@@ -55,6 +58,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fixture.fetch);
   fixture.team = false;
+  fixture.instances = [];
   setLocale("en");
   host = document.createElement("div");
   document.body.append(host);
@@ -71,7 +75,20 @@ describe("Bot overview documents", () => {
     const saved = file("# Instructions", "hash-saved");
     fixture.api.mockResolvedValueOnce(file("")).mockResolvedValueOnce(saved).mockResolvedValueOnce(saved);
     await render();
-    expect([...host.firstElementChild!.children].map((node) => node.textContent)).toEqual(["Suggested", "SoulMemoryAgent MD", "Computer"]);
+    expect([...host.firstElementChild!.children].map((node) => node.textContent)).toEqual([
+      "Suggested",
+      "Agent configsMCP & SkillsSoulMemoryAgent MD",
+      "Computer",
+    ]);
+    expect(tab("documents").getAttribute("aria-selected")).toBe("true");
+    expect(tab("extensions").getAttribute("aria-selected")).toBe("false");
+    expect(host.querySelector('[data-panel-page="mcp"]')).toBeNull();
+    await click(tab("extensions"));
+    expect(tab("extensions").getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector('[data-panel-page="mcp"]')).not.toBeNull();
+    expect(host.querySelector('[data-panel-page="skills"]')).not.toBeNull();
+    expect(host.querySelector('[data-panel-page="soul"]')).toBeNull();
+    await click(tab("documents"));
     await click(entry("soul"));
     expect(document.activeElement).toBe(backButton());
     expect(backButton().getAttribute("aria-label")).toBe("Back to Back");
@@ -272,12 +289,104 @@ describe("Bot overview documents", () => {
     });
     try {
       await render();
+      expect(host.querySelector("[data-overview-config-tabs]")).toBeNull();
       expect(host.querySelector('[data-panel-page="soul"]')).toBeNull();
       expect(host.querySelector('[data-panel-page="memory"]')).toBeNull();
       expect(host.querySelector('[data-panel-page="agents"]')).toBeNull();
+      expect(host.querySelector('[data-panel-page="mcp"]')).toBeNull();
+      expect(host.querySelector('[data-panel-page="skills"]')).toBeNull();
       expect(fixture.api).not.toHaveBeenCalled();
     } finally {
       setActivePwaAuth(null);
     }
+  });
+
+  it("lists, toggles, installs bot-scoped, and uninstalls MCP servers from the overview MCP sub-page", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    fixture.instances = [{ instanceId: "fixture", driverKind: "claudeAgent", displayName: "Claude", capabilities: { customMcp: true } }];
+    const initialServers = [
+      { name: "shared-docs", type: "http", url: "https://docs.example.com/mcp", headerKeys: [], enabled: true, apps: true },
+      { name: "atlas-own", command: "npx", args: ["-y", "atlas-mcp"], envKeys: [], enabled: true, apps: true, bot: "atlas" },
+      { name: "other-own", command: "npx", args: ["other"], envKeys: [], enabled: true, apps: true, bot: "scout" },
+    ];
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/mcp/servers" && !init?.method) return { servers: initialServers };
+      if (path === "/api/mcp/servers" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        return { servers: [...initialServers, { name: body.name, type: "http", url: body.url, headerKeys: [], enabled: false, apps: true, bot: body.bot }] };
+      }
+      if (path === "/api/mcp/servers/my-bot-mcp/test") return { ok: true, tools: ["ping"], total: 1 };
+      if (path === "/api/mcp/servers/my-bot-mcp" && init?.method === "PATCH") {
+        return { servers: [...initialServers, { name: "my-bot-mcp", type: "http", url: "https://bot.example.com/mcp", headerKeys: [], enabled: true, apps: true, bot: "atlas" }] };
+      }
+      if (path === "/api/mcp/servers/atlas-own" && init?.method === "DELETE") {
+        return { servers: initialServers.filter((item) => item.name !== "atlas-own") };
+      }
+      return {};
+    });
+
+    await render();
+    await click(tab("extensions"));
+    await click(entry("mcp"));
+    expect(page()?.getAttribute("data-bot-document")).toBe("mcp");
+    expect(page()?.textContent).toContain("shared-docs");
+    expect(page()?.textContent).toContain("atlas-own");
+    expect(page()?.textContent).not.toContain("other-own");
+    // Shared server cannot be uninstalled from one bot; bot-owned server can
+    expect(page()?.querySelector('[data-panel-action="remove-mcp:shared-docs"]')).toBeNull();
+    expect(page()?.querySelector('[data-panel-action="remove-mcp:atlas-own"]')).not.toBeNull();
+
+    // Toggling shared-docs off writes explicit per-bot mcpServers list excluding shared-docs
+    const sharedSwitch = page()!.querySelector<HTMLButtonElement>('[data-panel-row="mcp:shared-docs"] [role="switch"]')!;
+    await click(sharedSwitch);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "atlas", patch: { mcpServers: ["atlas-own"] } });
+
+    // Adding a bot-scoped MCP server posts with bot: "atlas"
+    await click(page()!.querySelector<HTMLButtonElement>('[data-panel-action="add-mcp"]')!);
+    const pasteBox = page()!.querySelector<HTMLTextAreaElement>('[data-mcp-editor] textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(pasteBox, JSON.stringify({ mcpServers: { "my-bot-mcp": { url: "https://bot.example.com/mcp" } } }));
+      pasteBox.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(button("Add"));
+    const postCall = fixture.api.mock.calls.find(([path, init]) => path === "/api/mcp/servers" && init?.method === "POST");
+    expect(postCall).toBeDefined();
+    expect(JSON.parse(String(postCall![1].body))).toMatchObject({ name: "my-bot-mcp", url: "https://bot.example.com/mcp", bot: "atlas" });
+
+    // Uninstalling bot-owned MCP calls DELETE
+    await click(page()!.querySelector<HTMLButtonElement>('[data-panel-action="remove-mcp:atlas-own"]')!);
+    expect(fixture.api).toHaveBeenCalledWith("/api/mcp/servers/atlas-own", { method: "DELETE" });
+
+    // Manage all link opens global MCPs & Tools tab
+    await click(page()!.querySelector<HTMLButtonElement>('[data-panel-link="manage-all-mcp"]')!);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showSkills", botId: "atlas", tab: "mcp-tools" });
+  });
+
+  it("warns on the MCP sub-page when the bot uses an engine without custom MCP support", async () => {
+    fixture.instances = [{ instanceId: "fh", driverKind: "freehandAgent", displayName: "Freehand", capabilities: { customMcp: false } }];
+    fixture.api.mockResolvedValue({ servers: [] });
+    await render(bot("atlas", { modelSelection: { instanceId: "fh", model: "gemini" } }));
+    await click(tab("extensions"));
+    await click(entry("mcp"));
+    expect(page()?.textContent).toContain("Freehand does not mount custom MCP servers.");
+  });
+
+  it("opens the Skills sub-page and lists, toggles, and removes skills", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const list = [{ name: "triage", description: "Triages bugs", enabled: true, source: "local", warnings: [], origin: "private" }];
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/bots/atlas/skills" && !init?.method) return { skills: list, staged: [], library: [], assignedSkills: [] };
+      if (path.startsWith("/api/org-library/skills")) return { organization: null, skills: [] };
+      return {};
+    });
+    await render();
+    await click(tab("extensions"));
+    await click(entry("skills"));
+    expect(page()?.getAttribute("data-bot-document")).toBe("skills");
+    expect(page()?.textContent).toContain("triage");
+    await click(page()!.querySelector<HTMLButtonElement>('[data-panel-action="remove-skill:triage"]')!);
+    expect(fixture.api).toHaveBeenCalledWith("/api/bots/atlas/skills/triage", { method: "DELETE" });
+    await click(page()!.querySelector<HTMLButtonElement>('[data-panel-link="browse-skills"]')!);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showSkills", botId: "atlas", tab: "skills" });
   });
 });

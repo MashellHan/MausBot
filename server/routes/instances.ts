@@ -36,7 +36,9 @@ import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointBaseUrl,
 import { CustomHeaderValidationError, mergeCustomHeadersPatch } from "../drivers/openai-compat-headers.ts";
 import { findOllama, probeOllama } from "../drivers/ollama.ts";
 import type { InstanceConfigMap, ModelSelection, ProviderInstance } from "../contracts.ts";
+import { z } from "zod";
 import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
+import { readFreehandSettings, saveFreehandSettings } from "../drivers/freehand.ts";
 import { antigravityInstallRunning, antigravityInstallStep } from "../drivers/antigravity-runtime.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { findCliCandidates, resetPathCache } from "../env-path.ts";
@@ -114,6 +116,13 @@ const PAIRED_DEVICE_REFUSAL = {
 
 /** A paired device sends its own key or token with the address it names, so that address may be https anywhere, or plain
  * http only to this computer itself. */
+const freehandConfigPatchSchema = z.object({
+  apiBase: z.string().max(2048).optional(),
+  apiKeyEnv: z.string().max(128).optional(),
+  apiKey: z.string().max(4096).optional(),
+  model: z.string().max(200).optional(),
+}).strict();
+
 const phoneMayName = (url: string): boolean => keySafeUrl(url, "") !== null;
 
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
@@ -395,6 +404,41 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         await persistProviderInstance(instanceId, instances);
         return json(res, 201, { instanceId, instances: await describeInstances() });
       } finally { providerConfigBusy.set(false); }
+    }
+
+    const freehandConfigRoute = /^\/api\/instances\/([\w.-]+)\/freehand-config$/.exec(path);
+    if (freehandConfigRoute && (method === "GET" || method === "PATCH")) {
+      res.setHeader("cache-control", "no-store");
+      if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner or an admin can configure Freehand." });
+      const instanceId = freehandConfigRoute[1];
+      const configs = deps.effectiveProviderConfigs();
+      const entry = configs[instanceId];
+      if (!entry || entry.driver !== "freehandAgent") return json(res, 404, { error: "unknown instance" });
+      const env = { ...process.env, ...entry.environment };
+      if (method === "GET") {
+        return json(res, 200, { settings: readFreehandSettings(env) });
+      }
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const parsed = freehandConfigPatchSchema.safeParse(await readBody(req, 16384));
+      if (!parsed.success) return json(res, 400, { error: "Check the Freehand settings." });
+      if (fromPairedDevice(req, auth)) {
+        return json(res, 403, { error: PAIRED_DEVICE_REFUSAL.settings });
+      }
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      providerConfigBusy.set(true);
+      try {
+        const settings = saveFreehandSettings(parsed.data, env);
+        registry.forgetSnapshots();
+        await registry.refreshModels(instanceId).catch(() => {});
+        return json(res, 200, { settings, instances: await describeInstances() });
+      } catch (error) {
+        const status = (error as { status?: unknown }).status;
+        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
+      } finally {
+        providerConfigBusy.set(false);
+      }
     }
 
     const authStatus = /^\/api\/instances\/([\w.-]+)\/auth\/status$/.exec(path);

@@ -30,6 +30,9 @@ export function ensureMiniAppsSchema(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS mini_app_update_preferences (
       owner_id TEXT PRIMARY KEY,
       auto_update INTEGER NOT NULL DEFAULT 0 CHECK(auto_update IN (0, 1)),
+      source_mode TEXT NOT NULL DEFAULT 'github' CHECK(source_mode IN ('github', 'local-hub')),
+      hub_url TEXT,
+      hub_token TEXT,
       updated_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS mini_app_versions (
@@ -114,6 +117,16 @@ export function ensureMiniAppsSchema(db: DatabaseSync): void {
   if (!columns.some(({ name }) => name === "auto_update")) db.exec("ALTER TABLE mini_apps ADD COLUMN auto_update INTEGER CHECK(auto_update IN (0, 1) OR auto_update IS NULL)");
   if (!versionColumns.some(({ name }) => name === "release_provenance")) db.exec("ALTER TABLE mini_app_versions ADD COLUMN release_provenance TEXT");
   if (!versionColumns.some(({ name }) => name === "icon")) db.exec("ALTER TABLE mini_app_versions ADD COLUMN icon TEXT");
+  const prefColumns = db.prepare("PRAGMA table_info(mini_app_update_preferences)").all() as Array<{ name: string }>;
+  if (!prefColumns.some(({ name }) => name === "source_mode")) {
+    db.exec("ALTER TABLE mini_app_update_preferences ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'github' CHECK(source_mode IN ('github', 'local-hub'))");
+  }
+  if (!prefColumns.some(({ name }) => name === "hub_url")) {
+    db.exec("ALTER TABLE mini_app_update_preferences ADD COLUMN hub_url TEXT");
+  }
+  if (!prefColumns.some(({ name }) => name === "hub_token")) {
+    db.exec("ALTER TABLE mini_app_update_preferences ADD COLUMN hub_token TEXT");
+  }
   ensureMiniAppDevelopment(db);
   initialized.add(db);
 }

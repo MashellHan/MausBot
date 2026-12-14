@@ -240,6 +240,19 @@ describe("a bot's MCP servers, as a phone reads them", () => {
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "no such bot", errorKey: "serverError.bot.missing" });
   });
+
+  it("saves a bot-scoped server via POST /api/mcp/servers and rejects unknown bots", async () => {
+    const { cfg, post } = await serve({ bots: [{ id: "ada" }] });
+    const missing = await post("/api/mcp/servers", { name: "ada_tools", type: "http", url: "https://ada.example.com/mcp", bot: "nobody" });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "no such bot", errorKey: "serverError.bot.missing" });
+
+    const created = await post("/api/mcp/servers", { name: "ada_tools", type: "http", url: "https://ada.example.com/mcp", bot: "ada" });
+    expect(created.status).toBe(201);
+    expect(cfg.mcpServers?.ada_tools).toMatchObject({ url: "https://ada.example.com/mcp", bot: "ada", enabled: false });
+    const payload = await created.json() as { servers: Array<{ name: string; bot?: string }> };
+    expect(payload.servers).toContainEqual(expect.objectContaining({ name: "ada_tools", bot: "ada" }));
+  });
 });
 
 // The broker listens on a unix socket, which Windows refuses at a file path; the box runs only on a Linux Cloud home.

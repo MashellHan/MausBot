@@ -715,3 +715,44 @@ describe("a CLI path the bots' sandbox cannot see", () => {
     expect(persisted.at(-1)).toMatchObject({ a: { driver: "fake" } });
   });
 });
+
+
+describe("Freehand gateway configuration endpoint", () => {
+  it("reads and updates ~/.freehand settings for a freehandAgent instance", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-freehand-route-"));
+    directories.push(dir);
+    let refreshed = false;
+    let forgotten = false;
+    const { base, call } = await serve({
+      effectiveProviderConfigs: () => ({ freehand: { driver: "freehandAgent", environment: { FREEHAND_HOME: dir } } }),
+      registry: {
+        get: () => undefined,
+        refreshModels: async (id: string) => { if (id === "freehand") refreshed = true; },
+        installRuntime: async () => ({ ok: true }),
+        cliTarget: () => null,
+        forgetSnapshots: () => { forgotten = true; },
+      } as unknown as InstanceRouteDeps["registry"],
+    });
+    const initial = await (await fetch(`${base}/api/instances/freehand/freehand-config`)).json() as { settings: { apiBase: string; hasSavedKey: boolean } };
+    expect(initial.settings).toMatchObject({ apiBase: "", hasSavedKey: false });
+
+    const updated = await call("PATCH", "/api/instances/freehand/freehand-config", {
+      apiBase: "http://127.0.0.1:7024/v1",
+      apiKeyEnv: "RAVEN_API_KEY",
+      apiKey: "sk-route-test",
+      model: "gemini-4-neon",
+    });
+    expect(updated.settings).toMatchObject({
+      apiBase: "http://127.0.0.1:7024/v1",
+      apiKeyEnv: "RAVEN_API_KEY",
+      model: "gemini-4-neon",
+      hasSavedKey: true,
+      hasGateway: true,
+    });
+    expect(refreshed).toBe(true);
+    expect(forgotten).toBe(true);
+
+    const unknown = await fetch(`${base}/api/instances/a/freehand-config`);
+    expect(unknown.status).toBe(404);
+  });
+});

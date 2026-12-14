@@ -20,7 +20,7 @@ import { forgetHongguoHome } from "./HongguoView";
 import { miniAppDisplayName } from "./mini-app-display";
 import { parseMiniAppUpdateInfo, rememberDismissedUpdateVersion } from "./mini-app-update";
 import { isLocalDesktopMiniAppOwner, miniAppNativeFrameGuard } from "./native-frame-guard";
-import { applyMiniAppOrder } from "./mini-app-reorder";
+import { applyMiniAppOrder, withMiniAppMove } from "./mini-app-reorder";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, shouldCheckMiniAppUpdate, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { clearMiniAppClientCache, miniAppClientCache, MiniAppClientCache } from "./mini-app-client-cache";
 import { readPinnedMiniApp, togglePinnedMiniApp, useBotPinnedMiniAppSelection, usePinnedMiniApp, type MiniAppsBotContext } from "./mini-app-bot-pin";
@@ -582,8 +582,10 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
 
   const reorderApps = (orderedIds: string[]) => {
     if (!apps || owner !== true) return;
-    setApps((c) => (c ? applyMiniAppOrder(c, orderedIds) : c));
-    setInventory((c) => (inventoryRef.current = c ? applyMiniAppOrder(c, orderedIds) : c));
+    withMiniAppMove(() => {
+      setApps((c) => (c ? applyMiniAppOrder(c, orderedIds) : c));
+      setInventory((c) => (inventoryRef.current = c ? applyMiniAppOrder(c, orderedIds) : c));
+    });
     void api<Inventory>("/api/mini-apps/order", { method: "PUT", body: JSON.stringify({ appIds: orderedIds }), timeoutMs: 10_000 })
       .then((res) => { if (!mountedRef.current || !Array.isArray(res?.apps)) return; inventoryRef.current = res.apps; setInventory(res.apps); setApps(res.apps.filter((e) => e.status === "active")); })
       .catch(() => { if (mountedRef.current) setRefreshKey((c) => c + 1); });
@@ -597,7 +599,9 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
       onToggle={() => { setLibraryFocus(null); setLibraryOpen((current) => !current); }} onClose={() => setLibraryOpen(false)}
       onOpen={installed} onAdd={(kind) => void addDefault(kind)} onRemove={(app) => void removeDefault(app)}
       onUpdate={(app, candidate) => void performUpdate(app, candidate, "library")}
-      onReorder={owner === true ? reorderApps : undefined} />
+      onReorder={owner === true ? reorderApps : undefined}
+      onReleaseSourceSaved={() => { setUpdateByApp({}); setRefreshKey((c) => c + 1); }}
+      onReleasePublished={(updatedApp) => { updateInventoryEntry(updatedApp); setUpdateByApp({}); setRefreshKey((c) => c + 1); }} />
   );
 
   useEffect(() => window.ogb?.onMiniAppReload?.(() => {

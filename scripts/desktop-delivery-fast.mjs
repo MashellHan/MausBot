@@ -278,7 +278,7 @@ export function pruneOldDeliveryDirs(scratchDir, keep = 3) {
   return removed;
 }
 
-export const DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH = 2;
+export const DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH = Number.POSITIVE_INFINITY;
 
 function hasQueuedItems(value) {
   return Array.isArray(value) ? value.length > 0 : typeof value === "number" ? value > 0 : Boolean(value);

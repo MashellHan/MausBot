@@ -250,7 +250,7 @@ const AREAS = [
   [/^infra\/cloudflare\/composio-broker\//, "broker"],
   [/^enterprise\//, "enterprise"],
   [/^evals\//, "evals"],
-  [/^(?:server|shared|packages\/phone-protocol|companion|skills|infra\/deploy|infra\/connector)\/|^(?:Dockerfile|\.dockerignore|infra\/compose\.yaml)$/, "server"],
+  [/^(?:server|shared|packages\/phone-protocol|companion|skills|infra\/deploy|infra\/connector|infra\/mini-app-hub)\/|^(?:Dockerfile|\.dockerignore|infra\/compose\.yaml)$/, "server"],
   [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
   [/^electron\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
   [/^infra\/cloudflare\/control-plane\//, "control-plane"],

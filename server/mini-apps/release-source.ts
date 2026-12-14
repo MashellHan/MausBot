@@ -4,14 +4,14 @@ import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
 import {
-  isValidMiniAppReleaseSlug, LEGACY_MINI_APP_IDS, matchesCustomMiniAppReleasePackage,
-  matchesMiniAppReleasePackage, miniAppReleasePackage, parseTrustedCustomReleasePackageId,
-  publishedCustomMiniAppReleasePackage,
+  isBuiltInMiniAppReleaseSlug, isValidMiniAppReleaseSlug, LEGACY_MINI_APP_IDS, matchesCustomMiniAppReleasePackage,
+  matchesMiniAppReleasePackage, MINI_APP_LOCAL_HUB_PACKAGE_PREFIX, miniAppReleasePackage, parseLocalHubReleasePackageId,
+  parseTrustedCustomReleasePackageId, publishedCustomMiniAppReleasePackage,
 } from "../../shared/mini-app-release-packages.ts";
 import {
   MINI_APP_RELEASE_ASSETS, MINI_APP_RELEASE_BOUNDS, MINI_APP_RELEASE_REPO,
   type DefaultMiniAppKind, type MiniAppReleaseManifestV1, type MiniAppReleaseProvenance,
-  type MiniAppReleaseQueriesFile, type MiniAppSummary, type MiniAppUpdateCheckResult,
+  type MiniAppReleaseQueriesFile, type MiniAppReleaseSourceMode, type MiniAppSummary, type MiniAppUpdateCheckResult,
 } from "../../shared/mini-apps.ts";
 import { delimiter } from "node:path";
 import { augmentedPath, findCliCandidates, resolveCliSpawn, sealedFixture, whichWin } from "../env-path.ts";
@@ -141,14 +141,20 @@ function decodeUtf8Strict(bytes: Uint8Array, label: string): string {
   }
 }
 
-export function miniAppReleaseMapping(app: MiniAppSummary): MiniAppReleaseMapping | null {
+export function miniAppReleaseMapping(
+  app: MiniAppSummary,
+  options?: { mode?: MiniAppReleaseSourceMode },
+): MiniAppReleaseMapping | null {
+  const mode = options?.mode ?? "github";
   const kind = app.dashboardIdentity ?? app.nativeIdentity ?? app.shippedTemplateKind
     ?? (app.id === LEGACY_MINI_APP_IDS.mojo ? "mojo" : null);
   if (kind) {
     const { packageId, releaseSlug } = miniAppReleasePackage(kind);
     return { kind, packageId, releaseSlug };
   }
-  const customPkg = app.release?.packageId ? parseTrustedCustomReleasePackageId(app.release.packageId) : null;
+  const customPkg = app.release?.packageId
+    ? (parseTrustedCustomReleasePackageId(app.release.packageId) ?? parseLocalHubReleasePackageId(app.release.packageId))
+    : null;
   if (customPkg) {
     return { kind: null, packageId: customPkg.packageId, releaseSlug: customPkg.releaseSlug };
   }
@@ -156,6 +162,9 @@ export function miniAppReleaseMapping(app: MiniAppSummary): MiniAppReleaseMappin
     const publishedPkg = publishedCustomMiniAppReleasePackage(app.slug);
     if (publishedPkg) {
       return { kind: null, packageId: publishedPkg.packageId, releaseSlug: publishedPkg.releaseSlug, adoptByPublishedRelease: true };
+    }
+    if (mode === "local-hub" && isValidMiniAppReleaseSlug(app.slug) && !isBuiltInMiniAppReleaseSlug(app.slug)) {
+      return { kind: null, packageId: `${MINI_APP_LOCAL_HUB_PACKAGE_PREFIX}${app.slug}`, releaseSlug: app.slug, adoptByPublishedRelease: true };
     }
   }
   return null;
@@ -239,8 +248,13 @@ export function isCustomAppTemplate(
   return !hasReportBindingForProducer(bindings, bindings[0]!.datasetId, mapping.kind) || (githubCatalog && !bindings[1]?.queries.deep_dive_catalog);
 }
 
-export function isReleaseCompatible(app: MiniAppSummary, mapping: MiniAppReleaseMapping, requires: readonly string[]): boolean {
-  const current = miniAppReleaseMapping(app);
+export function isReleaseCompatible(
+  app: MiniAppSummary,
+  mapping: MiniAppReleaseMapping,
+  requires: readonly string[],
+  options?: { mode?: MiniAppReleaseSourceMode },
+): boolean {
+  const current = miniAppReleaseMapping(app, options);
   if (app.status !== "active" || !current || current.kind !== mapping.kind || current.packageId !== mapping.packageId) {
     return false;
   }
@@ -644,12 +658,16 @@ function parseVerifiedQueriesAsset(
 export class MiniAppReleaseSource {
   private readonly reader: MiniAppReleaseReader;
   private readonly repo: string;
+  readonly mode: MiniAppReleaseSourceMode;
   private readonly adoptionCache = new Map<string, CachedAdoptionRelease>();
 
-  constructor(options: { reader?: MiniAppReleaseReader; repo?: string } = {}) {
+  constructor(options: { reader?: MiniAppReleaseReader; repo?: string; mode?: MiniAppReleaseSourceMode } = {}) {
     this.reader = options.reader ?? defaultMiniAppReleaseReader();
+    this.mode = options.mode ?? "github";
     const repo = options.repo ?? MINI_APP_RELEASE_REPO;
-    if (repo !== MINI_APP_RELEASE_REPO) throw appFailure(400, "Untrusted Mini App release repository.");
+    if (this.mode === "github" && repo !== MINI_APP_RELEASE_REPO) {
+      throw appFailure(400, "Untrusted Mini App release repository.");
+    }
     this.repo = repo;
   }
 
@@ -682,7 +700,7 @@ export class MiniAppReleaseSource {
     signal?: AbortSignal,
   ): Promise<MiniAppUpdateCheckResult> {
     const installedVersion = app.release?.appVersion ?? null;
-    const mapping = miniAppReleaseMapping(app);
+    const mapping = miniAppReleaseMapping(app, { mode: this.mode });
     if (!mapping) return { installedVersion, status: "custom", available: null };
     const adoptingPublishedCustom = mapping.kind === null && mapping.adoptByPublishedRelease === true && !app.release;
     if (!adoptingPublishedCustom && isCustomAppTemplate(app, mapping, html, bindings)) {
@@ -742,7 +760,7 @@ export class MiniAppReleaseSource {
     signal?: AbortSignal,
   ): Promise<VerifiedMiniAppRelease> {
     if (app.status !== "active") throw appFailure(409, "This Mini App is archived.");
-    const mapping = miniAppReleaseMapping(app);
+    const mapping = miniAppReleaseMapping(app, { mode: this.mode });
     if (!mapping) {
       throw appFailure(409, "This Mini App has custom changes and cannot be overwritten by a release update.");
     }
@@ -831,7 +849,7 @@ export class MiniAppReleaseSource {
         }
         const { manifest } = cached;
         if (manifest.packageId !== mapping.packageId || manifest.appVersion !== candidate.version) continue;
-        if (!isReleaseCompatible(app, mapping, manifest.requires)) continue;
+        if (!isReleaseCompatible(app, mapping, manifest.requires, { mode: this.mode })) continue;
         const declaredHtml = manifest.artifacts["index.html"];
         if (declaredHtml.bytes !== installedBytes || declaredHtml.sha256 !== installedHash) continue;
         let queries = cached.queries;
@@ -923,7 +941,7 @@ export class MiniAppReleaseSource {
       throw appFailure(422, "Native/dashboard Mini App releases must declare empty dataSlots.");
     }
 
-    const compatible = isReleaseCompatible(app, mapping, manifest.requires)
+    const compatible = isReleaseCompatible(app, mapping, manifest.requires, { mode: this.mode })
       && (mapping.kind === "bookkeeping" ? !!bindings[0] && bookkeepingReleaseQueriesMatch(bindings[0], queries.dataSlots)
         : mapping.kind === "x_ai_digest" || mapping.kind === "github_activity" ? reportReleaseQueriesMatch(mapping.kind, queries.dataSlots)
           : mapping.kind === null ? customReleaseQueriesMatch(bindings, queries.dataSlots) : true);

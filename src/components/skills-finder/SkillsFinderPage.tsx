@@ -49,7 +49,8 @@ import { FinderInspector } from "./FinderInspector";
 import { FinderPathBar } from "./FinderPathBar";
 import { FinderQuickPrompt, type QuickPromptKind } from "./FinderQuickPrompt";
 import { FinderSidebar } from "./FinderSidebar";
-import { FinderToolbar } from "./FinderToolbar";
+import { FinderToolbar, type SkillsFinderTab } from "./FinderToolbar";
+import { McpToolsTab } from "./McpToolsTab";
 import { PluginReviewDialog } from "./PluginReviewDialog";
 import { useFinderKeyboard } from "./useFinderKeyboard";
 
@@ -76,7 +77,7 @@ function readViewPref(): FinderViewMode {
   }
 }
 
-export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | null }) {
+export function SkillsFinderPage({ initialBotId, initialTab }: { initialBotId?: string | null; initialTab?: SkillsFinderTab | null }) {
   const { bots, sections } = useStoreSelector((s) => ({ bots: s.bots, sections: s.sections }), sameFields);
   const dispatch = useStoreDispatch();
   const visibleBots = useMemo(() => bots.filter((b) => !b.hidden), [bots]);
@@ -85,6 +86,7 @@ export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | nul
     [bots, sections],
   );
 
+  const [activeTab, setActiveTab] = useState<SkillsFinderTab>(() => (initialTab === "mcp-tools" ? "mcp-tools" : "skills"));
   const initialLoc: FinderLocation = initialBotId ? { kind: "bot", botId: initialBotId } : { kind: "all-bots" };
   const [history, setHistory] = useState<FinderLocation[]>([initialLoc]);
   const [historyIndex, setHistoryIndex] = useState(0);
@@ -134,6 +136,10 @@ export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | nul
     void refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     if (!initialBotId) return;
@@ -706,7 +712,7 @@ export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | nul
   }, [undoEntry]);
 
   useFinderKeyboard({
-    disabled: Boolean(prompt || renamingId || pluginReview),
+    disabled: activeTab !== "skills" || Boolean(prompt || renamingId || pluginReview),
     location,
     searchRef,
     selectedIds,
@@ -762,6 +768,8 @@ export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | nul
     <ToolPage label={t("skillsFinder.title")}>
       <div className="flex min-h-0 flex-1 flex-col antialiased" style={{ fontFamily: FINDER_FONT }}>
         <FinderToolbar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
           canBack={historyIndex > 0}
           canForward={historyIndex < history.length - 1}
           canUp={Boolean(parentLocation(location, visibleBots))}
@@ -786,6 +794,10 @@ export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | nul
           onOpenAddMenu={openAddMenu}
         />
 
+        {activeTab === "mcp-tools" ? (
+          <McpToolsTab initialBotId={initialBotId} />
+        ) : (
+        <>
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <FinderSidebar
             location={location}
@@ -889,6 +901,8 @@ export function SkillsFinderPage({ initialBotId }: { initialBotId?: string | nul
           onDropOnCrumb={(target, e) => void handleDropOnTarget(target, e)}
           onUndo={() => void handleUndo()}
         />
+        </>
+        )}
       </div>
 
       <input

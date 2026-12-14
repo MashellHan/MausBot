@@ -28,6 +28,7 @@ export function miniAppReleasePackage(kind: MiniAppReleaseKind) {
 }
 
 export const MINI_APP_RELEASE_PACKAGE_PREFIX = "mashellhan.";
+export const MINI_APP_LOCAL_HUB_PACKAGE_PREFIX = "local.";
 export const MINI_APP_RELEASE_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 const BUILT_IN_RELEASE_SLUGS = new Set<string>(Object.values(packages).map((entry) => entry.releaseSlug));
@@ -58,11 +59,28 @@ export function publishedCustomMiniAppReleasePackage(slug: string): { packageId:
   return { packageId: `${MINI_APP_RELEASE_PACKAGE_PREFIX}${slug}`, releaseSlug: slug };
 }
 
+/**
+ * Parses a local Docker hub release packageId (`local.<slug>`) for custom Mini Apps
+ * published without a GitHub repository.
+ */
+export function parseLocalHubReleasePackageId(packageId: string): { packageId: string; releaseSlug: string } | null {
+  if (!packageId.startsWith(MINI_APP_LOCAL_HUB_PACKAGE_PREFIX)) return null;
+  const releaseSlug = packageId.slice(MINI_APP_LOCAL_HUB_PACKAGE_PREFIX.length);
+  if (!isValidMiniAppReleaseSlug(releaseSlug) || BUILT_IN_RELEASE_SLUGS.has(releaseSlug)) return null;
+  return { packageId, releaseSlug };
+}
+
+export function isBuiltInMiniAppReleaseSlug(slug: string): boolean {
+  return BUILT_IN_RELEASE_SLUGS.has(slug);
+}
+
 export function matchesCustomMiniAppReleasePackage(expectedPackageId: string, release: {
   packageId: string;
   requires: readonly string[];
 } | null | undefined): boolean {
-  return parseTrustedCustomReleasePackageId(expectedPackageId) !== null
+  const valid = parseTrustedCustomReleasePackageId(expectedPackageId) !== null
+    || parseLocalHubReleasePackageId(expectedPackageId) !== null;
+  return valid
     && release?.packageId === expectedPackageId
     && release.requires.length === 0;
 }

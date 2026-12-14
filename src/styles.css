@@ -1636,6 +1636,14 @@ body {
     box-decoration-break: clone;
     overflow-wrap: anywhere;
   }
+  .chat-md a .ui-code-chip {
+    color: inherit;
+    text-decoration: inherit;
+    text-decoration-color: inherit;
+  }
+  .chat-md a:hover .ui-code-chip {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
   /* One row of a popover menu: 30px, 14px, icon then label. */
   .ui-menu-row {
     display: flex;
@@ -1783,6 +1791,21 @@ body {
   [data-sidebar-bot-row] { transition: none; }
 }
 :root[data-reduced-motion="true"] [data-sidebar-bot-row] { transition: none; }
+[data-mini-app-item] {
+  user-select: none;
+  transition-property: scale, opacity, background-color, border-color;
+  transition-duration: 50ms, 150ms, var(--motion-hover), var(--motion-hover);
+  transition-timing-function: cubic-bezier(0.165, 0.84, 0.44, 1), ease-out, cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) [data-mini-app-item]:active:not([data-mini-app-dragging="true"]):not(:has(button[data-mini-app-update]:active, button[data-mini-app-remove]:active, button[data-pwa-mini-app-pin]:active, button[data-pwa-mini-app-move-up]:active, button[data-pwa-mini-app-move-down]:active)) {
+    scale: 0.98;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-mini-app-item] { transition: none; }
+}
+:root[data-reduced-motion="true"] [data-mini-app-item] { transition: none; }
 :root[data-look-changing], :root[data-look-changing] *, :root[data-look-changing] *::before, :root[data-look-changing] *::after {
   transition: none !important;
 }
@@ -2694,6 +2717,27 @@ body {
   .bot-drop-line { animation: none; }
 }
 :root[data-reduced-motion="true"] .bot-drop-line { animation: none; }
+@keyframes mini-app-drop-line-in {
+  from { opacity: 0; transform: scaleY(0.82); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+.mini-app-drop-line {
+  transform-origin: center;
+  animation: mini-app-drop-line-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-app-drop-line { animation: none; }
+}
+:root[data-reduced-motion="true"] .mini-app-drop-line { animation: none; }
+::view-transition-group(*.mini-app-item) {
+  animation-duration: 0.28s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(*.mini-app-item),
+::view-transition-new(*.mini-app-item) {
+  height: 100%;
+  animation-duration: 0.2s;
+}
 ::view-transition-group(*.sidebar-bot) {
   animation-duration: 0.28s;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);

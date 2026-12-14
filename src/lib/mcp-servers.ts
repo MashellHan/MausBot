@@ -59,11 +59,11 @@ export function useMcpServers(): { servers: McpServerSummary[] | null; error: bo
 }
 
 /** The servers a bot can be given: every bot's, and its own. */
-export function mcpServersOfBot(all: McpServerSummary[], botId: string): McpServerSummary[] {
+export function mcpServersOfBot<T extends McpServerSummary>(all: T[], botId: string): T[] {
   return all.filter((server) => !server.bot || server.bot === botId);
 }
 
-export function mcpServersForBot(all: McpServerSummary[], own: string[] | null | undefined, botId: string): McpServerSummary[] {
+export function mcpServersForBot<T extends McpServerSummary>(all: T[], own: string[] | null | undefined, botId: string): T[] {
   const enabled = mcpServersOfBot(all, botId).filter((server) => server.enabled);
   if (own == null) return enabled;
   return enabled.filter((server) => own.includes(server.name));

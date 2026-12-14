@@ -188,8 +188,8 @@ export function classifyDeliveryChanges(
       if (HELPER_SCRIPT_SET.has(file)) layers.usageHelpers = true;
       if (SERVER_SCRIPT_INPUTS.has(file)) layers.server = true;
       if (file === "scripts/bundle-companion.mjs") layers.companion = true;
-    } else if (/^(?:docs\/|\.(?:agents|github)\/|[^/]+\.md$)/.test(file)) {
-      // Docs and repo metadata require no runtime resource rebuild.
+    } else if (/^(?:docs\/|infra\/|\.(?:agents|github)\/|[^/]+\.md$|Dockerfile(?:\.[^/]+)?$|\.(?:dockerignore|gitignore|editorconfig)$)/.test(file)) {
+      // Docs, infra/container files, and repo metadata require no desktop app rebuild.
     } else {
       reasons.push(`unclassified-input:${file}`);
     }
@@ -740,20 +740,25 @@ export function copyClosedWorkspaceSnapshot(sourceDir, copyDir, {
 }
 
 async function assertLiveIdle({ targetApp, maxBusyBots = DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH, waitIdleMs = 90_000 }) {
-  const deadline = Date.now() + waitIdleMs;
-  while (true) {
-    const state = await fetchJson("http://127.0.0.1:8799/api/bots?messages=0");
-    const verdict = checkSwitchBusyThreshold(state, { maxBusyBots, activeRoutineRuns: readActiveRoutineRuns(join(homedir(), ".openmausbot", "routines.json")) });
-    if (verdict.ok) break;
-    if (Date.now() >= deadline) throw new Error(verdict.reason);
-    await new Promise((r) => setTimeout(r, 15_000));
+  if (Number.isFinite(maxBusyBots)) {
+    const deadline = Date.now() + waitIdleMs;
+    while (true) {
+      const state = await fetchJson("http://127.0.0.1:8799/api/bots?messages=0");
+      const verdict = checkSwitchBusyThreshold(state, { maxBusyBots, activeRoutineRuns: readActiveRoutineRuns(join(homedir(), ".openmausbot", "routines.json")) });
+      if (verdict.ok) break;
+      if (Date.now() >= deadline) throw new Error(verdict.reason);
+      await new Promise((r) => setTimeout(r, 15_000));
+    }
   }
   const pairing = await fetchJson("http://127.0.0.1:8799/api/auth/pairing");
   if (pairing.pairings?.length) throw new Error("Open pairing codes active");
   const uid = process.getuid();
-  const writerStatus = spawnSync("/bin/launchctl", ["print", `gui/${uid}/com.openmausbot.local-usage-refresh`], { encoding: "utf8" });
-  if (writerStatus.status === 0 && !writerStatus.stdout.includes("state = not running")) {
-    throw new Error("Scheduled 300s usage writer is running");
+  const writerDeadline = Date.now() + 30_000;
+  while (true) {
+    const writerStatus = spawnSync("/bin/launchctl", ["print", `gui/${uid}/com.openmausbot.local-usage-refresh`], { encoding: "utf8" });
+    if (writerStatus.status !== 0 || writerStatus.stdout.includes("state = not running")) break;
+    if (Date.now() >= writerDeadline) throw new Error("Scheduled 300s usage writer is running");
+    await new Promise((r) => setTimeout(r, 2_000));
   }
   const envInfo = await fetchJson("http://127.0.0.1:8799/.well-known/openmausbot/environment");
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: targetApp }), { timeout: 60_000 });
