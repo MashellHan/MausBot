@@ -19,6 +19,8 @@ export interface PersonWait {
    * (what was stopped, for the model; on the newest one only) after the person's words. Absent when it already waits in
    * the queue. */
   requeue?(note?: string): void;
+  /** True when the message is already waiting in the send queue, so stopping the turn will drain and run it next. */
+  queued?: boolean;
 }
 
 export interface PersonFirstDeps {
@@ -95,7 +97,10 @@ export function createPersonFirst(deps: PersonFirstDeps) {
     watches.delete(threadId);
   };
 
+  const hasNextAnswer = (watch: Watch): boolean => watch.waits.some((wait) => Boolean(wait.requeue || wait.queued));
+
   const act = (threadId: string, watch: Watch, tool: RunningTool) => {
+    if (!hasNextAnswer(watch)) return;
     watch.acted = true;
     const ran = now() - tool.at;
     const waits = watch.waits.splice(0);
@@ -109,7 +114,7 @@ export function createPersonFirst(deps: PersonFirstDeps) {
     const watch = watches.get(threadId);
     if (!watch) return;
     disarm(watch);
-    if (watch.acted || watch.waits.length === 0) return;
+    if (watch.acted || !hasNextAnswer(watch)) return;
     let oldest: RunningTool | null = null;
     for (const tool of watch.tools.values()) if (!oldest || tool.at < oldest.at) oldest = tool;
     if (!oldest) return;
@@ -162,9 +167,10 @@ export function createPersonFirst(deps: PersonFirstDeps) {
           if (event.itemType !== "tool" || !watch) return;
           if (event.itemId) watch.tools.delete(event.itemId);
           watch.read = true;
-          // The engine's next step reads a steered message with this result, so queueing it again would run it twice:
-          // a long call after this one may still be stopped for the person, but nothing is put back in the queue.
-          watch.waits = watch.waits.map((wait): PersonWait => (wait.requeue ? {} : wait));
+          // Once a tool returns, the engine's next step reads steered messages with that result and works on them
+          // (staying silent between tool calls per reply-habits); drop read steered waits so we never stop the turn
+          // with nothing queued to answer next, keeping only waits that are still truly queued.
+          watch.waits = watch.waits.filter((wait) => wait.queued === true);
           check(threadId);
           return;
         }

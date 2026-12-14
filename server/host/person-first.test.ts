@@ -47,6 +47,7 @@ function harness(options: { waiting?: () => boolean } = {}) {
     said: (delta: string) => emit({ ...base, type: "content.delta", streamKind: "assistant_text", delta }),
     turnCompleted: () => emit({ ...base, type: "turn.completed", ok: true, stopReason: "end_turn", cost: null }),
     steered: (): PersonWait => ({ requeue: (note) => requeued.push(note ?? "") }),
+    queued: (): PersonWait => ({ queued: true }),
   };
 }
 
@@ -78,7 +79,7 @@ describe("the person's message goes first", () => {
     expect(h.requeued).toEqual([]);
   });
 
-  it("does not queue a steered message again that the engine already read, when the next call runs long without text", async () => {
+  it("does not silently stop a turn once a steered message was read and the next tool runs long without text", async () => {
     const h = harness();
     h.turnStarted();
     h.toolStarted("first");
@@ -87,8 +88,8 @@ describe("the person's message goes first", () => {
     await h.advance(5_000);
     h.toolDone("first");
     h.toolStarted("second", "npm test");
-    await h.advance(PERSON_FIRST_MS);
-    expect(h.stops).toHaveLength(1);
+    await h.advance(PERSON_FIRST_MS * 2);
+    expect(h.stops).toEqual([]);
     expect(h.requeued).toEqual([]);
   });
 
@@ -115,16 +116,33 @@ describe("the person's message goes first", () => {
     expect(h.stops).toHaveLength(1);
   });
 
-  it("stops a bot that read the message and went on into another long call without a word", async () => {
+  it("stops and requeues only a new unread steered message sent after an earlier steered message was already read", async () => {
     const h = harness();
+    const firstRequeued: string[] = [];
+    const secondRequeued: string[] = [];
     h.turnStarted();
     h.toolStarted("first");
-    h.first.wait(T, h.steered());
+    h.first.wait(T, { requeue: (note) => firstRequeued.push(note ?? "") });
     await h.advance(5_000);
     h.toolDone("first");
-    h.toolStarted("second");
+    h.toolStarted("second", "python scan.py");
+    await h.advance(10_000);
+    h.first.wait(T, { requeue: (note) => secondRequeued.push(note ?? "") });
+    await h.advance(PERSON_FIRST_MS - 10_000);
+    expect(h.stops).toEqual([stoppedLine(PERSON_FIRST_MS)]);
+    expect(firstRequeued).toEqual([]);
+    expect(secondRequeued).toEqual([stoppedNote("Bash: python scan.py", PERSON_FIRST_MS)]);
+  });
+
+  it("never stops a turn when an un-requeueable, un-queued wait is passed", async () => {
+    const h = harness();
+    h.turnStarted();
+    h.toolStarted("poll");
+    await h.advance(2 * MIN);
+    h.first.wait(T, {});
     await h.advance(PERSON_FIRST_MS);
-    expect(h.stops).toHaveLength(1);
+    expect(h.stops).toEqual([]);
+    expect(h.requeued).toEqual([]);
   });
 
   it("never stops a turn waiting on the person or a computer, and looks again once it is not", async () => {
@@ -145,9 +163,23 @@ describe("the person's message goes first", () => {
     h.turnStarted();
     h.toolStarted("poll");
     await h.advance(2 * MIN);
-    h.first.wait(T, {});
+    h.first.wait(T, h.queued());
     await h.advance(0);
     expect(h.stops).toHaveLength(1);
+    expect(h.requeued).toEqual([]);
+  });
+
+  it("keeps a truly queued wait armed even after a tool returns while dropping read steered waits", async () => {
+    const h = harness();
+    h.turnStarted();
+    h.toolStarted("first");
+    h.first.wait(T, h.steered());
+    h.first.wait(T, h.queued());
+    await h.advance(5_000);
+    h.toolDone("first");
+    h.toolStarted("second", "npm test");
+    await h.advance(PERSON_FIRST_MS);
+    expect(h.stops).toEqual([stoppedLine(PERSON_FIRST_MS)]);
     expect(h.requeued).toEqual([]);
   });
 
