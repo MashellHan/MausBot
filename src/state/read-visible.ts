@@ -18,7 +18,9 @@ export function markVisibleBotThreadsRead(state: AppState, bot: BotAnnouncement,
   const selected = state.bots.find((candidate) => candidate.id === bot.id);
   const shown = selected?.switchingTo ?? selected?.threadId;
   const visibleThreads = visibleThreadIds(state, "bot", bot.id, shown);
+  const manual = state.manualUnreadThreads;
   for (const threadId of visibleThreads) {
+    if (manual && threadId in manual) continue;
     const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
     if (!task?.unread && (bot.tasks || !bot.unread)) continue;
     if (task) task.unread = false;

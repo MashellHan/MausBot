@@ -2969,4 +2969,21 @@ describe("soul", () => {
       rmSync(folder, { force: true });
     }
   });
+
+  it("patchBot({ unread: true }) falls back to the latest visible non-routine non-archived task when activeTask is a routine run", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "RoutineBot" });
+    const visibleThreadId = bot.threadId;
+    const routineTask = store.createTask(bot.id, "Nightly run", true, undefined, undefined, undefined, undefined, undefined, (t) => {
+      t.routineRunId = "run-1";
+    });
+    expect(routineTask).not.toBeNull();
+    expect(store.bot(bot.id)?.threadId).toBe(routineTask!.threadId);
+
+    const updated = store.patchBot(bot.id, { unread: true });
+    expect(updated?.unread).toBe(true);
+    expect(store.taskByThread(bot.id, visibleThreadId)?.unread).toBe(true);
+    expect(store.taskByThread(bot.id, routineTask!.threadId)?.unread).toBe(true);
+    expect(updated?.tasks?.some((t) => t.unread && !t.routineRunId && t.archivedAt === undefined)).toBe(true);
+  });
 });

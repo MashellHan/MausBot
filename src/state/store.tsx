@@ -593,6 +593,8 @@ export interface AppState {
   loadingOlder: Record<string, true>;
   /** Bumped when a transcript is replaced or its branch moves, never on append; stale scrollback pages are dropped. */
   transcriptGeneration: Record<string, number>;
+  /** Threads explicitly marked unread by the user while open; suppresses auto-read until re-selected, marked read, or messaged. */
+  manualUnreadThreads?: Record<string, true>;
 }
 
 export type BotAnnouncement = Omit<Bot, "messages"> & { messages?: Message[] };
@@ -745,6 +747,7 @@ export type Action =
   | { type: "botDeletionPending"; botId: string; on: boolean }
   | { type: "duplicateBot"; botId: string }
   | { type: "markUnread"; botId: string }
+  | { type: "markUnreadFailed"; botId: string; threadId?: string; previousUnread: boolean; previousTaskUnread?: boolean }
   | { type: "botPatched"; bot: BotAnnouncement; tasksPartial?: true }
   | { type: "messageAdded"; threadId: string; message: Message }
   | { type: "messagePatched"; threadId: string; message: Message }
@@ -875,6 +878,18 @@ function openOnboardingCard(bot: Bot): Message | undefined {
   return bot.messages.find(
     (message) => message.kind === "options" && message.card && !message.card.requestId && !message.card.dismissed,
   );
+}
+
+function targetUnreadThreadId(bot: Bot | undefined): string | undefined {
+  if (!bot) return undefined;
+  const tasks = bot.tasks;
+  if (!tasks?.length) return bot.threadId;
+  const active = tasks.find((task) => task.threadId === bot.threadId);
+  if (active && !active.routineRunId && active.archivedAt === undefined) return active.threadId;
+  const visible = [...tasks]
+    .filter((task) => !task.routineRunId && task.archivedAt === undefined)
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0];
+  return visible?.threadId ?? bot.threadId;
 }
 
 function dismissOnboardingCard(state: AppState, botId: string): AppState {
@@ -1083,10 +1098,14 @@ function reduceApp(state: AppState, action: Action): AppState {
         };
       }
       const opened = state.bots.find((b) => b.id === action.id);
+      const clearedManual = opened && state.manualUnreadThreads
+        ? Object.fromEntries(Object.entries(state.manualUnreadThreads).filter(([tid]) => tid !== opened.threadId))
+        : state.manualUnreadThreads;
       return updateBot(
         withMascotMotion(
           {
             ...(action.id === state.selectedId && state.activeView === "chat" ? state : closeUnpinnedTray(state)),
+            ...(clearedManual !== state.manualUnreadThreads ? { manualUnreadThreads: clearedManual } : {}),
             unreadDivider: opened
               ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
               : state.unreadDivider,
@@ -1142,8 +1161,37 @@ function reduceApp(state: AppState, action: Action): AppState {
       const { [action.botId]: _settled, ...deletingBots } = state.deletingBots;
       return { ...state, deletingBots };
     }
-    case "markUnread":
-      return updateBot(withMascotMotion(state, action.botId, "surprise"), action.botId, (b) => ({ ...b, unread: true }));
+    case "markUnread": {
+      const targetBot = state.bots.find((b) => b.id === action.botId);
+      const targetThreadId = targetUnreadThreadId(targetBot);
+      const manualUnreadThreads = targetThreadId
+        ? { ...state.manualUnreadThreads, [targetThreadId]: true as const }
+        : state.manualUnreadThreads;
+      return updateBot(
+        withMascotMotion({ ...state, ...(manualUnreadThreads ? { manualUnreadThreads } : {}) }, action.botId, "surprise"),
+        action.botId,
+        (b) => {
+          const tid = targetUnreadThreadId(b);
+          return {
+            ...b,
+            unread: true,
+            ...(b.tasks && tid ? { tasks: b.tasks.map((task) => (task.threadId === tid ? { ...task, unread: true } : task)) } : {}),
+          };
+        },
+      );
+    }
+    case "markUnreadFailed": {
+      const restManual = action.threadId && state.manualUnreadThreads
+        ? Object.fromEntries(Object.entries(state.manualUnreadThreads).filter(([tid]) => tid !== action.threadId))
+        : state.manualUnreadThreads;
+      return updateBot({ ...state, ...(restManual !== state.manualUnreadThreads ? { manualUnreadThreads: restManual } : {}) }, action.botId, (b) => ({
+        ...b,
+        unread: action.previousUnread,
+        ...(b.tasks && action.threadId && action.previousTaskUnread !== undefined
+          ? { tasks: b.tasks.map((task) => (task.threadId === action.threadId ? { ...task, unread: action.previousTaskUnread } : task)) }
+          : {}),
+      }));
+    }
     case "botPatched": {
       const before = state.bots.find((b) => b.id === action.bot.id);
       if (action.tasksPartial) return before ? reducer(state, { type: "botPatched", bot: wholeBotFrame(before, action.bot) }) : state;
@@ -1183,29 +1231,43 @@ function reduceApp(state: AppState, action: Action): AppState {
         const switched = reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName, section: action.bot.section, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel, defaultBot: action.bot.defaultBot, sidebarHidden: action.bot.sidebarHidden } });
         return demotionNotice ? { ...switched, notice: demotionNotice } : switched;
       }
-      const patched = updateBot(switching, action.bot.id, (b) => ({
-        ...b,
-        ...action.bot,
-        threadId: switchedThread ? action.bot.threadId : b.threadId,
-        activeLeafId: switchedThread ? null : b.activeLeafId,
-        awaitingThreadSnapshot: switchedThread || b.awaitingThreadSnapshot,
-        // Complete frames omit cleared optional fields; copy them so the spread cannot keep stale values.
-        browserProfile: action.bot.browserProfile,
-        computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName,
-        toolScope: action.bot.toolScope,
-        section: action.bot.section, managedSections: action.bot.managedSections,
-        vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded,
-        liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
-        defaultBot: action.bot.defaultBot,
-        sidebarHidden: action.bot.sidebarHidden,
-        tasks: action.bot.tasks ? mergeTaskStamps(b.tasks, action.bot.tasks) : b.tasks,
-        // Old approvals must never be sent to the replacement thread while its transcript loads.
-        messages: switchedThread ? [] : b.messages,
-        hasMore: switchedThread ? undefined : b.hasMore,
-      }));
+      const updated = updateBot(switching, action.bot.id, (b) => {
+        const mergedTasks = action.bot.tasks ? mergeTaskStamps(b.tasks, action.bot.tasks) : b.tasks;
+        return {
+          ...b,
+          ...action.bot,
+          threadId: switchedThread ? action.bot.threadId : b.threadId,
+          activeLeafId: switchedThread ? null : b.activeLeafId,
+          awaitingThreadSnapshot: switchedThread || b.awaitingThreadSnapshot,
+          // Complete frames omit cleared optional fields; copy them so the spread cannot keep stale values.
+          browserProfile: action.bot.browserProfile,
+          computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName,
+          toolScope: action.bot.toolScope,
+          section: action.bot.section, managedSections: action.bot.managedSections,
+          vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded,
+          liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
+          defaultBot: action.bot.defaultBot,
+          sidebarHidden: action.bot.sidebarHidden,
+          tasks: mergedTasks,
+          // Old approvals must never be sent to the replacement thread while its transcript loads.
+          messages: switchedThread ? [] : b.messages,
+          hasMore: switchedThread ? undefined : b.hasMore,
+        };
+      });
+      let manualCleaned = updated;
+      if (updated.manualUnreadThreads) {
+        const patchedBot = updated.bots.find((b) => b.id === action.bot.id);
+        if (patchedBot && !patchedBot.unread) {
+          const ownThreadIds = new Set([patchedBot.threadId, ...(patchedBot.tasks ?? []).map((t) => t.threadId)]);
+          const nextManual = Object.fromEntries(Object.entries(updated.manualUnreadThreads).filter(([tid]) => !ownThreadIds.has(tid)));
+          if (Object.keys(nextManual).length !== Object.keys(updated.manualUnreadThreads).length) {
+            manualCleaned = { ...updated, manualUnreadThreads: nextManual };
+          }
+        }
+      }
       const confirmed = demotionNotice
-        ? { ...patched, notice: demotionNotice }
-        : patched;
+        ? { ...manualCleaned, notice: demotionNotice }
+        : manualCleaned;
       return overlayPwaOutboxOnState(reconcileModelVariantSessions(confirmed));
     }
     case "messageAdded": {
@@ -1521,11 +1583,16 @@ function reduceApp(state: AppState, action: Action): AppState {
       if (bot.messages.some((message) => message.sendId === action.sendId)) return animated;
       const message = optimisticUserMessage(action.text, action.sendId, action.replyToId, bot.activeLeafId, undefined, { liveSendNonce: nextLiveSendNonce(), intake: createOptimisticIntake({ busy: bot.busy, followUp: action.followUp }) });
       message.optimisticThreadOrderAt = bot.tasks?.find((task) => task.threadId === threadId)?.lastThreadOrderAt;
-      return bumpThreadUpdatedAt(updateBot(animated, bot.id, (current) => ({
+      const sentState = bumpThreadUpdatedAt(updateBot(animated, bot.id, (current) => ({
         ...current,
         messages: [...current.messages, message],
         activeLeafId: message.id,
       })), threadId, message.at, true);
+      if (sentState.manualUnreadThreads && threadId in sentState.manualUnreadThreads) {
+        const { [threadId]: _cleared, ...restManual } = sentState.manualUnreadThreads;
+        return { ...sentState, manualUnreadThreads: restManual };
+      }
+      return sentState;
     }
     case "editMessage": {
       const animated = withMascotMotion(state, action.botId, "working");
@@ -1538,11 +1605,16 @@ function reduceApp(state: AppState, action: Action): AppState {
       if (!source || source.role !== "user" || source.kind !== "text") return animated;
       const message = optimisticUserMessage(action.text.trim(), action.sendId, source.replyToId, source.parentId ?? null, undefined, { liveSendNonce: nextLiveSendNonce() });
       message.optimisticThreadOrderAt = bot.tasks?.find((task) => task.threadId === threadId)?.lastThreadOrderAt;
-      return bumpThreadUpdatedAt(updateBot(animated, bot.id, (current) => ({
+      const sentState = bumpThreadUpdatedAt(updateBot(animated, bot.id, (current) => ({
         ...current,
         messages: [...current.messages, message],
         activeLeafId: message.id,
       })), threadId, message.at, true);
+      if (sentState.manualUnreadThreads && threadId in sentState.manualUnreadThreads) {
+        const { [threadId]: _cleared, ...restManual } = sentState.manualUnreadThreads;
+        return { ...sentState, manualUnreadThreads: restManual };
+      }
+      return sentState;
     }
     case "switchGroupTask":
       return state.selectedId === action.groupId && state.activeView === "chat" ? { ...closeTrayUnlessShown(state, action.groupId, action.threadId), forkPanel: null } : state;
@@ -2078,6 +2150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? stateRef.current.bots.find((candidate) => candidate.id === action.botId)
           : undefined;
       const botBeforeSend = action.type === "send" ? stateRef.current.bots.find((candidate) => candidate.id === action.botId) : undefined;
+      const botBeforeMarkUnread = action.type === "markUnread" ? stateRef.current.bots.find((candidate) => candidate.id === action.botId) : undefined;
       const leafBeforeEdit = action.type === "editMessage" ? stateRef.current.bots.find((candidate) => candidate.id === action.botId)?.activeLeafId ?? null : null;
       const executionBotsBeforeAction = (() => {
         if (action.type === "editMessage" || action.type === "answerCard") {
@@ -2434,11 +2507,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .catch(showError)
             .finally(() => rawDispatch({ type: "botDeletionPending", botId: action.botId, on: false }));
           break;
-        case "markUnread":
-          api(`/api/bots/${action.botId}`, { method: "PATCH", body: JSON.stringify({ unread: true }) }).catch(
-            () => {},
-          );
+        case "markUnread": {
+          const prevBot = botBeforeMarkUnread;
+          const targetThreadId = targetUnreadThreadId(prevBot);
+          const previousUnread = Boolean(prevBot?.unread);
+          const previousTaskUnread = targetThreadId
+            ? prevBot?.tasks?.find((task) => task.threadId === targetThreadId)?.unread
+            : undefined;
+          api<{ bot?: BotAnnouncement }>(`/api/bots/${action.botId}`, { method: "PATCH", body: JSON.stringify({ unread: true }) })
+            .then((res) => {
+              if (res?.bot) rawDispatch({ type: "botPatched", bot: withTaskWrites(res.bot) });
+            })
+            .catch(() => {
+              rawDispatch({ type: "markUnreadFailed", botId: action.botId, threadId: targetThreadId, previousUnread, previousTaskUnread });
+            });
           break;
+        }
         case "openDataResult":
         case "select": {
           const id = action.type === "select" ? action.id : action.botId;

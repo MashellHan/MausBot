@@ -27,3 +27,22 @@ it("marks the main room and its open fork read", () => {
   expect(group.tasks?.map((task) => task.unread)).toEqual([false, false, true]);
   expect(group.unread).toBe(true);
 });
+
+it("does not auto-read a thread present in manualUnreadThreads", () => {
+  const bot = { id: "bot", unread: true, tasks: [
+    { threadId: "main", unread: true, updatedAt: 10 },
+    { threadId: "fork", unread: true, updatedAt: 20 },
+  ] } as unknown as BotAnnouncement;
+  const state = {
+    selectedId: "bot",
+    activeView: "chat",
+    bots: [{ id: "bot", threadId: "main" }],
+    forkPanel: { kind: "bot", ownerId: "bot", threadId: "fork" },
+    manualUnreadThreads: { main: true },
+  } as unknown as AppState;
+  const read: string[] = [];
+  markVisibleBotThreadsRead(state, bot, true, (_path, threadId) => read.push(threadId));
+  expect(read).toEqual(["fork"]);
+  expect(bot.tasks?.map((task) => task.unread)).toEqual([true, false]);
+  expect(bot.unread).toBe(true);
+});

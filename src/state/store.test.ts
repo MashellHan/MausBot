@@ -3560,3 +3560,78 @@ describe("progressive intake in store sends and patches", () => {
     expect(afterAnsweredPatch.bots[0]!.messages.find((m) => m.id === "m-1")?.intake?.state).toBe("answered");
   });
 });
+
+describe("markUnread optimistic state, manualUnreadThreads, and rollback", () => {
+  const makeBot = (id: string, threadId: string, tasks?: Bot["tasks"]): Bot => ({
+    id,
+    threadId,
+    name: id,
+    title: "",
+    description: "",
+    notifications: true,
+    color: "green",
+    unread: false,
+    modelSelection: { instanceId: "acp", model: "fake" },
+    messages: [],
+    ...(tasks ? { tasks } : {}),
+  });
+
+  it("marks both bot.unread and target visible task.unread optimistically, and rolls back on markUnreadFailed", () => {
+    const b1 = makeBot("b1", "t1", [{ threadId: "t1", title: "Main", createdAt: 1, unread: false }]);
+    const b2 = makeBot("b2", "t2-routine", [
+      { threadId: "t2-visible", title: "Chat", createdAt: 1, updatedAt: 10, unread: false },
+      { threadId: "t2-routine", title: "Routine", createdAt: 2, updatedAt: 20, routineRunId: "r1", unread: false },
+    ]);
+    const base = reducer(initialState, { type: "hydrate", bots: [b1, b2], groups: [], computerControl: {} });
+
+    const afterB1 = reducer(base, { type: "markUnread", botId: "b1" });
+    expect(afterB1.bots[0]!.unread).toBe(true);
+    expect(afterB1.bots[0]!.tasks![0]!.unread).toBe(true);
+    expect(afterB1.manualUnreadThreads).toEqual({ t1: true });
+
+    const afterFail = reducer(afterB1, {
+      type: "markUnreadFailed",
+      botId: "b1",
+      threadId: "t1",
+      previousUnread: false,
+      previousTaskUnread: false,
+    });
+    expect(afterFail.bots[0]!.unread).toBe(false);
+    expect(afterFail.bots[0]!.tasks![0]!.unread).toBe(false);
+    expect(afterFail.manualUnreadThreads).toEqual({});
+
+    // When active thread is a routine run, optimistic markUnread targets the latest visible non-routine task.
+    const afterB2 = reducer(base, { type: "markUnread", botId: "b2" });
+    expect(afterB2.bots[1]!.unread).toBe(true);
+    expect(afterB2.bots[1]!.tasks![0]!.unread).toBe(true);
+    expect(afterB2.bots[1]!.tasks![1]!.unread).toBe(false);
+    expect(afterB2.manualUnreadThreads).toEqual({ "t2-visible": true });
+  });
+
+  it("clears manualUnreadThreads on select, send, or server botPatched read", () => {
+    const b1 = makeBot("b1", "t1", [{ threadId: "t1", title: "Main", createdAt: 1, unread: false }]);
+    const b2 = makeBot("b2", "t2", [{ threadId: "t2", title: "Other", createdAt: 1, unread: false }]);
+    const base = reducer(initialState, { type: "hydrate", bots: [b1, b2], groups: [], computerControl: {} });
+
+    const unreadOpen = reducer({ ...base, selectedId: "b1", activeView: "chat" }, { type: "markUnread", botId: "b1" });
+    expect(unreadOpen.manualUnreadThreads).toEqual({ t1: true });
+
+    // Switching away and back clears manualUnreadThreads and marks read
+    const away = reducer(unreadOpen, { type: "select", id: "b2" });
+    expect(away.manualUnreadThreads).toEqual({ t1: true });
+    const back = reducer(away, { type: "select", id: "b1" });
+    expect(back.manualUnreadThreads).toEqual({});
+    expect(back.bots[0]!.unread).toBe(false);
+
+    // Sending a message clears manualUnreadThreads for that thread
+    const afterSend = reducer(unreadOpen, { type: "send", botId: "b1", threadId: "t1", sendId: "s1", text: "hi" });
+    expect(afterSend.manualUnreadThreads).toEqual({});
+
+    // Server botPatched with unread: false (e.g. Mark as read) clears manualUnreadThreads
+    const afterMarkReadPatch = reducer(unreadOpen, {
+      type: "botPatched",
+      bot: { ...b1, unread: false, tasks: [{ threadId: "t1", title: "Main", createdAt: 1, unread: false }] },
+    });
+    expect(afterMarkReadPatch.manualUnreadThreads).toEqual({});
+  });
+});
