@@ -579,7 +579,7 @@ describe("electron/main.mjs local environment creation and purge symlink protect
       },
       activeOrigin: () => "http://127.0.0.1:8799",
       navigateMainWindow,
-      sharingController: () => ({ forget: vi.fn() }),
+      sharingController: () => ({ forget: vi.fn(), goodbyesDone: vi.fn(async () => {}) }),
       remoteMicrophoneRefused: new Set(),
       ownHome: null,
       browserSession: () => ({ fetch: browserSessionFetch, clearStorageData }),
@@ -587,6 +587,8 @@ describe("electron/main.mjs local environment creation and purge symlink protect
       nativeT: (k) => k,
       slog: (m) => logs.push(m),
       AbortSignal,
+      setTimeout,
+      clearTimeout,
     });
     const createCode = sliceMain("function createLocalEnvironment(", "\nconst organizationEntry = createOrganizationEntry(");
     const forgetCode = sliceMain("async function forgetEnvironment(", "\nfunction showContextMenu(");
