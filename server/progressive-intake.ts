@@ -370,6 +370,10 @@ export function buildDelegatedForwardPrompt(input: {
   return `${heading}\n\n${input.userText}`;
 }
 
+export function isHostCancelledTurn(stopReason: string | null | undefined, hasRecordedHostStop: boolean): boolean {
+  return stopReason === "cancelled" && hasRecordedHostStop;
+}
+
 export function buildInitialIntakeMeta(classification: BusyIntakeClassification, targetTurnId?: string, now = Date.now()) {
   return createProgressiveIntakeMeta({
     mode: classification.mode,

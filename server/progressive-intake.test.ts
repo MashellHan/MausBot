@@ -12,6 +12,7 @@ import {
   createProgressiveIntakeTracker,
   extractDeliveredReplyExcerpt,
   extractTurnProgressSummary,
+  isHostCancelledTurn,
   isSoftRedirectIntent,
   planQueuedBusyFollowUp,
   shouldEarlyFoldNoSteerFollowUp,
@@ -485,5 +486,37 @@ describe("progressive-intake context summaries & prompts", () => {
     ], "t1");
     expect(excerpt).toBe("Done.");
     expect(buildDeliveredFollowUpPrompt({ followUpPrompts: ["Next step"] })).toContain(HOST_DELIVERY_NOTE_HEADER);
+  });
+
+  it("does not mark a host-cancelled turn with stopReason 'cancelled' and no assistant text as answered", () => {
+    expect(isHostCancelledTurn("cancelled", true)).toBe(true);
+    expect(isHostCancelledTurn("cancelled", false)).toBe(false);
+    expect(isHostCancelledTurn("end_turn", true)).toBe(false);
+
+    const messages = new Map<string, Message[]>();
+    const threadId = "t-host-cancelled";
+    const rows: Message[] = [
+      { id: "u1", at: 1000, role: "user", kind: "text", text: "First question" },
+      { id: "u2", at: 1500, role: "user", kind: "text", text: "Second steered question", steered: true, intake: { mode: "live-steer", state: "processing", targetTurnId: "turn-1", updatedAt: 1500 } },
+    ];
+    messages.set(threadId, rows);
+    const tracker = createProgressiveIntakeTracker(
+      {
+        activePath: (tid) => messages.get(tid) ?? [],
+        patchMessage: (tid, id, patch) => {
+          const list = messages.get(tid) ?? [];
+          const idx = list.findIndex((m) => m.id === id);
+          if (idx < 0) return null;
+          list[idx] = { ...list[idx], ...patch };
+          return list[idx];
+        },
+      },
+      createThreadMaps(),
+    );
+
+    const stopped = isHostCancelledTurn("cancelled", true);
+    tracker.settleCompletedTurn(threadId, "turn-1", stopped, new Set());
+    expect(rows[1]!.intake?.state).toBe("superseded");
+    expect(rows[1]!.intake?.state).not.toBe("answered");
   });
 });

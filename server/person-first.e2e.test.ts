@@ -160,9 +160,9 @@ it("stops the work for a typed stop that carries only the tab the person is on",
 }, hostTimeout(90_000));
 
 // The codex fake never answers turn/steer (FAKE_CODEX_STEER_HANG), so the driver times out and reports the steer as
-// "indeterminate": the words may already be in the running turn. Person-first still stops the held tool call that kept
-// the person waiting, but must not queue the words again, or the same message runs a second time.
-it("never queues an indeterminate steer again through person-first", async () => {
+// "indeterminate": the words may already be in the running turn, and nothing is in the send queue. Person-first must
+// neither queue the words again nor silently stop the running turn with nothing queued to answer next.
+it("never queues or silently stops an indeterminate steer through person-first", async () => {
   const folder = mkdtempSync(join(tmpdir(), "omb-person-first-indeterminate-"));
   const gate = join(folder, "hold.never");
   const owner = randomBytes(32).toString("base64url");
@@ -189,8 +189,6 @@ it("never queues an indeterminate steer again through person-first", async () =>
     const busy = async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)?.busy === true;
     const held = (rows: any[]) => rows.filter((message) => message.kind === "activity" && JSON.stringify(message.tool ?? {}).includes(HELD_COMMAND));
     const wasStopped = (rows: any[]) => rows.some((message) => message.kind === "activity" && /^Stopped a step that had run for \d+ s, to answer you first$/.test(message.tool?.name ?? ""));
-    // A re-queue is written to the follow-ups before person-first's stop line is appended, and a queued turn that is
-    // still running keeps its row, so the stop line is the event that makes this read final.
     const queuedWords = (): string[] => {
       const db = new DatabaseSync(join(fixture.info.dataDir, "messages.db"), { readOnly: true });
       try { return (db.prepare("SELECT payload FROM chat_followups WHERE kind = 'bot'").all() as Array<{ payload: string }>).map((row) => JSON.parse(row.payload).text as string); }
@@ -204,9 +202,12 @@ it("never queues an indeterminate steer again through person-first", async () =>
     expect(sent.status).toBe(202);
     expect(sent.body.steered).toBe(true);
 
-    await expect.poll(async () => wasStopped(await transcript()), { timeout: hostTimeout(30_000) }).toBe(true);
-    // The person-first stop alone must not start a new turn for words that may already be in the interrupted one.
+    // Wait past OMB_PERSON_FIRST_MS (1500 ms): person-first must not silently kill the turn with nothing queued.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(wasStopped(await transcript()), "person-first does not silently stop an indeterminate steer").toBe(false);
     expect(queuedWords(), "the indeterminate steer is not queued again").not.toContain(INDETERMINATE_QUESTION);
+    expect(await busy(), "the turn keeps running until released").toBe(true);
+    writeFileSync(gate, "release\n");
     await expect.poll(busy, { timeout: hostTimeout(15_000) }).toBe(false);
     expect(held(await transcript()), "the indeterminate steer is not run again").toHaveLength(1);
   } finally {
