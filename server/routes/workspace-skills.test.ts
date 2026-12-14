@@ -351,6 +351,8 @@ describe("a workspace skill route and a path segment that is not valid percent-e
     ["GET", `/api/workspace-skills/item/${BAD_PERCENT}/file`],
     ["POST", `/api/workspace-skills/item/${BAD_PERCENT}/duplicate`],
     ["DELETE", `/api/workspace-skills/linked-folders/${BAD_PERCENT}`],
+    ["PATCH", `/api/workspace-skills/plugins/${BAD_PERCENT}`],
+    ["DELETE", `/api/workspace-skills/plugins/${BAD_PERCENT}`],
   ])("answers %s %s with 400 instead of throwing", async (method, path) => {
     const reply = await callRoute(routes(), { method, path, auth: OWNER_AUTH });
     expect(reply.status).toBe(400);
@@ -359,6 +361,11 @@ describe("a workspace skill route and a path segment that is not valid percent-e
 
   it("still answers a well-formed id that names no skill", async () => {
     const reply = await callRoute(routes(), { method: "GET", path: "/api/workspace-skills/item/ws%3Amissing/file", auth: OWNER_AUTH });
+    expect(reply.status).toBe(404);
+  });
+
+  it("still answers a well-formed plugin name that names no plugin", async () => {
+    const reply = await callRoute(routes(), { method: "DELETE", path: "/api/workspace-skills/plugins/missing-plugin", auth: OWNER_AUTH });
     expect(reply.status).toBe(404);
   });
 });
