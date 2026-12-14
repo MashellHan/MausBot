@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "c02f615769dfce9468d0ef84b2b26bee1ecacd49",
-  "lastSyncedUpstreamTag": "v0.1.205-86-gc02f615769",
-  "lastSyncedAt": "2026-12-14",
+  "lastSyncedUpstreamSha": "e26a5c8e22092ccdf278ee8667fe775fa217c023",
+  "lastSyncedUpstreamTag": "v0.1.206-70-ge26a5c8e22",
+  "lastSyncedAt": "2026-12-15",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -236,7 +236,49 @@
     "#2648",
     "#2649",
     "#2650",
-    "#2651"
+    "#2651",
+    "#2734",
+    "#2735",
+    "#2736",
+    "#2737",
+    "#2738",
+    "#2739",
+    "#2740",
+    "#2741",
+    "#2742",
+    "#2743",
+    "#2744",
+    "#2745",
+    "#2746",
+    "#2747",
+    "#2748",
+    "#2749",
+    "#2750",
+    "#2751",
+    "#2752",
+    "#2753",
+    "#2754",
+    "#2755",
+    "#2756",
+    "#2757",
+    "#2758",
+    "#2759",
+    "#2760",
+    "#2761",
+    "#2762",
+    "#2763",
+    "#2764",
+    "#2765",
+    "#2766",
+    "#2767",
+    "#2768",
+    "#2769",
+    "#2770",
+    "#2771",
+    "#2772",
+    "#2773",
+    "#2774",
+    "#2775"
   ],
   "explicitDispositions": [
     {
@@ -4256,6 +4298,540 @@
         "#2621"
       ],
       "reason": "Batch 16: ported in #2621; 16-locale i18n synced in #2651."
+    },
+    {
+      "upstreamPrs": [
+        "#9596"
+      ],
+      "upstreamSha": "0cdf4f0661",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 17: Show and tell delivery, capture lifecycle, and picture controls held pending product decision (Q25 cont.)."
+    },
+    {
+      "upstreamPrs": [
+        "#9632"
+      ],
+      "upstreamSha": "067060f213",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 17: depends on absent published-apps/LocalAppCard.tsx in fork."
+    },
+    {
+      "upstreamPrs": [
+        "#9631"
+      ],
+      "upstreamSha": "270957d7b7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2734"
+      ],
+      "reason": "Batch 17: ported in #2734; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9626"
+      ],
+      "upstreamSha": "67aba255f0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2735"
+      ],
+      "reason": "Batch 17: ported in #2735; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9623"
+      ],
+      "upstreamSha": "ec694c9544",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2736"
+      ],
+      "reason": "Batch 17: ported in #2736; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9637"
+      ],
+      "upstreamSha": "f2f58354fa",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2738"
+      ],
+      "reason": "Batch 17: ported in #2738; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9633"
+      ],
+      "upstreamSha": "977232edd5",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 17: skill-burger IME composition fix for excluded upstream-only product."
+    },
+    {
+      "upstreamPrs": [
+        "#9634"
+      ],
+      "upstreamSha": "e16ca0f5d5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2740"
+      ],
+      "reason": "Batch 17: ported in #2740; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9635"
+      ],
+      "upstreamSha": "3fafc08b7e",
+      "decision": "ALREADY_IN_FORK",
+      "forkPrs": [
+        "#2007"
+      ],
+      "reason": "Batch 17: already covered by fork #2007 (server/routes/desktop-control-testing.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9656"
+      ],
+      "upstreamSha": "83544d2edf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2737"
+      ],
+      "reason": "Batch 17: ported in #2737; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9675"
+      ],
+      "upstreamSha": "8e58036bcb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2743"
+      ],
+      "reason": "Batch 17: ported in #2743; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9678"
+      ],
+      "upstreamSha": "3a4d7f992a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2744"
+      ],
+      "reason": "Batch 17: ported in #2744; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9695"
+      ],
+      "upstreamSha": "a099b340a2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2772"
+      ],
+      "reason": "Batch 17: ported in #2772; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9691"
+      ],
+      "upstreamSha": "59800d56e9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2762"
+      ],
+      "reason": "Batch 17: ported in #2762; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9671"
+      ],
+      "upstreamSha": "ca0dfda154",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2739"
+      ],
+      "reason": "Batch 17: ported in #2739; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9684"
+      ],
+      "upstreamSha": "a6f8aac555",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2741"
+      ],
+      "reason": "Batch 17: ported in #2741; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9660"
+      ],
+      "upstreamSha": "932ef443e9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2756"
+      ],
+      "reason": "Batch 17: ported in #2756; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9636"
+      ],
+      "upstreamSha": "a50a069896",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 17: depends on absent inbox/use-inbox-hold.ts in fork."
+    },
+    {
+      "upstreamPrs": [
+        "#9619"
+      ],
+      "upstreamSha": "5db53caa87",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2760"
+      ],
+      "reason": "Batch 17: ported in #2760; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9625"
+      ],
+      "upstreamSha": "1654525db8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2767"
+      ],
+      "reason": "Batch 17: ported in #2767; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9680"
+      ],
+      "upstreamSha": "6e5de1b037",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2761"
+      ],
+      "reason": "Batch 17: ported in #2761; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9641"
+      ],
+      "upstreamSha": "aaaa72eaff",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 17: grok-build bot-box proxy change deferred with Q12 grok-build prerequisite gap."
+    },
+    {
+      "upstreamPrs": [
+        "#9686"
+      ],
+      "upstreamSha": "be5aee2bd1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2774"
+      ],
+      "reason": "Batch 17: ported in #2774; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9650"
+      ],
+      "upstreamSha": "df0eb8da49",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2769"
+      ],
+      "reason": "Batch 17: ported in #2769; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9638"
+      ],
+      "upstreamSha": "3b65ac24dd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2755"
+      ],
+      "reason": "Batch 17: ported in #2755; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9681"
+      ],
+      "upstreamSha": "7641a483f9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2771"
+      ],
+      "reason": "Batch 17: ported in #2771; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9655"
+      ],
+      "upstreamSha": "169e17e927",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 17: depends on absent HandoffCard.tsx in fork."
+    },
+    {
+      "upstreamPrs": [
+        "#9642"
+      ],
+      "upstreamSha": "efcc80c8a2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2757"
+      ],
+      "reason": "Batch 17: ported in #2757; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9617"
+      ],
+      "upstreamSha": "ffd444a87b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2770"
+      ],
+      "reason": "Batch 17: ported in #2770; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9643"
+      ],
+      "upstreamSha": "73e2c63c7e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2763"
+      ],
+      "reason": "Batch 17: ported in #2763; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9693"
+      ],
+      "upstreamSha": "7f17c87d61",
+      "decision": "ALREADY_IN_FORK",
+      "forkPrs": [],
+      "reason": "Batch 17: origin/main already enables Antigravity usage limits in server/engine-limits.ts and server/routes/engine-limits.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9702"
+      ],
+      "upstreamSha": "665a5d0b18",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2758"
+      ],
+      "reason": "Batch 17: ported in #2758; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9704"
+      ],
+      "upstreamSha": "d146fa93be",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2742"
+      ],
+      "reason": "Batch 17: ported in #2742; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9705"
+      ],
+      "upstreamSha": "9aef169f60",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2745"
+      ],
+      "reason": "Batch 17: ported in #2745; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9709"
+      ],
+      "upstreamSha": "abf28e7e71",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2747"
+      ],
+      "reason": "Batch 17: ported in #2747; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9710"
+      ],
+      "upstreamSha": "00bad21147",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2751"
+      ],
+      "reason": "Batch 17: ported in #2751; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9716"
+      ],
+      "upstreamSha": "f76e9eeeae",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2746"
+      ],
+      "reason": "Batch 17: ported in #2746; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9658"
+      ],
+      "upstreamSha": "5f87e14084",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2765"
+      ],
+      "reason": "Batch 17: ported in #2765; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9630"
+      ],
+      "upstreamSha": "3e3059ba5d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2773"
+      ],
+      "reason": "Batch 17: ported in #2773; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9718"
+      ],
+      "upstreamSha": "a3763315d7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2750"
+      ],
+      "reason": "Batch 17: ported in #2750; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9145"
+      ],
+      "upstreamSha": "53ac468afd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2768"
+      ],
+      "reason": "Batch 17: ported in #2768; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9706"
+      ],
+      "upstreamSha": "40ce3988e6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2753"
+      ],
+      "reason": "Batch 17: ported in #2753; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9715"
+      ],
+      "upstreamSha": "de66a168d0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2748"
+      ],
+      "reason": "Batch 17: ported in #2748; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9720"
+      ],
+      "upstreamSha": "c189297f42",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2764"
+      ],
+      "reason": "Batch 17: ported in #2764; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9711"
+      ],
+      "upstreamSha": "7ad250f4ca",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2749"
+      ],
+      "reason": "Batch 17: ported in #2749; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9713"
+      ],
+      "upstreamSha": "6d153f7585",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2752"
+      ],
+      "reason": "Batch 17: ported in #2752; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9712"
+      ],
+      "upstreamSha": "fb3dd8ecfa",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2754"
+      ],
+      "reason": "Batch 17: ported in #2754; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9645"
+      ],
+      "upstreamSha": "3833d03773",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 17: upstream README.md host-control section absent in MausBot fork."
+    },
+    {
+      "upstreamPrs": [
+        "#9620"
+      ],
+      "upstreamSha": "f6a19804e6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2759"
+      ],
+      "reason": "Batch 17: ported in #2759; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9677"
+      ],
+      "upstreamSha": "e26a5c8e22",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2766"
+      ],
+      "reason": "Batch 17: ported in #2766; 16-locale i18n synced in #2775."
     }
   ],
   "historicalGapBackfill": {
