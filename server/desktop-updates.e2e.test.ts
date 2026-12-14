@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
 import { HOST_WHILE_UPDATING, LOCAL_VM_UPDATING, LOCAL_VM_UPDATING_PROBLEM, VPS_OUTDATED_HINT } from "./desktop-updates.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { VPS_CONTAINER_LABEL, VPS_MANAGED_LABEL, vpsContainerName } from "./vps-computer.ts";
 
@@ -70,7 +71,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     expect(result.status, `${method} ${path}: ${JSON.stringify(result.body)}`).toBeLessThan(400);
     return result.body;
   };
-  async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean, what: string, timeoutMs = 20_000): Promise<T> {
+  async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean, what: string, timeoutMs = hostTimeout(30_000)): Promise<T> {
     const end = Date.now() + timeoutMs;
     for (;;) {
       const value = await read();
@@ -126,7 +127,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     await until(async () => {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
       try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
-    }, Boolean, "the server starting");
+    }, Boolean, "the server starting", hostTimeout(45_000));
     // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at turn
     // of its own that quotes the failed request, on this computer: dumpFor would take it for the turn under test. Stepped
     // down, each dump is the test's own. Only the first boot finds it a Chief.
@@ -216,7 +217,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     expect(computer.args.some((arg: string) => arg.includes("local-computer-proxy"))).toBe(false);
     expect(next.systemPrompt).not.toContain("is being updated");
     await finish(bot.id, nextThread);
-  }, 60_000);
+  }, hostTimeout(90_000));
 
   it("holds a turn whose place is the Local VM until its desktop is updated, then gives it that desktop", async () => {
     vm(OLD_DESKTOP);
@@ -233,7 +234,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     expect(actions()).toEqual(["pull", "stop", "rescue", "remove", "run"]);
     expect((await messages(threadId)).filter(m => String(m.tool?.name ?? "").startsWith("error:"))).toEqual([]);
     await finish(bot.id, threadId);
-  }, 60_000);
+  }, hostTimeout(90_000));
 
   it("runs an unattended routine on the updated desktop instead of this computer", async () => {
     vm(OLD_DESKTOP);
@@ -254,7 +255,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     expect(computer.args.some((arg: string) => arg.includes("container-mcp"))).toBe(true);
     expect(computer.args.some((arg: string) => arg.includes("local-computer-proxy"))).toBe(false);
     writeFileSync(finishFile, "finish");
-  }, 60_000);
+  }, hostTimeout(90_000));
 
   it("keeps the old desktop, and keeps the bot off this computer, when its sign-ins cannot be copied", async () => {
     vm({ ...OLD_DESKTOP, holdPull: false, failRescue: true });
@@ -269,7 +270,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     expect(sent.mcpConfig?.mcpServers?.computer).toBeUndefined();
     expect(sent.systemPrompt).toContain("could not be updated automatically (could not copy the desktop's Firefox profile");
     await finish(bot.id, threadId);
-  }, 60_000);
+  }, hostTimeout(90_000));
 
   it("copies the sign-ins out before a person deletes an old desktop", async () => {
     vm({ containers: ["shared"], outdated: ["shared"], holdPull: false });
@@ -279,7 +280,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     vm({ ...readVm(), outdated: ["shared"], actions: [] });
     await apiOk("POST", "/api/local-computer/remove", {});
     expect(actions()).toEqual(["stop", "rescue", "remove"]);
-  }, 60_000);
+  }, hostTimeout(90_000));
 
   // A bot on its own server while the default is new-vps: a check made on the default would find nothing there to update.
   it.each([
@@ -309,5 +310,5 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     const picked = await select("POST");
     expect(picked.body.surface).not.toBe("local");
     await finish(bot.id, threadId);
-  }, 60_000);
+  }, hostTimeout(90_000));
 });

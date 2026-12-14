@@ -19,7 +19,7 @@ function section(start, end) {
 }
 const functions = section("function ensureManagedDesktop()", "function syncDesktopMutationToken(");
 const registrations = section("const workspaceOnly =", "const savedWorkspace =");
-const credentialStore = section("const credentialRecordStore =", "let activeSignIn =");
+const credentialStore = section("const cloudEncryption =", "let activeSignIn =");
 const ORIGIN = "http://127.0.0.1:48799";
 const STAGE = "11111111-1111-4111-8111-111111111111";
 const DEVICE = "22222222-2222-4222-8222-222222222222";
@@ -52,6 +52,7 @@ function fixture({ sessionOnly = false, privateFile = false } = {}) {
   const context = vm.createContext({
     AbortController, AbortSignal, Date, Headers, setTimeout, clearTimeout, path, randomUUID, Buffer,
     app: { isPackaged: true, getPath: () => "/unused-synthetic-backup-fixture", getVersion: () => "fixture" },
+    safeStorage: { isAsyncEncryptionAvailable: async () => false, getSelectedStorageBackend: () => "basic_text", encryptStringAsync: async () => { throw new Error("unexpected encrypt"); }, decryptStringAsync: async () => { throw new Error("unexpected decrypt"); } },
     SESSION_CREDENTIALS: sessionOnly, PRIVATE_FILE_CREDENTIALS: privateFile,
     os: { hostname: () => "Fixture computer" }, process: { platform: "fixture" },
     createManagedDesktopStore: options => {
