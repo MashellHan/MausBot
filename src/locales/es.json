@@ -6240,7 +6240,6 @@
   "teamMemory.restore": "Restaurar el texto",
   "teamMemory.searchable": "Buscable",
   "teamMemory.unpin": "Dejar de fijar {name}",
-  "teamMemory.unsaved": "Tu borrador sin guardar: {text}",
   "teamMove.blockedChief": "Tu jefe de gabinete se queda en My Cloud",
   "teamMove.blockedDefault": "{name} se queda aquí: cada persona del equipo tiene el suyo",
   "teamMove.blockedLast": "Deja al menos un bot en My Cloud",
