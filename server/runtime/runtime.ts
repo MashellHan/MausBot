@@ -452,11 +452,7 @@ export class Runtime {
     const now = this.clock.now();
     const root = n.parentId ? this.store.get(n.rootId) : n;
     if (!root) { this.log(`dispatch(${n.id}): root ${n.rootId} is missing`); return false; }
-    let input: RunInput;
-    let delivered: string[];
-    let carrying: string[];
-    let carried: Set<string>;
-    let interruption: boolean;
+    let input: RunInput, delivered: string[], carrying: string[], carried: Set<string>, reported: Assignment[], interruption: boolean;
     try {
       const children = this.store.children(n.id);
       // Every settled result, not only new ones: the host keeps reports out of the transcript it replays.
@@ -471,6 +467,8 @@ export class Runtime {
       const turn: RunInput["turn"] = resumed ? "resume" : n.restart === "rerun" ? "rerun" : n.answer !== undefined ? "answered"
         : n.continuation ? "continued" : "first";
       const meta = interruption ? undefined : this.safe("restartMeta", () => this.runner.restartMeta?.(n, children)) ?? undefined;
+      reported = turn === "resume" ? settled : [];
+      for (const child of reported) { const withheld = this.runner.validate(child, n); child.delivered = { at: now, ...(withheld ? { withheld } : {}) }; }
       input = {
         turn,
         resumed: turn !== "first",
@@ -499,6 +497,7 @@ export class Runtime {
         this.store.update(n, { kind: "admitted", at: now, detail: "admitted" });
         this.store.update(n, { kind: "started", at: now, detail: `running: turn ${n.executions}${resumed ? " (resume)" : ""}, level ${n.level}` });
         if (root.id !== n.id) this.store.update(root);
+        for (const child of reported) this.store.update(child);
         this.store.markDelivered(delivered, now);
       });
     } catch (error) {
@@ -506,7 +505,7 @@ export class Runtime {
       return false;
     }
     this.heldFor.delete(n.id);
-    this.touch(n, root);
+    this.touch(n, root, ...reported);
     const controller = new AbortController();
     const live: LiveTurn = { controller, rootId: root.id, activeAt: this.clock.monotonic(), interruption, carried };
     this.turns.set(n.id, live);
