@@ -5554,7 +5554,6 @@
   "grokMove.count.routines": "例行任务",
   "grokMove.count.skills": "技能",
   "grokMove.error.credentials": "这里面有密码或密钥，所以没有读取任何内容：{keys}。请让 Bot 去掉它们重新写一次。",
-  "grokMove.error.cutOff": "你的 Bot 的回复看起来被截断了。请让它在同一个聊天里以同样的格式再发剩下的部分，然后把两段都粘贴进来。",
   "grokMove.error.newerVersion": "这是为更新的 MausBot 写的。请先更新应用，然后重试。",
   "grokMove.error.notExport": "这看起来不像你的 Bot 写出的内容。请拷贝它的完整回复，或选择它生成的文件。",
   "grokMove.error.tooLarge": "这超过了 4 MB。请让 Bot 拆成几条消息。",
