@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 
 import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, stripCredentialEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
 import { openStartupModelCatalog, startupRefreshNow } from "../../startup-model-catalog.ts";
-import { acpModelCatalog, acpModelCatalogSource } from "./model-catalog.ts";
+import { acpModelCatalog, acpModelCatalogSource, type CatalogContext } from "./model-catalog.ts";
 import { acpDiscoveryProblem } from "./custom-model-catalog.ts";
 import { decodeInjectId } from "../local-inject.ts";
 import { DeviceAuthController, deviceAuthInstanceSurface, type DeviceSignIn } from "../device-auth.ts";
@@ -128,6 +128,8 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
   ): ModelCatalog | Promise<ModelCatalog>;
   /** Some managed agents are not probed at app startup; their Refresh is the only lookup. */
   resolveModelsOnCreate?: boolean;
+  /** Lifetime of the account whose last-good models may stand in for a failed read. */
+  modelCatalogContext?(environment: Record<string, string | undefined>): CatalogContext;
   modelConfigMtimeMs?(environment: Record<string, string | undefined>): number | undefined;
   /** Native-protocol log label, e.g. "grok.acp". */
   nativeSource: string;
@@ -377,11 +379,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         return env;
       };
       const source = acpModelCatalogSource(DRIVER_KIND, config.cli);
+      const modelContext = support.modelCatalogContext;
       const catalog = acpModelCatalog({
         instanceId, source,
+        prepare: modelContext && (() => { const env = childEnv(); return { env, context: modelContext(env) }; }),
         fixed: support.models,
         startFromSaved: Boolean(support.resolveModels) && support.resolveModelsOnCreate === false,
-        resolve: support.resolveModels && ((fresh) => { const env = childEnv(); return support.resolveModels!(env, config, instanceId, fresh, spawnAllowEnv(input.environment, env, support.credentialEnv)); }),
+        resolve: support.resolveModels && ((fresh, env = childEnv()) => support.resolveModels!(env, config, instanceId, fresh, spawnAllowEnv(input.environment, env, support.credentialEnv))),
         explain: (error) => acpDiscoveryProblem(error, support.classifyError),
       });
       const refreshModels = (fresh?: boolean) => catalog.refresh(fresh);
@@ -390,7 +394,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         startupModelRefresh = (await openStartupModelCatalog({
           instanceId, source,
           use: (saved) => { catalog.models = saved; startupSaved = true; },
-          current: () => catalog.models,
+          current: () => catalog.startupModels,
           refresh: refreshModels,
           modelConfigMtimeMs: () => support.modelConfigMtimeMs?.(childEnv()),
         }))?.pending ?? null;
