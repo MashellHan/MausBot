@@ -1846,4 +1846,86 @@ describe("persistent Mini App frame", () => {
       container.remove();
     }
   });
+
+  it("rejects spoofed userActivated without host engagement, keeps batch engagement after host-engaged first action, and clears on blur/hide", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const hasFocusSpy = vi.spyOn(window.document, "hasFocus").mockReturnValue(true);
+    const visSpy = vi.spyOn(window.document, "visibilityState", "get").mockReturnValue("visible");
+    Object.defineProperties(container, { clientWidth: { value: 600, configurable: true }, clientHeight: { value: 700, configurable: true } });
+
+    const mount = mountMiniAppFrame({ container, document, state, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage");
+    const sendOpaque = (data: unknown) => window.dispatchEvent(new MessageEvent("message", {
+      source: view as unknown as MessageEventSource,
+      origin: "null",
+      data,
+    }));
+
+    try {
+      // Uninitialized frame is rejected and logged
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "batch-uninit", requestKey: "req-u1", action: { kind: "update-record" }, userActivated: true });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "batch-uninit")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "batch-uninit")?.[0]).toMatchObject({ status: 503, code: "action_unavailable" });
+      expect(warnSpy).toHaveBeenCalledWith("[mini-app:action]", "action_unavailable", expect.objectContaining({ appId: app.id }));
+
+      sendOpaque({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+
+      // Spoofed userActivated: true without host-observed engagement MUST be rejected with not_engaged
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "spoof-1", requestKey: "req-s1", userActivated: true, action: { kind: "update-record" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "spoof-1")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "spoof-1")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+      expect(fixture.api).not.toHaveBeenCalled();
+
+      // Host-engaged first click (pointerenter + window focus + iframe focus) succeeds,
+      // then subsequent item in batch succeeds even if iframe loses focus (e.g. btn.disabled = true).
+      mount.iframe.dispatchEvent(new Event("pointerenter"));
+      window.dispatchEvent(new Event("focus"));
+      mount.iframe.focus();
+      mount.iframe.dispatchEvent(new Event("focus"));
+      fixture.api.mockResolvedValueOnce({ ok: true, affected: 1 }).mockResolvedValueOnce({ ok: true, affected: 1 });
+
+      sendOpaque({
+        mausMiniApp: 1,
+        type: "action-invoke",
+        id: "batch-1",
+        requestKey: "req-b1",
+        action: { kind: "update-record", table: "items", where: { id: "row-1" }, set: { status: "done" } },
+      });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "batch-1")).toBe(true));
+
+      mount.iframe.dispatchEvent(new Event("blur"));
+      sendOpaque({
+        mausMiniApp: 1,
+        type: "action-invoke",
+        id: "batch-2",
+        requestKey: "req-b2",
+        action: { kind: "update-record", table: "items", where: { id: "row-2" }, set: { status: "done" } },
+      });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "batch-2")).toBe(true));
+
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "batch-1")?.[0]).toMatchObject({ type: "action-result", id: "batch-1", result: { ok: true, affected: 1 } });
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "batch-2")?.[0]).toMatchObject({ type: "action-result", id: "batch-2", result: { ok: true, affected: 1 } });
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      // Window blur clears batch engagement even if focus returns later without new host engagement
+      window.dispatchEvent(new Event("blur"));
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "batch-after-blur", requestKey: "req-ab", action: { kind: "update-record" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "batch-after-blur")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "batch-after-blur")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+      expect(warnSpy).toHaveBeenCalledWith("[mini-app:action]", "not_engaged", expect.objectContaining({ appId: app.id }));
+
+      // Hidden document still rejects
+      visSpy.mockReturnValue("hidden");
+      container.ownerDocument.dispatchEvent(new Event("visibilitychange"));
+      sendOpaque({ mausMiniApp: 1, type: "action-invoke", id: "batch-hidden", requestKey: "req-hid", action: { kind: "update-record" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "batch-hidden")).toBe(true));
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "batch-hidden")?.[0]).toMatchObject({ status: 403, code: "not_engaged" });
+    } finally {
+      warnSpy.mockRestore();
+      hasFocusSpy.mockRestore();
+      visSpy.mockRestore();
+      mount.retire();
+    }
+  });
 });

@@ -79,6 +79,12 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   const onMove = (event: PointerEvent) => { last = { x: event.clientX, y: event.clientY }; };
   const onGone = () => { last = null; };
   const onLeft = () => { entered = false; over = false; touchAt = -Infinity; };
+  const onWinFocus = () => {
+    // Window reactivation can fire after pointerenter while hovering an inactive window;
+    // clear focus-entry state without wiping pointer-hover state (`over`).
+    entered = false;
+    touchAt = -Infinity;
+  };
   iframe.addEventListener("pointerenter", onEnter);
   iframe.addEventListener("pointerleave", onLeave);
   iframe.addEventListener("pointerdown", onFrameTouch);
@@ -91,7 +97,7 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   doc.addEventListener("pointermove", onMove, { capture: true, passive: true });
   doc.documentElement.addEventListener("mouseleave", onGone);
   win?.addEventListener("blur", soon);
-  win?.addEventListener("focus", onLeft);
+  win?.addEventListener("focus", onWinFocus);
   return {
     engaged: () => {
       if (doc.activeElement !== iframe) {
@@ -118,7 +124,7 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
       doc.removeEventListener("pointermove", onMove, { capture: true });
       doc.documentElement.removeEventListener("mouseleave", onGone);
       win?.removeEventListener("blur", soon);
-      win?.removeEventListener("focus", onLeft);
+      win?.removeEventListener("focus", onWinFocus);
     },
   };
 }
