@@ -1430,7 +1430,19 @@ export class Store {
           Object.assign(task, { [key]: structuredClone(patch[key]) });
         }
       }
+      if (patch.unread === true && !taskCountsAsBotUnread(task)) {
+        const fallback = (bot.tasks ?? [])
+          .filter((candidate) => !candidate.routineRunId && candidate.archivedAt === undefined)
+          .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0];
+        if (fallback) fallback.unread = true;
+      }
       bot.unread = bot.tasks!.some(taskCountsAsBotUnread);
+    } else if (patch.unread === true && bot.tasks?.length) {
+      const fallback = bot.tasks
+        .filter((candidate) => !candidate.routineRunId && candidate.archivedAt === undefined)
+        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0];
+      if (fallback) fallback.unread = true;
+      bot.unread = bot.tasks.some(taskCountsAsBotUnread);
     }
     if (wideningToolScope) {
       // New authority goes live only after its durable save succeeds.
