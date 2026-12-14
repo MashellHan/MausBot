@@ -5734,7 +5734,6 @@
   "teamMemory.restore": "Metni geri yükle",
   "teamMemory.searchable": "Aranabilir",
   "teamMemory.unpin": "{name} notunun sabitlemesini kaldır",
-  "teamMemory.unsaved": "Kaydedilmemiş taslağınız: {text}",
   "teamMove.blockedChief": "Kurmay Başkanın Cloud'umda kalır",
   "teamMove.blockedDefault": "{name} burada kalır: ekipteki herkesin kendine ait bir tane var",
   "teamMove.blockedLast": "Cloud'umda en az bir bot bırak",
