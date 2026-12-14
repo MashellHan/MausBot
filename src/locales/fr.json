@@ -3813,7 +3813,6 @@
   "teamMemory.source": "de {name}",
   "teamMemory.sourceQuote": "source : « {quote} »",
   "teamMemory.title": "Mémoire du département {name}",
-  "teamMemory.unsaved": "Votre brouillon non enregistré : {text}",
   "teamMemory.waiting": "En attente de vous",
   "teamMemory.you": "vous",
   "teamMove.blockedChief": "Votre chef de cabinet reste sur My Cloud",
