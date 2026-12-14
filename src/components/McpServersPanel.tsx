@@ -25,6 +25,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 
 import { McpAppsSwitch } from "./McpAppsSwitch";
 import { Switch } from "./SettingsPrimitives";
+import { TooltipIconButton } from "./TooltipIconButton";
 import { ClaudeCodeSwitches } from "./ClaudeCodeSwitches";
 import { HostedMcpIcon } from "./HostedMcpIcon";
 import { HostedMcpAppCard, McpSignInProgress, OwnMcpServerTile, mcpProbeFailureReason, type McpProbeSnapshot } from "./McpServerHostedCards";
@@ -677,8 +678,8 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
                       <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => void test(server)} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40">
                         {busy === `test:${server.name}` ? <Loader2 size={14} className="animate-spin" /> : <FlaskConical size={14} />} {t("mcp.test")}
                       </button>
-                      <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => openEditor(server.name)} className="rounded-lg p-2 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40" aria-label={t("mcp.editAria", { name: server.name })}><Pencil size={14} /></button>
-                      <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => void remove(server)} className="rounded-lg p-2 text-ink-secondary hover:bg-danger/10 hover:text-danger disabled:opacity-40" aria-label={t("mcp.removeAria", { name: server.name })}><Trash2 size={14} /></button>
+                      <TooltipIconButton disabled={busy !== null || signingIn !== null} onClick={() => openEditor(server.name)} className="rounded-lg p-2 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40" aria-label={t("mcp.editAria", { name: server.name })} tooltip={t("mcp.editAria", { name: server.name })}><Pencil size={14} /></TooltipIconButton>
+                      <TooltipIconButton disabled={busy !== null || signingIn !== null} onClick={() => void remove(server)} className="rounded-lg p-2 text-ink-secondary hover:bg-danger/10 hover:text-danger disabled:opacity-40" aria-label={t("mcp.removeAria", { name: server.name })} tooltip={t("mcp.removeAria", { name: server.name })}><Trash2 size={14} /></TooltipIconButton>
                       <span className="ml-1 flex items-center">
                         {busy === `toggle:${server.name}` && <Loader2 size={13} className="mr-1.5 animate-spin text-ink-secondary" />}
                         <Switch
