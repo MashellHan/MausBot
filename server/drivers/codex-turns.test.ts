@@ -712,7 +712,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(turnText(fourth)).toContain("fourth");
   });
 
-  it("saves a conversation's thread but not one no later turn resumes", async () => {
+  it("saves a conversation's thread on disk, while keeping an ephemeral room thread warm without saving it", async () => {
     await fx.create({ mode: "resume" });
     const threadStart = async (dumpName: string, threadId: string, ephemeral?: boolean) => {
       process.env.FAKE_CODEX_DUMP = join(fx.scratch, dumpName);
@@ -724,14 +724,14 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       const seen = JSON.parse(readFileSync(join(fx.scratch, dumpName), "utf8")) as { pid: number; calls: Array<{ method: string; params: Record<string, unknown> }> };
       return { pid: seen.pid, ephemeral: seen.calls.filter((call) => call.method === "thread/start").map((call) => call.params.ephemeral) };
     };
-    // A one-to-one chat resumes its thread next turn, so Codex keeps it.
+    // A one-to-one chat resumes its thread next turn, so Codex saves it.
     const chat = await threadStart("chat.json", "t-chat");
     expect(chat.ephemeral).toEqual([false]);
     expect(processIsAlive(chat.pid)).toBe(true);
-    // A room turn sends the whole conversation each time and never resumes: nothing is saved, and no kept process sits idle.
+    // An ephemeral room thread is not saved to Codex history, while its warm process stays alive for subsequent room turns.
     const room = await threadStart("room.json", "t-room", true);
     expect(room.ephemeral).toEqual([true]);
-    await expect.poll(() => processIsAlive(room.pid)).toBe(false);
+    expect(processIsAlive(room.pid)).toBe(true);
   });
 
   it("delivers team roster updates in-turn without injecting developer blocks or resetting the session", async () => {

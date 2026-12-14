@@ -97,6 +97,27 @@ export function createReadOnlyToolScope(
     };
   }
 
+  if (support === "native-deny-and-mcp") {
+    // Engines like Claude Code (`--disallowedTools`) require `native:*` in allow and exclude built-in tools by name.
+    const scope: ToolScope = {
+      allow: ["native:*", ...agentAllows],
+      deny: [
+        "native:Bash",
+        "native:Edit",
+        "native:Write",
+        "native:MultiEdit",
+        "native:NotebookEdit",
+        "native:AskUserQuestion",
+        ...DENIED_MCP_SERVERS,
+      ],
+    };
+    const parsed = parseToolScope(scope);
+    if (!parsed.ok || !parsed.scope) {
+      throw new Error(parsed.ok ? "Invalid empty read-only tool scope." : parsed.error);
+    }
+    return parsed.scope;
+  }
+
   const nativeAllows = [...policy.allowedNativeReadTools].map((name) => `native:${name}`);
   const scope: ToolScope = {
     allow: [...nativeAllows, ...agentAllows],
