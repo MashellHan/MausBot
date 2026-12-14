@@ -1411,9 +1411,9 @@ function operatorPrices(): PriceList | null {
   return entitled("billing") && cfg.billing?.prices && Object.keys(cfg.billing.prices).length ? cfg.billing.prices : null;
 }
 
-const attributeUsage = createUsageAttribution({ section: (botId) => store.bot(botId)?.section, threadTrigger: (threadId) => turnTriggers.get(threadId), routineWriter: (id) => { const key = cloudRoutineAuthors?.writer(id); return key ? teamOwners.people?.list().find((one) => personKey({ id: "", email: one.email }) === key)?.email : undefined; } }); const usageCapGate = createUsageCapGate({ dataDir: DATA_DIR, caps: () => cfg.usageCaps, botName: (botId) => store.bot(botId)?.name, language: () => appLanguage(), log: (line) => console.log(line), notice: (aboutBotId, title, body) => { const bot = store.bot(aboutBotId ?? "") ?? store.bots[0]; if (bot) broadcast({ kind: "notify", notification: logNotification(buildSpendNotification({ id: bot.id, name: bot.name }, bot.threadId, { title, body })) }, { adminOnly: true }); } }); const threadStanding = (botId: string, threadId: string): ThreadStanding => { const owner = directRequestOwners.get(threadId); return { unattended: isUnattended(botId, threadId), automation: owner?.automation, origin: owner?.origin?.kind }; }; const routineTriggerOf = (threadId: string) => { const run = activeRoutineRunForThread(threadId); return run ? run.triggerSource ?? (run.manual ? "manual" : "schedule") : undefined; }; function bookTurnUsage(row: Omit<UsageRow, "at" | "costSource">, tokensReported = true, notificationThreadId = row.threadId): void {
+const attributeUsage = createUsageAttribution({ section: (botId) => store.bot(botId)?.section, threadTrigger: (threadId) => turnTriggers.get(threadId), routineWriter: (id) => { const key = cloudRoutineAuthors?.writer(id); return key ? teamOwners.people?.list().find((one) => personKey({ id: "", email: one.email }) === key)?.email : undefined; } }); const usageCapGate = createUsageCapGate({ dataDir: DATA_DIR, caps: () => cfg.usageCaps, botName: (botId) => store.bot(botId)?.name, language: () => appLanguage(), log: (line) => console.log(line), notice: (aboutBotId, title, body) => { const bot = store.bot(aboutBotId ?? "") ?? store.bots[0]; if (bot) broadcast({ kind: "notify", notification: logNotification(buildSpendNotification({ id: bot.id, name: bot.name }, bot.threadId, { title, body })) }, { adminOnly: true }); } }); const threadStanding = (botId: string, threadId: string): ThreadStanding => { const owner = directRequestOwners.get(threadId); return { unattended: isUnattended(botId, threadId), automation: owner?.automation, origin: owner?.origin?.kind }; }; const routineTriggerOf = (threadId: string) => { const run = activeRoutineRunForThread(threadId); return run ? run.triggerSource ?? (run.manual ? "manual" : "schedule") : undefined; }; function bookTurnUsage(row: Omit<UsageRow, "at" | "costSource">, tokensReported = true, notificationThreadId = row.threadId, trace = usageTrace.settle(row.threadId)): void {
   const cost = tokensReported || row.costUsd !== null ? ledgerCost(row, operatorPrices()) : { costUsd: null };
-  const booked = attributeUsage({ ...row, ...cost, billing: row.billing ?? registry.lastSnapshot(row.instanceId)?.billing, ...usageTrace.settle(row.threadId), at: new Date().toISOString() });
+  const booked = attributeUsage({ ...row, ...cost, billing: row.billing ?? registry.lastSnapshot(row.instanceId)?.billing, ...trace, at: new Date().toISOString() });
   // The append is async; noteSpend counts the row from memory until it lands, so the cap check sees it.
   noteSpend(DATA_DIR, booked, appendUsage(DATA_DIR, booked));
   const state = spendState(cfg, DATA_DIR);
@@ -6745,6 +6745,20 @@ bus.subscribe((event: RuntimeEvent) => {
       turnUsage.delete(event.threadId);
       const lastContext = turnContext.get(event.threadId);
       turnContext.delete(event.threadId);
+      const bookCompletedModels = (
+        booked: Omit<UsageRow, "at" | "costSource" | "model" | "input" | "output" | "costUsd">,
+        fallbackModel: string,
+        tokens: { input?: number; output?: number; cachedInput?: number } | undefined,
+      ) => {
+        const trace = usageTrace.settle(booked.threadId);
+        if (event.modelUsage) {
+          for (const [model, share] of Object.entries(event.modelUsage)) {
+            bookTurnUsage({ ...booked, model, input: share.input, output: share.output, cachedInput: share.cachedInput, costUsd: share.costUsd }, true, undefined, trace);
+          }
+          return;
+        }
+        bookTurnUsage({ ...booked, model: fallbackModel, input: tokens?.input ?? 0, output: tokens?.output ?? 0, ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}), costUsd: event.cost ?? null }, Boolean(tokens), undefined, trace);
+      };
       if (bot) {
         const resourceOwner = turnResourceOwners.get(event.threadId);
         const generation = directTurnGenerationByThread.get(event.threadId);
@@ -6790,24 +6804,21 @@ bus.subscribe((event: RuntimeEvent) => {
           ? `${measuredSelection.instanceId}:${routedModel ?? measuredSelection.model}` : undefined });
         const promptBytes = turnPromptBytes.get(event.threadId);
         turnPromptBytes.delete(event.threadId);
-        bookTurnUsage({
+        const booked = {
           botId: bot.id,
           botName: bot.name,
           threadId: event.threadId,
           instanceId: selection.instanceId,
           driverKind: registry.get(selection.instanceId)?.driverKind ?? "unknown",
-          model: routedModel ?? selection.model,
-          input: tokens?.input ?? 0,
-          output: tokens?.output ?? 0,
-          ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
           ...(promptBytes ? { promptBytes } : {}),
-          costUsd: event.cost ?? null,
           trigger: routineRun
             ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
             : internal
               ? { kind: "bot", ...(settledTask?.openedBy?.botId ? { botId: settledTask.openedBy.botId } : {}) }
               : turnTriggers.get(event.threadId) ?? { kind: "owner" },
-        }, Boolean(tokens));
+        } satisfies Omit<UsageRow, "at" | "costSource" | "model" | "input" | "output" | "costUsd">;
+        // One turn that ran several models is a row each, so a model's spend is its own; the trace settles once for all of them.
+        bookCompletedModels(booked, routedModel ?? selection.model, tokens);
         const digestSettled = completedTurnId ? scheduleTurnDigest({
             botId: bot.id,
             botName: bot.name,
@@ -6854,21 +6865,17 @@ bus.subscribe((event: RuntimeEvent) => {
         roomMemberContexts.record(publicThreadId, speaker.botId, compactionReading(registry.get(event.providerInstanceId ?? selection?.instanceId ?? "")?.adapter.capabilities, lastContext), selection?.model, selection && registry.get(selection.instanceId)?.models);
         const promptBytes = turnPromptBytes.get(event.threadId);
         turnPromptBytes.delete(event.threadId);
-        bookTurnUsage({
+        const booked = {
           botId: speaker.botId, botName: speaker.name,
           threadId: publicThreadId,
           instanceId: selection?.instanceId ?? "unknown",
           driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
-          model: selection?.model ?? "unknown",
-          input: tokens?.input ?? 0,
-          output: tokens?.output ?? 0,
-          ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
           ...(promptBytes ? { promptBytes } : {}),
-          costUsd: event.cost ?? null,
           trigger: routineRun
             ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
             : turnTriggers.get(publicThreadId) ?? { kind: "owner" },
-        }, Boolean(tokens));
+        } satisfies Omit<UsageRow, "at" | "costSource" | "model" | "input" | "output" | "costUsd">;
+        bookCompletedModels(booked, selection?.model ?? "unknown", tokens);
         void flushUsageLedger(DATA_DIR).then(() => {
           groupUsageReader.refresh();
           const current = store.group(group.id);
