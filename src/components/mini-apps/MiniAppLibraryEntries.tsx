@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { LEGACY_MINI_APP_IDS } from "../../../shared/mini-app-release-packages";
 import { DEFAULT_MINI_APP_KINDS, type DefaultMiniAppKind, type MiniAppDefaultsResult, type MiniAppSummary } from "../../../shared/mini-apps";
@@ -10,6 +11,7 @@ import { miniAppDisplayName } from "./mini-app-display";
 import { hongguoText } from "./hongguo-copy";
 import type { MiniAppUpdateCandidate, MiniAppUpdateInfo } from "./mini-app-update";
 import { useMiniAppLongPressReorder } from "./mini-app-reorder";
+import { MiniAppDragOverlay, MiniAppDropLine } from "./MiniAppDragOverlay";
 import { canRunMiniAppFrame } from "./native-frame-guard";
 
 export const shippedAppDetails = (kind: DefaultMiniAppKind) => kind === "bookkeeping"
@@ -78,12 +80,13 @@ export function MiniAppLibraryEntries({
   const activeOrderedIds = inventory.filter((app) => app.status === "active").map((app) => app.id);
   const actionDisabled = busyKind !== null || updatingAppId !== null;
   const canReorder = owner === true && frameGuard && !actionDisabled && Boolean(onReorder);
-  const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
+  const { draggingId, dropTarget, dragPreview, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
     appIds: activeOrderedIds,
     enabled: canReorder,
     tabListRef: libraryRef,
     onReorder,
   });
+  const draggedApp = draggingId ? inventory.find((app) => app.id === draggingId) ?? null : null;
   const availableCandidate = selectedUpdate?.status === "available" ? selectedUpdate.available : null;
 
   return <div ref={libraryRef} data-mini-app-library className="space-y-4">
@@ -111,16 +114,15 @@ export function MiniAppLibraryEntries({
         const canDragItem = Boolean(app && app.status === "active" && canReorder);
         const isDragging = Boolean(app && draggingId === app.id);
         const drop = app && dropTarget?.id === app.id && !isDragging ? dropTarget.place : null;
-        const dropIndicator = drop === "before"
-          ? "shadow-[-2px_0_var(--color-accent)]"
-          : drop === "after"
-            ? "shadow-[2px_0_var(--color-accent)]"
-            : "";
         return <li key={kind} data-mini-app-catalog={kind} data-mini-app-state={state}
           data-mini-app-item={app?.status === "active" ? app.id : undefined}
           data-mini-app-dragging={isDragging ? "true" : undefined}
           data-mini-app-drop={drop ?? undefined}
-          className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform motion-reduce:transition-none ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
+          className={cn(
+            "relative flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
+            isDragging && "opacity-40 scale-[0.985] motion-reduce:scale-100",
+          )}>
+          <MiniAppDropLine place={drop} />
           <button type="button" data-mini-app-grid-item={kind} disabled={(!canAct && !canOpenInPwa) || actionDisabled}
             draggable={false}
             onDragStart={(event) => event.preventDefault()}
@@ -166,16 +168,15 @@ export function MiniAppLibraryEntries({
           const canDragItem = app.status === "active" && canReorder;
           const isDragging = draggingId === app.id;
           const drop = dropTarget?.id === app.id && !isDragging ? dropTarget.place : null;
-          const dropIndicator = drop === "before"
-            ? "shadow-[-2px_0_var(--color-accent)]"
-            : drop === "after"
-              ? "shadow-[2px_0_var(--color-accent)]"
-              : "";
           return <li key={app.id} data-mini-app-custom={app.id}
             data-mini-app-item={app.status === "active" ? app.id : undefined}
             data-mini-app-dragging={isDragging ? "true" : undefined}
             data-mini-app-drop={drop ?? undefined}
-            className={`flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-transform motion-reduce:transition-none ${isDragging ? "scale-105 opacity-70 ring-2 ring-accent/60" : ""} ${dropIndicator}`}>
+            className={cn(
+              "relative flex min-w-0 flex-col items-center rounded-xl bg-inset/60 px-1.5 py-2 text-center transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
+              isDragging && "opacity-40 scale-[0.985] motion-reduce:scale-100",
+            )}>
+            <MiniAppDropLine place={drop} />
             <button type="button" data-mini-app-grid-item={app.id} disabled={app.status !== "active" || owner !== true || !frameGuard || actionDisabled}
               draggable={false}
               onDragStart={(event) => event.preventDefault()}
@@ -204,5 +205,6 @@ export function MiniAppLibraryEntries({
       </ul>
     </section>}
     {footer}
+    <MiniAppDragOverlay preview={dragPreview} app={draggedApp} variant="tile" />
   </div>;
 }

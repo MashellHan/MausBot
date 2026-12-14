@@ -22,6 +22,7 @@ const mocked = vi.hoisted(() => ({
   reorderState: {
     draggingId: null as string | null,
     dropTarget: null as { id: string; place: "before" | "after" } | null,
+    dragPreview: null as { appId: string; clientX: number; clientY: number; offsetX: number; offsetY: number; width: number; height: number } | null,
     suppressClick: false,
     startPress: vi.fn(),
   },
@@ -101,6 +102,7 @@ vi.mock("./mini-app-reorder", async (importOriginal) => {
     useMiniAppLongPressReorder: () => ({
       draggingId: mocked.reorderState.draggingId,
       dropTarget: mocked.reorderState.dropTarget,
+      dragPreview: mocked.reorderState.dragPreview,
       startPress: mocked.reorderState.startPress,
       consumeSuppressedClick: () => mocked.reorderState.suppressClick,
     }),
@@ -398,9 +400,10 @@ describe("MiniAppsPanelViews", () => {
       await act(async () => { currentPill.click(); });
       expect(toggleBar).toHaveBeenCalledTimes(1);
 
-      // Expanded with dragging + drop target sets data attributes and hides InfoHint while dragging.
+      // Expanded with dragging + drop target sets data attributes, portal drag overlay, animated drop line, and hides InfoHint while dragging.
       mocked.reorderState.draggingId = "app_a";
       mocked.reorderState.dropTarget = { id: "app_b", place: "before" };
+      mocked.reorderState.dragPreview = { appId: "app_a", clientX: 120, clientY: 40, offsetX: 20, offsetY: 10, width: 104, height: 72 };
       const appB = makeSummary({ id: "app_b", title: "Target App" });
       await render(createElement(MiniAppsHeader, {
         apps: [appA, appB],
@@ -423,11 +426,14 @@ describe("MiniAppsPanelViews", () => {
       }));
       expect(host.querySelector('[data-mini-app-item="app_a"]')?.getAttribute("data-mini-app-dragging")).toBe("true");
       expect(host.querySelector('[data-mini-app-item="app_b"]')?.getAttribute("data-mini-app-drop")).toBe("before");
+      expect(host.querySelector('[data-mini-app-item="app_b"] .mini-app-drop-line')).not.toBeNull();
+      expect(document.body.querySelector("[data-mini-app-drag-overlay]")).not.toBeNull();
       expect(host.querySelector(`button[aria-label="Collapsed App: ${t("app.info")}"]`)).toBeNull();
 
       // Empty apps array renders bar container without tablist; null apps hides toggle and bar.
       mocked.reorderState.draggingId = null;
       mocked.reorderState.dropTarget = null;
+      mocked.reorderState.dragPreview = null;
       mocked.windowChrome = "native";
       await render(createElement(MiniAppsHeader, {
         apps: [],

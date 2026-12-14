@@ -6,11 +6,13 @@ import {
   MINI_APP_LONG_PRESS_MS,
   MINI_APP_MOUSE_DRAG_PX,
   applyMiniAppOrder,
+  horizontalEdgeScrollDelta,
   miniAppDropTargetAtPoint,
   miniAppDropTargetAtPoint2D,
   reorderMiniAppByOffset,
   reorderMiniAppIds,
   useMiniAppLongPressReorder,
+  withMiniAppMove,
 } from "./mini-app-reorder";
 
 describe("mini-app-reorder helpers", () => {
@@ -41,6 +43,19 @@ describe("mini-app-reorder helpers", () => {
     expect(miniAppDropTargetAtPoint(290, "a", items, false)).toEqual({ id: "c", place: "after" });
     expect(miniAppDropTargetAtPoint(120, "a", items, true)).toEqual({ id: "b", place: "after" });
   });
+
+  it("computes horizontal edge auto-scroll deltas near left/right bounds and stops when not overflowing", () => {
+    expect(horizontalEdgeScrollDelta(5, { left: 0, right: 200 }, 20, 400, 200)).toBeLessThan(0);
+    expect(horizontalEdgeScrollDelta(195, { left: 0, right: 200 }, 20, 400, 200)).toBeGreaterThan(0);
+    expect(horizontalEdgeScrollDelta(100, { left: 0, right: 200 }, 20, 400, 200)).toBe(0);
+    expect(horizontalEdgeScrollDelta(5, { left: 0, right: 200 }, 0, 200, 200)).toBe(0);
+  });
+
+  it("runs withMiniAppMove synchronously when View Transitions API is unavailable", () => {
+    const update = vi.fn();
+    withMiniAppMove(update);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("useMiniAppLongPressReorder", () => {
@@ -65,7 +80,7 @@ describe("useMiniAppLongPressReorder", () => {
   function Harness({ onReorder, onSelect }: { onReorder: (ids: string[]) => void; onSelect: (id: string) => void }) {
     const tabListRef = useRef<HTMLDivElement>(null);
     const ids = ["a", "b", "c"];
-    const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
+    const { draggingId, dropTarget, dragPreview, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
       appIds: ids,
       enabled: true,
       tabListRef,
@@ -73,7 +88,11 @@ describe("useMiniAppLongPressReorder", () => {
     });
     return createElement(
       "div",
-      { ref: tabListRef },
+      {
+        ref: tabListRef,
+        "data-preview-id": dragPreview?.appId ?? "",
+        "data-preview-x": dragPreview ? String(dragPreview.clientX) : "",
+      },
       ids.map((id, index) =>
         createElement(
           "div",
@@ -136,6 +155,27 @@ describe("useMiniAppLongPressReorder", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("exposes dragPreview during drag and clears it on Escape or window blur", () => {
+    const onReorder = vi.fn();
+    const onSelect = vi.fn();
+    act(() => root.render(createElement(Harness, { onReorder, onSelect })));
+
+    const btnC = container.querySelector<HTMLButtonElement>('[data-btn="c"]')!;
+    act(() => {
+      btnC.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", pointerId: 9, clientX: 240, clientY: 40 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", pointerId: 9, clientX: 180, clientY: 42 }));
+    });
+    expect(container.firstElementChild?.getAttribute("data-preview-id")).toBe("c");
+    expect(container.firstElementChild?.getAttribute("data-preview-x")).toBe("180");
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(container.firstElementChild?.getAttribute("data-preview-id")).toBe("");
+    expect(container.querySelector('[data-mini-app-item="c"]')?.getAttribute("data-dragging")).toBe("false");
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+
   it("starts dragging immediately on mouse pointer move past threshold without waiting for long-press", () => {
     const onReorder = vi.fn();
     const onSelect = vi.fn();
@@ -194,5 +234,23 @@ describe("useMiniAppLongPressReorder", () => {
     });
     expect(onReorder).not.toHaveBeenCalled();
     expect(onSelect).toHaveBeenCalledWith("b");
+  });
+
+  it("ignores nested withMiniAppMove calls so startViewTransition is not re-entered", () => {
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb();
+      return { ready: Promise.resolve(), finished: Promise.resolve() } as unknown as ViewTransition;
+    });
+    Object.defineProperty(document, "startViewTransition", { value: startViewTransition, configurable: true });
+    try {
+      const inner = vi.fn();
+      withMiniAppMove(() => {
+        withMiniAppMove(inner);
+      });
+      expect(startViewTransition).toHaveBeenCalledTimes(1);
+      expect(inner).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(document, "startViewTransition");
+    }
   });
 });

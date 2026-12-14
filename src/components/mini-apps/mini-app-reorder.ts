@@ -1,18 +1,111 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { reducedMotion } from "@/lib/onboarding";
 
 export const MINI_APP_LONG_PRESS_MS = 220;
 export const MINI_APP_PRESS_CANCEL_PX = 8;
 export const MINI_APP_MOUSE_DRAG_PX = 6;
+const EDGE_SCROLL_ZONE_PX = 36;
+const EDGE_SCROLL_MAX_PX = 14;
+const ITEM_SELECTOR = "[data-mini-app-item]";
 
 export interface MiniAppDropTarget {
   id: string;
   place: "before" | "after";
 }
 
+export interface MiniAppDragPreview {
+  appId: string;
+  clientX: number;
+  clientY: number;
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
+}
+
+export function horizontalEdgeScrollDelta(
+  clientX: number,
+  bounds: { left: number; right: number },
+  scrollLeft: number,
+  scrollWidth: number,
+  clientWidth: number,
+): number {
+  if (scrollWidth <= clientWidth) return 0;
+  const maxScroll = scrollWidth - clientWidth;
+  const distLeft = clientX - bounds.left;
+  if (distLeft >= 0 && distLeft < EDGE_SCROLL_ZONE_PX && scrollLeft > 0) {
+    const ratio = 1 - distLeft / EDGE_SCROLL_ZONE_PX;
+    return -Math.max(1, Math.round(ratio * EDGE_SCROLL_MAX_PX));
+  }
+  const distRight = bounds.right - clientX;
+  if (distRight >= 0 && distRight < EDGE_SCROLL_ZONE_PX && scrollLeft < maxScroll) {
+    const ratio = 1 - distRight / EDGE_SCROLL_ZONE_PX;
+    return Math.max(1, Math.round(ratio * EDGE_SCROLL_MAX_PX));
+  }
+  return 0;
+}
+
+function nameMiniAppItems(names: Map<string, string>) {
+  const taken = new Set<string>();
+  for (const item of document.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
+    const id = item.dataset.miniAppItem ?? "";
+    if (!id) continue;
+    let name = names.get(id);
+    if (!name) {
+      const base = `mini-app-${id.replace(/[^\w-]/g, "-")}`;
+      const used = new Set(names.values());
+      name = base;
+      for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
+      names.set(id, name);
+    }
+    const first = !taken.has(name);
+    taken.add(name);
+    item.style.viewTransitionName = first ? name : "";
+    item.style.setProperty("view-transition-class", first ? "mini-app-item" : "");
+  }
+}
+
+function clearMiniAppItems() {
+  for (const item of document.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
+    item.style.viewTransitionName = "";
+    item.style.removeProperty("view-transition-class");
+  }
+}
+
+let latestMoveRun = 0;
+let moveInFlight = false;
+
+export function withMiniAppMove(update: () => void): void {
+  if (moveInFlight || reducedMotion() || typeof document === "undefined" || typeof document.startViewTransition !== "function") {
+    update();
+    return;
+  }
+  const run = ++latestMoveRun;
+  const names = new Map<string, string>();
+  nameMiniAppItems(names);
+  moveInFlight = true;
+  try {
+    const transition = document.startViewTransition(() => {
+      try {
+        flushSync(update);
+        nameMiniAppItems(names);
+      } finally {
+        moveInFlight = false;
+      }
+    });
+    transition.ready.catch(() => {});
+    void transition.finished.catch(() => {}).finally(() => { if (run === latestMoveRun) clearMiniAppItems(); });
+  } catch {
+    moveInFlight = false;
+    update();
+  }
+}
+
 function getItemRects(
   container: HTMLElement,
 ): Array<{ id: string; left: number; right: number; top: number; bottom: number }> {
-  return [...container.querySelectorAll<HTMLElement>("[data-mini-app-item]")].map((node) => {
+  return [...container.querySelectorAll<HTMLElement>(ITEM_SELECTOR)].map((node) => {
     const rect = node.getBoundingClientRect();
     return {
       id: node.dataset.miniAppItem ?? "",
@@ -120,17 +213,26 @@ export function useMiniAppLongPressReorder({
 }) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<MiniAppDropTarget | null>(null);
+  const [dragPreview, setDragPreview] = useState<MiniAppDragPreview | null>(null);
   const appIdsRef = useRef(appIds);
   const onReorderRef = useRef(onReorder);
   const suppressClickRef = useRef(false);
   const stateRef = useRef<{
     appId: string;
     pointerId: number;
+    pointerType: string;
     startX: number;
     startY: number;
+    lastX: number;
+    lastY: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
     active: boolean;
     drop: MiniAppDropTarget | null;
     timer: ReturnType<typeof setTimeout> | null;
+    scrollRaf: number | null;
   } | null>(null);
   appIdsRef.current = appIds;
   onReorderRef.current = onReorder;
@@ -143,17 +245,38 @@ export function useMiniAppLongPressReorder({
     if (event.button !== 0 && event.pointerType !== "touch") return;
     cleanupRef.current?.();
 
+    const itemEl = event.currentTarget.closest<HTMLElement>(ITEM_SELECTOR) ?? event.currentTarget;
+    const rect = itemEl.getBoundingClientRect();
+    const width = rect.width > 0 ? rect.width : 96;
+    const height = rect.height > 0 ? rect.height : 72;
+    const offsetX = rect.width > 0 ? event.clientX - rect.left : width / 2;
+    const offsetY = rect.height > 0 ? event.clientY - rect.top : height / 2;
+
     const current = {
       appId,
       pointerId: event.pointerId,
       pointerType: event.pointerType || "mouse",
       startX: event.clientX,
       startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      offsetX,
+      offsetY,
+      width,
+      height,
       active: false,
       drop: null as MiniAppDropTarget | null,
       timer: null as ReturnType<typeof setTimeout> | null,
+      scrollRaf: null as number | null,
     };
     stateRef.current = current;
+
+    const stopEdgeScroll = () => {
+      if (current.scrollRaf !== null) {
+        cancelAnimationFrame(current.scrollRaf);
+        current.scrollRaf = null;
+      }
+    };
 
     const updateDrop = (clientX: number, clientY?: number) => {
       const container = tabListRef.current;
@@ -168,6 +291,40 @@ export function useMiniAppLongPressReorder({
       setDropTarget(next);
     };
 
+    const tickEdgeScroll = () => {
+      current.scrollRaf = null;
+      if (!current.active || stateRef.current !== current) return;
+      const container = tabListRef.current;
+      if (!container) return;
+      const delta = horizontalEdgeScrollDelta(
+        current.lastX,
+        container.getBoundingClientRect(),
+        container.scrollLeft,
+        container.scrollWidth,
+        container.clientWidth,
+      );
+      if (delta === 0) return;
+      container.scrollLeft += delta;
+      updateDrop(current.lastX, current.lastY);
+      current.scrollRaf = requestAnimationFrame(tickEdgeScroll);
+    };
+
+    const ensureEdgeScroll = () => {
+      if (current.scrollRaf !== null || !current.active) return;
+      const container = tabListRef.current;
+      if (!container) return;
+      const delta = horizontalEdgeScrollDelta(
+        current.lastX,
+        container.getBoundingClientRect(),
+        container.scrollLeft,
+        container.scrollWidth,
+        container.clientWidth,
+      );
+      if (delta !== 0) {
+        current.scrollRaf = requestAnimationFrame(tickEdgeScroll);
+      }
+    };
+
     const activateDrag = (clientX: number, clientY: number) => {
       if (current.active) return;
       if (current.timer !== null) {
@@ -175,8 +332,20 @@ export function useMiniAppLongPressReorder({
         current.timer = null;
       }
       current.active = true;
+      current.lastX = clientX;
+      current.lastY = clientY;
       setDraggingId(current.appId);
+      setDragPreview({
+        appId: current.appId,
+        clientX,
+        clientY,
+        offsetX: current.offsetX,
+        offsetY: current.offsetY,
+        width: current.width,
+        height: current.height,
+      });
       updateDrop(clientX, clientY);
+      ensureEdgeScroll();
     };
 
     const finish = (commit: boolean) => {
@@ -184,16 +353,19 @@ export function useMiniAppLongPressReorder({
         clearTimeout(current.timer);
         current.timer = null;
       }
+      stopEdgeScroll();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", onBlur);
       if (stateRef.current === current) stateRef.current = null;
       cleanupRef.current = null;
       const wasActive = current.active;
       const target = current.drop;
       setDraggingId(null);
       setDropTarget(null);
+      setDragPreview(null);
       if (wasActive) {
         suppressClickRef.current = true;
         setTimeout(() => { suppressClickRef.current = false; }, 0);
@@ -206,6 +378,8 @@ export function useMiniAppLongPressReorder({
 
     const onMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== current.pointerId) return;
+      current.lastX = moveEvent.clientX;
+      current.lastY = moveEvent.clientY;
       if (!current.active) {
         const dx = moveEvent.clientX - current.startX;
         const dy = moveEvent.clientY - current.startY;
@@ -221,7 +395,17 @@ export function useMiniAppLongPressReorder({
         return;
       }
       moveEvent.preventDefault();
+      setDragPreview({
+        appId: current.appId,
+        clientX: moveEvent.clientX,
+        clientY: moveEvent.clientY,
+        offsetX: current.offsetX,
+        offsetY: current.offsetY,
+        width: current.width,
+        height: current.height,
+      });
       updateDrop(moveEvent.clientX, moveEvent.clientY);
+      ensureEdgeScroll();
     };
 
     const onUp = (upEvent: PointerEvent) => {
@@ -239,11 +423,14 @@ export function useMiniAppLongPressReorder({
       if (keyEvent.key === "Escape") finish(false);
     };
 
+    const onBlur = () => finish(false);
+
     cleanupRef.current = () => finish(false);
     window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", onBlur);
 
     current.timer = setTimeout(() => {
       current.timer = null;
@@ -258,5 +445,5 @@ export function useMiniAppLongPressReorder({
     return true;
   };
 
-  return { draggingId, dropTarget, startPress, consumeSuppressedClick };
+  return { draggingId, dropTarget, dragPreview, startPress, consumeSuppressedClick };
 }
