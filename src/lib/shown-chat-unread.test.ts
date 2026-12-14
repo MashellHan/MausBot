@@ -36,4 +36,51 @@ describe("shownChatIsUnread", () => {
     expect(shownChatIsUnread(state({ selectedId: group.id, activeView: "routines" }))).toBe(false);
     expect(shownChatIsUnread(state({ selectedId: "" }))).toBe(false);
   });
+
+  it("returns false for manually marked unread threads (including routine fallback) until cleared", () => {
+    const unreadShown: Bot = {
+      ...bot,
+      unread: true,
+      tasks: [
+        { threadId: "shown", title: "Shown", createdAt: 1, unread: true },
+        { threadId: "other", title: "Other", createdAt: 2, unread: false },
+      ],
+    };
+    // Suppressed while shown thread is in manualUnreadThreads
+    expect(shownChatIsUnread(state({
+      selectedId: bot.id,
+      bots: [unreadShown],
+      manualUnreadThreads: { shown: true },
+    }))).toBe(false);
+
+    // Background reply on a non-manual thread still reports true when switched/shown
+    expect(shownChatIsUnread(state({
+      selectedId: bot.id,
+      bots: [{ ...bot, switchingTo: "other" }],
+      manualUnreadThreads: { shown: true },
+    }))).toBe(true);
+
+    // Routine fallback: shown is a routineRunId task, fallback visible task is in manualUnreadThreads
+    const routineBot: Bot = {
+      ...bot,
+      threadId: "routine-1",
+      unread: true,
+      tasks: [
+        { threadId: "shown", title: "Shown", createdAt: 1, unread: true },
+        { threadId: "routine-1", title: "Routine", createdAt: 2, routineRunId: "r1", unread: true },
+      ],
+    };
+    expect(shownChatIsUnread(state({
+      selectedId: bot.id,
+      bots: [routineBot],
+      manualUnreadThreads: { shown: true },
+    }))).toBe(false);
+
+    // Once manualUnreadThreads is cleared, returns true again
+    expect(shownChatIsUnread(state({
+      selectedId: bot.id,
+      bots: [unreadShown],
+      manualUnreadThreads: {},
+    }))).toBe(true);
+  });
 });
