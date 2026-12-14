@@ -45,7 +45,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
 const REPORT_SOURCE = `${ROOT}/report-source`;
-const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|agent-md|kv|action|vault))?$/;
+const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|publish-release|agent-md|kv|action|vault))?$/;
 const HONGGUO_ACTION = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/(catalog|series|playback|history|preferences)$/;
 const HONGGUO_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/media\/([A-Za-z0-9_-]{1,256})$/;
 const HONGGUO_COVER = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/cover$/;
@@ -406,6 +406,17 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         if (method === "PUT") return json(res, 200, deps.apps.setUpdatePolicy(owner, await readBody(req, 4096)));
         throw appFailure(405, "Method not allowed.");
       }
+      if (path === `${ROOT}/release-source`) {
+        assertOwner();
+        if (method === "GET") return json(res, 200, deps.apps.releaseSourceConfig(owner));
+        if (method === "PUT") return json(res, 200, deps.apps.setReleaseSourceConfig(owner, await readBody(req, 4096)));
+        throw appFailure(405, "Method not allowed.");
+      }
+      if (path === `${ROOT}/release-source/health`) {
+        assertOwner();
+        if (method === "POST") return json(res, 200, await deps.apps.checkReleaseHubHealth(owner, await readBody(req, 4096)));
+        throw appFailure(405, "Method not allowed.");
+      }
       if (path === `${ROOT}/order`) {
         if (method !== "PUT") throw appFailure(405, "Method not allowed.");
         const parsed = ORDER_BODY.safeParse(await readBody(req, 16_384));
@@ -478,6 +489,11 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
           }));
         }
         throw appFailure(405, "Method not allowed.");
+      }
+      if (action === "publish-release") {
+        assertOwner();
+        if (method !== "POST") throw appFailure(405, "Method not allowed.");
+        return json(res, 201, await deps.apps.publishReleaseToHub(owner, id, await readBody(req, 8192)));
       }
       if (action === "auto-update") {
         assertOwner();

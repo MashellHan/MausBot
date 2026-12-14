@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { LEGACY_MINI_APP_IDS } from "../../../shared/mini-app-release-packages";
@@ -38,6 +38,7 @@ export function MiniAppLibraryEntries({
   onRemove,
   onUpdate,
   onReorder,
+  footer,
 }: {
   inventory: MiniAppSummary[];
   issues: MiniAppDefaultsResult["issues"];
@@ -54,6 +55,7 @@ export function MiniAppLibraryEntries({
   onRemove(app: MiniAppSummary): void;
   onUpdate?(app: MiniAppSummary, candidate: MiniAppUpdateCandidate): void;
   onReorder?(orderedIds: string[]): void;
+  footer?: ReactNode;
 }) {
   const updateButtonRef = useRef<HTMLButtonElement>(null);
   const wasUpdatingRef = useRef(false);
@@ -201,5 +203,6 @@ export function MiniAppLibraryEntries({
         })}
       </ul>
     </section>}
+    {footer}
   </div>;
 }
