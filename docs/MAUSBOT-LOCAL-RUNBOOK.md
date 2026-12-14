@@ -38,19 +38,24 @@ pnpm delivery:desktop --no-switch
 - **Desktop build lock**: `scripts/desktop-delivery.mjs` acquires `acquireDesktopBuildLock`
   (`scripts/local-concurrency.mjs`, controlled by `OMB_BUILD_LOCK`) for the duration of the build
   so tests in sibling worktrees yield to one slot and release automatically on exit.
-- **CI-green fast compile default**: On CI-passed `origin/main` commits, default to
-  `pnpm build:ui:fast` (`vite build`) and `pnpm build:server:fast` (`node scripts/bundle-server.mjs`)
-  plus `pnpm build:companion`, skipping duplicate local `check:electron` and `tsc` unless
-  `--full-tsc` is explicitly passed.
-- **Fast-Path hot-patch vs full build**: Comparing `lastLiveCommit..targetCommit`, when changes
-  stay inside `server/`, `src/`, `shared/`, `companion/`, `skills/`, docs, or safe `scripts/`
-  without altering `electron/`, `package.json` dependencies, `pnpm-lock.yaml`, native resources,
-  `electron-builder.yml`, or `build/`, rebuild only the changed layers, APFS-clone (`cp -cRp`) the
-  signed live app, replace changed `Contents/Resources/*` trees, re-sign only the outer `.app`
-  wrapper with `build/entitlements.mac.plist`, verify via `codesign --verify --deep --strict`,
-  and execute the idle-guarded switch + `/api/health` check in one chained command. Changes to
-  packaging, native binaries, dependencies, or Electron main/preload fall back automatically to
-  full `electron-builder` packaging and `@electron/osx-sign`.
+- **CI-green parallel fast compile default**: On CI-passed `origin/main` commits, default to
+  running `pnpm build:ui:fast`, `pnpm build:server:fast`, and `pnpm build:companion:fast` in
+  parallel, skipping duplicate local `check:electron` and `tsc` unless `--full-tsc` is passed.
+- **Fast-Path hot-patch (including `app.asar`) vs full build**: Comparing `lastLiveCommit..targetCommit`,
+  when changes stay inside `server/`, `src/`, `shared/`, `companion/`, `skills/`, `packages/phone-protocol/`,
+  `electron/*.{mjs,cjs,js}`, locale JSON, docs, or safe `scripts/` without altering `package.json`
+  dependencies, `pnpm-lock.yaml`, Electron version, native helpers, `electron/build/`, `electron-builder.yml`,
+  or `build/`, rebuild only the changed layers, APFS-clone (`cp -cRp`) the signed live app, replace changed
+  `Contents/Resources/*` trees (rebuilding `app.asar` and updating `Info.plist` `ElectronAsarIntegrity`
+  when Electron JS or locale JSON changed), re-sign only the outer `.app` wrapper with
+  `electron/build/entitlements.mac.plist`, verify via `codesign --verify --deep --strict`, and run
+  `smoke-packaged-server` and `verify-private-file-credentials` in parallel. Changes to packaging,
+  native binaries, dependencies, or Electron runtime version fall back to full `electron-builder`
+  (with pruned `electronLanguages` and `CSC_IDENTITY_AUTO_DISCOVERY=false`) and `@electron/osx-sign`.
+- **Switch busy-bot threshold**: By default (`--max-busy-bots 2`), switch immediately when at most 2 bots
+  are busy; when 3 or more bots/runs are busy, wait briefly (`--wait-idle-ms`, default 90s) before failing.
+  Pass `--strict-idle` to require 0 busy bots. Closed workspace snapshots exclude heavy regenerable caches
+  including `providers/` while still verifying `messages.db`, `runtime.db`, and `routines.json`.
 
 Use the current private job and its existing guarded switch/rollback workflow.
 Before compilation, run `pnpm check:delivery request <job>/rebuild-request.json`.
