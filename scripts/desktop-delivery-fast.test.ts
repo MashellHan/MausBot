@@ -220,8 +220,8 @@ describe("desktop delivery fast helpers", () => {
     expect(results.map((r) => r.name)).toEqual(["a", "b", "c"]);
   });
 
-  it("allows immediate switch for up to 2 busy bots and blocks at 3 or more while deduplicating tasks/routines on the same bot", () => {
-    expect(DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH).toBe(2);
+  it("allows immediate switch regardless of busy bot count by default while still honoring explicit --max-busy-bots thresholds", () => {
+    expect(DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH).toBe(Number.POSITIVE_INFINITY);
 
     const twoBusy = {
       bots: [
@@ -238,10 +238,6 @@ describe("desktop delivery fast helpers", () => {
       busyCount: 2,
       reason: null,
     });
-    expect(checkSwitchBusyThreshold(twoBusy, { maxBusyBots: 0 })).toMatchObject({
-      ok: false,
-      busyCount: 2,
-    });
 
     const threeBusy = {
       ...twoBusy,
@@ -250,9 +246,19 @@ describe("desktop delivery fast helpers", () => {
         { id: "b3", name: "ThirdBot", busy: true, activity: "working", tasks: [] },
       ],
     };
-    const blocked = checkSwitchBusyThreshold(threeBusy);
+    expect(checkSwitchBusyThreshold(threeBusy)).toMatchObject({
+      ok: true,
+      busyCount: 3,
+      reason: null,
+    });
+
+    const blocked = checkSwitchBusyThreshold(threeBusy, { maxBusyBots: 2 });
     expect(blocked.ok).toBe(false);
     expect(blocked.busyCount).toBe(3);
     expect(blocked.reason).toContain("exceed switch threshold (2)");
+    expect(checkSwitchBusyThreshold(twoBusy, { maxBusyBots: 0 })).toMatchObject({
+      ok: false,
+      busyCount: 2,
+    });
   });
 });
