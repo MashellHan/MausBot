@@ -44,6 +44,14 @@ describe("engine library", () => {
     expect(engineReady({ ...minimax, snapshot: { state: "available", authenticated: true } })).toBe(true);
   });
 
+  it("keeps an installed Freehand engine in setup until signed in or configured", () => {
+    const freehand = instance({ instanceId: "freehand", driverKind: "freehandAgent", displayName: "Freehand", access: "custom", snapshot: { state: "available", authenticated: false } });
+    expect(engineReady(freehand)).toBe(false);
+    expect(engineReady({ ...freehand, snapshot: { state: "available" } })).toBe(false);
+    expect(renderToStaticMarkup(createElement(EngineCard, { instance: freehand, children: null }))).toContain("Sign-in required");
+    expect(engineReady({ ...freehand, snapshot: { state: "available", authenticated: true } })).toBe(true);
+  });
+
   it("keeps an installed Cline engine in setup until its provider is configured", () => {
     const cline = instance({ driverKind: "clineAgent", displayName: "Cline", snapshot: { state: "available", authenticated: false } });
     expect(engineReady(cline)).toBe(false);

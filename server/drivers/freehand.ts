@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 import { EFFORT_LEVELS, type EffortLevel } from "../../shared/wire.ts";
@@ -95,6 +96,125 @@ export function readFreehandLocalMeta(env: Record<string, string | undefined> = 
     hasGateway: Boolean(gatewayBase),
     models,
   };
+}
+
+export interface FreehandSettingsSnapshot {
+  apiBase: string;
+  apiKeyEnv: string;
+  model: string;
+  hasSavedKey: boolean;
+  hasGateway: boolean;
+}
+
+export interface FreehandSettingsPatch {
+  apiBase?: string;
+  apiKeyEnv?: string;
+  apiKey?: string;
+  model?: string;
+}
+
+const FREEHAND_ENV_NAME_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+export const DEFAULT_FREEHAND_KEY_ENV = "FREEHAND_API_KEY";
+
+function writePrivateJsonAtomic(filePath: string, data: Record<string, unknown>, mode?: number): void {
+  const tmp = `${filePath}.${randomUUID()}.tmp`;
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { encoding: "utf8", ...(mode !== undefined ? { mode } : {}) });
+  if (mode !== undefined) {
+    try { chmodSync(tmp, mode); } catch {}
+  }
+  renameSync(tmp, filePath);
+}
+
+export function readFreehandSettings(env: Record<string, string | undefined> = process.env): FreehandSettingsSnapshot {
+  const home = freehandHomeDir(env);
+  const cfg = readJsonObject(join(home, "config.json")) ?? {};
+  const auth = readJsonObject(join(home, "auth.json")) ?? {};
+  const gateway = cfg.gateway && typeof cfg.gateway === "object" && !Array.isArray(cfg.gateway)
+    ? (cfg.gateway as Record<string, unknown>)
+    : null;
+  const gatewayBase = typeof gateway?.api_base === "string" ? gateway.api_base.trim() : "";
+  const directBase = typeof cfg.api_base === "string" ? cfg.api_base.trim() : "";
+  const apiBase = gatewayBase || directBase;
+  const gatewayKeyEnv = typeof gateway?.api_key_env === "string" ? gateway.api_key_env.trim() : "";
+  const directKeyEnv = typeof cfg.api_key_env === "string" ? cfg.api_key_env.trim() : "";
+  const apiKeyEnv = gatewayKeyEnv || directKeyEnv || DEFAULT_FREEHAND_KEY_ENV;
+  const model = typeof cfg.model === "string" ? cfg.model.trim() : "";
+  const apiKeys = auth.api_keys && typeof auth.api_keys === "object" && !Array.isArray(auth.api_keys)
+    ? (auth.api_keys as Record<string, unknown>)
+    : null;
+  const savedInAuth = Boolean(apiKeys && typeof apiKeys[apiKeyEnv] === "string" && (apiKeys[apiKeyEnv] as string).trim());
+  const savedInEnv = Boolean(typeof env[apiKeyEnv] === "string" && env[apiKeyEnv]?.trim());
+  return {
+    apiBase,
+    apiKeyEnv,
+    model,
+    hasSavedKey: savedInAuth || savedInEnv,
+    hasGateway: Boolean(gatewayBase),
+  };
+}
+
+export function saveFreehandSettings(
+  patch: FreehandSettingsPatch,
+  env: Record<string, string | undefined> = process.env,
+): FreehandSettingsSnapshot {
+  const home = freehandHomeDir(env);
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const configPath = join(home, "config.json");
+  const authPath = join(home, "auth.json");
+  const cfg: Record<string, unknown> = { ...readJsonObject(configPath) };
+  const existingGateway = cfg.gateway && typeof cfg.gateway === "object" && !Array.isArray(cfg.gateway)
+    ? { ...(cfg.gateway as Record<string, unknown>) }
+    : {};
+
+  const current = readFreehandSettings(env);
+  const nextApiBase = patch.apiBase !== undefined ? patch.apiBase.trim() : current.apiBase;
+  if (nextApiBase) {
+    let parsed: URL;
+    try { parsed = new URL(nextApiBase); } catch {
+      throw Object.assign(new Error("Enter a valid http:// or https:// base URL."), { status: 400 });
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw Object.assign(new Error("Base URL must start with http:// or https://."), { status: 400 });
+    }
+  }
+
+  const nextKeyEnv = patch.apiKeyEnv !== undefined
+    ? (patch.apiKeyEnv.trim() || DEFAULT_FREEHAND_KEY_ENV)
+    : current.apiKeyEnv;
+  if (!FREEHAND_ENV_NAME_RE.test(nextKeyEnv)) {
+    throw Object.assign(new Error("API key variable name must use uppercase letters, digits, and underscores."), { status: 400 });
+  }
+
+  const nextModel = patch.model !== undefined ? patch.model.trim() : current.model;
+  if (nextModel.length > 200) {
+    throw Object.assign(new Error("Model name must be 200 characters or fewer."), { status: 400 });
+  }
+
+  if (nextApiBase) {
+    cfg.gateway = { ...existingGateway, api_base: nextApiBase, api_key_env: nextKeyEnv };
+  } else if (patch.apiBase !== undefined) {
+    delete cfg.gateway;
+    delete cfg.api_base;
+  }
+
+  if (patch.model !== undefined) {
+    if (nextModel) cfg.model = nextModel;
+    else delete cfg.model;
+  }
+
+  writePrivateJsonAtomic(configPath, cfg);
+
+  if (patch.apiKey !== undefined && patch.apiKey.trim()) {
+    const auth: Record<string, unknown> = { ...readJsonObject(authPath) };
+    const apiKeys = auth.api_keys && typeof auth.api_keys === "object" && !Array.isArray(auth.api_keys)
+      ? { ...(auth.api_keys as Record<string, unknown>) }
+      : {};
+    apiKeys[nextKeyEnv] = patch.apiKey.trim();
+    auth.api_keys = apiKeys;
+    writePrivateJsonAtomic(authPath, auth, 0o600);
+  }
+
+  return readFreehandSettings(env);
 }
 
 function freehandRouteFields(apiBase?: string): Pick<ModelCatalog["options"][number], "providerRoute" | "loopbackOrigin"> {
@@ -246,6 +366,7 @@ export const FreehandDriver: ProviderDriver<FreehandConfig> = {
       darwin: "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh",
       linux: "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh",
     },
+    signInCommand: "freehand login",
     docsUrl: "https://github.com/microsoft/FreeHand",
   },
   models: EMPTY,

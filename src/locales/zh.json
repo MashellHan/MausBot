@@ -13226,5 +13226,16 @@
   "skillsFinder.mcpTools.botTools": "机器人工具与 MCP 权限",
   "skillsFinder.mcpTools.botToolsHint": "选择一个机器人，配置其内置工具组、MCP 服务器挂载及工具白名单/黑名单规则。",
   "skillsFinder.mcpTools.selectBot": "选择机器人",
-  "skillsFinder.mcpTools.noBots": "请先创建机器人，再配置机器人级工具权限。"
+  "skillsFinder.mcpTools.noBots": "请先创建机器人，再配置机器人级工具权限。",
+  "engineSetup.freehand.gatewayTitle": "网关与模型配置",
+  "engineSetup.freehand.gatewayHint": "在此配置 ~/.freehand/config.json 中的自定义网关或 API 地址，或在终端运行 `freehand login` 登录。",
+  "engineSetup.freehand.apiBase": "Base URL",
+  "engineSetup.freehand.apiKey": "API Key",
+  "engineSetup.freehand.apiKeyPlaceholder": "粘贴 API Key",
+  "engineSetup.freehand.apiKeySaved": "已保存（输入新密钥可替换）",
+  "engineSetup.freehand.apiKeyEnv": "密钥环境变量名",
+  "engineSetup.freehand.defaultModel": "默认模型",
+  "engineSetup.freehand.refreshModels": "刷新模型",
+  "engineSetup.freehand.saved": "已保存",
+  "engineSetup.freehand.keyPresent": "密钥已保存在 {env}"
 }
