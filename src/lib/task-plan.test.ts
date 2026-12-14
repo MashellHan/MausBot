@@ -79,20 +79,20 @@ describe("one plan per turn", () => {
     expect(taskPlans([step("p1", "TodoWrite", DONE), done, failure])[0]!.failed).toBe(false);
   });
 
-  it("stands in the transcript once, outside the folded steps", () => {
+  it("folds with the turn's other tool steps instead of standing out as a separate card", () => {
     const messages = [text("ask", "user"), step("bash1", "Bash", "ls"), step("p1", "TodoWrite", FIRST), step("bash2", "Bash", "ls"), step("p2", "TodoWrite", DONE), text("answer", "bot", { turnId: "turn-1", turnTerminal: true })];
     const shown = groupTranscript(messages).map((item) => item.kind === "message" ? item.message.id : item.messages.map((one) => one.id));
-    expect(shown).toEqual(["ask", ["bash1", "bash2"], "p1", "answer"]);
+    expect(shown).toEqual(["ask", ["bash1", "p1", "bash2", "p2"], "answer"]);
   });
 
-  it("is never a run of steps while the turn is still going", () => {
+  it("groups with adjacent live tool steps while the turn is still going", () => {
     const messages = [text("ask", "user"), step("bash1", "Bash", "ls"), step("p1", "TodoWrite", FIRST), step("bash2", "Bash", "ls")];
     const shown = groupTranscript(messages).map((item) => item.kind === "message" ? item.message.id : item.messages.map((one) => one.id));
-    expect(shown).toEqual(["ask", "bash1", "p1", "bash2"]);
+    expect(shown).toEqual(["ask", ["bash1", "p1", "bash2"]]);
   });
 
-  it("shows while tool steps are hidden", () => {
-    expect(quietRow(step("p1", "TodoWrite", FIRST), false)).toBe(false);
+  it("stays hidden when tool steps are hidden", () => {
+    expect(quietRow(step("p1", "TodoWrite", FIRST), false)).toBe(true);
     expect(quietRow(step("bash", "Bash", "ls"), false)).toBe(true);
   });
 
