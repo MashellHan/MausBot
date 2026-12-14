@@ -17,7 +17,11 @@
     "bot's routines",
     "bot routines",
     "bot's memory",
-    "bot memory"
+    "bot memory",
+    "threads to one model",
+    "threads on one model",
+    "threads on the same model",
+    "threads use their own model"
   ],
   "requiredCapabilities": []
 }
