@@ -7266,8 +7266,8 @@ async function acceptDirectSend(
         if (!store.taskByThread(botId, threadId)) throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
         const delivered = steered !== "refused";
         if (delivered) {
-          if (steered === "steered" && !current.busy) throw Object.assign(new Error("the running turn ended before the steered message could be recorded"), { status: 409 });
-          // "indeterminate" is recorded too: the words may already be in a turn, and a resend could run them twice.
+          // "indeterminate" — and a "steered" acknowledgement that lands as the turn ends — is recorded too:
+          // the words may already be in a turn, and a resend could run them twice.
           if (personPresent) clearUnattended(threadId);
           const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, ...(fromDevice ? { fromDevice } : {}), intake: buildInitialIntakeMeta(intakeClass, liveTurnByThread.get(threadId)), steered: true, spoken: spokenLineFields(via, callId) });
           handoffs.steered(threadId, steerTarget, instance?.instanceId, message.id);
@@ -14540,7 +14540,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     const candidateCode = (e as { code?: unknown })?.code;
     const code = typeof candidateCode === "string" && ["guarded_busy", "guarded_branch", "guarded_permissions", "guarded_request_changed", "guarded_request_untracked", "outside_workspace", "file_too_large", "no_ai", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
       ? candidateCode : undefined;
-    return json(res, status, { error: e instanceof Error ? e.message : String(e), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
+    return json(res, status, { error: redactSecretsInText(e instanceof Error ? e.message : String(e)), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
   } finally {
     releaseWorkspaceRequest?.();
   }
