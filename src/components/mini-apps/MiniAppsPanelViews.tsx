@@ -24,6 +24,7 @@ import { managedMiniAppSite } from "./mini-app-site";
 import { readAppReleaseMeta, shortCommit, type MiniAppUpdateInfo } from "./mini-app-update";
 import { mojoHostEligible } from "./mojo-host";
 import { reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
+import { MiniAppDragOverlay, MiniAppDropLine } from "./MiniAppDragOverlay";
 import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage } from "./native-frame-guard";
 import { MiniAppHeaderActionsSlot } from "./extensions/host";
 
@@ -142,12 +143,13 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
 }) {
   const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const appIds = apps?.map((app) => app.id) ?? [];
-  const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
+  const { draggingId, dropTarget, dragPreview, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
     appIds,
     enabled: canReorder && !actionsBusy && !barCollapsed,
     tabListRef,
     onReorder,
   });
+  const draggedApp = draggingId ? apps?.find((app) => app.id === draggingId) ?? null : null;
 
   const onNavKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || !apps?.length) return;
@@ -270,20 +272,23 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
           {apps.map((app) => {
             const isDragging = draggingId === app.id;
             const drop = dropTarget?.id === app.id && !isDragging ? dropTarget.place : null;
-            const dropIndicator = drop === "before"
-              ? "shadow-[-2px_0_var(--color-accent)]"
-              : drop === "after"
-                ? "shadow-[2px_0_var(--color-accent)]"
-                : "";
             return <div key={app.id} data-mini-app-item={app.id} data-mini-app-dragging={isDragging ? "true" : undefined} data-mini-app-drop={drop ?? undefined}
-              className={`relative w-[104px] shrink-0 rounded-xl transition-transform motion-reduce:transition-none ${isDragging ? "scale-105 opacity-70 cursor-grabbing" : ""} ${dropIndicator}`}>
+              className={cn(
+                "relative w-[104px] shrink-0 rounded-xl transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
+                isDragging && "opacity-40 scale-[0.985] cursor-grabbing motion-reduce:scale-100",
+              )}>
+              <MiniAppDropLine place={drop} />
               <button id={`mini-app-tab-${app.id}`} data-app-id={app.id} type="button" role="tab" aria-selected={app.id === selectedId} aria-controls="mini-app-content" tabIndex={app.id === selectedId ? 0 : -1}
                 draggable={false}
                 onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => startPress(app.id, event)}
                 onClick={() => { if (!consumeSuppressedClick()) choose(app.id); }}
                 aria-label={miniAppDisplayName(app)} title={miniAppDisplayName(app)}
-                className={`flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing ring-2 ring-accent/60" : "cursor-grab") : ""} ${app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink"}`}>
+                className={cn(
+                  "flex w-full select-none flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
+                  canReorder && !actionsBusy ? (isDragging ? "cursor-grabbing" : "cursor-grab") : "",
+                  app.id === selectedId ? "bg-control text-ink" : "text-ink-secondary hover:bg-inset hover:text-ink",
+                )}>
                 <MiniAppIcon kind={iconKindForApp(app)} app={app} launcher /><span className="line-clamp-2 min-h-8 w-full text-center leading-4">{miniAppDisplayName(app)}</span>
               </button>
               {app.id === selectedId && !isDragging && (() => {
@@ -302,6 +307,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
         </div> : <div className="min-w-0 flex-1" />}
         {libraryPopover}
       </div>}
+      <MiniAppDragOverlay preview={dragPreview} app={draggedApp} variant="tab" />
     </header>
   );
 }

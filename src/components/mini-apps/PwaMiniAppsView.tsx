@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2, Pin, RotateCw } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { randomUuid } from "@/lib/random-uuid";
@@ -13,7 +14,8 @@ import { MiniAppIcon, iconKindForApp } from "./MiniAppIcon";
 import { MiniAppClientCache, clearMiniAppClientCache, miniAppClientCache } from "./mini-app-client-cache";
 import { miniAppDisplayName } from "./mini-app-display";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, useMiniAppLiveSync } from "./mini-app-live-sync";
-import { applyMiniAppOrder, reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
+import { applyMiniAppOrder, reorderMiniAppByOffset, useMiniAppLongPressReorder, withMiniAppMove } from "./mini-app-reorder";
+import { MiniAppDragOverlay, MiniAppDropLine } from "./MiniAppDragOverlay";
 import { canRunMiniAppFrame } from "./native-frame-guard";
 import { createMiniAppExtensionRegistry, MiniAppExtensionsProvider } from "./extensions";
 import { parseMiniAppUpdateInfo, type MiniAppUpdateApply, type MiniAppUpdateCandidate, type MiniAppUpdateCheckResult } from "./mini-app-update";
@@ -466,7 +468,7 @@ export function PwaMiniAppsView() {
     const previousApps = apps;
     const optimistic = applyMiniAppOrder(apps, orderedIds);
     appsRef.current = optimistic;
-    setApps(optimistic);
+    withMiniAppMove(() => setApps(optimistic));
     setReorderError("");
     setReorderingId(focusAppId);
     try {
@@ -507,7 +509,7 @@ export function PwaMiniAppsView() {
   };
 
   const activeIds = apps?.map((entry) => entry.id) ?? [];
-  const { draggingId, dropTarget, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
+  const { draggingId, dropTarget, dragPreview, startPress, consumeSuppressedClick } = useMiniAppLongPressReorder({
     appIds: activeIds,
     enabled: sortMode && reorderingId === null && (apps?.length ?? 0) > 1,
     tabListRef: gridRef,
@@ -515,6 +517,7 @@ export function PwaMiniAppsView() {
       if (orderedIds[0]) void commitOrder(orderedIds, orderedIds[0]);
     },
   });
+  const draggedApp = draggingId ? apps?.find((app) => app.id === draggingId) ?? null : null;
 
   if (selectedId) {
     const currentSummary = selected ?? documentData?.app ?? null;
@@ -771,8 +774,13 @@ export function PwaMiniAppsView() {
                   data-mini-app-item={app.id}
                   data-mini-app-dragging={isDragging ? "true" : undefined}
                   data-mini-app-drop={drop ?? undefined}
-                  className={`group relative flex flex-col rounded-xl border border-hairline bg-card transition-colors motion-reduce:transition-none ${isDragging ? "scale-[1.02] opacity-70 ring-2 ring-accent/60" : ""} ${drop ? "border-accent" : "hover:border-edge"}`}
+                  className={cn(
+                    "group relative flex flex-col rounded-xl border border-hairline bg-card transition-[opacity,transform,border-color] duration-150 ease-out motion-reduce:transition-none",
+                    isDragging && "opacity-40 scale-[0.985] motion-reduce:scale-100",
+                    drop ? "border-accent/60" : "hover:border-edge",
+                  )}
                 >
+                  <MiniAppDropLine place={drop} />
                   <button
                     type="button"
                     data-pwa-mini-app-open={app.id}
@@ -836,6 +844,12 @@ export function PwaMiniAppsView() {
           </div>
         ) : null}
       </div>
+      <MiniAppDragOverlay
+        preview={dragPreview}
+        app={draggedApp}
+        variant="card"
+        subtitle={draggedApp ? appTypeLabel(draggedApp) : undefined}
+      />
     </main>
   );
 }
