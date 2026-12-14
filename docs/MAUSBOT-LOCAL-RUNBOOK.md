@@ -52,10 +52,11 @@ pnpm delivery:desktop --no-switch
   `smoke-packaged-server` and `verify-private-file-credentials` in parallel. Changes to packaging,
   native binaries, dependencies, or Electron runtime version fall back to full `electron-builder`
   (with pruned `electronLanguages` and `CSC_IDENTITY_AUTO_DISCOVERY=false`) and `@electron/osx-sign`.
-- **Switch busy-bot threshold**: By default (`--max-busy-bots 2`), switch immediately when at most 2 bots
-  are busy; when 3 or more bots/runs are busy, wait briefly (`--wait-idle-ms`, default 90s) before failing.
-  Pass `--strict-idle` to require 0 busy bots. Closed workspace snapshots exclude heavy regenerable caches
-  including `providers/` while still verifying `messages.db`, `runtime.db`, and `routines.json`.
+- **Immediate switch default**: By default, switch and reload immediately regardless of how many bots are
+  busy (opt-in gating remains available via `--max-busy-bots <n>` / `--strict-idle` and `--wait-idle-ms`).
+  Non-desktop `infra/` and Docker metadata files do not force a full `electron-builder` rebuild. Closed
+  workspace snapshots exclude heavy regenerable caches including `providers/` while still verifying
+  `messages.db`, `runtime.db`, and `routines.json`.
 
 Use the current private job and its existing guarded switch/rollback workflow.
 Before compilation, run `pnpm check:delivery request <job>/rebuild-request.json`.

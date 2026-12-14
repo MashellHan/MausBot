@@ -85,6 +85,10 @@ describe("fast desktop delivery orchestration", () => {
       "packages/phone-protocol/src/wire.ts",
       ".agents/team/upstream-sync-state.json",
       ".github/workflows/ci.yml",
+      ".dockerignore",
+      "Dockerfile",
+      "infra/mini-app-hub/Dockerfile",
+      "infra/mini-app-hub/src/server.mjs",
     ]);
     expect(protocolAndMeta.mode).toBe("fast-patch");
     expect(protocolAndMeta.layers).toEqual({
