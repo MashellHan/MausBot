@@ -19,9 +19,11 @@ publish to `upstream` or `legacy-fork`.
    start from the recorded `lastSyncedUpstreamSha` (strictly contiguous, no
    watermark jumps). Record the exact start/end SHAs and every upstream
    first-parent commit in `lastSyncedUpstreamSha..upstream/main`.
-2. Classify every first-parent commit in the contiguous range as `CARRIED`,
-   `ADAPTED`, `SKIPPED`, or `DEFERRED` with a one-line justification in the PR
-   description.
+2. Classify every first-parent commit in the contiguous range 1:1 as `CARRIED` /
+   `PORTED`, `ADAPTED`, `SKIPPED`, or `DEFERRED` with a one-line justification;
+   each thematic sync PR body MUST list every upstream SHA and PR number it
+   covers, and the final watermark ledger PR must account for every first-parent
+   commit in the range.
    - **Never skip a core runtime/driver/MCP/security fix** (especially
      Antigravity, Claude, Codex, Gemini, ACP, MCP tool budgets/schemas,
      routines, permissions, or data safety) merely because a prerequisite file
@@ -31,17 +33,25 @@ publish to `upstream` or `legacy-fork`.
    - **No half-ports**: verify that any synced config flag, env var, or schema
      profile actually wires its runtime enforcement path and tests (not only
      constants or comments).
-   - **Atomic PR splitting (no multi-feature Wave bundling)**: enforce **1
-     upstream PR (or 1 minimal indivisible dependency group) = 1 sync PR**,
-     targeting **<= 400 effective changed lines** and **<= 15 effective files**.
-     If a sync PR is genuinely indivisible above either threshold, the PR body
-     MUST include `Split-Exception: <reason>`; otherwise reviewers issue
+   - **Thematic / module-grouped batching (~20 PRs/day target)**: group closely
+     related small fixes and same-module/same-subsystem changes (e.g., sibling
+     security hardening fixes, driver/MCP fixes for the same adapter, or same-page
+     UI tweaks) into cohesive thematic PRs, targeting **~20 PRs/day** (adjusted
+     dynamically with daily upstream volume). Avoid mechanical 1-commit = 1-PR
+     fragmentation (40+ tiny PRs/day) and forbid unrelated grab-bag bundles;
+     large, high-risk, or cross-module standalone features stay separate PRs. Keep
+     each PR targeting **<= 400 effective changed lines** and **<= 15 effective
+     files**; if reasonable thematic/module batching or a single indivisible
+     upstream commit exceeds either threshold, the PR body MUST include
+     `Split-Exception: <reason>`, otherwise reviewers issue
      `REQUEST_CHANGES` / `SOURCE_REJECT`.
-   - **Isolate mechanical and ledger diffs**: split bulk generated changes —
-     such as 16-locale translation updates (`src/locales/*`),
-     `agents-catalog-goldens` / golden fixtures, and watermark ledger updates
-     (`.agents/team/upstream-sync-state.json`) — into dedicated standalone
-     sync PRs instead of mixing them into core business or driver logic PRs.
+   - **Isolate mechanical and ledger diffs**: keep bulk generated or ledger
+     changes — 16-locale translation updates (`src/locales/*`),
+     `agents-catalog-goldens` / golden fixtures, and the 1-file watermark
+     ledger (`.agents/team/upstream-sync-state.json`) — in dedicated
+     standalone sync PRs instead of mixing them into business or driver logic
+     PRs. Strict watermark continuity, zero silent skips, and full 1:1 audit
+     coverage remain mandatory.
 3. If there are no new upstream commits and no pending integration changes,
    record the check without creating an empty commit or PR. A feature stack
    behind `origin/main` is a real integration change even when both remotes
