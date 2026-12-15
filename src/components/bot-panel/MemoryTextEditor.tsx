@@ -13,11 +13,12 @@ import { ConflictNotice } from "../bot-settings/MemorySection";
 import { inputCls } from "../bot-settings/field";
 import { buttonCls, Card, ColRow } from "./rows";
 
-export function MemoryTextEditor({ bot, doc, mine, document = false, onDone }: {
+export function MemoryTextEditor({ bot, doc, mine, document = false, onDirtyChange, onDone }: {
   bot: Bot;
   doc: MemoryDoc;
   mine: boolean;
   document?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onDone: (saved: MemoryDoc | null) => void;
 }) {
   return <MarkdownTextEditor
@@ -25,6 +26,7 @@ export function MemoryTextEditor({ bot, doc, mine, document = false, onDone }: {
     file={doc.path}
     doc={doc}
     document={document}
+    onDirtyChange={onDirtyChange}
     save={(text, expectedHash) => saveMemoryDoc(bot.id, doc.path, text, expectedHash, mine)}
     onDone={onDone}
   />;
@@ -33,7 +35,7 @@ export function MemoryTextEditor({ bot, doc, mine, document = false, onDone }: {
 type VersionedText = { text: string; hash: string };
 type WriteResult<T> = { ok: true; doc: T } | ({ ok: false } & BotDocumentConflict);
 
-export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc, document = false, maxBytes, showConflictCurrent, renderPreview, save, onDone }: {
+export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc, document = false, maxBytes, showConflictCurrent, renderPreview, onDirtyChange, save, onDone }: {
   botName?: string;
   file: string;
   doc: T;
@@ -41,6 +43,7 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
   maxBytes?: number;
   showConflictCurrent?: boolean;
   renderPreview?: (draft: string, region: Ref<HTMLElement>) => ReactNode;
+  onDirtyChange?: (dirty: boolean) => void;
   save: (text: string, expectedHash: string) => Promise<WriteResult<T>>;
   onDone: (saved: T | null) => void;
 }) {
@@ -68,6 +71,11 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => {
+    onDirtyChange?.(text !== base.text);
+  }, [text, base.text, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const bytes = maxBytes === undefined ? 0 : utf8Bytes(text);
   const over = maxBytes !== undefined && bytes > maxBytes;

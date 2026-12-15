@@ -25,7 +25,7 @@ import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { BotOverviewIntro } from "./BotOverviewIntro";
 import { BotOverviewDocuments } from "./BotOverviewDocuments";
-import { BrowserLogins } from "./bot-panel/browser-logins";
+import { CollapsibleBrowserLogins } from "./bot-panel/browser-logins";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { renderAdvancedWorks } from "./ComputerWorksAdvanced";
 import { AndroidDevicePanel, useAndroidUsbDevices } from "./AndroidDevicePanel";
@@ -1748,9 +1748,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
               onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
           </div>
         )}
-        <div className="mt-4 border-t border-hairline/50 pt-3" aria-label={t("settings.sites.title")}><h3 className="text-[13px] font-semibold text-ink-secondary">{t("settings.sites.title")}</h3>
-          <BrowserLogins bot={profileBot} browserEnabled={browserEnabled} onOpenBrowser={() => selectPanelView("browser")} />
-        </div>
+        <CollapsibleBrowserLogins bot={profileBot} browserEnabled={browserEnabled} onOpenBrowser={() => selectPanelView("browser")} />
           </>}</div>
         </section>
         </BotOverviewDocuments>

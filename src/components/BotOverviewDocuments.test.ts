@@ -40,7 +40,8 @@ const render = (selected = bot()) => act(async () => root.render(createElement(B
   key: selected.id, bot: selected, intro: createElement("section", { "data-suggested": "" }, "Suggested"),
   children: createElement("section", { "data-computer": "" }, "Computer"),
 })));
-const tab = (kind: "documents" | "extensions") => host.querySelector<HTMLButtonElement>(`[data-overview-config-tab="${kind}"]`)!;
+const switcher = (kind: "documents" | "extensions") => host.querySelector<HTMLElement>(`[data-subpage-switcher="${kind}"]`)!;
+const switchPage = (id: string) => host.querySelector<HTMLButtonElement>(`[data-subpage-switch="${id}"]`)!;
 const entry = (kind: string) => host.querySelector<HTMLButtonElement>(`[data-panel-page="${kind}"]`)!;
 const page = () => host.querySelector<HTMLElement>("[data-bot-document]");
 const editor = () => page()?.querySelector<HTMLTextAreaElement>("textarea");
@@ -77,18 +78,15 @@ describe("Bot overview documents", () => {
     await render();
     expect([...host.firstElementChild!.children].map((node) => node.textContent)).toEqual([
       "Suggested",
-      "Agent configsMCP & SkillsSoulMemoryAgent MD",
+      "Agent configsSoulMemoryAgent MDMCP & SkillsMCP serversSkills",
       "Computer",
     ]);
-    expect(tab("documents").getAttribute("aria-selected")).toBe("true");
-    expect(tab("extensions").getAttribute("aria-selected")).toBe("false");
-    expect(host.querySelector('[data-panel-page="mcp"]')).toBeNull();
-    await click(tab("extensions"));
-    expect(tab("extensions").getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-overview-config-tabs]")).toBeNull();
+    expect(host.querySelector('[data-panel-page="soul"]')).not.toBeNull();
+    expect(host.querySelector('[data-panel-page="memory"]')).not.toBeNull();
+    expect(host.querySelector('[data-panel-page="agents"]')).not.toBeNull();
     expect(host.querySelector('[data-panel-page="mcp"]')).not.toBeNull();
     expect(host.querySelector('[data-panel-page="skills"]')).not.toBeNull();
-    expect(host.querySelector('[data-panel-page="soul"]')).toBeNull();
-    await click(tab("documents"));
     await click(entry("soul"));
     expect(document.activeElement).toBe(backButton());
     expect(backButton().getAttribute("aria-label")).toBe("Back to Back");
@@ -331,9 +329,10 @@ describe("Bot overview documents", () => {
     });
 
     await render();
-    await click(tab("extensions"));
     await click(entry("mcp"));
     expect(page()?.getAttribute("data-bot-document")).toBe("mcp");
+    expect(switcher("extensions")).not.toBeNull();
+    expect(switchPage("mcp").getAttribute("aria-current")).toBe("page");
     expect(page()?.textContent).toContain("shared-docs");
     expect(page()?.textContent).toContain("atlas-own");
     expect(page()?.textContent).not.toContain("other-own");
@@ -394,7 +393,6 @@ describe("Bot overview documents", () => {
     fixture.instances = [{ instanceId: "fh", driverKind: "freehandAgent", displayName: "Freehand", capabilities: { customMcp: false } }];
     fixture.api.mockResolvedValue({ servers: [] });
     await render(bot("atlas", { modelSelection: { instanceId: "fh", model: "gemini" } }));
-    await click(tab("extensions"));
     await click(entry("mcp"));
     expect(page()?.textContent).toContain("Freehand does not mount custom MCP servers.");
   });
@@ -408,7 +406,6 @@ describe("Bot overview documents", () => {
       return {};
     });
     await render();
-    await click(tab("extensions"));
     await click(entry("skills"));
     expect(page()?.getAttribute("data-bot-document")).toBe("skills");
     expect(page()?.textContent).toContain("triage");
@@ -416,5 +413,44 @@ describe("Bot overview documents", () => {
     expect(fixture.api).toHaveBeenCalledWith("/api/bots/atlas/skills/triage", { method: "DELETE" });
     await click(page()!.querySelector<HTMLButtonElement>('[data-panel-link="browse-skills"]')!);
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showSkills", botId: "atlas", tab: "skills" });
+  });
+
+  it("switches directly between MCP and Skills or between Soul, Memory, and Agent MD while guarding unsaved drafts", async () => {
+    const confirmMock = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmMock);
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/api/mcp/servers") return { servers: [] };
+      if (path === "/api/bots/atlas/skills") return { skills: [], staged: [], library: [], assignedSkills: [] };
+      if (path.startsWith("/api/org-library/skills")) return { organization: null, skills: [] };
+      if (path === "/api/bots/atlas/documents/soul") return file("Soul text");
+      if (path === "/api/bots/atlas/documents/agents") return file("Agents text");
+      return {};
+    });
+
+    await render();
+    await click(entry("mcp"));
+    expect(page()?.getAttribute("data-bot-document")).toBe("mcp");
+    await click(switchPage("skills"));
+    expect(page()?.getAttribute("data-bot-document")).toBe("skills");
+    expect(switchPage("skills").getAttribute("aria-current")).toBe("page");
+    await click(switchPage("mcp"));
+    expect(page()?.getAttribute("data-bot-document")).toBe("mcp");
+    await click(backButton());
+    expect(page()).toBeNull();
+
+    await click(entry("soul"));
+    expect(switcher("documents")).not.toBeNull();
+    expect(editor()?.value).toBe("Soul text");
+    await type("Unsaved soul edit");
+    await click(switchPage("agents"));
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(page()?.getAttribute("data-bot-document")).toBe("soul");
+    expect(editor()?.value).toBe("Unsaved soul edit");
+
+    confirmMock.mockReturnValue(true);
+    await click(switchPage("agents"));
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+    expect(page()?.getAttribute("data-bot-document")).toBe("agents");
+    expect(editor()?.value).toBe("Agents text");
   });
 });
