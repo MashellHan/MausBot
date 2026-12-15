@@ -104,6 +104,38 @@ describe("new bot default model selection", () => {
     expect(selectDefaultModelSelection([])).toEqual({ instanceId: "", model: "" });
   });
 
+  it("defaults Antigravity gemini-4-neon selections to medium variant when unspecified and preserves explicit choices", () => {
+    const agy: SelectableInstance = {
+      instanceId: "antigravity",
+      driverKind: "antigravityAgent",
+      snapshot: { state: "available", authenticated: true },
+      capabilities: { modelVariants: true },
+      models: {
+        default: "gemini-4-neon",
+        options: [
+          {
+            id: "gemini-4-neon",
+            label: "Gemini 4 Neon",
+            variants: [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }],
+          },
+        ],
+      },
+    };
+    expect(selectDefaultModelSelection([agy])).toEqual({ instanceId: "antigravity", model: "gemini-4-neon", variant: "medium" });
+    expect(selectDefaultModelSelection([agy], { instanceId: "antigravity", model: "gemini-4-neon", variant: "low" }))
+      .toEqual({ instanceId: "antigravity", model: "gemini-4-neon", variant: "low" });
+    expect(selectDefaultModelSelection([agy], { instanceId: "antigravity", model: "gemini-4-neon", variant: "high" }))
+      .toEqual({ instanceId: "antigravity", model: "gemini-4-neon", variant: "high" });
+    const otherModel: SelectableInstance = {
+      ...agy,
+      models: {
+        default: "gemini-3.8-flash",
+        options: [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", variants: [{ id: "medium", label: "Medium" }] }],
+      },
+    };
+    expect(selectDefaultModelSelection([otherModel])).toEqual({ instanceId: "antigravity", model: "gemini-3.8-flash" });
+  });
+
   it("treats a fully empty saved default as unset, but keeps incomplete choices intentional", () => {
     expect(selectDefaultModelSelection([codex], { instanceId: "", model: "" }))
       .toEqual({ instanceId: "codex", model: "codex-default" });

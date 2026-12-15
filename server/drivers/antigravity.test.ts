@@ -92,10 +92,19 @@ describe("official Antigravity catalog", () => {
     );
   });
 
-  it("uses current Gemini 3.8 variants as the offline fallback", () => {
+  it("uses current Gemini 4 Neon and Gemini 3.8 Flash variants as the offline fallback", () => {
     expect(STATIC_ANTIGRAVITY_MODELS).toEqual({
-      default: "gemini-3.8-flash",
+      default: "gemini-4-neon",
       options: [
+        {
+          id: "gemini-4-neon",
+          label: "Gemini 4 Neon",
+          variants: [
+            { id: "low", label: "Low" },
+            { id: "medium", label: "Medium" },
+            { id: "high", label: "High" },
+          ],
+        },
         {
           id: "gemini-3.8-flash",
           label: "Gemini 3.8 Flash",

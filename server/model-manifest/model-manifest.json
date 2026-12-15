@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-09T07:00:00Z",
+  "updatedAt": "2026-12-15T02:55:00Z",
   "engines": {
     "claude": {
       "default": "claude-sonnet-5",
@@ -171,8 +171,32 @@
       ]
     },
     "antigravity": {
-      "default": "gemini-3.8-flash",
+      "default": "gemini-4-neon",
       "models": [
+        {
+          "id": "gemini-4-neon",
+          "name": "Gemini 4 Neon",
+          "status": "current",
+          "aliases": [
+            "gemini-4-neon-high",
+            "gemini-4-neon-medium",
+            "gemini-4-neon-low"
+          ],
+          "variants": [
+            {
+              "id": "low",
+              "label": "Low"
+            },
+            {
+              "id": "medium",
+              "label": "Medium"
+            },
+            {
+              "id": "high",
+              "label": "High"
+            }
+          ]
+        },
         {
           "id": "gemini-3.8-flash",
           "name": "Gemini 3.8 Flash",
