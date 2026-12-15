@@ -261,7 +261,15 @@ describe("computer panel entry focus", () => {
     await settle();
     expect(document.querySelector('[data-panel-card="model"]')).not.toBeNull();
     flushSync(() => document.querySelector<HTMLElement>('[aria-controls="bot-overview-works-content"]')!.click());
+    const sitesToggle = document.querySelector<HTMLElement>('[aria-controls="bot-overview-sites-content"]')!;
+    expect(sitesToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector<HTMLElement>("#bot-overview-sites-content")?.hidden).toBe(true);
+    expect(document.querySelector("#bot-overview-sites-content")?.textContent).toBe("");
     expect(document.querySelector('#bot-overview-works-content')?.textContent).toContain("Signed-in sites");
+    flushSync(() => sitesToggle.click());
+    expect(sitesToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector<HTMLElement>("#bot-overview-sites-content")?.hidden).toBe(false);
+    expect(document.querySelector("#bot-overview-sites-content")?.textContent).toContain("Scout's browser is off.");
   });
 
   it("uncovers chat for a generated app on an overlaid 960px Computer panel", async () => {

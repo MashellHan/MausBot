@@ -153,8 +153,10 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
       </div>
     )}
     <OverviewModel key={`model:${bot.id}`} bot={bot} />
-    <RoutinesSection key={bot.id} bot={bot} routines={routines} runs={runs} defaultRunOn={defaultRunOn} compact upcoming={!advanced} />
-    <section aria-label={t("model.suggested")}>
+    <div className="border-t border-hairline/50 pt-4">
+      <RoutinesSection key={bot.id} bot={bot} routines={routines} runs={runs} defaultRunOn={defaultRunOn} compact upcoming={!advanced} />
+    </div>
+    <section className="border-t border-hairline/50 pt-4" aria-label={t("model.suggested")}>
       <div className="mb-3 flex items-center gap-3 px-1">
         <Lightbulb size={17} className="shrink-0 text-ink-secondary" aria-hidden="true" />
         <h2 data-overview-section-title="" className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{t("model.suggested")}</h2>

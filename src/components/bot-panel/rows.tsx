@@ -349,7 +349,7 @@ export const headerIconButtonCls = "flex size-8 shrink-0 items-center justify-ce
 export function PageHeader({ back, title, action, onBack }: { back: string; title: string; action?: ReactNode; onBack: () => void }) {
   const backTo = t("botPanel.backTo", { page: back });
   return (
-    <div data-panel-page-header="" className="flex h-[34px] min-w-0 flex-1 items-center gap-0.5">
+    <div data-panel-page-header="" className="flex min-h-[34px] min-w-0 flex-1 flex-wrap items-center gap-1.5">
       <button
         type="button"
         data-panel-back
@@ -361,7 +361,7 @@ export function PageHeader({ back, title, action, onBack }: { back: string; titl
         <ChevronLeft size={16} aria-hidden="true" className="rtl:-scale-x-100" />
       </button>
       <h3 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em] text-ink" title={title}>{title}</h3>
-      {action && <div className="-me-1.5 flex shrink-0 items-center gap-0.5">{action}</div>}
+      {action && <div className="-me-1.5 flex shrink-0 items-center gap-1">{action}</div>}
     </div>
   );
 }

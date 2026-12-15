@@ -1,6 +1,7 @@
-import { LogIn, Plus } from "lucide-react";
+import { ChevronDown, LogIn, Plus } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useStore, type Bot } from "@/state/store";
@@ -8,6 +9,31 @@ import { SignedInSites } from "../SignedInSites";
 import { CookieImportDialog, cookieImportAvailable } from "../browser/CookieImportDialog";
 import { browserScope } from "@/lib/team-browser";
 import { Card, ColRow, LinkRow, NoteRow } from "./rows";
+
+export function CollapsibleBrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
+  bot: Bot;
+  browserEnabled: boolean;
+  onOpenBrowser: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mt-4 border-t border-hairline/50 pt-2" data-testid="bot-overview-sites">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls="bot-overview-sites-content"
+        onClick={() => setExpanded((open) => !open)}
+        className="flex w-full min-w-0 items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink-secondary">{t("settings.sites.title")}</span>
+        <ChevronDown size={15} className={cn("shrink-0 text-ink-secondary transition-transform", expanded && "rotate-180")} aria-hidden="true" />
+      </button>
+      <div id="bot-overview-sites-content" hidden={!expanded} className="pt-1">
+        {expanded && <BrowserLogins bot={bot} browserEnabled={browserEnabled} onOpenBrowser={onOpenBrowser} />}
+      </div>
+    </div>
+  );
+}
 
 export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
   bot: Bot;

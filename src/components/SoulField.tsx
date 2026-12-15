@@ -17,8 +17,9 @@ import type { BotDocument, BotDocumentWrite } from "@/lib/bot-documents";
 
 type SoulRead = { soul: string; revision: string; bytes: number; limit: number; file: string; drift: boolean; fileText?: string };
 
-export function SoulDocumentField({ document, save, onSaved }: {
+export function SoulDocumentField({ document, onDirtyChange, save, onSaved }: {
   document: BotDocument;
+  onDirtyChange?: (dirty: boolean) => void;
   save: (text: string, expectedHash: string) => Promise<BotDocumentWrite>;
   onSaved: () => void;
 }) {
@@ -27,6 +28,7 @@ export function SoulDocumentField({ document, save, onSaved }: {
     doc={document}
     document
     maxBytes={BOT_PROFILE_LIMITS.soul}
+    onDirtyChange={onDirtyChange}
     save={save}
     onDone={(saved) => { if (saved) onSaved(); }}
   />;
