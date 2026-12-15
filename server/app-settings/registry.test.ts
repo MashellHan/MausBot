@@ -684,4 +684,21 @@ describe("routeBackedRegistry", () => {
       body: undefined,
     });
   });
+
+  it("preserves variant and effort on bots.defaultModel reads and writes", async () => {
+    const h = makeHarness({
+      cfg: {
+        defaultModelSelection: { instanceId: "antigravity", model: "gemini-4-neon", variant: "medium" },
+      } as AppConfig,
+    });
+    const entry = h.byId.get("bots.defaultModel") as WritableEntry;
+    expect(entry.read()).toBe("antigravity / gemini-4-neon (medium)");
+    expect(entry.current(undefined)).toEqual({ instanceId: "antigravity", model: "gemini-4-neon", variant: "medium" });
+    expect(entry.value.parse({ instanceId: "antigravity", model: "gemini-4-neon", variant: "high" }))
+      .toEqual({ instanceId: "antigravity", model: "gemini-4-neon", variant: "high" });
+    expect(await entry.write({ instanceId: "antigravity", model: "gemini-4-neon", variant: "medium" })).toBeNull();
+    expect(h.saveConfig).toHaveBeenCalledWith({
+      defaultModelSelection: { instanceId: "antigravity", model: "gemini-4-neon", variant: "medium" },
+    });
+  });
 });

@@ -12,9 +12,10 @@ import { isClaudeBedrock } from "../claude-bedrock.ts";
 import { isClaudeEndpoint } from "../claude-endpoints.ts";
 import { isCodexEndpoint } from "../codex-endpoints.ts";
 import { cacheKeepWarmSettings, DEFAULT_SKILL_REVIEW_STEPS, MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, MAX_THREAD_EVENT_LOG_BYTES, MAX_SKILL_REVIEW_STEPS, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, MIN_THREAD_EVENT_LOG_BYTES, MIN_SKILL_REVIEW_STEPS, persistableInstanceConfigs, roomTurnTimeoutMinutes, showToolCallsEnabled, skillAuthoringEnabled, threadEventLogMaxBytes, skillReviewEnabled, skillReviewSteps, type AppConfig } from "../config.ts";
-import type { InstanceConfig } from "../contracts.ts";
+import type { InstanceConfig, ModelSelection } from "../contracts.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
+import { defaultModelSelectionSchema } from "../model-selection-schema.ts";
 import { endpointBaseUrl, endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { callRoute, type RouteReply } from "../routes/call-route.ts";
@@ -300,9 +301,14 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
     }),
     writable({
       id: "bots.defaultModel", label: "Default model for new bots", help: "The engine and model a newly created bot starts on; existing bots keep theirs. Ids come from list_models.", where: "Settings → You and your bots",
-      synonyms: ["default model", "new bots", "model", "engine"], tier: "safe", value: z.object({ instanceId: z.string().min(1).max(80), model: z.string().min(1).max(200) }), allowed: "{ instanceId, model } from list_models",
-      current: () => cfg().defaultModelSelection, read: () => { const selection = cfg().defaultModelSelection; return selection ? `${selection.instanceId} / ${selection.model}` : ""; },
-      write: config((defaultModelSelection: { instanceId: string; model: string } | undefined) => ({ defaultModelSelection: defaultModelSelection ?? null })),
+      synonyms: ["default model", "new bots", "model", "engine"], tier: "safe", value: defaultModelSelectionSchema, allowed: "{ instanceId, model, variant?, effort?, contextWindowTokens? } from list_models",
+      current: () => cfg().defaultModelSelection, read: () => {
+        const selection = cfg().defaultModelSelection;
+        if (!selection) return "";
+        const level = selection.variant ?? selection.effort;
+        return level ? `${selection.instanceId} / ${selection.model} (${level})` : `${selection.instanceId} / ${selection.model}`;
+      },
+      write: config((defaultModelSelection: ModelSelection | undefined) => ({ defaultModelSelection: defaultModelSelection ?? null })),
     }),
     writable({
       id: "desktops.browserProxy", label: "Browser proxy", help: "An unauthenticated SOCKS5 proxy for public websites in the built-in browser. The address stays hidden; empty sends requests directly.", where: "Settings → Desktops & browser",

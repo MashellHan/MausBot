@@ -90,7 +90,11 @@ export function selectDefaultModelSelection(
     ? best(ready.filter((instance) => !company(instance.instanceId)), context)
     : undefined;
   const pick = personal ?? best(ready, context) ?? best(available, context);
-  return { instanceId: pick?.instanceId ?? "", model: pick ? defaultModel(pick) : "" };
+  const model = pick ? defaultModel(pick) : "";
+  const option = pick?.models.options.find((entry) => entry.id === model);
+  const supportsMedium = option?.variants ? option.variants.some((v) => v.id === "medium") : Boolean(pick?.capabilities?.modelVariants);
+  const variant = pick?.driverKind === "antigravityAgent" && model === "gemini-4-neon" && supportsMedium ? "medium" : undefined;
+  return { instanceId: pick?.instanceId ?? "", model, ...(variant ? { variant } : {}) };
 }
 
 /** An explicit effort or variant wins; an engine without the level sends none rather than failing turn 1. */
