@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { holdResizeCursor } from "../PanelLeftResizeHandle";
 
 export const INBOX_MIN_WIDTH = 280;
 export const INBOX_DEFAULT_WIDTH = 320;
@@ -54,6 +55,7 @@ export function useSidePanelResize(options: SidePanelResizeOptions) {
   const [customWidth, setCustomWidth] = useState<number | null>(() => readStoredWidth(storageKey));
   const [viewportWidth, setViewportWidth] = useState(() => typeof window === "undefined" ? 1440 : window.innerWidth);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
   const separatorRef = useRef<HTMLDivElement>(null);
   const resizeFrom = useRef<{ x: number; width: number } | null>(null);
 
@@ -82,8 +84,12 @@ export function useSidePanelResize(options: SidePanelResizeOptions) {
   };
 
   const onResizeStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
     const startWidth = measuredWidth && measuredWidth > 0 ? measuredWidth : panelWidth;
     resizeFrom.current = { x: event.clientX, width: startWidth };
+    setResizing(true);
+    holdResizeCursor(true);
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
@@ -95,10 +101,19 @@ export function useSidePanelResize(options: SidePanelResizeOptions) {
   const onResizeEnd = (event: PointerEvent<HTMLDivElement>) => {
     if (!resizeFrom.current) return;
     resizeFrom.current = null;
+    setResizing(false);
+    holdResizeCursor(false);
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   };
+
+  useEffect(() => () => {
+    if (resizeFrom.current) {
+      resizeFrom.current = null;
+      holdResizeCursor(false);
+    }
+  }, []);
 
   const onSeparatorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -135,6 +150,7 @@ export function useSidePanelResize(options: SidePanelResizeOptions) {
     panelWidth,
     panelMinWidth: effectiveMin,
     panelMaxWidth,
+    resizing,
     separatorRef,
     separatorWidth: measuredWidth ?? panelWidth,
     onSeparatorKeyDown,

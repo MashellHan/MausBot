@@ -10,6 +10,7 @@ import { BotAvatar } from "./Avatar";
 import { ComputerPanel } from "./ComputerPanel";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { COMPUTER_PANEL_DEFAULT_WIDTH, PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
+import { PanelLeftResizeHandle } from "./PanelLeftResizeHandle";
 import { panelTabProps, TAB_PANEL_FOCUS, tabPanelProps } from "./computer-panel-tabs";
 import { MiniAppsPanel } from "./mini-apps/MiniAppsPanel";
 import { Select } from "./Select";
@@ -43,7 +44,7 @@ function EmptyGroupComputerPanel({
   const { dispatch } = useStore();
   const { dragProps, noDragStyle } = useCaptionChrome();
   const panelRef = useComputerPanelEntry(scope, "mini-apps");
-  const { panelWidth, panelMaxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize({
+  const { panelWidth, panelMaxWidth, resizing, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize({
     defaultWidth: COMPUTER_PANEL_DEFAULT_WIDTH,
     width: sharedPanelWidth,
     onWidthChange: onPanelWidthChange,
@@ -59,21 +60,17 @@ function EmptyGroupComputerPanel({
       )}
       style={{ width: panelWidth, maxWidth: panelMaxWidth }}
     >
-      <div
-        ref={separatorRef}
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t("computer.resizeAria")}
-        aria-valuemin={Math.min(PANEL_MIN_WIDTH, panelMaxWidth)}
-        aria-valuemax={panelMaxWidth}
-        aria-valuenow={separatorWidth ?? undefined}
-        tabIndex={0}
+      <PanelLeftResizeHandle
+        separatorRef={separatorRef}
+        minWidth={Math.min(PANEL_MIN_WIDTH, panelMaxWidth)}
+        maxWidth={panelMaxWidth}
+        valueNow={separatorWidth ?? undefined}
+        resizing={resizing}
         onKeyDown={onSeparatorKeyDown}
         onPointerDown={onResizeStart}
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
       <div {...dragProps} className="ml-1.5 py-2.5 pl-2.5 pr-4">
         <div className="relative flex min-h-7 items-center justify-center">

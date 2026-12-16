@@ -20,6 +20,7 @@ import { matchesSearch, nextAfter } from "./inbox-answer";
 import { listedRows, waitingCount } from "./inbox-view";
 import { useInboxActions } from "./use-inbox-actions";
 import { INBOX_ADVANCED_DEFAULT_WIDTH, INBOX_DEFAULT_WIDTH, INBOX_WIDE_WIDTH, useSidePanelResize } from "./inbox-panel-resize";
+import { PanelLeftResizeHandle } from "../PanelLeftResizeHandle";
 import { roundButtonCls } from "../bot-panel/rows";
 
 function openThreadOf(state: { activeView: string; selectedId: string; bots: readonly { id: string; threadId: string }[]; groups: readonly { id: string; threadId: string }[] }): OpenThread | undefined {
@@ -38,7 +39,7 @@ export function InboxPanel() {
   const simple = !useAdvancedMode();
   const dispatch = useStoreDispatch();
   const {
-    panelWidth, panelMinWidth, panelMaxWidth, separatorRef, separatorWidth,
+    panelWidth, panelMinWidth, panelMaxWidth, resizing, separatorRef, separatorWidth,
     onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd, onDoubleClick, resetToPreset,
   } = useSidePanelResize({
     defaultWidth: simple ? INBOX_DEFAULT_WIDTH : INBOX_ADVANCED_DEFAULT_WIDTH,
@@ -236,23 +237,19 @@ export function InboxPanel() {
       style={{ width: panelWidth, maxWidth: panelMaxWidth }}
       className={cn("animate-panel-in motion-reduce:animate-none relative flex h-full max-w-full shrink-0 flex-col max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30",
         simple ? "border-l-[0.5px] border-ink/[0.06] bg-app" : "border-l border-hairline/40 bg-panel")}>
-      <div
-        ref={separatorRef}
-        role="separator"
-        data-inbox-resize
-        aria-orientation="vertical"
-        aria-label={t("computer.resizeAria")}
-        aria-valuemin={panelMinWidth}
-        aria-valuemax={panelMaxWidth}
-        aria-valuenow={separatorWidth}
-        tabIndex={0}
+      <PanelLeftResizeHandle
+        separatorRef={separatorRef}
+        minWidth={panelMinWidth}
+        maxWidth={panelMaxWidth}
+        valueNow={separatorWidth}
+        resizing={resizing}
+        dataAttr="inbox"
         onKeyDown={onSeparatorKeyDown}
         onPointerDown={onResizeStart}
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
         onDoubleClick={onDoubleClick}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
       {body}
     </aside>

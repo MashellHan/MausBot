@@ -3,7 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CHAT_MIN_WIDTH, PANEL_DEFAULT_WIDTH, PANEL_MAX_WIDTH, computerPanelMaxWidth, useComputerPanelResize } from "./computer-panel-resize";
+import { CHAT_MIN_WIDTH, PANEL_DEFAULT_WIDTH, PANEL_MAX_WIDTH, PANEL_MIN_WIDTH, computerPanelMaxWidth, useComputerPanelResize } from "./computer-panel-resize";
+import { PanelLeftResizeHandle } from "./PanelLeftResizeHandle";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -107,5 +108,87 @@ describe("the computer panel's resize edge", () => {
     expect(width).toBe(1192);
     press("ArrowRight");
     expect(width).toBe(1152);
+  });
+
+  it("renders a full-height cross-edge separator above sub-layers and shields iframes during pointer drag", () => {
+    function DraggablePanel() {
+      const { panelWidth, panelMaxWidth, resizing, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize({ defaultWidth: 960 });
+      width = panelWidth;
+      return createElement(
+        "aside",
+        { style: { width: panelWidth } },
+        createElement(PanelLeftResizeHandle, {
+          separatorRef,
+          minWidth: PANEL_MIN_WIDTH,
+          maxWidth: panelMaxWidth,
+          valueNow: separatorWidth ?? undefined,
+          resizing,
+          onKeyDown: onSeparatorKeyDown,
+          onPointerDown: onResizeStart,
+          onPointerMove: onResizeMove,
+          onPointerUp: onResizeEnd,
+          onPointerCancel: onResizeEnd,
+        }),
+      );
+    }
+
+    act(() => root.render(createElement(DraggablePanel)));
+    const sep = host.querySelector<HTMLElement>('[role="separator"]')!;
+    const classes = sep.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["inset-y-0", "-left-1.5", "z-30", "w-3", "touch-none", "cursor-col-resize", "max-md:hidden"]));
+    expect(sep.getAttribute("data-panel-resize")).toBe("");
+    expect(document.querySelector("[data-panel-resize-shield]")).toBeNull();
+
+    // Non-primary button does not start a drag.
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2, pointerId: 1, clientX: 600 }));
+    });
+    expect(sep.getAttribute("data-panel-resize")).toBe("");
+    expect(document.body.style.cursor).toBe("");
+
+    // Primary button drag locks cursor/selection, mounts full-screen shield, and resizes width.
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 600 }));
+    });
+    expect(sep.getAttribute("data-panel-resize")).toBe("dragging");
+    expect(document.body.style.cursor).toBe("col-resize");
+    expect(document.body.style.userSelect).toBe("none");
+    expect(document.querySelector("[data-panel-resize-shield]")).not.toBeNull();
+
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 520 }));
+    });
+    expect(width).toBe(1040);
+
+    // pointerup restores global cursor/selection and removes shield.
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 520 }));
+    });
+    expect(sep.getAttribute("data-panel-resize")).toBe("");
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    expect(document.querySelector("[data-panel-resize-shield]")).toBeNull();
+
+    // pointercancel restores cleanly.
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 2, clientX: 520 }));
+    });
+    expect(document.querySelector("[data-panel-resize-shield]")).not.toBeNull();
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 2, clientX: 520 }));
+    });
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    expect(document.querySelector("[data-panel-resize-shield]")).toBeNull();
+
+    // Unmount mid-drag restores document.body cursor and userSelect.
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 3, clientX: 520 }));
+    });
+    expect(document.body.style.cursor).toBe("col-resize");
+    act(() => root.unmount());
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    root = createRoot(host);
   });
 });
