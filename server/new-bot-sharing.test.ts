@@ -153,5 +153,13 @@ describe("a Team Cloud member's own bot", () => {
     expect(memberDeleteRefusal(session(RUI, ["client"]), own, true), "a session the team did not pair").toBe(refused);
     expect(memberDeleteRefusal(session(ADA, ["admin", "client"], "team"), { ...own, access: { everyone: "chat", people: {} } }, true)).toBeNull();
     expect(memberDeleteRefusal({ kind: "loopback" } as unknown as RequestAuth, own, false)).toBeNull();
+
+    const ownerPwa = { kind: "session", scopes: ["client"], session: { pwa: true } } as unknown as RequestAuth;
+    const chatOnly = { kind: "session", scopes: ["client"], session: {} } as unknown as RequestAuth;
+    const teamPwaMember = { kind: "session", scopes: ["client"], session: { pwa: true, teamRole: "member", email: RUI, membershipAuthority: "team" } } as unknown as RequestAuth;
+    expect(memberDeleteRefusal(ownerPwa, own, false), "personal host owner PWA may delete own bots").toBeNull();
+    expect(memberDeleteRefusal(ownerPwa, own, true), "PWA session without team membership is refused on Team Cloud").toBe(refused);
+    expect(memberDeleteRefusal(chatOnly, own, false), "plain chat-only paired device stays refused on personal host").toBe(refused);
+    expect(memberDeleteRefusal(teamPwaMember, { ...own, createdBy: ADA }, true), "Team Cloud member PWA cannot delete another person's bot").toBe(refused);
   });
 });
