@@ -1,8 +1,9 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
 
 export const ELECTRON_PACK_LOCALES = [
   "de", "en", "en_GB", "es", "es_419", "fr", "hi", "it", "ja",
@@ -369,4 +370,231 @@ export function readActiveRoutineRuns(routinesPath) {
   const routines = JSON.parse(readFileSync(routinesPath, "utf8"));
   const activeStatuses = new Set(["completed", "failed", "cancelled", "missed"]);
   return (routines.runs ?? []).filter((r) => !activeStatuses.has(r.status));
+}
+
+export const DEFAULT_LOCAL_CODESIGN_IDENTITY = "mymausbot Local Sign";
+export const DEFAULT_LOCAL_CODESIGN_KEYCHAIN = join(homedir(), ".openmausbot", "signing", "local-codesign.keychain-db");
+export const DEFAULT_LOCAL_CODESIGN_PASS_FILE = join(homedir(), ".openmausbot", "signing", "local-codesign.pass");
+export const APP_BUNDLE_ID = "com.openmausbot.app";
+
+const RESTRICTED_KEYCHAIN_NAMES = new Set(["login.keychain", "login.keychain-db"]);
+
+function assertNonLoginKeychain(keychainPath) {
+  if (typeof keychainPath !== "string" || !keychainPath.trim()) return;
+  const trimmed = keychainPath.trim();
+  if (RESTRICTED_KEYCHAIN_NAMES.has(basename(trimmed).toLowerCase())) {
+    throw new Error(`Refusing login keychain path for codesigning: ${trimmed}`);
+  }
+}
+
+export function defaultFindCodesignIdentities(keychainPath = null) {
+  try {
+    const args = keychainPath
+      ? ["find-identity", "-p", "codesigning", keychainPath]
+      : ["find-identity", "-v", "-p", "codesigning"];
+    const res = spawnSync("/usr/bin/security", args, {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    if (res.error || res.status !== 0 || !res.stdout) return [];
+    const names = [];
+    for (const line of res.stdout.split("\n")) {
+      const match = /^\s*\d+\)\s+[0-9A-Fa-f]{40}\s+"([^"]+)"/.exec(line);
+      if (match?.[1]) names.push(match[1]);
+    }
+    return names;
+  } catch {
+    return [];
+  }
+}
+
+export function resolveCodesignIdentity({
+  cliIdentity,
+  cliKeychain,
+  env = process.env,
+  findIdentities = defaultFindCodesignIdentities,
+  dedicatedKeychainPath = DEFAULT_LOCAL_CODESIGN_KEYCHAIN,
+  dedicatedPassFile = DEFAULT_LOCAL_CODESIGN_PASS_FILE,
+  fileExists = existsSync,
+} = {}) {
+  assertNonLoginKeychain(cliKeychain);
+  assertNonLoginKeychain(env?.MAUSBOT_CODESIGN_KEYCHAIN);
+  assertNonLoginKeychain(dedicatedKeychainPath);
+  const explicitKeychain = [cliKeychain, env?.MAUSBOT_CODESIGN_KEYCHAIN]
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .find(Boolean) || null;
+  const fromCli = typeof cliIdentity === "string" ? cliIdentity.trim() : "";
+  if (fromCli) {
+    return {
+      identity: fromCli,
+      stable: fromCli !== "-",
+      source: "cli",
+      ...(explicitKeychain
+        ? {
+            keychain: explicitKeychain,
+            explicitKeychain: true,
+            ...(dedicatedPassFile && fileExists(dedicatedPassFile) ? { passFile: dedicatedPassFile } : {}),
+          }
+        : {}),
+    };
+  }
+  const fromEnv = [env?.MAUSBOT_CODESIGN_IDENTITY, env?.CSC_NAME]
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .find(Boolean);
+  if (fromEnv) {
+    return {
+      identity: fromEnv,
+      stable: fromEnv !== "-",
+      source: "env",
+      ...(explicitKeychain
+        ? {
+            keychain: explicitKeychain,
+            explicitKeychain: true,
+            ...(dedicatedPassFile && fileExists(dedicatedPassFile) ? { passFile: dedicatedPassFile } : {}),
+          }
+        : {}),
+    };
+  }
+  // Prefer a dedicated non-login codesign keychain (never touches macOS login.keychain-db).
+  const candidateKeychain = explicitKeychain || dedicatedKeychainPath;
+  if (candidateKeychain && fileExists(candidateKeychain)) {
+    let kcAvailable = [];
+    try {
+      const detected = findIdentities(candidateKeychain);
+      if (Array.isArray(detected)) kcAvailable = detected;
+    } catch {
+      kcAvailable = [];
+    }
+    if (kcAvailable.some((name) => name === DEFAULT_LOCAL_CODESIGN_IDENTITY)) {
+      return {
+        identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+        stable: true,
+        source: "dedicated-keychain",
+        keychain: candidateKeychain,
+        ...(explicitKeychain ? { explicitKeychain: true } : {}),
+        ...(dedicatedPassFile && fileExists(dedicatedPassFile) ? { passFile: dedicatedPassFile } : {}),
+      };
+    }
+  }
+  let available = [];
+  try {
+    const detected = findIdentities();
+    if (Array.isArray(detected)) available = detected;
+  } catch {
+    available = [];
+  }
+  if (available.some((name) => name === DEFAULT_LOCAL_CODESIGN_IDENTITY)) {
+    return { identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "detected" };
+  }
+  return { identity: "-", stable: false, source: "adhoc" };
+}
+
+export function unlockDedicatedCodesignKeychain(
+  signing,
+  { fileExists = existsSync, readFile = readFileSync, spawn = spawnSync } = {},
+) {
+  assertNonLoginKeychain(signing?.keychain);
+  if (!signing?.keychain || !signing?.passFile || !fileExists(signing.keychain) || !fileExists(signing.passFile)) return;
+  const pass = readFile(signing.passFile, "utf8");
+  const res = spawn("/usr/bin/security", ["unlock-keychain", "-p", pass, signing.keychain], {
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  if (res?.error || res?.status !== 0) {
+    throw new Error(`Failed to unlock dedicated codesign keychain ${signing.keychain} (exit ${res?.status ?? "unknown"})`);
+  }
+}
+
+export function prepareCodesignSigning(
+  signing,
+  {
+    fileExists = existsSync,
+    readFile = readFileSync,
+    spawn = spawnSync,
+    warn = (message) => console.warn(message),
+  } = {},
+) {
+  assertNonLoginKeychain(signing?.keychain);
+  try {
+    unlockDedicatedCodesignKeychain(signing, { fileExists, readFile, spawn });
+    return signing;
+  } catch (error) {
+    const allowFallback = signing?.source === "dedicated-keychain" && !signing?.explicitKeychain;
+    if (!allowFallback) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    warn(`[desktop-delivery] warning: ${reason}; falling back to ad-hoc signing`);
+    return {
+      identity: "-",
+      stable: false,
+      source: "adhoc-fallback",
+    };
+  }
+}
+
+function hasUnsafeRequirementChars(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x22 || code === 0x5c) return true;
+  }
+  return false;
+}
+
+export function buildStableDesignatedRequirement(identity, bundleId = APP_BUNDLE_ID) {
+  if (typeof identity !== "string") return null;
+  const trimmed = identity.trim();
+  if (!trimmed || trimmed === "-") return null;
+  if (/^[0-9a-fA-F]{40}$/.test(trimmed)) return null;
+  if (hasUnsafeRequirementChars(trimmed)) return null;
+  if (typeof bundleId !== "string") return null;
+  const trimmedBundleId = bundleId.trim();
+  if (!trimmedBundleId || hasUnsafeRequirementChars(trimmedBundleId)) return null;
+  return `=designated => identifier "${trimmedBundleId}" and certificate leaf[subject.CN] = "${trimmed}"`;
+}
+
+export function buildOuterCodesignArgs({
+  appPath,
+  entitlementsPath,
+  identity = "-",
+  keychain = null,
+  bundleId = APP_BUNDLE_ID,
+}) {
+  const args = ["--force"];
+  if (typeof keychain === "string" && keychain.trim()) {
+    args.push("--keychain", keychain.trim());
+  }
+  args.push("--sign", identity);
+  const designatedRequirement = buildStableDesignatedRequirement(identity, bundleId);
+  if (designatedRequirement) {
+    args.push("--requirements", designatedRequirement);
+  }
+  args.push(
+    "--entitlements",
+    entitlementsPath,
+    "--options",
+    "runtime",
+    "--timestamp=none",
+    appPath,
+  );
+  return args;
+}
+
+export function buildFullPackageSignOptions({
+  osxSignPath,
+  appPath,
+  electronVersion,
+  entitlementsPath,
+  signing,
+}) {
+  return {
+    osxSignPath,
+    app: appPath,
+    electronVersion,
+    entitlements: entitlementsPath,
+    identity: signing.identity,
+    ...(signing.keychain ? { keychain: signing.keychain } : {}),
+  };
+}
+
+export function buildCodesignVerifyArgs({ appPath }) {
+  return ["--verify", "--deep", "--strict", "--verbose=2", appPath];
 }
