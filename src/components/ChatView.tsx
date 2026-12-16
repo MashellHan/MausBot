@@ -56,6 +56,7 @@ import { showToolCallsEnabled, skillAuthoringEnabled } from "@/lib/feature-flags
 import { stateForBot } from "@/lib/mascot";
 import { peerLine, peerRequest } from "@/lib/peer-message"; import { PeerMessagesContext } from "./PeerExchange"; import { earlierAnswers } from "@/lib/check-rounds";
 import { teammateNamed } from "./RoomClusterLabel";
+import { useRunAgain, type RedoStep } from "@/lib/run-again";
 import { regenerateTarget, showWorkingDots } from "@/lib/turn-tail";
 import { lastNonReceipt } from "@/lib/receipts";
 import { useTurnLive } from "@/state/turn-status"; import { isLiveReply, StreamingReplyContext, useHasLiveReply, useLiveTranscriptLayout } from "@/state/live-reply"; import { useTurnNow } from "./NowCard"; import { useThreadRoutineRun } from "@/state/older-routine-runs";
@@ -290,7 +291,7 @@ const MessagesList = memo(function MessagesList({
   editingId,
   lastBotTextId,
   emergingId,
-  canRetryLast,
+  canRetryLast, redo,
   engine,
   unreadDividerId,
   unreadDividerFading,
@@ -309,7 +310,7 @@ const MessagesList = memo(function MessagesList({
   editingId: string | null;
   lastBotTextId: string | undefined;
   emergingId?: string | null;
-  canRetryLast: boolean;
+  canRetryLast: boolean; redo: RedoStep | undefined;
   engine: InstanceInfo | undefined;
   unreadDividerId: string | null;
   unreadDividerFading: boolean;
@@ -402,7 +403,7 @@ const MessagesList = memo(function MessagesList({
               return <ActivityChip message={m} place={place} subagents={subagentsFor(m)} />;
             }
             case "digest": case "subagent":
-              return showToolCalls && m.kind === "digest" ? <DigestChip message={m} /> : null;
+              return showToolCalls && m.kind === "digest" ? <DigestChip message={m} canPutBack={canReact} onRedo={canRetryLast && redo && m.turnId === redo.turnId ? redo.run : undefined} /> : null;
             case "compaction":
               return <CompactionChip message={m} onNewChat={m.id === lookups.newChatHintId && canReact ? () => dispatch({ type: "newTask", botId }) : undefined} />;
             case "screen":
@@ -629,11 +630,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     setBusySince(bot.busy ? bot.turnStartedAt ?? Date.now() : null);
   }, [bot.busy, bot.id, bot.threadId, bot.turnStartedAt]);
 
-  const regenerate = useCallback(() => {
-    if (lastUserMessage?.text && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")) {
-      dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: lastUserMessage.id, text: lastUserMessage.text });
-    }
-  }, [lastUserMessage, bot.busy, bot.id, bot.threadId, dispatch]);
+  const { regenerate, redo } = useRunAgain(messages, lastUserMessage, bot, dispatch);
 
   const currentLink = profile.tasks?.find((task) => task.threadId === bot.threadId)?.link;
   const threadLink = useMemo(() => mayWrite
@@ -823,6 +820,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               lastBotTextId={lastBotTextId}
               emergingId={popping}
               canRetryLast={!bot.busy && Boolean(lastUserMessage && !lastUserMessage.waitContinuation) && sharedRun.mayAct(lastUserMessage?.sender)}
+              redo={redo}
               engine={state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId)}
               unreadDividerId={unreadDivider.messageId}
               unreadDividerFading={unreadDivider.fading}

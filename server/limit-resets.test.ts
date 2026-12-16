@@ -7,7 +7,7 @@ import { codexLimitResetsAt } from "./drivers/codex-errors.ts";
 import { antigravityPlanWindows, antigravitySummaryWindows } from "./drivers/antigravity-usage-limits.ts";
 import { engineLabel, engineLimitFromUsage, LimitResetClock, nearLimitNote, UNNAMED_LIMIT_MS } from "./limit-resets.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
-import { parseClaudeUsage, parseCodexUsage, parseOpenCodeUsage, planAccountsFromInstances, type PlanAccount, type PlanProviderRow, type PlanUsageReport, type PlanWindows } from "./plan-usage.ts";
+import { parseAntigravityUsage, parseClaudeUsage, parseCodexUsage, parseOpenCodeUsage, planAccountsFromInstances, type PlanAccount, type PlanProviderRow, type PlanUsageReport, type PlanWindows } from "./plan-usage.ts";
 
 const NOW = Date.parse("2026-10-19T10:00:00Z");
 const HOUR = 3_600_000;
@@ -409,6 +409,26 @@ describe("an Antigravity account's usage", () => {
     expect(engineLimitFromUsage(sharedOnly)).toBeNull();
     instance.noteUsage(report(claude([50, NOW + HOUR], [5, NOW + 90 * HOUR]), sharedOnly));
     expect(instance.report().engines.map((limit) => limit.engine)).toEqual(["claude"]);
+  });
+
+  it("names the group each window came from when another group than Gemini is tightest", () => {
+    const limit = engineLimitFromUsage(row("antigravity", "antigravity", parseAntigravityUsage({ command: { data: { groups: [
+      { name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0.9, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: 0.4, reset_time: iso(NOW + 90 * HOUR) }] },
+      { name: "Other Models", buckets: [{ window: "5h", remaining_fraction: 0.1, reset_time: iso(NOW + 3 * HOUR) }, { window: "weekly", remaining_fraction: 0.8, reset_time: iso(NOW + 80 * HOUR) }] },
+    ] } } })));
+    expect(limit).toMatchObject({ meter: "Other Models", window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, blocked: false,
+      windows: [{ window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, meter: "Other Models" }, { window: "weekly", usedPercent: 60, resetsAt: NOW + 90 * HOUR, meter: "Gemini Models" }] });
+    expect(nearLimitNote(limit!, "Antigravity", "UTC")).toBe("");
+  });
+
+  it("never ends a refusal's hold or sends a conversation back, however much room it shows", async () => {
+    let usage = report(antigravity([100, NOW + 2 * HOUR], [50, NOW + 60 * HOUR]));
+    const inst = new LimitResetClock({ accounts: () => accounts, now: () => NOW, loadUsage: async () => usage });
+    inst.noteRefusal("antigravity", NOW + 5 * HOUR);
+    usage = { ...report(antigravity([0, NOW + 2 * HOUR], [0, NOW + 60 * HOUR])), fetchedAt: iso(NOW + 1) };
+    await inst.refresh(true);
+    expect(inst.blockedUntil("antigravity")).toBe(NOW + 5 * HOUR);
+    expect(inst.roomSince("antigravity", undefined, NOW)).toBe(false);
   });
 
   it("is named Antigravity when the instance has no name of its own", () => {
