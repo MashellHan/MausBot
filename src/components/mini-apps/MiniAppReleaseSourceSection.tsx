@@ -248,7 +248,7 @@ export function MiniAppReleaseSourceSection({
                       disabled={busy}
                       onChange={(event) => setHubUrl(event.target.value)}
                       placeholder={DEFAULT_HUB_URL}
-                      className="w-full rounded-lg border border-edge bg-surface px-2.5 py-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                      className="w-full rounded-lg border border-edge bg-card px-2.5 py-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-focus"
                     />
                   </label>
                   <label className="block space-y-1">
@@ -264,7 +264,7 @@ export function MiniAppReleaseSourceSection({
                         disabled={busy || clearToken}
                         onChange={(event) => setToken(event.target.value)}
                         placeholder={savedConfig?.hasToken ? "••••••••" : t("computer.miniApps.releaseSource.tokenOptional")}
-                        className="min-w-0 flex-1 rounded-lg border border-edge bg-surface px-2.5 py-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                        className="min-w-0 flex-1 rounded-lg border border-edge bg-card px-2.5 py-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-focus"
                       />
                       {savedConfig?.hasToken && (
                         <button
@@ -327,7 +327,7 @@ export function MiniAppReleaseSourceSection({
                       onChange={(event) => setPublishVersion(event.target.value)}
                       placeholder="1.0.0"
                       aria-label={t("computer.miniApps.releaseSource.versionLabel")}
-                      className="w-28 rounded-lg border border-edge bg-surface px-2 py-1 text-[12px] tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                      className="w-28 rounded-lg border border-edge bg-card px-2 py-1 text-[12px] tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-focus"
                     />
                     <button
                       type="button"
