@@ -128,7 +128,7 @@ it("preserves peer approval outcomes through real HTTP responses and sends no wo
       return Boolean(token);
     }, { timeout: 15_000 }).toBe(true);
     const outstanding = await api("GET", "/api/internal/assignment-status", undefined, token);
-    expect(outstanding).toEqual({ outstanding: [] });
+    expect(outstanding).toEqual({ outstanding: [], recentlySettled: [] });
     const pendingBatch = api("POST", "/api/internal/coordinate-bots", {
       botIds: [target.id, other.id], message: "Neither teammate should start", requestKey: "approval-fixture-batch",
     }, token, 403);
