@@ -327,6 +327,23 @@ for (const [releaseVersion, macos] of [["21.6.0", "12"], ["23.6.0", "14"]]) {
   });
 }
 
+it("asks macOS for computer control's permissions only when the person retries, never at launch", async () => {
+  vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+  vi.spyOn(os, "release").mockReturnValue("24.6.0");
+  fixture.embeddedDelays = [1, 1];
+  try {
+    await expect(cua.startCua()).resolves.toMatchObject({ mode: "embedded" });
+    expect(fixture.requests).toBe(0);
+    cua.registerCuaIpc();
+    await expect(fixture.handlers.get("cua:linux-retry")({ senderFrame: { url: "http://127.0.0.1:19777/" } })).resolves.toMatchObject({ status: "ready" });
+    expect(fixture.requests).toBe(1);
+    const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
+    expect(main).toMatch(/\?\s*startCua\(\)\.catch/);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 it("does not publish a restarting host a later stop cancelled", async () => {
   // The embedded host path exists on macOS and Windows; Linux takes its runtime instead.
   vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
