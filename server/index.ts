@@ -7280,6 +7280,7 @@ async function acceptDirectSend(
           // the words may already be in a turn, and a resend could run them twice.
           if (personPresent) clearUnattended(threadId);
           const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, ...(fromDevice ? { fromDevice } : {}), intake: buildInitialIntakeMeta(intakeClass, liveTurnByThread.get(threadId)), steered: true, spoken: spokenLineFields(via, callId) });
+          store.setTaskAskedAt(botId, threadId, message.at, { reopen: true });
           handoffs.steered(threadId, steerTarget, instance?.instanceId, message.id);
           signInSettle.answerInChat(botId, threadId);
           if (personsOwn && steered === "steered") personFirst.wait(threadId, { requeue: (note) => void queueSteeredMessage(current.id, threadId, text, { prompt: note ? `${queuedPrompt}\n\n${note}` : queuedPrompt, rowId: message.id, first: true, queuedAt: message.at, replyToId: replyTo?.id, dataContext, pointedRefs: app?.pointed, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, mentions, aheadOfOthers: runOwners.askerFirst(threadId) }) });
@@ -7663,7 +7664,7 @@ async function beginTurn(
   if (!opts?.cardContinuation) {
     if (commsDepth === 0 && opts?.automationSource === undefined && !opts?.unattended && !userMessage.peerAsk) {
       personAskAt.set(threadId, userMessage.at);
-      if (!userMessage.relayed) store.setTaskAskedAt(bot.id, threadId, userMessage.at);
+      if (!userMessage.relayed) store.setTaskAskedAt(bot.id, threadId, userMessage.at, { reopen: true });
       if (task.routineRunId) store.patchTask(bot.id, threadId, { routineRunId: undefined });
     } else {
       personAskAt.delete(threadId);
