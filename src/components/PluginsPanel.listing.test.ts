@@ -55,6 +55,7 @@ vi.mock("@/lib/github-sign-in", () => ({ useGithubConnected: () => null, useGith
 vi.mock("./XCard", () => ({ X_CARD_SEARCH: "x", XCard: () => null }));
 vi.mock("./PostizCard", () => ({ PostizCard: () => null }));
 vi.mock("./EmailCard", () => ({ EmailCard: () => null }));
+vi.mock("./ICloudCalendarCard", () => ({ ICloudCalendarCard: () => null }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 
 const { PluginsPanel } = await import("./PluginsPanel");

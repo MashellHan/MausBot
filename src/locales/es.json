@@ -2466,7 +2466,6 @@
   "contextWarning.roomHint": "Su próximo turno aquí empieza de cero con los mensajes recientes del grupo. No se elimina nada del grupo.",
   "contextWarning.roomRequested": "Se compactará antes de su próximo turno.",
   "contextWarning.short": "Contexto {tokens}",
-  "contextWarning.threadHint": "El contexto de {name} está al {percent}%. «Compactar ahora» resume los mensajes antiguos en una nota breve; toda la conversación se queda aquí.",
   "data.card.cancel": "Cancelar",
   "data.card.copied": "Copiado",
   "data.card.copyFailed": "No se pudo copiar",

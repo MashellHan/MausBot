@@ -2835,7 +2835,6 @@
   "contextWarning.roomHint": "Его следующий ход здесь начнётся заново с недавних сообщений комнаты. Ничего в комнате не удаляется.",
   "contextWarning.roomRequested": "Сожмёт контекст перед следующим ходом.",
   "contextWarning.short": "Контекст {tokens}",
-  "contextWarning.threadHint": "Контекст {name} заполнен на {percent}%. Сжатие сворачивает более старые сообщения в краткую заметку; вся беседа остаётся здесь.",
   "data.card.cancel": "Отменить",
   "data.card.copied": "Скопировано",
   "data.card.copyFailed": "Не удалось скопировать",
