@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { SmilePlus } from "lucide-react";
+import { SmilePlus, ThumbsDown, ThumbsUp } from "lucide-react";
 import { REACTIONS, type Reaction } from "../../shared/reactions";
 import { ACTION_ICON, messageActionClass } from "@/components/MessageActions";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -102,7 +102,7 @@ export function ReactionQuickBar({
   );
 }
 
-export const QUICK_REACTIONS = REACTIONS.slice(0, 4);
+export const QUICK_REACTIONS = ["👍", "👎"] as const satisfies readonly Reaction[];
 
 export function InlineQuickReactions({
   threadId,
@@ -119,26 +119,30 @@ export function InlineQuickReactions({
       data-quick-reactions=""
       className="flex items-center gap-0.5"
     >
-      {QUICK_REACTIONS.map((emoji) => (
-        <button
-          key={emoji}
-          type="button"
-          data-quick-reaction={emoji}
-          aria-pressed={mine === emoji}
-          aria-label={labelOf(emoji)}
-          title={labelOf(emoji)}
-          onClick={() => {
-            react(emoji);
-            onPicked?.();
-          }}
-          className={cn(
-            "inline-flex size-7 items-center justify-center rounded-full text-[15px] leading-none transition-transform hover:scale-110 hover:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none motion-reduce:hover:scale-100",
-            mine === emoji && "bg-accent/15 ring-1 ring-inset ring-accent/40",
-          )}
-        >
-          <span aria-hidden="true">{emoji}</span>
-        </button>
-      ))}
+      {QUICK_REACTIONS.map((emoji) => {
+        const Icon = emoji === "👍" ? ThumbsUp : ThumbsDown;
+        const active = mine === emoji;
+        return (
+          <button
+            key={emoji}
+            type="button"
+            data-quick-reaction={emoji}
+            aria-pressed={active}
+            aria-label={labelOf(emoji)}
+            title={labelOf(emoji)}
+            onClick={() => {
+              react(emoji);
+              onPicked?.();
+            }}
+            className={cn(
+              messageActionClass,
+              active && "bg-accent/10 text-accent hover:bg-accent/15 hover:text-accent",
+            )}
+          >
+            <Icon {...ACTION_ICON} aria-hidden="true" />
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -200,7 +204,7 @@ export function ReactAction({ threadId, message }: { threadId: string; message: 
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        className={cn(messageActionClass, open && "bg-ink/10 text-ink")}
+        className={cn(messageActionClass, open && "bg-control text-ink")}
       >
         <SmilePlus {...ACTION_ICON} aria-hidden="true" />
       </button>

@@ -2389,7 +2389,7 @@ body {
     max-width: calc(100vw - 1rem);
   }
   [data-message-row] [data-bubble-row]:has([data-force-open]) {
-    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
   }
   [data-message-row] [data-message-time] {
     display: none;

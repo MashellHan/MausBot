@@ -339,16 +339,57 @@ describe("message actions row", () => {
     }
   });
 
-  it("renders 4 inline quick reactions, Add reaction trigger, and a vertical divider when reactionTarget is present, and toggles reactions directly", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: { id: "m1", at: 1, role: "bot", kind: "text", text: "an answer", reactions: [{ emoji: "👍", by: "user", at: 2 }] } }))));
+  it("renders inline ThumbsUp/ThumbsDown line-icon quick reactions, Add reaction trigger, and a vertical divider when reactionTarget is present, and toggles reactions directly", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ message: { id: "m1", at: 1, role: "bot", kind: "text", text: "an answer", reactions: [{ emoji: "👍", by: "user", at: 2 }] } })));
+    vi.stubGlobal("fetch", fetchMock);
     await render(false, true);
     await pointer("pointerenter", row(), "mouse");
+    expect(tray().dataset.panelPosition).toBe("bottom");
     const quickButtons = [...tray().querySelectorAll<HTMLButtonElement>("[data-quick-reaction]")];
-    expect(quickButtons.map((btn) => btn.dataset.quickReaction)).toEqual(["👍", "👎", "❤️", "😂"]);
+    expect(quickButtons.map((btn) => btn.dataset.quickReaction)).toEqual(["👍", "👎"]);
+    for (const btn of quickButtons) {
+      expect(btn.querySelector("svg")).not.toBeNull();
+      expect(btn.textContent).toBe("");
+    }
     expect(tray().querySelector('button[aria-label="Add reaction"]')?.getAttribute("aria-haspopup")).toBe("true");
     expect(tray().querySelector("[data-action-divider]")).not.toBeNull();
     await act(async () => { quickButtons[0]!.click(); });
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "messagePatched", threadId: "t1" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/threads/t1/messages/m1/reactions",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ emoji: "👍", on: true }) }),
+    );
+    await act(async () => { quickButtons[1]!.click(); });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/threads/t1/messages/m1/reactions",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ emoji: "👎", on: true }) }),
+    );
+  });
+
+  it("highlights an active inline ThumbsUp reaction with restrained accent styling", async () => {
+    await act(async () => {
+      root.render(
+        createElement(BotEditorStore, {
+          value: { state: initialState, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
+          children: createElement("div", { [MESSAGE_ROW]: "" },
+            createElement(MessageActions, {
+              side: "bot",
+              forceOpen: true,
+              reactionTarget: {
+                threadId: "t1",
+                message: { id: "m1", at: 1, role: "bot", kind: "text", text: "an answer", reactions: [{ emoji: "👍", by: "user", at: 2 }] },
+              },
+              children: createElement("button", { type: "button" }, "copy"),
+            }),
+          ),
+        }),
+      );
+    });
+    const up = tray().querySelector<HTMLButtonElement>('[data-quick-reaction="👍"]')!;
+    const down = tray().querySelector<HTMLButtonElement>('[data-quick-reaction="👎"]')!;
+    expect(up.getAttribute("aria-pressed")).toBe("true");
+    expect(up.className.split(" ")).toEqual(expect.arrayContaining(["bg-accent/10", "text-accent"]));
+    expect(down.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("omits inline reactions and divider when reactionTarget is absent", async () => {

@@ -149,7 +149,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
     <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full flex-col has-[[data-shown=true]]:relative has-[[data-shown=true]]:z-20", user ? "items-end" : "items-start")}>
       {!user && m.concurrentWorker && <ConcurrentWorkerNote worker={m.concurrentWorker} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div data-bubble-row className={cn("relative flex w-full items-end gap-1.5 has-[[data-force-open]]:pt-6", user ? "justify-end" : "justify-start")}>
+      <div data-bubble-row className={cn("relative flex w-full items-end gap-1.5 has-[[data-force-open]]:pb-10", user ? "justify-end" : "justify-start")}>
         <div
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           className={cn(

@@ -17,7 +17,7 @@ export function ReplyBlocks({ blocks, join, citation, tray, render }: {
     <div
       data-reply-blocks
       data-bubble-row
-      className="relative flex w-full items-center gap-1.5 has-[[data-force-open]]:pt-6"
+      className="relative flex w-full items-center gap-1.5 has-[[data-force-open]]:pb-10"
       data-citation-source={citation.messageId}
       data-citation-owner-type={citation.ownerType}
       data-citation-owner={citation.ownerId}
