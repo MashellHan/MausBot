@@ -960,6 +960,42 @@ describe("the Bot settings page", () => {
     }
   });
 
+  it("shows normalized route and active or default reasoning tier on the Model row across drivers", () => {
+    const tiers = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
+    const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
+    fixture.storeState = {
+      ...fixture.storeState,
+      instances: [
+        engine({
+          instanceId: "antigravity", driverKind: "antigravityAgent", displayName: "Google Gemini",
+          capabilities: { modelVariants: true },
+          models: { default: "gemini-4-neon", options: [{ id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
+        }),
+        engine({
+          instanceId: "opencode", driverKind: "opencodeGo", displayName: "OpenCode",
+          capabilities: { modelVariants: true },
+          models: { default: "raven/gemini-4-neon", options: [{ id: "raven/gemini-4-neon", label: "Raven · Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
+        }),
+        engine({
+          instanceId: "codex", driverKind: "codex", displayName: "Codex",
+          capabilities: { effortLevels: ["high", "xhigh", "max"] },
+          models: { default: "raven::gpt-6.3-astra", options: [{ id: "raven::gpt-6.3-astra", label: "gpt-6.3-astra (Raven (Local))", custom: true, providerRoute: ravenRoute }] },
+        }),
+        engine({
+          instanceId: "pi", driverKind: "piAgent", displayName: "pi",
+          capabilities: { modelVariants: true },
+          models: { default: "raven/gemini-4-neon", options: [{ id: "raven/gemini-4-neon", label: "Gemini 4 Neon via Raven", custom: true, variants: tiers }] },
+        }),
+      ],
+    };
+    const modelValue = (selection: Bot["modelSelection"]) =>
+      find(settingsPage(makeBot({ modelSelection: selection })), "data-panel-row", "model").props.value;
+    expect(modelValue({ instanceId: "antigravity", model: "gemini-4-neon" })).toBe("Raven · Gemini 4 Neon · Medium");
+    expect(modelValue({ instanceId: "opencode", model: "raven/gemini-4-neon", variant: "high" })).toBe("Raven · Gemini 4 Neon · High");
+    expect(modelValue({ instanceId: "pi", model: "raven/gemini-4-neon" })).toBe("Raven · Gemini 4 Neon · Medium");
+    expect(modelValue({ instanceId: "codex", model: "raven::gpt-6.3-astra", effort: "max" })).toBe("Raven · gpt-6.3-astra · Max");
+  });
+
   it("opens each row's controls in a pop-up named for it, that never repeats its title inside, and closes it", () => {
     fixture.storeState = { ...fixture.storeState, instances: [engine()] };
     const bot = makeBot();

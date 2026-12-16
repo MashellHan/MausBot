@@ -1,16 +1,13 @@
 import type { ReactNode } from "react";
 import { useStore, type Bot } from "@/state/store";
-import type { EffortLevel } from "../../shared/wire";
 import { pickerModelEffortLevels } from "@/lib/model-choices";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { effortDisplayLabel } from "@/lib/model-display";
 import { variantChoices, variantLabel } from "./model-picker-reasoning";
 import { Select } from "./Select";
 
-export function effortLabel(level: EffortLevel, unavailable = false): string {
-  const label = t(`model.effort.${level}` as Parameters<typeof t>[0]);
-  return unavailable ? `${label} (${t("model.variant.unavailable")})` : label;
-}
+export const effortLabel = effortDisplayLabel;
 
 /**
  * Default (undefined) sends nothing and lets the engine decide; `none` is a level the engine is told to use. Only pi

@@ -91,28 +91,68 @@ export async function exportDpopPublicJwk(publicKey: CryptoKey): Promise<DpopPub
   }
 }
 
-export async function verifyDpopSigningKeyUsable(privateKey: CryptoKey): Promise<boolean> {
-  if (!privateKey || typeof privateKey !== "object") return false;
+export type DpopSigningKeyProbeResult =
+  | { status: "ok" }
+  | { status: "corrupt"; detail: string }
+  | { status: "transient"; detail: string };
+
+const PERMANENT_DPOP_SIGN_ERROR_NAMES = new Set([
+  "InvalidAccessError",
+  "DataError",
+  "NotSupportedError",
+  "TypeError",
+]);
+
+function formatSignProbeError(error: unknown): { name: string; detail: string } {
+  if (error && typeof error === "object") {
+    const err = error as { name?: unknown; message?: unknown };
+    const name = typeof err.name === "string" && err.name.trim() ? err.name.trim() : "Error";
+    const msg = typeof err.message === "string" && err.message.trim() ? err.message.trim() : "";
+    return {
+      name,
+      detail: msg ? `sign_probe_${name}:${msg.slice(0, 100)}` : `sign_probe_${name}`,
+    };
+  }
+  const raw = String(error ?? "unknown").trim();
+  return { name: "Unknown", detail: raw ? `sign_probe_error:${raw.slice(0, 100)}` : "sign_probe_failed" };
+}
+
+export async function probeDpopSigningKeyUsable(privateKey: CryptoKey): Promise<DpopSigningKeyProbeResult> {
+  if (!privateKey || typeof privateKey !== "object") {
+    return { status: "corrupt", detail: "missing_private_key" };
+  }
   if ("type" in privateKey && privateKey.type !== undefined && privateKey.type !== "private") {
-    return false;
+    return { status: "corrupt", detail: `bad_private_type:${String(privateKey.type)}` };
   }
   if (Array.isArray(privateKey.usages) && !privateKey.usages.includes("sign")) {
-    return false;
+    return { status: "corrupt", detail: "missing_sign_usage" };
   }
   const subtle = globalThis.crypto?.subtle;
-  if (!subtle || typeof subtle.sign !== "function") return false;
+  if (!subtle || typeof subtle.sign !== "function") {
+    return { status: "transient", detail: "webcrypto_unavailable" };
+  }
   try {
-    // iOS WebKit can deserialize a non-extractable CryptoKey handle whose CoreCrypto backing key is gone,
-    // which only surfaces when crypto.subtle.sign() is called.
+    // iOS WebKit can deserialize a non-extractable CryptoKey handle whose CoreCrypto backing key is gone
+    // or temporarily unreachable right after cold launch; classify permanent key errors vs transient daemon/crypto errors.
     const sig = await subtle.sign(
       { name: "ECDSA", hash: "SHA-256" },
       privateKey,
       utf8Bytes("omb-dpop-probe"),
     );
-    return sig.byteLength > 0;
-  } catch {
-    return false;
+    return sig.byteLength > 0
+      ? { status: "ok" }
+      : { status: "corrupt", detail: "sign_probe_empty_signature" };
+  } catch (error) {
+    const { name, detail } = formatSignProbeError(error);
+    if (PERMANENT_DPOP_SIGN_ERROR_NAMES.has(name)) {
+      return { status: "corrupt", detail };
+    }
+    return { status: "transient", detail };
   }
+}
+
+export async function verifyDpopSigningKeyUsable(privateKey: CryptoKey): Promise<boolean> {
+  return (await probeDpopSigningKeyUsable(privateKey)).status === "ok";
 }
 
 export async function generateDpopKeyPair(): Promise<GeneratedDpopKey | null> {

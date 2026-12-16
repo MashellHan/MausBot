@@ -1,5 +1,6 @@
 import { GlmServer, GLM_SETUP_ID } from "./GlmServer";
 import { modelLabel, modelProvider } from "@/lib/model-label";
+import { formatModelDisplay } from "@/lib/model-display";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, KeyRound, Loader2, RefreshCw } from "lucide-react";
@@ -8,7 +9,7 @@ import type { EffortLevel } from "../../shared/wire";
 import { filterCustomModels, partitionCustomModels } from "@/lib/custom-models";
 import { favoritesFirst, splitFavorites, suggestedWithFavorites, useFavoriteModels } from "@/lib/favorite-models";
 import { configuredModelInstances, engineDisplayName, hidesSignInForOwn, isClaudeAccount, isCustomOnly, isGlmInstance, modelsAwaitEngine, pickerModelInstances, SIGN_IN_FAMILY_LABEL, signInFamily, usedInstanceIds } from "@/lib/engine-rail";
-import { modelName, simpleModelMenu, variantSuffix, type ModelOption } from "@/lib/simple-model-menu";
+import { modelName, simpleModelMenu, type ModelOption } from "@/lib/simple-model-menu";
 import { modelSelectionForPick, pickerModelEffortLevels, takesTypedModels, withTypedModels } from "@/lib/model-choices";
 export { modelSelectionForPick } from "@/lib/model-choices";
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
@@ -159,11 +160,14 @@ export function ModelPicker({
   const hiddenSignInForOwn = remote ? new Set<string>() : new Set(simpleInstances
     .filter((instance) => hidesSignInForOwn(instance, selection.instanceId, usedInstances))
     .map((instance) => instance.instanceId));
-  const selectedVariantLabel = selection.variant === undefined ? undefined : variantLabel(
-    currentOption?.variants?.find((option) => option.id === selection.variant)
-      ?? { id: selection.variant, label: selection.variant },
-    active?.driverKind,
-  );
+  const activeDisplay = formatModelDisplay(active, selection, { includeEffort: false });
+  const selectedVariantLabel = selection.variant !== undefined
+    ? variantLabel(
+      currentOption?.variants?.find((option) => option.id === selection.variant)
+        ?? { id: selection.variant, label: selection.variant },
+      active?.driverKind,
+    )
+    : activeDisplay.tier;
   const claudeAccounts = pickerInstances.filter(isClaudeAccount);
   const openaiAccounts = pickerInstances.filter((instance) => signInFamily(instance) === "openai");
   const openaiRailInstance = openaiAccounts.find((instance) => instance.instanceId === lastOpenaiIdRef.current)
@@ -306,7 +310,8 @@ export function ModelPicker({
   const profile = (state.profile?.id === bot.id ? state.profile : undefined) ?? bot;
   const follows = threadId ? profile.tasks?.find((task) => task.threadId === threadId)?.followsBotModel : undefined;
   const botModelInstance = state.instances.find((instance) => instance.instanceId === profile.modelSelection.instanceId);
-  const botModelName = botModelInstance ? `${engineDisplayName(botModelInstance)} · ${modelLabel(botModelInstance, profile.modelSelection.model)}${variantSuffix(botModelInstance, profile.modelSelection.model, profile.modelSelection.variant)}` : profile.modelSelection.model;
+  const botModelDisplay = formatModelDisplay(botModelInstance, profile.modelSelection, { includeEffort: false });
+  const botModelName = botModelInstance ? `${engineDisplayName(botModelInstance)} · ${botModelDisplay.text}` : profile.modelSelection.model;
 
   const pickBotModel = () => {
     if (bot.busy) return;
@@ -456,9 +461,11 @@ export function ModelPicker({
       : needsCli(active) ? t("model.setupRequired")
         : needsSignIn(active) && !isCustomOnly(active) && !currentOption?.custom ? t("model.signInRequired") : currentOption?.orgBlocked ? t("model.orgBlocked") : currentOption?.needsCliUpdate ? t("engines.updateClaude")
           : currentOption?.protocolUnsupported ? t("model.simple.unavailable") : undefined;
+  const activeLabel = active ? (activeDisplay.route ? activeDisplay.base : modelLabel(active, selection.model)) : selection.model;
+  const activeRouteProvider = active && !activeDisplay.route ? modelProvider(active, selection.model) : undefined;
   const summary = active
-    ? `${engineDisplayName(active)} · ${modelLabel(active, selection.model)}${
-        modelProvider(active, selection.model) ? ` · ${modelProvider(active, selection.model)}` : ""
+    ? `${engineDisplayName(active)} · ${activeLabel}${
+        activeRouteProvider ? ` · ${activeRouteProvider}` : ""
       }${selectedVariantLabel ? ` · ${selectedVariantLabel}` : selection.effort
         ? ` · ${t(advanced ? "model.effort.summary" : "model.simple.thinkingSummary", { level: effortLabel(selection.effort) })}` : ""}`
     : selection.model;
@@ -511,9 +518,9 @@ export function ModelPicker({
           {active && showActiveAccount && (
             <span data-model-account className="text-ink-secondary">{engineDisplayName(active)} · </span>
           )}
-          {modelLabel(active, selection.model)}
-          {active && modelProvider(active, selection.model) && (
-            <span className="text-ink-secondary"> · {modelProvider(active, selection.model)}</span>
+          {activeLabel}
+          {activeRouteProvider && (
+            <span className="text-ink-secondary"> · {activeRouteProvider}</span>
           )}
         </span>
         {selectedVariantLabel !== undefined ? (

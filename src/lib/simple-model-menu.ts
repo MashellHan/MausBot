@@ -6,7 +6,8 @@ import { filterCustomModels, partitionCustomModels, suggestedModels } from "./cu
 import { engineDisplayName, isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
 import { favoriteKey, favoriteModels, favoritesFirst, splitFavorites } from "./favorite-models";
 import { localModelDetail } from "./local-model";
-import { displayModelLabel, shortModelLabel } from "./model-friendly";
+import { shortModelLabel } from "./model-friendly";
+import { formatModelDisplay, resolveModelVariantLabel } from "./model-display";
 import { choiceIsSelected, modelChoices, takesTypedModels, type ModelChoice } from "./model-choices";
 
 export type ModelOption = InstanceInfo["models"]["options"][number];
@@ -106,18 +107,29 @@ export function providerName(instance: InstanceInfo): string {
   return engineDisplayName(instance).replace(/\s*\((?:API key|API|chave de API)\)$/i, "") || engineDisplayName(instance);
 }
 
-/** Antigravity's thinking level, named beside its model: the menu lists each model once and takes the level in its
- * reasoning row, so the closed picker is where a pick shows. Any other engine keeps the model's name alone. */
-export function variantSuffix(instance: InstanceInfo | undefined, model: string, variant?: string): string {
-  if (instance?.driverKind !== "antigravityAgent" || variant === undefined) return "";
-  const label = instance.models.options.find((candidate) => candidate.id === model)?.variants?.find((candidate) => candidate.id === variant)?.label;
+/** Active or default thinking/reasoning variant beside its model for any engine declaring `variants`. */
+export function variantSuffix(
+  instance: InstanceInfo | undefined,
+  model: string,
+  variant?: string,
+  options?: { includeDefault?: boolean },
+): string {
+  const option = instance?.models.options.find((candidate) => candidate.id === model);
+  const label = resolveModelVariantLabel(instance, option, variant, options?.includeDefault ?? true);
   return label ? ` · ${label}` : "";
 }
 
-export function modelName(instance: InstanceInfo | undefined, model: string, variant?: string): string {
-  const option = instance?.models.options.find((candidate) => candidate.id === model);
-  if (!instance || !option) return model;
-  return displayModelLabel(modelOptionLabel(option), providerName(instance), option.custom) + variantSuffix(instance, model, variant);
+export function modelName(
+  instance: InstanceInfo | undefined,
+  model: string,
+  variant?: string,
+  options?: { includeDefaultVariant?: boolean },
+): string {
+  return formatModelDisplay(
+    instance,
+    { model, ...(variant !== undefined ? { variant } : {}) },
+    { includeDefaultVariant: options?.includeDefaultVariant ?? true, includeEffort: false },
+  ).text;
 }
 
 export function repeatedModelLabels(options: readonly ModelOption[]): Set<string> {
@@ -155,9 +167,17 @@ function currentRow(input: SimpleMenuInput): MenuCurrent {
   const { instances, selection, bot, loading } = input;
   const active = instances.find((instance) => instance.instanceId === selection.instanceId);
   const option = active?.models.options.find((candidate) => candidate.id === selection.model);
+  const display = formatModelDisplay(active, selection, { includeEffort: false });
   const name = option ? modelOptionLabel(option) : selection.model;
+  const titleBase = option && display.route ? display.base : name;
   const detail = localModelDetail(option?.local);
-  const row = { instance: active, label: modelName(active, selection.model, selection.variant), title: `${active ? `${engineDisplayName(active)} · ${name}${variantSuffix(active, selection.model, selection.variant)}` : name}${detail ? ` · ${detail}` : ""}`, warning: false, pending: false };
+  const row = {
+    instance: active,
+    label: display.text,
+    title: `${active ? `${engineDisplayName(active)} · ${titleBase}${display.tier ? ` · ${display.tier}` : ""}` : name}${detail ? ` · ${detail}` : ""}`,
+    warning: false,
+    pending: false,
+  };
   if (!active) return loading ? { ...row, pending: true } : { ...row, meta: t("model.simple.unavailable"), warning: true };
   if (!option && input.refreshing === active.instanceId) return { ...row, pending: true };
   if (option?.orgBlocked) return { ...row, meta: t("model.orgBlocked"), warning: true, blocked: true };

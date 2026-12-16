@@ -328,9 +328,9 @@ describe("the Simple model menu", () => {
       .toMatchObject({ kind: "models", total: 3 });
     const pickedLow = menu([gemini], { selection: { instanceId: "antigravity", model: "gemini-3.8-flash", variant: "low" } });
     expect(pickedLow.current).toMatchObject({ label: "Gemini 3.8 Flash · Low" });
-    expect(modelName(gemini, "gemini-3.8-flash")).toBe("Gemini 3.8 Flash");
+    expect(modelName(gemini, "gemini-3.8-flash")).toBe("Gemini 3.8 Flash · Medium");
     expect(modelName(gemini, "gemini-3.8-flash", "gone")).toBe("Gemini 3.8 Flash");
-    expect(modelName({ ...gemini, driverKind: "opencodeGo" }, "gemini-3.8-flash", "medium")).toBe("Gemini 3.8 Flash");
+    expect(modelName({ ...gemini, driverKind: "opencodeGo" }, "gemini-3.8-flash", "medium")).toBe("Gemini 3.8 Flash · Medium");
     expect(modelName(gemini, "gemini-3.8-flash", "low")).toBe("Gemini 3.8 Flash · Low");
   });
 

@@ -16,6 +16,7 @@ import {
 import { conversationTranscript } from "@/lib/conversation-transcript";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { formatModelDisplay } from "@/lib/model-display";
 import { togglePinnedPwaBot, usePwaPrefs } from "@/lib/pwa-cache";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { localizedTaskTitle } from "@/lib/task-title";
@@ -127,7 +128,10 @@ export function useChatMoreItems(
   ].map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item));
   const selection = profile.modelSelection;
   const modelName = phoneHeader && selection
-    ? state.instances.find((candidate) => candidate.instanceId === selection.instanceId)?.models?.options.find((option) => option.id === selection.model)?.label ?? selection.model
+    ? formatModelDisplay(
+      state.instances.find((candidate) => candidate.instanceId === selection.instanceId),
+      selection,
+    ).text
     : "";
   const unreadNotifications = remotePwa ? state.notifications.reduce((count, entry) => count + (entry.read ? 0 : 1), 0) : 0;
   // On a phone the header drops the profile pill's click target, the model chip and the Bot's screen button; they live here.

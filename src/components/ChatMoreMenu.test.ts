@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Bot, Task } from "@/state/store";
+import type { Bot, InstanceInfo, Task } from "@/state/store";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 
 const fixture = vi.hoisted(() => {
@@ -20,12 +20,13 @@ const fixture = vi.hoisted(() => {
     open: vi.fn(),
     admin: true as boolean | null,
     deletingBots: {} as Record<string, boolean>,
+    instances: [] as InstanceInfo[],
   };
 });
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, inspectorOpen: fixture.inspectorOpen, computerOpen: fixture.computerOpen, deletingBots: fixture.deletingBots, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, instances: fixture.instances, inspectorOpen: fixture.inspectorOpen, computerOpen: fixture.computerOpen, deletingBots: fixture.deletingBots, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
 });
 vi.mock("./conversation-share/conversation-share", async (importOriginal) => ({
   ...await importOriginal<typeof import("./conversation-share/conversation-share")>(),
@@ -84,6 +85,7 @@ beforeEach(() => {
   fixture.team = false;
   fixture.admin = true;
   fixture.deletingBots = {};
+  fixture.instances = [];
   fixture.open.mockClear();
   fixture.dispatch.mockClear();
   fixture.find.mockClear();
@@ -229,6 +231,34 @@ describe("the phone header's ⋯", () => {
   it("leaves the Model row bare for an engine that reports no usage", () => {
     rememberLimits({ checkedAt: 1, engines: [{ engine: "other", name: "Other", driver: "claude", window: "5-hour", usedPercent: 10, resetsAt: null, blocked: false }] });
     expect(trailing()).not.toContain("data-usage-bars");
+  });
+
+  it("formats the phone Model row uniformly with route and reasoning tier across drivers", () => {
+    const tiers = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
+    const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
+    fixture.instances = [
+      {
+        instanceId: "antigravity", displayName: "Google Gemini", driverKind: "antigravityAgent", access: "subscription",
+        snapshot: { state: "available" }, capabilities: { modelVariants: true },
+        models: { default: "gemini-4-neon", options: [{ id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
+      },
+      {
+        instanceId: "codex", displayName: "Codex", driverKind: "codex", access: "subscription",
+        snapshot: { state: "available" }, capabilities: { effortLevels: ["high", "xhigh", "max"] },
+        models: { default: "raven::gpt-6.3-astra", options: [{ id: "raven::gpt-6.3-astra", label: "gpt-6.3-astra (Raven (Local))", custom: true, providerRoute: ravenRoute }] },
+      },
+    ];
+    const agyRow = menuOf(createElement(ChatMoreMenu, {
+      bot: { ...bot, modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } },
+      phoneHeader: true,
+    })).items.find((item) => item.key === "model")!;
+    expect(agyRow.value).toBe("Raven · Gemini 4 Neon · Medium");
+
+    const codexRow = menuOf(createElement(ChatMoreMenu, {
+      bot: { ...bot, modelSelection: { instanceId: "codex", model: "raven::gpt-6.3-astra", effort: "xhigh" } },
+      phoneHeader: true,
+    })).items.find((item) => item.key === "model")!;
+    expect(codexRow.value).toBe("Raven · gpt-6.3-astra · X-High");
   });
 });
 
