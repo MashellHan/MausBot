@@ -225,13 +225,40 @@ beforeEach(() => {
 });
 
 describe("Computer panel tabs", () => {
-  it("centres Advanced's tabs as a pill with close pinned right, and gives Simple a top tab row with close pinned right", () => {
+  it("centres Advanced's tabs as a pill with close pinned right, and merges Simple's heading and tabs into one compact row", () => {
     const simple = render(makeBot());
-    expect(simple.nodes.find((node) => node.props.role === "tablist")).toBeDefined();
-    expect(simple.nodes.find((node) => node.props["aria-label"] === "Close the Screen panel")).toBeDefined();
+    const simpleBar = simple.nodes.find((node) => node.props["data-testid"] === "computer-tabs")!;
+    expect(simpleBar).toBeDefined();
+    expect(simpleBar.props.role).toBe("tablist");
+    expect(String(simpleBar.props.className).split(" ")).toEqual(
+      expect.arrayContaining(["rounded-full", "max-w-full", "min-w-0", "overflow-x-auto", "whitespace-nowrap"]),
+    );
+    expect(String(simpleBar.props.className).split(" ")).not.toContain("flex-wrap");
+
+    const simpleClose = simple.nodes.find((node) => node.props["aria-label"] === "Close the Screen panel")!;
+    expect(simpleClose).toBeDefined();
+    expect(String(simpleClose.props.className).split(" ")).toContain("shrink-0");
+
+    const simpleHeader = simple.nodes.find((node) => String(node.props.className ?? "").split(" ").includes("@container/paneltabs"))!;
+    expect(Children.toArray(simpleHeader.props.children)).toHaveLength(1);
+
     const simpleRow = simple.nodes.find((node) => Children.toArray(node.props.children)
       .some((child) => isValidElement(child) && (child as Node).type === SimplePanelHeading))!;
-    expect(String(simpleRow.props.className).split(" ")).toContain("min-h-[34px]");
+    expect(String(simpleRow.props.className).split(" ")).toEqual(expect.arrayContaining(["flex", "items-center", "min-h-7", "gap-2"]));
+    expect(nodes(simpleRow.props.children).some((node) => node.props["data-testid"] === "computer-tabs")).toBe(true);
+    expect(nodes(simpleRow.props.children).some((node) => node.props["data-computer-panel-close"])).toBe(true);
+
+    const simpleHeadingNode = simple.nodes.find((node) => node.type === SimplePanelHeading)!;
+    const headingChildren = nodes(SimplePanelHeading(simpleHeadingNode.props as Parameters<typeof SimplePanelHeading>[0]));
+    const simpleTitle = headingChildren.find((node) => node.props["data-computer-panel-title"])!;
+    expect(simpleTitle.props["data-tour"]).toBe("computer-title");
+    expect(simpleTitle.props.title).toBe("Scout's computer");
+    expect(String(simpleTitle.props.className).split(" ")).toEqual(
+      expect.arrayContaining(["min-w-0", "truncate", "@max-[34rem]/paneltabs:max-w-[9rem]", "@max-[28rem]/paneltabs:hidden"]),
+    );
+    const simpleBack = headingChildren.find((node) => node.props["data-computer-panel-back"])!;
+    expect(String(simpleBack.props.className).split(" ")).toContain("shrink-0");
+
     fixture.advanced = true;
     fixture.values = [];
     const rendered = render(makeBot());

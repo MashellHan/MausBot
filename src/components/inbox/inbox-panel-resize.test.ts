@@ -32,6 +32,7 @@ function ResizablePanel({ storageKey = "test-inbox-width", defaultWidth = INBOX_
       onPointerDown: onResizeStart,
       onPointerMove: onResizeMove,
       onPointerUp: onResizeEnd,
+      onPointerCancel: onResizeEnd,
       onDoubleClick,
     }),
     createElement("button", { type: "button", "data-toggle-wide": "", onClick: () => resetToPreset(!wideState) }, "Toggle"),
@@ -96,5 +97,28 @@ describe("side panel drag and keyboard resize", () => {
     expect(latestWidth).toBe(INBOX_DEFAULT_WIDTH);
     expect(stored.has("test-inbox-width")).toBe(false);
     expect(wideState).toBe(false);
+  });
+
+  it("holds col-resize cursor during pointer drag and cleans up on cancel and unmount", () => {
+    act(() => root.render(createElement(ResizablePanel)));
+    const sep = host.querySelector<HTMLElement>("[role=separator]")!;
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 500 })));
+    expect(document.body.style.cursor).toBe("col-resize");
+    expect(document.body.style.userSelect).toBe("none");
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 440 })));
+    expect(latestWidth).toBe(INBOX_DEFAULT_WIDTH + 60);
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1, clientX: 440 })));
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 2, clientX: 440 })));
+    expect(document.body.style.cursor).toBe("col-resize");
+    act(() => root.unmount());
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    root = createRoot(host);
   });
 });

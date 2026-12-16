@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { holdResizeCursor } from "./PanelLeftResizeHandle";
 
 export const PANEL_MIN_WIDTH = 360;
 export const PANEL_DEFAULT_WIDTH = 960;
@@ -27,6 +28,7 @@ export function useComputerPanelResize(options: ComputerPanelResizeOptions = {})
   const chosenWidth = controlled ? options.width! : uncontrolledWidth;
   const [viewportWidth, setViewportWidth] = useState(() => typeof window === "undefined" ? PANEL_INLINE_BREAKPOINT : window.innerWidth);
   const [rowMaxWidth, setRowMaxWidth] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
   const panelMaxWidth = Math.min(computerPanelMaxWidth(viewportWidth), rowMaxWidth ?? Infinity);
   const panelWidth = Math.min(chosenWidth, panelMaxWidth);
   const setPanelWidth = (next: number | ((current: number) => number)) => {
@@ -44,9 +46,22 @@ export function useComputerPanelResize(options: ComputerPanelResizeOptions = {})
   const separatorRef = useRef<HTMLDivElement>(null);
   const [separatorWidth, setSeparatorWidth] = useState<number | null>(null);
   const resizeFrom = useRef<{ x: number; width: number } | null>(null);
+  const finishDrag = (target?: HTMLDivElement, pointerId?: number) => {
+    if (!resizeFrom.current) return;
+    resizeFrom.current = null;
+    setResizing(false);
+    holdResizeCursor(false);
+    if (target && pointerId !== undefined && target.hasPointerCapture?.(pointerId)) {
+      target.releasePointerCapture(pointerId);
+    }
+  };
   const onResizeStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
     resizeFrom.current = { x: event.clientX, width: separatorWidth && separatorWidth > 0 ? separatorWidth : Math.min(panelWidth, panelMaxWidth) };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    setResizing(true);
+    holdResizeCursor(true);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const onResizeMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!resizeFrom.current) return;
@@ -54,10 +69,14 @@ export function useComputerPanelResize(options: ComputerPanelResizeOptions = {})
     setPanelWidth(next);
   };
   const onResizeEnd = (event: PointerEvent<HTMLDivElement>) => {
-    if (!resizeFrom.current) return;
-    resizeFrom.current = null;
-    event.currentTarget.releasePointerCapture(event.pointerId);
+    finishDrag(event.currentTarget, event.pointerId);
   };
+  useEffect(() => () => {
+    if (resizeFrom.current) {
+      resizeFrom.current = null;
+      holdResizeCursor(false);
+    }
+  }, []);
   const onResizeBy = (delta: number) => {
     setPanelWidth((current) => Math.min(panelMaxWidth, Math.max(PANEL_MIN_WIDTH, Math.min(current, panelMaxWidth) + delta)));
   };
@@ -101,5 +120,5 @@ export function useComputerPanelResize(options: ComputerPanelResizeOptions = {})
     event.preventDefault();
     onResizeBy(widen);
   };
-  return { panelWidth, panelMaxWidth, maxWidth: panelMaxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd };
+  return { panelWidth, panelMaxWidth, maxWidth: panelMaxWidth, resizing, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd };
 }

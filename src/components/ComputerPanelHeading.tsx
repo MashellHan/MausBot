@@ -22,13 +22,16 @@ export function SimplePanelHeading({ botName, view, onChoose, onPanel }: {
   const label = t(toScreen ? PANEL_TABS.computer.label : "chat.openBotPanel");
   const heading = t("remoteDesktop.title", { name: botName });
   return (
-    <>
+    <div className="flex min-w-0 shrink items-center gap-2">
       <button type="button" data-computer-panel-back={toScreen ? "screen" : "panel"} onClick={() => (toScreen ? onChoose("computer") : onPanel())}
-        aria-label={label} title={label} className={cn(roundButtonCls, "absolute start-0 top-1/2 -translate-y-1/2")}>
-        <PanelRightClose size={16} aria-hidden="true" className="pointer-events-none rtl:-scale-x-100" />
+        aria-label={label} title={label} className={cn(roundButtonCls, "size-7")}>
+        <PanelRightClose size={15} aria-hidden="true" className="pointer-events-none rtl:-scale-x-100" />
       </button>
-      <span data-computer-panel-title data-tour="computer-title" title={heading} className="mx-11 truncate text-[14px] font-medium text-ink">{heading}</span>
-    </>
+      <span data-computer-panel-title data-tour="computer-title" title={heading}
+        className="min-w-0 truncate text-[13px] font-medium text-ink @max-[34rem]/paneltabs:max-w-[9rem] @max-[28rem]/paneltabs:hidden">
+        {heading}
+      </span>
+    </div>
   );
 }
 
