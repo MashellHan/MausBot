@@ -19,33 +19,42 @@ type Driver = EngineLimit["driver"];
 
 /** The drivers whose plan usage gives a limit to show. */
 const REPORTED_DRIVERS: ReadonlySet<string> = new Set(["claude", "codex", "grok", "opencode", "antigravity"]);
-/** Antigravity's 5-hour and weekly windows are Google's default Gemini allowance; its other models draw on allowances
- * of their own. */
+/** Shown only: Antigravity's headline windows are a single model group's (either its tightest group's on the CLI or
+ * Google's Gemini allowance on ACP), so a full one says nothing about the account's other models. Its usage never holds
+ * the engine, ends a hold or sends a conversation back: only its runtime's refusal does. */
 const SHOWN_ONLY_METERS: Readonly<Record<string, string>> = { antigravity: "Gemini" };
 const meterHoldsEngine = (driver: string) => !Object.hasOwn(SHOWN_ONLY_METERS, driver);
 
-function windowLine(name: LimitWindowName, window: PlanWindow): { window: LimitWindowName; used: number; resetsAt: number | null } | null {
+function windowLine(name: LimitWindowName, window: PlanWindow): { window: LimitWindowName; used: number; resetsAt: number | null; meter?: string } | null {
   if (!window.available || window.usedPercent === null) return null;
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
-  return { window: name, used: window.usedPercent, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null };
+  return { window: name, used: window.usedPercent, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null, ...(window.meter ? { meter: window.meter } : {}) };
 }
+
+/** The allowance a window measures when it is not the whole engine's: Antigravity's model group it came from, or the
+ * driver's default shown-only meter when the parser did not attach one per window. */
+const meterOf = (line: { meter?: string }, fallback?: string) => {
+  const meter = line.meter ?? fallback;
+  return meter ? { meter } : {};
+};
 
 /** An engine's limit from its plan-usage row. The windows at their limit decide, and all must reset, so the latest of
  * their resets counts; with none at the limit, the fullest window counts. Null when the row has no usage. */
 export function engineLimitFromUsage(row: PlanProviderRow): EngineLimit | null {
   if (!row.ok || !REPORTED_DRIVERS.has(row.driver)) return null;
+  const fallbackMeter = SHOWN_ONLY_METERS[row.driver];
   const windows = [windowLine("5-hour", row.fiveHour), windowLine("weekly", row.weekly)].filter((line) => line !== null);
-  const base = { engine: row.id, name: row.name, driver: row.driver as Driver, ...(meterHoldsEngine(row.driver) ? {} : { meter: SHOWN_ONLY_METERS[row.driver] }),
-    windows: windows.map(({ window, used, resetsAt }) => ({ window, usedPercent: used, resetsAt })) };
+  const base = { engine: row.id, name: row.name, driver: row.driver as Driver,
+    windows: windows.map(({ window, used, resetsAt, meter }) => ({ window, usedPercent: used, resetsAt, ...meterOf({ meter }) })) };
   if (!windows.length) return meterHoldsEngine(row.driver) ? { ...base, window: null, usedPercent: null, resetsAt: null, blocked: false } : null;
   const full = windows.filter((line) => line.used >= 100);
   if (full.length) {
     const latest = full.reduce((left, right) => (right.resetsAt ?? 0) > (left.resetsAt ?? 0) ? right : left);
     // Claude goes on past a full window on its paid extra usage while that has room; its own refusal still holds it.
-    return { ...base, window: latest.window, usedPercent: 100, resetsAt: full.some((line) => line.resetsAt === null) ? null : latest.resetsAt, blocked: meterHoldsEngine(row.driver) && !claudeHasExtraUsageRoom(row) };
+    return { ...base, ...meterOf(latest, fallbackMeter), window: latest.window, usedPercent: 100, resetsAt: full.some((line) => line.resetsAt === null) ? null : latest.resetsAt, blocked: meterHoldsEngine(row.driver) && !claudeHasExtraUsageRoom(row) };
   }
   const fullest = [...windows].sort((left, right) => right.used - left.used || (left.resetsAt ?? Infinity) - (right.resetsAt ?? Infinity))[0]!;
-  return { ...base, window: fullest.window, usedPercent: fullest.used, resetsAt: fullest.resetsAt, blocked: false };
+  return { ...base, ...meterOf(fullest, fallbackMeter), window: fullest.window, usedPercent: fullest.used, resetsAt: fullest.resetsAt, blocked: false };
 }
 
 /** How far apart a refusal's reset and its window's own reset can be: a refusal names its minute, usage the second. */

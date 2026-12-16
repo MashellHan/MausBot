@@ -9,7 +9,8 @@ import { codexHome } from "./drivers/codex-identity.ts"; import { chatgptAccount
 import { claudeExtraLabel, claudeModelWindow, claudeScopedWeekly } from "./claude-usage-models.ts";
 import { antigravityNativePlanUsage, antigravityPlanUsage, antigravityRunsNativeCli } from "./drivers/antigravity-usage-limits.ts";
 import { harnessHome, sealedFixture } from "./env-path.ts";
-import { openCodeAuthText } from "./plan-usage-opencode-auth.ts";
+import { openCodeAuthText, openCodeStoreText, readOpenCodeDatabase } from "./plan-usage-opencode-auth.ts";
+export { readOpenCodeDatabase };
 import { appLoginKeychainForbidden } from "./app-session-credentials.ts";
 import { fetchAntigravityCliRow, parseAntigravityUsage } from "./antigravity-usage.ts";
 export { parseAntigravityUsage };
@@ -21,6 +22,8 @@ export interface PlanWindow {
   remainingPercent: number | null;
   usedPercent: number | null;
   resetsAt: string | null;
+  /** Whose allowance this window is when it is not the whole account's: the name of the Antigravity model group it came from. */
+  meter?: string;
 }
 
 /** Money in the provider's minor units: 4631 with exponent 2 is 46.31. */
@@ -117,6 +120,8 @@ export interface CredentialSource {
   env?: NodeJS.ProcessEnv;
   now?: () => number;
   readClaudeKeychain?: (service: string) => string | null | Promise<string | null>;
+  /** OpenCode v2's logins from its database, keyed by provider as v1's auth.json was; null when there is none. */
+  readOpenCodeStore?: (path: string) => string | null;
 }
 
 const PROVIDER_TIMEOUT_MS = 8_000;
@@ -279,7 +284,7 @@ export function fileCredentialReader(source: CredentialSource): CredentialReader
       const at = now();
       if (account.driver === "claude") return readClaudeCredential(account, merged, source, at);
       if (account.driver === "codex") return readCodexCredential(merged, source.readText, at);
-      if (account.driver === "opencode") return readOpenCodeCredential(merged, source.readText, at);
+      if (account.driver === "opencode") return readOpenCodeCredential(merged, source.readText, at, source.readOpenCodeStore);
       return readGrokCredential(merged, source.readText, at);
     },
   };
@@ -297,6 +302,7 @@ export function defaultCredentialReader(env: NodeJS.ProcessEnv = process.env): C
         return null;
       }
     },
+    readOpenCodeStore: readOpenCodeDatabase,
     ...(process.platform === "darwin" && !sealedFixture() && !appLoginKeychainForbidden(env) ? { readClaudeKeychain: readDarwinClaudeKeychain } : {}),
   });
 }
@@ -856,11 +862,13 @@ function readGrokCredential(
   return sawExpired ? expiredCredential() : missingCredential();
 }
 
-/** The key saved in Settings, or the login `opencode auth login` keeps. `auth.json` is where OpenCode v1 wrote one; v2 keeps credentials in its own database, so this path covers installs migrated from v1 (the saved key covers v2). */
-function readOpenCodeCredential(env: NodeJS.ProcessEnv, readText: (path: string) => string | null, now: number): PlanCredential {
+/** The key saved in Settings, or the login `opencode auth login` keeps: in `auth.json` on OpenCode v1, in its own
+ * database (`opencode.db`) on v2. */
+function readOpenCodeCredential(env: NodeJS.ProcessEnv, readText: (path: string) => string | null, now: number,
+  readStore?: (path: string) => string | null): PlanCredential {
   const key = secretString(env.OPENCODE_API_KEY);
   if (key) return { token: key, accountId: null, expired: false };
-  const raw = env.OPENCODE_AUTH_CONTENT?.trim() || openCodeAuthText(env, readText);
+  const raw = env.OPENCODE_AUTH_CONTENT?.trim() || openCodeAuthText(env, readText) || openCodeStoreText(env, readStore);
   const stored = asRecord(parseJson(raw));
   // A Go login lives under "opencode-go", a Zen one under "opencode"; the CLI lists Go first too.
   const entry = [stored?.["opencode-go"], stored?.opencode].map((value) => asRecord(value))

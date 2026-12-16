@@ -101,20 +101,22 @@ export function parseAntigravityUsage(body: unknown): PlanWindows {
   let fiveHour = closedWindow(), weekly = closedWindow();
   const models: PlanModelUsage[] = [];
   for (const group of groups.map(asRecord)) {
+    const name = typeof group?.name === "string" ? group.name : "Antigravity";
     const windows: PlanExtra[] = [];
     for (const bucket of Array.isArray(group?.buckets) ? group.buckets.map(asRecord) : []) {
       const left = finiteNumber(bucket?.remaining_fraction);
       if (left == null || (bucket?.window !== "5h" && bucket?.window !== "weekly")) continue;
-      const window = openWindow(100 - left * 100, isoOrNull(bucket.reset_time));
+      // Each headline window is the tightest group's, so it carries that group's name.
+      const window: PlanWindow = { ...openWindow(100 - left * 100, isoOrNull(bucket.reset_time)), meter: name };
       if (bucket.window === "5h") {
         if (!fiveHour.available || window.usedPercent! > fiveHour.usedPercent!) fiveHour = window;
-        windows.push(extraLine("5-hour", window));
+        windows.push(extraLine("5-hour", window as ReturnType<typeof openWindow>));
       } else {
         if (!weekly.available || window.usedPercent! > weekly.usedPercent!) weekly = window;
-        windows.push(extraLine("Weekly", window));
+        windows.push(extraLine("Weekly", window as ReturnType<typeof openWindow>));
       }
     }
-    if (windows.length) models.push({ name: typeof group?.name === "string" ? group.name : "Antigravity", windows });
+    if (windows.length) models.push({ name, windows });
   }
   return { plan: null, fiveHour, weekly, extra: [], models: models.length > 1 ? models : [] };
 }
