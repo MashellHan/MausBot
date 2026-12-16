@@ -49,7 +49,7 @@ export function resolveInitialPwaShellState(input: {
 export function deriveCurrentPwaLastPlace(input: {
   phoneLayout: boolean;
   activeView: string;
-  requestedMiniAppId: string | null;
+  requestedMiniAppId?: string | null;
   drawerOpen: boolean;
   notificationsOpen: boolean;
   profileOpen: boolean;
@@ -92,7 +92,7 @@ export function usePwaResumePlace(input: {
   bots: readonly Pick<Bot, "id" | "hidden" | "threadId" | "tasks">[];
   groups: readonly Pick<Group, "id" | "threadId" | "tasks">[];
   activeView: string;
-  requestedMiniAppId: string | null;
+  requestedMiniAppId?: string | null;
   drawerOpen: boolean;
   notificationsOpen: boolean;
   profileOpen: boolean;
