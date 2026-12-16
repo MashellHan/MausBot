@@ -8,6 +8,7 @@ import { TOOL_LIST as BROWSER_TOOLS } from "../browser/tools.ts";
 import { CLOUD_COMPUTER_TOOLS } from "../cloud-computer-tools.ts";
 import { DATA_TOOLS } from "../data/tools.ts";
 import { EMAIL_TOOLS } from "../email/tools.ts";
+import { ICLOUD_CALENDAR_TOOLS } from "../icloud-calendar/tools.ts";
 import { PHONE_TOOLS } from "../phones/tools.ts";
 import type { HarnessMcpKind } from "../harness-mcp-request.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
@@ -22,6 +23,7 @@ type OwnKind = "agents" | HarnessMcpKind;
 const CATALOGS: Record<HarnessMcpKind, readonly ListedTool[]> = {
   browser: BROWSER_TOOLS, data: DATA_TOOLS as readonly ListedTool[], computer: CLOUD_COMPUTER_TOOLS as readonly ListedTool[],
   email: EMAIL_TOOLS as readonly ListedTool[], device: PHONE_TOOLS as readonly ListedTool[],
+  icloudcalendar: ICLOUD_CALENDAR_TOOLS as readonly ListedTool[],
 };
 
 export interface SessionShares {
