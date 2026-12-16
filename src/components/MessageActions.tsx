@@ -11,10 +11,10 @@ import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 import { InlineQuickReactions, ReactAction, ReactionQuickBar } from "./Reactions";
 import { StreamingReplyContext } from "@/state/live-reply";
 
-export const ACTION_ICON = { size: 17, strokeWidth: 1.5 } as const;
+export const ACTION_ICON = { size: 15, strokeWidth: 1.75 } as const;
 
 export const messageActionClass =
-  "inline-flex size-7 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
+  "inline-flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors duration-100 hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
 
 export type MessageMenuItem = {
   key: string;
@@ -164,7 +164,7 @@ export function MessageActions({
   contextItems?: MessageMenuItem[];
   /** When set, the long-press / context menu includes quick emoji reactions at the top. */
   reactionTarget?: MessageReactionTarget;
-  /** When true and `reactionTarget` is set, renders inline quick reactions + picker in the floating top panel. */
+  /** When true and `reactionTarget` is set, renders inline quick reactions + picker in the floating bottom bar. */
   inlineReactions?: boolean;
   children?: ReactNode;
 }) {
@@ -498,8 +498,14 @@ export function MessageActions({
 
   const childCount = Children.toArray(children).length;
   const hasInlineReactions = Boolean(inlineReactions && reactionTarget);
-  const showReactionDivider = hasInlineReactions && (childCount > 0 || items.length > 0);
-  const [panelAnchor, setPanelAnchor] = useState<"start" | "end">("end");
+  const showReactionDivider = hasInlineReactions && childCount > 0;
+  const showMoreDivider = hasInlineReactions && childCount === 0 && items.length > 0;
+  const preferredAnchor: "start" | "end" = mirrored ? "end" : "start";
+  const [panelAnchor, setPanelAnchor] = useState<"start" | "end">(preferredAnchor);
+
+  useLayoutEffect(() => {
+    setPanelAnchor(preferredAnchor);
+  }, [preferredAnchor]);
 
   useLayoutEffect(() => {
     if (!shown) return;
@@ -518,20 +524,23 @@ export function MessageActions({
     const startRight = rtl ? hostBox.right : hostBox.left + panelWidth;
     const fitsEnd = endLeft >= room.left + MENU_EDGE_MARGIN && endRight <= room.right - MENU_EDGE_MARGIN;
     const fitsStart = startLeft >= room.left + MENU_EDGE_MARGIN && startRight <= room.right - MENU_EDGE_MARGIN;
-    setPanelAnchor(fitsEnd ? "end" : fitsStart ? "start" : "end");
-  }, [shown, hasInlineReactions, childCount]);
+    const alternate: "start" | "end" = preferredAnchor === "end" ? "start" : "end";
+    const fitsPreferred = preferredAnchor === "end" ? fitsEnd : fitsStart;
+    const fitsAlternate = alternate === "end" ? fitsEnd : fitsStart;
+    setPanelAnchor(fitsPreferred ? preferredAnchor : fitsAlternate ? alternate : preferredAnchor);
+  }, [shown, hasInlineReactions, childCount, preferredAnchor]);
 
   return (
     <div
       ref={rootRef}
       className={cn(
-        "popover-surface absolute -top-4 z-20 flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-hairline/50 bg-menu px-1 py-0.5 shadow-(--shadow-float) transition-opacity duration-150 motion-reduce:transition-none empty:hidden before:pointer-events-auto before:absolute before:-inset-x-1 before:-bottom-3 before:top-full before:content-['']",
+        "absolute top-full z-20 mt-1 flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-xl border border-hairline/40 bg-card/95 p-0.5 shadow-sm backdrop-blur-sm transition-[opacity,transform] duration-150 motion-reduce:transition-none empty:hidden before:pointer-events-auto before:absolute before:-inset-x-1 before:-top-2.5 before:bottom-full before:content-['']",
         panelAnchor === "end" ? "end-0" : "start-0",
-        shown ? "opacity-100" : "pointer-events-none opacity-0",
+        shown ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-0.5 opacity-0",
         className,
       )}
       data-testid="message-actions"
-      data-panel-position="top"
+      data-panel-position="bottom"
       inert={streaming || undefined}
       data-shown={shown ? "true" : undefined}
       data-force-open={!streaming && forceOpen ? "true" : undefined}
@@ -543,14 +552,15 @@ export function MessageActions({
     >
       {drawn ? (
         <>
+          {children}
           {hasInlineReactions && reactionTarget && (
             <>
+              {showReactionDivider && <span aria-hidden="true" data-action-divider="" className="mx-0.5 h-3.5 w-px shrink-0 bg-hairline/50" />}
               <InlineQuickReactions threadId={reactionTarget.threadId} message={reactionTarget.message} />
               <ReactAction threadId={reactionTarget.threadId} message={reactionTarget.message} />
-              {showReactionDivider && <span aria-hidden="true" data-action-divider="" className="mx-0.5 h-4 w-px shrink-0 bg-hairline/60" />}
+              {showMoreDivider && <span aria-hidden="true" data-action-divider="" className="mx-0.5 h-3.5 w-px shrink-0 bg-hairline/50" />}
             </>
           )}
-          {children}
         </>
       ) : (
         Children.toArray(children).map((_, index) => <span key={index} aria-hidden="true" className="size-7 shrink-0" />)
@@ -569,7 +579,7 @@ export function MessageActions({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-controls={menuOpen ? menuId : undefined}
-          className={cn(messageActionClass, menuOpen && "bg-ink/10 text-ink")}
+          className={cn(messageActionClass, menuOpen && "bg-control text-ink")}
         >
           {drawn && <Ellipsis {...ACTION_ICON} aria-hidden="true" />}
         </button>

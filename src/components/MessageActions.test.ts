@@ -61,25 +61,48 @@ describe("MessageActions", () => {
     expect(html).not.toContain("opacity-0");
   });
 
-  it("floats as a top hover panel over the bubble on both bot and user sides without taking side flex width", () => {
+  it("floats as a restrained bottom hover bar beneath the bubble aligned per side without taking side flex width", () => {
     const botHtml = render({ side: "bot", menu: [pin] });
     const botClasses = (botHtml.match(/data-testid="message-actions"[^>]*class="([^"]*)"/) ?? botHtml.match(/class="([^"]*)"[^>]*data-testid="message-actions"/))![1]!.split(" ");
     expect(botClasses).toEqual(expect.arrayContaining([
-      "absolute", "-top-4", "end-0", "rounded-full", "border", "border-hairline/50", "bg-menu", "shadow-(--shadow-float)", "motion-reduce:transition-none",
+      "absolute",
+      "top-full",
+      "mt-1",
+      "start-0",
+      "rounded-xl",
+      "border",
+      "border-hairline/40",
+      "bg-card/95",
+      "shadow-sm",
+      "backdrop-blur-sm",
+      "motion-reduce:transition-none",
+      "before:-top-2.5",
+      "before:bottom-full",
     ]));
-    expect(botHtml).toContain('data-panel-position="top"');
+    expect(botHtml).toContain('data-panel-position="bottom"');
     const userHtml = render({ side: "user", menu: [pin] });
     const userClasses = (userHtml.match(/data-testid="message-actions"[^>]*class="([^"]*)"/) ?? userHtml.match(/class="([^"]*)"[^>]*data-testid="message-actions"/))![1]!.split(" ");
     expect(userClasses).toEqual(expect.arrayContaining([
-      "absolute", "-top-4", "end-0", "rounded-full", "border", "border-hairline/50", "bg-menu", "shadow-(--shadow-float)",
+      "absolute",
+      "top-full",
+      "mt-1",
+      "end-0",
+      "rounded-xl",
+      "border",
+      "border-hairline/40",
+      "bg-card/95",
+      "shadow-sm",
+      "backdrop-blur-sm",
+      "before:-top-2.5",
+      "before:bottom-full",
     ]));
     expect(userHtml).not.toContain('data-action-divider=""');
     for (const file of ["ChatBubble.tsx", "RoomTextMessage.tsx"]) {
       const source = readFileSync(join(here, file), "utf8");
       expect(source, file).toMatch(/tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 touch:hidden/);
-      expect(source, file).toContain("has-[[data-force-open]]:pt-6");
+      expect(source, file).toContain("has-[[data-force-open]]:pb-10");
     }
-    expect(readFileSync(join(here, "ReplyBlocks.tsx"), "utf8")).toContain("has-[[data-force-open]]:pt-6");
+    expect(readFileSync(join(here, "ReplyBlocks.tsx"), "utf8")).toContain("has-[[data-force-open]]:pb-10");
     expect(readFileSync(join(here, "ChatBubble.tsx"), "utf8")).toContain('user ? "order-first me-2" : "ms-2"');
   });
 });

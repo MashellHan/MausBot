@@ -258,7 +258,7 @@ export const Bubble = memo(function Bubble({
       {!user && message.concurrentWorker && <ConcurrentWorkerNote worker={message.concurrentWorker} />}
       {message.relay ? <RelayLabel message={message} /> : peer && <PeerLabel peer={peer} bots={bots} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div data-bubble-row className={cn("relative flex w-full items-center gap-1.5 has-[[data-force-open]]:pt-6", user ? "justify-end" : "justify-start")}>
+      <div data-bubble-row className={cn("relative flex w-full items-center gap-1.5 has-[[data-force-open]]:pb-10", user ? "justify-end" : "justify-start")}>
         <div
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           data-raw-bubble={raw ? "" : undefined}
