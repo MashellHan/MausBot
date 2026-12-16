@@ -118,3 +118,21 @@ it.each([
   await show({ ...START, ...change });
   expect(expanded()).toBe("false");
 });
+
+it("honors initialOpen and keeps the drawer open across automatic selectedId changes when holdOpenOnSelectionChange is set", async () => {
+  function RestoredShell({ place }: { place: DrawerPlace }) {
+    const drawer = useBotListDrawer(place, { initialOpen: true, holdOpenOnSelectionChange: true });
+    return h("div", { onClickCapture: drawer.open ? drawer.noteAction : undefined },
+      h("button", { "aria-label": "Open bot list", "aria-expanded": drawer.open, onClick: drawer.show }),
+      h("button", { "data-row": "pick" }));
+  }
+  await act(async () => root.render(h(RestoredShell, { place: START })));
+  expect(expanded()).toBe("true");
+  // Background selectedId change (e.g. live hydrate fallback) leaves the restored Home drawer open.
+  await act(async () => root.render(h(RestoredShell, { place: { ...START, selectedId: "other" } })));
+  expect(expanded()).toBe("true");
+  // User-initiated click followed by selectedId change closes the drawer.
+  await press('[data-row="pick"]');
+  await act(async () => root.render(h(RestoredShell, { place: { ...START, selectedId: "picked" } })));
+  expect(expanded()).toBe("false");
+});

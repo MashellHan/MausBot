@@ -97,6 +97,7 @@ import { botUnreadCount, showBrowserUnread, titleWithUnread } from "@/lib/bot-un
 import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
 import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
+import { resolveInitialPwaShellState, usePwaResumePlace } from "@/hooks/use-pwa-resume-place";
 import { useMobileDrawerSwipe } from "@/hooks/use-mobile-drawer-swipe";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
@@ -254,11 +255,44 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const drawnChat = usePrefetchedSwitch(chatBot);
   useReadAhead(store.state);
   const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
-  const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
-    view: activeView, pluginsOpen, settingsOpen });
-  const [pwaProfileOpen, setPwaProfileOpen] = useState(false);
-  const pendingHomeTabOpenRef = useRef(false);
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
+  const initialPwaShellRef = useRef<ReturnType<typeof resolveInitialPwaShellState> | null>(null);
+  if (initialPwaShellRef.current === null) {
+    initialPwaShellRef.current = resolveInitialPwaShellState({ remotePwa, phoneLayout, bots, groups });
+  }
+  const initialPwaShell = initialPwaShellRef.current;
+  const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer(
+    {
+      selectedId,
+      botThread: chatBot?.threadId,
+      groupThread: group?.threadId,
+      view: activeView,
+      pluginsOpen,
+      settingsOpen,
+    },
+    {
+      initialOpen: initialPwaShell.drawerOpen,
+      holdOpenOnSelectionChange: remotePwa,
+    },
+  );
+  const [pwaProfileOpen, setPwaProfileOpen] = useState(() => initialPwaShell.profileOpen);
+  const pendingHomeTabOpenRef = useRef(false);
+  usePwaResumePlace({
+    remotePwa,
+    phoneLayout,
+    hydrated: hydrated === true,
+    cachedHydrated: Boolean(cachedHydrated),
+    bots,
+    groups,
+    activeView,
+    requestedMiniAppId: requestedMiniAppId ?? null,
+    drawerOpen,
+    notificationsOpen,
+    profileOpen: pwaProfileOpen,
+    selectedId,
+    selectedThreadId: group?.threadId ?? chatBot?.threadId ?? bot?.threadId,
+    openDrawer,
+  });
   useEffect(() => {
     if (!remotePwa || !phoneLayout) {
       setPwaProfileOpen(false);
@@ -300,7 +334,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     remotePwa,
     phoneLayout,
     activeView,
-    requestedMiniAppId,
+    requestedMiniAppId: requestedMiniAppId ?? null,
     drawerOpen,
     notificationsOpen,
     profileOpen: pwaProfileActive,

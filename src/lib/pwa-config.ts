@@ -1,6 +1,6 @@
 // Remote PWA pairing, IndexedDB (`omb-pwa-v1`) auth store, authenticated fetch wrappers, and blob media cache.
 import type { PwaPairingPayload } from "../../shared/pwa-bridge.ts";
-import { clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
+import { clearAllPwaLastPlacesSync, clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
 import {
   OMB_PWA_AUTH_ACTIVE_KEY,
   OMB_PWA_AUTH_DB_NAME,
@@ -506,6 +506,7 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
   revokeMediaBlobCache();
   clearPwaMemoryCaches();
   if (idbFactory === undefined) {
+    clearAllPwaLastPlacesSync();
     deleteBackupAuth();
   }
   const stored = activeOwnerKey ? null : await readStoredAuthState(isValidStoredAuth, idbFactory);
