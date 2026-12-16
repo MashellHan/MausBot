@@ -42,29 +42,33 @@ function Harness({
   const lp = useBotLongPress(enabled, onLongPress);
   return h(
     MobileSwipeReadRow,
-    { enabled: true, unread: false, onToggleUnread: onSwipe },
-    h(
-      "div",
-      {
-        role: "button",
-        "data-row": "",
-        onTouchStart: lp.onTouchStart,
-        onTouchMove: lp.onTouchMove,
-        onTouchEnd: lp.onTouchEnd,
-        onTouchCancel: lp.onTouchCancel,
-        onClick: (event: React.MouseEvent<HTMLElement>) => {
-          if (lp.consumeClick(event)) return;
-          onSelect();
+    {
+      enabled: true,
+      unread: false,
+      onToggleUnread: onSwipe,
+      children: h(
+        "div",
+        {
+          role: "button",
+          "data-row": "",
+          onTouchStart: lp.onTouchStart,
+          onTouchMove: lp.onTouchMove,
+          onTouchEnd: lp.onTouchEnd,
+          onTouchCancel: lp.onTouchCancel,
+          onClick: (event: React.MouseEvent<HTMLElement>) => {
+            if (lp.consumeClick(event)) return;
+            onSelect();
+          },
+          onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
+            if (lp.consumeContextMenu(event)) return;
+            event.preventDefault();
+            onContext();
+          },
         },
-        onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
-          if (lp.consumeContextMenu(event)) return;
-          event.preventDefault();
-          onContext();
-        },
-      },
-      h("span", { "data-label": "" }, "Pepper"),
-      h("input", { "data-rename": "" }),
-    ),
+        h("span", { "data-label": "" }, "Pepper"),
+        h("input", { "data-rename": "" }),
+      ),
+    },
   );
 }
 
