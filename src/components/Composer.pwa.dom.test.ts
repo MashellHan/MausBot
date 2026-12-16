@@ -240,7 +240,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(textarea.disabled).toBe(true);
   });
 
-  it("keeps the chat input pill clean and omits camera/photo when the active engine does not support images", () => {
+  it("triggers the universal file picker directly on + click with no secondary menu on wide remote PWA", () => {
     fixture.connected = true;
     fixture.instances = [{ instanceId: "inst-1", driverKind: "claudeAgent", displayName: "Claude", capabilities: { images: false } }];
     flushSync(() => root.render(createElement(Composer, { bot })));
@@ -249,116 +249,64 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(container.querySelector("input[data-image-input]")).toBeNull();
     expect(container.querySelector("input[data-camera-input]")).toBeNull();
 
-    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]')!;
-    expect(plusBtn).not.toBeNull();
-    flushSync(() => plusBtn.click());
-
-    const camera = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="camera"]');
-    const photo = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="photo"]');
-    const attach = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="attach"]')!;
-    const goal = document.body.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="goal"]')!;
-    expect(camera).toBeNull();
-    expect(photo).toBeNull();
-    expect(attach).not.toBeNull();
-    expect(goal).not.toBeNull();
-
-    const clicked: HTMLInputElement[] = [];
-    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
-      clicked.push(this);
-    });
-    flushSync(() => attach.click());
-    expect(clicked).toHaveLength(1);
-    expect(clicked[0]!.multiple).toBe(true);
-    expect(clicked[0]!.getAttribute("accept")).toBeNull();
-  });
-
-  it("splits camera, photo, and attach in the phone + menu and omits Call mode in remote PWA mode", () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width: 767.98px"),
-      addEventListener() {},
-      removeEventListener() {},
-    }));
-    fixture.connected = true;
-    flushSync(() => root.render(createElement(Composer, { bot })));
-
-    const cameraInput = container.querySelector<HTMLInputElement>("input[data-camera-input]");
-    const imageInput = container.querySelector<HTMLInputElement>("input[data-image-input]");
-    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]:not([data-camera-input]):not([data-image-input])');
-    expect(cameraInput).not.toBeNull();
-    expect(cameraInput!.getAttribute("accept")).toBe("image/*");
-    expect(cameraInput!.getAttribute("capture")).toBe("environment");
-    expect(imageInput).not.toBeNull();
-    expect(imageInput!.getAttribute("accept")).toBe("image/*");
-    expect(imageInput!.multiple).toBe(true);
-    expect(fileInput).not.toBeNull();
-    expect(fileInput!.getAttribute("accept")).toBeNull();
-    expect(fileInput!.multiple).toBe(true);
-
-    const clicked: HTMLInputElement[] = [];
-    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
-      clicked.push(this);
-    });
-
-    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]');
-    expect(plusBtn).not.toBeNull();
-    flushSync(() => plusBtn!.click());
-
-    const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]');
-    expect(menu).not.toBeNull();
-    const keys = [...menu!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
-    expect(keys.slice(0, 3)).toEqual(["camera", "photo", "attach"]);
-    expect(keys).toEqual(expect.arrayContaining(["goal", "approval"]));
-    expect(keys).not.toContain("call:turns");
-    expect(keys).not.toContain("call:live");
-    expect(menu!.textContent).not.toContain(t("call.mode.menu"));
-
-    flushSync(() => menu!.querySelector<HTMLButtonElement>('[data-menu-key="camera"]')!.click());
-    expect(clicked.at(-1)).toBe(cameraInput);
-
-    flushSync(() => plusBtn!.click());
-    const menu2 = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
-    flushSync(() => menu2.querySelector<HTMLButtonElement>('[data-menu-key="photo"]')!.click());
-    expect(clicked.at(-1)).toBe(imageInput);
-
-    flushSync(() => plusBtn!.click());
-    const menu3 = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
-    flushSync(() => menu3.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!.click());
-    expect(clicked.at(-1)).toBe(fileInput);
-  });
-
-  it("eliminates nested picker menus on iOS remote PWA by using a single universal file input", () => {
-    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", maxTouchPoints: 5 });
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width: 767.98px"),
-      addEventListener() {},
-      removeEventListener() {},
-    }));
-    fixture.connected = true;
-    flushSync(() => root.render(createElement(Composer, { bot })));
-
-    expect(container.querySelector("input[data-camera-input]")).toBeNull();
-    expect(container.querySelector("input[data-image-input]")).toBeNull();
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(fileInput).not.toBeNull();
     expect(fileInput.multiple).toBe(true);
     expect(fileInput.getAttribute("accept")).toBeNull();
 
+    const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+    expect(plusBtn).not.toBeNull();
+    expect(plusBtn.getAttribute("aria-haspopup")).toBeNull();
+
     const clicked: HTMLInputElement[] = [];
     vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
       clicked.push(this);
     });
-
-    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]')!;
     flushSync(() => plusBtn.click());
-    const menu = document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu="anchored"]')!;
-    const keys = [...menu.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
-    expect(keys).not.toContain("camera");
-    expect(keys).not.toContain("photo");
-    expect(keys[0]).toBe("attach");
-    const attachRow = menu.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!;
-    expect(attachRow.textContent).toContain(t("composer.attachPhotoOrFile"));
-    flushSync(() => attachRow.click());
     expect(clicked).toEqual([fileInput]);
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    expect(document.body.querySelector('[data-menu-key="goal"]')).toBeNull();
+  });
+
+  it("opens the native picker directly on phone + click (zero secondary menu) in non-iOS and iOS remote PWA", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    fixture.connected = true;
+
+    for (const ua of [
+      "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    ]) {
+      vi.stubGlobal("navigator", { userAgent: ua, maxTouchPoints: 5 });
+      flushSync(() => root.render(createElement(Composer, { bot })));
+
+      expect(container.querySelector("input[data-camera-input]")).toBeNull();
+      expect(container.querySelector("input[data-image-input]")).toBeNull();
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      expect(fileInput).not.toBeNull();
+      expect(fileInput.multiple).toBe(true);
+      expect(fileInput.getAttribute("accept")).toBeNull();
+
+      const clicked: HTMLInputElement[] = [];
+      const clickSpy = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+        clicked.push(this);
+      });
+
+      const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+      expect(plusBtn).not.toBeNull();
+      expect(plusBtn.getAttribute("aria-haspopup")).toBeNull();
+      flushSync(() => plusBtn.click());
+
+      expect(clicked).toEqual([fileInput]);
+      expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
+      expect(document.body.querySelector("[data-composer-menu]")).toBeNull();
+      expect(document.body.querySelector('[data-menu-key="goal"]')).toBeNull();
+      expect(document.body.querySelector('[data-menu-key="call:turns"]')).toBeNull();
+      clickSpy.mockRestore();
+    }
   });
 
   it("shows an immediate uploading placeholder before background HEIC transcode and Bearer-authenticated upload via the universal input", async () => {
@@ -551,11 +499,16 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(container.querySelector(`[data-composer-actions] button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
     flushSync(() => root.render(createElement(Composer, { bot: busyBot })));
 
-    // Opening + menu on remote PWA also omits Call mode items
-    const plusBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add"]')!;
+    // Clicking + on remote PWA triggers direct file picker without opening a menu
+    const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+    expect(plusBtn).not.toBeNull();
+    expect(plusBtn.getAttribute("aria-haspopup")).toBeNull();
+    const clickSpy = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
     flushSync(() => plusBtn.click());
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
     expect(document.body.querySelector('[data-menu-key="call:turns"]')).toBeNull();
-    flushSync(() => plusBtn.click());
+    clickSpy.mockRestore();
 
     // While typing in remote PWA singleRow when busy: keep Stop + compact Send (no Call, no Context, no follow-up chevron)
     flushSync(() => restoreComposerDraft(draftId, { text: "Drafting a longer\nmultiline message", attachments: [] }));

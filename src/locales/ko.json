@@ -2974,7 +2974,6 @@
   "contextWarning.roomHint": "여기서의 다음 턴은 대화방의 최근 메시지로 새로 시작해요. 대화방에서 삭제되는 것은 없어요.",
   "contextWarning.roomRequested": "다음 턴 전에 압축해요.",
   "contextWarning.short": "맥락 {tokens}",
-  "contextWarning.threadHint": "{name}의 맥락이 {percent}% 찼어요. 지금 압축하면 오래된 메시지를 짧은 메모로 요약해요. 전체 대화는 여기 그대로 남아요.",
   "data.card.cancel": "취소",
   "data.card.copied": "복사됨",
   "data.card.copyFailed": "복사하지 못했어요",
