@@ -24,7 +24,7 @@ import { MessageBoundary } from "./ChatView";
 import { shouldCollapseUserMessage, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT, SIMPLE_USER_BUBBLE } from "./chat-bubble";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "./MessageActions";
-import { ReactAction, ReactionChips } from "./Reactions";
+import { ReactionChips } from "./Reactions";
 import { replyAndCopy, roomPin, useBotMessageMenu, userMessageMenu } from "./message-menu";
 import { forkMessageItem, ForkLinks } from "./ForkMessage";
 import { RawMarkdownView, RawToggleAction } from "./RawMarkdownToggle";
@@ -134,26 +134,26 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const botActions = !user && (
     <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={replyMenu(botText)} reactionTarget={canReactToMessage}>
       {replyAllowed && <ReplyAction onReply={() => onReply(m)} />}
-      {canReactToMessage && <ReactAction threadId={threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
       {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
       {botText && (speaking || speakReady(tts, speakerBot?.voice, localVoice)) && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} playbackRate={speakerBot?.voicePlaybackRate ?? tts?.playbackRate ?? 1} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
+    </MessageActions>
+  );
+  const userActions = user && (
+    <MessageActions side="user" reactionTarget={canReact && !m.id.startsWith("optimistic-") ? { threadId, message: m } : undefined} menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={replyMenu(display)}>
+      {replyAllowed && <ReplyAction onReply={() => onReply(m)} />}
+      {Boolean(display.trim()) && <CopyButton text={display} className={messageActionClass} />}
     </MessageActions>
   );
   return (
     <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full flex-col has-[[data-shown=true]]:relative has-[[data-shown=true]]:z-20", user ? "items-end" : "items-start")}>
       {!user && m.concurrentWorker && <ConcurrentWorkerNote worker={m.concurrentWorker} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div data-bubble-row className={cn("relative flex w-full items-end gap-1.5 has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9", user ? "justify-end" : "justify-start")}>
-        {user && (
-          <MessageActions side="user" reactionTarget={canReact && !m.id.startsWith("optimistic-") ? { threadId, message: m } : undefined} menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={replyMenu(display)}>
-            {replyAllowed && <ReplyAction onReply={() => onReply(m)} />}
-            {Boolean(display.trim()) && <CopyButton text={display} className={messageActionClass} />}
-          </MessageActions>
-        )}
+      <div data-bubble-row className={cn("relative flex w-full items-end gap-1.5 has-[[data-force-open]]:pt-6", user ? "justify-end" : "justify-start")}>
         <div
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           className={cn(
+            "relative",
             tabled ? "w-full min-w-0" : "w-fit min-w-0",
             simple ? cn(!tabled && SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT) : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
             !user && emerging && !streamedReply(m.id) && "turn-answer",
@@ -168,6 +168,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
           title={new Date(m.at).toLocaleString(intlLocale())}
           style={user && raw ? rawNeutralBubbleStyle : undefined}
         >
+          {user ? userActions : !tabled && botActions}
           {m.replyToId && (
             <div className="mb-2">
               <ReplyQuote
@@ -227,7 +228,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
             </MessageBoundary>
           )}
         </div>
-        {!tabled && botActions}
         <span data-message-time className="self-end pb-1 text-[12px] font-medium leading-4 tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 touch:hidden">
           {formatTime(m.at)}
         </span>

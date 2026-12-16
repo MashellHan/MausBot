@@ -2,7 +2,7 @@ import { createContext, memo, use, useContext, useEffect, useMemo, useState, typ
 import { ChevronLeft, ChevronRight, Webhook } from "lucide-react";
 
 import { ChatBusyContext, CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "@/components/MessageActions";
-import { ReactAction, ReactionChips } from "@/components/Reactions";
+import { ReactionChips } from "@/components/Reactions";
 import { bubbleReplyMenus, useBotMessageMenu, userMessageMenu } from "@/components/message-menu";
 import { forkMessageItem, ForkLinks } from "@/components/ForkMessage";
 import { TEAM_MEMORY_ITEM } from "@/components/conversation-share/conversation-share";
@@ -228,10 +228,28 @@ export const Bubble = memo(function Bubble({
   const botActions = !user && (
     <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...moreItems, ...botMenu, ...forkAction]} contextItems={contextItems} reactionTarget={canReactToMessage}>
       {replyAllowed && <ReplyAction onReply={() => onReply(message)} />}
-      {canReactToMessage && <ReactAction threadId={threadId} message={message} />}
       {!simple && text && <CopyButton text={text} className={messageActionClass} />}
       {text && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
       {text && (speaking || (message.kind === "text" && !peer && speakReady(tts, voiceId, localVoice))) && <SpeakButton text={text} botId={botId} messageId={message.id} voiceId={voiceId} playbackRate={playbackRate} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
+    </MessageActions>
+  );
+  const userActions = user && (
+    <MessageActions
+      side="user" contextItems={contextItems}
+      reactionTarget={canReact && !message.id.startsWith("optimistic-") ? { threadId, message } : undefined}
+      menu={[
+        ...moreItems,
+        ...userMessageMenu({
+          messageId: message.id, save: botMenu.filter((item) => item.key === TEAM_MEMORY_ITEM),
+          onEdit: !speaker && message.kind === "text" && !webhookView && !hasAttachments && !message.id.startsWith("optimistic-")
+            ? () => onStartEdit(message.id) : undefined,
+          pin: remoteClient ? undefined : { pinned, onToggle: togglePin },
+        }),
+        ...forkAction,
+      ]}
+    >
+      {replyAllowed && <ReplyAction onReply={() => onReply(message)} />}
+      {!simple && Boolean(visibleText.trim()) && <CopyButton text={visibleText} className={messageActionClass} />}
     </MessageActions>
   );
 
@@ -240,35 +258,17 @@ export const Bubble = memo(function Bubble({
       {!user && message.concurrentWorker && <ConcurrentWorkerNote worker={message.concurrentWorker} />}
       {message.relay ? <RelayLabel message={message} /> : peer && <PeerLabel peer={peer} bots={bots} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div data-bubble-row className={cn("relative flex w-full items-center gap-1.5 has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9", user ? "justify-end" : "justify-start")}>
-        {user && (
-          <MessageActions
-            side="user" contextItems={contextItems}
-            reactionTarget={canReact && !message.id.startsWith("optimistic-") ? { threadId, message } : undefined}
-            menu={[
-              ...moreItems,
-              ...userMessageMenu({
-                messageId: message.id, save: botMenu.filter((item) => item.key === TEAM_MEMORY_ITEM),
-                onEdit: !speaker && message.kind === "text" && !webhookView && !hasAttachments && !message.id.startsWith("optimistic-")
-                  ? () => onStartEdit(message.id) : undefined,
-                pin: remoteClient ? undefined : { pinned, onToggle: togglePin },
-              }),
-              ...forkAction,
-            ]}
-          >
-            {replyAllowed && <ReplyAction onReply={() => onReply(message)} />}
-            {!simple && Boolean(visibleText.trim()) && <CopyButton text={visibleText} className={messageActionClass} />}
-          </MessageActions>
-        )}
+      <div data-bubble-row className={cn("relative flex w-full items-center gap-1.5 has-[[data-force-open]]:pt-6", user ? "justify-end" : "justify-start")}>
         <div
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           data-raw-bubble={raw ? "" : undefined}
           className={cn(
+            "relative",
             tabled ? "w-full min-w-0" : "w-fit min-w-0",
             simple ? !tabled && SIMPLE_BUBBLE_MAX : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
             emerging && !streamedReply(message.id) && "turn-answer",
             user && webhookView
-              ? cn("overflow-hidden border border-accent/25 bg-card text-ink", simple ? cn("rounded-[18px]", SIMPLE_BUBBLE_TEXT) : "shadow-[0_10px_30px_rgba(0,0,0,0.18)]")
+              ? cn("border border-accent/25 bg-card text-ink", simple ? cn("rounded-[18px]", SIMPLE_BUBBLE_TEXT) : "shadow-[0_10px_30px_rgba(0,0,0,0.18)]")
               : attachmentsOnly || split || tabled
                 ? cn("text-ink", simple && SIMPLE_BUBBLE_TEXT)
                 : user
@@ -281,6 +281,7 @@ export const Bubble = memo(function Bubble({
           style={user && !webhookView && !attachmentsOnly ? ownBubbleStyle : undefined}
           title={stampTitle}
         >
+          {user ? userActions : !tabled && botActions}
           {message.replyToId && (
             <div className="mb-2">
               <ReplyQuote
@@ -294,7 +295,7 @@ export const Bubble = memo(function Bubble({
             </div>
           )}
           {user && webhookView ? (
-            <div className="min-w-[300px] max-w-[520px]">
+            <div className="min-w-[300px] max-w-[520px] overflow-hidden rounded-[inherit]">
               <div className="flex items-center gap-2 border-b border-accent/15 bg-accent/[0.055] px-4 py-2.5 text-[12px] font-medium text-accent">
                 <Webhook size={13} />
                 <span>{webhookView.app ? t("chat.appTask", { source: webhookView.app }) : t("chat.webhookTask")}</span>
@@ -368,7 +369,6 @@ export const Bubble = memo(function Bubble({
             </MessageBoundary>
           )}
         </div>
-        {!tabled && botActions}
         {!timeBelow && <span
           data-message-time="hover"
           className={cn(

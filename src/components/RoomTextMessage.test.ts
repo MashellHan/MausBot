@@ -296,7 +296,7 @@ describe("RoomTextMessage", () => {
     expect(host.querySelector('[data-testid="routed-by-line"]')?.textContent).toBe("gemini:92");
     expect(host.querySelector('[data-testid="voice-note"]')?.textContent).toBe("/tmp/note.ogg");
     expect(host.querySelector('[data-testid="speak-btn"]')).toBeTruthy();
-    expect(host.querySelector('[data-testid="react-btn"]')).toBeTruthy();
+    expect(fixture.lastMessageActionsProps?.reactionTarget).toEqual({ threadId: "thr-1", message });
 
     // Non-phone, non-DM, non-optimistic message includes fork action in bot menu.
     const menu = fixture.lastMessageActionsProps?.menu as Array<{ key: string }>;

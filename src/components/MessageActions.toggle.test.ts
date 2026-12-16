@@ -339,6 +339,25 @@ describe("message actions row", () => {
     }
   });
 
+  it("renders 4 inline quick reactions, Add reaction trigger, and a vertical divider when reactionTarget is present, and toggles reactions directly", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: { id: "m1", at: 1, role: "bot", kind: "text", text: "an answer", reactions: [{ emoji: "👍", by: "user", at: 2 }] } }))));
+    await render(false, true);
+    await pointer("pointerenter", row(), "mouse");
+    const quickButtons = [...tray().querySelectorAll<HTMLButtonElement>("[data-quick-reaction]")];
+    expect(quickButtons.map((btn) => btn.dataset.quickReaction)).toEqual(["👍", "👎", "❤️", "😂"]);
+    expect(tray().querySelector('button[aria-label="Add reaction"]')?.getAttribute("aria-haspopup")).toBe("true");
+    expect(tray().querySelector("[data-action-divider]")).not.toBeNull();
+    await act(async () => { quickButtons[0]!.click(); });
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "messagePatched", threadId: "t1" }));
+  });
+
+  it("omits inline reactions and divider when reactionTarget is absent", async () => {
+    await render(false, false);
+    await pointer("pointerenter", row(), "mouse");
+    expect(tray().querySelector("[data-quick-reactions]")).toBeNull();
+    expect(tray().querySelector("[data-action-divider]")).toBeNull();
+  });
+
   it("keeps a row that must stay reachable out", async () => {
     await render(true);
     expect(shown()).toBe(true);
