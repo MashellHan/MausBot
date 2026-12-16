@@ -104,7 +104,7 @@ export function composerSlashCandidates({
   if (builtIns && canAgentCommands) {
     available.push(
       { kind: "command", id: "setup", label: "/setup", description: t("composer.command.setupDesc") },
-      { kind: "command", id: "burst", label: "/burst", description: t("composer.command.burstDesc") },
+      { kind: "command", id: "swarm", label: "/swarm", description: t("composer.command.burstDesc") },
     );
   }
   if (builtIns && sideAvailable) {

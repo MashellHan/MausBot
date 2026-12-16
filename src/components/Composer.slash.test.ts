@@ -88,7 +88,14 @@ describe("the / menu in the composer", () => {
 
   it("offers the built-in commands and skills at the start of a message", () => {
     fill("/");
-    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/burst", "/btw", "/compact", "/context", "/standup"]);
+    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/swarm", "/btw", "/compact", "/context", "/standup"]);
+  });
+
+  it("lists /swarm and never /burst, its earlier name, which still works when typed", () => {
+    fill("/sw");
+    expect(labels()).toEqual(["/swarm"]);
+    fill("/burst");
+    expect(labels()).toEqual([]);
   });
 
   it("opens the current conversation's context reading without sending a message", () => {
@@ -144,7 +151,7 @@ describe("the / menu in the composer", () => {
   it("leaves the conversation commands out of a blank New thread", () => {
     flushSync(() => root.render(createElement(Composer, { bot: { ...bot, tasks: [] } })));
     fill("/");
-    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/burst", "/btw", "/standup"]);
+    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/swarm", "/btw", "/standup"]);
   });
 
   it("asks a /btw question beside the chat instead of sending it, even while the bot works", async () => {
@@ -263,6 +270,7 @@ describe("the / menu in the composer", () => {
     flushSync(() => options()[0]!.click());
     expect(input.value).toBe("use /standup later");
   });
+
 
   it("offers the room's shared skills in a room", () => {
     const room: Group = {

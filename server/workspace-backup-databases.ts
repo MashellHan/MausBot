@@ -17,7 +17,7 @@ import { userErrorThrown } from "./user-errors.ts";
 export const SNAPSHOT_DATABASES: Record<string, string> = { "messages.db": "messages-snapshot.db", "runtime.db": "runtime-snapshot.db", "bursts.db": "bursts-snapshot.db" };
 /** The pages a snapshot copies in one step: every page, as a positive Int32, which is all Node accepts. */
 export const ONE_STEP = 2_147_483_647;
-const LABELS: Record<string, string> = { "messages.db": "message", "runtime.db": "runtime", "bursts.db": "burst" };
+const LABELS: Record<string, string> = { "messages.db": "message", "runtime.db": "runtime", "bursts.db": "swarm" };
 
 /** The live WAL and shared-memory files of the snapshotted databases. */
 export const LIVE_DATABASE_SIDECARS = new Set(Object.keys(SNAPSHOT_DATABASES).flatMap((name) => [`${name}-wal`, `${name}-shm`]));

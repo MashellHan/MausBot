@@ -145,9 +145,9 @@ describe("composer slash commands", () => {
   });
 });
 
-describe("burst", () => {
-  it("leaves /burst in the composer for the person to finish, and /goal only flips the mode", () => {
-    expect(builtInCommandText("burst")).toBe("/burst ");
+describe("swarm", () => {
+  it("leaves /swarm in the composer for the person to finish, and /goal only flips the mode", () => {
+    expect(builtInCommandText("swarm")).toBe("/swarm ");
     expect(builtInCommandText("learn")).toBe("/learn ");
     expect(builtInCommandText("setup")).toBe("/setup ");
     expect(builtInCommandText("archive")).toBe("/archive ");

@@ -256,7 +256,7 @@ describe("agents-catalog", () => {
     expect(both).toEqual(expect.arrayContaining(["x_search", "research_search", "research_endpoint", "research_call"]));
   });
 
-  it("removes wait, check_back, burst, withdraw_waiting_thread, rename_thread, and chat_folders in rooms", () => {
+  it("removes wait, check_back, swarm, withdraw_waiting_thread, rename_thread, and chat_folders in rooms", () => {
     const direct = toolNames(BASE_PROFILE);
     const room = toolNames({ ...BASE_PROFILE, room: true });
     const removed = [
@@ -265,7 +265,7 @@ describe("agents-catalog", () => {
       "cancel_wait",
       "check_back",
       "withdraw_waiting_thread",
-      "burst",
+      "swarm",
       "rename_thread",
       "chat_folders",
     ];
