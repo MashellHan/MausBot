@@ -1,4 +1,6 @@
 import { Children, createElement, isValidElement, type KeyboardEvent, type MemoExoticComponent, type ReactElement, type ReactNode } from "react";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +20,7 @@ const bot = (extra: Partial<Bot> = {}): Bot => ({
   id: "mausbot", threadId: "t", name: "MausBot", title: "", description: "", notifications: true, color: "chrome",
   unread: false, modelSelection: { instanceId: "fake", model: "m" }, messages: [], ...extra,
 });
+const STYLES = join(import.meta.dirname, "..");
 const dispatch = vi.fn();
 const onMenu = vi.fn();
 const props = (candidate: Bot, selected = false) => botRowProps({ ...initialState, bots: [candidate], selectedId: selected ? candidate.id : "", activeView: "chat" }, dispatch, candidate, { density: "comfortable", query: "", onMenu });
@@ -80,6 +83,18 @@ describe("the sidebar tiles", () => {
     const pinned = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot(), true), raw: true }));
     expect(pinned).toContain('bg-[var(--tile)]');
     expect(pinned).toContain('[--tile:var(--color-raised)]');
+  });
+
+  it("shows every bot face at full strength on a tile and on a row, open or not", () => {
+    const faded = /data-face-rest|\b(?:grayscale|saturate-\d+)\b/;
+    for (const html of [
+      renderToStaticMarkup(createElement(SidebarBotTile, props(bot()))),
+      renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot(), true), primary: true })),
+      renderToStaticMarkup(createElement(BotListItem, props(bot()))),
+      renderToStaticMarkup(createElement(BotListItem, props(bot(), true))),
+    ]) expect(html).not.toMatch(faded);
+    const css = readdirSync(STYLES).filter((name) => name.endsWith(".css")).map((name) => readFileSync(join(STYLES, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
+    expect(css, "no stylesheet rests bot faces").not.toMatch(/\[data-[\w-]*face[\w-]*\][^{}]*\{[^}]*\b(?:opacity|filter)\s*:/);
   });
 
   it("shows a failed last turn as a red dot on the tile and on a Simple row, never the orange waiting one", () => {

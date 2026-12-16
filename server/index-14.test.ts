@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 
 import { EMAIL_TOOLS } from "./email/tools.ts";
+import { ICLOUD_CALENDAR_TOOLS } from "./icloud-calendar/tools.ts";
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openSse } from "./testing/sse.ts";
@@ -874,8 +875,9 @@ describe("harness HTTP API", () => {
           { name: "GMAIL_SEND_EMAIL", description: "Send an email" },
         ],
         slack: [{ name: "SLACK_POST_MESSAGE", description: "a".repeat(240) }],
-        // Email's tools are listed wherever a mailbox can be connected here, so grants can be set before connecting.
+        // Email's and iCloud Calendar's tools are listed wherever they can be connected here, so grants can be set before connecting.
         email: EMAIL_TOOLS.map(({ name, description }) => ({ name, description })),
+        icloudcalendar: ICLOUD_CALENDAR_TOOLS.map(({ name, description }) => ({ name, description })),
       },
     });
   });

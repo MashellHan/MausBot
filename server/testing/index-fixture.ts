@@ -20,6 +20,7 @@ import { removeTempDir, waitForExit } from "./cleanup.ts";
 import { PHONE_SECRET_INFO, phoneSecretAAD, type PhoneSecretContext } from "../phone-secret.ts";
 import { workerPort } from "./worker-port.ts";
 import { freePortBlock } from "./ports.ts";
+import { hostTimeout } from "./host-timeout.ts";
 
 export const SERVER_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const ROOT = join(SERVER_DIR, "..");
@@ -182,7 +183,8 @@ export const waitForIsolatedServer = async (
   port: number,
   capturedStderr: () => string,
 ): Promise<void> => {
-  const deadline = Date.now() + 20_000;
+  // A guard against a hung boot, not a measure of it: a cold Windows start of the server can pass 20 s.
+  const deadline = Date.now() + hostTimeout(20_000);
   let lastObservedHealth = "none";
   for (;;) {
     if (serverChild.exitCode !== null || serverChild.signalCode !== null) {
@@ -1333,7 +1335,8 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
       stderr = "";
       child = start();
       child.stderr!.on("data", (c) => (stderr += c));
-      const deadline = Date.now() + 20_000;
+      // A guard against a hung boot (one that crashed exits and is seen at once): a cold Windows start can pass 20 s.
+      const deadline = Date.now() + hostTimeout(20_000);
       let up = false;
       while (!up) {
         try {
@@ -1362,7 +1365,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
         if (bot.chiefOfStaff) expect((await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: false })).status).toBe(200);
       }
     }
-  }, 90_000);
+  }, hostTimeout(90_000));
 
   afterAll(async () => {
     boatStub?.close();

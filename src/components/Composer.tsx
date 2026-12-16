@@ -93,7 +93,7 @@ import {
 } from "@/lib/composer-commands";
 import { composerSlashCandidates, useComposerThreadCommand } from "./use-composer-thread-command";
 import { useSlashSkills } from "@/lib/use-slash-skills";
-import { randomUuid } from "@/lib/random-uuid"; import { botSupportsImagesInComposer, isComposerLocked, isPwaOfflineDraftBlocked, prepareComposerSendPayload } from "@/lib/pwa-composer"; import { isIosTouchDevice } from "@/lib/ios-touch";
+import { randomUuid } from "@/lib/random-uuid"; import { botSupportsImagesInComposer, isComposerLocked, isPwaOfflineDraftBlocked, prepareComposerSendPayload } from "@/lib/pwa-composer";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { RoomMessageSchedule } from "./RoomMessageSchedule";
 
@@ -132,7 +132,6 @@ export function Composer({
   const raw = useRawPresentation();
   const singleRow = useMediaQuery(PHONE_LAYOUT);
   const remotePwa = isRemotePwaMode();
-  const iosRemotePwa = remotePwa && isIosTouchDevice();
   const simpleDock = !advanced && !singleRow;
   const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault();
   const sendLabel = sendKeyLabel(sendKey); const devsEmail = useDevsEmailAsk();
@@ -423,7 +422,6 @@ export function Composer({
   });
   const fileInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
-  const cameraInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const modeBot = group ? undefined : bot;
   const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
@@ -695,13 +693,12 @@ export function Composer({
           <div className="flex shrink-0 items-center">
             <PhonePlus
               onAttach={() => fileInput.current?.click()}
-              onTakePhoto={remotePwa && !iosRemotePwa && engineSupportsImages ? () => cameraInput.current?.click() : undefined}
-              onAttachPhoto={!iosRemotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined}
-              goal={goal}
-              teach={canLearn ? teachTask : undefined}
-              approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }}
+              onAttachPhoto={!remotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined}
+              goal={remotePwa ? undefined : goal}
+              teach={!remotePwa && canLearn ? teachTask : undefined}
+              approval={!remotePwa && approvalChoice && modeBot ? { name: modeBot.name, choice: approvalChoice } : undefined}
               callBotId={bot && !group && !remotePwa ? bot.id : undefined}
-              place={modeBot && !remoteClient && advanced ? {
+              place={!remotePwa && modeBot && !remoteClient && advanced ? {
                 bot: modeBot,
                 task: composerTask,
                 disabled: Boolean(modeBot.busy),
@@ -714,10 +711,10 @@ export function Composer({
         {replyToId && <ComposerReplyStrip message={availableReply} fallbackName={bot?.name} onClear={onClearReply} />}
         {inlineAttachments && attachments.length > 0 && <ComposerAttachments {...attachmentProps} compact showNotice={false} listenDrop={false} />}
         <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : "gap-1", !singleRow && !simpleDock && "@max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>
-          <ComposerFileInputs fileInput={fileInput} photoInput={!iosRemotePwa && engineSupportsImages ? photoInput : undefined} cameraInput={remotePwa && !iosRemotePwa && engineSupportsImages ? cameraInput : undefined} onFiles={(files) => { void pickFiles(files); }} />
+          <ComposerFileInputs fileInput={fileInput} photoInput={!remotePwa && engineSupportsImages ? photoInput : undefined} onFiles={(files) => { void pickFiles(files); }} />
           {!locked && !singleRow && (
             <div className={cn("flex items-center gap-1", simpleDock ? "shrink-0" : "flex-wrap")}>
-              {simpleDock && <ComposerPlusMenu onAttach={() => fileInput.current?.click()} onAttachPhoto={!iosRemotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined} onTakePhoto={remotePwa && !iosRemotePwa && engineSupportsImages ? () => cameraInput.current?.click() : undefined} goal={goal} teach={canLearn ? teachTask : undefined} />}
+              {simpleDock && <ComposerPlusMenu onAttach={() => fileInput.current?.click()} onAttachPhoto={!remotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined} goal={remotePwa ? undefined : goal} teach={!remotePwa && canLearn ? teachTask : undefined} />}
               {advanced && <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
