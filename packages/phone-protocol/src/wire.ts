@@ -18,6 +18,7 @@ import type { ConnectorCardData } from "./connector-card.ts"; import type { McpC
 import type { SkillBatchCardData, SkillRequestCardData } from "./skill-request.ts"; import type { OutsideWriteCardField } from "./outside-write.ts";
 import type { QuestionRequestCardData } from "./ask-question.ts";
 import type { AutomationLine, RoutineRunCardData } from "./routine-run.ts";
+import type { GroupThreadUsage, TaskUsage, TaskUsageBilling } from "./task-usage.ts";
 import type { WidgetPayload } from "./widget.ts";
 import type { AppFromRef, AppPayload, AppPointedRef } from "./app.ts";
 import type { GroupGoalRunCardData } from "./group-goal-run.ts"; import type { BurstCardData } from "./burst.ts";
@@ -65,25 +66,7 @@ export type MausExpression = string;
  * never counts as busy. */
 export type BotActivity = "working" | "waiting-on-you" | "idle" | "no-signal" | "dead" | "parked.computer";
 
-/** What a task has spent, banked once per settled turn. */
-export interface TaskUsage {
-  input: number;
-  output: number;
-  /** cached share of input (context the model re-read) */
-  cachedInput?: number;
-  /** null until any turn reported a cost — most engines never do */
-  costUsd: number | null;
-  turns: number;
-  /** the most recent settled turn on its own */
-  lastTurn?: { input: number; output: number; cachedInput?: number; costUsd: number | null };
-  /** what filled the model's window on the last model call, and the window's size when known */
-  context?: { tokens: number; window?: number };
-}
-
-/** Accounting for the currently displayed room thread, across all speakers. */
-export interface GroupThreadUsage extends TaskUsage {
-  lastSpeaker?: { botId: string; name: string };
-}
+export type { GroupThreadUsage, TaskUsage, TaskUsageBilling };
 
 export interface BotMovedTo {
   team: { id: string; name: string };
