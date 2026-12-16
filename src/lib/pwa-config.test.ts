@@ -16,11 +16,14 @@ import {
   OMB_PWA_DB_NAME,
   OMB_PWA_DB_VERSION,
   OMB_PWA_DPOP_STORE,
+  PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS,
   activatePwaPairing,
+  attemptPwaStorageBootAutoHeal,
   beginPwaIdbActivity,
   bootstrapPwaConfig,
   clearPendingPwaPairHash,
   clearPwaAuth,
+  clearPwaStorageBootAutoHeal,
   downloadRemoteUrl,
   getActiveDpopKey,
   getLastPwaAuthResetNotice,
@@ -1937,5 +1940,131 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     release();
     await wait;
     expect(settled).toBe(true);
+  });
+
+  it("falls back to legacy-db DPoP keypair when auth-db handle fails subtle.sign probe", async () => {
+    const idb = createMemoryIdb();
+    const { generateDpopKeyPair } = await import("./pwa-dpop");
+    const goodPair = (await generateDpopKeyPair())!.keyPair;
+    const ownerKey = "https://relay.mxhan.com::env-fb::ses-fb";
+    const authRecord = {
+      ownerKey,
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-fallback-sign",
+      deviceId: "d-fb",
+      environmentId: "env-fb",
+      sessionId: "ses-fb",
+      serverName: "Mac",
+      scopes: ["client"],
+      dpopBound: true,
+      pairedAt: 1700000000000,
+    };
+
+    const authDb = (await openPwaAuthDb(idb))!;
+    await new Promise<void>((resolve) => {
+      const tx = authDb.transaction([OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE], "readwrite");
+      tx.objectStore(OMB_PWA_AUTH_STORE).put(authRecord, OMB_PWA_AUTH_ACTIVE_KEY);
+      // Dead auth-db handle: passes shape check, fails subtle.sign.
+      tx.objectStore(OMB_PWA_DPOP_STORE).put(
+        { privateKey: { type: "private", usages: ["sign"] }, publicKey: { type: "public", usages: ["verify"] } },
+        ownerKey,
+      );
+      tx.oncomplete = () => resolve();
+    });
+    authDb.close();
+
+    const legacyDb = (await openPwaDb(idb))!;
+    await new Promise<void>((resolve) => {
+      const tx = legacyDb.transaction([OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE], "readwrite");
+      tx.objectStore(OMB_PWA_AUTH_STORE).put(authRecord, OMB_PWA_AUTH_ACTIVE_KEY);
+      tx.objectStore(OMB_PWA_DPOP_STORE).put(goodPair, ownerKey);
+      tx.oncomplete = () => resolve();
+    });
+    legacyDb.close();
+
+    vi.stubGlobal("location", { pathname: "/", search: "", hash: "", origin: "https://mausbot.mxhan.com", hostname: "mausbot.mxhan.com" });
+    const boot = await bootstrapPwaConfig({ idb });
+    expect(boot.status).toBe("existing");
+    expect(getPwaAuth()?.token).toBe("tok-fallback-sign");
+    expect(getActiveDpopKey()).toBe(goodPair.privateKey);
+    expect(getLastPwaAuthResetNotice()).toBeNull();
+  });
+
+  it("classifies transient WebCrypto sign probe OperationError as storage-error rather than dpop_key_corrupt", async () => {
+    const idb = createMemoryIdb();
+    const { generateDpopKeyPair } = await import("./pwa-dpop");
+    const goodPair = (await generateDpopKeyPair())!.keyPair;
+    const ownerKey = "https://relay.mxhan.com::env-op::ses-op";
+    const authRecord = {
+      ownerKey,
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-op-err",
+      deviceId: "d-op",
+      environmentId: "env-op",
+      sessionId: "ses-op",
+      serverName: "Mac",
+      scopes: ["client"],
+      dpopBound: true,
+      pairedAt: 1700000000000,
+    };
+
+    const authDb = (await openPwaAuthDb(idb))!;
+    await new Promise<void>((resolve) => {
+      const tx = authDb.transaction([OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE], "readwrite");
+      tx.objectStore(OMB_PWA_AUTH_STORE).put(authRecord, OMB_PWA_AUTH_ACTIVE_KEY);
+      tx.objectStore(OMB_PWA_DPOP_STORE).put(goodPair, ownerKey);
+      tx.oncomplete = () => resolve();
+    });
+    authDb.close();
+
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(crypto.subtle, "sign").mockRejectedValue(new DOMException("CoreCrypto unavailable", "OperationError"));
+      vi.stubGlobal("location", { pathname: "/", search: "", hash: "", origin: "https://mausbot.mxhan.com", hostname: "mausbot.mxhan.com" });
+      const bootPromise = bootstrapPwaConfig({ idb });
+      await vi.runAllTimersAsync();
+      const boot = await bootPromise;
+      expect(boot.status).toBe("storage-error");
+      expect(getLastPwaAuthResetNotice()?.code).toBe("idb_transient_error");
+      expect(getLastPwaAuthResetNotice()?.detail).toContain("sign_probe_OperationError");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("guards one-shot silent storage auto-heal with sessionStorage cooldown to prevent reload loops", () => {
+    const ss = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => ss.get(k) ?? null,
+      setItem: (k: string, v: string) => { ss.set(k, v); },
+      removeItem: (k: string) => { ss.delete(k); },
+    };
+    const reload = vi.fn();
+
+    expect(attemptPwaStorageBootAutoHeal({ now: 10_000, storage, reload })).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // Second attempt within cooldown is blocked.
+    expect(attemptPwaStorageBootAutoHeal({ now: 20_000, storage, reload })).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // After cooldown expires, one more attempt is permitted.
+    expect(
+      attemptPwaStorageBootAutoHeal({ now: 10_000 + PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS + 1, storage, reload }),
+    ).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+
+    // Clearing the guard (e.g. after successful boot) re-enables auto-heal.
+    clearPwaStorageBootAutoHeal(storage);
+    expect(attemptPwaStorageBootAutoHeal({ now: 10_000 + PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS + 5, storage, reload })).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(3);
+
+    // Throwing storage refuses automatic reload to avoid infinite WebKit reload traps.
+    const brokenStorage = {
+      getItem: () => { throw new Error("SecurityError"); },
+      setItem: () => { throw new Error("SecurityError"); },
+    };
+    expect(attemptPwaStorageBootAutoHeal({ now: 999_999, storage: brokenStorage, reload })).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 });

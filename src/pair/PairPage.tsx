@@ -18,7 +18,7 @@ import {
   type SessionState,
 } from "../lib/session";
 import { pairedDestination } from "../lib/phone-pairing";
-import { activatePwaPairing, clearPendingPwaPairHash, parsePwaPairHash, remoteFetch, type PwaAuthRecord } from "../lib/pwa-config";
+import { activatePwaPairing, clearPendingPwaPairHash, initPwaAuth, parsePwaPairHash, remoteFetch, type PwaAuthRecord } from "../lib/pwa-config";
 import { requestWebPushPermissionOnGesture } from "../lib/web-push";
 import { tryTailnetPeerReauth } from "../lib/session-ended";
 import type { PwaPairingPayload } from "../../shared/pwa-bridge";
@@ -191,6 +191,58 @@ export function PairPage({
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!storageRetry || pendingPwaReplace || opening || initialCode || initialEmail) return;
+    let active = true;
+    let checking = false;
+    let rerunRequested = false;
+    const recheck = () => {
+      if (!active) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (checking) {
+        rerunRequested = true;
+        return;
+      }
+      checking = true;
+      rerunRequested = false;
+      void initPwaAuth()
+        .then((auth) => {
+          if (!active || !auth) return;
+          location.replace(pairedDestination(location.search));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          checking = false;
+          if (active && rerunRequested) {
+            rerunRequested = false;
+            recheck();
+          }
+        });
+    };
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") recheck();
+    };
+    const onPageShow = () => { recheck(); };
+    const onFocus = () => { recheck(); };
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("pageshow", onPageShow);
+      window.addEventListener("focus", onFocus);
+    }
+    return () => {
+      active = false;
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("pageshow", onPageShow);
+        window.removeEventListener("focus", onFocus);
+      }
+    };
+  }, [storageRetry, pendingPwaReplace, opening, initialCode, initialEmail]);
 
   useEffect(() => {
     if (pendingPwaReplace) return;

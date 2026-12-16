@@ -10,6 +10,7 @@ import type { SessionState } from "./lib/session";
 const mocks = vi.hoisted(() => ({
   renderCalls: [] as Array<{ rootEl: Element; node: ReactNode }>,
   createRootImpl: null as ((rootEl: Element) => { render: (node: ReactNode) => void }) | null,
+  attemptPwaStorageBootAutoHeal: vi.fn(() => false),
   bootstrapPwaConfig: vi.fn<() => Promise<PwaPairingBootResult>>(async () => ({ status: "none" })),
   isRemotePwaMode: vi.fn(() => false),
   remoteFetch: vi.fn(async () => ({
@@ -89,6 +90,7 @@ vi.mock("./lib/brand", () => ({
 }));
 
 vi.mock("./lib/pwa-config", () => ({
+  attemptPwaStorageBootAutoHeal: mocks.attemptPwaStorageBootAutoHeal,
   bootstrapPwaConfig: mocks.bootstrapPwaConfig,
   isRemotePwaMode: mocks.isRemotePwaMode,
   remoteFetch: mocks.remoteFetch,
@@ -238,6 +240,7 @@ beforeEach(() => {
   setOgb(undefined);
   mocks.renderCalls.length = 0;
   mocks.createRootImpl = null;
+  mocks.attemptPwaStorageBootAutoHeal.mockReset().mockReturnValue(false);
   mocks.bootstrapPwaConfig.mockReset().mockResolvedValue({ status: "none" });
   mocks.isRemotePwaMode.mockReset().mockReturnValue(false);
   mocks.remoteFetch.mockReset().mockResolvedValue({
@@ -340,6 +343,25 @@ describe("src/main.tsx bootstrap and routing", () => {
     const child = unwrapRenderedChild(mocks.renderCalls[0]!.node);
     expect(child.type).toBe(HomeScreenStub);
     expect(child.props).toEqual({ bridge: homeBridge, manage: manageFn });
+  });
+
+  it("attempts one-shot silent auto-heal on storage-error and falls back to PairPage when cooldown blocks reload", async () => {
+    mocks.attemptPwaStorageBootAutoHeal.mockReturnValueOnce(true);
+    mocks.bootstrapPwaConfig.mockResolvedValue({ status: "storage-error", error: "IDB locked" });
+    await bootMain();
+    expect(mocks.attemptPwaStorageBootAutoHeal).toHaveBeenCalledTimes(1);
+    expect(mocks.renderCalls[0]!.node).toBeDefined();
+    // Auto-heal returns null root while location.reload() takes over, avoiding a flash of PairPage.
+    const strict = mocks.renderCalls[0]!.node as { props: { children: { props: { children: unknown } } } };
+    expect(strict.props.children.props.children).toBeNull();
+
+    // When cooldown blocks reload, PairPage with storageRetry is shown instead of looping.
+    mocks.renderCalls.length = 0;
+    mocks.attemptPwaStorageBootAutoHeal.mockReturnValueOnce(false);
+    await bootMain();
+    const child = unwrapRenderedChild(mocks.renderCalls[0]!.node);
+    expect(child.type).toBe(PairPageStub);
+    expect(child.props).toMatchObject({ initialCode: null, reason: t("pair.pwa.storageBusy"), storageRetry: true });
   });
 
   it("handles PWA boot outcomes: storage-error, dpop-key-missing, failed, confirm, and cached fast-path", async () => {

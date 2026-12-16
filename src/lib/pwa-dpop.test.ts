@@ -10,7 +10,7 @@ import {
   parseDpopProof,
   type DpopPublicJwk,
 } from "../../shared/pwa-dpop.ts";
-import { generateDpopKeyPair, prepareDpopSignedFetch } from "./pwa-dpop.ts";
+import { generateDpopKeyPair, prepareDpopSignedFetch, probeDpopSigningKeyUsable, verifyDpopSigningKeyUsable } from "./pwa-dpop.ts";
 
 function sha256Hex(data: Uint8Array | string): string {
   return createHash("sha256").update(data).digest("hex");
@@ -247,6 +247,50 @@ describe("pwa-dpop WebCrypto key generation and request signing", () => {
       target: "/api/attachments",
       expectedBodySha256: sha256Hex(wireBytes),
       expectedTs: 1_700_000_500,
+    });
+  });
+
+  it("classifies permanent key corruption separately from transient WebCrypto errors in probeDpopSigningKeyUsable", async () => {
+    const generated = (await generateDpopKeyPair())!;
+    await expect(probeDpopSigningKeyUsable(generated.keyPair.privateKey)).resolves.toEqual({ status: "ok" });
+    await expect(verifyDpopSigningKeyUsable(generated.keyPair.privateKey)).resolves.toBe(true);
+
+    // Bad key structure / usages -> corrupt.
+    await expect(
+      probeDpopSigningKeyUsable({ type: "public", usages: ["sign"] } as unknown as CryptoKey),
+    ).resolves.toEqual({ status: "corrupt", detail: "bad_private_type:public" });
+    await expect(
+      probeDpopSigningKeyUsable({ type: "private", usages: ["verify"] } as unknown as CryptoKey),
+    ).resolves.toEqual({ status: "corrupt", detail: "missing_sign_usage" });
+
+    // Permanent WebCrypto errors -> corrupt with diagnostic detail.
+    const signSpy = vi.spyOn(crypto.subtle, "sign");
+    signSpy.mockRejectedValueOnce(new DOMException("key cannot be used for sign", "InvalidAccessError"));
+    await expect(probeDpopSigningKeyUsable(generated.keyPair.privateKey)).resolves.toEqual({
+      status: "corrupt",
+      detail: "sign_probe_InvalidAccessError:key cannot be used for sign",
+    });
+
+    signSpy.mockRejectedValueOnce(new TypeError("parameter 2 is not of type CryptoKey"));
+    await expect(probeDpopSigningKeyUsable(generated.keyPair.privateKey)).resolves.toEqual({
+      status: "corrupt",
+      detail: "sign_probe_TypeError:parameter 2 is not of type CryptoKey",
+    });
+
+    // Transient daemon/CoreCrypto errors (OperationError, UnknownError, AbortError) -> transient.
+    for (const errName of ["OperationError", "UnknownError", "AbortError"]) {
+      signSpy.mockRejectedValueOnce(new DOMException("CoreCrypto daemon busy", errName));
+      await expect(probeDpopSigningKeyUsable(generated.keyPair.privateKey)).resolves.toEqual({
+        status: "transient",
+        detail: `sign_probe_${errName}:CoreCrypto daemon busy`,
+      });
+    }
+
+    // Missing crypto.subtle -> transient.
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(probeDpopSigningKeyUsable(generated.keyPair.privateKey)).resolves.toEqual({
+      status: "transient",
+      detail: "webcrypto_unavailable",
     });
   });
 });
