@@ -10,6 +10,7 @@ import {
   buildCodesignVerifyArgs,
   buildCompilePlan,
   buildCompileStepEnv,
+  buildFullPackageSignOptions,
   buildOuterCodesignArgs,
   buildStableDesignatedRequirement,
   canReuseResidentWorktree,
@@ -19,6 +20,7 @@ import {
   isPackageJsonDependencySame,
   matchTargetAppPids,
   parseDeliveryArgs,
+  prepareCodesignSigning,
   pruneOldDeliveryDirs,
   readElectronVersion,
   resolveCodesignIdentity,
@@ -410,6 +412,168 @@ describe("fast desktop delivery orchestration", () => {
     expect(message).toContain(`Failed to unlock dedicated codesign keychain ${keychainPath} (exit 50)`);
     expect(message).not.toContain(secret);
     expect(String(thrown)).not.toContain(secret);
+  });
+
+  it("falls back to ad-hoc signing with a sanitized warning when auto-selected dedicated keychain unlock fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-unlock-fallback-"));
+    tempDirs.push(dir);
+    const keychainPath = join(dir, "local-codesign.keychain-db");
+    const passFile = join(dir, "local-codesign.pass");
+    const secret = "auto-dedicated-secret-51";
+    writeFileSync(keychainPath, "");
+    writeFileSync(passFile, secret);
+
+    const resolved = resolveCodesignIdentity({
+      env: {},
+      dedicatedKeychainPath: keychainPath,
+      dedicatedPassFile: passFile,
+      findIdentities: (kc) => (kc === keychainPath ? [DEFAULT_LOCAL_CODESIGN_IDENTITY] : []),
+    });
+    expect(resolved).toEqual({
+      identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+      stable: true,
+      source: "dedicated-keychain",
+      keychain: keychainPath,
+      passFile,
+    });
+
+    const warnings: string[] = [];
+    const spawnCalls: Array<{ cmd: string; args: string[] }> = [];
+    const effective = prepareCodesignSigning(resolved, {
+      warn: (msg) => warnings.push(msg),
+      spawn: (cmd, args) => {
+        spawnCalls.push({ cmd, args: [...args] });
+        return {
+          status: 51,
+          stderr: `security: SecKeychainUnlock failed with -p ${secret}`,
+          stdout: "",
+          error: undefined,
+        } as never;
+      },
+    });
+
+    expect(effective).toEqual({
+      identity: "-",
+      stable: false,
+      source: "adhoc-fallback",
+    });
+    expect("keychain" in effective).toBe(false);
+    expect("passFile" in effective).toBe(false);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(`Failed to unlock dedicated codesign keychain ${keychainPath} (exit 51)`);
+    expect(warnings[0]).toContain("ad-hoc");
+    expect(warnings[0]).not.toContain(secret);
+    expect(spawnCalls).toHaveLength(1);
+    expect(spawnCalls[0]?.args.join(" ")).not.toContain("login.keychain");
+
+    const outerArgs = buildOuterCodesignArgs({
+      appPath: "/tmp/stage/MausBot.app",
+      entitlementsPath: "/tmp/entitlements.mac.plist",
+      identity: effective.identity,
+      keychain: effective.keychain,
+    });
+    expect(outerArgs).not.toContain("--keychain");
+    expect(outerArgs).not.toContain("--requirements");
+    expect(outerArgs).toContain("--sign");
+    expect(outerArgs[outerArgs.indexOf("--sign") + 1]).toBe("-");
+
+    const fullSignOpts = buildFullPackageSignOptions({
+      osxSignPath: "/tmp/osx-sign",
+      appPath: "/tmp/stage/MausBot.app",
+      electronVersion: "44.0.1",
+      entitlementsPath: "/tmp/entitlements.mac.plist",
+      signing: effective,
+    });
+    expect(fullSignOpts).toEqual({
+      osxSignPath: "/tmp/osx-sign",
+      app: "/tmp/stage/MausBot.app",
+      electronVersion: "44.0.1",
+      entitlements: "/tmp/entitlements.mac.plist",
+      identity: "-",
+    });
+    expect("keychain" in fullSignOpts).toBe(false);
+    expect(buildCodesignVerifyArgs({ appPath: "/tmp/stage/MausBot.app" })).toEqual([
+      "--verify",
+      "--deep",
+      "--strict",
+      "--verbose=2",
+      "/tmp/stage/MausBot.app",
+    ]);
+  });
+
+  it("fails fast without fallback when --sign-keychain, MAUSBOT_CODESIGN_KEYCHAIN, or explicit identity unlock fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-unlock-failfast-"));
+    tempDirs.push(dir);
+    const keychainPath = join(dir, "explicit-codesign.keychain-db");
+    const passFile = join(dir, "local-codesign.pass");
+    const secret = "explicit-secret-51";
+    writeFileSync(keychainPath, "");
+    writeFileSync(passFile, secret);
+
+    const failSpawnCalls: string[][] = [];
+    const failSpawn = (_cmd: string, args: readonly string[]) => {
+      failSpawnCalls.push([...args]);
+      return { status: 51, stderr: `unlock denied ${secret}`, stdout: "", error: undefined } as never;
+    };
+
+    const cases = [
+      resolveCodesignIdentity({
+        cliKeychain: keychainPath,
+        env: {},
+        dedicatedPassFile: passFile,
+        findIdentities: (kc) => (kc === keychainPath ? [DEFAULT_LOCAL_CODESIGN_IDENTITY] : []),
+      }),
+      resolveCodesignIdentity({
+        env: { MAUSBOT_CODESIGN_KEYCHAIN: keychainPath },
+        dedicatedPassFile: passFile,
+        findIdentities: (kc) => (kc === keychainPath ? [DEFAULT_LOCAL_CODESIGN_IDENTITY] : []),
+      }),
+      resolveCodesignIdentity({
+        cliIdentity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+        cliKeychain: keychainPath,
+        env: {},
+        dedicatedPassFile: passFile,
+      }),
+      resolveCodesignIdentity({
+        env: { MAUSBOT_CODESIGN_IDENTITY: DEFAULT_LOCAL_CODESIGN_IDENTITY, MAUSBOT_CODESIGN_KEYCHAIN: keychainPath },
+        dedicatedPassFile: passFile,
+      }),
+    ];
+
+    for (const signing of cases) {
+      const warnings: string[] = [];
+      let thrown: unknown = null;
+      try {
+        prepareCodesignSigning(signing, { spawn: failSpawn, warn: (msg) => warnings.push(msg) });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).message).toContain(`Failed to unlock dedicated codesign keychain ${keychainPath} (exit 51)`);
+      expect((thrown as Error).message).not.toContain(secret);
+      expect(warnings).toEqual([]);
+    }
+
+    expect(failSpawnCalls).toHaveLength(cases.length);
+    for (const args of failSpawnCalls) {
+      expect(args.join(" ")).not.toContain("login.keychain");
+    }
+
+    // Even if a forged dedicated-keychain record points at login.keychain-db, prepareCodesignSigning refuses immediately.
+    const loginWarnings: string[] = [];
+    expect(() =>
+      prepareCodesignSigning(
+        {
+          identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
+          stable: true,
+          source: "dedicated-keychain",
+          keychain: "/Users/tester/Library/Keychains/login.keychain-db",
+          passFile,
+        },
+        { warn: (msg) => loginWarnings.push(msg) },
+      ),
+    ).toThrow(/login\.keychain-db/);
+    expect(loginWarnings).toEqual([]);
   });
 
   it("builds stable designated requirements and outer codesign args safely", () => {
