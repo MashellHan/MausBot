@@ -87,7 +87,9 @@ describe("Computer panel viewport sizing", () => {
     expect(aside.style.width).toBe("900px");
     expect(aside.style.maxWidth).toBe("900px");
     const separator = aside.querySelector<HTMLElement>('[role="separator"]')!;
-    expect(separator.className.split(" ")).toContain("max-md:hidden");
+    const sepClasses = separator.className.split(/\s+/);
+    expect(sepClasses).toEqual(expect.arrayContaining(["inset-y-0", "-left-1.5", "z-30", "w-3", "touch-none", "max-md:hidden"]));
+    expect(aside.className.split(/\s+/)).not.toContain("overflow-hidden");
   });
 
   it("retains the 1152px default width when the desktop has room", () => {

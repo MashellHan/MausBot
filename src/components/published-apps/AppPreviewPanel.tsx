@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { PANEL_MIN_WIDTH, useComputerPanelResize } from "../computer-panel-resize";
+import { PanelLeftResizeHandle } from "../PanelLeftResizeHandle";
 import { useDualModeFullscreen } from "../use-dual-mode-fullscreen";
 import { SiteFrame } from "../lazy-views";
 
@@ -31,9 +32,8 @@ export function AppPreviewPanel() {
 function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; loginOnly: boolean }) {
   const { dragProps } = useCaptionChrome();
   const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
-  const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
+  const { panelWidth, maxWidth, resizing, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const [attempt, setAttempt] = useState(0);
-  const [dragging, setDragging] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
   const panelRef = useRef<HTMLElement>(null);
   const { maximized, fullscreen, toggleMaximize, toggleFullscreen } = useDualModeFullscreen({
@@ -54,21 +54,17 @@ function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; l
         : "animate-panel-in motion-reduce:animate-none relative flex h-full shrink-0 flex-col border-s border-hairline/40 bg-panel max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!"}
     >
       {!maximized && (
-        <div
-          ref={separatorRef}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t("computer.resizeAria")}
-          aria-valuemin={PANEL_MIN_WIDTH}
-          aria-valuemax={maxWidth}
-          aria-valuenow={separatorWidth ?? undefined}
-          tabIndex={0}
+        <PanelLeftResizeHandle
+          separatorRef={separatorRef}
+          minWidth={PANEL_MIN_WIDTH}
+          maxWidth={maxWidth}
+          valueNow={separatorWidth ?? undefined}
+          resizing={resizing}
           onKeyDown={onSeparatorKeyDown}
-          onPointerDown={(event) => { setDragging(true); onResizeStart(event); }}
+          onPointerDown={onResizeStart}
           onPointerMove={onResizeMove}
-          onPointerUp={(event) => { setDragging(false); onResizeEnd(event); }}
-          onPointerCancel={(event) => { setDragging(false); onResizeEnd(event); }}
-          className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
+          onPointerUp={onResizeEnd}
+          onPointerCancel={onResizeEnd}
         />
       )}
       <header
@@ -114,7 +110,7 @@ function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; l
         </p>
       )}
       {/* A cross-origin frame swallows the pointer, so the resize drag would stop the moment it crossed the site. */}
-      <div className={dragging ? "pointer-events-none flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col"}>
+      <div className={resizing ? "pointer-events-none flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col"}>
         <SiteFrame url={url} title={title} loginOnly={loginOnly} attempt={attempt} />
       </div>
     </aside>
