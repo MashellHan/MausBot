@@ -157,12 +157,19 @@ export function resolveLiveResumeThreadId(
   bots: readonly Bot[],
   groups: readonly Group[],
   selectedId: string | undefined,
+  options?: { activeView?: AppState["activeView"]; notificationsOpen?: boolean },
 ): string | undefined {
   if (!isRemotePwaMode() || !selectedId) return undefined;
+  if (options?.activeView && options.activeView !== "chat") return undefined;
+  if (options?.notificationsOpen) return undefined;
   const auth = getPwaAuth();
+  const prefs = getActivePwaPrefs();
+  if (prefs?.lastPlace && prefs.lastPlace.kind !== "chat" && !hasPwaDeepLinkInLocation()) {
+    return undefined;
+  }
   const picked = resolvePwaLaunchSelection({
     queryBotId: readQueryBotFromLocation(),
-    prefs: getActivePwaPrefs(),
+    prefs,
     defaultBotId: auth?.defaultBotId,
     bots,
     groups,
@@ -175,8 +182,9 @@ export function applyPwaResumeThreadOnHydrate(
   groups: Group[],
   selectedId: string,
   resumeThreadId: string | undefined,
+  activeView?: AppState["activeView"],
 ): { bots: Bot[]; groups: Group[] } {
-  if (!resumeThreadId || !selectedId) return { bots, groups };
+  if (!resumeThreadId || !selectedId || (activeView && activeView !== "chat")) return { bots, groups };
   const nextBots = bots.map((bot) =>
     bot.id === selectedId &&
     bot.threadId !== resumeThreadId &&
@@ -192,6 +200,27 @@ export function applyPwaResumeThreadOnHydrate(
       : group,
   );
   return { bots: nextBots, groups: nextGroups };
+}
+
+export function dispatchPwaResumeThread(
+  state: Pick<AppState, "activeView" | "notificationsOpen" | "bots" | "groups" | "selectedId">,
+  dispatch: (action: Action) => void,
+): void {
+  if (state.activeView !== "chat" || state.notificationsOpen) return;
+  const wantedThread = resolveLiveResumeThreadId(state.bots, state.groups, state.selectedId, {
+    activeView: state.activeView,
+    notificationsOpen: state.notificationsOpen,
+  });
+  if (!wantedThread) return;
+  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
+  if (bot && bot.threadId === wantedThread && bot.awaitingThreadSnapshot) {
+    dispatch({ type: "switchTask", botId: bot.id, threadId: wantedThread });
+    return;
+  }
+  const group = state.groups.find((candidate) => candidate.id === state.selectedId);
+  if (group && group.threadId === wantedThread && group.tasks?.some((t) => t.threadId === wantedThread) && group.messages.length === 0) {
+    dispatch({ type: "switchGroupTask", groupId: group.id, threadId: wantedThread });
+  }
 }
 
 export function usePwaCacheSync(

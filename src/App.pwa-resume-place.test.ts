@@ -54,7 +54,7 @@ vi.mock("@/lib/use-media-query", async (original) => {
 });
 
 const { initialState, reducer } = await import("@/state/store");
-const { initialStoreStateFromPwaCache } = await import("@/state/pwa-boot");
+const { applyPwaResumeThreadOnHydrate, dispatchPwaResumeThread, initialStoreStateFromPwaCache, resolveLiveResumeThreadId } = await import("@/state/pwa-boot");
 const { default: App } = await import("@/App");
 
 function makeBot(id: string, threadId = `t-${id}`, extraTasks: Array<{ threadId: string; title: string }> = []): Bot {
@@ -469,5 +469,116 @@ describe("PWA resume last view (lastPlace)", () => {
     expect(live.cachedHydrated).toBe(false);
     expect(live.bots[0]?.threadId).toBe("t-scout-2");
     expect(live.bots[0]?.awaitingThreadSnapshot).toBe(true);
+  });
+
+  it("does not kick non-chat restored views (mini-apps, notifications, profile, home) back to chat on live hydrate when lastThreadId was a non-default bot thread", () => {
+    const general = makeBot("general");
+    const scout = makeBot("scout", "t-scout-main", [{ threadId: "t-scout-2", title: "Sprint" }]);
+    const nonChatPlaces: Array<{
+      place: PwaLastPlace;
+      assertRestored: () => void;
+    }> = [
+      {
+        place: { kind: "mini-apps", appId: "app-1" },
+        assertRestored: () => {
+          expect(current.activeView).toBe("mini-apps");
+          expect(current.requestedMiniAppId).toBe("app-1");
+          expect(current.bots.find((b) => b.id === "scout")?.awaitingThreadSnapshot).toBeUndefined();
+        },
+      },
+      {
+        place: { kind: "notifications" },
+        assertRestored: () => {
+          expect(current.notificationsOpen).toBe(true);
+          expect(host!.querySelector('[data-testid="pwa-notifications-view"]')).not.toBeNull();
+          expect(current.bots.find((b) => b.id === "scout")?.awaitingThreadSnapshot).toBeUndefined();
+        },
+      },
+      {
+        place: { kind: "profile" },
+        assertRestored: () => {
+          expect(host!.querySelector('[data-testid="pwa-profile-view"]')).not.toBeNull();
+          expect(host!.querySelector('[data-pwa-tab="profile"]')?.getAttribute("aria-current")).toBe("page");
+          expect(current.bots.find((b) => b.id === "scout")?.awaitingThreadSnapshot).toBeUndefined();
+        },
+      },
+      {
+        place: { kind: "home" },
+        assertRestored: () => {
+          expect(host!.querySelector('[data-pwa-tab="home"]')?.getAttribute("aria-current")).toBe("page");
+          expect(current.bots.find((b) => b.id === "scout")?.awaitingThreadSnapshot).toBeUndefined();
+        },
+      },
+    ];
+
+    for (const entry of nonChatPlaces) {
+      resetPwaCacheForTests();
+      lsStore.clear();
+      writePwaLastPlaceSync(OWNER_A, entry.place, 4_000);
+      setBootPwaCache({
+        ownerKey: OWNER_A,
+        queryBotId: null,
+        defaultBotId: "general",
+        prefs: {
+          ownerKey: OWNER_A,
+          openPinnedOnLaunch: false,
+          lastBotId: "scout",
+          lastThreadId: "t-scout-2",
+          lastPlace: entry.place,
+          updatedAt: 4_000,
+        },
+        snapshot: {
+          ownerKey: OWNER_A,
+          savedAt: 4_000,
+          bots: [general, scout],
+          groups: [],
+          sections: [],
+          config: null,
+        },
+      });
+
+      initial = initialStoreStateFromPwaCache(initialState);
+      flushSync(() => root!.render(createElement(App)));
+
+      // Verify thread resume helper refuses to return a non-default bot thread when restoring a non-chat view.
+      expect(
+        resolveLiveResumeThreadId([general, scout], [], "scout", {
+          activeView: current.activeView,
+          notificationsOpen: current.notificationsOpen,
+        }),
+      ).toBeUndefined();
+
+      // Even if a caller passes resumeThreadId directly to applyPwaResumeThreadOnHydrate while activeView is mini-apps, it must no-op.
+      if (current.activeView !== "chat") {
+        const applied = applyPwaResumeThreadOnHydrate([scout], [], "scout", "t-scout-2", current.activeView);
+        expect(applied.bots[0]?.awaitingThreadSnapshot).toBeUndefined();
+      }
+
+      // Reconcile live hydrate (matching store.tsx's call to resolveLiveResumeThreadId) and assert view stays put.
+      const liveResumeThreadId = resolveLiveResumeThreadId([general, scout], [], "scout", {
+        activeView: current.activeView,
+        notificationsOpen: current.notificationsOpen,
+      });
+      flushSync(() => {
+        send!({
+          type: "hydrate",
+          bots: [makeBot("general"), makeBot("scout", "t-scout-main", [{ threadId: "t-scout-2", title: "Sprint" }])],
+          groups: [],
+          sections: [],
+          computerControl: {},
+          resumeId: "scout",
+          resumeThreadId: liveResumeThreadId,
+        });
+      });
+      expect(current.cachedHydrated).toBe(false);
+      // Directly exercise the post-hydrate launch helper to guarantee switchTask/switchGroupTask never fires on non-chat views.
+      const spyDispatch = vi.fn();
+      dispatchPwaResumeThread(current, spyDispatch);
+      expect(spyDispatch).not.toHaveBeenCalled();
+      entry.assertRestored();
+
+      flushSync(() => root!.unmount());
+      root = createRoot(host!);
+    }
   });
 });

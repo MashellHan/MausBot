@@ -410,6 +410,72 @@ describe("pwa-cache", () => {
     expect(readPwaLastPlaceSync(ownerB)).toBeNull();
   });
 
+  it("reconciles a newer localStorage lastPlace mirror back into IndexedDB on boot so IDB never stays stale", async () => {
+    const lsStore = new Map<string, string>();
+    const fakeStorage = {
+      get length() { return lsStore.size; },
+      key: (i: number) => [...lsStore.keys()][i] ?? null,
+      getItem: (k: string) => lsStore.get(k) ?? null,
+      setItem: (k: string, v: string) => { lsStore.set(k, v); },
+      removeItem: (k: string) => { lsStore.delete(k); },
+    };
+    const idb = createFakeIdbFactory();
+    vi.stubGlobal("localStorage", fakeStorage);
+    vi.stubGlobal("indexedDB", idb);
+
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-reconcile");
+    setActivePwaAuth({
+      ownerKey,
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok",
+      deviceId: "d1",
+      environmentId: "env-1",
+      sessionId: "ses-reconcile",
+      serverName: "Mac",
+      scopes: ["client"],
+      defaultBotId: "general",
+      pairedAt: 1,
+    });
+
+    // Seed older chat place in IDB, then simulate iOS swipe-kill where only localStorage mirror updated to mini-apps.
+    await writePwaPrefs({
+      ownerKey,
+      openPinnedOnLaunch: false,
+      lastBotId: "general",
+      lastThreadId: "thread-general",
+      lastPlace: { kind: "chat", selectedId: "general", threadId: "thread-general" },
+      updatedAt: 100,
+    }, idb);
+    await writePwaSnapshot({
+      ownerKey,
+      savedAt: 100,
+      bots: [makeBot("general")],
+      groups: [],
+      sections: [],
+      config: null,
+    }, idb);
+
+    writePwaLastPlaceSync(ownerKey, { kind: "mini-apps", appId: "tracker" }, 500);
+
+    // Cold boot reads default indexedDB + localStorage mirror, and writes the newer mirror back into IDB.
+    const boot = await preloadPwaBootCache({ ownerKey, defaultBotId: "general" });
+    expect(boot?.prefs?.lastPlace).toEqual({ kind: "mini-apps", appId: "tracker" });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Even if localStorage is later cleared, IDB now holds the reconciled mini-apps place (not the stale chat place).
+    lsStore.clear();
+    const idbRecord = await readPwaPrefs(ownerKey, idb);
+    expect(idbRecord?.lastPlace).toEqual({ kind: "mini-apps", appId: "tracker" });
+    expect(idbRecord?.updatedAt).toBe(500);
+
+    // Calling rememberPwaLastPlace after a syncOnly write still flushes to IDB even if activePrefs already matches.
+    rememberPwaLastPlace(ownerKey, { kind: "profile" }, { now: () => 700, syncOnly: true });
+    rememberPwaLastPlace(ownerKey, { kind: "profile" }, { now: () => 701 });
+    await new Promise((r) => setTimeout(r, 20));
+    lsStore.clear();
+    expect((await readPwaPrefs(ownerKey, idb))?.lastPlace).toEqual({ kind: "profile" });
+  });
+
   it("registers service worker only on HTTPS production web origins", async () => {
     const register = vi.fn().mockResolvedValue({ scope: "/" });
     expect(shouldRegisterPwaServiceWorker({ protocol: "https:", isDev: false, isElectron: false, serviceWorker: { register } })).toBe(true);

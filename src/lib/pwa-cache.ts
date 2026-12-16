@@ -74,6 +74,7 @@ export interface PwaBootCache {
 let bootCache: PwaBootCache | null = null;
 let activePrefs: PwaPrefsRecord | null = null;
 let loadedPrefsOwnerKey: string | null = null;
+const dirtyIdbLastPlaceOwners = new Set<string>();
 let activePrefsSnapshotCache: {
   ownerKey: string;
   active: PwaPrefsRecord | null;
@@ -294,6 +295,7 @@ export async function writePwaPrefs(prefs: PwaPrefsRecord, idbFactory?: IDBFacto
       tx.onerror = () => reject(tx.error ?? new Error("Failed to persist PWA prefs"));
       tx.onabort = () => reject(tx.error ?? new Error("Failed to persist PWA prefs"));
     });
+    dirtyIdbLastPlaceOwners.delete(record.ownerKey);
   } finally {
     release();
     db.close();
@@ -314,13 +316,15 @@ export async function patchPwaPrefs(
   const existing =
     (activePrefs?.ownerKey === ownerKey ? activePrefs : null) ??
     (await readPwaPrefs(ownerKey, idbFactory));
+  const mirrored = idbFactory === undefined ? readPwaLastPlaceSync(ownerKey) : null;
+  const mergedExisting = mergePrefsWithSyncPlace(ownerKey, existing, mirrored);
   const next: PwaPrefsRecord = {
     ownerKey,
-    openPinnedOnLaunch: existing?.openPinnedOnLaunch ?? false,
-    ...(existing?.pinnedBotId ? { pinnedBotId: existing.pinnedBotId } : {}),
-    ...(existing?.lastBotId ? { lastBotId: existing.lastBotId } : {}),
-    ...(existing?.lastThreadId ? { lastThreadId: existing.lastThreadId } : {}),
-    ...(existing?.lastPlace ? { lastPlace: existing.lastPlace } : {}),
+    openPinnedOnLaunch: mergedExisting?.openPinnedOnLaunch ?? false,
+    ...(mergedExisting?.pinnedBotId ? { pinnedBotId: mergedExisting.pinnedBotId } : {}),
+    ...(mergedExisting?.lastBotId ? { lastBotId: mergedExisting.lastBotId } : {}),
+    ...(mergedExisting?.lastThreadId ? { lastThreadId: mergedExisting.lastThreadId } : {}),
+    ...(mergedExisting?.lastPlace ? { lastPlace: mergedExisting.lastPlace } : {}),
     ...patch,
     updatedAt: stampedAt,
   };
@@ -368,8 +372,12 @@ export function rememberPwaLastPlace(
   if (getPwaAuth()?.ownerKey === ownerKey || activePrefs?.ownerKey === ownerKey) {
     setActivePwaPrefs(nextActive);
   }
-  if (!options.syncOnly) {
+  if (options.syncOnly) {
+    dirtyIdbLastPlaceOwners.add(ownerKey);
+  } else {
+    const needsIdbReconcile = dirtyIdbLastPlaceOwners.has(ownerKey);
     const unchanged =
+      !needsIdbReconcile &&
       existing !== null &&
       samePwaLastPlace(existing.lastPlace, normalized) &&
       (normalized.kind !== "chat" ||
@@ -492,6 +500,7 @@ export async function writePwaSnapshot(
 
 export async function deletePwaOwnerCache(ownerKey: string, idbFactory?: IDBFactory): Promise<void> {
   if (!ownerKey) return;
+  dirtyIdbLastPlaceOwners.delete(ownerKey);
   if (idbFactory === undefined) {
     deletePwaLastPlaceSync(ownerKey);
   }
@@ -667,6 +676,14 @@ export async function preloadPwaBootCache(
   }
   const mirrored = options.idb === undefined ? readPwaLastPlaceSync(auth.ownerKey) : null;
   const mergedPrefs = mergePrefsWithSyncPlace(auth.ownerKey, prefs, mirrored);
+  if (
+    mirrored &&
+    mergedPrefs &&
+    (!prefs || !samePwaLastPlace(normalizePwaLastPlace(prefs.lastPlace), mergedPrefs.lastPlace))
+  ) {
+    dirtyIdbLastPlaceOwners.add(auth.ownerKey);
+    void writePwaPrefs(mergedPrefs, options.idb).catch(() => {});
+  }
   if (mergedPrefs) setActivePwaPrefs(mergedPrefs);
   if (!snapshot) return null;
   const cache: PwaBootCache = {
@@ -701,6 +718,7 @@ export function resetPwaCacheForTests(): void {
   bootCache = null;
   activePrefs = null;
   loadedPrefsOwnerKey = null;
+  dirtyIdbLastPlaceOwners.clear();
   clearAllPwaLastPlacesSync();
   notifyPrefsListeners();
 }
@@ -709,5 +727,6 @@ export function clearPwaMemoryCaches(): void {
   bootCache = null;
   activePrefs = null;
   loadedPrefsOwnerKey = null;
+  dirtyIdbLastPlaceOwners.clear();
   notifyPrefsListeners();
 }

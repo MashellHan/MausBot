@@ -70,7 +70,7 @@ import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, typ
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, useChatErrorClear } from "./chat-error";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
-import { getPwaAuth, isRemoteClientSession, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config"; import { setMacOffline } from "@/lib/pwa-transport"; import { applyPwaResumeThreadOnHydrate, initialStoreStateFromPwaCache, reduceHydrateFromCache, resolveLiveResumeId, resolveLiveResumeThreadId, usePwaCacheSync, type HydrateFromCacheAction } from "./pwa-boot"; import { enqueuePwaBotSend, enqueuePwaGroupSend, noteOutboxSendArrived, overlayPwaOutboxOnState } from "./pwa-outbox";
+import { getPwaAuth, isRemoteClientSession, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config"; import { setMacOffline } from "@/lib/pwa-transport"; import { applyPwaResumeThreadOnHydrate, dispatchPwaResumeThread, initialStoreStateFromPwaCache, reduceHydrateFromCache, resolveLiveResumeId, resolveLiveResumeThreadId, usePwaCacheSync, type HydrateFromCacheAction } from "./pwa-boot"; import { enqueuePwaBotSend, enqueuePwaGroupSend, noteOutboxSendArrived, overlayPwaOutboxOnState } from "./pwa-outbox";
 import { noteRefusedRequest } from "@/lib/session-ended";
 import { unlessRefused } from "@/lib/admin-scope";
 import { olderRunsSince, routinesSnapshotRequest, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
@@ -962,7 +962,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         if (merged.description === null) merged.description = undefined;
         return keepGroupNavigation(previous, merged, action.preserveNavigation === true && navigatedSince(previous, action.navigationSince, state.transcriptGeneration), action.taskIdsAtStart);
       });
-      const resumed = action.preserveNavigation === true ? { bots: nextBots, groups: nextGroups } : applyPwaResumeThreadOnHydrate(nextBots, nextGroups, selectedId, action.resumeThreadId);
+      const resumed = action.preserveNavigation === true ? { bots: nextBots, groups: nextGroups } : applyPwaResumeThreadOnHydrate(nextBots, nextGroups, selectedId, action.resumeThreadId, state.activeView);
       const hydrated = {
         ...state,
         bots: resumed.bots,
@@ -2827,20 +2827,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!state.hydrated || !state.config || state.cachedHydrated || launched.current) return;
     launched.current = true;
-    if (isRemotePwaMode()) {
-      const wantedThread = resolveLiveResumeThreadId(state.bots, state.groups, state.selectedId);
-      const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
-      const group = state.groups.find((candidate) => candidate.id === state.selectedId);
-      if (bot && wantedThread && bot.threadId === wantedThread && bot.awaitingThreadSnapshot) {
-        dispatch({ type: "switchTask", botId: bot.id, threadId: wantedThread });
-      } else if (group && wantedThread && group.threadId === wantedThread && group.tasks?.some((t) => t.threadId === wantedThread) && group.messages.length === 0) {
-        dispatch({ type: "switchGroupTask", groupId: group.id, threadId: wantedThread });
-      }
-      return;
-    }
+    if (isRemotePwaMode()) { dispatchPwaResumeThread(state, dispatch); return; }
     const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
     if (bot && state.activeView === "chat" && botOpensTo(bot, showThreads) !== bot.threadId) openBot(dispatch, bot, showThreads);
-  }, [state.hydrated, state.config, state.cachedHydrated, state.bots, state.groups, state.selectedId, state.activeView, showThreads, dispatch]);
+  }, [state.hydrated, state.config, state.cachedHydrated, state.bots, state.groups, state.selectedId, state.activeView, state.notificationsOpen, showThreads, dispatch]);
 
   useEffect(() => {
     let alive = true;
@@ -2976,7 +2966,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         readChatSnapshot(store.getState, readLastConversation() ?? undefined, (path) => api(path, { local: true })).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
           if (!alive) return;
           const liveGroups = groups ?? [];
-          const resumeId = resolveLiveResumeId(bots, liveGroups, readLastConversation() ?? undefined);
+          const currentSnap = store.getState(), resumeId = resolveLiveResumeId(bots, liveGroups, readLastConversation() ?? undefined);
           rawDispatch({
             type: "hydrate",
             bots,
@@ -2988,7 +2978,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             navigationSince,
             taskIdsAtStart,
             resumeId,
-            resumeThreadId: resolveLiveResumeThreadId(bots, liveGroups, hydratedSelectedId(store.getState().selectedId, bots, liveGroups, resumeId)),
+            resumeThreadId: resolveLiveResumeThreadId(bots, liveGroups, hydratedSelectedId(currentSnap.selectedId, bots, liveGroups, resumeId), { activeView: currentSnap.activeView, notificationsOpen: currentSnap.notificationsOpen }),
           });
           if (!isRemoteClientSession()) {
             void fetchPeerBots((path) => api(path, { local: true })).then((peerBots) => {
