@@ -18,31 +18,55 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireDesktopBuildLock } from "./local-concurrency.mjs";
 import {
+  APP_BUNDLE_ID,
+  DEFAULT_LOCAL_CODESIGN_IDENTITY,
+  DEFAULT_LOCAL_CODESIGN_KEYCHAIN,
+  DEFAULT_LOCAL_CODESIGN_PASS_FILE,
   DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
+  buildCodesignVerifyArgs,
   buildElectronBuilderArgs,
   buildElectronBuilderEnv,
+  buildFullPackageSignOptions,
+  buildOuterCodesignArgs,
+  buildStableDesignatedRequirement,
   buildVerifyPlan,
   checkSwitchBusyThreshold,
   collectActiveLiveWork,
+  defaultFindCodesignIdentities,
   findActiveLiveWork,
   isAsarExcludedElectronPath,
   isElectronFullBuildInput,
+  prepareCodesignSigning,
   pruneOldDeliveryDirs,
   readActiveRoutineRuns,
   readElectronVersion,
   readInstalledElectronVersion,
   rebuildAppAsar,
+  resolveCodesignIdentity,
   resolveOsxSignPath,
   runStepsInParallel,
+  unlockDedicatedCodesignKeychain,
 } from "./desktop-delivery-fast.mjs";
 export {
+  APP_BUNDLE_ID,
+  DEFAULT_LOCAL_CODESIGN_IDENTITY,
+  DEFAULT_LOCAL_CODESIGN_KEYCHAIN,
+  DEFAULT_LOCAL_CODESIGN_PASS_FILE,
   DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
+  buildCodesignVerifyArgs,
+  buildFullPackageSignOptions,
+  buildOuterCodesignArgs,
+  buildStableDesignatedRequirement,
   checkSwitchBusyThreshold,
   collectActiveLiveWork,
+  defaultFindCodesignIdentities,
   findActiveLiveWork,
+  prepareCodesignSigning,
   pruneOldDeliveryDirs,
   readElectronVersion,
+  resolveCodesignIdentity,
   resolveOsxSignPath,
+  unlockDedicatedCodesignKeychain,
 };
 
 export function resolveDefaultTargetApp({
@@ -69,10 +93,6 @@ export const DEFAULT_TARGET_APP = existsSync(SYSTEM_TARGET_APP) || !existsSync(U
   : USER_TARGET_APP;
 export const OFFICIAL_APP = "/Applications/OpenMausBot.app";
 export const DEFAULT_STATE_PATH = join(homedir(), ".openmausbot", "desktop-delivery-state.json");
-export const DEFAULT_LOCAL_CODESIGN_IDENTITY = "mymausbot Local Sign";
-export const DEFAULT_LOCAL_CODESIGN_KEYCHAIN = join(homedir(), ".openmausbot", "signing", "local-codesign.keychain-db");
-export const DEFAULT_LOCAL_CODESIGN_PASS_FILE = join(homedir(), ".openmausbot", "signing", "local-codesign.pass");
-export const APP_BUNDLE_ID = "com.openmausbot.app";
 export const MAX_DELIVERY_BACKUPS = 3;
 export const USAGE_HELPER_NAMES = [
   "refresh-local-usage.py",
@@ -235,172 +255,6 @@ export function buildCompilePlan({ mode, layers, skipTsc = true }) {
   if (layers.server) steps.push({ name: "build-server", cmd: "pnpm", args: skipTsc ? ["build:server:fast"] : ["build:server"] });
   if (layers.companion) steps.push({ name: "build-companion", cmd: "pnpm", args: [companionArg] });
   return steps;
-}
-
-export function defaultFindCodesignIdentities(keychainPath = null) {
-  try {
-    const args = keychainPath
-      ? ["find-identity", "-p", "codesigning", keychainPath]
-      : ["find-identity", "-v", "-p", "codesigning"];
-    const res = spawnSync("/usr/bin/security", args, {
-      encoding: "utf8",
-      timeout: 10_000,
-    });
-    if (res.error || res.status !== 0 || !res.stdout) return [];
-    const names = [];
-    for (const line of res.stdout.split("\n")) {
-      const match = /^\s*\d+\)\s+[0-9A-Fa-f]{40}\s+"([^"]+)"/.exec(line);
-      if (match?.[1]) names.push(match[1]);
-    }
-    return names;
-  } catch {
-    return [];
-  }
-}
-
-const RESTRICTED_KEYCHAIN_NAMES = new Set(["login.keychain", "login.keychain-db"]);
-
-function assertNonLoginKeychain(keychainPath) {
-  if (typeof keychainPath !== "string" || !keychainPath.trim()) return;
-  const trimmed = keychainPath.trim();
-  if (RESTRICTED_KEYCHAIN_NAMES.has(basename(trimmed).toLowerCase())) {
-    throw new Error(`Refusing login keychain path for codesigning: ${trimmed}`);
-  }
-}
-
-export function resolveCodesignIdentity({
-  cliIdentity,
-  cliKeychain,
-  env = process.env,
-  findIdentities = defaultFindCodesignIdentities,
-  dedicatedKeychainPath = DEFAULT_LOCAL_CODESIGN_KEYCHAIN,
-  dedicatedPassFile = DEFAULT_LOCAL_CODESIGN_PASS_FILE,
-  fileExists = existsSync,
-} = {}) {
-  assertNonLoginKeychain(cliKeychain);
-  assertNonLoginKeychain(env?.MAUSBOT_CODESIGN_KEYCHAIN);
-  assertNonLoginKeychain(dedicatedKeychainPath);
-  const explicitKeychain = [cliKeychain, env?.MAUSBOT_CODESIGN_KEYCHAIN]
-    .map((value) => (typeof value === "string" ? value.trim() : ""))
-    .find(Boolean) || null;
-  const fromCli = typeof cliIdentity === "string" ? cliIdentity.trim() : "";
-  if (fromCli) {
-    return {
-      identity: fromCli,
-      stable: fromCli !== "-",
-      source: "cli",
-      ...(explicitKeychain ? { keychain: explicitKeychain } : {}),
-    };
-  }
-  const fromEnv = [env?.MAUSBOT_CODESIGN_IDENTITY, env?.CSC_NAME]
-    .map((value) => (typeof value === "string" ? value.trim() : ""))
-    .find(Boolean);
-  if (fromEnv) {
-    return {
-      identity: fromEnv,
-      stable: fromEnv !== "-",
-      source: "env",
-      ...(explicitKeychain ? { keychain: explicitKeychain } : {}),
-    };
-  }
-  // Prefer a dedicated non-login codesign keychain (never touches macOS login.keychain-db).
-  const candidateKeychain = explicitKeychain || dedicatedKeychainPath;
-  if (candidateKeychain && fileExists(candidateKeychain)) {
-    let kcAvailable = [];
-    try {
-      const detected = findIdentities(candidateKeychain);
-      if (Array.isArray(detected)) kcAvailable = detected;
-    } catch {
-      kcAvailable = [];
-    }
-    if (kcAvailable.some((name) => name === DEFAULT_LOCAL_CODESIGN_IDENTITY)) {
-      return {
-        identity: DEFAULT_LOCAL_CODESIGN_IDENTITY,
-        stable: true,
-        source: "dedicated-keychain",
-        keychain: candidateKeychain,
-        ...(dedicatedPassFile && fileExists(dedicatedPassFile) ? { passFile: dedicatedPassFile } : {}),
-      };
-    }
-  }
-  let available = [];
-  try {
-    const detected = findIdentities();
-    if (Array.isArray(detected)) available = detected;
-  } catch {
-    available = [];
-  }
-  if (available.some((name) => name === DEFAULT_LOCAL_CODESIGN_IDENTITY)) {
-    return { identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "detected" };
-  }
-  return { identity: "-", stable: false, source: "adhoc" };
-}
-
-export function unlockDedicatedCodesignKeychain(
-  signing,
-  { fileExists = existsSync, readFile = readFileSync, spawn = spawnSync } = {},
-) {
-  assertNonLoginKeychain(signing?.keychain);
-  if (!signing?.keychain || !signing?.passFile || !fileExists(signing.keychain) || !fileExists(signing.passFile)) return;
-  const pass = readFile(signing.passFile, "utf8");
-  const res = spawn("/usr/bin/security", ["unlock-keychain", "-p", pass, signing.keychain], {
-    encoding: "utf8",
-    timeout: 15_000,
-  });
-  if (res?.error || res?.status !== 0) {
-    throw new Error(`Failed to unlock dedicated codesign keychain ${signing.keychain} (exit ${res?.status ?? "unknown"})`);
-  }
-}
-
-function hasUnsafeRequirementChars(value) {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f || code === 0x22 || code === 0x5c) return true;
-  }
-  return false;
-}
-
-export function buildStableDesignatedRequirement(identity, bundleId = APP_BUNDLE_ID) {
-  if (typeof identity !== "string") return null;
-  const trimmed = identity.trim();
-  if (!trimmed || trimmed === "-") return null;
-  if (/^[0-9a-fA-F]{40}$/.test(trimmed)) return null;
-  if (hasUnsafeRequirementChars(trimmed)) return null;
-  if (typeof bundleId !== "string") return null;
-  const trimmedBundleId = bundleId.trim();
-  if (!trimmedBundleId || hasUnsafeRequirementChars(trimmedBundleId)) return null;
-  return `=designated => identifier "${trimmedBundleId}" and certificate leaf[subject.CN] = "${trimmed}"`;
-}
-
-export function buildOuterCodesignArgs({
-  appPath,
-  entitlementsPath,
-  identity = "-",
-  keychain = null,
-  bundleId = APP_BUNDLE_ID,
-}) {
-  const args = ["--force"];
-  if (typeof keychain === "string" && keychain.trim()) {
-    args.push("--keychain", keychain.trim());
-  }
-  args.push("--sign", identity);
-  const designatedRequirement = buildStableDesignatedRequirement(identity, bundleId);
-  if (designatedRequirement) {
-    args.push("--requirements", designatedRequirement);
-  }
-  args.push(
-    "--entitlements",
-    entitlementsPath,
-    "--options",
-    "runtime",
-    "--timestamp=none",
-    appPath,
-  );
-  return args;
-}
-
-export function buildCodesignVerifyArgs({ appPath }) {
-  return ["--verify", "--deep", "--strict", "--verbose=2", appPath];
 }
 
 export function shouldSwitchAfterBuild({ noSwitch = false, buildOk = true } = {}) {
@@ -591,18 +445,19 @@ async function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, 
     run("pnpm", ["check:delivery", "signed-helpers", helperDir, hashFile], { cwd: worktree, timeout: 30_000 });
   }
 
-  unlockDedicatedCodesignKeychain(signing);
+  const effectiveSigning = prepareCodesignSigning(signing);
   run(
     "/usr/bin/codesign",
     buildOuterCodesignArgs({
       appPath: stagedApp,
       entitlementsPath: join(worktree, "electron", "build", "entitlements.mac.plist"),
-      identity: signing.identity,
-      keychain: signing.keychain,
+      identity: effectiveSigning.identity,
+      keychain: effectiveSigning.keychain,
     }),
     { cwd: worktree, timeout: 120_000 },
   );
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: stagedApp }), { cwd: worktree, timeout: 120_000 });
+  return effectiveSigning;
 }
 
 function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
@@ -615,15 +470,14 @@ function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
   });
   const builtApp = join(pkgOut, "mac-arm64", "MausBot.app");
   const entitlements = join(worktree, "electron", "build", "entitlements.mac.plist");
-  unlockDedicatedCodesignKeychain(signing);
-  const signArgs = {
+  const effectiveSigning = prepareCodesignSigning(signing);
+  const signArgs = buildFullPackageSignOptions({
     osxSignPath: resolveOsxSignPath(worktree),
-    app: builtApp,
+    appPath: builtApp,
     electronVersion: readElectronVersion(worktree),
-    entitlements,
-    identity: signing.identity,
-    ...(signing.keychain ? { keychain: signing.keychain } : {}),
-  };
+    entitlementsPath: entitlements,
+    signing: effectiveSigning,
+  });
   run(
     "node",
     [
@@ -640,14 +494,14 @@ function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
     ],
     { cwd: worktree, timeout: 300_000 },
   );
-  if (signing.stable && buildStableDesignatedRequirement(signing.identity)) {
+  if (effectiveSigning.stable && buildStableDesignatedRequirement(effectiveSigning.identity)) {
     run(
       "/usr/bin/codesign",
       buildOuterCodesignArgs({
         appPath: builtApp,
         entitlementsPath: entitlements,
-        identity: signing.identity,
-        keychain: signing.keychain,
+        identity: effectiveSigning.identity,
+        keychain: effectiveSigning.keychain,
       }),
       { cwd: worktree, timeout: 120_000 },
     );
@@ -656,6 +510,7 @@ function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
   rmSync(stagedApp, { recursive: true, force: true });
   mkdirSync(dirname(stagedApp), { recursive: true });
   run("/bin/cp", ["-cRp", builtApp, stagedApp], { cwd: worktree, timeout: 120_000 });
+  return effectiveSigning;
 }
 
 async function fetchJson(url) {
@@ -936,11 +791,13 @@ export async function runDesktopDelivery(opts) {
       }
     }
     const stagedApp = join(jobDir, "stage", "MausBot.app");
-    if (plan.mode === "fast-patch") {
-      await stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing });
-    } else {
-      stageFullPackage({ worktree: opts.worktree, stagedApp, jobDir, signing });
-    }
+    const effectiveSigning = plan.mode === "fast-patch"
+      ? await stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing })
+      : stageFullPackage({ worktree: opts.worktree, stagedApp, jobDir, signing });
+    summary.signingIdentity = effectiveSigning.identity;
+    summary.signingSource = effectiveSigning.source;
+    if (effectiveSigning.keychain) summary.signingKeychain = effectiveSigning.keychain;
+    else delete summary.signingKeychain;
     const stagedCdHash = codesignCdHash(stagedApp);
     const verifyResults = opts.skipVerify
       ? []
@@ -967,9 +824,9 @@ export async function runDesktopDelivery(opts) {
           sourceCommit: targetCommit,
           cdhash: stagedCdHash,
           mode: plan.mode,
-          signingIdentity: signing.identity,
-          signingSource: signing.source,
-          ...(signing.keychain ? { signingKeychain: signing.keychain } : {}),
+          signingIdentity: effectiveSigning.identity,
+          signingSource: effectiveSigning.source,
+          ...(effectiveSigning.keychain ? { signingKeychain: effectiveSigning.keychain } : {}),
           updatedAt: new Date().toISOString(),
         }, null, 2)}\n`,
         { mode: 0o600 },
