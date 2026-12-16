@@ -3,11 +3,9 @@ import { cn } from "@/lib/cn";
 import { useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { botUsage, costCaption, formatTokens, formatUsd, hasFiniteCost, headlineTokens, tokensColumnLabel, usageDetail } from "@/lib/usage";
-
 export function UsageSection({ bot, bare = false }: { bot: Bot; bare?: boolean }) {
-  const { state, dispatch } = useStore();
+  const { dispatch } = useStore();
   const usage = botUsage(bot);
-  const instance = state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId);
 
   if (usage.turns === 0) {
     return (
@@ -51,7 +49,7 @@ export function UsageSection({ bot, bare = false }: { bot: Bot; bare?: boolean }
       </div>
       <div className="mt-2 text-[12px] text-ink-secondary">
         {hasFiniteCost(usage.costUsd)
-          ? t("usage.costLine", { caption: costCaption(instance?.snapshot.billing) })
+          ? t("usage.costLine", { caption: costCaption(usage.billing) })
           : t("usage.bot.unpriced")}
       </div>
     </div>
