@@ -561,7 +561,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           });
         });
         const asked = messages.filter((_, index) => !held.items[index]?.unattended && !held.items[index]?.peerAsk).at(-1);
-        if (asked) store.setTaskAskedAt(bot.id, bot.threadId, asked.at);
+        if (asked) store.setTaskAskedAt(bot.id, bot.threadId, asked.at, { reopen: true });
         for (const message of messages) handoffs.steered(bot.threadId, steerTarget, instance?.instanceId, message.id);
         const queueIds = held.items.map((item) => item.messageId);
         settleHeldSteeredQueue(held);
