@@ -9,17 +9,22 @@ import {
   openPwaDb,
 } from "./pwa-config";
 import {
+  clearAllPwaLastPlacesSync,
   deletePwaOwnerCache,
   patchPwaPrefs,
   preloadPwaBootCache,
   PWA_SNAPSHOT_MESSAGE_LIMIT,
+  readPwaLastPlaceSync,
   readPwaPrefs,
   readPwaSnapshot,
+  rememberPwaLastPlace,
   resetPwaCacheForTests,
+  resolvePwaLaunchPlace,
   resolvePwaLaunchSelection,
   togglePinnedPwaBot,
   trimBotForSnapshot,
   trimGroupForSnapshot,
+  writePwaLastPlaceSync,
   writePwaPrefs,
   writePwaSnapshot,
 } from "./pwa-cache";
@@ -184,6 +189,7 @@ describe("pwa-cache", () => {
   afterEach(() => {
     setActivePwaAuth(null);
     resetPwaCacheForTests();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -268,7 +274,7 @@ describe("pwa-cache", () => {
     expect(trimmedGroup.busyBotId).toBeNull();
   });
 
-  it("applies selection precedence: ?bot= -> pinnedBotId -> lastBotId -> defaultBotId -> first", () => {
+  it("applies selection precedence: ?bot= -> lastPlace/lastBotId (not locked by pinnedBotId) -> defaultBotId -> first", () => {
     const bots = [
       makeBot("general"),
       { ...makeBot("accounting"), tasks: [{ threadId: "thread-accounting", title: "Main", createdAt: 1, updatedAt: 1 }, { threadId: "t-acc-2", title: "Tax", createdAt: 2, updatedAt: 2 }] },
@@ -284,13 +290,14 @@ describe("pwa-cache", () => {
       groups,
     })).toEqual({ selectedId: "ops", source: "query" });
 
+    // Historical pinnedBotId must not override the user's last visited conversation.
     expect(resolvePwaLaunchSelection({
       queryBotId: "missing",
       prefs: { ownerKey: "k", pinnedBotId: "accounting", openPinnedOnLaunch: true, lastBotId: "general", updatedAt: 1 },
       defaultBotId: "general",
       bots,
       groups,
-    })).toEqual({ selectedId: "accounting", source: "pinned" });
+    })).toEqual({ selectedId: "general", source: "last" });
 
     expect(resolvePwaLaunchSelection({
       prefs: { ownerKey: "k", pinnedBotId: "accounting", openPinnedOnLaunch: false, lastBotId: "accounting", lastThreadId: "t-acc-2", updatedAt: 1 },
@@ -298,6 +305,20 @@ describe("pwa-cache", () => {
       bots,
       groups,
     })).toEqual({ selectedId: "accounting", threadId: "t-acc-2", source: "last" });
+
+    expect(resolvePwaLaunchSelection({
+      prefs: {
+        ownerKey: "k",
+        pinnedBotId: "accounting",
+        openPinnedOnLaunch: true,
+        lastBotId: "general",
+        lastPlace: { kind: "chat", selectedId: "finance-room", threadId: "group-thread-finance-room" },
+        updatedAt: 2,
+      },
+      defaultBotId: "general",
+      bots,
+      groups,
+    })).toEqual({ selectedId: "finance-room", threadId: "group-thread-finance-room", source: "last" });
 
     expect(resolvePwaLaunchSelection({
       prefs: null,
@@ -324,6 +345,69 @@ describe("pwa-cache", () => {
 
     const unpinned = await togglePinnedPwaBot("accounting", ownerKey, idb);
     expect(unpinned?.pinnedBotId).toBeUndefined();
+  });
+
+  it("merges newer localStorage lastPlace mirror over older IndexedDB prefs and keeps owners isolated", async () => {
+    const lsStore = new Map<string, string>();
+    const fakeStorage = {
+      get length() { return lsStore.size; },
+      key: (i: number) => [...lsStore.keys()][i] ?? null,
+      getItem: (k: string) => lsStore.get(k) ?? null,
+      setItem: (k: string, v: string) => { lsStore.set(k, v); },
+      removeItem: (k: string) => { lsStore.delete(k); },
+    };
+    vi.stubGlobal("localStorage", fakeStorage);
+
+    const idb = createFakeIdbFactory();
+    const ownerA = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-mirror-a");
+    const ownerB = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-mirror-b");
+
+    await writePwaPrefs({
+      ownerKey: ownerA,
+      pinnedBotId: "accounting",
+      openPinnedOnLaunch: true,
+      lastBotId: "general",
+      lastPlace: { kind: "chat", selectedId: "general", threadId: "thread-general" },
+      updatedAt: 100,
+    }, idb);
+    await writePwaSnapshot({
+      ownerKey: ownerA,
+      savedAt: 100,
+      bots: [makeBot("general"), makeBot("accounting")],
+      groups: [],
+      sections: [],
+      config: null,
+    }, idb);
+
+    // Simulate iOS swipe-kill where sync localStorage mirror wrote newer place (mini-apps) than IDB.
+    writePwaLastPlaceSync(ownerA, { kind: "mini-apps", appId: "tracker" }, 500);
+    writePwaLastPlaceSync(ownerB, { kind: "profile" }, 600);
+    expect(readPwaLastPlaceSync(ownerA)?.place).toEqual({ kind: "mini-apps", appId: "tracker" });
+    expect(readPwaLastPlaceSync(ownerB)?.place).toEqual({ kind: "profile" });
+
+    // preloadPwaBootCache merges mirror when default IDB is used; custom idb still preserves IDB lastPlace.
+    const bootWithIdb = await preloadPwaBootCache({ ownerKey: ownerA, defaultBotId: "general" }, { idb });
+    expect(bootWithIdb?.prefs?.lastPlace).toEqual({ kind: "chat", selectedId: "general", threadId: "thread-general" });
+
+    // rememberPwaLastPlace updates IDB + activePrefs immediately.
+    rememberPwaLastPlace(ownerA, { kind: "notifications" }, { idbFactory: idb, now: () => 900 });
+    await new Promise((r) => setTimeout(r, 10));
+    const storedAfter = await readPwaPrefs(ownerA, idb);
+    expect(storedAfter?.lastPlace).toEqual({ kind: "notifications" });
+
+    // Resolve deep-link vs lastPlace vs fallback.
+    expect(resolvePwaLaunchPlace({
+      hasDeepLink: true,
+      lastPlace: { kind: "notifications" },
+      lastBotId: "accounting",
+      bots: [makeBot("general"), makeBot("accounting")],
+      groups: [],
+      phoneLayout: true,
+    })).toEqual({ kind: "chat", selectedId: "accounting", source: "last" });
+
+    clearAllPwaLastPlacesSync();
+    expect(readPwaLastPlaceSync(ownerA)).toBeNull();
+    expect(readPwaLastPlaceSync(ownerB)).toBeNull();
   });
 
   it("registers service worker only on HTTPS production web origins", async () => {

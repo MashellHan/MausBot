@@ -18,14 +18,26 @@ function blurEditableField() {
   if (active.isContentEditable || active.matches("input, textarea, select")) active.blur();
 }
 
+export interface BotListDrawerOptions {
+  initialOpen?: boolean;
+  /** While true, automatic selectedId changes (e.g. initial or live hydration) do not close an already-open drawer. */
+  holdOpenOnSelectionChange?: boolean;
+}
+
 /**
  * The bot list that covers a narrow window. It closes when the person goes somewhere: another chat or page, or a
  * conversation they picked while it was open. A conversation that changes under it by itself (the one the app settles on
  * as it starts, a switch made on another device) leaves it open.
  */
-export function useBotListDrawer(place: DrawerPlace) {
-  const [open, setOpen] = useState(false);
+export function useBotListDrawer(place: DrawerPlace, options?: BotListDrawerOptions) {
+  const [open, setOpen] = useState(() => Boolean(options?.initialOpen));
   const acted = useRef(false);
+  const prevRef = useRef({
+    selectedId: place.selectedId,
+    view: place.view,
+    pluginsOpen: place.pluginsOpen,
+    settingsOpen: place.settingsOpen,
+  });
   const show = useCallback(() => {
     acted.current = false;
     blurEditableField();
@@ -36,8 +48,22 @@ export function useBotListDrawer(place: DrawerPlace) {
     if (!(event.target instanceof Element && event.target.closest(KEEPS_LIST_OPEN))) acted.current = true;
   }, []);
   useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = {
+      selectedId: place.selectedId,
+      view: place.view,
+      pluginsOpen: place.pluginsOpen,
+      settingsOpen: place.settingsOpen,
+    };
+    const viewChanged = prev.view !== place.view;
+    const overlayChanged = prev.pluginsOpen !== place.pluginsOpen || prev.settingsOpen !== place.settingsOpen;
+    const selectedChanged = prev.selectedId !== place.selectedId;
+    if (!viewChanged && !overlayChanged && !selectedChanged) return;
+    if (!viewChanged && !overlayChanged && selectedChanged && options?.holdOpenOnSelectionChange && !acted.current) {
+      return;
+    }
     setOpen(false);
-  }, [place.selectedId, place.view, place.pluginsOpen, place.settingsOpen]);
+  }, [place.selectedId, place.view, place.pluginsOpen, place.settingsOpen, options?.holdOpenOnSelectionChange]);
   useEffect(() => {
     if (acted.current) setOpen(false);
   }, [place.botThread, place.groupThread]);

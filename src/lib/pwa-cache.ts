@@ -9,6 +9,35 @@ import {
   getPwaAuth,
   openPwaDb,
 } from "./pwa-config";
+import {
+  clearAllPwaLastPlacesSync,
+  deletePwaLastPlaceSync,
+  hasPwaDeepLinkInLocation,
+  normalizePwaLastPlace,
+  pwaLastPlaceStorageKey,
+  readPwaLastPlaceSync,
+  resolvePwaLaunchPlace,
+  samePwaLastPlace,
+  writePwaLastPlaceSync,
+  type PwaLastPlace,
+  type ResolvedPwaLaunchPlace,
+} from "./pwa-last-place";
+
+export {
+  PWA_LAST_PLACE_STORAGE_PREFIX,
+  clearAllPwaLastPlacesSync,
+  deletePwaLastPlaceSync,
+  hasPwaDeepLinkInLocation,
+  normalizePwaLastPlace,
+  pwaLastPlaceStorageKey,
+  readPwaLastPlaceSync,
+  resolvePwaLaunchPlace,
+  samePwaLastPlace,
+  writePwaLastPlaceSync,
+  type PwaLastPlace,
+  type ResolvedPwaLaunchPlace,
+  type StoredPwaLastPlace,
+} from "./pwa-last-place";
 
 export const PWA_SNAPSHOT_MESSAGE_LIMIT = 30;
 export const PWA_SNAPSHOT_TASK_LIMIT = 24;
@@ -19,6 +48,7 @@ export interface PwaPrefsRecord {
   openPinnedOnLaunch: boolean;
   lastBotId?: string;
   lastThreadId?: string;
+  lastPlace?: PwaLastPlace;
   updatedAt: number;
 }
 
@@ -37,22 +67,100 @@ export interface PwaBootCache {
   prefs: PwaPrefsRecord | null;
   outbox?: unknown[];
   queryBotId: string | null;
+  hasDeepLink?: boolean;
   defaultBotId?: string;
 }
 
 let bootCache: PwaBootCache | null = null;
 let activePrefs: PwaPrefsRecord | null = null;
 let loadedPrefsOwnerKey: string | null = null;
+let activePrefsSnapshotCache: {
+  ownerKey: string;
+  active: PwaPrefsRecord | null;
+  rawMirror: string | null;
+  result: PwaPrefsRecord | null;
+} | null = null;
 const prefsListeners = new Set<() => void>();
 
+function readRawMirror(ownerKey: string): string | null {
+  try {
+    const ls = globalThis.localStorage;
+    return ls && typeof ls.getItem === "function" ? ls.getItem(pwaLastPlaceStorageKey(ownerKey)) : null;
+  } catch {
+    return null;
+  }
+}
+
 function notifyPrefsListeners(): void {
+  activePrefsSnapshotCache = null;
   for (const listener of prefsListeners) listener();
 }
 
 export function getActivePwaPrefs(): PwaPrefsRecord | null {
   const auth = getPwaAuth();
   if (!auth) return activePrefs;
-  return activePrefs?.ownerKey === auth.ownerKey ? activePrefs : null;
+  const ownerKey = auth.ownerKey;
+  const cached = activePrefs?.ownerKey === ownerKey ? activePrefs : null;
+  const rawMirror = readRawMirror(ownerKey);
+  if (
+    activePrefsSnapshotCache &&
+    activePrefsSnapshotCache.ownerKey === ownerKey &&
+    activePrefsSnapshotCache.active === cached &&
+    activePrefsSnapshotCache.rawMirror === rawMirror
+  ) {
+    return activePrefsSnapshotCache.result;
+  }
+  const mirrored = rawMirror ? readPwaLastPlaceSync(ownerKey) : null;
+  const result = mergePrefsWithSyncPlace(ownerKey, cached, mirrored);
+  activePrefsSnapshotCache = { ownerKey, active: cached, rawMirror, result };
+  return result;
+}
+
+function mergePrefsWithSyncPlace(
+  ownerKey: string,
+  prefs: PwaPrefsRecord | null,
+  mirrored: ReturnType<typeof readPwaLastPlaceSync>,
+): PwaPrefsRecord | null {
+  if (!mirrored) {
+    if (!prefs) return null;
+    const normalized = normalizePwaLastPlace(prefs.lastPlace);
+    if (normalized) return { ...prefs, lastPlace: normalized };
+    if (prefs.lastPlace !== undefined) {
+      const rest = { ...prefs };
+      delete rest.lastPlace;
+      return rest;
+    }
+    return prefs;
+  }
+  const prefsPlace = normalizePwaLastPlace(prefs?.lastPlace);
+  if (!prefs) {
+    return {
+      ownerKey,
+      openPinnedOnLaunch: false,
+      ...(mirrored.place.kind === "chat"
+        ? {
+            lastBotId: mirrored.place.selectedId,
+            ...(mirrored.place.threadId ? { lastThreadId: mirrored.place.threadId } : {}),
+          }
+        : {}),
+      lastPlace: mirrored.place,
+      updatedAt: mirrored.updatedAt,
+    };
+  }
+  if (!prefsPlace || mirrored.updatedAt >= prefs.updatedAt) {
+    return {
+      ...prefs,
+      ...(mirrored.place.kind === "chat"
+        ? {
+            lastBotId: mirrored.place.selectedId,
+            ...(mirrored.place.threadId ? { lastThreadId: mirrored.place.threadId } : {}),
+          }
+        : {}),
+      lastPlace: mirrored.place,
+      updatedAt: Math.max(prefs.updatedAt, mirrored.updatedAt),
+    };
+  }
+  return { ...prefs, lastPlace: prefsPlace };
 }
 
 export function setActivePwaPrefs(prefs: PwaPrefsRecord | null): void {
@@ -144,37 +252,48 @@ function isValidSnapshotRecord(value: unknown, ownerKey: string): value is PwaSn
 
 export async function readPwaPrefs(ownerKey: string, idbFactory?: IDBFactory): Promise<PwaPrefsRecord | null> {
   if (!ownerKey) return null;
+  const mirrored = idbFactory === undefined ? readPwaLastPlaceSync(ownerKey) : null;
   const db = await openPwaDb(idbFactory).catch(() => null);
-  if (!db) return null;
+  if (!db) return mergePrefsWithSyncPlace(ownerKey, null, mirrored);
   try {
-    return await new Promise<PwaPrefsRecord | null>((resolve) => {
+    const stored = await new Promise<PwaPrefsRecord | null>((resolve) => {
       const tx = db.transaction(OMB_PWA_PREFS_STORE, "readonly");
       const req = tx.objectStore(OMB_PWA_PREFS_STORE).get(ownerKey);
       req.onsuccess = () => resolve(isValidPrefsRecord(req.result, ownerKey) ? req.result : null);
       req.onerror = () => resolve(null);
     });
+    return mergePrefsWithSyncPlace(ownerKey, stored, mirrored);
   } catch {
-    return null;
+    return mergePrefsWithSyncPlace(ownerKey, null, mirrored);
   } finally {
     db.close();
   }
 }
 
 export async function writePwaPrefs(prefs: PwaPrefsRecord, idbFactory?: IDBFactory): Promise<void> {
+  const normalizedPlace = normalizePwaLastPlace(prefs.lastPlace);
+  const record: PwaPrefsRecord = {
+    ...prefs,
+    ...(normalizedPlace ? { lastPlace: normalizedPlace } : {}),
+  };
+  if (!normalizedPlace) delete record.lastPlace;
+  if (idbFactory === undefined && normalizedPlace) {
+    writePwaLastPlaceSync(record.ownerKey, normalizedPlace, record.updatedAt);
+  }
+  if (getPwaAuth()?.ownerKey === record.ownerKey || activePrefs?.ownerKey === record.ownerKey) {
+    setActivePwaPrefs(record);
+  }
   const db = await openPwaDb(idbFactory).catch(() => null);
   if (!db) return;
   const release = beginPwaIdbActivity();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(OMB_PWA_PREFS_STORE, "readwrite");
-      tx.objectStore(OMB_PWA_PREFS_STORE).put(prefs, prefs.ownerKey);
+      tx.objectStore(OMB_PWA_PREFS_STORE).put(record, record.ownerKey);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("Failed to persist PWA prefs"));
       tx.onabort = () => reject(tx.error ?? new Error("Failed to persist PWA prefs"));
     });
-    if (getPwaAuth()?.ownerKey === prefs.ownerKey || activePrefs?.ownerKey === prefs.ownerKey) {
-      setActivePwaPrefs(prefs);
-    }
   } finally {
     release();
     db.close();
@@ -187,23 +306,88 @@ export async function patchPwaPrefs(
   idbFactory?: IDBFactory,
   now: () => number = Date.now,
 ): Promise<PwaPrefsRecord> {
+  const stampedAt = patch.updatedAt ?? now();
+  const patchedPlace = patch.lastPlace !== undefined ? normalizePwaLastPlace(patch.lastPlace) : undefined;
+  if (idbFactory === undefined && patchedPlace) {
+    writePwaLastPlaceSync(ownerKey, patchedPlace, stampedAt);
+  }
   const existing =
     (activePrefs?.ownerKey === ownerKey ? activePrefs : null) ??
     (await readPwaPrefs(ownerKey, idbFactory));
   const next: PwaPrefsRecord = {
     ownerKey,
-    openPinnedOnLaunch: existing?.openPinnedOnLaunch ?? true,
+    openPinnedOnLaunch: existing?.openPinnedOnLaunch ?? false,
     ...(existing?.pinnedBotId ? { pinnedBotId: existing.pinnedBotId } : {}),
     ...(existing?.lastBotId ? { lastBotId: existing.lastBotId } : {}),
     ...(existing?.lastThreadId ? { lastThreadId: existing.lastThreadId } : {}),
+    ...(existing?.lastPlace ? { lastPlace: existing.lastPlace } : {}),
     ...patch,
-    updatedAt: patch.updatedAt ?? now(),
+    updatedAt: stampedAt,
   };
   if (!next.pinnedBotId) delete next.pinnedBotId;
   if (!next.lastBotId) delete next.lastBotId;
   if (!next.lastThreadId) delete next.lastThreadId;
+  const finalPlace = normalizePwaLastPlace(next.lastPlace);
+  if (finalPlace) next.lastPlace = finalPlace;
+  else delete next.lastPlace;
   await writePwaPrefs(next, idbFactory);
   return next;
+}
+
+export function rememberPwaLastPlace(
+  ownerKey: string,
+  place: PwaLastPlace,
+  options: { idbFactory?: IDBFactory; now?: () => number; syncOnly?: boolean } = {},
+): PwaLastPlace | null {
+  if (!ownerKey) return null;
+  const normalized = normalizePwaLastPlace(place);
+  if (!normalized) return null;
+  const updatedAt = (options.now ?? Date.now)();
+  if (options.idbFactory === undefined) {
+    writePwaLastPlaceSync(ownerKey, normalized, updatedAt);
+  }
+  const existing = activePrefs?.ownerKey === ownerKey ? activePrefs : null;
+  const chatPatch = normalized.kind === "chat"
+    ? {
+        lastBotId: normalized.selectedId,
+        lastThreadId: normalized.threadId,
+      }
+    : {};
+  const nextActive: PwaPrefsRecord = {
+    ownerKey,
+    openPinnedOnLaunch: existing?.openPinnedOnLaunch ?? false,
+    ...(existing?.pinnedBotId ? { pinnedBotId: existing.pinnedBotId } : {}),
+    ...(existing?.lastBotId ? { lastBotId: existing.lastBotId } : {}),
+    ...(existing?.lastThreadId ? { lastThreadId: existing.lastThreadId } : {}),
+    ...chatPatch,
+    lastPlace: normalized,
+    updatedAt,
+  };
+  if (!nextActive.lastBotId) delete nextActive.lastBotId;
+  if (!nextActive.lastThreadId) delete nextActive.lastThreadId;
+  if (getPwaAuth()?.ownerKey === ownerKey || activePrefs?.ownerKey === ownerKey) {
+    setActivePwaPrefs(nextActive);
+  }
+  if (!options.syncOnly) {
+    const unchanged =
+      existing !== null &&
+      samePwaLastPlace(existing.lastPlace, normalized) &&
+      (normalized.kind !== "chat" ||
+        (existing.lastBotId === normalized.selectedId && (existing.lastThreadId ?? undefined) === normalized.threadId));
+    if (!unchanged) {
+      void patchPwaPrefs(
+        ownerKey,
+        {
+          ...chatPatch,
+          lastPlace: normalized,
+          updatedAt,
+        },
+        options.idbFactory,
+        () => updatedAt,
+      ).catch(() => {});
+    }
+  }
+  return normalized;
 }
 
 export async function togglePinnedPwaBot(
@@ -308,6 +492,9 @@ export async function writePwaSnapshot(
 
 export async function deletePwaOwnerCache(ownerKey: string, idbFactory?: IDBFactory): Promise<void> {
   if (!ownerKey) return;
+  if (idbFactory === undefined) {
+    deletePwaLastPlaceSync(ownerKey);
+  }
   const db = await openPwaDb(idbFactory).catch(() => null);
   if (!db) return;
   try {
@@ -337,50 +524,52 @@ export function resolvePwaLaunchSelection(input: {
   defaultBotId?: string | null;
   bots: readonly Pick<Bot, "id" | "hidden" | "threadId" | "tasks">[];
   groups?: readonly Pick<Group, "id" | "threadId" | "tasks">[];
-}): { selectedId: string; threadId?: string; source: "query" | "pinned" | "last" | "default" | "first" } {
-  const groups = input.groups ?? [];
-  const hasVisibleBot = (id: string | undefined | null): id is string =>
-    Boolean(id && input.bots.some((b) => b.id === id && !b.hidden));
-  const hasConversation = (id: string | undefined | null): id is string =>
-    Boolean(id && (input.bots.some((b) => b.id === id && !b.hidden) || groups.some((g) => g.id === id)));
+}): { selectedId: string; threadId?: string; source: "query" | "last" | "default" | "first" } {
+  const resolved = resolvePwaLaunchPlace({
+    queryBotId: input.queryBotId,
+    lastPlace: input.prefs?.lastPlace,
+    lastBotId: input.prefs?.lastBotId,
+    lastThreadId: input.prefs?.lastThreadId,
+    defaultBotId: input.defaultBotId,
+    bots: input.bots,
+    groups: input.groups,
+    phoneLayout: false,
+  });
+  const source: "query" | "last" | "default" | "first" =
+    resolved.source === "query"
+      ? "query"
+      : resolved.source === "last-place" || resolved.source === "last"
+        ? "last"
+        : resolved.source === "default"
+          ? "default"
+          : "first";
+  return {
+    selectedId: resolved.selectedId,
+    ...(resolved.threadId ? { threadId: resolved.threadId } : {}),
+    source,
+  };
+}
 
-  if (hasConversation(input.queryBotId)) {
-    return { selectedId: input.queryBotId, source: "query" };
-  }
-  if (input.prefs?.openPinnedOnLaunch && hasVisibleBot(input.prefs.pinnedBotId)) {
-    const pinnedBot = input.bots.find((b) => b.id === input.prefs?.pinnedBotId);
-    const matchesLastThread =
-      input.prefs.lastBotId === input.prefs.pinnedBotId &&
-      input.prefs.lastThreadId &&
-      (pinnedBot?.threadId === input.prefs.lastThreadId ||
-        pinnedBot?.tasks?.some((t) => t.threadId === input.prefs?.lastThreadId));
-    return {
-      selectedId: input.prefs.pinnedBotId,
-      ...(matchesLastThread ? { threadId: input.prefs.lastThreadId } : {}),
-      source: "pinned",
-    };
-  }
-  if (hasConversation(input.prefs?.lastBotId)) {
-    const lastId = input.prefs!.lastBotId!;
-    const bot = input.bots.find((b) => b.id === lastId);
-    const group = groups.find((g) => g.id === lastId);
-    const wantedThread = input.prefs?.lastThreadId;
-    const threadValid = Boolean(
-      wantedThread &&
-        ((bot && (bot.threadId === wantedThread || bot.tasks?.some((t) => t.threadId === wantedThread))) ||
-          (group && (group.threadId === wantedThread || group.tasks?.some((t) => t.threadId === wantedThread)))),
-    );
-    return {
-      selectedId: lastId,
-      ...(threadValid && wantedThread ? { threadId: wantedThread } : {}),
-      source: "last",
-    };
-  }
-  if (hasVisibleBot(input.defaultBotId)) {
-    return { selectedId: input.defaultBotId, source: "default" };
-  }
-  const first = input.bots.find((b) => !b.hidden)?.id ?? input.bots[0]?.id ?? groups[0]?.id ?? "";
-  return { selectedId: first, source: "first" };
+export function resolvePwaLaunchPlaceFromPrefs(input: {
+  queryBotId?: string | null;
+  hasDeepLink?: boolean;
+  prefs?: PwaPrefsRecord | null;
+  defaultBotId?: string | null;
+  bots?: readonly Pick<Bot, "id" | "hidden" | "threadId" | "tasks">[];
+  groups?: readonly Pick<Group, "id" | "threadId" | "tasks">[];
+  phoneLayout?: boolean;
+}): ResolvedPwaLaunchPlace {
+  return resolvePwaLaunchPlace({
+    queryBotId: input.queryBotId,
+    hasDeepLink: input.hasDeepLink,
+    lastPlace: input.prefs?.lastPlace,
+    lastBotId: input.prefs?.lastBotId,
+    lastThreadId: input.prefs?.lastThreadId,
+    defaultBotId: input.defaultBotId,
+    bots: input.bots,
+    groups: input.groups,
+    phoneLayout: input.phoneLayout,
+  });
 }
 
 export async function preloadPwaBootCache(
@@ -476,14 +665,17 @@ export async function preloadPwaBootCache(
       db.close();
     }
   }
-  if (prefs) setActivePwaPrefs(prefs);
+  const mirrored = options.idb === undefined ? readPwaLastPlaceSync(auth.ownerKey) : null;
+  const mergedPrefs = mergePrefsWithSyncPlace(auth.ownerKey, prefs, mirrored);
+  if (mergedPrefs) setActivePwaPrefs(mergedPrefs);
   if (!snapshot) return null;
   const cache: PwaBootCache = {
     ownerKey: auth.ownerKey,
     snapshot,
-    prefs,
+    prefs: mergedPrefs,
     outbox,
     queryBotId: readQueryBotFromLocation(options.search),
+    hasDeepLink: hasPwaDeepLinkInLocation(options.search),
     defaultBotId: auth.defaultBotId,
   };
   bootCache = cache;
@@ -509,6 +701,7 @@ export function resetPwaCacheForTests(): void {
   bootCache = null;
   activePrefs = null;
   loadedPrefsOwnerKey = null;
+  clearAllPwaLastPlacesSync();
   notifyPrefsListeners();
 }
 
