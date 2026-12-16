@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Bot, Task } from "@/state/store";
+import type { Bot, InstanceInfo, Task } from "@/state/store";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 
 const fixture = vi.hoisted(() => {
@@ -18,11 +18,15 @@ const fixture = vi.hoisted(() => {
     find: vi.fn(),
     team: false,
     open: vi.fn(),
+    admin: true as boolean | null,
+    deletingBots: {} as Record<string, boolean>,
+    instances: [] as InstanceInfo[],
   };
 });
+vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, inspectorOpen: fixture.inspectorOpen, computerOpen: fixture.computerOpen, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, instances: fixture.instances, inspectorOpen: fixture.inspectorOpen, computerOpen: fixture.computerOpen, deletingBots: fixture.deletingBots, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
 });
 vi.mock("./conversation-share/conversation-share", async (importOriginal) => ({
   ...await importOriginal<typeof import("./conversation-share/conversation-share")>(),
@@ -79,6 +83,9 @@ beforeEach(() => {
   fixture.savePanel.mockClear();
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: fixture.savePanel });
   fixture.team = false;
+  fixture.admin = true;
+  fixture.deletingBots = {};
+  fixture.instances = [];
   fixture.open.mockClear();
   fixture.dispatch.mockClear();
   fixture.find.mockClear();
@@ -97,7 +104,7 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
 
   it("offers threads in Simple mode, and Usage and the Inspector unlocked", () => {
     const menu = menuOf(createElement(ChatMoreMenu, { bot }));
-    expect(keys(menu.items)).toEqual(["find", "new-thread", "threads", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector"]);
+    expect(keys(menu.items)).toEqual(["find", "new-thread", "threads", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector", "delete-bot"]);
     for (const item of menu.items) {
       expect(item.disabled, item.key).toBeFalsy();
       expect(item.heading ?? "", item.key).not.toBe("In Advanced mode");
@@ -179,7 +186,7 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
 
   it("leaves All threads out while the bot has one thread", () => {
     const single = { ...bot, threadId: "main", tasks: [task("main", "Our chat", 1), task("routine", "Morning digest", 5, { routineRunId: "run-1" })] };
-    expect(keys(menuOf(createElement(ChatMoreMenu, { bot: single })).items)).toEqual(["find", "new-thread", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector"]);
+    expect(keys(menuOf(createElement(ChatMoreMenu, { bot: single })).items)).toEqual(["find", "new-thread", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector", "delete-bot"]);
     expect(keys(menuOf(createElement(ChatMoreMenu, { bot: { ...bot, tasks: undefined } })).items)).not.toContain("threads");
   });
 
@@ -225,6 +232,34 @@ describe("the phone header's ⋯", () => {
     rememberLimits({ checkedAt: 1, engines: [{ engine: "other", name: "Other", driver: "claude", window: "5-hour", usedPercent: 10, resetsAt: null, blocked: false }] });
     expect(trailing()).not.toContain("data-usage-bars");
   });
+
+  it("formats the phone Model row uniformly with route and reasoning tier across drivers", () => {
+    const tiers = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
+    const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
+    fixture.instances = [
+      {
+        instanceId: "antigravity", displayName: "Google Gemini", driverKind: "antigravityAgent", access: "subscription",
+        snapshot: { state: "available" }, capabilities: { modelVariants: true },
+        models: { default: "gemini-4-neon", options: [{ id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
+      },
+      {
+        instanceId: "codex", displayName: "Codex", driverKind: "codex", access: "subscription",
+        snapshot: { state: "available" }, capabilities: { effortLevels: ["high", "xhigh", "max"] },
+        models: { default: "raven::gpt-6.3-astra", options: [{ id: "raven::gpt-6.3-astra", label: "gpt-6.3-astra (Raven (Local))", custom: true, providerRoute: ravenRoute }] },
+      },
+    ];
+    const agyRow = menuOf(createElement(ChatMoreMenu, {
+      bot: { ...bot, modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } },
+      phoneHeader: true,
+    })).items.find((item) => item.key === "model")!;
+    expect(agyRow.value).toBe("Raven · Gemini 4 Neon · Medium");
+
+    const codexRow = menuOf(createElement(ChatMoreMenu, {
+      bot: { ...bot, modelSelection: { instanceId: "codex", model: "raven::gpt-6.3-astra", effort: "xhigh" } },
+      phoneHeader: true,
+    })).items.find((item) => item.key === "model")!;
+    expect(codexRow.value).toBe("Raven · gpt-6.3-astra · X-High");
+  });
 });
 
 describe("ChatShareMenu, the bot panel's Share", () => {
@@ -250,7 +285,7 @@ describe("ChatHeaderMenu, Advanced mode's header ⋯", () => {
   it("keeps main's items, trigger and hover menu below the header", () => {
     fixture.advanced = true;
     const menu = menuOf(createElement(ChatHeaderMenu, { bot }));
-    expect(keys(menu.items)).toEqual(["find", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector"]);
+    expect(keys(menu.items)).toEqual(["find", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector", "delete-bot"]);
     expect(menu.items.find((item) => item.key === "inspector")).toMatchObject({ separatorBefore: true });
     expect(menu.items.every((item) => !item.disabled && item.heading !== "In Advanced mode")).toBe(true);
     expect(menu).toMatchObject({ placement: "below", openOnHover: true });
@@ -358,9 +393,20 @@ describe("ChatMoreMenu in remote PWA mode", () => {
       expect(itemKeys).toContain("copy");
       expect(itemKeys).toContain("download");
       expect(itemKeys).toContain("activity");
+      expect(itemKeys).toContain("delete-bot");
       expect(itemKeys).not.toContain("model");
       expect(itemKeys).not.toContain("computer");
       expect(itemKeys).not.toContain("inspector");
+      fixture.admin = false;
+      const ownerPwaDelete = menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items.find((item) => item.key === "delete-bot");
+      expect(ownerPwaDelete).toMatchObject({ danger: true, separatorBefore: true, disabled: false });
+      expect(keys(menuOf(createElement(ChatMoreMenu, { bot: { ...bot, defaultBot: {} }, phoneHeader: true })).items)).not.toContain("delete-bot");
+      fixture.deletingBots = { pepper: true };
+      expect(menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items.find((item) => item.key === "delete-bot")).toMatchObject({ disabled: true, danger: true });
+      fixture.deletingBots = {};
+      fixture.team = true;
+      expect(keys(menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items)).not.toContain("delete-bot");
+      fixture.team = false;
       const extraMenu = menuOf(createElement(ChatMoreMenu, {
         bot,
         phoneHeader: true,

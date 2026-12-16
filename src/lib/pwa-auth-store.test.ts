@@ -17,6 +17,7 @@ import {
   clearStoredDpopKeys,
   deleteBackupAuth,
   deleteDpopKey,
+  flushPendingPwaAuthMigrations,
   getLastPwaAuthResetNotice,
   openPwaAuthDb,
   openPwaDb,
@@ -30,6 +31,7 @@ import {
   writeBackupAuth,
   writeDpopKey,
   writeStoredAuth,
+  writeStoredAuthAndDpop,
 } from "./pwa-auth-store";
 
 interface FakeIdbOptions {
@@ -482,10 +484,89 @@ describe("pwa-auth-store", () => {
       const res = await readStoredAuthState(isValidAuth, factory);
       expect(res).toEqual({ status: "ok", record, dpop: { status: "ok", pair }, source: "legacy-db" });
 
-      await vi.waitFor(() => {
-        expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_AUTH_STORE)?.get(OMB_PWA_AUTH_ACTIVE_KEY)).toEqual(record);
-        expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_DPOP_STORE)?.get(record.ownerKey)).toEqual(pair);
+      await flushPendingPwaAuthMigrations();
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_AUTH_STORE)?.get(OMB_PWA_AUTH_ACTIVE_KEY)).toEqual(record);
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_DPOP_STORE)?.get(record.ownerKey)).toEqual(pair);
+    });
+
+    it("falls back to legacy-db when auth-db DPoP key fails signing probe, and repairs auth-db with usable legacy key", async () => {
+      const { factory, databases } = createFakeIdb();
+      const record = sampleAuth({ dpopBound: true });
+      const brokenPair = sampleKeyPair({ privateKey: { type: "private", usages: ["sign"], tag: "dead" } });
+      const healthyPair = sampleKeyPair({ privateKey: { type: "private", usages: ["sign"], tag: "healthy" } });
+
+      await writeStoredAuth(record, factory);
+      databases.get(OMB_PWA_AUTH_DB_NAME)!.get(OMB_PWA_DPOP_STORE)!.set(record.ownerKey, brokenPair);
+      databases.get(OMB_PWA_DB_NAME)!.get(OMB_PWA_DPOP_STORE)!.set(record.ownerKey, healthyPair);
+
+      const probeDpopKey = vi.fn(async (key: CryptoKey) =>
+        (key as unknown as { tag?: string }).tag === "healthy"
+          ? ({ status: "ok" } as const)
+          : ({ status: "corrupt", detail: "sign_probe_InvalidAccessError" } as const),
+      );
+      const res = await readStoredAuthState(isValidAuth, factory, { probeDpopKey });
+      expect(res).toEqual({ status: "ok", record, dpop: { status: "ok", pair: healthyPair }, source: "legacy-db" });
+      expect(probeDpopKey).toHaveBeenCalledTimes(2);
+
+      await flushPendingPwaAuthMigrations();
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_DPOP_STORE)?.get(record.ownerKey)).toEqual(healthyPair);
+    });
+
+    it("never masks a transient legacy-db error with auth-db missing DPoP key", async () => {
+      let failLegacy = false;
+      const { factory, databases } = createFakeIdb({
+        failOpen: (dbName) => failLegacy && dbName === OMB_PWA_DB_NAME,
       });
+      const record = sampleAuth({ dpopBound: true });
+      await writeStoredAuth(record, factory);
+      databases.get(OMB_PWA_AUTH_DB_NAME)!.get(OMB_PWA_DPOP_STORE)!.delete(record.ownerKey);
+      failLegacy = true;
+
+      const res = await readStoredAuthState(isValidAuth, factory);
+      expect(res).toEqual({
+        status: "ok",
+        record,
+        dpop: { status: "error", detail: `open failed for ${OMB_PWA_DB_NAME}` },
+        source: "auth-db",
+      });
+    });
+
+    it("writes auth and DPoP keypair atomically via writeStoredAuthAndDpop", async () => {
+      const { factory, databases } = createFakeIdb();
+      const record = sampleAuth({ dpopBound: true });
+      const pair = sampleKeyPair();
+      const persisted = await writeStoredAuthAndDpop(record, pair, factory);
+      expect(persisted).toEqual({ authOk: true, dpopOk: true });
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_AUTH_STORE)?.get(OMB_PWA_AUTH_ACTIVE_KEY)).toEqual(record);
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_DPOP_STORE)?.get(record.ownerKey)).toEqual(pair);
+      expect(databases.get(OMB_PWA_DB_NAME)?.get(OMB_PWA_AUTH_STORE)?.get(OMB_PWA_AUTH_ACTIVE_KEY)).toEqual(record);
+      expect(databases.get(OMB_PWA_DB_NAME)?.get(OMB_PWA_DPOP_STORE)?.get(record.ownerKey)).toEqual(pair);
+
+      // Does not write a dpopBound auth record into a DB missing dpop_keys store.
+      const noDpop = createFakeIdb({ omitStores: () => new Set([OMB_PWA_DPOP_STORE]) });
+      const missingStore = await writeStoredAuthAndDpop(record, pair, noDpop.factory);
+      expect(missingStore).toEqual({ authOk: false, dpopOk: false });
+      expect(noDpop.databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_AUTH_STORE)?.size).toBe(0);
+    });
+
+    it("serializes background migration writes so concurrent reads do not race or spawn duplicate migrations", async () => {
+      const { factory, databases } = createFakeIdb();
+      const record = sampleAuth({ dpopBound: true });
+      const pair = sampleKeyPair();
+      const legacyDb = await openPwaDb(factory);
+      legacyDb?.close();
+      databases.get(OMB_PWA_DB_NAME)!.get(OMB_PWA_AUTH_STORE)!.set(OMB_PWA_AUTH_ACTIVE_KEY, record);
+      databases.get(OMB_PWA_DB_NAME)!.get(OMB_PWA_DPOP_STORE)!.set(record.ownerKey, pair);
+
+      const [first, second] = await Promise.all([
+        readStoredAuthState(isValidAuth, factory),
+        readStoredAuthState(isValidAuth, factory),
+      ]);
+      expect(first).toEqual({ status: "ok", record, dpop: { status: "ok", pair }, source: "legacy-db" });
+      expect(second.status).toBe("ok");
+      await flushPendingPwaAuthMigrations();
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_AUTH_STORE)?.get(OMB_PWA_AUTH_ACTIVE_KEY)).toEqual(record);
+      expect(databases.get(OMB_PWA_AUTH_DB_NAME)?.get(OMB_PWA_DPOP_STORE)?.get(record.ownerKey)).toEqual(pair);
     });
 
     it("falls back to localStorage backup when default indexedDB is unavailable or empty", async () => {

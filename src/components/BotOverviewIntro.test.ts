@@ -78,11 +78,38 @@ it("shows the configured reasoning or provider default on the collapsed Model ro
   await render(selected);
   const modelRow = host.querySelector('[data-panel-card="model"] button')!;
   expect(modelRow.getAttribute("aria-expanded")).toBe("false");
+  expect(modelRow.textContent).toContain("Raven · GPT 6.2 Sol");
   expect(modelRow.textContent).toContain("Reasoning · X-High");
   await render({ ...selected, modelSelection: { instanceId: "codex", model } });
   expect(modelRow.textContent).toContain("Reasoning · Provider default");
   await render({ ...selected, modelSelection: { instanceId: "codex", model, effort: "none" } });
   expect(modelRow.textContent).toContain("Reasoning · None (unavailable)");
+});
+
+it("formats Raven route and explicit or default variant tier uniformly across Antigravity and OpenCode", async () => {
+  const tiers = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
+  const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
+  fixture.instances = [
+    {
+      instanceId: "antigravity", displayName: "Google Gemini", driverKind: "antigravityAgent", access: "subscription",
+      snapshot: { state: "available", version: "1.5.14" }, capabilities: { modelVariants: true },
+      models: { default: "gemini-4-neon", options: [{ id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
+    },
+    {
+      instanceId: "opencode", displayName: "OpenCode", driverKind: "opencodeGo", access: "api",
+      snapshot: { state: "available", version: "2.1.4" }, capabilities: { modelVariants: true },
+      models: { default: "raven/gemini-4-neon", options: [{ id: "raven/gemini-4-neon", label: "Raven · Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
+    },
+  ];
+  const agyBot: Bot = { ...bot("agy"), modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } };
+  fixture.api.mockResolvedValue(response(agyBot));
+  await render(agyBot);
+  expect(host.querySelector('[data-panel-card="model"] button')?.textContent).toContain("Raven · Gemini 4 Neon · Medium");
+
+  const openCodeBot: Bot = { ...bot("oc"), modelSelection: { instanceId: "opencode", model: "raven/gemini-4-neon", variant: "high" } };
+  fixture.api.mockResolvedValue(response(openCodeBot));
+  await render(openCodeBot);
+  expect(host.querySelector('[data-panel-card="model"] button')?.textContent).toContain("Raven · Gemini 4 Neon · High");
 });
 
 describe("Bot overview suggestions", () => {

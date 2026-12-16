@@ -129,10 +129,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pairedDevice = req.headers["x-openmausbot-companion"] === "1";
+      const ownerPwa = !deps.team && auth.kind === "session" && auth.session.pwa === true && !auth.session.teamRole;
       if ((auth.kind === "session" && !auth.scopes.includes("admin")) || pairedDevice) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
-        const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
+        const field = (pairedDevice && ownerOrAdmin(auth)) || ownerPwa ? pairedDeviceBotPatchViolation(body)
           : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.email), session?.membershipAuthority === "team");
         if (field) {
           return json(res, 403, {

@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, Pin, PinOff, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bell, Bug, Copy, Cpu, Download, Gauge, GraduationCap, LayoutTemplate, ListChecks, Loader2, MessagesSquare, Monitor, MoreHorizontal, Pin, PinOff, RotateCcw, Search, Share, SquarePen, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, useStore, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { api } from "@/state/api";
@@ -16,6 +16,7 @@ import {
 import { conversationTranscript } from "@/lib/conversation-transcript";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { formatModelDisplay } from "@/lib/model-display";
 import { togglePinnedPwaBot, usePwaPrefs } from "@/lib/pwa-cache";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { localizedTaskTitle } from "@/lib/task-title";
@@ -33,13 +34,19 @@ import { tasksOfSide } from "@/state/team-side";
 import { openConversationDialog, shareChoices } from "./conversation-share/conversation-share";
 import { askBot } from "@/lib/template-share";
 import { TEMPLATE_SHARE_MESSAGE } from "../../shared/share-card";
+import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { userBotMenu } from "@/lib/own-team-bot";
+import { useTeamPeople } from "@/state/team-people";
+import { botConfirmProps } from "./ArchivedBotsPanel";
+import { announceArchiveNotice, archiveBotWithNotice } from "./bot-archive";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 /** One item list for the chat's ⋯ menu wherever it sits; it lists the threads whenever the sidebar hides them. The
  * Simple bot panel draws the same items as rows, and its Share button holds the two that export. */
 export function useChatMoreItems(
   profile: Bot,
   phoneHeader = false,
-  options?: { extraItems?: SidebarMenuItem[] },
+  options?: { extraItems?: SidebarMenuItem[]; onRequestDeleteBot?: () => void },
 ): { items: SidebarMenuItem[]; on: boolean } {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
   const messages = useMemo(() => visibleMessages(bot), [bot]);
@@ -50,6 +57,46 @@ export function useChatMoreItems(
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const remoteClient = isRemoteClientSession();
   const remotePwa = isRemotePwaMode();
+  const admin = useOwnerOrAdmin();
+  const teamPeople = useTeamPeople();
+  const deletingBot = state.deletingBots[profile.id] === true;
+  const ownerPwa = remotePwa && !state.config?.team;
+  const member = admin === false && !ownerPwa;
+  const teamUser = userBotMenu(profile, teamPeople?.me?.email);
+  const deleteBotItems: SidebarMenuItem[] = !options?.onRequestDeleteBot || profile.defaultBot ? [] : member
+    ? (teamPeople && teamUser.delete === "shared"
+      ? [{
+        key: "delete-bot",
+        label: t("approval.action.deleteBot"),
+        icon: <Trash2 size={16} />,
+        danger: true,
+        disabled: true,
+        separatorBefore: true,
+        title: t("sidebar.bot.deleteSharedAdminOnly"),
+        onSelect: () => {},
+      }]
+      : teamPeople && teamUser.delete === "own"
+        ? [{
+          key: "delete-bot",
+          label: deletingBot ? t("sidebar.bot.deleteChecking") : t("approval.action.deleteBot"),
+          icon: deletingBot ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />,
+          danger: true,
+          disabled: deletingBot,
+          separatorBefore: true,
+          title: deletingBot ? t("sidebar.bot.deleteCheckingTitle") : undefined,
+          onSelect: options.onRequestDeleteBot,
+        }]
+        : [])
+    : [{
+      key: "delete-bot",
+      label: deletingBot ? t("sidebar.bot.deleteChecking") : t("approval.action.deleteBot"),
+      icon: deletingBot ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />,
+      danger: true,
+      disabled: deletingBot,
+      separatorBefore: true,
+      title: deletingBot ? t("sidebar.bot.deleteCheckingTitle") : undefined,
+      onSelect: options.onRequestDeleteBot,
+    }];
   const pwaPrefs = usePwaPrefs();
   const pwaPinned = Boolean(pwaPrefs?.openPinnedOnLaunch && pwaPrefs.pinnedBotId === profile.id);
   const reviewOn = skillReviewEnabled(state.config);
@@ -81,7 +128,10 @@ export function useChatMoreItems(
   ].map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item));
   const selection = profile.modelSelection;
   const modelName = phoneHeader && selection
-    ? state.instances.find((candidate) => candidate.instanceId === selection.instanceId)?.models?.options.find((option) => option.id === selection.model)?.label ?? selection.model
+    ? formatModelDisplay(
+      state.instances.find((candidate) => candidate.instanceId === selection.instanceId),
+      selection,
+    ).text
     : "";
   const unreadNotifications = remotePwa ? state.notifications.reduce((count, entry) => count + (entry.read ? 0 : 1), 0) : 0;
   // On a phone the header drops the profile pill's click target, the model chip and the Bot's screen button; they live here.
@@ -241,8 +291,40 @@ export function useChatMoreItems(
       separatorBefore: advanced,
       onSelect: () => dispatch({ type: "toggleInspector" }),
     } satisfies SidebarMenuItem]),
+    ...deleteBotItems,
   ];
   return { items, on: findOpen || state.inspectorOpen || state.activityOpen };
+}
+
+function useBotDeleteConfirm(bot: Bot) {
+  const { state, dispatch } = useStore();
+  const showThreads = useShowThreads();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const dialog = confirmOpen ? (
+    <ConfirmDialog
+      {...botConfirmProps({ kind: "delete", bot }, state.bots, {
+        archive: () => {},
+        remove: (target) => {
+          setConfirmOpen(false);
+          dispatch({ type: "deleteBot", botId: target.id });
+        },
+        archiveInstead: (chief) => {
+          setConfirmOpen(false);
+          void archiveBotWithNotice(chief, {
+            bots: state.bots,
+            selectedId: state.selectedId,
+            dispatch,
+            showThreads,
+            notify: (notice) => {
+              if (!announceArchiveNotice(notice) && notice?.error) dispatch({ type: "error", message: notice.text });
+            },
+          });
+        },
+      })}
+      onCancel={() => setConfirmOpen(false)}
+    />
+  ) : null;
+  return { requestDelete: () => setConfirmOpen(true), dialog };
 }
 
 function RoundChatMoreMenu({
@@ -254,28 +336,32 @@ function RoundChatMoreMenu({
   phoneHeader: boolean;
   extraItems?: SidebarMenuItem[];
 }) {
-  const { items, on } = useChatMoreItems(bot, phoneHeader, extraItems ? { extraItems } : undefined);
+  const deleteConfirm = useBotDeleteConfirm(bot);
+  const { items, on } = useChatMoreItems(bot, phoneHeader, { ...(extraItems ? { extraItems } : {}), onRequestDeleteBot: deleteConfirm.requestDelete });
   const advanced = useAdvancedMode();
   return (
-    <SidebarPopoverMenu
-      items={items}
-      ariaLabel={t("chat.more")}
-      triggerClassName="rounded-full"
-      triggerTitle={t("chat.more")}
-      renderTrigger={({ open }) => (
-        <span
-          data-testid="chat-more"
-          className={cn(
-            "flex size-8 items-center justify-center rounded-full",
-            advanced ? "bg-raised/50 transition-colors hover:bg-raised" : cn(ELEVATED_CONTROL, ELEVATED_HOVER, open && ELEVATED_OPEN),
-            "max-md:size-9 touch:size-11 max-md:border max-md:border-hairline max-md:bg-card",
-            open || on ? "text-accent" : "text-ink",
-          )}
-        >
-          <MoreHorizontal size={16} />
-        </span>
-      )}
-    />
+    <>
+      <SidebarPopoverMenu
+        items={items}
+        ariaLabel={t("chat.more")}
+        triggerClassName="rounded-full"
+        triggerTitle={t("chat.more")}
+        renderTrigger={({ open }) => (
+          <span
+            data-testid="chat-more"
+            className={cn(
+              "flex size-8 items-center justify-center rounded-full",
+              advanced ? "bg-raised/50 transition-colors hover:bg-raised" : cn(ELEVATED_CONTROL, ELEVATED_HOVER, open && ELEVATED_OPEN),
+              "max-md:size-9 touch:size-11 max-md:border max-md:border-hairline max-md:bg-card",
+              open || on ? "text-accent" : "text-ink",
+            )}
+          >
+            <MoreHorizontal size={16} />
+          </span>
+        )}
+      />
+      {deleteConfirm.dialog}
+    </>
   );
 }
 
@@ -345,26 +431,30 @@ function ShareMenu({ bot, className, textOnly }: { bot: Bot; className: string; 
 
 /** The same menu as the chat header's plain ⋯ in Advanced mode, opening on hover below the header. */
 export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
-  const { items, on } = useChatMoreItems(bot);
+  const deleteConfirm = useBotDeleteConfirm(bot);
+  const { items, on } = useChatMoreItems(bot, false, { onRequestDeleteBot: deleteConfirm.requestDelete });
   return (
-    <SidebarPopoverMenu
-      items={items}
-      ariaLabel={t("chat.more")}
-      openOnHover
-      placement="below"
-      renderTrigger={({ open }) => (
-        <span
-          data-testid="chat-more"
-          className={cn(
-            "flex size-8 items-center justify-center rounded-full transition-colors hover:bg-ink/[0.06]",
-            open || on ? "text-accent" : "text-ink-secondary hover:text-ink",
-          )}
-          title={t("chat.more")}
-        >
-          <MoreHorizontal size={18} />
-        </span>
-      )}
-    />
+    <>
+      <SidebarPopoverMenu
+        items={items}
+        ariaLabel={t("chat.more")}
+        openOnHover
+        placement="below"
+        renderTrigger={({ open }) => (
+          <span
+            data-testid="chat-more"
+            className={cn(
+              "flex size-8 items-center justify-center rounded-full transition-colors hover:bg-ink/[0.06]",
+              open || on ? "text-accent" : "text-ink-secondary hover:text-ink",
+            )}
+            title={t("chat.more")}
+          >
+            <MoreHorizontal size={18} />
+          </span>
+        )}
+      />
+      {deleteConfirm.dialog}
+    </>
   );
 }
 

@@ -413,28 +413,83 @@ async function writeAuthAndDpopToDb(
   const db = await opener(idbFactory).catch(() => null);
   if (!db) return false;
   try {
-    const includeDpop = Boolean(dpopPair) && hasObjectStore(db, OMB_PWA_DPOP_STORE) === true;
-    const stores = includeDpop ? [OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE] : [OMB_PWA_AUTH_STORE];
+    if (dpopPair && hasObjectStore(db, OMB_PWA_DPOP_STORE) !== true) return false;
+    const stores = dpopPair ? [OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE] : [OMB_PWA_AUTH_STORE];
     return await withIdbTimeout(false, (finish) => {
       const tx = db.transaction(stores, "readwrite");
-      tx.objectStore(OMB_PWA_AUTH_STORE).put(record, OMB_PWA_AUTH_ACTIVE_KEY);
-      if (includeDpop && dpopPair) {
-        tx.objectStore(OMB_PWA_DPOP_STORE).put(dpopPair, record.ownerKey);
-      }
       tx.oncomplete = () => finish(true);
       tx.onerror = () => finish(false);
       tx.onabort = () => finish(false);
+      if (dpopPair) {
+        const dpopReq = tx.objectStore(OMB_PWA_DPOP_STORE).put(dpopPair, record.ownerKey);
+        dpopReq.onerror = () => finish(false);
+      }
+      const authReq = tx.objectStore(OMB_PWA_AUTH_STORE).put(record, OMB_PWA_AUTH_ACTIVE_KEY);
+      authReq.onerror = () => finish(false);
     });
   } finally {
     db.close();
   }
 }
 
+export interface ReadStoredAuthOptions {
+  /** Optional async signing-key usability probe; when auth-db holds an unusable handle, fallback reads legacy-db before returning. */
+  probeDpopKey?: (privateKey: CryptoKey) => Promise<
+    | { status: "ok" }
+    | { status: "corrupt"; detail?: string }
+    | { status: "transient"; detail?: string }
+  >;
+}
+
+const pendingAuthMigrations = new Set<Promise<void>>();
+
+function trackAuthMigration(work: Promise<unknown>): void {
+  const tracked = work.then(() => undefined, () => undefined).finally(() => {
+    pendingAuthMigrations.delete(tracked);
+  });
+  pendingAuthMigrations.add(tracked);
+}
+
+/** Resolves once any background auth-DB migration write triggered by readStoredAuthState has settled. */
+export async function flushPendingPwaAuthMigrations(): Promise<void> {
+  while (pendingAuthMigrations.size > 0) {
+    await Promise.all(pendingAuthMigrations);
+  }
+}
+
+async function applyDpopProbe(
+  dpop: DpopKeyReadResult | null,
+  probe?: ReadStoredAuthOptions["probeDpopKey"],
+): Promise<DpopKeyReadResult | null> {
+  if (!probe || !dpop || dpop.status !== "ok") return dpop;
+  const probed = await probe(dpop.pair.privateKey);
+  if (probed.status === "ok") return dpop;
+  if (probed.status === "transient") {
+    return { status: "error", ...(probed.detail ? { detail: probed.detail } : {}) };
+  }
+  return { status: "corrupt", ...(probed.detail ? { detail: probed.detail } : {}) };
+}
+
+function mergeDpopReadFailure(
+  primary: DpopKeyReadResult | null,
+  fallback: DpopKeyReadResult | null,
+): DpopKeyReadResult | null {
+  if (primary?.status === "ok") return primary;
+  if (fallback?.status === "ok") return fallback;
+  if (primary?.status === "error") return primary;
+  if (fallback?.status === "error") return fallback;
+  if (primary?.status === "corrupt") return primary;
+  if (fallback?.status === "corrupt") return fallback;
+  return primary ?? fallback;
+}
+
 export async function readStoredAuthState(
   isValid: (value: unknown) => value is PwaAuthRecord,
   idbFactory?: IDBFactory,
+  options: ReadStoredAuthOptions = {},
 ): Promise<StoredAuthReadResult> {
   // Prefer dedicated low-churn auth DB; fall back to legacy omb-pwa-v1 and migrate in place when found there.
+  const { probeDpopKey } = options;
   let authDbResult: StoredAuthReadResult = { status: "missing" };
   let authDbDpopForBackup: DpopKeyReadResult | null = null;
   let backup: PwaAuthRecord | null = null;
@@ -445,6 +500,12 @@ export async function readStoredAuthState(
   } else if (authOpen.db) {
     try {
       authDbResult = await readStoredAuthFromDb(authOpen.db, isValid, "auth-db");
+      if (authDbResult.status === "ok" && authDbResult.dpop?.status === "ok") {
+        authDbResult = {
+          ...authDbResult,
+          dpop: await applyDpopProbe(authDbResult.dpop, probeDpopKey),
+        };
+      }
       if (authDbResult.status === "ok" && (authDbResult.dpop === null || authDbResult.dpop.status === "ok")) {
         if (idbFactory === undefined) deleteBackupAuth();
         return authDbResult;
@@ -452,7 +513,7 @@ export async function readStoredAuthState(
       if (authDbResult.status === "missing" && idbFactory === undefined) {
         backup = readBackupAuth(isValid);
         if (backup?.dpopBound === true) {
-          authDbDpopForBackup = await readDpopKeyFromDb(authOpen.db, backup.ownerKey);
+          authDbDpopForBackup = await applyDpopProbe(await readDpopKeyFromDb(authOpen.db, backup.ownerKey), probeDpopKey);
         }
       }
     } finally {
@@ -460,38 +521,54 @@ export async function readStoredAuthState(
     }
   }
 
-  // Fallback to legacy omb-pwa-v1 (e.g. pre-migration device or if auth-db had missing/corrupt DPoP key).
+  // Fallback to legacy omb-pwa-v1 (e.g. pre-migration device or if auth-db had missing/corrupt/unusable DPoP key).
   const legacyOpen = await openDbState(openPwaDb, idbFactory);
   let legacyResult: StoredAuthReadResult = { status: legacyOpen.error ? "error" : "missing", ...(legacyOpen.detail ? { detail: legacyOpen.detail } : {}) };
   let legacyDpopForBackup: DpopKeyReadResult | null = null;
+  let legacyRecoveredDpopForAuthDb: DpopKeyReadResult | null = null;
 
   if (legacyOpen.db) {
     try {
       legacyResult = await readStoredAuthFromDb(legacyOpen.db, isValid, "legacy-db");
+      if (legacyResult.status === "ok" && legacyResult.dpop?.status === "ok") {
+        legacyResult = {
+          ...legacyResult,
+          dpop: await applyDpopProbe(legacyResult.dpop, probeDpopKey),
+        };
+      }
       if (legacyResult.status === "ok" && (legacyResult.dpop === null || legacyResult.dpop.status === "ok")) {
         // One-time lossless migration into the isolated auth DB without deleting legacy data.
-        void writeAuthAndDpopToDb(
-          openPwaAuthDb,
-          legacyResult.record,
-          legacyResult.dpop?.status === "ok" ? legacyResult.dpop.pair : null,
-          idbFactory,
-        ).catch(() => undefined);
+        // Only migrate when auth-db is not currently failing with a transient error or active migration.
+        if (authDbResult.status !== "error" && pendingAuthMigrations.size === 0) {
+          trackAuthMigration(writeAuthAndDpopToDb(
+            openPwaAuthDb,
+            legacyResult.record,
+            legacyResult.dpop?.status === "ok" ? legacyResult.dpop.pair : null,
+            idbFactory,
+          ));
+        }
         if (idbFactory === undefined) deleteBackupAuth();
         return legacyResult;
       }
-      // If auth-db had the auth record but lacked a usable DPoP key, see if legacy DB still has the key.
+      // If auth-db had the auth record but lacked a usable DPoP key, see if legacy DB still has a usable key.
       if (authDbResult.status === "ok" && authDbResult.record.dpopBound === true) {
-        const recovered = await readDpopKeyFromDb(legacyOpen.db, authDbResult.record.ownerKey);
-        if (recovered.status === "ok") {
-          void writeDpopKeyToDb(openPwaAuthDb, authDbResult.record.ownerKey, recovered.pair, idbFactory).catch(() => undefined);
+        const sameOwnerLegacyDpop =
+          legacyResult.status === "ok" && legacyResult.record.ownerKey === authDbResult.record.ownerKey
+            ? legacyResult.dpop
+            : await applyDpopProbe(await readDpopKeyFromDb(legacyOpen.db, authDbResult.record.ownerKey), probeDpopKey);
+        legacyRecoveredDpopForAuthDb = sameOwnerLegacyDpop;
+        if (sameOwnerLegacyDpop?.status === "ok") {
+          if (pendingAuthMigrations.size === 0) {
+            trackAuthMigration(writeDpopKeyToDb(openPwaAuthDb, authDbResult.record.ownerKey, sameOwnerLegacyDpop.pair, idbFactory));
+          }
           if (idbFactory === undefined) deleteBackupAuth();
-          return { status: "ok", record: authDbResult.record, dpop: recovered, source: "auth-db" };
+          return { status: "ok", record: authDbResult.record, dpop: sameOwnerLegacyDpop, source: "auth-db" };
         }
       }
       if (legacyResult.status === "missing" && idbFactory === undefined) {
         backup ??= readBackupAuth(isValid);
         if (backup?.dpopBound === true && authDbDpopForBackup?.status !== "ok") {
-          legacyDpopForBackup = await readDpopKeyFromDb(legacyOpen.db, backup.ownerKey);
+          legacyDpopForBackup = await applyDpopProbe(await readDpopKeyFromDb(legacyOpen.db, backup.ownerKey), probeDpopKey);
         }
       }
     } finally {
@@ -500,8 +577,20 @@ export async function readStoredAuthState(
   }
 
   // Prefer any concrete ok-with-missing/corrupt-dpop result over a generic missing result,
-  // but never let a broken legacy record mask a transient auth-db error (still allow localStorage backup below).
-  if (authDbResult.status === "ok") return authDbResult;
+  // but never let a missing/corrupt DPoP result mask a transient error from the other DB.
+  if (authDbResult.status === "ok") {
+    if (authDbResult.record.dpopBound === true) {
+      const legacyDpopError: DpopKeyReadResult | null =
+        legacyOpen.error
+          ? { status: "error", ...(legacyOpen.detail ? { detail: legacyOpen.detail } : {}) }
+          : legacyResult.status === "error"
+            ? { status: "error", ...(legacyResult.detail ? { detail: legacyResult.detail } : {}) }
+            : legacyRecoveredDpopForAuthDb;
+      const mergedDpop = mergeDpopReadFailure(authDbResult.dpop, legacyDpopError);
+      return { ...authDbResult, dpop: mergedDpop };
+    }
+    return authDbResult;
+  }
   if (authDbResult.status !== "error" && legacyResult.status === "ok") return legacyResult;
 
   const combinedDbResult: StoredAuthReadResult =
@@ -515,19 +604,14 @@ export async function readStoredAuthState(
   backup ??= readBackupAuth(isValid);
   if (!backup) return combinedDbResult;
   if (!backup.dpopBound) {
-    void writeStoredAuth(backup).then((ok) => { if (ok) deleteBackupAuth(); }).catch(() => undefined);
+    if (pendingAuthMigrations.size === 0) {
+      trackAuthMigration(writeStoredAuth(backup).then((ok) => { if (ok) deleteBackupAuth(); }));
+    }
     return { status: "ok", record: backup, dpop: null, source: "backup" };
   }
   const recoveredDpop =
-    authDbDpopForBackup?.status === "ok"
-      ? authDbDpopForBackup
-      : legacyDpopForBackup?.status === "ok"
-        ? legacyDpopForBackup
-        : authDbDpopForBackup?.status === "error"
-          ? authDbDpopForBackup
-          : legacyDpopForBackup?.status === "error"
-            ? legacyDpopForBackup
-            : authDbDpopForBackup ?? legacyDpopForBackup ?? { status: combinedDbResult.status === "error" ? "error" : "missing" };
+    mergeDpopReadFailure(authDbDpopForBackup, legacyDpopForBackup)
+    ?? { status: combinedDbResult.status === "error" ? "error" : "missing" };
   return { status: "ok", record: backup, dpop: recoveredDpop, source: "backup" };
 }
 
@@ -549,6 +633,21 @@ async function writeSingleAuthStore(
   } finally {
     db.close();
   }
+}
+
+export async function writeStoredAuthAndDpop(
+  record: PwaAuthRecord,
+  dpopPair: CryptoKeyPair | null,
+  idbFactory?: IDBFactory,
+): Promise<{ authOk: boolean; dpopOk: boolean }> {
+  if (!dpopPair) {
+    const authOk = await writeStoredAuth(record, idbFactory);
+    return { authOk, dpopOk: false };
+  }
+  const authDbOk = await writeAuthAndDpopToDb(openPwaAuthDb, record, dpopPair, idbFactory);
+  const legacyDbOk = await writeAuthAndDpopToDb(openPwaDb, record, dpopPair, idbFactory);
+  const combinedOk = authDbOk || legacyDbOk;
+  return { authOk: combinedOk, dpopOk: combinedOk };
 }
 
 export async function writeStoredAuth(record: PwaAuthRecord, idbFactory?: IDBFactory): Promise<boolean> {

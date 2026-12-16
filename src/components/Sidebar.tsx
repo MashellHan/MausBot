@@ -87,7 +87,7 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useBotUnread } from "./unread-notice"; import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow";
+import { useBotUnread } from "./unread-notice"; import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow"; import { useBotLongPress } from "./use-bot-long-press";
 import { attentionHasRunningWork, attentionJumpAction, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, SidebarBotActivity, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
 import { DROP_ZONE, SidebarNoBots, SidebarTileGrid, useTileUnpinDrop } from "./SidebarTiles";
 import { BotContextMenu } from "./SidebarBotMenu";
@@ -472,7 +472,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
               editRequest={renameRequest}
               title={tooltip}
               onCommit={(name) => {
-                if (remoteClient) {
+                if (remoteClient || isRemotePwaMode()) {
                   void api(`/api/bots/${bot.id}/profile`, { method: "PATCH", body: JSON.stringify({ name }) })
                     .then(({ bot: updated }) => dispatch({ type: "botPatched", bot: updated }))
                     .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
@@ -531,10 +531,15 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
       </div>
     </>
   );
-  const onContextMenu = (event: React.MouseEvent) => {
+  const longPress = useBotLongPress(!renaming && !deleting, ({ x, y }) => {
+    onMenu({ botId: bot.id, x, y });
+  });
+  const onContextMenu = (event: React.MouseEvent<HTMLElement>) => {
+    if (longPress.consumeContextMenu(event)) return;
     openBotContextMenu(onMenu, bot.id, event);
   };
-  const onSelect = (event: React.MouseEvent) => {
+  const onSelect = (event: React.MouseEvent<HTMLElement>) => {
+    if (longPress.consumeClick(event)) return;
     if (renaming) return;
     const insideRenameInput = event.target instanceof HTMLInputElement;
     if (botListItemPointerIntent(event.type, insideRenameInput) === "select") {
@@ -563,6 +568,10 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
         data-sidebar-bot-row={bot.id} data-look="sidebar-bot"
         title={renaming ? undefined : tooltip}
         onClick={onSelect}
+        onTouchStart={longPress.onTouchStart}
+        onTouchMove={longPress.onTouchMove}
+        onTouchEnd={longPress.onTouchEnd}
+        onTouchCancel={longPress.onTouchCancel}
         onKeyDown={(event) => {
           if (renaming) return;
           if (drag && stepKey(event)) { event.preventDefault(); drag.step(bot.id, stepKey(event)!); return; }
@@ -572,7 +581,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
           }
         }}
         onContextMenu={onContextMenu}
-        className={rowClass}
+        className={cn(rowClass, !renaming && "select-none [-webkit-touch-callout:none]")}
       >
         {body}
       </div>

@@ -962,4 +962,23 @@ describe("PATCH /api/bots/:id from the owner's paired phone", () => {
     expect((await patch(bot.id, { approvalMode: "full" }, { ...phone, auth: member })).status).toBe(403);
     expect(store.bot(bot.id)?.approvalMode).not.toBe("full");
   });
+
+  it("lets the personal-host owner's paired PWA archive a bot while keeping host fields refused", async () => {
+    const { store, bot, patch } = setup();
+    store.createBot({ name: "Backup" });
+    const ownerPwa = { kind: "session", via: "bearer", scopes: ["client"], session: { id: "s-pwa", label: "PWA", scopes: ["client"], pwa: true } } as unknown as RequestAuth;
+
+    expect((await patch(bot.id, { hidden: true }, { auth: ownerPwa })).status).toBe(200);
+    expect(store.bot(bot.id)?.hidden).toBe(true);
+    expect((await patch(bot.id, { computer: "local" }, { auth: ownerPwa })).status).toBe(403);
+    expect((await patch(bot.id, { cwd: "/Users/someone" }, { auth: ownerPwa })).status).toBe(403);
+  });
+
+  it("keeps Team Cloud member PWA sessions restricted on PATCH", async () => {
+    const { store, bot, patch } = fixture({ team: true, levelOf: () => "chat" } as unknown as Partial<BotPatchRouteDeps>);
+    const teamPwa = { kind: "session", via: "bearer", scopes: ["client"], session: { id: "s-team", label: "PWA", scopes: ["client"], pwa: true, teamRole: "member" } } as unknown as RequestAuth;
+
+    expect((await patch(bot.id, { hidden: true }, { auth: teamPwa })).status).toBe(403);
+    expect(store.bot(bot.id)?.hidden).not.toBe(true);
+  });
 });

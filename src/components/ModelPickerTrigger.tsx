@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { modelName, variantSuffix } from "@/lib/simple-model-menu";
+import { formatModelDisplay } from "@/lib/model-display";
 import type { InstanceInfo, ModelSelection } from "@/state/store";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { UsageBars } from "./EngineUsage";
@@ -23,6 +23,7 @@ export function SimpleModelTrigger({ active, selection, attention, contained, si
   summary: string;
 }) {
   const header = !contained && size === "md";
+  const display = formatModelDisplay(active, selection, { includeEffort: false });
   return (
     <button
       {...button}
@@ -47,8 +48,8 @@ export function SimpleModelTrigger({ active, selection, attention, contained, si
       {/* Grid 1fr -> 0fr shrinks the pill to its mark without measuring width. */}
       <span data-model-pill-rest={header ? "" : undefined} className={cn("min-w-0", header ? "grid" : "contents")}>
         <span className={header ? "flex min-w-0 items-center overflow-hidden whitespace-nowrap" : "contents"}>
-          <span data-model-pill-words={header ? "" : undefined} className={cn("min-w-0 truncate", !contained && "max-w-[160px]")}>{modelName(active, selection.model)}</span>
-          {selection.variant !== undefined && <span data-model-pill-words={header ? "" : undefined} className="shrink-0 whitespace-pre">{variantSuffix(active, selection.model, selection.variant)}</span>}
+          <span data-model-pill-words={header ? "" : undefined} className={cn("min-w-0 truncate", !contained && "max-w-[160px]")}>{display.base}</span>
+          {display.tier && <span data-model-pill-words={header ? "" : undefined} className="shrink-0 whitespace-pre">{` · ${display.tier}`}</span>}
           <span data-model-pill-tail={header ? "" : undefined} className={header ? "flex shrink-0 items-center" : "contents"}>
             <UsageBars engine={selection.instanceId} className="ms-1.5" />
             <ChevronDown size={12} strokeWidth={2} aria-hidden="true" className="ms-1 shrink-0 text-ink-tertiary group-hover:text-ink-secondary" />
