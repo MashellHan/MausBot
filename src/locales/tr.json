@@ -2086,7 +2086,6 @@
   "contextWarning.roomHint": "Buradaki bir sonraki turu, odanın son mesajlarıyla sıfırdan başlar. Odadaki hiçbir şey silinmez.",
   "contextWarning.roomRequested": "Bir sonraki turundan önce sıkıştırılır.",
   "contextWarning.short": "Bağlam {tokens}",
-  "contextWarning.threadHint": "{name} adlı botun bağlamı %{percent} dolu. Şimdi sıkıştır, eski mesajları kısa bir notta özetler; sohbetin tamamı burada kalır.",
   "data.card.cancel": "İptal",
   "data.card.copied": "Kopyalandı",
   "data.card.copyFailed": "Kopyalanamadı",

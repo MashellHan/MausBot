@@ -59,6 +59,8 @@ export interface DepartmentMetaSnapshot {
   coordination: DepartmentCoordination;
   /** Per-department defaults inherited by newly created bots, keyed by department name. */
   defaults?: Record<string, DepartmentBotDefaults>;
+  /** The team deleted its "Everyone" room: the sidebar stops offering it until someone opens it again on purpose. */
+  everyoneRemoved?: true;
 }
 
 export type DefaultGroupKind = "team" | "department";
@@ -263,5 +265,6 @@ export function filterDepartmentMeta(
       ...(meta.coordination.autoDelegate ? { autoDelegate: true } : {}),
     },
     ...(Object.keys(defaults).length > 0 ? { defaults } : {}),
+    ...(meta.everyoneRemoved ? { everyoneRemoved: true } : {}),
   };
 }
