@@ -554,6 +554,49 @@ describe("an AI that is signed out", () => {
     expect(signedOutStop("quota", "Not logged in · Please run /login")).toBe(false);
   });
 
+  it("does not hold a custom-routed catalog model on a signed-out engine, and keeps official models held", () => {
+    const codexSignedOut = engine("codex", "codex", ["gpt-6"], {
+      snapshot: { state: "available", authenticated: false },
+      models: {
+        default: "gpt-6",
+        options: [
+          { id: "gpt-6", label: "gpt-6" },
+          { id: "raven::gpt-6.3-astra", label: "GPT-6.3 Astra", custom: true },
+        ],
+      },
+    });
+    const raven = on("codex", "raven::gpt-6.3-astra");
+    const official = on("codex", "gpt-6");
+    const { instance } = takeover({
+      engines: () => [CLAUDE, codexSignedOut],
+      chosen: () => [CLAUDE_ON],
+      signedOutNow: (id) => id === "codex",
+    });
+    instance.noteSignedOut("codex");
+    expect(instance.heldAtStart(KAI, raven)).toBeNull();
+    expect(instance.heldAtStart(KAI, official)).toEqual({ scope: "signed-out" });
+    expect(instance.heldAtStart(KAI, on("codex", "raven::unlisted"))).toEqual({ scope: "signed-out" });
+    // A succeeding turn on a custom-routed model must not falsely clear the engine's account sign-out hold.
+    instance.noteRuntimeEvent("kai", raven, event("turn.completed", { ok: true }));
+    expect(instance.stillSignedOut("codex")).toBe(true);
+    expect(instance.heldAtStart(KAI, official)).toEqual({ scope: "signed-out" });
+    // An auth refusal on a custom-routed model must not mark the engine's own account signed out.
+    const { instance: signedInHost } = takeover({
+      engines: () => [CLAUDE, { ...codexSignedOut, snapshot: { state: "available", authenticated: true } }],
+      chosen: () => [CLAUDE_ON],
+    });
+    signedInHost.noteRuntimeEvent("kai", raven, event("runtime.error", { message: "Invalid API key", setup: true }));
+    signedInHost.noteRuntimeEvent("kai", raven, event("turn.completed", { ok: false, stopReason: "auth_required" }));
+    expect(signedInHost.stillSignedOut("codex")).toBe(false);
+    expect(signedInHost.heldAtStart(KAI, official)).toBeNull();
+    // A custom-routed model on a signed-out engine may also stand in as an explicit backup.
+    const { instance: backupHost } = takeover({
+      engines: () => [CLAUDE, codexSignedOut],
+      chosen: () => [raven, official],
+    });
+    expect(backupHost.backups("kai", CLAUDE_ON, "signed-out")).toEqual([raven]);
+  });
+
   it("files one incident a sign-out, and another once it was signed in again", () => {
     const { instance } = takeover();
     signedOut(instance);

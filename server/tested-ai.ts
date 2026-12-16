@@ -200,7 +200,7 @@ export function createTestedAi(deps: TestedAiDeps) {
     const from = lastInstances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
     if (!to || state(to) !== "passed" || !from) return;
     // Only a plain "signed out" or "turned off" counts as can't run: a status read that timed out says neither, and moves nothing.
-    const leave = resultOf(from)?.state === "failed" || signedOut(from) || from.enabled === false;
+    const leave = resultOf(from)?.state === "failed" || signedOut(from, bot.modelSelection.model) || from.enabled === false;
     if (!leave && rankAis([from, to])[0] !== to) return;
     const tasks = store.tasks(bot.id);
     if (tasks.some((task) => task.modelSelection !== undefined)

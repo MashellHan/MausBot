@@ -143,7 +143,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
   };
 
   /** One rule for the card and for the answer. */
-  const takeover = async (engine: QuotaSwitchEngine, bot: BotRecord, current: QuotaSwitchEngine | undefined): Promise<ModelSelection | BackupSkip> => {
+  const takeover = async (engine: QuotaSwitchEngine, bot: BotRecord, current: QuotaSwitchEngine | undefined, model?: string): Promise<ModelSelection | BackupSkip> => {
     // No current engine: no backup check can be made, so none passes.
     if (!current) return "not-configured";
     if (limited.has(engine.instanceId)) return "limited";
@@ -155,8 +155,8 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     const context = { refusal: () => deps.refusal?.(engine) };
     const instance = await described(engine);
     if (!instance) return "probe-timed-out";
-    if (!readyToRun(instance, context)) return "not-ready";
-    const selection = selectDefaultModelSelection([instance], undefined, context);
+    if (!readyToRun(instance, context, model)) return "not-ready";
+    const selection = selectDefaultModelSelection([instance], model ? { instanceId: engine.instanceId, model } : undefined, context);
     return selection.instanceId && selection.model ? selection : "unknown-model";
   };
 
@@ -177,7 +177,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     const current = before && engines.find((candidate) => candidate.instanceId === before.modelSelection.instanceId);
     if (!before || !sameModelSelection(before.modelSelection, build.from)) return { why: "conversation-changed" };
     if (!engine || !current) return { why: "not-configured" };
-    const ready = engine.instanceId === current.instanceId ? selection : await takeover(engine, before, current);
+    const ready = engine.instanceId === current.instanceId ? selection : await takeover(engine, before, current, selection.model);
     if (typeof ready === "string") return { why: ready };
     const bot = store.projectBotForTask(botId, threadId);
     if (!bot || build.stale || !store.taskByThread(botId, threadId) || !stillAsked(threadId, request) || !sameModelSelection(bot.modelSelection, build.from)) return { why: "conversation-changed" };

@@ -9,7 +9,7 @@ import { approvalModeFor, modelSwitchNeedsAsk, type ApprovalMode } from "../../s
 import { writeFileAtomic } from "../atomic.ts";
 import { recoveryCapabilityError, withOfferedReasoning } from "../automatic-recovery.ts";
 import type { InstanceConfigMap, ProviderAdapter, RuntimeEvent } from "../contracts.ts";
-import { readyToRun, type DefaultSelectionContext, type SelectableInstance } from "../default-model-selection.ts";
+import { isCustomModelOption, readyToRun, type DefaultSelectionContext, type SelectableInstance } from "../default-model-selection.ts";
 import { engineFailureKind } from "../drivers/engine-errors.ts";
 import { classifyError } from "../drivers/retry.ts";
 import { failoverLine, limitBackupAllowed, signedOutLine, type LimitFailover } from "../limit-failover.ts";
@@ -148,6 +148,11 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     save();
   };
 
+  const customRouted = (selection: ModelSelection, engines: readonly TakeoverEngine[] = deps.engines()): boolean => {
+    const engine = engines.find((candidate) => candidate.instanceId === selection.instanceId);
+    return Boolean(engine && isCustomModelOption(engine, selection.model));
+  };
+
   /** A new turn on this AI goes to another one: it refused a sign-in within the re-check interval, or its status says
    * it is still signed out. */
   const signedOutHeld = (instanceId: string): boolean => {
@@ -176,11 +181,11 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
   const skipped = (engines: TakeoverEngine[], current: TakeoverEngine, selection: ModelSelection, scope: TakeoverScope, approval?: ApprovalMode): Omit<SkippedBackup, "selection"> | null => {
     const engine = engines.find((candidate) => candidate.instanceId === selection.instanceId);
     if (!engine) return { why: "not-configured" };
-    if (!readyToRun(engine, deps.context)) return { why: "not-ready", detail: notReady(engine) };
+    if (!readyToRun(engine, deps.context, selection.model)) return { why: "not-ready", detail: notReady(engine) };
     if (deps.blockedUntil(engine.instanceId, selection.model) !== null) return { why: "limited" };
     if (modelHeld(selection) !== null) return { why: "model-held" };
     if (engine.instanceId !== current.instanceId) {
-      if (signedOutHeld(engine.instanceId)) return { why: "signed-out" };
+      if (!isCustomModelOption(engine, selection.model) && signedOutHeld(engine.instanceId)) return { why: "signed-out" };
       // Another sign-in to the same plan never carries a limit (that rotates accounts); it may stand in for one signed out.
       if (scope !== "signed-out" && !limitBackupAllowed(current, engine, deps.configs()[engine.instanceId], deps.configs()[current.instanceId])) return { why: "same-plan" };
       // The same rule as switching by hand: a level the other AI has no such mode for needs the person first.
@@ -207,7 +212,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
       const pick = withOfferedReasoning(chosenPick, engines.find((engine) => engine.instanceId === chosenPick.instanceId));
       if (pick.instanceId === from.instanceId && pick.model === from.model) return;
       if ([...out, ...left.map((one) => one.selection)].some((known) => known.instanceId === pick.instanceId && known.model === pick.model)) return;
-      if (pick.instanceId === from.instanceId && (scope === "engine" || scope === "signed-out")) {
+      if (pick.instanceId === from.instanceId && (scope === "engine" || (scope === "signed-out" && !customRouted(pick, engines)))) {
         left.push({ selection: pick, why: scope === "signed-out" ? "signed-out" : "limited" });
         return;
       }
@@ -271,14 +276,14 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
       notices.ended(who, modelKey(selection));
     }
     if (heldModels.delete(modelKey(selection))) save();
-    signedIn(selection.instanceId);
+    if (!customRouted(selection)) signedIn(selection.instanceId);
   };
 
   function heldAtStart(bot: ThreadBot, selection: ModelSelection, recovering = false, chosen?: readonly ModelSelection[]): { scope: TakeoverScope; resetsAt?: number } | null {
     const engineUntil = deps.blockedUntil(selection.instanceId, selection.model);
     const model = engineUntil === null ? modelHeld(selection) : null;
     const scope: TakeoverScope | null = engineUntil !== null ? deps.holdScope?.(selection.instanceId, selection.model) ?? "engine"
-      : model ? model.scope : signedOutHeld(selection.instanceId) ? "signed-out" : null;
+      : model ? model.scope : signedOutHeld(selection.instanceId) && !customRouted(selection) ? "signed-out" : null;
     if (!scope) return null;
     const carries = (deps.enabled?.() ?? true) && backups(bot.id, selection, scope, approvalModeFor(bot), chosen).length > 0;
     if (!carries && !(recovering && scope !== "signed-out")) return null;
@@ -325,7 +330,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
         for (const model of event.limitModels?.length ? event.limitModels : [selection.model]) holdModel({ ...selection, model }, event.limit, event.limitResetsAt);
       }
       else if (event.type === "turn.completed" && event.ok) worked(botId, selection);
-      else if (event.type === "turn.completed" && signedOutStop(event.stopReason, said)) noteSignedOut(selection.instanceId);
+      else if (event.type === "turn.completed" && signedOutStop(event.stopReason, said) && !customRouted(selection)) noteSignedOut(selection.instanceId);
     },
     tell,
     moved,

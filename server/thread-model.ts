@@ -26,10 +26,9 @@ export function threadModelFallback(
   const mine = engine(own.instanceId);
   if (!canRunOn(mine, own, context)) {
     const theirs = engine(botModel.instanceId);
-    return canRunOn(theirs, botModel, context) && readyToRun(theirs, context) ? "unavailable" : null;
+    return canRunOn(theirs, botModel, context) && readyToRun(theirs, context, botModel.model) ? "unavailable" : null;
   }
-  if (!signedOut(mine)) return null;
-  // On the same engine the bot's model is signed out too, so it never stands in.
+  if (!signedOut(mine, own.model)) return null;
   const theirs = engine(botModel.instanceId);
-  return canRunOn(theirs, botModel, context) && readyToRun(theirs, context) ? "signed-out" : null;
+  return canRunOn(theirs, botModel, context) && readyToRun(theirs, context, botModel.model) ? "signed-out" : null;
 }

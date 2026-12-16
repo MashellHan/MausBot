@@ -37,6 +37,26 @@ describe("new bot default model selection", () => {
     // Alone it is still the engine a new bot starts on.
     expect(selectDefaultModelSelection([endpoint])).toEqual({ instanceId: "claude-endpoint", model: "deepseek-chat" });
   });
+  it("keeps a saved custom-routed catalog model on a signed-out engine, while rejecting official and unlisted models", () => {
+    const signedOutCodex = {
+      ...codex,
+      snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot,
+      models: {
+        default: "codex-default",
+        options: [
+          { id: "codex-default", label: "Default" },
+          { id: "raven::gpt-6.3-astra", label: "GPT-6.3 Astra (Raven)", custom: true },
+        ],
+      },
+    };
+    const raven = { instanceId: "codex", model: "raven::gpt-6.3-astra" };
+    expect(selectDefaultModelSelection([claude, signedOutCodex], raven)).toEqual(raven);
+    expect(selectDefaultModelSelection([claude, signedOutCodex], { instanceId: "codex", model: "codex-default" }))
+      .toEqual({ instanceId: "", model: "" });
+    expect(selectDefaultModelSelection([claude, signedOutCodex], { instanceId: "codex", model: "raven::unlisted" }))
+      .toEqual({ instanceId: "", model: "" });
+  });
+
   it("keeps a saved custom endpoint even when its account sign-in is false", () => {
     const instance = { ...codex, access: "custom" as const, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
     const preferred = { instanceId: "codex", model: "selected-model" };
