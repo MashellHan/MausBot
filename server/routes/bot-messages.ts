@@ -48,7 +48,7 @@ import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
-import { refusalBody, refusalText, userError } from "../user-errors.ts";
+import { refusalBody, refusalText, userError } from "../user-errors.ts"; import { anyBotBusyInStore, createPutBackTurnFiles, handlePutBackFilesRoute, redoStep, type PutBackFiles } from "./put-back-files.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ReviewReport } from "../skill-review.ts";
 import { refineFocus } from "../review-signals.ts";
@@ -100,7 +100,7 @@ export interface BotMessageRouteDeps {
   requestBehavior(value: unknown): Behavior | null;
   requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord;
   botForThread(botId: string, threadId: string): BotRecord | null;
-  threadBusy(botId: string, threadId: string): boolean;
+  threadBusy(botId: string, threadId: string): boolean; putBackFiles?: PutBackFiles;
   botAtThreadCapacity(botId: string): boolean;
   parksBehindCoordination(botId: string, threadId: string): boolean;
   activeGroupTurnForBot(botId: string, threadId?: string): { group: GroupRecord; threadId: string } | null;
@@ -218,27 +218,21 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
     cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, relayedReaction, answeredIn, fromPhone, notePhoneSend, goals,
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
+  const putBackTurnFiles = createPutBackTurnFiles(store, deps.putBackFiles); const anyBotBusy = () => anyBotBusyInStore(store, activeGroupTurnForBot, threadBusy);
   const pinnedClientThread = pinnedClientThreadGuard(store);
   /** Security: a bot's own shell must never approve its own card, so a local request counts only from the desktop app, or
    * from a browser while every bot is idle. */
-  const ownerReview = (auth: RequestAuth, req: IncomingMessage) => auth.kind === "loopback"
-    ? DESKTOP_MANAGED || Boolean(req.headers.origin) && !store.bots.some((bot) => bot.busy || activeGroupTurnForBot(bot.id))
-    : auth.scopes.includes("admin");
+  const ownerReview = (auth: RequestAuth, req: IncomingMessage) => auth.kind === "loopback" ? DESKTOP_MANAGED || Boolean(req.headers.origin) && !store.bots.some((bot) => bot.busy || activeGroupTurnForBot(bot.id)) : auth.scopes.includes("admin");
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
   const appMessageRate = new AppMessageRate();
   const route: RouteHandler = async (ctx) => {
-    const { req, res, path, method, auth, json, readBody } = ctx;
-    let m: RegExpMatchArray | null = null;
-    const requirePinnedClientThread = pinnedClientThread(auth, req);
-    const routines = deps.routines();
+    const { req, res, path, method, auth, json, readBody } = ctx; let m: RegExpMatchArray | null = null; const requirePinnedClientThread = pinnedClientThread(auth, req); const routines = deps.routines();
     m = path.match(/^\/api\/bots\/([\w-]+)\/messages(?:\/(guarded))?$/);
     if (m && method === "POST") {
       const guarded = m[2] === "guarded";
       const body = await readBody(req);
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return json(res, 400, { error: "body must be a JSON object" });
-      }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "body must be a JSON object" });
       const pressed = body.widgetAction !== undefined && body.widgetAction !== null;
       if (guarded && pressed) return json(res, 400, { error: "guarded sends cannot answer a widget" });
       const fromAnApp = body.appMessage !== undefined && body.appMessage !== null;
@@ -700,6 +694,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const rerunInstance = registry.get(rerunSelection.instanceId)!;
       const rerunRefusal = policyModelRefusal(rerunInstance);
       if (rerunRefusal) return json(res, 409, { error: rerunRefusal });
+      const redoRefused = typeof body.redoTurnId === "string" ? await redoStep(store, putBackTurnFiles, bot, body.redoTurnId, messageId, anyBotBusy, () => threadBusy(bot.id, bot.threadId), cloudThreadRefusal(auth, bot.threadId)) : null; if (redoRefused) return json(res, redoRefused.status, redoRefused.body);
       const quoted = source.replyToId ? resolveReplyTarget(bot.threadId, source.replyToId) : undefined;
       const replyTo: ReplyTarget | undefined = quoted && source.reaction && text === source.text ? { ...quoted, reactedWith: source.reaction } : quoted;
       const dataContext = parseDataContext(body.dataContext) ?? (text === source.text ? source.dataContext : undefined);
@@ -724,6 +719,9 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       store.patchTask(bot.id, bot.threadId, { rewound: true });
       return json(res, 200, { activeLeafId: leaf });
     }
+    m = path.match(/^\/api\/bots\/([\w-]+)\/turns\/([\w-]+)\/put-back-files$/);
+    if (m && method === "POST") { const answer = await handlePutBackFilesRoute({ botId: m[1]!, turnId: m[2]!, body: await readBody(req), auth, requirePinnedClientThread, requestedTaskBot, cloudThreadRefusal, putBackTurnFiles, anyBotBusy }); return json(res, answer.status, answer.body); }
+
     m = path.match(/^\/api\/bots\/([\w-]+)\/respond$/);
     if (m && method === "POST") {
       const body = await readBody(req);
