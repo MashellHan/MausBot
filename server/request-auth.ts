@@ -587,7 +587,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["POST"], path: /^\/api\/team-files\/(?:folder|rename|delete)$/ },
   // Slack for Clouds: the Admin calls these with the member's own session, and the handler answers each as that member
   // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
-  { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
+  { methods: ["GET"], path: /^\/api\/slack\/team\/(?:bots|capabilities)$/ },
   { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
   // Paired PWA Mini App viewer, query, state, KV, action, media, and owner-update routes; routes/mini-apps.ts keeps other clients out.
   { methods: ["GET"], path: /^\/api\/mini-apps$/ },
