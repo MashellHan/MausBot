@@ -47,7 +47,7 @@ function mainRule({ sessionOnly = false, privateFile = false } = {}) {
   expect(start).toBeGreaterThanOrEqual(0);
   expect(end).toBeGreaterThan(start);
   expect(source.includes("registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: "), "main.mjs wires the updater to updaterPageAllowed").toBe(true);
-  const storeStart = source.indexOf("const cloudEncryption = {"), storeEnd = source.indexOf("\nfunction ensureCloudAccount()", storeStart);
+  const storeStart = source.indexOf("const cloudEncryption ="), storeEnd = source.indexOf("\nfunction ensureCloudAccount()", storeStart);
   const signInStart = source.indexOf("function ensureCloudAccount() {"), signInEnd = source.indexOf("\n}\n", signInStart) + 3;
   const ringStart = source.indexOf("const accountRing = createDesktopRing("), ringEnd = source.indexOf("; const accounts = installAccounts(", ringStart) + 1;
   expect(storeStart).toBeGreaterThanOrEqual(0);
