@@ -7,7 +7,7 @@ import { botHasBlockingWait, isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { t } from "@/lib/i18n";
-import { isArchived, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { isArchived, isWorking, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 import { MainThreadMark } from "./SidebarRowMarkers";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { localizedTaskTitle } from "@/lib/task-title";
@@ -22,8 +22,9 @@ export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown
   }];
   return tasks.map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }))
     .filter((task) => !task.routineRunId)
-    .filter((task) => !isArchived(task) || (archivedApprovals && isBlockingWait(task)))
-    .filter((task) => isBlockingWait(task) || task.activity === "working" || task.busy || task.waitingForTeammates === true || task.queued || task.unread);
+    .filter((task) => isWorking(task) || (isArchived(task)
+      ? archivedApprovals && isBlockingWait(task)
+      : isBlockingWait(task) || task.waitingForTeammates === true || task.queued || task.unread));
 }
 
 /** A routine run's thread stays out of the thread tree, but gets an activity row while it runs, so the person can open it and watch. */

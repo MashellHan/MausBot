@@ -105,7 +105,7 @@ export function engineLimitsFor(input: {
       seen.set(name, count);
       return { account: count > 1 ? `${name} ${count}` : name, engine: instance.driverKind };
     })();
-    if (!REPORTING_DRIVERS.has(instance.driverKind) || snapshot.billing === "metered" || (instance.driverKind === ANTIGRAVITY && !ANTIGRAVITY_USAGE_LIMITS)) {
+    if (!REPORTING_DRIVERS.has(instance.driverKind) || snapshot.billing === "metered" || snapshot.billing === "local" || (instance.driverKind === ANTIGRAVITY && !ANTIGRAVITY_USAGE_LIMITS)) {
       return snapshot.authenticated === false ? [] : [{ ...base, status: "unsupported", checkedAt: null, windows: [], why: UNSUPPORTED_WHY }];
     }
     if (!report) return [{ ...base, status: "unknown", checkedAt: null, windows: [], why: NOT_CHECKED_WHY }];

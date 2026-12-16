@@ -796,7 +796,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   }) };
   const groupRow = (group: Group, open?: Parameters<DefaultGroupRowDraw>[1]) => <GroupListItem key={group.id} group={group} density={density} query={q} onMenu={setRoomMenu} onOpen={open} />;
   const onTeamSide = !sideLists.switchable || sideLists.side === "team", standIns = advanced && !q && !remoteClient && onTeamSide;
-  const everyoneGroup = visibleGroups.find((group) => !group.dm && group.defaultKind === "team"), everyoneStandIn = standIns && !state.groups.some((group) => !group.dm && group.defaultKind === "team"), phoneTopEveryone = phone && !q && density !== "icons";
+  const everyoneGroup = visibleGroups.find((group) => !group.dm && group.defaultKind === "team"), everyoneStandIn = standIns && !state.groups.some((group) => !group.dm && group.defaultKind === "team") && !state.departmentMeta.everyoneRemoved, phoneTopEveryone = phone && !q && density !== "icons";
   const { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(everyoneGroup ? visibleGroups.filter((group) => group !== everyoneGroup) : visibleGroups);
 
   const sectionNames: string[] = [...(onTeamSide ? (state.sections ?? []) : []).filter((name) => !q || name.toLowerCase().includes(q.toLowerCase())), ...botDrag.pending];

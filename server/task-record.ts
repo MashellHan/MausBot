@@ -17,6 +17,16 @@ export function newTaskIdentity(title: string, creationKey?: string) {
   return { threadId: newId(), title, createdAt, updatedAt: createdAt, ...(creationKey ? { creationKey } : {}) };
 }
 
+export function taskCountsAsBotUnread(task: Pick<TaskRecord, "unread" | "routineRunId" | "archivedAt">): boolean {
+  return Boolean(task.unread) && !task.routineRunId && task.archivedAt === undefined;
+}
+
+export function reopenForAsk(bot: BotRecord, task: TaskRecord, at: number): void {
+  delete task.archivedAt;
+  delete task.closedBy;
+  task.askedAt = at;
+  bot.unread = bot.tasks!.some(taskCountsAsBotUnread);
+}
 /** A new thread starts at its bot's level. A pending grant is not that level: a composer grant belongs to its own
  * thread, and a bot-wide one may still roll back, so a thread made meanwhile follows the bot live instead of keeping
  * the Ask mask the grant shows (or a Full access that was never confirmed). */
