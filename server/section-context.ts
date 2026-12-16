@@ -45,6 +45,8 @@ interface SectionContextFile {
   coordination?: DepartmentCoordination;
   /** Per-department defaults inherited by newly created bots (keyed by department name). */
   defaults?: Record<string, DepartmentBotDefaults>;
+  /** The team deleted its "Everyone" room; cleared when it is opened again. */
+  everyoneRemoved?: true;
 }
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
@@ -80,6 +82,7 @@ const sectionContextFileSchema = z.object({
   members: z.record(z.string(), z.array(departmentPersonSchema)).optional(),
   coordination: departmentCoordinationSchema.optional(),
   defaults: z.record(z.string(), departmentBotDefaultsSchema).optional(),
+  everyoneRemoved: z.literal(true).optional(),
   contexts: z.record(
     z.string(),
     sectionContextRecordSchema,
@@ -151,6 +154,7 @@ function loadFile(forWrite = false): SectionContextFile {
       ...(Object.keys(members).length > 0 ? { members } : {}),
       ...(coordination ? { coordination } : {}),
       ...(Object.keys(defaults).length > 0 ? { defaults } : {}),
+      ...(candidate.data.everyoneRemoved ? { everyoneRemoved: true } : {}),
       sections: [...new Set([
         ...(candidate.data.sections ?? []),
         ...Object.keys(contexts),
@@ -317,6 +321,16 @@ export function writeDepartmentMembers(section: string, rawPeople: readonly Part
   return cleaned;
 }
 
+/** Records whether the team deleted its "Everyone" room; returns true when that changed. */
+export function writeEveryoneRemoved(removed: boolean): boolean {
+  const data = loadFile(true);
+  if (Boolean(data.everyoneRemoved) === removed) return false;
+  if (removed) data.everyoneRemoved = true;
+  else delete data.everyoneRemoved;
+  saveFile(data);
+  return true;
+}
+
 /** Reads the workspace's inter-department coordination policy. */
 export function readDepartmentCoordination(): DepartmentCoordination {
   const file = loadFile();
@@ -378,6 +392,7 @@ export function readDepartmentMeta(visibleSections?: readonly string[]): Departm
       ? normalizeDepartmentCoordination(file.coordination)
       : { ...DEFAULT_DEPARTMENT_COORDINATION },
     ...(Object.keys(defaults).length > 0 ? { defaults } : {}),
+    ...(file.everyoneRemoved ? { everyoneRemoved: true } : {}),
   };
   return visibleSections ? filterDepartmentMeta(snapshot, new Set(visibleSections)) : snapshot;
 }
