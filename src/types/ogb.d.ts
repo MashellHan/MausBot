@@ -139,6 +139,7 @@ const __APP_VERSION__: string;
       app?: {
         version: string;
         ownPage: boolean;
+        ownHomePage?: boolean;
         /** The native window blocks opaque subframes from navigating to external documents. */
         blocksOpaqueFrameNavigation?: boolean;
       };
