@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { AudioLines, Camera, Check, GraduationCap, Image as ImageIcon, ListChecks, Paperclip, Phone, Plus, Target, X } from "lucide-react";
+import { AudioLines, Check, GraduationCap, Image as ImageIcon, ListChecks, Paperclip, Phone, Plus, Target, X } from "lucide-react";
 import { approvalModeFor } from "../../shared/approval-mode";
 import {
   approvalModeOptions,
@@ -15,7 +15,6 @@ import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
 import { requestCallStart } from "@/lib/call-start-request";
 import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
-import { isIosTouchDevice } from "@/lib/ios-touch";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
@@ -199,7 +198,7 @@ export function ComposerFileInputs({
  * holds what its narrow composer has no room for: the thread's approval level, the call mode and where the bot works,
  * each running the handler its Advanced button runs. With attaching the only choice, the + opens the file picker.
  */
-export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto, goal, teach, approval, callBotId, extraItems = [], circle = false }: {
+export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto: _onTakePhoto, goal, teach, approval, callBotId, extraItems = [], circle = false }: {
   onAttach: () => void;
   onAttachPhoto?: () => void;
   onTakePhoto?: () => void;
@@ -226,14 +225,36 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto, goal, t
   // As the call button, which hides while Live is the mode and its line is held on another device.
   const lineHeldElsewhere = callMode === "live" && liveLineHeldElsewhere(media, liveCall);
   const remotePwa = isRemotePwaMode();
-  const iosRemotePwa = remotePwa && isIosTouchDevice();
   const showCallModes = callBotId !== undefined && !remotePwa;
   const calling = showCallModes && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);
   const simple = !useAdvancedMode();
+  const trigger = (open: boolean) => circle ? (
+    <span
+      data-composer-plus
+      className={cn(
+        "flex size-11 items-center justify-center rounded-full bg-composer text-ink ring-1 ring-composer-ring transition-colors",
+        // An ink tint, not a fill token: in some skins the control fill is the composer's own colour.
+        open ? "bg-ink/[0.12]" : "bg-ink/[0.05] hover:bg-ink/[0.1]",
+      )}
+    >
+      <Plus size={22} aria-hidden="true" />
+    </span>
+  ) : (
+    <span data-composer-plus className={cn("flex items-center justify-center transition-colors", SIMPLE_CONTROL, open && "bg-ink/[0.09] text-ink")}>
+      <Plus size={20} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+    </span>
+  );
+  if (remotePwa) {
+    const label = t("composer.attachPhotoOrFile");
+    return (
+      <button type="button" onClick={onAttach} aria-label={label} title={label} className="flex shrink-0 rounded-full">
+        {trigger(false)}
+      </button>
+    );
+  }
   const items: SidebarMenuItem[] = [
-    ...(remotePwa && !iosRemotePwa && onTakePhoto ? [{ key: "camera", label: t("composer.takePhoto"), icon: <Camera size={16} />, onSelect: onTakePhoto } satisfies SidebarMenuItem] : []),
-    ...(!iosRemotePwa && onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
-    { key: "attach", label: t(iosRemotePwa ? "composer.attachPhotoOrFile" : "composer.attachFiles"), icon: <Paperclip size={16} />, onSelect: onAttach },
+    ...(onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
+    { key: "attach", label: t("composer.attachFiles"), icon: <Paperclip size={16} />, onSelect: onAttach },
     ...(goal ? [{
       key: "goal",
       label: t(goal.solo ? "composer.goal.soloAria" : "composer.goal.aria"),
@@ -264,23 +285,7 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto, goal, t
       };
     })),
   ];
-  const trigger = (open: boolean) => circle ? (
-    <span
-      data-composer-plus
-      className={cn(
-        "flex size-11 items-center justify-center rounded-full bg-composer text-ink ring-1 ring-composer-ring transition-colors",
-        // An ink tint, not a fill token: in some skins the control fill is the composer's own colour.
-        open ? "bg-ink/[0.12]" : "bg-ink/[0.05] hover:bg-ink/[0.1]",
-      )}
-    >
-      <Plus size={22} aria-hidden="true" />
-    </span>
-  ) : (
-    <span data-composer-plus className={cn("flex items-center justify-center transition-colors", SIMPLE_CONTROL, open && "bg-ink/[0.09] text-ink")}>
-      <Plus size={20} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
-    </span>
-  );
-  if ((!circle || iosRemotePwa) && items.length === 1) {
+  if (!circle && items.length === 1) {
     const label = items[0]!.label;
     return (
       <button type="button" onClick={onAttach} aria-label={label} title={label} className="flex shrink-0 rounded-full">
