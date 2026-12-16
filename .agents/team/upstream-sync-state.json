@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "e26a5c8e22092ccdf278ee8667fe775fa217c023",
-  "lastSyncedUpstreamTag": "v0.1.206-70-ge26a5c8e22",
-  "lastSyncedAt": "2026-12-15",
+  "lastSyncedUpstreamSha": "5d6ddd106b3e2ef4254414a40f8b1009dfecd69a",
+  "lastSyncedUpstreamTag": "v0.1.206-156-g5d6ddd106b",
+  "lastSyncedAt": "2026-12-16",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -278,7 +278,27 @@
     "#2772",
     "#2773",
     "#2774",
-    "#2775"
+    "#2775",
+    "#2789",
+    "#2790",
+    "#2791",
+    "#2792",
+    "#2793",
+    "#2794",
+    "#2795",
+    "#2796",
+    "#2797",
+    "#2798",
+    "#2799",
+    "#2800",
+    "#2801",
+    "#2802",
+    "#2803",
+    "#2804",
+    "#2805",
+    "#2806",
+    "#2807",
+    "#2809"
   ],
   "explicitDispositions": [
     {
@@ -4832,6 +4852,892 @@
         "#2766"
       ],
       "reason": "Batch 17: ported in #2766; 16-locale i18n synced in #2775."
+    },
+    {
+      "upstreamPrs": [
+        "#9615"
+      ],
+      "upstreamSha": "2d2112e475",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9649"
+      ],
+      "upstreamSha": "41c04ad8ac",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2793"
+      ],
+      "reason": "Batch 18 (P03): ported in #2793; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9666"
+      ],
+      "upstreamSha": "96948d7b4a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2802"
+      ],
+      "reason": "Batch 18 (P15): ported in #2802 (skipped absent secret-modes doctor check and used self-contained public-fetch.ts); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9154"
+      ],
+      "upstreamSha": "730eb0fc2c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2794"
+      ],
+      "reason": "Batch 18 (P06): ported in #2794; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9699"
+      ],
+      "upstreamSha": "20c78bb0ce",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2799"
+      ],
+      "reason": "Batch 18 (P07): ported in #2799; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9724"
+      ],
+      "upstreamSha": "22da2caa34",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q25): Show and tell refused-mic alert held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9599"
+      ],
+      "upstreamSha": "8c5c48cba1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2795"
+      ],
+      "reason": "Batch 18 (P08): ported in #2795; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9607"
+      ],
+      "upstreamSha": "d2cec94468",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2796"
+      ],
+      "reason": "Batch 18 (P09): ported in #2796; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9730"
+      ],
+      "upstreamSha": "6a2947aedc",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q27): Classic Daylight and Classic Midnight skins (companion to unported Simple Mode UI pass) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9676"
+      ],
+      "upstreamSha": "1483213ae3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2802"
+      ],
+      "reason": "Batch 18 (P15): ported in #2802; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9735"
+      ],
+      "upstreamSha": "2f2a5187c1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9733"
+      ],
+      "upstreamSha": "85e08aba0e",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): Automations missed scheduled runs & Cloud offer held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9442"
+      ],
+      "upstreamSha": "dab341aaa4",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): Copy my bots to My Cloud stage 1 (commercial Cloud migration subsystem) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9707"
+      ],
+      "upstreamSha": "540bfc2d35",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2790"
+      ],
+      "reason": "Batch 18 (P02): ported in #2790; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9629"
+      ],
+      "upstreamSha": "1d8992a4ad",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2792"
+      ],
+      "reason": "Batch 18 (P04): ported in #2792; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9640"
+      ],
+      "upstreamSha": "4e8dd8b4de",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2791"
+      ],
+      "reason": "Batch 18 (P05): ported in #2791 (extracted task-usage.ts to keep wire.ts within ratchet); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9740"
+      ],
+      "upstreamSha": "7099033dfd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2795"
+      ],
+      "reason": "Batch 18 (P08): ported in #2795; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9759"
+      ],
+      "upstreamSha": "b5c34acc71",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2806"
+      ],
+      "reason": "Batch 18 (P14): full-colour sidebar mascot regression test ported in #2806 (origin/main already omitted data-face-rest and src/hierarchy.css); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9612"
+      ],
+      "upstreamSha": "738c8b08d8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2790"
+      ],
+      "reason": "Batch 18 (P02): ported in #2790 (skipped absent deploy/compose files); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9616"
+      ],
+      "upstreamSha": "22439f0e08",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2798"
+      ],
+      "reason": "Batch 18 (P10): ported in #2798 (regenerated agents-catalog-goldens); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9761"
+      ],
+      "upstreamSha": "f76bae7bf8",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q23): AdPlug promo and update popup held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9741"
+      ],
+      "upstreamSha": "b121c5e30a",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q25): Show and tell recording mode (triple-tap Ctrl) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9758"
+      ],
+      "upstreamSha": "5cc93d8dd7",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): Copy to My Cloud rate-limit and offer wording (follow-up to #9442) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9628"
+      ],
+      "upstreamSha": "e7befd2541",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2793"
+      ],
+      "reason": "Batch 18 (P03): ported in #2793 (split own-home test to electron/home-window-own-home.node-test.mjs); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9793"
+      ],
+      "upstreamSha": "d6aaa38bf8",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): Cloud offers trial/checkout wording held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9764"
+      ],
+      "upstreamSha": "672dacf6b1",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): My Cloud commercial sign-in prompts and usage-limit copy held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9742"
+      ],
+      "upstreamSha": "0881777faa",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2794"
+      ],
+      "reason": "Batch 18 (P06): ported in #2794; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9795"
+      ],
+      "upstreamSha": "ca799bf1b4",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 18: upstream v0.1.207 release version bump (whitelisted)."
+    },
+    {
+      "upstreamPrs": [
+        "#9744"
+      ],
+      "upstreamSha": "afc65a3b8e",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies 8 absent PlaceFilter/PlaceGroups/place-list files (multi-place sidebar stack not in fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9796"
+      ],
+      "upstreamSha": "48ce01387d",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): Cloud welcome and keep-awake Cloud copy (depends on #9733) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9781"
+      ],
+      "upstreamSha": "15af8115d3",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent src/components/HeaderThreadTabs.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9798"
+      ],
+      "upstreamSha": "793e86d3a0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789 (omitted upstream-only higgsfield from IMAGE_DEFAULT_MODELS); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9780"
+      ],
+      "upstreamSha": "4730ded1eb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2792"
+      ],
+      "reason": "Batch 18 (P04): ported in #2792; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9778"
+      ],
+      "upstreamSha": "b973938670",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2806"
+      ],
+      "reason": "Batch 18 (P14): ported in #2806; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9772"
+      ],
+      "upstreamSha": "658564dec9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2796"
+      ],
+      "reason": "Batch 18 (P09): ported in #2796; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9786"
+      ],
+      "upstreamSha": "83b6335640",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2795"
+      ],
+      "reason": "Batch 18 (P08): ported in #2795; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9785"
+      ],
+      "upstreamSha": "7dea604a5b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2796"
+      ],
+      "reason": "Batch 18 (P09): ported in #2796 (skipped absent cloudflare/composio-broker relay files); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9784"
+      ],
+      "upstreamSha": "f120d7e455",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2801"
+      ],
+      "reason": "Batch 18 (P13): ported in #2801; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9782"
+      ],
+      "upstreamSha": "cf859b89ee",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2809"
+      ],
+      "reason": "Batch 18 (P20): zh-tw completions for keys present in fork en.json ported in standalone 16-locale i18n PR #2809 (orphan and mismatched-English keys excluded)."
+    },
+    {
+      "upstreamPrs": [
+        "#9779"
+      ],
+      "upstreamSha": "b1be86cb45",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: depends on absent shared/privacy.ts, ConfigStatus.privacy, and src/state/config-frame-fields.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9770"
+      ],
+      "upstreamSha": "4ac023c3e5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9799"
+      ],
+      "upstreamSha": "819346df5c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2797"
+      ],
+      "reason": "Batch 18 (P11): ported in #2797; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9739"
+      ],
+      "upstreamSha": "3a4012260b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2792"
+      ],
+      "reason": "Batch 18 (P04): ported in #2792; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9800"
+      ],
+      "upstreamSha": "5bcbeba4cf",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent src/hierarchy.css and ChatView.history.dom.test.ts (Simple Mode CSS stack)."
+    },
+    {
+      "upstreamPrs": [
+        "#9773"
+      ],
+      "upstreamSha": "0c4ae05d2d",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: depends on absent src/components/whats-new/TeamNewsPopup.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9752"
+      ],
+      "upstreamSha": "ffc63a4c55",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9750"
+      ],
+      "upstreamSha": "c5100343a4",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent server/cloud-browser/guards.ts and cloud-browser.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9791"
+      ],
+      "upstreamSha": "d4c5d3496f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2796"
+      ],
+      "reason": "Batch 18 (P09): ported in #2796; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9790"
+      ],
+      "upstreamSha": "2cb45d79c2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2790"
+      ],
+      "reason": "Batch 18 (P02): ported in #2790; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9788"
+      ],
+      "upstreamSha": "1b50c554c4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2801"
+      ],
+      "reason": "Batch 18 (P13): ported in #2801; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9748"
+      ],
+      "upstreamSha": "c7c38b15a8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2790"
+      ],
+      "reason": "Batch 18 (P02): ported in #2790; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9789"
+      ],
+      "upstreamSha": "34816e221e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2806"
+      ],
+      "reason": "Batch 18 (P14): ported in #2806; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9787"
+      ],
+      "upstreamSha": "bb39594fa5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9754"
+      ],
+      "upstreamSha": "8c5fd59b4f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: depends on absent [data-chat-tabs-frame] and [data-skin='classic-midnight'] CSS stack in src/styles.css."
+    },
+    {
+      "upstreamPrs": [
+        "#9756"
+      ],
+      "upstreamSha": "47f657e61e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2801"
+      ],
+      "reason": "Batch 18 (P13): ported in #2801; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9732"
+      ],
+      "upstreamSha": "982b423b41",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies 4 absent server/routine-script-* files (routine-script runtime not in fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9751"
+      ],
+      "upstreamSha": "15cc44a47f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2789"
+      ],
+      "reason": "Batch 18 (P01): ported in #2789; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9797"
+      ],
+      "upstreamSha": "9d92bbc728",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): My Cloud sign-in rows health/Team Cloud copy (depends on #9764) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9725"
+      ],
+      "upstreamSha": "341388a7c0",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent electron/place-page.mjs and renderer-smoke.mjs (top-bar step 1-2 stack not in fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9753"
+      ],
+      "upstreamSha": "009018246a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2790"
+      ],
+      "reason": "Batch 18 (P02): ported in #2790; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9738"
+      ],
+      "upstreamSha": "7d34d0b216",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2800"
+      ],
+      "reason": "Batch 18 (P12): ported in #2800; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9558"
+      ],
+      "upstreamSha": "7e688f4ac4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2800"
+      ],
+      "reason": "Batch 18 (P12): ported in #2800; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9731"
+      ],
+      "upstreamSha": "e8a31ac04a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2801"
+      ],
+      "reason": "Batch 18 (P13): ported in #2801; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9777"
+      ],
+      "upstreamSha": "ab55d90a9d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2797"
+      ],
+      "reason": "Batch 18 (P11): ported in #2797; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9794"
+      ],
+      "upstreamSha": "9fcfd53d70",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2795"
+      ],
+      "reason": "Batch 18 (P08): ported in #2795; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9746"
+      ],
+      "upstreamSha": "1b841cbdb6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2790"
+      ],
+      "reason": "Batch 18 (P02): ported in #2790; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9749"
+      ],
+      "upstreamSha": "1f604c1b96",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent server/bot-link/away.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9807"
+      ],
+      "upstreamSha": "4c46c0a593",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies 4 absent EdgePull / edge-pull files."
+    },
+    {
+      "upstreamPrs": [
+        "#9723"
+      ],
+      "upstreamSha": "53601cae6a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2792"
+      ],
+      "reason": "Batch 18 (P04): ported in #2792; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9766"
+      ],
+      "upstreamSha": "08f068f6ea",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2799"
+      ],
+      "reason": "Batch 18 (P07): ported in #2799; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9833"
+      ],
+      "upstreamSha": "95174910ad",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent electron/place-page.mjs and scripts/smoke-place-page-view.mjs (fork main.mjs/index.ts already under ratchets)."
+    },
+    {
+      "upstreamPrs": [
+        "#9832"
+      ],
+      "upstreamSha": "d072227a58",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2797"
+      ],
+      "reason": "Batch 18 (P11): ported in #2797; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9737"
+      ],
+      "upstreamSha": "b1e40b383c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 18: modifies absent src/components/routines/CalendarGrid.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#9837"
+      ],
+      "upstreamSha": "2f1c5d92be",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2803"
+      ],
+      "reason": "Batch 18 (P16): ported in #2803; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9805"
+      ],
+      "upstreamSha": "1f3bd0653a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2804"
+      ],
+      "reason": "Batch 18 (P17): ported in #2804; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9747"
+      ],
+      "upstreamSha": "78e6cf889f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2796"
+      ],
+      "reason": "Batch 18 (P09): ported in #2796; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9850"
+      ],
+      "upstreamSha": "28564bfe6b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2805"
+      ],
+      "reason": "Batch 18 (P18): ported applicable CI stability tests in #2805 (skipped absent cloud-browser, grok-build/proxy, and then-unmerged icloud-calendar/host.test.ts); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9863"
+      ],
+      "upstreamSha": "c10e9aea81",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2805"
+      ],
+      "reason": "Batch 18 (P18): ported in #2805; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9767"
+      ],
+      "upstreamSha": "7dab291bbb",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 18: Skill Burger resumable failed runs for excluded upstream-only product."
+    },
+    {
+      "upstreamPrs": [
+        "#9861"
+      ],
+      "upstreamSha": "9bb446bd02",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2805"
+      ],
+      "reason": "Batch 18 (P18): ported in #2805; 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9828"
+      ],
+      "upstreamSha": "6882f49b24",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q29): Team Cloud checkout charge wording held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9856"
+      ],
+      "upstreamSha": "2a4d3de163",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q25): local voice model talk shortcut (depends on absent electron/local-voice.mjs) held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9857"
+      ],
+      "upstreamSha": "16fdf4c6f7",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q25): Show and tell box-drag selection held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9854"
+      ],
+      "upstreamSha": "5006815131",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2793"
+      ],
+      "reason": "Batch 18 (P03): ported in #2793 (preserved fork preload.cjs surface with hear helper); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9858"
+      ],
+      "upstreamSha": "ec636483af",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 18 (Q25): Show and tell app menu pointer held pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9893"
+      ],
+      "upstreamSha": "5d6ddd106b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2807"
+      ],
+      "reason": "Batch 18 (P19): ported in #2807 (skipped absent apps/docs MDX; regenerated agents-catalog-goldens); 16-locale i18n synced in #2809."
     }
   ],
   "historicalGapBackfill": {
