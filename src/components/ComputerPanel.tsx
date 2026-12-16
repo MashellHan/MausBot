@@ -1242,17 +1242,16 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
         className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
       {/* ml-1.5 keeps the drag region clear of the resize handle: a later drag region in the DOM wins. */}
-      <div {...dragProps} className="@container/paneltabs ml-1.5 py-3 pl-2.5 pr-4">
-        <div className={cn("relative flex items-center justify-center", advanced ? "min-h-7" : "min-h-[34px]")}>
+      <div {...dragProps} className="@container/paneltabs ml-1.5 py-2.5 pl-2.5 pr-4">
+        <div className={cn("relative flex min-h-7 items-center", advanced ? "justify-center" : "gap-2")}>
           {advanced && showBotSettings && <PanelBotSettingsButton onClick={() => leavePanel({ section: "access" })} />}
           {!advanced && <SimplePanelHeading botName={bot.name} view={panelView} onChoose={chooseTab} onPanel={() => leavePanel({})} />}
-          {advanced && tabStrip}
+          {advanced ? tabStrip : <div className="flex min-w-0 flex-1 justify-center">{tabStrip}</div>}
           <button data-computer-panel-close onClick={() => leavePanel()} aria-label={t("computer.close")} title={t("computer.close")}
-            className="absolute right-0 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink">
+            className={cn("rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink", advanced ? "absolute right-0 top-1/2 -translate-y-1/2" : "shrink-0")}>
             <X size={18} />
           </button>
         </div>
-        {!advanced && <div className="mt-2 flex justify-center">{tabStrip}</div>}
       </div>
       {groupTarget}
 

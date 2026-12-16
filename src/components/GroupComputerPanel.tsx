@@ -75,7 +75,7 @@ function EmptyGroupComputerPanel({
         onPointerCancel={onResizeEnd}
         className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
-      <div {...dragProps} className="ml-1.5 py-3 pl-2.5 pr-4">
+      <div {...dragProps} className="ml-1.5 py-2.5 pl-2.5 pr-4">
         <div className="relative flex min-h-7 items-center justify-center">
           <div role="tablist" aria-label={t("botPanel.tab.computer")} className="mx-9 rounded-full bg-inset p-1" style={noDragStyle}>
             <button type="button" {...panelTabProps("mini-apps", true)} className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-[12px] font-medium text-ink shadow-sm">
