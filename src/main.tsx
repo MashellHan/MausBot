@@ -5,7 +5,13 @@ import {
 } from "./lib/session";
 import { pairedDestination } from "./lib/phone-pairing";
 import { bootstrapBrand, productName } from "./lib/brand";
-import { bootstrapPwaConfig, isRemotePwaMode, remoteFetch, type PwaPairingBootResult } from "./lib/pwa-config";
+import {
+  attemptPwaStorageBootAutoHeal,
+  bootstrapPwaConfig,
+  isRemotePwaMode,
+  remoteFetch,
+  type PwaPairingBootResult,
+} from "./lib/pwa-config";
 import { t } from "./lib/i18n";
 import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
@@ -81,6 +87,9 @@ async function chooseRoot(
   const pwaBoot = await pwaBootPromise;
   pwaPerf.mark("pwa_config_ready", pwaBoot.status);
   if (pwaBoot.status === "storage-error") {
+    if (attemptPwaStorageBootAutoHeal()) {
+      return null;
+    }
     await pageLanguage;
     pwaPerf.setBootPath("pair");
     return framed(<PairPage initialCode={null} reason={t("pair.pwa.storageBusy")} storageRetry />);
