@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ELEVATED_FLOAT } from "./elevated";
 import { MessageActions, menuOpensAbove, type MessageMenuItem } from "./MessageActions";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -62,23 +61,25 @@ describe("MessageActions", () => {
     expect(html).not.toContain("opacity-0");
   });
 
-  it("mirrors the row on the user side so it starts at the bubble", () => {
-    expect(render({ side: "user" })).toContain("flex-row-reverse");
-    expect(render({ side: "bot" })).not.toContain("flex-row-reverse");
-  });
-
-  it("floats over the row's corner on touch screens and phone widths instead of holding horizontal flex width", () => {
-    const botClasses = (render({ side: "bot", menu: [pin] }).match(/data-testid="message-actions"[^>]*class="([^"]*)"/) ?? render({ side: "bot", menu: [pin] }).match(/class="([^"]*)"[^>]*data-testid="message-actions"/))![1]!.split(" ");
-    const floatTokens = ELEVATED_FLOAT.split(" ").flatMap((token) => [`max-md:${token}`, `touch:${token}`]);
-    expect(botClasses).toEqual(expect.arrayContaining(["motion-reduce:transition-none", "max-md:absolute", "touch:absolute", "max-md:end-0", "touch:end-0", ...floatTokens]));
-    const userClasses = (render({ side: "user", menu: [pin] }).match(/data-testid="message-actions"[^>]*class="([^"]*)"/) ?? render({ side: "user", menu: [pin] }).match(/class="([^"]*)"[^>]*data-testid="message-actions"/))![1]!.split(" ");
-    expect(userClasses).toEqual(expect.arrayContaining(["max-md:absolute", "touch:absolute", "max-md:start-0", "touch:start-0"]));
+  it("floats as a top hover panel over the bubble on both bot and user sides without taking side flex width", () => {
+    const botHtml = render({ side: "bot", menu: [pin] });
+    const botClasses = (botHtml.match(/data-testid="message-actions"[^>]*class="([^"]*)"/) ?? botHtml.match(/class="([^"]*)"[^>]*data-testid="message-actions"/))![1]!.split(" ");
+    expect(botClasses).toEqual(expect.arrayContaining([
+      "absolute", "-top-4", "end-0", "rounded-full", "border", "border-hairline/50", "bg-menu", "shadow-(--shadow-float)", "motion-reduce:transition-none",
+    ]));
+    expect(botHtml).toContain('data-panel-position="top"');
+    const userHtml = render({ side: "user", menu: [pin] });
+    const userClasses = (userHtml.match(/data-testid="message-actions"[^>]*class="([^"]*)"/) ?? userHtml.match(/class="([^"]*)"[^>]*data-testid="message-actions"/))![1]!.split(" ");
+    expect(userClasses).toEqual(expect.arrayContaining([
+      "absolute", "-top-4", "end-0", "rounded-full", "border", "border-hairline/50", "bg-menu", "shadow-(--shadow-float)",
+    ]));
+    expect(userHtml).not.toContain('data-action-divider=""');
     for (const file of ["ChatBubble.tsx", "RoomTextMessage.tsx"]) {
       const source = readFileSync(join(here, file), "utf8");
       expect(source, file).toMatch(/tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 touch:hidden/);
-      expect(source, file).toContain("has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9");
+      expect(source, file).toContain("has-[[data-force-open]]:pt-6");
     }
-    expect(readFileSync(join(here, "ReplyBlocks.tsx"), "utf8")).toContain("has-[[data-force-open]]:max-md:pb-9 has-[[data-force-open]]:touch:pb-9");
+    expect(readFileSync(join(here, "ReplyBlocks.tsx"), "utf8")).toContain("has-[[data-force-open]]:pt-6");
     expect(readFileSync(join(here, "ChatBubble.tsx"), "utf8")).toContain('user ? "order-first me-2" : "ms-2"');
   });
 });

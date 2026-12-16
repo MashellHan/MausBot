@@ -2386,22 +2386,10 @@ body {
     --chat-bubble-inset: 40px;
   }
   [data-message-row] [data-testid="message-actions"] {
-    position: absolute;
-    bottom: -0.75rem;
-    border-radius: 9999px;
-    background: var(--color-composer);
-    padding: 0.125rem;
-    box-shadow: var(--shadow-float);
-    outline: 0.5px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
-  }
-  [data-look="message-bot"] [data-testid="message-actions"] {
-    inset-inline-end: 0;
-  }
-  [data-look="message-user"] [data-testid="message-actions"] {
-    inset-inline-start: 0;
+    max-width: calc(100vw - 1rem);
   }
   [data-message-row] [data-bubble-row]:has([data-force-open]) {
-    padding-bottom: 2.25rem;
+    padding-top: 1.5rem;
   }
   [data-message-row] [data-message-time] {
     display: none;

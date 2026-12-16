@@ -8,7 +8,7 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
-import { ReactionQuickBar } from "./Reactions";
+import { InlineQuickReactions, ReactAction, ReactionQuickBar } from "./Reactions";
 import { StreamingReplyContext } from "@/state/live-reply";
 
 export const ACTION_ICON = { size: 17, strokeWidth: 1.5 } as const;
@@ -81,7 +81,13 @@ function bubbleTextContainers(row: HTMLElement | null): HTMLElement[] {
 }
 
 function rowHasSelectableText(row: HTMLElement | null): boolean {
-  return bubbleTextContainers(row).some((bubble) => Boolean(bubble.textContent?.trim()));
+  return bubbleTextContainers(row).some((bubble) => {
+    const content = bubble.querySelector<HTMLElement>("[data-citation-source], .chat-md, .chat-text");
+    if (content) return Boolean(content.textContent?.trim());
+    const clone = bubble.cloneNode(true) as HTMLElement;
+    for (const actions of clone.querySelectorAll('[data-testid="message-actions"]')) actions.remove();
+    return Boolean(clone.textContent?.trim());
+  });
 }
 
 function selectAllRowText(row: HTMLElement | null) {
@@ -147,6 +153,7 @@ export function MessageActions({
   menu: items = [],
   contextItems = [],
   reactionTarget,
+  inlineReactions = side === "bot",
   children,
 }: {
   side: "user" | "bot";
@@ -157,6 +164,8 @@ export function MessageActions({
   contextItems?: MessageMenuItem[];
   /** When set, the long-press / context menu includes quick emoji reactions at the top. */
   reactionTarget?: MessageReactionTarget;
+  /** When true and `reactionTarget` is set, renders inline quick reactions + picker in the floating top panel. */
+  inlineReactions?: boolean;
   children?: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -316,7 +325,7 @@ export function MessageActions({
       }
       if (!canPointRef.current) return;
       const target = event.target;
-      if (!(target instanceof Element) || !target.closest("[data-chat-bubble]") || target.closest(INTERACTIVE) || target.closest(OWN_MENU_MEDIA)) return;
+      if (!(target instanceof Element) || inside(target) || !target.closest("[data-chat-bubble]") || target.closest(INTERACTIVE) || target.closest(OWN_MENU_MEDIA)) return;
       if (window.getSelection()?.toString().trim()) return;
       const box = rootRef.current?.getBoundingClientRect();
       if (!box) return;
@@ -487,16 +496,42 @@ export function MessageActions({
     </div>
   ) : null;
 
+  const childCount = Children.toArray(children).length;
+  const hasInlineReactions = Boolean(inlineReactions && reactionTarget);
+  const showReactionDivider = hasInlineReactions && (childCount > 0 || items.length > 0);
+  const [panelAnchor, setPanelAnchor] = useState<"start" | "end">("end");
+
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const panel = rootRef.current;
+    const hostBox = panel?.offsetParent instanceof HTMLElement
+      ? panel.offsetParent.getBoundingClientRect()
+      : panel?.parentElement?.getBoundingClientRect();
+    if (!panel || !hostBox) return;
+    const panelWidth = panel.getBoundingClientRect().width;
+    if (panelWidth <= 0) return;
+    const room = menuRoom(panel);
+    const rtl = getComputedStyle(panel).direction === "rtl";
+    const endLeft = rtl ? hostBox.left : hostBox.right - panelWidth;
+    const endRight = rtl ? hostBox.left + panelWidth : hostBox.right;
+    const startLeft = rtl ? hostBox.right - panelWidth : hostBox.left;
+    const startRight = rtl ? hostBox.right : hostBox.left + panelWidth;
+    const fitsEnd = endLeft >= room.left + MENU_EDGE_MARGIN && endRight <= room.right - MENU_EDGE_MARGIN;
+    const fitsStart = startLeft >= room.left + MENU_EDGE_MARGIN && startRight <= room.right - MENU_EDGE_MARGIN;
+    setPanelAnchor(fitsEnd ? "end" : fitsStart ? "start" : "end");
+  }, [shown, hasInlineReactions, childCount]);
+
   return (
     <div
       ref={rootRef}
       className={cn(
-        "relative flex items-center gap-0.5 self-end pb-0.5 transition-opacity duration-150 motion-reduce:transition-none empty:hidden max-md:absolute max-md:bottom-0.5 max-md:rounded-full max-md:bg-composer max-md:p-0.5 max-md:ring-[0.5px] max-md:ring-ink/10 max-md:shadow-(--shadow-float) touch:absolute touch:bottom-0.5 touch:rounded-full touch:bg-composer touch:p-0.5 touch:ring-[0.5px] touch:ring-ink/10 touch:shadow-(--shadow-float)",
-        mirrored ? "flex-row-reverse max-md:start-0 touch:start-0" : "max-md:end-0 touch:end-0",
-        shown ? "z-20 opacity-100" : "pointer-events-none opacity-0",
+        "popover-surface absolute -top-4 z-20 flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-hairline/50 bg-menu px-1 py-0.5 shadow-(--shadow-float) transition-opacity duration-150 motion-reduce:transition-none empty:hidden before:pointer-events-auto before:absolute before:-inset-x-1 before:-bottom-3 before:top-full before:content-['']",
+        panelAnchor === "end" ? "end-0" : "start-0",
+        shown ? "opacity-100" : "pointer-events-none opacity-0",
         className,
       )}
       data-testid="message-actions"
+      data-panel-position="top"
       inert={streaming || undefined}
       data-shown={shown ? "true" : undefined}
       data-force-open={!streaming && forceOpen ? "true" : undefined}
@@ -506,7 +541,20 @@ export function MessageActions({
         (document.activeElement as HTMLElement | null)?.blur();
       }}
     >
-      {drawn ? children : Children.toArray(children).map((_, index) => <span key={index} aria-hidden="true" className="size-7 shrink-0" />)}
+      {drawn ? (
+        <>
+          {hasInlineReactions && reactionTarget && (
+            <>
+              <InlineQuickReactions threadId={reactionTarget.threadId} message={reactionTarget.message} />
+              <ReactAction threadId={reactionTarget.threadId} message={reactionTarget.message} />
+              {showReactionDivider && <span aria-hidden="true" data-action-divider="" className="mx-0.5 h-4 w-px shrink-0 bg-hairline/60" />}
+            </>
+          )}
+          {children}
+        </>
+      ) : (
+        Children.toArray(children).map((_, index) => <span key={index} aria-hidden="true" className="size-7 shrink-0" />)
+      )}
       {items.length > 0 && (
         <button
           ref={moreRef}
