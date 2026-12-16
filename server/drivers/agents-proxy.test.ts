@@ -661,7 +661,7 @@ describe("agents-proxy MCP surface", () => {
       "chat_folders",
       "withdraw_waiting_thread",
       "start_thread",
-      "burst",
+      "swarm",
       "list_models",
       "vm_exec",
       "attach_file",

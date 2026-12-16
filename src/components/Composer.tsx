@@ -311,7 +311,6 @@ export function Composer({
   const commandCandidates = useMemo(() => composerSlashCandidates({
     slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, sideAvailable: side.available, threadCommandAvailable, slashSkills,
   }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, side.available, threadCommandAvailable, locale, slashSkills]);
-
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail(); const appChoices = useMentionApps(bot, Boolean(bot && !group && !/^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(bot.id)), text, bots, teammates.people);
