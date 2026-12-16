@@ -3006,6 +3006,7 @@
   "server.problem.stalled": "{bot} hatte ein Problem: Die Ausführung {where} wurde gestoppt, weil sie keine Aktivität mehr zeigte",
   "server.problem.stalledWhy": "{bot} hatte ein Problem: Die Ausführung {where} wurde gestoppt, weil sie keine Aktivität mehr zeigte: „{detail}“",
   "server.questions.notAsked": "Nicht gefragt (Voller Zugriff): {question}",
+  "server.questions.toRequester": "{name} gefragt, nicht dich: {question}",
   "server.queued.capacity": "In der Warteschlange. Startet, sobald dieser Bot einen freien Thread-Platz hat.",
   "server.queued.capacityStarter": "In der Warteschlange. Starter führt pro Bot einen Thread gleichzeitig aus, das hier startet also, sobald der laufende fertig ist. Ein größerer Plan führt mehr aus.",
   "server.queued.groupTurn": "In der Warteschlange. Die Raum-Durchläufe dieses Bots laufen einzeln; das hier startet, sobald der aktuelle fertig ist.",
