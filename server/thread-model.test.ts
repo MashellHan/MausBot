@@ -307,6 +307,27 @@ describe("threadModelFallback", () => {
     expect(threadModelFallback(spare, sonnet, engines({ spare: { ...signedOut, access: "custom" } }))).toBeNull();
   });
 
+  it("keeps a custom-routed catalog model on a signed-out engine, while official and unlisted models still fall back", () => {
+    const codexSignedOut = engine("codex", {
+      driverKind: "codex",
+      snapshot: snapshot({ authenticated: false }),
+      models: {
+        default: "gpt-5-codex",
+        options: [
+          { id: "gpt-5-codex", label: "GPT-5 Codex" },
+          { id: "raven::gpt-6.3-astra", label: "GPT-6.3 Astra (Raven)", custom: true },
+        ],
+      },
+    });
+    const raven: ModelSelection = { instanceId: "codex", model: "raven::gpt-6.3-astra" };
+    expect(threadModelFallback(raven, sonnet, engines({ codex: codexSignedOut }))).toBeNull();
+    expect(threadModelFallback(codex, sonnet, engines({ codex: codexSignedOut }))).toBe("signed-out");
+    expect(threadModelFallback({ instanceId: "codex", model: "raven::unlisted" }, sonnet, engines({ codex: codexSignedOut }))).toBe("signed-out");
+    expect(threadModelFallback(codex, raven, engines({ codex: codexSignedOut }))).toBe("signed-out");
+    const unavailable = engine("spare", { snapshot: snapshot({ state: "unavailable", reason: "missing" }) });
+    expect(threadModelFallback(spare, raven, engines({ spare: unavailable, codex: codexSignedOut }))).toBe("unavailable");
+  });
+
   it("never gives way to the same model", () => {
     expect(threadModelFallback(sonnet, sonnet, engines({ claude: undefined }))).toBeNull();
   });

@@ -43,13 +43,21 @@ export function confirmedAvailable(instance: Pick<SelectableInstance, "snapshot"
   return instance.snapshot.state === "available" && instance.snapshot.unverified !== true;
 }
 
-/** A custom endpoint brings its own credential, so its sign-in state does not count. */
-export function signedOut(instance: SelectableInstance): boolean {
-  return instance.snapshot.state === "available" && instance.access !== "custom" && instance.snapshot.authenticated === false;
+/** A model listed with `custom: true` routes to its own local or custom provider, not the engine's account login. */
+export function isCustomModelOption(instance: Pick<SelectableInstance, "models">, model: string | undefined): boolean {
+  return Boolean(model) && instance.models.options.some((option) => option.id === model && option.custom === true);
 }
 
-export function readyToRun(instance: SelectableInstance, context: DefaultSelectionContext = {}): boolean {
-  return instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && !signedOut(instance);
+/** A custom endpoint or a custom-routed catalog model brings its own credential, so account sign-in does not count. */
+export function signedOut(instance: SelectableInstance, model?: string): boolean {
+  return instance.snapshot.state === "available"
+    && instance.access !== "custom"
+    && instance.snapshot.authenticated === false
+    && !isCustomModelOption(instance, model);
+}
+
+export function readyToRun(instance: SelectableInstance, context: DefaultSelectionContext = {}, model?: string): boolean {
+  return instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && !signedOut(instance, model);
 }
 
 const defaultModel = (instance: SelectableInstance) => instance.models.default.trim()
@@ -68,7 +76,7 @@ export function selectDefaultModelSelection(
     if (
       instance?.snapshot.state !== "available" ||
       instance.enabled === false ||
-      signedOut(instance) ||
+      signedOut(instance, preferred.model) ||
       !preferred.model.trim() ||
       // A disallowed saved engine is unusable like an unavailable one: setup, never another provider.
       context.refusal?.(instance) !== undefined ||
