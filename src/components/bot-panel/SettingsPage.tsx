@@ -4,7 +4,7 @@ import { AppWindow, Archive, AudioLines, Bell, CircleCheck, ExternalLink, FileTe
 import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
 import { t } from "@/lib/i18n";
-import { modelLabel } from "@/lib/model-label";
+import { formatModelDisplay } from "@/lib/model-display";
 import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
 import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, type CallMode } from "@/lib/call-mode";
 import { callCapabilityHelp } from "@/lib/call-capability";
@@ -284,7 +284,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           hint={bot.soulDrift ? <span data-panel-soul-drift className="text-warning">{t("botIdentity.soul.externalEdit")}</span> : undefined}
           onClick={() => open("instructions")}
         />
-        <NavRow data-panel-row="model" icon={Sparkles} title={t("model.simple.model")} value={modelLabel(instance, selection.model)} onClick={() => open("model")} />
+        <NavRow data-panel-row="model" icon={Sparkles} title={t("model.simple.model")} value={formatModelDisplay(instance, selection).text} onClick={() => open("model")} />
         <NavRow data-panel-row="voice" icon={AudioLines} title={t("botPanel.page.voice")} value={callOptions.find((option) => option.value === callMode)?.label} onClick={() => open("voice")} />
       </SettingsGroup>
 
