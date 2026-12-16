@@ -9426,6 +9426,7 @@
   "server.problem.stalled": "{bot} hit a problem: its run {where} stopped after showing no activity",
   "server.problem.stalledWhy": "{bot} hit a problem: its run {where} stopped after showing no activity: \"{detail}\"",
   "server.questions.notAsked": "Not asked (Full access): {question}",
+  "server.questions.toRequester": "Asked {name}, not you: {question}",
   "server.queued.capacity": "Queued. Starts when this bot has a free thread slot.",
   "server.queued.capacityStarter": "Queued. Starter runs one thread at a time per bot, so this starts when the one running finishes. A bigger plan runs more.",
   "server.queued.groupTurn": "Queued. This bot's room turn runs one at a time; it starts when that finishes.",
