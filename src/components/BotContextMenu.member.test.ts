@@ -74,6 +74,32 @@ describe("a team bot's actions for a session without the admin scope", () => {
     fixture.personDefault = true;
     expect(render(chief)).not.toContain("Make this a regular bot");
   });
+
+  it("offers Archive and Delete to a personal-host Owner PWA session without exposing admin-only actions", async () => {
+    const { setActivePwaAuth } = await import("@/lib/pwa-transport");
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    try {
+      fixture.admin = false;
+      fixture.advanced = false;
+      const html = render(scout);
+      expect(html).toContain(">Delete</button>");
+      expect(html).toContain(">Archive</button>");
+      expect(html).not.toContain("Duplicate");
+      expect(html).not.toContain("Delete all conversations");
+    } finally {
+      setActivePwaAuth(null);
+    }
+  });
 });
 
 describe("Pin and Unpin in Simple", () => {

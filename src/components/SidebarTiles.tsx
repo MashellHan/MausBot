@@ -20,6 +20,7 @@ import { pinnedCircleDragClass, pinnedCircleDragHandlers, usePinnedCircleDrag, t
 import { RenameTitle } from "./RenameTitle";
 import { withSidebarMove } from "./sidebar-move";
 import { openBotContextMenu, useVisibleMessages, type BotRowProps } from "./Sidebar";
+import { useBotLongPress } from "./use-bot-long-press";
 import { sidebarBotStatus } from "./SidebarBotActivity";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { useBotUnread } from "./unread-notice";
@@ -62,6 +63,9 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ra
       reorder.onKeyDown?.(event);
     }
   };
+  const longPress = useBotLongPress(!renaming && !deleting, ({ x, y }) => {
+    onMenu({ botId: bot.id, x, y });
+  });
   const dot = (testId: string, tone: string) => <span data-testid={testId} aria-hidden="true" className={cn("absolute -end-0.5 -top-0.5 size-3 rounded-full", tone, RING)} />;
   return (
     <div
@@ -76,11 +80,22 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ra
       aria-keyshortcuts={drag && (prevId || nextId) ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
       title={tooltip}
       {...reorder}
-      onClick={(event: MouseEvent) => { if (!renaming && !(event.target instanceof HTMLInputElement)) open(); }}
+      onClick={(event: MouseEvent<HTMLDivElement>) => {
+        if (longPress.consumeClick(event)) return;
+        if (!renaming && !(event.target instanceof HTMLInputElement)) open();
+      }}
+      onTouchStart={longPress.onTouchStart}
+      onTouchMove={longPress.onTouchMove}
+      onTouchEnd={longPress.onTouchEnd}
+      onTouchCancel={longPress.onTouchCancel}
       onKeyDown={onKeyDown}
-      onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
+      onContextMenu={(event) => {
+        if (longPress.consumeContextMenu(event)) return;
+        openBotContextMenu(onMenu, bot.id, event);
+      }}
       className={cn(
         "flex h-[92px] w-[78px] shrink-0 cursor-pointer flex-col items-center rounded-[8px] px-1 pt-2 transition-colors duration-150", SIMPLE_ROW_FOCUS,
+        !renaming && "select-none [-webkit-touch-callout:none]",
         raw && primary ? "bg-transparent [--tile:var(--color-panel)] hover:bg-raised/50" : cn("bg-[var(--tile)]",
           selected ? "[--tile:var(--color-raised)]" : "[--tile:var(--color-panel)] hover:[--tile:color-mix(in_srgb,var(--color-raised)_50%,var(--color-panel))]"),
         pinnedCircleDragClass({ drag, dragging, drop }),

@@ -10,6 +10,7 @@ import { BotAvatar } from "./Avatar";
 import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow";
 import { sidebarBotStatus } from "./SidebarBotActivity";
 import { openBotContextMenu, useVisibleMessages, type MenuState } from "./Sidebar";
+import { useBotLongPress } from "./use-bot-long-press";
 
 /** The phone's home leads with the chief of staff, large and centred on the canvas like Grokbot. */
 export function PhoneHero({ bot, selected, deleting = false, onOpen, onMenu }: { bot: Bot; selected: boolean; deleting?: boolean; onOpen: () => void; onMenu: (menu: MenuState) => void }) {
@@ -19,6 +20,9 @@ export function PhoneHero({ bot, selected, deleting = false, onOpen, onMenu }: {
   const unread = botShowsUnread(bot);
   const { working, teammateWait } = sidebarBotStatus(bot, pendingQueued, visible);
   const showWorking = working || teammateWait;
+  const longPress = useBotLongPress(!deleting, ({ x, y }) => {
+    onMenu({ botId: bot.id, x, y });
+  });
   return (
     <div className="mb-1.5">
       <MobileSwipeReadRow enabled={!deleting} unread={unread} onToggleUnread={() => toggleBotUnread(bot, unread, dispatch)}>
@@ -28,10 +32,20 @@ export function PhoneHero({ bot, selected, deleting = false, onOpen, onMenu }: {
             data-sidebar-hero={bot.id}
             data-sidebar-bot-row={bot.id}
             aria-current={selected ? "page" : undefined}
-            onClick={onOpen}
-            onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
+            onClick={(event) => {
+              if (longPress.consumeClick(event)) return;
+              onOpen();
+            }}
+            onTouchStart={longPress.onTouchStart}
+            onTouchMove={longPress.onTouchMove}
+            onTouchEnd={longPress.onTouchEnd}
+            onTouchCancel={longPress.onTouchCancel}
+            onContextMenu={(event) => {
+              if (longPress.consumeContextMenu(event)) return;
+              openBotContextMenu(onMenu, bot.id, event);
+            }}
             className={cn(
-              "flex flex-col items-center gap-1.5 rounded-2xl px-6 py-1.5 text-center outline-none transition-[transform,background-color] duration-100 active:scale-[0.97] focus-visible:ring-1 focus-visible:ring-accent/60",
+              "flex select-none flex-col items-center gap-1.5 rounded-2xl px-6 py-1.5 text-center outline-none transition-[transform,background-color] duration-100 active:scale-[0.97] focus-visible:ring-1 focus-visible:ring-accent/60 [-webkit-touch-callout:none]",
               selected ? "bg-raised" : "hover:bg-raised/50",
             )}
           >

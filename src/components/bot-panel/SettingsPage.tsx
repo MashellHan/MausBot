@@ -11,6 +11,7 @@ import { callCapabilityHelp } from "@/lib/call-capability";
 import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
 import { requestNotificationPermission } from "@/lib/notify";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { currentTaskBot, useStore, type Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import type { ApprovalMode } from "../../../shared/approval-mode";
@@ -126,7 +127,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
   ];
-  const manages = !bot.defaultBot && ownerOrAdmin !== false;
+  const manages = !bot.defaultBot && (ownerOrAdmin !== false || (isRemotePwaMode() && !state.config?.team));
 
   const finishInstructions = () => {
     commitJob();

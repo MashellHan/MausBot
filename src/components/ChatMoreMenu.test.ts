@@ -18,11 +18,14 @@ const fixture = vi.hoisted(() => {
     find: vi.fn(),
     team: false,
     open: vi.fn(),
+    admin: true as boolean | null,
+    deletingBots: {} as Record<string, boolean>,
   };
 });
+vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, inspectorOpen: fixture.inspectorOpen, computerOpen: fixture.computerOpen, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, inspectorOpen: fixture.inspectorOpen, computerOpen: fixture.computerOpen, deletingBots: fixture.deletingBots, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
 });
 vi.mock("./conversation-share/conversation-share", async (importOriginal) => ({
   ...await importOriginal<typeof import("./conversation-share/conversation-share")>(),
@@ -79,6 +82,8 @@ beforeEach(() => {
   fixture.savePanel.mockClear();
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: fixture.savePanel });
   fixture.team = false;
+  fixture.admin = true;
+  fixture.deletingBots = {};
   fixture.open.mockClear();
   fixture.dispatch.mockClear();
   fixture.find.mockClear();
@@ -97,7 +102,7 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
 
   it("offers threads in Simple mode, and Usage and the Inspector unlocked", () => {
     const menu = menuOf(createElement(ChatMoreMenu, { bot }));
-    expect(keys(menu.items)).toEqual(["find", "new-thread", "threads", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector"]);
+    expect(keys(menu.items)).toEqual(["find", "new-thread", "threads", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector", "delete-bot"]);
     for (const item of menu.items) {
       expect(item.disabled, item.key).toBeFalsy();
       expect(item.heading ?? "", item.key).not.toBe("In Advanced mode");
@@ -179,7 +184,7 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
 
   it("leaves All threads out while the bot has one thread", () => {
     const single = { ...bot, threadId: "main", tasks: [task("main", "Our chat", 1), task("routine", "Morning digest", 5, { routineRunId: "run-1" })] };
-    expect(keys(menuOf(createElement(ChatMoreMenu, { bot: single })).items)).toEqual(["find", "new-thread", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector"]);
+    expect(keys(menuOf(createElement(ChatMoreMenu, { bot: single })).items)).toEqual(["find", "new-thread", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector", "delete-bot"]);
     expect(keys(menuOf(createElement(ChatMoreMenu, { bot: { ...bot, tasks: undefined } })).items)).not.toContain("threads");
   });
 
@@ -250,7 +255,7 @@ describe("ChatHeaderMenu, Advanced mode's header ⋯", () => {
   it("keeps main's items, trigger and hover menu below the header", () => {
     fixture.advanced = true;
     const menu = menuOf(createElement(ChatHeaderMenu, { bot }));
-    expect(keys(menu.items)).toEqual(["find", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector"]);
+    expect(keys(menu.items)).toEqual(["find", "start-fresh", "pin-thread", "as-template", "copy", "download", "activity", "inspector", "delete-bot"]);
     expect(menu.items.find((item) => item.key === "inspector")).toMatchObject({ separatorBefore: true });
     expect(menu.items.every((item) => !item.disabled && item.heading !== "In Advanced mode")).toBe(true);
     expect(menu).toMatchObject({ placement: "below", openOnHover: true });
@@ -358,9 +363,20 @@ describe("ChatMoreMenu in remote PWA mode", () => {
       expect(itemKeys).toContain("copy");
       expect(itemKeys).toContain("download");
       expect(itemKeys).toContain("activity");
+      expect(itemKeys).toContain("delete-bot");
       expect(itemKeys).not.toContain("model");
       expect(itemKeys).not.toContain("computer");
       expect(itemKeys).not.toContain("inspector");
+      fixture.admin = false;
+      const ownerPwaDelete = menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items.find((item) => item.key === "delete-bot");
+      expect(ownerPwaDelete).toMatchObject({ danger: true, separatorBefore: true, disabled: false });
+      expect(keys(menuOf(createElement(ChatMoreMenu, { bot: { ...bot, defaultBot: {} }, phoneHeader: true })).items)).not.toContain("delete-bot");
+      fixture.deletingBots = { pepper: true };
+      expect(menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items.find((item) => item.key === "delete-bot")).toMatchObject({ disabled: true, danger: true });
+      fixture.deletingBots = {};
+      fixture.team = true;
+      expect(keys(menuOf(createElement(ChatMoreMenu, { bot, phoneHeader: true })).items)).not.toContain("delete-bot");
+      fixture.team = false;
       const extraMenu = menuOf(createElement(ChatMoreMenu, {
         bot,
         phoneHeader: true,
