@@ -630,6 +630,29 @@ describe("the model picker in Simple mode", () => {
     expect(render(forBot, { contained: true }).html).toContain(">Gemini 3.8 Flash</span><span class=\"shrink-0 whitespace-pre\"> · Medium</span>");
   });
 
+  it("shows normalized Raven route and default or explicit variant tier on SimpleModelTrigger across drivers", () => {
+    const variants = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
+    const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
+    fixture.instances = [
+      {
+        ...engine("antigravity", "antigravityAgent", "Google Gemini", "subscription", [
+          { id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, variants, providerRoute: ravenRoute },
+        ]),
+        capabilities: { modelVariants: true },
+      },
+      {
+        ...engine("opencode", "opencodeGo", "OpenCode", "api", [
+          { id: "raven/gemini-4-neon", label: "Raven · Gemini 4 Neon", custom: true, variants, providerRoute: ravenRoute },
+        ]),
+        capabilities: { modelVariants: true },
+      },
+    ];
+    const agyUnset = { ...bot(undefined, "antigravity", "gemini-4-neon"), modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } };
+    expect(render(agyUnset, { contained: true }).html).toContain(">Raven · Gemini 4 Neon</span><span class=\"shrink-0 whitespace-pre\"> · Medium</span>");
+    const openCodeHigh = { ...bot(undefined, "opencode", "raven/gemini-4-neon"), modelSelection: { instanceId: "opencode", model: "raven/gemini-4-neon", variant: "high" } };
+    expect(render(openCodeHigh, { contained: true }).html).toContain(">Raven · Gemini 4 Neon</span><span class=\"shrink-0 whitespace-pre\"> · High</span>");
+  });
+
   it("lists an Antigravity model once and takes its thinking level from the thinking row (#4160)", () => {
     const variants = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }];
     fixture.instances = [{ ...engine("antigravity", "antigravityAgent", "Google Gemini", "subscription", [

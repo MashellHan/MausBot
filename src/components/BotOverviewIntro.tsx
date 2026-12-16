@@ -13,8 +13,7 @@ import { api, useStore, type Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { useMarkBotRead } from "./use-mark-bot-read";
 import { ModelPicker } from "./ModelPicker";
-import { effortLabel } from "./ModelReasoningControls";
-import { modelName } from "@/lib/simple-model-menu";
+import { formatModelDisplay } from "@/lib/model-display";
 import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { RowIcon } from "./bot-panel/rows";
 import { MiniAppIcon, iconKindForApp } from "./mini-apps/MiniAppIcon";
@@ -26,11 +25,16 @@ function OverviewModel({ bot }: { bot: Bot }) {
   const [expanded, setExpanded] = useState(false);
   const selection = bot.modelSelection;
   const instance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
-  const model = modelName(instance, selection.model, selection.variant);
+  const display = formatModelDisplay(instance, selection, { includeDefaultEffort: true });
+  const hasVariants = Boolean(
+    instance?.capabilities?.modelVariants
+    || instance?.models.options.find((candidate) => candidate.id === selection.model)?.variants?.length,
+  );
   const levels = pickerModelEffortLevels(instance, selection.model);
-  const effort = selection.effort ? effortLabel(selection.effort, Boolean(instance) && !levels.includes(selection.effort)) : t("settings.newBotEffort.default");
-  const reasoning = selection.model && (levels.length || selection.effort) && !instance?.capabilities?.modelVariants
-    ? `${t("model.simple.reasoning")} · ${effort}` : null;
+  const effortReasoning = !hasVariants && selection.model && (levels.length > 0 || selection.effort) && display.tier
+    ? `${t("model.simple.reasoning")} · ${display.tier}` : null;
+  const primary = hasVariants ? display.text : display.base;
+  const tooltip = effortReasoning ? `${primary} · ${effortReasoning}` : primary;
 
   return <section data-panel-card="model">
     <button type="button" aria-expanded={expanded} aria-controls="bot-overview-model-content" onClick={() => setExpanded((open) => !open)}
@@ -39,8 +43,8 @@ function OverviewModel({ bot }: { bot: Bot }) {
       <span className="min-w-0 flex-1">
         <span data-panel-model-title="" className="block text-[15px] font-semibold text-ink">{t("model.simple.model")}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-secondary">
-          <span className="min-w-0 truncate" title={model}>{model}</span>
-          {reasoning && <span className="shrink-0">· {reasoning}</span>}
+          <span className="min-w-0 truncate" title={tooltip}>{primary}</span>
+          {effortReasoning && <span className="shrink-0">· {effortReasoning}</span>}
         </span>
       </span>
       <ChevronDown size={16} className={cn("shrink-0 text-ink-secondary transition-transform", expanded && "rotate-180")} aria-hidden="true" />

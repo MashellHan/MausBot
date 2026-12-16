@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { Bot, InstanceInfo } from "@/state/store";
 import { engineDisplayName, isCustomOnly } from "@/lib/engine-rail";
+import { cleanModelOptionLabel } from "@/lib/model-display";
 import { modelName } from "@/lib/simple-model-menu";
 import { t } from "@/lib/i18n";
 import { needsCli, needsSignIn } from "./EngineSetup";
@@ -158,7 +159,7 @@ export function ModelSettingsPanel({ bot, instances, disabled, attention, summar
         {!selected && <option value="current" disabled>{showingSaved
           ? modelName(active, selection.model, selection.variant) : t("model.choose")}</option>}
         {choices.map((choice) => <option key={choice.value} value={choice.value} disabled={choice.disabled}>
-          {choice.option.label}{choice.option.protocolUnsupported ? ` · ${t("model.simple.unavailable")}` : ""}
+          {cleanModelOptionLabel(choice.option)}{choice.option.protocolUnsupported ? ` · ${t("model.simple.unavailable")}` : ""}
         </option>)}
       </Select>
     </label>
