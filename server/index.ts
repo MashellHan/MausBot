@@ -8742,14 +8742,21 @@ async function interruptRoutineGroupGoal(
     if (owner && directRequestOwners.get(threadId)?.origin?.kind !== "user") await interruptDirectThread(owner.id, threadId);
     return;
   }
-  const speaker = groupSpeakers.get(threadId);
-  const bot = speaker ? store.bot(speaker.botId) : undefined;
+  const targets = parallelRoomSlots.execThreadIds(threadId).map((execThreadId) => {
+    const speaker = groupSpeakers.get(execThreadId);
+    const bot = speaker ? store.bot(speaker.botId) : undefined;
+    return {
+      execThreadId,
+      instance: bot ? runningTurnInstance(bot, execThreadId) : undefined,
+    };
+  });
   cancelGroupTurnOperations(groupId, threadId, outcome);
+  await Promise.all(targets.map(async ({ execThreadId, instance }) => {
+    revokeInternalCapabilitiesForThread(execThreadId);
+    await instance?.adapter.interruptTurn(execThreadId).catch(() => {});
+    closeOpenApprovals(execThreadId);
+  }));
   revokeInternalCapabilitiesForThread(threadId);
-  await (bot ? runningTurnInstance(bot, threadId) : null)
-    ?.adapter.interruptTurn(threadId)
-    .catch(() => {});
-  closeOpenApprovals(threadId);
 }
 
 /** Cancellation flags flip synchronously; the awaited work only drains capabilities and interrupts started processes. */
