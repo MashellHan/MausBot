@@ -8641,7 +8641,6 @@
   "activity.tool.team.react": "반응",
   "folder.dropOut": "폴더에서 빼기",
   "model.switch.botModelKept": "이 채팅만 전환했습니다. 룸에서 사용하는 {name}의 자체 모델은 그대로 유지되었습니다.",
-  "native.splash.restoringBackup": "백업을 복원하는 중입니다. 몇 분 정도 걸릴 수 있습니다.",
   "task.bulk.archive": "{count}개 보관",
   "task.bulk.archiveResult": "보관됨: {count}개.",
   "voice.callPause": "말을 멈춘 뒤 대기 시간",
