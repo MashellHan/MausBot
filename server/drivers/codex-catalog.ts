@@ -15,6 +15,7 @@ import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { unconfirmedModelCatalog } from "../startup-model-catalog.ts";
 import { codexInjectHost, codexLocalProviderArgs, localProviderRoute, mergeLocalInject } from "./local-inject.ts";
 import { configuredProviderRoute, loopbackOriginTag, providerLabel } from "../model-provider-routes.ts";
+import { JSON_BODY_LIMIT_BYTES, readBoundedJson } from "./openai-chat-fetch.ts";
 
 export const STATIC_CODEX_MODELS: ModelCatalog = {
   default: "gpt-5.6-sol",
@@ -760,7 +761,7 @@ async function probeProviderModels(
     const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "manual" });
     if (!response.ok) return [];
     const models: Array<{ model: string; facts: CatalogFacts }> = [];
-    for (const record of modelRecords(await response.json())) {
+    for (const record of modelRecords(await readBoundedJson(response, JSON_BODY_LIMIT_BYTES))) {
       const row = record && typeof record === "object" ? record as Record<string, unknown> : undefined;
       const id = typeof record === "string" ? record : row?.id ?? row?.slug;
       if (typeof id === "string" && MODEL_ID.test(id)) models.push({ model: id, facts: row ? modelFacts(row, provider) : {} });

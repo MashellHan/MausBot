@@ -27,11 +27,12 @@ export function choiceIsSelected(choice: ModelChoice, selection: ModelSelection)
 }
 
 export function pickerModelEffortLevels(instance: InstanceInfo | undefined, model: string) {
-  const option = instance?.models.options.find((candidate) => candidate.id === model);
+  const options = instance?.models?.options;
+  const option = options?.find((candidate) => candidate.id === model);
   if (instance?.driverKind === "codex" && option?.custom && option.providerRoute?.provenance !== "configured") {
     return option.effortLevels ?? [];
   }
-  return modelEffortLevels(instance?.models.options, model, instance?.capabilities?.effortLevels);
+  return modelEffortLevels(options, model, instance?.capabilities?.effortLevels);
 }
 
 export function modelSelectionForPick(selection: ModelSelection, instance: InstanceInfo, model: string): ModelSelection {
