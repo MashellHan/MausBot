@@ -6766,7 +6766,7 @@ bus.subscribe((event: RuntimeEvent) => {
         const trace = usageTrace.settle(booked.threadId);
         const reported = sessionTurnModels.get(booked.threadId); sessionTurnModels.delete(booked.threadId);
         const ran = { instanceId: event.providerInstanceId ?? booked.instanceId, turnId: event.turnId };
-        const billed = (model: string, sessionModel?: typeof reported) => { const billing = openCodeTurnBilling({ ...booked, model }, { ...ran, billing: registry.lastSnapshot(ran.instanceId)?.billing }, sessionModel); return billing ? { billing } : {}; };
+        const billed = (model: string, sessionModel?: typeof reported) => openCodeTurnBilling({ ...booked, model }, { ...ran, billing: registry.lastSnapshot(ran.instanceId)?.billing }, sessionModel);
         if (event.modelUsage) {
           for (const [model, share] of Object.entries(event.modelUsage)) {
             bookTurnUsage({ ...booked, model, ...billed(model), input: share.input, output: share.output, cachedInput: share.cachedInput, costUsd: share.costUsd }, true, undefined, trace);

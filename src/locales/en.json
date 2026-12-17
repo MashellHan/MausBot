@@ -8021,6 +8021,7 @@
   "planUsage.signInAgain": "Sign in again in {provider}",
   "planUsage.spendAmounts": "{used} of {limit} spent",
   "planUsage.subtitle": "Remaining allowance on each signed-in provider. 5-hour and weekly windows, when that plan has them.",
+  "planUsage.creditsAvailable": "Credits available",
   "planUsage.title": "Plan usage",
   "planUsage.used": "{used}% used",
   "planUsage.weekly": "Weekly",

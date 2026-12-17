@@ -7,6 +7,9 @@ import { setLocale } from "@/lib/i18n";
 
 const calls: Array<{ path: string; background: boolean }> = [];
 let used = 32;
+let driver = "claude";
+let codexCredits: true | undefined;
+let weeklyLeft: number | null = null;
 let failing = false;
 let cutShort = false;
 let asleep = false;
@@ -28,9 +31,10 @@ vi.mock("@/state/store", async (actual) => ({
     return {
       fetchedAt: new Date().toISOString(),
       providers: [{
-        id: "claude", name: "Claude", driver: "claude", plan: "Pro", ok: true, error: null, extra: [],
+        id: driver, name: driver === "codex" ? "ChatGPT plan" : "Claude", driver, plan: "Pro", ok: true, error: null, extra: [],
+        codexCredits,
         fiveHour: { available: true, remainingPercent: 100 - used, usedPercent: used, resetsAt: null },
-        weekly: { available: false, remainingPercent: null, usedPercent: null, resetsAt: null },
+        weekly: { available: weeklyLeft !== null, remainingPercent: weeklyLeft, usedPercent: weeklyLeft === null ? null : 100 - weeklyLeft, resetsAt: null },
       }],
     };
   }),
@@ -59,6 +63,9 @@ beforeEach(() => {
   setLocale("en");
   calls.length = 0;
   used = 32;
+  weeklyLeft = null;
+  driver = "claude";
+  codexCredits = undefined;
   failing = false;
   cutShort = false;
   asleep = false;
@@ -179,4 +186,58 @@ it("never lets a background read replace a Refresh the person pressed, and keeps
   await act(async () => { answer!(undefined); });
   expect(meter()).toBe("70");
   expect(refreshButton()?.disabled).toBe(false);
+});
+
+it("draws weekly allowance outside five-hour allowance and updates both on refresh", async () => {
+  weeklyLeft = 20;
+  used = 50;
+  await mount();
+  const arc = (name: string) => host.querySelector(`[data-plan-ring="${name}"] [stroke-dasharray]`);
+  const weekly = arc("weekly");
+  const short = arc("fiveHour");
+  expect(weekly?.getAttribute("stroke-dasharray")).toBe("20 100");
+  expect(short?.getAttribute("stroke-dasharray")).toBe("50 100");
+  expect(Number(weekly?.getAttribute("r"))).toBeGreaterThan(Number(short?.getAttribute("r")));
+  expect(weekly?.closest(".text-warning")).toBeTruthy();
+  expect(short?.closest(".text-success")).toBeTruthy();
+  expect(host.querySelector('[role="meter"][aria-label="Weekly"]')?.getAttribute("aria-valuetext")).toBe("20% left");
+
+  weeklyLeft = 100;
+  used = 81;
+  await tick(PLAN_USAGE_REFRESH_MS);
+  expect(arc("weekly")?.getAttribute("stroke-dasharray")).toBe("100 100");
+  expect(arc("fiveHour")?.getAttribute("stroke-dasharray")).toBe("19 100");
+  expect(arc("fiveHour")?.closest(".text-danger")).toBeTruthy();
+  expect(host.textContent).toContain("19% left");
+});
+
+it("distinguishes an exhausted window from an unreported one", async () => {
+  used = 100;
+  await mount();
+  expect(host.querySelector('[data-plan-ring="weekly"]')).toBeNull();
+  const ring = host.querySelector('[data-plan-ring="fiveHour"]');
+  expect(ring?.classList.contains("text-danger")).toBe(true);
+  expect(ring?.querySelector("[stroke-dasharray]")).toBeNull();
+  expect(host.textContent).toContain("0% left");
+  expect(host.textContent).toContain("Not reported by this plan");
+});
+
+it("shows available credits alongside exhausted Codex windows and drops the label on refresh", async () => {
+  used = 100;
+  weeklyLeft = 0;
+  driver = "codex";
+  codexCredits = true;
+  await mount();
+  expect(host.textContent).toContain("Credits available");
+  expect(host.textContent?.match(/0% left/g)).toHaveLength(2);
+
+  codexCredits = undefined;
+  await tick(PLAN_USAGE_REFRESH_MS);
+  expect(host.textContent).not.toContain("Credits available");
+});
+
+it("ignores the Codex credit flag on other providers", async () => {
+  codexCredits = true;
+  await mount();
+  expect(host.textContent).not.toContain("Credits available");
 });
