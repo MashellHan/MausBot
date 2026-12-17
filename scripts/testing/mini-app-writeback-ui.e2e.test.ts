@@ -72,15 +72,9 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       };
 
       // Boot-time unengaged write attempt & forged userActivated postMessage must fail with not_engaged (403).
-      setTimeout(function () {
-        mausApp.actions.invoke({
-          kind: "update-record", table: "work_threads", where: { id: "t1" }, set: { status: "spoofed" }
-        }, nextKey("boot")).then(function (res) {
-          bootOut.textContent = JSON.stringify({ ok: true, res: res });
-        }).catch(function (err) { bootOut.textContent = formatErr(err); });
-      }, 60);
-
-      setTimeout(function () {
+      // Run spoof-probe only after boot-probe settles so ui/notifications/initialized has reached the host
+      // (avoiding a 503 action_unavailable race under slow CI startup) while the frame is still unengaged.
+      function runSpoofProbe() {
         var reqId = nextKey("spoof-msg");
         function onReply(event) {
           var d = event && event.data;
@@ -99,7 +93,17 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
           userActivated: true,
           action: { kind: "update-record", table: "work_threads", where: { id: "t1" }, set: { status: "spoofed" } }
         }, "*");
-      }, 80);
+      }
+
+      setTimeout(function () {
+        mausApp.actions.invoke({
+          kind: "update-record", table: "work_threads", where: { id: "t1" }, set: { status: "spoofed" }
+        }, nextKey("boot")).then(function (res) {
+          bootOut.textContent = JSON.stringify({ ok: true, res: res });
+        }).catch(function (err) {
+          bootOut.textContent = formatErr(err);
+        }).then(runSpoofProbe);
+      }, 60);
 
       document.getElementById("btn-single").addEventListener("click", async function () {
         singleOut.textContent = "running";
@@ -233,7 +237,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
         await expect.poll(async () => {
           for (const frame of page.frames.all()) {
             if (frame.id === page.frames.mainFrameId) continue;
-            if (await page.evaluate(`Boolean(document.getElementById("btn-single"))`, { frameId: frame.id }).catch(() => false)) {
+            if (await page.evaluate(`Boolean(document.getElementById("btn-single")) && window.innerWidth > 0 && window.innerHeight > 0`, { frameId: frame.id }).catch(() => false)) {
               id = frame.id;
               return true;
             }
@@ -247,6 +251,13 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
 
       const readFrameText = (id: string) =>
         page.evaluate(`document.getElementById(${JSON.stringify(id)})?.textContent ?? ""`, { frameId: appFrameId }) as Promise<string>;
+
+      const assertBootAndSpoofProbesRejected = async () => {
+        await expect.poll(async () => (await readFrameText("boot-probe")) !== "pending" ? await readFrameText("boot-probe") : "", { timeout: 10_000 }).not.toBe("");
+        expect(JSON.parse(await readFrameText("boot-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
+        await expect.poll(async () => (await readFrameText("spoof-probe")) !== "pending" ? await readFrameText("spoof-probe") : "", { timeout: 10_000 }).not.toBe("");
+        expect(JSON.parse(await readFrameText("spoof-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
+      };
 
       const buttonViewportPoint = async (id: string) => {
         const hostRect = await page.evaluate(
@@ -271,10 +282,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
 
       // 1. Negative boundaries: unengaged boot-time invocation & forged userActivated postMessage must fail with not_engaged (403).
       stage = "bootAndSpoofProbes";
-      await expect.poll(async () => (await readFrameText("boot-probe")) !== "pending" ? await readFrameText("boot-probe") : "", { timeout: 10_000 }).not.toBe("");
-      expect(JSON.parse(await readFrameText("boot-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
-      await expect.poll(async () => (await readFrameText("spoof-probe")) !== "pending" ? await readFrameText("spoof-probe") : "", { timeout: 10_000 }).not.toBe("");
-      expect(JSON.parse(await readFrameText("spoof-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
+      await assertBootAndSpoofProbesRejected();
 
       // 2. Host window blur -> pointer moves across host edge onto iframe -> window focus reactivation -> direct click inside srcdoc iframe.
       stage = "focusHoverClick";
@@ -346,13 +354,17 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await selectAppTab(fixture.installed.app.id);
       await expect.poll(() => page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: 10_000 }).toBe(true);
       await new Promise((resolve) => setTimeout(resolve, 950));
+      await expect.poll(() => page.evaluate(`document.querySelectorAll('#omb-app-frames-leaving iframe').length`), { timeout: 5_000 }).toBe(0);
       const rowsAfterRetire = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsAfterRetire.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);
 
       // 4d. Disconnected / removed iframe must never mutate the dataset.
+      // Wait for boot/spoof probes on the newly mounted frame to settle as not_engaged (403)
+      // before clicking btn-schedule-probe (which engages the frame).
       stage = "disconnectedNegative";
       await selectAppTab(published.app.id);
       appFrameId = await locateWorkTrackerFrame();
+      await assertBootAndSpoofProbesRejected();
       await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: 5_000 }).toBe("armed");
       await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe')?.remove(); true`);
