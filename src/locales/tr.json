@@ -6912,7 +6912,6 @@
   "activity.tool.team.react": "Tepki ver",
   "folder.dropOut": "Klasörden çıkar",
   "model.switch.botModelKept": "Yalnızca bu sohbet değiştirildi. Odalarının kullandığı {name} botunun kendi modeli olduğu gibi kaldı.",
-  "native.splash.restoringBackup": "Yedeğiniz geri yükleniyor. Bu birkaç dakika sürebilir.",
   "task.bulk.archive": "{count} öğeyi arşivle",
   "task.bulk.archiveResult": "Arşivlendi: {count}.",
   "voice.callPause": "Konuşmayı bıraktıktan sonraki bekleme",

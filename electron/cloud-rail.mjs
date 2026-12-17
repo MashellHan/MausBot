@@ -79,10 +79,10 @@ const unlisted = (entry, { clouds, home, mine }) => Array.isArray(clouds) && (en
  * device, each with its places as they were kept: grouped by account after these (withAccounts). `profiles`: the workspaces
  * of this computer's own it may open (local-profiles.mjs; `active`: the one on screen, `settling`: it opens once that bot
  * finishes): first once My Cloud is home, as This computer was, else right after This computer. `computerSettling`: This
- * computer opens once that bot finishes.
- * @param {{ saved: { environments: any[], activeId: string }, home?: string | null, mine?: string | null, state?: any, offers?: (entry: any) => boolean, waiting?: (id: string) => boolean, accounts?: any[], profiles?: Array<{ id: string, name?: string | null, color?: string | null, swatch?: string | null, active?: boolean, settling?: string }>, computerSettling?: string | null }} input
+ * computer opens once that bot finishes. `restoring`: the circle whose server installs a restored backup as it starts.
+ * @param {{ saved: { environments: any[], activeId: string }, home?: string | null, mine?: string | null, state?: any, offers?: (entry: any) => boolean, waiting?: (id: string) => boolean, accounts?: any[], profiles?: Array<{ id: string, name?: string | null, color?: string | null, swatch?: string | null, active?: boolean, settling?: string }>, computerSettling?: string | null, restoring?: string | null }} input
  */
-export function railPlaces({ saved, home = null, mine = null, state = null, offers = () => false, waiting = () => false, serverStatuses = null, accounts = [], profiles = [], computerSettling = null }) {
+export function railPlaces({ saved, home = null, mine = null, state = null, offers = () => false, waiting = () => false, serverStatuses = null, accounts = [], profiles = [], computerSettling = null, restoring = null }) {
   const connected = state?.status === "connected" ? state : null;
   const clouds = Array.isArray(connected?.clouds) ? connected.clouds : [];
   const serverStatus = Array.isArray(serverStatuses) ? new Map(serverStatuses.map(item => [item.id, item])) : null;
@@ -108,8 +108,9 @@ export function railPlaces({ saved, home = null, mine = null, state = null, offe
   const all = home ? [...own, ...places] : [{ id: computer.id, name: computer.name, color, kind: "computer", opens: true, paint: railPaint(placeLook(computer), color),
     ...(saved.activeId === environments.LOCAL_ID && !profileShown ? { active: true } : {}), ...(waiting(computer.id) ? { attention: true } : {}),
     ...(typeof computerSettling === "string" ? { settling: computerSettling } : {}) }, ...own, ...places];
-  if (accounts.length) return withAccounts(all, { saved, accounts, email: state?.account?.email ?? null });
-  return all.length < (clouds.some(ownCloud) ? 1 : RAIL_MIN_PLACES) ? [] : all;
+  const marked = restoring ? all.map(place => (place.id === restoring ? { ...place, restoring: true } : place)) : all;
+  if (accounts.length) return withAccounts(marked, { saved, accounts, email: state?.account?.email ?? null });
+  return marked.length < (clouds.some(ownCloud) ? 1 : RAIL_MIN_PLACES) ? [] : marked;
 }
 
 /** What buying another Cloud looks like from a page: no account, address or checkout page, only what the sheet says. */

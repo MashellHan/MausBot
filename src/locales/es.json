@@ -7418,7 +7418,6 @@
   "activity.tool.team.react": "Reaccionar",
   "folder.dropOut": "Quitar de la carpeta",
   "model.switch.botModelKept": "Solo cambió este chat. El modelo propio de {name}, que usan sus salas, siguió igual.",
-  "native.splash.restoringBackup": "Restaurando tu copia de seguridad. Esto puede tardar unos minutos.",
   "task.bulk.archive": "Archivar {count}",
   "task.bulk.archiveResult": "Archivadas: {count}.",
   "voice.callPause": "Espera después de dejar de hablar",

@@ -27,3 +27,10 @@ test("the page speaks the app's language, with the log's link where the sentence
     '<p style="color:#fcfcfc99;line-height:1.5">Outro processo respondeu às verificações de integridade em todas as portas do MausBot — provavelmente uma segunda cópia do app ou outro programa nas portas 8799–28799. Feche esse programa. Depois, saia do MausBot e abra novamente. '
     + `Se isso continuar acontecendo, confira ${logLink}.</p>`);
 });
+
+test("a start that was installing a restored backup says so in place of the usual reason", () => {
+  const html = decodeURIComponent(buildErrorPage({ allPortsOccupied: true, logDir, restore: "This computer didn't open because it couldn't finish restoring a backup." }).replace(/^data:text\/html;charset=utf-8,/, ""));
+  assert.ok(html.includes("This computer didn&#39;t open because it couldn&#39;t finish restoring a backup.") || html.includes("This computer didn't open because it couldn't finish restoring a backup."));
+  assert.ok(!html.includes("Every OpenMausBot port answered"));
+  assert.ok(!html.includes("Every MausBot port answered"));
+});
