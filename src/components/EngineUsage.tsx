@@ -166,7 +166,7 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
       ) : (
         <>
           {usageRows(limit).map((row) => (
-            <div key={row.window} data-usage-row={row.window} className="flex flex-col gap-1.5">
+            <div key={`${row.meter ?? ""}:${row.window}`} data-usage-row={row.window} className="flex flex-col gap-1.5">
               <div className="flex items-baseline gap-3 text-[12px] leading-4">
                 <span className="shrink-0 text-ink-secondary">{windowLabel(row.window, row.meter ?? limit.meter)}</span>
                 <span className={cn("ms-auto min-w-0 truncate text-end tabular-nums", row.tone === "fine" ? "text-ink" : TONE_INK[row.tone])}>
