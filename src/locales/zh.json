@@ -13098,7 +13098,6 @@
   "activity.tool.team.react": "回应表情",
   "folder.dropOut": "移出文件夹",
   "model.switch.botModelKept": "仅切换了当前对话。{name} 自身及所在群组使用的默认模型保持不变。",
-  "native.splash.restoringBackup": "正在恢复你的备份。这可能需要几分钟。",
   "task.bulk.archive": "归档 {count}",
   "task.bulk.archiveResult": "已归档：{count}。",
   "voice.callPause": "停止说话后的等待",

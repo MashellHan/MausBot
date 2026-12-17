@@ -112,4 +112,64 @@ describe("ChatMoreMenu delete bot confirmation", () => {
     });
     expect(dispatched).toContainEqual({ type: "deleteBot", botId: "pepper" });
   });
+
+  it("closes ConfirmDialog on Cancel without dispatching deleteBot", async () => {
+    const dispatched: Action[] = [];
+    const state: AppState = { ...initialState, bots: [bot], selectedId: bot.id };
+    await act(async () => {
+      root.render(
+        h(BotEditorStore, {
+          value: {
+            state,
+            dispatch: (action: Action) => { dispatched.push(action); },
+            flushBotPatches: async () => null,
+            refreshInstances: async () => {},
+            refreshModels: async () => {},
+          },
+          children: h(ChatMoreMenu, { bot, phoneHeader: true }),
+        }),
+      );
+    });
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("button")!.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-menu-key="delete-bot"]')!.click();
+    });
+
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    const cancelBtn = [...dialog!.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Cancel");
+    expect(cancelBtn).toBeDefined();
+    await act(async () => {
+      cancelBtn!.click();
+    });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(dispatched).toEqual([]);
+  });
+
+  it("hides Delete bot in ChatMoreMenu for a protected defaultBot", async () => {
+    const defaultBot: Bot = { ...bot, defaultBot: {} };
+    const state: AppState = { ...initialState, bots: [defaultBot], selectedId: defaultBot.id };
+    await act(async () => {
+      root.render(
+        h(BotEditorStore, {
+          value: {
+            state,
+            dispatch: () => {},
+            flushBotPatches: async () => null,
+            refreshInstances: async () => {},
+            refreshModels: async () => {},
+          },
+          children: h(ChatMoreMenu, { bot: defaultBot, phoneHeader: true }),
+        }),
+      );
+    });
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("button")!.click();
+    });
+    expect(document.querySelector('[data-menu-key="delete-bot"]')).toBeNull();
+  });
 });

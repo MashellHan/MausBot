@@ -427,6 +427,32 @@ describe("PWA remote transport E2E through local pwa-relay and Mac server fixtur
       expect(ticket2).toBeTruthy();
       expect(ticket2).not.toBe(ticket1);
 
+      // Delete a disposable bot over the real relay + Mac bridge with Bearer + DPoP auth, and verify it is removed on the server.
+      const disposableRes = await fetch(`${macBase}/api/bots`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Disposable PWA Bot" }),
+      });
+      expect(disposableRes.status).toBe(201);
+      const disposableId = ((await disposableRes.json()) as { bot: { id: string } }).bot.id;
+
+      const deleteRes = await remoteFetch(`/api/bots/${disposableId}`, { method: "DELETE" });
+      expect(deleteRes.status).toBe(200);
+      const afterDeleteBots = await api<{ bots: Array<{ id: string }> }>("/api/bots");
+      expect(afterDeleteBots.bots.some((b) => b.id === disposableId)).toBe(false);
+
+      // Deleting a protected defaultBot is still refused with 409 over the bridge (safety guard intact).
+      const botsWithDefault = await api<{ bots: Array<{ id: string; defaultBot?: unknown }> }>("/api/bots");
+      const protectedDefault = botsWithDefault.bots.find((b) => Boolean(b.defaultBot));
+      if (protectedDefault) {
+        const refusedDefault = await remoteFetch(`/api/bots/${protectedDefault.id}`, { method: "DELETE" });
+        expect(refusedDefault.status).toBe(409);
+      }
+
+      // Deleting an unknown bot returns 404 over the bridge (never masked as success).
+      const missingRes = await remoteFetch("/api/bots/nonexistent-bot-id", { method: "DELETE" });
+      expect(missingRes.status).toBe(404);
+
       // Logout revokes the session; next stream failure probes /api/auth/session and calls onUnauthenticated.
       const logoutRes = await remoteFetch("/api/auth/logout", { method: "POST" });
       expect(logoutRes.status).toBe(200);

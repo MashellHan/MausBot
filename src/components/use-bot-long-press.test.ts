@@ -3,7 +3,10 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MobileSwipeReadRow } from "./MobileSwipeReadRow";
+import { PhoneBotCardGrid } from "./PhoneBotCardGrid";
 import { useBotLongPress } from "./use-bot-long-press";
+import type { Bot } from "@/state/store";
+import type { BotRowProps } from "./Sidebar";
 
 function makeTouchList(points: Array<{ identifier?: number; clientX: number; clientY: number }>) {
   const list = points.map((p, i) => ({
@@ -178,5 +181,96 @@ describe("useBotLongPress", () => {
       dispatchTouch(input, "touchend", [], [{ identifier: 2, clientX: 40, clientY: 80 }]);
     });
     expect(onLongPress).not.toHaveBeenCalled();
+  });
+
+  it("keeps click suppressed when the finger stays down past 600ms after trigger and prevents synthetic touchend mouse events", async () => {
+    const onLongPress = vi.fn();
+    const onSelect = vi.fn();
+    const onContext = vi.fn();
+    const onSwipe = vi.fn();
+    const outsideMouseDown = vi.fn();
+    window.addEventListener("mousedown", outsideMouseDown);
+    try {
+      await act(async () => {
+        root.render(h(Harness, { onLongPress, onSelect, onContext, onSwipe }));
+      });
+      const label = container.querySelector<HTMLElement>("[data-label]")!;
+
+      await act(async () => {
+        dispatchTouch(label, "touchstart", [{ identifier: 3, clientX: 80, clientY: 160 }]);
+        vi.advanceTimersByTime(450);
+      });
+      expect(onLongPress).toHaveBeenCalledTimes(1);
+
+      // User holds finger an extra 900ms after the menu appears before lifting (iPhone Safari case).
+      let endEvent!: Event;
+      await act(async () => {
+        vi.advanceTimersByTime(900);
+        endEvent = new Event("touchend", { bubbles: true, cancelable: true });
+        Object.defineProperty(endEvent, "touches", { value: makeTouchList([]) });
+        Object.defineProperty(endEvent, "changedTouches", { value: makeTouchList([{ identifier: 3, clientX: 80, clientY: 160 }]) });
+        label.dispatchEvent(endEvent);
+        // iOS Safari may still emit synthetic mousedown + click on the underlying row right after touchend.
+        label.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+        label.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      });
+
+      expect(endEvent.defaultPrevented).toBe(true);
+      expect(outsideMouseDown).not.toHaveBeenCalled();
+      expect(onSelect).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("mousedown", outsideMouseDown);
+    }
+  });
+
+  it("opens the bot menu on PhoneBotCardGrid touch long-press without opening the chat on release", async () => {
+    const onMenu = vi.fn();
+    const dispatch = vi.fn();
+    const cardBot: Bot = {
+      id: "card-bot",
+      name: "Card Bot",
+      title: "",
+      description: "",
+      color: "green",
+      notifications: true,
+      unread: false,
+      busy: false,
+      threadId: "t-card",
+      messages: [],
+      modelSelection: { instanceId: "test", model: "m" },
+      tasks: [{ threadId: "t-card", title: "Main", createdAt: 1, busy: false, activity: "idle" }],
+    };
+    const rowProps = (bot: Bot): BotRowProps => ({
+      bot,
+      selected: false,
+      drafting: false,
+      deleting: false,
+      mascotMotion: null,
+      reveal: null,
+      pendingQueued: {},
+      routineRuns: [],
+      instances: [],
+      liveCall: null,
+      density: "comfortable",
+      query: "",
+      locale: "en",
+      dispatch,
+      onMenu,
+    });
+    await act(async () => {
+      root.render(h(PhoneBotCardGrid, { bots: [cardBot], row: rowProps }));
+    });
+    const card = container.querySelector<HTMLElement>('[data-phone-bot-card="card-bot"]')!;
+    expect(card).not.toBeNull();
+    await act(async () => {
+      dispatchTouch(card, "touchstart", [{ identifier: 4, clientX: 90, clientY: 180 }]);
+      vi.advanceTimersByTime(450);
+    });
+    expect(onMenu).toHaveBeenCalledWith({ botId: "card-bot", x: 90, y: 180 });
+    await act(async () => {
+      dispatchTouch(card, "touchend", [], [{ identifier: 4, clientX: 90, clientY: 180 }]);
+      card.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });

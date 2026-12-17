@@ -460,6 +460,23 @@ it("My Cloud's page hears \"Restart to update\" once the sign-in it loaded befor
   expect(other.webContents.send).not.toHaveBeenCalled();
 });
 
+it("a local build without app-update.yml never checks for updates, so it shows no update error", async () => {
+  rmSync(join(fixture.home, "app-update.yml"));
+  const rule = mainRule();
+  const local = page(LOCAL);
+  rule.show(local);
+  const { updater, autoUpdater, handlers } = await load(rule.pageAllowed);
+  updater.attachUpdaterWindow(rule.window);
+  updater.startUpdater();
+
+  await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+  await handlers.get("update:check")(local.event);
+  await settle();
+
+  expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+  expect(handlers.get("update:get-state")(local.event).status).toBe("idle");
+});
+
 it("downloads an update by itself: the first check after launch starts it, and nothing restarts", async () => {
   const rule = mainRule();
   const local = page(LOCAL);

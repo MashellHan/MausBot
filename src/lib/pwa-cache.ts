@@ -398,6 +398,40 @@ export function rememberPwaLastPlace(
   return normalized;
 }
 
+export async function forgetDeletedPwaBot(
+  ownerKey: string,
+  botId: string,
+  idbFactory?: IDBFactory,
+  now: () => number = Date.now,
+): Promise<PwaPrefsRecord | null> {
+  if (!ownerKey || !botId) return null;
+  const existing =
+    (activePrefs?.ownerKey === ownerKey ? activePrefs : null) ??
+    (await readPwaPrefs(ownerKey, idbFactory));
+  const mirrored = idbFactory === undefined ? readPwaLastPlaceSync(ownerKey) : null;
+  const merged = mergePrefsWithSyncPlace(ownerKey, existing, mirrored);
+  if (!merged) return null;
+  const clearPinned = merged.pinnedBotId === botId;
+  const clearLastBot = merged.lastBotId === botId;
+  const clearLastPlace = merged.lastPlace?.kind === "chat" && merged.lastPlace.selectedId === botId;
+  if (!clearPinned && !clearLastBot && !clearLastPlace) return merged;
+  const stampedAt = now();
+  if (idbFactory === undefined && clearLastPlace) {
+    writePwaLastPlaceSync(ownerKey, { kind: "home" }, stampedAt);
+  }
+  return patchPwaPrefs(
+    ownerKey,
+    {
+      ...(clearPinned ? { pinnedBotId: undefined } : {}),
+      ...(clearLastBot ? { lastBotId: undefined, lastThreadId: undefined } : {}),
+      ...(clearLastPlace ? { lastPlace: { kind: "home" } } : {}),
+      updatedAt: stampedAt,
+    },
+    idbFactory,
+    () => stampedAt,
+  );
+}
+
 export async function togglePinnedPwaBot(
   botId: string,
   ownerKey = getPwaAuth()?.ownerKey,

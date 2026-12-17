@@ -9,7 +9,7 @@ export interface DrawerPlace {
   settingsOpen: boolean;
 }
 
-const KEEPS_LIST_OPEN = "[data-team-side]";
+const KEEPS_LIST_OPEN = '[data-team-side], [data-bot-menu], [role="alertdialog"]';
 
 /** Close the on-screen keyboard without taking focus off the menu button a keyboard user just activated. */
 function blurEditableField() {

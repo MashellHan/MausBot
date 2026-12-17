@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { failedTurnTool } from "../../shared/failed-turn.ts";
+import { settingFix } from "../../shared/setting-fixes.ts";
 
 import { engineFailure, engineFailureKind, engineFailureMessage, errorReplyFailure, httpStatusOf, plainFailureMessage, providerReason, stopCause } from "./engine-errors.ts";
 import { classifyError } from "./retry.ts";
@@ -361,3 +363,20 @@ describe("classifyError reads an explicit HTTP status before body text", () => {
   });
 });
 
+
+describe("allowance-scoped usage limits", () => {
+  const resetsAt = Date.UTC(2026, 9, 27, 7, 22);
+
+  it("names the allowance that ran out when a driver meters its models separately", () => {
+    const plain = engineFailure("Google Gemini (Antigravity)", "", { kind: "usage_limit", allowance: "Claude and GPT models" })!;
+    const timed = engineFailure("Google Gemini (Antigravity)", "", { kind: "usage_limit", resetsAt, timeZone: "UTC", allowance: "Claude and GPT models" })!;
+    expect(plain.message).toBe("Your Claude and GPT models usage limit is used up on Google Gemini (Antigravity). This limit belongs to Claude and GPT models, not your MausBot plan. Wait for it to reset, or switch this bot to another AI.");
+    expect(timed.message).toBe("Your Claude and GPT models usage limit is used up on Google Gemini (Antigravity). It resets Oct 27, 7:22 AM (UTC). This limit belongs to Claude and GPT models, not your MausBot plan. Until then, switch this bot to another AI.");
+    expect([plain.text?.key, timed.text?.key]).toEqual(["chat.notice.usageLimitAllowance", "chat.notice.usageLimitAllowanceResets"]);
+    for (const failure of [plain, timed]) {
+      expect(failure.text?.params).toMatchObject({ provider: "Google Gemini (Antigravity)", allowance: "Claude and GPT models" });
+      expect(classifyError({ text: failure.message }).reason).toBe("quota");
+      expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
+    }
+  });
+});

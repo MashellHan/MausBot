@@ -136,3 +136,19 @@ it("honors initialOpen and keeps the drawer open across automatic selectedId cha
   await act(async () => root.render(h(RestoredShell, { place: { ...START, selectedId: "picked" } })));
   expect(expanded()).toBe("false");
 });
+
+it("stays open when deleting the selected bot from the bot context menu and alertdialog", async () => {
+  function DeleteShell({ place }: { place: DrawerPlace }) {
+    const drawer = useBotListDrawer(place, { initialOpen: true, holdOpenOnSelectionChange: true });
+    return h("div", { onClickCapture: drawer.open ? drawer.noteAction : undefined },
+      h("button", { "aria-label": "Open bot list", "aria-expanded": drawer.open, onClick: drawer.show }),
+      h("div", { "data-bot-menu": "" }, h("button", { "data-action": "delete-item" }, "Delete")),
+      h("div", { role: "alertdialog" }, h("button", { "data-action": "confirm-delete" }, "Confirm")));
+  }
+  await act(async () => root.render(h(DeleteShell, { place: START })));
+  expect(expanded()).toBe("true");
+  await press('[data-action="delete-item"]');
+  await press('[data-action="confirm-delete"]');
+  await act(async () => root.render(h(DeleteShell, { place: { ...START, selectedId: "next-bot" } })));
+  expect(expanded()).toBe("true");
+});
