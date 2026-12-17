@@ -178,14 +178,21 @@ export const CHAT_NOTICE = {
 
 export type ChatNoticeKey = keyof typeof CHAT_NOTICE;
 
+/** `params` with the product's name, when `key`'s words name it: a client and a phone then word it as the server did. */
+export function productParams<Params extends ServerTextParams>(key: ChatNoticeKey, params?: Params): Params | undefined {
+  return CHAT_NOTICE[key].includes("{app}") && !(params && Object.hasOwn(params, "app")) ? { ...params, app: "MausBot" } as unknown as Params : params;
+}
+
 export function chatNotice(key: ChatNoticeKey, params?: ServerTextParams): string {
-  const words = params && Object.fromEntries(Object.entries(params).map(([name, value]) =>
+  const named = productParams(key, params);
+  const words = named && Object.fromEntries(Object.entries(named).map(([name, value]) =>
     [name, isReferenceParam(name, value) && Object.hasOwn(CHAT_NOTICE, value) ? CHAT_NOTICE[value as ChatNoticeKey] : value]));
   return formatServerText(CHAT_NOTICE[key], words);
 }
 
 export function noticeLine<Key extends ChatNoticeKey, Params extends ServerTextParams = ServerTextParams>(key: Key, params?: Params) {
-  const safe = params && redactParams(params);
+  const named = productParams(key, params);
+  const safe = named && redactParams(named);
   return { text: chatNotice(key, safe), textCode: key, ...(safe ? { textParams: safe } : {}) };
 }
 
@@ -209,11 +216,13 @@ export function noticeTool<T extends object>(
   params: ServerTextParams | undefined,
   extra: T,
 ): T & { name: string; nameCode: ChatNoticeKey; nameParams?: ServerTextParams } {
-  const safe = params && redactParams(params);
+  const named = productParams(key, params);
+  const safe = named && redactParams(named);
   return { ...extra, name: chatNotice(key, safe), nameCode: key, ...(safe ? { nameParams: safe } : {}) };
 }
 
 export function failedNoticeTool(key: ChatNoticeKey, params?: ServerTextParams): FailedTurnTool {
-  const safe = params && redactParams(params);
+  const named = productParams(key, params);
+  const safe = named && redactParams(named);
   return failedTurnTool(chatNotice(key, safe), { text: { key, ...(safe ? { params: safe } : {}) } });
 }
