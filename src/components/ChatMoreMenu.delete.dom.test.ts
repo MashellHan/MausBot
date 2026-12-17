@@ -150,7 +150,7 @@ describe("ChatMoreMenu delete bot confirmation", () => {
   });
 
   it("hides Delete bot in ChatMoreMenu for a protected defaultBot", async () => {
-    const defaultBot: Bot = { ...bot, defaultBot: { kind: "host", setAt: 1 } };
+    const defaultBot: Bot = { ...bot, defaultBot: {} };
     const state: AppState = { ...initialState, bots: [defaultBot], selectedId: defaultBot.id };
     await act(async () => {
       root.render(

@@ -23,6 +23,7 @@ let swallowListenerAttached = false;
 
 function handleSyntheticMouseDown(event: globalThis.MouseEvent): void {
   if (Date.now() < swallowMouseDownUntil) {
+    if (event.target instanceof Element && event.target.closest("[data-bot-menu]")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     event.stopPropagation();
