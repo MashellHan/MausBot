@@ -59,7 +59,7 @@ export function useChatMoreItems(
   const remotePwa = isRemotePwaMode();
   const admin = useOwnerOrAdmin();
   const teamPeople = useTeamPeople();
-  const deletingBot = state.deletingBots[profile.id] === true;
+  const deletingBot = state.deletingBots?.[profile.id] === true;
   const ownerPwa = remotePwa && !state.config?.team;
   const member = admin === false && !ownerPwa;
   const teamUser = userBotMenu(profile, teamPeople?.me?.email);

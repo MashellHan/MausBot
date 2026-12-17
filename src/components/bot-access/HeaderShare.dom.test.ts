@@ -9,11 +9,17 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 
 const server = vi.hoisted(() => ({ team: true }));
-vi.mock("@/state/store", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/state/store")>(),
-  api: vi.fn(async () => ({ bot: {} })),
-  useStore: () => ({ state: { config: server.team ? { team: { id: "team-acme", name: "Acme" } } : {} }, dispatch: vi.fn() }),
-}));
+vi.mock("@/state/store", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/state/store")>();
+  return {
+    ...original,
+    api: vi.fn(async () => ({ bot: {} })),
+    useStore: () => ({
+      state: { ...original.initialState, config: server.team ? { team: { id: "team-acme", name: "Acme" } } : {} },
+      dispatch: vi.fn(),
+    }),
+  };
+});
 
 const { setTeamPeople } = await import("@/state/team-people");
 const { HeaderShare, sharedWith } = await import("./HeaderShare");

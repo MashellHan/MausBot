@@ -190,6 +190,18 @@ describe("formatModelDisplay — unified route, model, and reasoning tier", () =
     expect(formatModelDisplay(claude, { model: "claude-opus-5-5" }, { includeDefaultEffort: true }).text).toBe("Claude Opus 5.5 · Provider default");
     expect(formatModelDisplay(cursor, { model: "auto" }).text).toBe("Cursor Auto");
     expect(formatModelDisplay(undefined, { model: "missing-model" }).text).toBe("missing-model");
+    const partial = { instanceId: "codex", driverKind: "codex", displayName: "Codex" } as InstanceInfo;
+    expect(formatModelDisplay(partial, { model: "thread-model" })).toEqual({
+      model: "thread-model",
+      base: "thread-model",
+      text: "thread-model",
+    });
+    const withoutOptions = { ...partial, models: {} } as InstanceInfo;
+    expect(formatModelDisplay(withoutOptions, { model: "thread-model" })).toEqual({
+      model: "thread-model",
+      base: "thread-model",
+      text: "thread-model",
+    });
   });
 
   it("does not leak generic local route labels like Antigravity (Local) as a custom route prefix", () => {
