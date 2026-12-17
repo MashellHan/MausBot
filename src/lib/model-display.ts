@@ -203,7 +203,7 @@ export function formatModelDisplay(
   options: ModelDisplayOptions = {},
 ): FormattedModelDisplay {
   const { includeDefaultVariant = true, includeEffort = true, includeDefaultEffort = false } = options;
-  const option = instance?.models.options.find((candidate) => candidate.id === selection.model);
+  const option = instance?.models?.options?.find((candidate) => candidate.id === selection.model);
   if (!instance || !option) {
     return { model: selection.model, base: selection.model, text: selection.model };
   }

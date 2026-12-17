@@ -39,7 +39,10 @@ it.each(["complete", "cancel"] as const)("runs a scheduled room message through 
     if (outcome === "complete") await expect.poll(async () => (await api("GET", "/api/routines")).runs.some((candidate: any) => candidate.routineId === routine.id), { timeout: 20_000 }).toBe(true);
     const run = outcome === "cancel" ? (await api("POST", `/api/routines/${routine.id}/run`, undefined, 201)).run : (await api("GET", "/api/routines")).runs.find((candidate: any) => candidate.routineId === routine.id);
     expect(run.triggerSource).toBe(outcome === "complete" ? "schedule" : "manual");
-    await expect.poll(() => existsSync(secondReady), { timeout: 20_000 }).toBe(true);
+    await expect.poll(async () => ({
+      secondReady: existsSync(secondReady),
+      output: (await readRun(run.id))?.output,
+    }), { timeout: 20_000 }).toEqual({ secondReady: true, output: "First reply" });
     const pending = await readRun(run.id);
     expect(pending).toMatchObject({ status: "running", target: "room-message", groupId: room.id, output: "First reply" });
     expect(pending.threadId).not.toBe(room.threadId);
@@ -55,7 +58,6 @@ it.each(["complete", "cancel"] as const)("runs a scheduled room message through 
     if (outcome === "cancel") {
       const cancelled = await api("POST", `/api/routine-runs/${run.id}/cancel`);
       expect(cancelled.run).toMatchObject({ status: "cancelled", target: "room-message" });
-      writeFileSync(secondFinish, "release the cancelled isolated member turn");
       await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).groups.find((group: any) => group.id === room.id)?.working, { timeout: 20_000 }).toBeFalsy();
       expect(await readRun(run.id)).toMatchObject({ status: "cancelled", output: "First reply" });
       return;
