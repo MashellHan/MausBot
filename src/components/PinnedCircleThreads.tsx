@@ -18,6 +18,7 @@ import { PINNED_CIRCLE_DRAG_TYPE, pinnedCircleDropPlace, rankPinnedCircles, reor
 import { sidebarSectionAttention } from "@/lib/sidebar-attention";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { BotListItem, BotThreadList, type BotRowProps } from "./Sidebar";
+import { useBotLongPress } from "./use-bot-long-press";
 import { useUnreadNotice } from "./unread-notice";
 import { rowSelectedSurface } from "./SidebarRowMarkers";
 
@@ -178,7 +179,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   nextId,
   ...props
 }: BotRowProps & PinnedCircleDragProps & { threadsOpen?: boolean; onToggleThreads?: (botId: string) => void }) {
-  const { bot, selected, mascotMotion, pendingQueued, density, query, dispatch, onMenu } = props;
+  const { bot, selected, deleting, mascotMotion, pendingQueued, density, query, dispatch, onMenu } = props;
   const showThreads = useShowThreads();
   const visible = useVisibleMessages(bot);
   const hasThreadList = botHasThreadList(bot, query);
@@ -189,6 +190,9 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   const unread = bot.unread || activityTasks.some((task) => task.unread);
   const noticing = useUnreadNotice(Boolean(bot.unread));
   const radius = avatarCropRadius(botAvatarProfile(bot).avatarCrop);
+  const longPress = useBotLongPress(!deleting, ({ x, y }) => {
+    onMenu({ botId: bot.id, x, y });
+  });
   return (
     <div className="flex w-full min-w-0 flex-col items-center">
       <button
@@ -200,14 +204,22 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
         aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
         aria-label={`${bot.name}${waiting ? ` · ${t("sidebar.preview.waiting")}` : working ? ` · ${t("chat.activity.working")}` : ""}${unread ? ` · ${t("task.unread")}` : ""}`}
         title={bot.name}
-        onClick={() => openBotRow(dispatch, bot, showThreads, selected)}
+        onClick={(event) => {
+          if (longPress.consumeClick(event)) return;
+          openBotRow(dispatch, bot, showThreads, selected);
+        }}
+        onTouchStart={longPress.onTouchStart}
+        onTouchMove={longPress.onTouchMove}
+        onTouchEnd={longPress.onTouchEnd}
+        onTouchCancel={longPress.onTouchCancel}
         {...pinnedCircleDragHandlers(bot.id, { drag, dragging, prevId, nextId })}
         onContextMenu={(event) => {
+          if (longPress.consumeContextMenu(event)) return;
           event.preventDefault();
           onMenu({ botId: bot.id, x: event.clientX, y: event.clientY });
         }}
         className={cn(
-          "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg px-1 py-1 text-center outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
+          "flex w-full min-w-0 cursor-pointer select-none flex-col items-center gap-1 rounded-lg px-1 py-1 text-center outline-none focus-visible:ring-1 focus-visible:ring-accent/60 [-webkit-touch-callout:none]",
           selected && !listShown ? rowSelectedSurface : "hover:bg-ink/[0.06]",
           pinnedCircleDragClass({ drag, dragging, drop }),
         )}

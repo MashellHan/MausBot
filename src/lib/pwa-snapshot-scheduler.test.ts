@@ -170,4 +170,30 @@ describe("pwa-snapshot-scheduler", () => {
     expect(SNAPSHOT_STREAM_CHECKPOINT_MS).toBe(12_000);
     scheduler.dispose();
   });
+
+  it("flushes immediately when a bot is removed so a quick reload cannot resurrect it from cache", () => {
+    vi.useFakeTimers();
+    const persist = vi.fn();
+    const scheduler = createPwaSnapshotScheduler({ persist, now: () => Date.now() });
+
+    scheduler.notify({
+      selectedId: "bot-1",
+      bots: [makeBot({ id: "bot-1" }), makeBot({ id: "bot-2", name: "Pepper" })],
+      groups: [],
+      sections: [],
+      config: null,
+    });
+    expect(persist).toHaveBeenCalledTimes(1);
+
+    // Deleting bot-2 must commit immediately without waiting 500ms for idle debounce.
+    scheduler.notify({
+      selectedId: "bot-1",
+      bots: [makeBot({ id: "bot-1" })],
+      groups: [],
+      sections: [],
+      config: null,
+    });
+    expect(persist).toHaveBeenCalledTimes(2);
+    scheduler.dispose();
+  });
 });

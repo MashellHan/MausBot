@@ -12,6 +12,7 @@ import { botPreview, lastLine } from "./sidebar-preview";
 import { sidebarBotStatus } from "./SidebarBotActivity";
 import { WorkingActivityIcon } from "./SidebarRowMarkers";
 import { useBotUnread } from "./unread-notice";
+import { useBotLongPress } from "./use-bot-long-press";
 import type { BotRowProps } from "./Sidebar";
 
 const PhoneBotCard = memo(function PhoneBotCard(props: BotRowProps) {
@@ -35,6 +36,10 @@ const PhoneBotCard = memo(function PhoneBotCard(props: BotRowProps) {
               ? lastLine(bot, visible, instances, advanced)
               : botPreview(bot, visible, instances, advanced);
 
+  const longPress = useBotLongPress(!deleting, ({ x, y }) => {
+    onMenu({ botId: bot.id, x, y });
+  });
+
   return (
     <button
       type="button"
@@ -43,13 +48,21 @@ const PhoneBotCard = memo(function PhoneBotCard(props: BotRowProps) {
       data-look="sidebar-bot"
       aria-current={selected ? "page" : undefined}
       aria-busy={deleting || undefined}
-      onClick={() => openBotRow(dispatch, bot, showThreads, selected)}
+      onClick={(event) => {
+        if (longPress.consumeClick(event)) return;
+        openBotRow(dispatch, bot, showThreads, selected);
+      }}
+      onTouchStart={longPress.onTouchStart}
+      onTouchMove={longPress.onTouchMove}
+      onTouchEnd={longPress.onTouchEnd}
+      onTouchCancel={longPress.onTouchCancel}
       onContextMenu={(event) => {
+        if (longPress.consumeContextMenu(event)) return;
         event.preventDefault();
         onMenu({ botId: bot.id, x: event.clientX, y: event.clientY });
       }}
       className={cn(
-        "relative flex min-w-0 flex-col items-start gap-2 rounded-2xl border p-3 text-left outline-none transition-[transform,background-color,border-color] duration-100 active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+        "relative flex min-w-0 select-none flex-col items-start gap-2 rounded-2xl border p-3 text-left outline-none transition-[transform,background-color,border-color] duration-100 active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [-webkit-touch-callout:none]",
         selected ? "border-accent/40 bg-raised" : "border-hairline bg-card hover:bg-raised/60",
       )}
     >

@@ -61,7 +61,7 @@ const BRIDGE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> 
   { methods: ["GET"], path: /^\/api\/search$/ },
   { methods: ["POST"], path: /^\/api\/stop-line$/ },
   { methods: ["GET"], path: /^\/api\/bots$/ },
-  { methods: ["GET", "PATCH"], path: /^\/api\/bots\/[\w-]+$/ },
+  { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/activity$/ },
   { methods: ["PATCH"], path: /^\/api\/bots\/[\w-]+\/profile$/ },
   { methods: ["PUT"], path: /^\/api\/bots\/order$/ },

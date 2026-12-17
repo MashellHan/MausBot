@@ -413,8 +413,9 @@ describe("PWA bridge unit, config, and route enforcement", () => {
     }
     expect(seenSocketProps.length).toBe(beforeCalls);
 
-    // Routine, notification, activity, and Web Push endpoints are allowed on the bridge allowlist; high-risk routes & /api/instances stay blocked.
+    // Routine, notification, activity, bot delete, and Web Push endpoints are allowed on the bridge allowlist; high-risk routes & /api/instances stay blocked.
     for (const [method, path] of [
+      ["DELETE", "/api/bots/b1"],
       ["GET", "/api/routines"],
       ["POST", "/api/routines"],
       ["PATCH", "/api/routines/r1"],
