@@ -17,6 +17,7 @@ import { NEEDS_YOU_WINDOW_MS } from "../../shared/today";
 import { roomWorkingPreview } from "@/lib/room-threads";
 import { localizedCard } from "@/lib/widget-text";
 import { widgetToText } from "../../shared/widget-text";
+import { botLineText } from "@/lib/transcript-derivations";
 
 function isHiddenBotNoise(message: { kind: string; role?: string; text?: string; attachments?: readonly unknown[] }): boolean {
   return message.kind === "text" && message.role === "bot" && !message.attachments?.length
@@ -79,7 +80,7 @@ export function lastLine(bot: Bot, visible: Message[], instances: InstanceInfo[]
   const peer = peerLine(last);
   if (peer) return `${peer.name}: ${plainPreviewText(peer.body)}`;
   if (last.role !== "user" && isClientCancellation(last.text ?? "")) return t("chat.turnStopped");
-  return plainPreviewText(citationPreviewText(serverCardText(last) ?? last.text ?? ""));
+  return plainPreviewText(citationPreviewText(serverCardText(last) ?? botLineText(last)));
 }
 
 export function serverCardText(message: Pick<Message, "kind" | "widget">): string | undefined {
@@ -118,7 +119,7 @@ export function groupPreview(group: Group, bots: Bot[], instances: InstanceInfo[
         ? sidebarConnectorPreview(last.connector, t)
         : last.kind === "options" && last.card
           ? optionCardPreview(last, last.from?.name ?? "", false, advanced)
-          : (last.text ?? "");
+          : botLineText(last);
   const readable = plainPreviewText(citationPreviewText(text));
   if (last.role === "user") return t("sidebar.preview.you", { text: readable });
   return last.from ? `${last.from.name}: ${readable}` : readable;

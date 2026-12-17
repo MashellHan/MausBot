@@ -5,7 +5,7 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { useMarkBotRead } from "../use-mark-bot-read";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useStore, type Bot } from "@/state/store";
-import { announceArchiveNotice, archiveBotWithNotice } from "../bot-archive";
+import { announceArchiveNotice, archivableInstead, archiveBotWithNotice } from "../bot-archive";
 import { moveBotsToSection } from "../bot-sections";
 import { currentArchivableBot, type BotConfirmKind } from "../Sidebar";
 
@@ -26,9 +26,10 @@ export function useBotActions(bot: Bot) {
   const togglePin = () => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !bot.pinned } });
   const duplicate = () => dispatch({ type: "duplicateBot", botId: bot.id });
 
-  // The sidebar's own archive path: its corner notice says "Archived" with Undo, or why it failed.
-  const archive = async (id: string) => {
-    const current = currentArchivableBot(state.bots, id);
+  // The sidebar's own archive path: its corner notice says "Archived" with Undo, or why it failed. The delete dialog's
+  // Archive instead may also archive a Chief of Staff, which the menu's Archive never does.
+  const archive = async (id: string, archivable = currentArchivableBot) => {
+    const current = archivable(state.bots, id);
     if (!current) return;
     await archiveBotWithNotice(current, {
       bots: state.bots,
@@ -58,7 +59,7 @@ export function useBotActions(bot: Bot) {
   const archiveInstead = (other: Pick<Bot, "id">) => {
     setConfirm(null);
     dispatch({ type: "toggleSettings", open: false });
-    void archive(other.id);
+    void archive(other.id, archivableInstead);
   };
 
   const moveToTeam = (section: string) => {

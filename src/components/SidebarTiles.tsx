@@ -125,7 +125,7 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ra
           : failed ? dot("failed-dot", "bg-danger")
           : teammateWait ? dot("teammate-wait-dot", "bg-accent")
           : queued ? dot("queued-dot", "bg-ink-tertiary")
-          : unread ? dot("unread-dot", "bg-accent")
+          : !primary && unread ? dot("unread-dot", "bg-accent")
           : null}
         {deleting && (
           <span className="absolute inset-0 flex items-center justify-center rounded-full bg-panel/60 text-ink-secondary">
