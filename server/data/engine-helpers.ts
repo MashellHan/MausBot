@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import type * as DuckDB from "@duckdb/node-api";
 import { DATA_LIMITS } from "../../shared/data-surface.ts";
-import { DataFailure } from "./types.ts";
+import { DataFailure, type DataExtension } from "./types.ts";
 
 export type Binding = typeof DuckDB;
 export type Cell = string | number | boolean | null;
@@ -148,4 +151,60 @@ export function formatNumber(value: number): string {
 export function formatEpoch(seconds: number, dateOnly: boolean): string {
   const iso = new Date(seconds * 1000).toISOString();
   return dateOnly ? iso.slice(0, 10) : iso.slice(0, 16).replace("T", " ");
+}
+
+export function quoteLiteral(text: string): string {
+  return `'${text.replaceAll("'", "''")}'`;
+}
+
+/** Null means the server's own node_modules. */
+export function duckdbDirectory(env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.OMB_DUCKDB_DIR) return env.OMB_DUCKDB_DIR;
+  if (env.OMB_RESOURCES_PATH) {
+    const staged = join(env.OMB_RESOURCES_PATH, "duckdb");
+    if (existsSync(staged)) return staged;
+  }
+  return null;
+}
+
+/** createRequire resolves upwards from the anchor, so one inside <dir>/node_modules finds the staged @duckdb and @resvg first. */
+export function nativeRequire(directory: string | null = duckdbDirectory()): NodeJS.Require {
+  return createRequire(directory ? join(directory, "node_modules", "openmausbot-duckdb-anchor.js") : import.meta.url);
+}
+
+export function loadBinding(directory: string | null): Binding {
+  return nativeRequire(directory)("@duckdb/node-api") as Binding;
+}
+
+/** A status read that found no binding files is confirmed by loading the binding this long after. */
+export const CONFIRM_INSTALLED_MS = 5_000;
+
+/** Whether this platform's binding files are where the loader would look, found without loading them. */
+export function bindingFilesFound(directory: string | null): boolean {
+  try {
+    const bindings = createRequire(nativeRequire(directory).resolve("@duckdb/node-api")).resolve("@duckdb/node-bindings");
+    const from = createRequire(bindings);
+    const native = `@duckdb/node-bindings-${process.platform}-${process.arch}`;
+    return [native, `${native}-musl`].some((name) => { try { from.resolve(`${name}/duckdb.node`); return true; } catch { return false; } });
+  } catch {
+    return false;
+  }
+}
+
+/** INSTALL is a local no-op once cached; extension names come only from our tools. */
+export async function loadExtensions(connection: Pick<DuckDB.DuckDBConnection, "run">, extensions: DataExtension[]): Promise<void> {
+  for (const extension of extensions) {
+    try {
+      // The core repository bootstraps without httpfs; HTTPS repositories need it first.
+      await connection.run(`INSTALL ${extension} FROM core`);
+      await connection.run(`LOAD ${extension}`);
+    } catch (error) {
+      throw new DataFailure({
+        code: "sql_error",
+        message: error instanceof Error ? error.message : String(error),
+        retryable: true,
+        hint: `DuckDB needs the ${extension} extension. Connect to the internet and retry; allow access to http://extensions.duckdb.org. Once installed, the extension is cached for offline use.`,
+      });
+    }
+  }
 }
