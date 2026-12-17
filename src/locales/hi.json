@@ -4679,7 +4679,6 @@
   "activity.tool.team.react": "प्रतिक्रिया दें",
   "folder.dropOut": "फ़ोल्डर से हटाएँ",
   "model.switch.botModelKept": "केवल यह चैट बदली गई। {name} का अपना मॉडल, जिसे उसके रूम उपयोग करते हैं, वैसा ही रहा।",
-  "native.splash.restoringBackup": "आपका बैकअप पुनर्स्थापित किया जा रहा है। इसमें कुछ मिनट लग सकते हैं।",
   "task.bulk.archive": "{count} संग्रहीत करें",
   "task.bulk.archiveResult": "संग्रहीत: {count}।",
   "voice.callPause": "बोलना बंद करने के बाद प्रतीक्षा",

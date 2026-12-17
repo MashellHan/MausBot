@@ -5128,7 +5128,6 @@
   "activity.tool.team.react": "Reagieren",
   "folder.dropOut": "Aus Ordner entfernen",
   "model.switch.botModelKept": "Nur dieser Chat wurde gewechselt. Das eigene Modell von {name}, das seine Räume nutzen, blieb unverändert.",
-  "native.splash.restoringBackup": "Backup wird wiederhergestellt. Dies kann einige Minuten dauern.",
   "task.bulk.archive": "{count} archivieren",
   "task.bulk.archiveResult": "Archiviert: {count}.",
   "voice.callPause": "Wartezeit nach dem Sprechen",

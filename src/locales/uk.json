@@ -5098,7 +5098,6 @@
   "activity.tool.team.react": "Реакція",
   "folder.dropOut": "Прибрати з теки",
   "model.switch.botModelKept": "Змінено лише цей чат. Власна модель {name}, яку використовують його кімнати, залишилася без змін.",
-  "native.splash.restoringBackup": "Відновлюємо резервну копію. Це може тривати кілька хвилин.",
   "task.bulk.archive": "Архівувати {count}",
   "task.bulk.archiveResult": "Архівовано: {count}.",
   "voice.callPause": "Очікування після завершення мовлення",
