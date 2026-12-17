@@ -67,6 +67,8 @@ export interface SkillRequestCardData {
   teammates?: TeammateSkillChange[];
   /** The change is to a skill on all of the person's bots, not this bot's own. */
   allBots?: true;
+  /** A background review proposed this change after the turn ended. No turn awaits its decision. */
+  postTurnReview?: true;
   /** Set once the decision has been handed back to the turn that parked on this card. */
   resumed?: boolean;
 }
