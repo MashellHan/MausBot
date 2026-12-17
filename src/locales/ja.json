@@ -12418,7 +12418,6 @@
   "activity.tool.team.react": "リアクション",
   "folder.dropOut": "フォルダーから外す",
   "model.switch.botModelKept": "このチャットのみ切り替えました。ルームで使われる {name} 自身のモデルはそのままです。",
-  "native.splash.restoringBackup": "バックアップを復元しています。数分かかる場合があります。",
   "task.bulk.archive": "{count} 件をアーカイブ",
   "task.bulk.archiveResult": "{count} 件をアーカイブしました。",
   "voice.callPause": "話し終えた後の待ち時間",

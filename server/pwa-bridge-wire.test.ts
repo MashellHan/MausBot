@@ -52,6 +52,7 @@ describe("isBridgeRouteAllowed", () => {
     expect(isBridgeRouteAllowed("GET", "/api/events")).toBe(true);
     expect(isBridgeRouteAllowed("PUT", "/api/push/web/subscription")).toBe(true);
     expect(isBridgeRouteAllowed("DELETE", "/api/push/web/subscription")).toBe(true);
+    expect(isBridgeRouteAllowed("DELETE", "/api/bots/bot-1")).toBe(true);
     expect(isBridgeRouteAllowed("PATCH", "/api/bots/bot-1/profile")).toBe(true);
     expect(isBridgeRouteAllowed("POST", "/api/bots/bot-1/secret-cards/card-9/resume")).toBe(true);
     expect(isBridgeRouteAllowed("POST", "/api/bots/bot-1/connector-cards/c1/authorize")).toBe(true);
@@ -67,7 +68,8 @@ describe("isBridgeRouteAllowed", () => {
 
   it("denies unlisted routes, wrong methods, admin/internal paths, and malformed ids", () => {
     expect(isBridgeRouteAllowed("PUT", "/api/config")).toBe(false);
-    expect(isBridgeRouteAllowed("DELETE", "/api/bots/bot-1")).toBe(false);
+    expect(isBridgeRouteAllowed("POST", "/api/bots")).toBe(false);
+    expect(isBridgeRouteAllowed("DELETE", "/api/bots/bot-1/profile")).toBe(false);
     expect(isBridgeRouteAllowed("POST", "/api/internal/anything")).toBe(false);
     expect(isBridgeRouteAllowed("POST", "/api/testing/internal-capability")).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/health/engines")).toBe(false);

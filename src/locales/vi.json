@@ -7073,7 +7073,6 @@
   "activity.tool.team.react": "Thả biểu cảm",
   "folder.dropOut": "Gỡ khỏi thư mục",
   "model.switch.botModelKept": "Chỉ đổi cuộc trò chuyện này. Mô hình riêng của {name} mà các phòng dùng vẫn giữ nguyên.",
-  "native.splash.restoringBackup": "Đang khôi phục bản sao lưu của bạn. Việc này có thể mất vài phút.",
   "task.bulk.archive": "Lưu trữ {count}",
   "task.bulk.archiveResult": "Đã lưu trữ: {count}.",
   "voice.callPause": "Chờ sau khi bạn ngừng nói",

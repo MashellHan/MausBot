@@ -96,6 +96,7 @@ export function createPwaSnapshotScheduler(options: SnapshotSchedulerOptions): S
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastPersistedDigest: string | null = null;
+  let lastNotifiedBotIds: Set<string> | null = null;
   let latestDigest: string | null = null;
   let dirty = false;
   let wasStreaming = false;
@@ -142,6 +143,10 @@ export function createPwaSnapshotScheduler(options: SnapshotSchedulerOptions): S
       const justSettled = wasStreaming && !streaming;
       wasStreaming = streaming;
 
+      const currentBotIds = new Set(state.bots.map((bot) => bot.id));
+      const botRemoved = lastNotifiedBotIds !== null && [...lastNotifiedBotIds].some((id) => !currentBotIds.has(id));
+      lastNotifiedBotIds = currentBotIds;
+
       if (!hasPersistedOnce) {
         latestDigest = digest;
         dirty = true;
@@ -157,6 +162,11 @@ export function createPwaSnapshotScheduler(options: SnapshotSchedulerOptions): S
 
       latestDigest = digest;
       dirty = true;
+
+      if (botRemoved) {
+        commit();
+        return;
+      }
 
       if (streaming) {
         const elapsed = now() - lastWriteAt;
