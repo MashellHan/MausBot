@@ -4,7 +4,9 @@ import { type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
 
 const TEXT_LAYOUT = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
-  "letter-spacing", "word-spacing", "line-height", "text-indent", "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left"] as const;
+  "letter-spacing", "word-spacing", "line-height", "text-indent", "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left",
+  "scrollbar-width", "scrollbar-gutter", "text-transform", "text-align"] as const;
+const BORDER_WIDTHS = ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"] as const;
 // A theme can bring its own font (data-theme with --font-sans on the root), so it counts too.
 const ROOT_TEXT_SETTINGS = ["data-skin", "data-theme", "data-font", "data-chat-text-size"];
 const MAX_LINES = 6;
@@ -48,6 +50,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   peers: readonly MentionPeer[];
   everyone?: boolean;
 }) {
+  const value = props.value === undefined ? undefined : String(props.value).replace(/\r\n?/g, "\n");
   const mirrorRef = useRef<HTMLDivElement>(null);
   const metrics = useRef({ line: 24, oneRow: 0 });
   const fittedHeight = useRef<number | null>(null);
@@ -90,11 +93,9 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     const style = getComputedStyle(input);
     const line = parseFloat(style.lineHeight) || 24;
     metrics.current = { line, oneRow: line + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) };
-    const width = `${input.clientWidth}px`;
     const mirror = mirrorRef.current;
     if (mirror) {
-      for (const property of TEXT_LAYOUT) mirror.style.setProperty(property, style.getPropertyValue(property));
-      mirror.style.width = width;
+      for (const property of [...TEXT_LAYOUT, ...BORDER_WIDTHS]) mirror.style.setProperty(property, style.getPropertyValue(property));
     }
     fittedHeight.current = null;
     fitHeight(true);
@@ -103,13 +104,13 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
 
   useLayoutEffect(relayout, [props.className, relayout]);
   useLayoutEffect(() => {
-    const value = String(props.value ?? "");
+    const now = value ?? "";
     const before = fittedValue.current;
-    fittedValue.current = value;
-    if (before === value) return;
-    fitHeight(before === null || !onlyInserted(before, value));
+    fittedValue.current = now;
+    if (before === now) return;
+    fitHeight(before === null || !onlyInserted(before, now));
     followScroll();
-  }, [props.value, fitHeight, followScroll]);
+  }, [value, fitHeight, followScroll]);
   useLayoutEffect(() => {
     let width = inputRef.current?.clientWidth;
     const observer = new ResizeObserver(() => {
@@ -123,9 +124,10 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     return () => { observer.disconnect(); settings.disconnect(); };
   }, [inputRef, relayout]);
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
-    <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
-      <MentionText text={String(props.value ?? "")} peers={peers} everyone={everyone} />{"\n"}
+    <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-x-hidden overflow-y-auto">
+      <MentionText text={value ?? ""} peers={peers} everyone={everyone} />{"\n"}
     </div>
-    <textarea {...props} ref={inputRef} onScroll={(event) => { followScroll(); props.onScroll?.(event); }} />
+    <textarea {...props} value={value} ref={inputRef}
+      onScroll={(event) => { followScroll(); props.onScroll?.(event); }} />
   </div>;
 }

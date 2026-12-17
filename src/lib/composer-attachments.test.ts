@@ -22,6 +22,7 @@ import {
   instanceTakesImages,
   isImageFile,
   optimisticImageAttachment,
+  pasteAttachment,
   PREVIEW_MAX_BYTES,
   releaseAttachmentImagePreview,
   splitTranscriptAttachments,
@@ -80,6 +81,12 @@ function appendPastedTextTests() {
 }
 
 describe("appendPastedText", appendPastedTextTests);
+
+it("keeps a Windows paste's line breaks as the chat box's own, so the shown words line up with the caret", () => {
+  const paste = pasteAttachment("First line\r\n\r\nSecond line\rThird line\n");
+  expect(paste.text).toBe("First line\n\nSecond line\nThird line\n");
+  expect([paste.lines, paste.size]).toEqual([5, paste.text.length]);
+});
 
 function image(path: string): ImageAttachment {
   return {
