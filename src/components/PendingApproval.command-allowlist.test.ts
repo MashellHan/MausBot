@@ -181,6 +181,17 @@ describe("remembering exact command approvals", () => {
     expect(row).not.toContain("<pre");
   });
 
+  it("offers a standing app permission separately from approving once", async () => {
+    const tool = "GOOGLEDRIVE_DOWNLOAD_FILE";
+    const allowKey = "app-tool:" + tool;
+    const result = view({ tool, allowKey, outboundRequest: { tool, app: "Google Drive", calls: [{ app: "Google Drive", label: "Download file" }] } });
+    expect(result.buttons.map((button) => nodes(button).filter((node) => typeof node === "string").join("")).join(" ")).not.toBe("");
+    const alwaysButton = result.buttons.find((button) => button.props["aria-label"] === "Always allow for this bot");
+    expect(alwaysButton).toBeDefined();
+    alwaysButton!.props.onClick?.();
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ behavior: "allow", alwaysAllow: { botId: bot.id, key: allowKey } }));
+  });
+
   it("suppresses permanent Always allow in remote PWA mode while preserving session/single-use decisions and desktop hint", async () => {
     const { setActivePwaAuth } = await import("@/lib/pwa-transport");
     setActivePwaAuth({

@@ -463,9 +463,31 @@ export function fitToolListForBudget<Tool extends { name: string; inputSchema?: 
     sizes.set(tool, bytes);
     if (total <= budget) break;
   }
+  // If still over budget after every schema is minimal and media short forms are applied, drop MCP tool-level
+  // `annotations` hints (readOnlyHint/destructiveHint/idempotentHint/openWorldHint) one tool at a time: Gemini's
+  // GenerateContentRequest ignores them, while keeping every tool name, required field, and description intact.
+  const droppedAnnotations = new Set<Tool>();
+  for (const tool of total > budget ? list : []) {
+    if (!("annotations" in tool) || (tool as { annotations?: unknown }).annotations === undefined) continue;
+    droppedAnnotations.add(tool);
+    const withoutAnnotations = Object.fromEntries(Object.entries(tool).filter(([key]) => key !== "annotations")) as Tool;
+    const bytes = Buffer.byteLength(
+      JSON.stringify({
+        ...withoutAnnotations,
+        ...(words.has(tool) && { description: words.get(tool) }),
+        inputSchema: schemas.get(tool) ?? tool.inputSchema,
+      }) ?? "",
+    );
+    total += bytes - sizes.get(tool)!;
+    sizes.set(tool, bytes);
+    if (total <= budget) break;
+  }
   const fitted = list.map((tool) => {
     const schema = schemas.get(tool);
-    return { ...tool, ...(words.has(tool) && { description: words.get(tool) }), ...(schema && { inputSchema: schema }) };
+    const base = droppedAnnotations.has(tool)
+      ? (Object.fromEntries(Object.entries(tool).filter(([key]) => key !== "annotations")) as Tool)
+      : tool;
+    return { ...base, ...(words.has(tool) && { description: words.get(tool) }), ...(schema && { inputSchema: schema }) };
   });
   const trimmed = list.filter((tool) => JSON.stringify(schemas.get(tool)) !== JSON.stringify(schemaOf(tool))).map((tool) => tool.name);
   log?.(

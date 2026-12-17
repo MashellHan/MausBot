@@ -104,11 +104,11 @@ describe("the session's tool budget over every server", () => {
     expect(share).toBeGreaterThanOrEqual(UNKNOWN_LIST_RESERVE);
     const lists = shown(planned);
     for (const [server, tools] of Object.entries(OWN)) expect(lists[server]!.map((tool) => tool.name)).toEqual(tools.map((tool) => tool.name));
-    // Fork's own servers include extra tools (e.g. mini_app_* / show_draft / react), so composio may leave out at most
-    // one largest non-protected tool when fitting within the 55 KB + headroom Antigravity CLI budget.
+    // Fork's own servers include extra tools (e.g. mini_app_* / show_draft / react / home-screen widgets), so composio may leave out at most
+    // two largest non-protected tools when fitting within the 55 KB + headroom Antigravity CLI budget.
     const relayed = lists.composio!.map((tool) => tool.name);
     expect(relayed).toEqual(LISTS.composio!.map((tool) => tool.name).filter((name) => relayed.includes(name)));
-    expect(LISTS.composio!.length - relayed.length).toBeLessThanOrEqual(1);
+    expect(LISTS.composio!.length - relayed.length).toBeLessThanOrEqual(2);
     expectProtectedKept(lists);
     expect(cliDrops(flat(lists), CLI_DROP_FLOOR)).toEqual([]);
   });
@@ -119,7 +119,7 @@ describe("the session's tool budget over every server", () => {
     const { planned } = plan(session, recordsDir);
     const lists = shown(planned);
     const ownCount = Object.values(OWN).flat().length;
-    expect(flat(lists).length).toBeGreaterThanOrEqual(ownCount + LISTS.composio!.length - 1);
+    expect(flat(lists).length).toBeGreaterThanOrEqual(ownCount + LISTS.composio!.length - 2);
     expect(flat(lists).length).toBeLessThanOrEqual(ownCount + LISTS.composio!.length);
     expectProtectedKept(lists);
     expect(cliDrops(flat(lists), CLI_DROP_FLOOR)).toEqual([]);
@@ -144,11 +144,11 @@ describe("the session's tool budget over every server", () => {
       const lists = shown(planned);
       expect(lists.workspace!.map((tool) => tool.name)).toEqual(["search_tools", "describe_tool", "call_tool"]);
       for (const [server, tools] of Object.entries(OWN)) expect(lists[server]!.map((tool) => tool.name)).toEqual(tools.map((tool) => tool.name));
-      // Fork's own servers include extra tools (e.g. mini_app_* / show_draft), so composio may leave out its largest
+      // Fork's own servers include extra tools (e.g. mini_app_* / show_draft / home-screen widgets), so composio may leave out its largest
       // non-protected tools when fitting within the 55 KB Antigravity CLI budget.
       const relayed = lists.composio!.map((tool) => tool.name);
       expect(relayed).toEqual(LISTS.composio!.map((tool) => tool.name).filter((name) => relayed.includes(name)));
-      expect(LISTS.composio!.length - relayed.length).toBeLessThanOrEqual(2);
+      expect(LISTS.composio!.length - relayed.length).toBeLessThanOrEqual(3);
       expectProtectedKept(lists);
       expect(cliDrops(flat(lists), CLI_DROP_FLOOR)).toEqual([]);
       expect(logged[0]).toBe("[mcp] this session's MCP tools are over the 55000-byte tool budget, so workspace is served through a tool search");

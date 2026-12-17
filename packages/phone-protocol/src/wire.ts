@@ -19,7 +19,7 @@ import type { SkillBatchCardData, SkillRequestCardData } from "./skill-request.t
 import type { QuestionRequestCardData } from "./ask-question.ts";
 import type { AutomationLine, RoutineRunCardData } from "./routine-run.ts";
 import type { GroupThreadUsage, TaskUsage, TaskUsageBilling } from "./task-usage.ts";
-import type { WidgetPayload } from "./widget.ts";
+import type { WidgetPayload } from "./widget.ts"; import type { HomeWidget } from "./home-widget.ts";
 import type { AppFromRef, AppPayload, AppPointedRef } from "./app.ts";
 import type { GroupGoalRunCardData } from "./group-goal-run.ts"; import type { BurstCardData } from "./burst.ts";
 import type { EmailDraftField } from "./email-draft.ts"; import type { DraftBlockField } from "./draft-block.ts";
@@ -949,6 +949,9 @@ export type ServerFrame =
   | { kind: "group.deleted"; groupId: string }
   | { kind: "routine"; routine: Routine }
   | { kind: "routine.deleted"; routineId: string }
+  /** A home-screen widget was pinned or re-pinned (whole widget), or unpinned. */
+  | { kind: "home-widget"; widget: HomeWidget }
+  | { kind: "home-widget.deleted"; id: string }
   | { kind: "routine.run"; run: RoutineRun }
   | { kind: "webhook"; webhook: WebhookTrigger }
   | { kind: "webhook.attempt"; attempt: WebhookAttempt }

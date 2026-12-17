@@ -137,12 +137,12 @@ describe("notBilledShare", () => {
   it("sums positive USD cost and turns only for rows billed on a subscription plan", () => {
     const onPlan = vi.fn((instanceId: string) => instanceId === "inst-sub");
     const rows: UsageRow[] = [
-      sampleRow({ instanceId: "inst-sub", costUsd: 1.5 }),
-      sampleRow({ instanceId: "inst-sub", costUsd: 0.5, billing: "metered" }),
-      sampleRow({ instanceId: "inst-api", costUsd: 2.0, billing: "subscription" }),
-      sampleRow({ instanceId: "inst-api", costUsd: 3.0 }),
-      sampleRow({ instanceId: "inst-sub", costUsd: 0 }),
-      sampleRow({ instanceId: "inst-sub", costUsd: null }),
+      sampleRow({ instanceId: "inst-sub", costUsd: 1.5, turnId: "turn-1" }),
+      sampleRow({ instanceId: "inst-sub", costUsd: 0.5, billing: "metered", turnId: "turn-2" }),
+      sampleRow({ instanceId: "inst-api", costUsd: 2.0, billing: "subscription", turnId: "turn-3" }),
+      sampleRow({ instanceId: "inst-api", costUsd: 3.0, turnId: "turn-4" }),
+      sampleRow({ instanceId: "inst-sub", costUsd: 0, turnId: "turn-5" }),
+      sampleRow({ instanceId: "inst-sub", costUsd: null, turnId: "turn-6" }),
     ];
 
     expect(notBilledShare(rows, onPlan)).toEqual({ usd: 3.5, turns: 2 });

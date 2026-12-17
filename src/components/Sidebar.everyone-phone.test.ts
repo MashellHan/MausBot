@@ -194,4 +194,28 @@ describe("phone / PWA top-left Everyone pill", () => {
     expect(host.querySelector("[data-sidebar-everyone-pill]")).toBeNull();
     expect(host.querySelector('[data-sidebar-group-row="grp-everyone"]')).not.toBeNull();
   });
+
+  it("surfaces store errors inside the open phone/PWA bot list drawer and dismisses them", async () => {
+    mockPhone(true);
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    await renderSidebar({ error: "stop this bot's active routine before deleting the bot" });
+
+    const alert = host.querySelector<HTMLElement>('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain("stop this bot's active routine before deleting the bot");
+
+    const dismiss = alert!.querySelector<HTMLButtonElement>("button")!;
+    await act(async () => dismiss.click());
+    expect(dispatch).toHaveBeenCalledWith({ type: "error", message: null });
+  });
 });
