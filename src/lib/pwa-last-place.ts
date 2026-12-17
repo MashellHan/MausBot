@@ -120,6 +120,7 @@ export function deletePwaLastPlaceSync(
       ls.removeItem(pwaLastPlaceStorageKey(ownerKey));
     }
   } catch {
+    // Restricted storage contexts may block localStorage removal; ignore benign sync errors.
   }
 }
 
@@ -142,6 +143,7 @@ export function clearAllPwaLastPlacesSync(
       }
     }
   } catch {
+    // Restricted storage contexts may block localStorage removal; ignore benign sync errors.
   }
 }
 

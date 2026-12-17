@@ -238,6 +238,23 @@ describe("fitting a tool list to Gemini's list budget", () => {
     expect(bytes(fitToolListForBudget([other], { ...GEMINI, maxListBytes: 100 }))).toBeGreaterThan(100);
   });
 
+  it("drops MCP tool annotations only after minimal schemas and top-level additionalProperties, one tool at a time", () => {
+    const hints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+    const tools = [
+      { name: "one", description: "x".repeat(200), annotations: hints, inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } as Json },
+      { name: "two", description: "y".repeat(200), annotations: hints, inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } as Json },
+    ];
+    const smallest = fitToolListForBudget(tools, { ...GEMINI, maxListBytes: 1 });
+    expect(smallest.map((tool) => "annotations" in tool)).toEqual([false, false]);
+    expect(smallest.map((tool) => tool.description)).toEqual([tools[0]!.description, tools[1]!.description]);
+    const annotCost = Buffer.byteLength(`,"annotations":${JSON.stringify(hints)}`);
+    const withBoth = bytes(smallest) + 2 * annotCost;
+    expect(fitToolListForBudget(tools, { ...GEMINI, maxListBytes: withBoth }).map((tool) => tool.annotations)).toEqual([hints, hints]);
+    const dropFirst = fitToolListForBudget(tools, { ...GEMINI, maxListBytes: withBoth - 1 });
+    expect(dropFirst.map((tool) => "annotations" in tool)).toEqual([false, true]);
+    expect(bytes(dropFirst)).toBeLessThanOrEqual(withBoth - 1);
+  });
+
   it("the log line names the tools whose schemas were trimmed", () => {
     const tools = [
       { name: "wide", inputSchema: wideSchema(200) as Json },
