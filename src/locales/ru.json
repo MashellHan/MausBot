@@ -8165,7 +8165,6 @@
   "activity.tool.team.react": "Реакция",
   "folder.dropOut": "Убрать из папки",
   "model.switch.botModelKept": "Изменён только этот чат. Собственная модель {name}, которую используют его комнаты, осталась прежней.",
-  "native.splash.restoringBackup": "Восстанавливаем резервную копию. Это может занять несколько минут.",
   "task.bulk.archive": "В архив ({count})",
   "task.bulk.archiveResult": "В архиве: {count}.",
   "voice.callPause": "Пауза после окончания речи",

@@ -546,7 +546,7 @@ import { createWorkspaceAccess, describeEdition, editionForSettings, editionStat
 import { environmentDescriptor, loadEnvironmentId, OWNER_LENDING, serverVersion } from "./environment.ts"; import { dataFormatAtStart } from "./data-format.ts"; import { createSelfHelpHost } from "./host/self-help-host.ts"; import { aboutDocsDir } from "./self-help.ts"; import { serverUpdateChecker } from "./routes/update-check.ts";
 import { WorkspaceBackupMaintenance } from "./workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl, releaseDataForBackup, workspaceBusyReasons } from "./workspace-backup-http.ts";
-import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
+import { readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts"; import { startPendingWorkspaceRestore } from "./workspace-restore-attempts.ts";
 import { repairMovedWorkspacePaths } from "./moved-paths-repair.ts";
 import { createCustomDomainVerifier, customDomainIpv4, normalizeCustomDomain } from "./custom-domain.ts";
 import { allowedScopes, createEmailSignIn, parseAllowList } from "./account-signin.ts";
@@ -698,7 +698,7 @@ process.once("exit", releaseDataDirLeaseAtExit);
 let workspaceRestore: WorkspaceRestoreResult = { restored: false };
 let restoredAtStart: string | undefined;
 if (existsSync(join(DATA_DIR, ".backups"))) {
-  workspaceRestore = applyPendingWorkspaceRestore(DATA_DIR);
+  workspaceRestore = startPendingWorkspaceRestore(DATA_DIR);
   if (workspaceRestore.restored) restoredAtStart = workspaceRestore.id;
   if (!workspaceRestore.restored && !workspaceRestore.rolledBack) workspaceRestore = readLastWorkspaceRestore(DATA_DIR) ?? workspaceRestore;
 } dataFormatAtStart("stamp", DATA_DIR, serverVersion());

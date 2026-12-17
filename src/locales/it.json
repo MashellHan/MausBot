@@ -12443,7 +12443,6 @@
   "activity.tool.team.react": "Reagisci",
   "folder.dropOut": "Rimuovi dalla cartella",
   "model.switch.botModelKept": "È cambiata solo questa chat. Il modello proprio di {name}, usato dalle sue stanze, è rimasto invariato.",
-  "native.splash.restoringBackup": "Ripristino del backup in corso. Potrebbero volerci alcuni minuti.",
   "task.bulk.archive": "Archivia {count}",
   "task.bulk.archiveResult": "Archiviate: {count}.",
   "voice.callPause": "Attesa dopo aver smesso di parlare",

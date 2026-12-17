@@ -12444,7 +12444,6 @@
   "activity.tool.team.react": "Reagir",
   "folder.dropOut": "Remover da pasta",
   "model.switch.botModelKept": "Só esta conversa mudou. O modelo do próprio {name}, que as salas usam, ficou como estava.",
-  "native.splash.restoringBackup": "Restaurando seu backup. Isso pode levar alguns minutos.",
   "task.bulk.archive": "Arquivar {count}",
   "task.bulk.archiveResult": "Arquivadas: {count}.",
   "voice.callPause": "Esperar depois que você parar de falar",
