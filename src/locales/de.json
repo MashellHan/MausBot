@@ -2110,6 +2110,7 @@
   "notice.dismiss": "Dauerhaft ausblenden",
   "notice.notNow": "Jetzt nicht",
   "notice.openFailed": "Dein Browser konnte nicht geöffnet werden. Bitte versuche es erneut.",
+  "server.privateDesktop.workspaceLeft": "Der Bot wurde gelöscht, aber der Arbeitsordner seines privaten Desktops konnte nicht entfernt werden.",
   "notifications.status.notice": "Hinweis",
   "notifications.status.problem": "Problem",
   "notifications.title": "Mitteilungen",

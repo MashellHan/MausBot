@@ -17,6 +17,10 @@ import { CloudBackendPicker } from "../CloudBackendPicker";
 import { placeManagedBy, SharedComputersWorksGrid, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
 import { useBotSharedComputers, type SharedComputerItem } from "@/lib/shared-computers";
 import { Switch } from "../SettingsPrimitives";
+import { PrivateDesktopFolders } from "./PrivateDesktopFolders";
+
+const PLACED_ID = /^(?:cloud|s[0-9a-f]{8}):(?=.)/;
+const isPlaceId = (value: string): boolean => PLACED_ID.test(value);
 import { KeepDesktopRunning } from "./KeepDesktopRunning";
 import { PhoneAppsCard } from "./PhoneAppsCard";
 import { ProposalStatus } from "./ProposalStatus";
@@ -281,6 +285,9 @@ export function cloudPreferenceShown(bot: Pick<Bot, "computer" | "sharedComputer
 export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<typeof useBotSettingsDerived>["patch"] }) {
   const { state } = useStore();
   const { draft } = useBotEditor();
+  if (!draft && bot.computer === "vm" && state.config?.localVm?.mode === "per-bot" && !isPlaceId(bot.id)) {
+    return <PrivateDesktopFolders key={bot.id} botId={bot.id} />;
+  }
   if (!cloudPreferenceShown(bot, state.config)) return null;
   return (
     <>
