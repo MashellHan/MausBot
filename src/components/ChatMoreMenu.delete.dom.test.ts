@@ -102,10 +102,10 @@ describe("ChatMoreMenu delete bot confirmation", () => {
 
     const dialog = document.querySelector('[role="alertdialog"]');
     expect(dialog).not.toBeNull();
-    expect(dialog?.textContent).toContain("Delete Pepper?");
+    expect(dialog?.textContent).toContain("Delete Pepper and all its chats?");
     expect(dispatched).toEqual([]);
 
-    const confirmBtn = [...dialog!.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Delete");
+    const confirmBtn = [...dialog!.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Delete bot");
     expect(confirmBtn).toBeDefined();
     await act(async () => {
       confirmBtn!.click();

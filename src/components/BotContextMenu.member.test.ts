@@ -38,7 +38,7 @@ const render = (bot: Bot) => renderToStaticMarkup(createElement(BotContextMenu, 
 describe("a team bot's actions for a session without the admin scope", () => {
   it("offers nothing it would refuse and says why the crown is greyed", () => {
     const html = render(scout);
-    for (const refused of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to department", "Delete all threads"]) expect(html).not.toContain(refused);
+    for (const refused of [">Archive</button>", ">Delete bot</button>", "Duplicate", "Move to department", "Delete all threads"]) expect(html).not.toContain(refused);
     expect(html).toContain('title="Only an admin of this installation can choose the Chief of Staff."');
     expect(html).not.toContain("Choose Claude or an ACP model provider first");
   });
@@ -51,13 +51,13 @@ describe("a team bot's actions for a session without the admin scope", () => {
   it("leaves Archive, Delete and Move to department out of the simple menu", () => {
     fixture.advanced = false;
     const html = render(scout);
-    for (const refused of [">Archive</button>", ">Delete</button>", "Move to department"]) expect(html).not.toContain(refused);
+    for (const refused of [">Archive</button>", ">Delete bot</button>", "Move to department"]) expect(html).not.toContain(refused);
   });
 
   it("keeps every action for an admin", () => {
     fixture.admin = true;
     const html = render(scout);
-    for (const offered of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to department"]) expect(html).toContain(offered);
+    for (const offered of [">Archive</button>", ">Delete bot</button>", "Duplicate", "Move to department"]) expect(html).toContain(offered);
     expect(html).toContain("Choose Claude or an ACP model provider first");
   });
 
@@ -92,7 +92,7 @@ describe("a team bot's actions for a session without the admin scope", () => {
       fixture.admin = false;
       fixture.advanced = false;
       const html = render(scout);
-      expect(html).toContain(">Delete</button>");
+      expect(html).toContain(">Delete bot</button>");
       expect(html).toContain(">Archive</button>");
       expect(html).not.toContain("Duplicate");
       expect(html).not.toContain("Delete all conversations");
