@@ -676,6 +676,8 @@ describe("agents-proxy MCP surface", () => {
       "mini_app_rollback",
       "mini_app_archive",
       "mini_app_report",
+      "pin_widget",
+      "unpin_widget",
       "post_to_room",
       "react",
       "post_to_thread",
