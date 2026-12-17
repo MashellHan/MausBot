@@ -23,6 +23,12 @@ vi.mock("react", async (original) => {
       if (fixture.capturing) fixture.effects.push(effect);
       else actual.useEffect(effect, dependencies);
     },
+    useRef: <T,>(initial: T) => {
+      if (!fixture.capturing) return actual.useRef(initial);
+      const index = fixture.cursor++;
+      if (!(index in fixture.slots)) fixture.slots[index] = { current: initial };
+      return fixture.slots[index] as { current: T };
+    },
     useMemo: <T,>(factory: () => T, dependencies: unknown[]) => fixture.capturing ? factory() : actual.useMemo(factory, dependencies),
     useSyncExternalStore: <T,>(
       subscribe: (onStoreChange: () => void) => () => void,
