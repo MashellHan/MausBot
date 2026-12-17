@@ -83,6 +83,8 @@ export function excludedWorkspaceAuthPath(path: string): boolean {
   if (/^github(?:\/|$)/.test(path)) return true;
   // The Mac PWA bridge configuration holds its relay authentication secret, so it stays on this machine.
   if (/^pwa-bridge\.json(?:$|\.\d+\.[0-9a-f-]+\.tmp$)/.test(path)) return true;
+  // Host folder access is granted on this computer only.
+  if (/^vm-homes\/[a-f0-9]{64}\.folders\.json(?:$|\.\d+\.[0-9a-f-]+\.tmp$)/i.test(path)) return true;
   // A dated copy of the settings file, and the copy of one that could not be understood: they hold the credentials
   // the settings file holds, so they never leave the computer they were taken on.
   if (/^config\.json\.(?:bak\.\d{8}-\d{6}(?:-\d+)?|unreadable-[0-9a-f]{12})(?:\.\d+\.[0-9a-f-]+\.tmp)?$/.test(path)) return true;
@@ -185,4 +187,11 @@ export function topLevelLinksOut(root: string): FollowedTopLevelLink[] {
     if (pathUnder(root, target) === undefined && pathUnder(target, root) === undefined) links.push({ name, target });
   }
   return links;
+}
+
+/** A restore request set aside unread at start (workspace-restore-attempts.ts), named for backup `id`: the staged backup
+ * stays for it. */
+export const SET_ASIDE_REQUEST_PREFIX = "pending-restore.set-aside-";
+export function setAsideRequestFor(name: string, id: string): boolean {
+  return name.startsWith(`${SET_ASIDE_REQUEST_PREFIX}${id}-`);
 }

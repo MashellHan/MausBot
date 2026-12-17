@@ -11,6 +11,7 @@ import {
 import {
   clearAllPwaLastPlacesSync,
   deletePwaOwnerCache,
+  forgetDeletedPwaBot,
   patchPwaPrefs,
   preloadPwaBootCache,
   PWA_SNAPSHOT_MESSAGE_LIMIT,
@@ -893,5 +894,33 @@ describe("pwa-cache", () => {
         keys: { p256dh: "p256-new", auth: "auth-new" },
       },
     });
+  });
+
+  it("forgetDeletedPwaBot clears pinnedBotId, lastBotId, and lastPlace for a deleted bot", async () => {
+    const idb = createFakeIdbFactory();
+    const ownerKey = makePwaOwnerKey("https://relay.example", "env-del", "sess-del");
+    await writePwaPrefs(
+      {
+        ownerKey,
+        pinnedBotId: "bot-del",
+        openPinnedOnLaunch: true,
+        lastBotId: "bot-del",
+        lastThreadId: "t-del",
+        lastPlace: { kind: "chat", selectedId: "bot-del", threadId: "t-del" },
+        updatedAt: 100,
+      },
+      idb,
+    );
+
+    const cleaned = await forgetDeletedPwaBot(ownerKey, "bot-del", idb, () => 200);
+    expect(cleaned?.pinnedBotId).toBeUndefined();
+    expect(cleaned?.lastBotId).toBeUndefined();
+    expect(cleaned?.lastThreadId).toBeUndefined();
+    expect(cleaned?.lastPlace).toEqual({ kind: "home" });
+
+    const stored = await readPwaPrefs(ownerKey, idb);
+    expect(stored?.pinnedBotId).toBeUndefined();
+    expect(stored?.lastBotId).toBeUndefined();
+    expect(stored?.lastPlace).toEqual({ kind: "home" });
   });
 });

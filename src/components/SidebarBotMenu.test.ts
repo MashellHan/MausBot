@@ -413,7 +413,7 @@ describe("SidebarBotMenu advanced mode actions and guards", () => {
     });
 
     const ownDeleteBtn = [...menuSheet()!.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent === t("common.delete"),
+      (btn) => btn.textContent === t("sidebar.bot.delete"),
     )!;
     expect(ownDeleteBtn.disabled).toBe(false);
     flushSync(() => ownDeleteBtn.click());
@@ -429,7 +429,7 @@ describe("SidebarBotMenu advanced mode actions and guards", () => {
     ];
     draw();
     expect(itemByLabel(t("sidebar.bot.duplicate"))).toBeUndefined();
-    const sharedDeleteBtn = itemByLabel(t("common.delete"))!;
+    const sharedDeleteBtn = itemByLabel(t("sidebar.bot.delete"))!;
     expect(sharedDeleteBtn.disabled).toBe(true);
     expect(sharedDeleteBtn.title).toBe(t("sidebar.bot.deleteSharedAdminOnly"));
 
@@ -443,7 +443,7 @@ describe("SidebarBotMenu advanced mode actions and guards", () => {
     ];
     draw();
     expect(itemByLabel(t("lookedAfter.menu", { name: "Bob" }))).toBeUndefined();
-    expect(itemByLabel(t("common.delete"))).toBeUndefined();
+    expect(itemByLabel(t("sidebar.bot.delete"))).toBeUndefined();
   });
 
   it("trims Advanced menu to remote-safe actions when remoteClient is active", () => {

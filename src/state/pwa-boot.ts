@@ -4,6 +4,7 @@ import { getPwaAuth, isRemotePwaMode } from "@/lib/pwa-config";
 import { pwaPerf } from "@/lib/pwa-perf";
 import {
   consumeBootPwaCache,
+  forgetDeletedPwaBot,
   getActivePwaPrefs,
   hasPwaDeepLinkInLocation,
   patchPwaPrefs,
@@ -324,8 +325,23 @@ export function usePwaCacheSync(
     };
   }, [ownerKey]);
 
+  const prevBotIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    prevBotIdsRef.current = null;
+  }, [ownerKey]);
+
   useEffect(() => {
     if (!ownerKey || !state.hydrated || state.cachedHydrated) return;
+    const currentBotIds = new Set(state.bots.map((bot) => bot.id));
+    const prev = prevBotIdsRef.current;
+    prevBotIdsRef.current = currentBotIds;
+    if (prev) {
+      for (const removedId of prev) {
+        if (!currentBotIds.has(removedId)) {
+          void forgetDeletedPwaBot(ownerKey, removedId).catch(() => {});
+        }
+      }
+    }
     schedulerRef.current?.notify({
       selectedId: state.selectedId,
       bots: state.bots,

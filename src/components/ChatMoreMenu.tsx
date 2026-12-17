@@ -321,6 +321,7 @@ function useBotDeleteConfirm(bot: Bot) {
           });
         },
       })}
+      layer="z-[70]"
       onCancel={() => setConfirmOpen(false)}
     />
   ) : null;

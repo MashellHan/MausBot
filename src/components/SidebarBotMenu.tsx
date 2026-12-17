@@ -195,7 +195,7 @@ export function BotContextMenu({
       : undefined;
   const user = userBotMenu(bot, team?.me?.email), ownEdit = Boolean(team) && user.duplicate;
   const ownDelete = () => !team || !user.delete ? []
-    : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
+    : user.delete === "shared" ? [item(<Trash2 size={16} />, t("sidebar.bot.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
       : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
     const chiefBlocked = member || ownerPwa;
     const chiefItem = () => item(
