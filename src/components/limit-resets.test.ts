@@ -63,14 +63,25 @@ const button = (container: HTMLElement, label: string) => {
   return found;
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const hover = (target: Element, pointerType: string) => flushSync(() => target.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType })));
+const leave = (target: Element) => flushSync(() => target.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse" })));
+const withAct = async (fn: () => Promise<void> | void) => {
+  const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const previousActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    await act(fn);
+  } finally {
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+  }
+};
+const advanceHover = (ms: number) => withAct(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
 /** What the app already knows and what the next poll answers. */
 const serve = (engines: EngineLimit[]) => {
   fixture.api.mockImplementation(async () => ({ checkedAt: NOW, engines }));
   limits.rememberLimits({ checkedAt: NOW, engines });
 };
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const hover = (target: Element, pointerType: string) => flushSync(() => target.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType })));
-const leave = (target: Element) => flushSync(() => target.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse" })));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -248,49 +259,50 @@ describe("the bars", () => {
   });
 
   it("open every window in a card on a mouse hover, never on a touch, and keep the card's clicks from the model button", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["setTimeout", "clearTimeout", "Date"] });
     serve([windows(38, 80)]);
     const opened = vi.fn();
     const container = mount(createElement("button", { type: "button", onClick: opened }, createElement(UsageBars, { engine: "claude" })));
     const spot = container.querySelector("[data-usage-bars]")!;
     hover(spot, "touch");
-    await wait(HOVER_MS);
+    await advanceHover(HOVER_MS);
     expect(document.querySelector("[data-usage-card]")).toBeNull();
     hover(spot, "mouse");
-    await wait(HOVER_MS);
+    await advanceHover(HOVER_MS);
     const card = document.querySelector<HTMLElement>("[data-usage-card]")!;
     expect(card.querySelector("[data-usage-rows] > div")?.textContent).toBe("Claude usagechecked just now");
     expect([...card.querySelectorAll("[data-usage-row]")].map((row) => row.textContent)).toEqual(["5-hour62% left · resets 3:40 PM", "Weekly20% left · resets Mon 9:00 AM"]);
     expect([...card.querySelectorAll<HTMLElement>("[data-usage-track]")].map((track) => track.style.width)).toEqual(["38%", "80%"]);
     expect(card.textContent).not.toContain("Check again");
     leave(spot);
-    await wait(HOVER_MS);
+    await advanceHover(HOVER_MS);
     expect(document.querySelector("[data-usage-card]")).toBeNull();
 
     flushSync(() => serve([windows(100, 80, { blocked: true })]));
     hover(spot, "mouse");
-    await wait(HOVER_MS);
+    await advanceHover(HOVER_MS);
     const blocked = document.querySelector<HTMLElement>("[data-usage-card]")!;
     expect(blocked.querySelector('[data-usage-row="5-hour"]')?.textContent).toBe("5-hourAt its limit · resets 3:40 PM");
     expect(blocked.querySelector<HTMLElement>('[data-usage-row="5-hour"] [data-usage-track]')?.style.width).toBe("100%");
     expect(blocked.textContent).toContain("Clears by itself once Claude replies again.");
     fixture.api.mockClear();
     flushSync(() => blocked.querySelector<HTMLButtonElement>("[data-usage-check]")!.click());
-    await settle();
+    await advanceHover(0);
     expect(fixture.api).toHaveBeenCalledWith("/api/limit-resets?refresh=1");
     expect(blocked.querySelector("[data-usage-release]"), "a full window: Try again now could not unblock it").toBeNull();
     leave(spot);
-    await wait(HOVER_MS);
+    await advanceHover(HOVER_MS);
 
     flushSync(() => serve([windows(100, 80, { blocked: true, held: true })]));
     hover(spot, "mouse");
-    await wait(HOVER_MS);
+    await advanceHover(HOVER_MS);
     const held = document.querySelector<HTMLElement>("[data-usage-card]")!;
     fixture.api.mockClear();
     fixture.api.mockImplementation(async () => ({ checkedAt: NOW, engines: [windows(100, 80)] }));
     // the check above keeps both buttons busy until its read settles
-    await vi.waitFor(() => expect(held.querySelector<HTMLButtonElement>("[data-usage-release]")!.disabled).toBe(false));
+    expect(held.querySelector<HTMLButtonElement>("[data-usage-release]")!.disabled).toBe(false);
     flushSync(() => held.querySelector<HTMLButtonElement>("[data-usage-release]")!.click());
-    await settle();
+    await advanceHover(0);
     expect(fixture.api, "Try again now ends the hold (emails 1a1c2500, 1a1c136d)").toHaveBeenCalledWith("/api/limit-resets/release", { method: "POST", body: JSON.stringify({ engine: "claude" }) });
     expect(opened).not.toHaveBeenCalled();
   });
@@ -331,15 +343,10 @@ describe("the chat", () => {
     const tool = failedTurnTool("This Claude account has reached its 5-hour limit, which resets Oct 19, 3:40 PM (UTC).", { limitResetsAt: RESET });
     const container = mount(createElement(FailedTurnRow, { tool, engine: undefined, botId: "scout", threadId: "t-1", onRetry: vi.fn() }));
     expect([...container.querySelectorAll("button")].map((candidate) => candidate.textContent?.trim())).toEqual(["Continue at 3:40 PM when your limit resets"]);
-    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-    const previousActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
-    actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    try {
-      await act(async () => {
-        button(container, "Continue at 3:40 PM when your limit resets").click();
-        await settle();
-      });
-    } finally { actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment; }
+    await withAct(async () => {
+      button(container, "Continue at 3:40 PM when your limit resets").click();
+      await settle();
+    });
     expect(fixture.api).toHaveBeenCalledWith("/api/limit-resets/continue", { method: "POST", body: JSON.stringify({ botId: "scout", threadId: "t-1" }) });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "routinePatched", routine: created });
     // The button goes once React renders the update its answer set, which a busy runner can schedule after any one tick.

@@ -1,19 +1,21 @@
 // The binding loads on first use through a dynamic require so esbuild never bundles it (the packaged app ships no
 // node_modules). DuckDB's interrupt() is per connection, so each connection runs one statement at a time.
-import { existsSync, mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type * as DuckDB from "@duckdb/node-api";
 
 import { DATA_LIMITS, DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";
 import type { MiniAppDataBinding, MiniAppNamedPage, MiniAppNamedRead, MiniAppSourceTable } from "../../shared/mini-app-data.ts";
 import { botFolder as defaultBotFolder } from "../bot-folder.ts";
-import { instanceSettings } from "./duckdb-settings.ts";
+import { boxCpus } from "../box-cpus.ts";
+import { boxMemory } from "../box-memory.ts";
+import { instanceSettings, SMALL_BOX_DUCKDB_MIB } from "./duckdb-settings.ts";
 import { DATA_DIR } from "../config.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import { DataAdmission, DataStoreLane } from "./admission.ts";
 import { DataCatalog, type DataCatalogAccess } from "./catalog.ts";
 import { DataCursorCodec } from "./cursor.ts";
+import { instanceSlots, InstanceBudget, type BudgetHolder } from "./instance-budget.ts";
 import { closeKnownDatabases, copyDataSnapshots, listExistingBotSources, listOwnerDatasets, promoteDataStore, recoverPromotions } from "./managed-stores.ts";
 import { validateDataBindings } from "./named-query.ts";
 import { executeNamedRead, listSourceTables, readNamedPage, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
@@ -25,15 +27,21 @@ import { tableIdentifierParts } from "./identifiers.ts";
 import {
   CLOSE_DRAIN_MS,
   COMPARABLE_TYPE,
+  CONFIRM_INSTALLED_MS,
   Lane,
   NUMERIC_TYPE,
   TEMPORAL_TYPE,
+  bindingFilesFound,
   closeNames,
   drainLanes,
+  duckdbDirectory,
   formatEpoch,
   formatNumber,
   likePattern,
+  loadBinding,
+  loadExtensions,
   missingTableName,
+  quoteLiteral,
   toCount,
   type Binding,
   type Cell,
@@ -46,7 +54,6 @@ import {
   type DataConnection,
   type DataChanged,
   type DataEngine,
-  type DataExtension,
   type DataHeld,
   type DataHistogram,
   type DataPage,
@@ -57,7 +64,7 @@ import {
   type DataSnapshotManifest,
 } from "./types.ts";
 
-export { CLOSE_DRAIN_MS, Lane, closeNames, drainLanes, levenshtein, likePattern } from "./engine-helpers.ts";
+export { CLOSE_DRAIN_MS, CONFIRM_INSTALLED_MS, Lane, bindingFilesFound, closeNames, drainLanes, duckdbDirectory, levenshtein, likePattern, loadExtensions, nativeRequire } from "./engine-helpers.ts";
 
 type DataShut = { closed: true } | { closed: false; why: DataHeld["why"]; detail?: string };
 const CLOSED: DataShut = { closed: true };
@@ -83,67 +90,15 @@ export interface DataEngineOptions {
   /** Tests: the look for the binding's files. */
   filesFound?: (directory: string | null) => boolean;
   catalog?: DataCatalogAccess | null;
-}
-
-/** Null means the server's own node_modules. */
-export function duckdbDirectory(env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env.OMB_DUCKDB_DIR) return env.OMB_DUCKDB_DIR;
-  if (env.OMB_RESOURCES_PATH) {
-    const staged = join(env.OMB_RESOURCES_PATH, "duckdb");
-    if (existsSync(staged)) return staged;
-  }
-  return null;
-}
-
-/** createRequire resolves upwards from the anchor, so one inside <dir>/node_modules finds the staged @duckdb and @resvg first. */
-export function nativeRequire(directory: string | null = duckdbDirectory()): NodeJS.Require {
-  return createRequire(directory ? join(directory, "node_modules", "openmausbot-duckdb-anchor.js") : import.meta.url);
-}
-
-function loadBinding(directory: string | null): Binding {
-  return nativeRequire(directory)("@duckdb/node-api") as Binding;
-}
-
-/** A status read that found no binding files is confirmed by loading the binding this long after. */
-export const CONFIRM_INSTALLED_MS = 5_000;
-
-/** Whether this platform's binding files are where the loader would look, found without loading them. */
-export function bindingFilesFound(directory: string | null): boolean {
-  try {
-    const bindings = createRequire(nativeRequire(directory).resolve("@duckdb/node-api")).resolve("@duckdb/node-bindings");
-    const from = createRequire(bindings);
-    const native = `@duckdb/node-bindings-${process.platform}-${process.arch}`;
-    return [native, `${native}-musl`].some((name) => { try { from.resolve(`${name}/duckdb.node`); return true; } catch { return false; } });
-  } catch {
-    return false;
-  }
+  /** Tests: the box's memory in bytes. */
+  memoryBytes?: number;
+  /** Tests: how long an opening waits for a busy instance on a full small box. */
+  budgetWaitMs?: number;
 }
 
 export { instanceSettings, SMALL_BOX_DUCKDB_MIB } from "./duckdb-settings.ts";
 
 export { quoteIdentifier } from "./sql-identifiers.ts";
-
-function quoteLiteral(text: string): string {
-  return `'${text.replaceAll("'", "''")}'`;
-}
-
-/** INSTALL is a local no-op once cached; extension names come only from our tools. */
-export async function loadExtensions(connection: Pick<DuckDB.DuckDBConnection, "run">, extensions: DataExtension[]): Promise<void> {
-  for (const extension of extensions) {
-    try {
-      // The core repository bootstraps without httpfs; HTTPS repositories need it first.
-      await connection.run(`INSTALL ${extension} FROM core`);
-      await connection.run(`LOAD ${extension}`);
-    } catch (error) {
-      throw new DataFailure({
-        code: "sql_error",
-        message: error instanceof Error ? error.message : String(error),
-        retryable: true,
-        hint: `DuckDB needs the ${extension} extension. Connect to the internet and retry; allow access to http://extensions.duckdb.org. Once installed, the extension is cached for offline use.`,
-      });
-    }
-  }
-}
 
 interface Open {
   binding: Binding;
@@ -160,13 +115,14 @@ interface CatalogEntry {
   qualifyCatalog?: true;
 }
 
-class BotDb implements BotDatabase {
+class BotDb implements BotDatabase, BudgetHolder {
   private state: Promise<Open> | null = null;
   private closing: Promise<DataShut> | null = null;
   /** The instance a close could not let go of: still open on the file, so the next statement uses it, never a second one. */
   private kept: Promise<Open> | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
   private inFlight = 0;
+  lastUsed = 0;
   private readonly statsCache = new Map<string, DataColumnStats>();
   private statsRevision = 0;
   private readonly storeLane = new DataStoreLane();
@@ -205,8 +161,16 @@ class BotDb implements BotDatabase {
     const folder = this.folderPath;
     if (!this.managed) mkdirSync(folder, { recursive: true, mode: 0o700 });
     const file = this.managed ? retainedStoreFile(folder) : join(folder, DATA_DB_FILE);
-    const settings = instanceSettings(folder, this.engine.dataDir, binding.version(), this.engine.env);
-    const instance = await binding.DuckDBInstance.create(file, settings);
+    const memoryBytes = this.engine.memoryBytes();
+    const settings = instanceSettings(folder, this.engine.dataDir, binding.version(), this.engine.env, { cpus: boxCpus(), memoryBytes });
+    await this.engine.budget(memoryBytes).admit(this);
+    let instance: DuckDB.DuckDBInstance;
+    try {
+      instance = await binding.DuckDBInstance.create(file, settings);
+    } catch (error) {
+      this.engine.budget(memoryBytes).release(this);
+      throw error;
+    }
     let bot: DuckDB.DuckDBConnection | undefined;
     let panel: DuckDB.DuckDBConnection | undefined;
     try {
@@ -221,11 +185,13 @@ class BotDb implements BotDatabase {
       bot?.closeSync();
       panel?.closeSync();
       instance.closeSync();
+      this.engine.budget(memoryBytes).release(this);
       throw error;
     }
   }
 
   private touch(): void {
+    this.lastUsed = Date.now();
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
@@ -233,6 +199,12 @@ class BotDb implements BotDatabase {
       else void this.close();
     }, this.engine.idleMs);
     this.idleTimer.unref();
+  }
+
+  /** In flight from its first statement to its last, so the budget never closes the instance between them. */
+  private async hold<T>(work: () => Promise<T>): Promise<T> {
+    this.inFlight++;
+    try { return await work(); } finally { this.inFlight--; this.touch(); if (this.inFlight === 0) this.engine.settled(); }
   }
 
   private async statement<T>(connection: DataConnection, sql: string, options: { timeoutMs?: number; signal?: AbortSignal; readOnly?: boolean; resultCleanup?: true }, work: (open: Open, conn: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
@@ -252,6 +224,7 @@ class BotDb implements BotDatabase {
     } finally {
       this.inFlight--;
       this.touch();
+      if (this.inFlight === 0) this.engine.settled();
     }
   }
 
@@ -286,7 +259,8 @@ class BotDb implements BotDatabase {
     return { columns: this.resultColumns(result), rows, rowCount: result.rowCount, truncated: rows.length < result.rowCount, elapsedMs: Math.round(performance.now() - started) };
   }
 
-  async run(sql: string, options: RunOptions): Promise<RunResult> {
+  run(...args: Parameters<BotDb["runHeld"]>) { return this.hold(() => this.runHeld(...args)); }
+  private async runHeld(sql: string, options: RunOptions): Promise<RunResult> {
     const maxRows = options.maxRows === undefined ? Infinity : Math.max(0, options.maxRows);
     await this.loadExtensions(options);
     if (options.businessMutation) return this.businessCreate(sql, options);
@@ -444,7 +418,8 @@ class BotDb implements BotDatabase {
     return closeNames(table, entries.map((entry) => this.displayName(entry)));
   }
 
-  async resolveTable(name: string, connection: DataConnection = "panel"): Promise<string> {
+  resolveTable(...args: Parameters<BotDb["resolveTableHeld"]>) { return this.hold(() => this.resolveTableHeld(...args)); }
+  private async resolveTableHeld(name: string, connection: DataConnection = "panel"): Promise<string> {
     const entry = await this.lookup(name, connection);
     const open = await this.open();
     return this.qualified(entry, open.reserved);
@@ -494,7 +469,8 @@ class BotDb implements BotDatabase {
     return `(${text}) AS omb_described`;
   }
 
-  async describe(target: string, options: RunOptions): Promise<DescribeResult> {
+  describe(...args: Parameters<BotDb["describeHeld"]>) { return this.hold(() => this.describeHeld(...args)); }
+  private async describeHeld(target: string, options: RunOptions): Promise<DescribeResult> {
     const from = await this.source(target, options.connection);
     const all = await this.columnsOf(options.connection, from, options);
     const profiled = all.slice(0, DATA_LIMITS.describeColumnsMax);
@@ -513,7 +489,8 @@ class BotDb implements BotDatabase {
     return { rowCount, columns: [...columns, ...all.slice(DATA_LIMITS.describeColumnsMax)] };
   }
 
-  async stats(table: string, options: { signal?: AbortSignal } = {}): Promise<DataColumnStats> {
+  stats(...args: Parameters<BotDb["statsHeld"]>) { return this.hold(() => this.statsHeld(...args)); }
+  private async statsHeld(table: string, options: { signal?: AbortSignal } = {}): Promise<DataColumnStats> {
     const revision = this.statsRevision;
     const entry = await this.lookup(table);
     const open = await this.open();
@@ -532,7 +509,8 @@ class BotDb implements BotDatabase {
     return stats;
   }
 
-  async histogram(table: string, column: string, options: { bins?: number; signal?: AbortSignal } = {}): Promise<DataHistogram> {
+  histogram(...args: Parameters<BotDb["histogramHeld"]>) { return this.hold(() => this.histogramHeld(...args)); }
+  private async histogramHeld(table: string, column: string, options: { bins?: number; signal?: AbortSignal } = {}): Promise<DataHistogram> {
     const entry = await this.lookup(table);
     const open = await this.open();
     const from = this.qualified(entry, open.reserved);
@@ -576,7 +554,8 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
     return result;
   }
 
-  async page(target: string, options: { offset: number; limit: number; sort?: { column: string; direction: "asc" | "desc" }; filter?: string; filterColumn?: string; signal?: AbortSignal }): Promise<DataPage> {
+  page(...args: Parameters<BotDb["pageHeld"]>) { return this.hold(() => this.pageHeld(...args)); }
+  private async pageHeld(target: string, options: { offset: number; limit: number; sort?: { column: string; direction: "asc" | "desc" }; filter?: string; filterColumn?: string; signal?: AbortSignal }): Promise<DataPage> {
     const entry = await this.lookup(target);
     const open = await this.open();
     const from = this.qualified(entry, open.reserved);
@@ -612,7 +591,8 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
     });
   }
 
-  async listTables(): Promise<Array<{ name: string; sqlName?: string; rowCount: number; columns: DataColumn[] }>> {
+  listTables(...args: Parameters<BotDb["listTablesHeld"]>) { return this.hold(() => this.listTablesHeld(...args)); }
+  private async listTablesHeld(): Promise<Array<{ name: string; sqlName?: string; rowCount: number; columns: DataColumn[] }>> {
     const entries = (await this.catalog()).filter((entry) => entry.schema !== DATA_RESULTS_SCHEMA && entry.schema !== "omb_data_internal");
     if (!entries.length) return [];
     const open = await this.open();
@@ -670,8 +650,10 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
       let open: Open;
       try { open = await pending; } catch { return CLOSED; }
       const shut = await this.closeOpen(open, strict);
-      if (shut.closed) this.kept = null;
-      else if (strict) {
+      if (shut.closed) {
+        this.kept = null;
+        this.engine.released(this);
+      } else if (strict) {
         this.unsafe = shut;
       } else {
         this.kept = pending;
@@ -711,6 +693,7 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
   }
 
   get isOpen(): boolean { return this.state !== null; }
+  get idle(): boolean { return this.state !== null && this.inFlight === 0; }
 }
 
 class Engine implements DataEngine {
@@ -732,6 +715,9 @@ class Engine implements DataEngine {
   private readonly installedListeners = new Set<() => void>();
   private readonly confirmInstalledMs: number;
   private readonly filesFound: (directory: string | null) => boolean;
+  private readonly boxBytes: number | undefined;
+  private readonly budgetWaitMs: number | undefined;
+  private instanceBudget: InstanceBudget | null = null;
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
   readonly idleMs: number;
@@ -744,6 +730,8 @@ class Engine implements DataEngine {
     this.confirmInstalledMs = options.confirmInstalledMs ?? CONFIRM_INSTALLED_MS;
     this.filesFound = options.filesFound ?? bindingFilesFound;
     this.folder = options.botFolder ?? defaultBotFolder;
+    this.boxBytes = options.memoryBytes;
+    this.budgetWaitMs = options.budgetWaitMs;
     const catalog = options.catalog === undefined && options.dataDir === undefined && options.botFolder === undefined
       ? { getDatabase: applicationDatabase, withWrite: withApplicationWrite }
       : options.catalog;
@@ -794,6 +782,13 @@ class Engine implements DataEngine {
   requireReady(): void { if (this.blocked) throw new DataFailure({ code: "engine_unavailable", message: "Data promotion recovery is required before this store can be used." }); }
 
   onChanged(listener: (event: DataChanged) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+
+  memoryBytes(): number { return this.boxBytes ?? boxMemory().bytes; }
+  budget(memoryBytes: number): InstanceBudget {
+    return (this.instanceBudget ??= new InstanceBudget(instanceSlots(memoryBytes, SMALL_BOX_DUCKDB_MIB * 1024 ** 2, this.env), this.budgetWaitMs));
+  }
+  settled(): void { this.instanceBudget?.settled(); }
+  released(db: BotDb): void { this.instanceBudget?.release(db); }
 
   private load(): { binding: Binding } | { reason: string } {
     if (this.loaded) return this.loaded;
@@ -939,12 +934,12 @@ class Engine implements DataEngine {
     });
   }
 
-  async withBotDeletion(botId: string, removeBot: () => boolean | Promise<boolean>): Promise<boolean> {
+  async withBotDeletion(botId: string, removeBot: () => boolean | Promise<boolean>, strict = true): Promise<boolean> {
     await this.recover();
     return this.admission.barrier(async () => {
       const alias = this.catalog?.forBot(botId);
       const db = this.databases.get(botId) ?? (alias ? this.storeDatabases.get(alias.storeId) : undefined);
-      await db?.close(true);
+      await db?.close(strict);
       const removed = await removeBot();
       if (!removed) return false;
       this.databases.delete(botId);
@@ -973,7 +968,7 @@ class Engine implements DataEngine {
   }
 
   async deleteBot(botId: string): Promise<void> {
-    await this.withBotDeletion(botId, async () => { await removeSourceStore(this.folder(botId)); return true; });
+    await this.withBotDeletion(botId, async () => { await removeSourceStore(this.folder(botId)); return true; }, false);
   }
 
   /** Every bot's database closed and kept, to open again on its next statement; the ones still open, and why. */

@@ -12473,7 +12473,6 @@
   "activity.tool.team.react": "回應表情",
   "folder.dropOut": "從資料夾移除",
   "model.switch.botModelKept": "僅切換了這個對話的模型。聊天室所使用的 {name} 預設模型維持不變。",
-  "native.splash.restoringBackup": "正在還原你的備份。這可能需要幾分鐘。",
   "task.bulk.archive": "封存 {count}",
   "task.bulk.archiveResult": "已封存：{count}。",
   "voice.callPause": "停止說話後的等待",
