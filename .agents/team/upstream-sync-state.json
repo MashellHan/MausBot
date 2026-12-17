@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "5d6ddd106b3e2ef4254414a40f8b1009dfecd69a",
-  "lastSyncedUpstreamTag": "v0.1.206-156-g5d6ddd106b",
-  "lastSyncedAt": "2026-12-16",
+  "lastSyncedUpstreamSha": "369f8ee76b585c834006ac062755752479d4670c",
+  "lastSyncedUpstreamTag": "v0.1.209-29-g369f8ee76b",
+  "lastSyncedAt": "2026-12-17",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -298,7 +298,24 @@
     "#2805",
     "#2806",
     "#2807",
-    "#2809"
+    "#2809",
+    "#2836",
+    "#2839",
+    "#2841",
+    "#2842",
+    "#2843",
+    "#2845",
+    "#2846",
+    "#2848",
+    "#2849",
+    "#2850",
+    "#2851",
+    "#2852",
+    "#2853",
+    "#2854",
+    "#2855",
+    "#2856",
+    "#2859"
   ],
   "explicitDispositions": [
     {
@@ -5738,6 +5755,896 @@
         "#2807"
       ],
       "reason": "Batch 18 (P19): ported in #2807 (skipped absent apps/docs MDX; regenerated agents-catalog-goldens); 16-locale i18n synced in #2809."
+    },
+    {
+      "upstreamPrs": [
+        "#9808"
+      ],
+      "upstreamSha": "4e1e002de9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2848"
+      ],
+      "reason": "Batch 19 (P10): ported in #2848 (handled restore-at-start errors without blank window, adapted to fork electron/main.mjs); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9860"
+      ],
+      "upstreamSha": "b4c7024072",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: depends on absent shared/privacy.ts, server/privacy.ts, and electron/desktop-privacy.mjs privacy-switches subsystem."
+    },
+    {
+      "upstreamPrs": [
+        "#9896"
+      ],
+      "upstreamSha": "da9ce6c2c5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (kept sorted proactive emails when one decision fails)."
+    },
+    {
+      "upstreamPrs": [
+        "#9894"
+      ],
+      "upstreamSha": "8d7a34dda3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (localized sidebar server notice preview via botLineText)."
+    },
+    {
+      "upstreamPrs": [
+        "#9892"
+      ],
+      "upstreamSha": "4dc09461a0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2841"
+      ],
+      "reason": "Batch 19 (P04): ported in #2841 (gave project chats read-only uploads)."
+    },
+    {
+      "upstreamPrs": [
+        "#9869"
+      ],
+      "upstreamSha": "d37fde7fb2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2849"
+      ],
+      "reason": "Batch 19 (P09): ported in #2849 (fixed false repeat warnings for shell permission requests)."
+    },
+    {
+      "upstreamPrs": [
+        "#9872"
+      ],
+      "upstreamSha": "caec1dbcca",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2854"
+      ],
+      "reason": "Batch 19 (P14): ported in #2854 (kept composer caret alignment at 125%/150% scaling and after Windows paste)."
+    },
+    {
+      "upstreamPrs": [
+        "#9862"
+      ],
+      "upstreamSha": "6e9bb15893",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches absent relay/test/fuzz.test.ts (relay fuzz harness not in fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9880"
+      ],
+      "upstreamSha": "2ab836b3b3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (preserved resumed coordinator goal decisions)."
+    },
+    {
+      "upstreamPrs": [
+        "#9845"
+      ],
+      "upstreamSha": "14178973e3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (served reply attachments with recorded mime type)."
+    },
+    {
+      "upstreamPrs": [
+        "#9842"
+      ],
+      "upstreamSha": "4b871b137d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (answered Slack management link only for visible bots)."
+    },
+    {
+      "upstreamPrs": [
+        "#9841"
+      ],
+      "upstreamSha": "820ae67671",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches absent server/board/* Team Board subsystem (D1 deferred)."
+    },
+    {
+      "upstreamPrs": [
+        "#9844"
+      ],
+      "upstreamSha": "64519c98be",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2851"
+      ],
+      "reason": "Batch 19 (P12): ported in #2851 (held every TTS provider to one shared speech cap)."
+    },
+    {
+      "upstreamPrs": [
+        "#9902"
+      ],
+      "upstreamSha": "fab85bc061",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches absent src/hierarchy.css and ChatView.history.dom.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9903"
+      ],
+      "upstreamSha": "d5f1bfd3e3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2854"
+      ],
+      "reason": "Batch 19 (P14): ported in #2854 (freed chat header faded band pointer-events)."
+    },
+    {
+      "upstreamPrs": [
+        "#9870"
+      ],
+      "upstreamSha": "b488be1080",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2848"
+      ],
+      "reason": "Batch 19 (P10): ported in #2848 (skipped update check when local build lacks app-update.yml, preserving manualReleaseUrl fallback)."
+    },
+    {
+      "upstreamPrs": [
+        "#9889"
+      ],
+      "upstreamSha": "52a118088c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2853"
+      ],
+      "reason": "Batch 19 (P01): ported in #2853 (named exhausted Antigravity allowance and kept every group windows); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9852"
+      ],
+      "upstreamSha": "321e02a78b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2854"
+      ],
+      "reason": "Batch 19 (P14): ported in #2854 (avoided full-page dialog searches while typing in long chats)."
+    },
+    {
+      "upstreamPrs": [
+        "#9904"
+      ],
+      "upstreamSha": "efb82a3d2a",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 19: upstream release version bump (0.1.208), whitelisted SKIPPED."
+    },
+    {
+      "upstreamPrs": [
+        "#9866"
+      ],
+      "upstreamSha": "cd7ae44f52",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (reconciled copied skill decisions when automation run history expires)."
+    },
+    {
+      "upstreamPrs": [
+        "#9898"
+      ],
+      "upstreamSha": "860a2d80b5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2848"
+      ],
+      "reason": "Batch 19 (P10): ported in #2848 (fixed My Cloud Sign in button and kept home-window.node-test.mjs under ratchet)."
+    },
+    {
+      "upstreamPrs": [
+        "#9809"
+      ],
+      "upstreamSha": "68d1298e13",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (settled post-turn review proposals without resuming a finished turn, preserving allBots)."
+    },
+    {
+      "upstreamPrs": [
+        "#9877"
+      ],
+      "upstreamSha": "65c7b96fc9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2850"
+      ],
+      "reason": "Batch 19 (P11): ported in #2850 (showed weekly and five-hour allowances as rings in Plan usage)."
+    },
+    {
+      "upstreamPrs": [
+        "#9813"
+      ],
+      "upstreamSha": "8c851805da",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2854"
+      ],
+      "reason": "Batch 19 (P14): ported in #2854 (showed final screen as one-line thumbnail in chat)."
+    },
+    {
+      "upstreamPrs": [
+        "#9806"
+      ],
+      "upstreamSha": "560382e04e",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches 4 absent suggested-reply files not yet ported to fork."
+    },
+    {
+      "upstreamPrs": [
+        "#9801"
+      ],
+      "upstreamSha": "0d454769e7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2851"
+      ],
+      "reason": "Batch 19 (P12): ported in #2851 (added pause/resume read-aloud and listen to drafts); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9824"
+      ],
+      "upstreamSha": "047b122717",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2852"
+      ],
+      "reason": "Batch 19 (P13): ported in #2852 (preserved live messages and read state across thread switches, keeping fork switchedBot/store helpers)."
+    },
+    {
+      "upstreamPrs": [
+        "#8770"
+      ],
+      "upstreamSha": "2354f59ec4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2839"
+      ],
+      "reason": "Batch 19 (P02): ported in #2839 (allowed Codex Live calls on self-hosted Linux servers, preserving fork hostLabel surface); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9815"
+      ],
+      "upstreamSha": "c112fa2d99",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (ignored IME composition Escape in TeamLibraryPanel and PluginsPanel)."
+    },
+    {
+      "upstreamPrs": [
+        "#9825"
+      ],
+      "upstreamSha": "5c4ddc85dc",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2849"
+      ],
+      "reason": "Batch 19 (P09): ported in #2849 (retried reading linked manager when fill_login finds no candidate)."
+    },
+    {
+      "upstreamPrs": [
+        "#9816"
+      ],
+      "upstreamSha": "544f73148e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2836"
+      ],
+      "reason": "Batch 19 (P07): ported in #2836 (adapted createInternalMemoryRoutes for fork botMemoryUpdate surface)."
+    },
+    {
+      "upstreamPrs": [
+        "#9817"
+      ],
+      "upstreamSha": "67a34e1cf5",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19 [PREREQ-GAP]: touches absent server/drivers/acp/cline-models.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9812"
+      ],
+      "upstreamSha": "51780220f2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (capped update-check feed response bodies and cancelled unread streams)."
+    },
+    {
+      "upstreamPrs": [
+        "#9803"
+      ],
+      "upstreamSha": "29dcb16ad1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (reported MCP server exit reason SIGKILL or exit code)."
+    },
+    {
+      "upstreamPrs": [
+        "#9820"
+      ],
+      "upstreamSha": "ab610d374f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (kept Command Code from executing bot persona as a task)."
+    },
+    {
+      "upstreamPrs": [
+        "#9843"
+      ],
+      "upstreamSha": "acc4e6fdde",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (captured map thumbnails to a unique temp file)."
+    },
+    {
+      "upstreamPrs": [
+        "#9810"
+      ],
+      "upstreamSha": "f70dd3e07f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2839"
+      ],
+      "reason": "Batch 19 (P02): ported in #2839 (capped Codex npm release lookup response body and cancelled unread streams)."
+    },
+    {
+      "upstreamPrs": [
+        "#9830"
+      ],
+      "upstreamSha": "503c9e08ab",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2849"
+      ],
+      "reason": "Batch 19 (P09): ported in #2849 (remembered file and code approvals per bot and connected app tool); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9835"
+      ],
+      "upstreamSha": "1dde528d29",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19 [PREREQ-GAP]: touches absent server/drivers/claude-sign-in.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9925"
+      ],
+      "upstreamSha": "3025038fd9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2836"
+      ],
+      "reason": "Batch 19 (P07): ported in #2836 (merged store.ts wire.ts imports)."
+    },
+    {
+      "upstreamPrs": [
+        "#9846"
+      ],
+      "upstreamSha": "3e4e9d24e4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2856"
+      ],
+      "reason": "Batch 19 (P16): ported in #2856 (home-screen widgets companion/wire/tools and regenerated agents-catalog-goldens); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9885"
+      ],
+      "upstreamSha": "a6a2b8b4fd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (required relay token for Slack worker routes, skipping absent .env.example/SECURITY.md); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9838"
+      ],
+      "upstreamSha": "f591251007",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (bounded JSON reads on model lists and decider replies)."
+    },
+    {
+      "upstreamPrs": [
+        "#9855"
+      ],
+      "upstreamSha": "949f99f81d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2852"
+      ],
+      "reason": "Batch 19 (P13): ported in #2852 (stamped goal askedAt in bot-messages.ts and added goal replacement e2e test on fork mainThread)."
+    },
+    {
+      "upstreamPrs": [
+        "#9928"
+      ],
+      "upstreamSha": "2d5c635b0e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (fixed Skill Finder stale load/late save attribution)."
+    },
+    {
+      "upstreamPrs": [
+        "#9811"
+      ],
+      "upstreamSha": "6891d418f8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (updated Command Code to 1.96.2)."
+    },
+    {
+      "upstreamPrs": [
+        "#9864"
+      ],
+      "upstreamSha": "0fe85ede49",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2841"
+      ],
+      "reason": "Batch 19 (P04): ported in #2841 (private Docker desktop shared folders, adapted forgetDesktopFolders and AccessSection local helpers); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9762"
+      ],
+      "upstreamSha": "06f163a130",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2839"
+      ],
+      "reason": "Batch 19 (P02): ported in #2839 (kept Codex sessions across routine follow-ups and small prompt changes)."
+    },
+    {
+      "upstreamPrs": [
+        "#9927"
+      ],
+      "upstreamSha": "509fe09a89",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (made deleting a bot read differently from deleting a thread, skipping absent MoveToMenu.dom.test.ts); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9932"
+      ],
+      "upstreamSha": "ba3475754d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2843"
+      ],
+      "reason": "Batch 19 (P05): ported in #2843 (kept DuckDB within small Cloud memory budget, preserving Mini App DataCatalog and engine-helpers split)."
+    },
+    {
+      "upstreamPrs": [
+        "#9924"
+      ],
+      "upstreamSha": "bb36fbc6cb",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches 18 absent Team Board / Inbox Hold files (server/board/*, packages/phone-protocol/src/board.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9935"
+      ],
+      "upstreamSha": "91e1b4fc28",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 19: upstream release version bump (0.1.209), whitelisted SKIPPED."
+    },
+    {
+      "upstreamPrs": [
+        "#9743"
+      ],
+      "upstreamSha": "4e1f9d2b4b",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 19 (Q27/Q29): responsive layout polish and in-app Cloud upgrade flow held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9566"
+      ],
+      "upstreamSha": "5e6923b773",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 19 (Q27/Q29): Simple and Advanced sidebar/chat/Settings UI overhaul (touches 12 absent Simple-mode files) held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9947"
+      ],
+      "upstreamSha": "f70b5515b5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (expected exit code 1 for self-kill on Windows in chat-mcp-tools test)."
+    },
+    {
+      "upstreamPrs": [
+        "#9944"
+      ],
+      "upstreamSha": "15474be1b4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2836"
+      ],
+      "reason": "Batch 19 (P07): ported in #2836 (extracted routine-resolution and task-patch helpers to keep server/index.ts and store.tsx under ratchets)."
+    },
+    {
+      "upstreamPrs": [
+        "#9942"
+      ],
+      "upstreamSha": "7dbfb76b2c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2843"
+      ],
+      "reason": "Batch 19 (P05): ported in #2843 (keyed small-box DuckDB budget by database and held across calls)."
+    },
+    {
+      "upstreamPrs": [
+        "#9934"
+      ],
+      "upstreamSha": "cecd05aff0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2853"
+      ],
+      "reason": "Batch 19 (P01): ported in #2853 (staged skills where Google native CLI can read them)."
+    },
+    {
+      "upstreamPrs": [
+        "#9909"
+      ],
+      "upstreamSha": "c5191cdb8a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2853"
+      ],
+      "reason": "Batch 19 (P01): ported in #2853 (respawned Antigravity ACP once when session loads with no models)."
+    },
+    {
+      "upstreamPrs": [
+        "#9922"
+      ],
+      "upstreamSha": "1993cc253a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (guarded ShareBotDialog key handlers during IME composition, skipping absent VpsServerEditor.tsx)."
+    },
+    {
+      "upstreamPrs": [
+        "#9915"
+      ],
+      "upstreamSha": "d1b2b2c13a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2853"
+      ],
+      "reason": "Batch 19 (P01): ported in #2853 (reported short Antigravity 429 wait as rate limit)."
+    },
+    {
+      "upstreamPrs": [
+        "#9823"
+      ],
+      "upstreamSha": "52f8d75aea",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (restricted Simple unread dot to pinned non-primary tiles)."
+    },
+    {
+      "upstreamPrs": [
+        "#9913"
+      ],
+      "upstreamSha": "28e2e3c338",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches absent src/components/room-feed/ThreadPanelHeading.tsx (room-feed UI redesign D3-a)."
+    },
+    {
+      "upstreamPrs": [
+        "#9921"
+      ],
+      "upstreamSha": "2553998eaf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (hardened browser-sites and caddy temp dir cleanup with retries)."
+    },
+    {
+      "upstreamPrs": [
+        "#9464"
+      ],
+      "upstreamSha": "882e4f45ad",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2854"
+      ],
+      "reason": "Batch 19 (P14): ported in #2854 (added download one bot reply as Markdown file)."
+    },
+    {
+      "upstreamPrs": [
+        "#9943"
+      ],
+      "upstreamSha": "a7760fbcb6",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: touches absent server/suggested-reply/* and server/routes/suggested-reply.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#9965"
+      ],
+      "upstreamSha": "d41219ef02",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 19: primary implementation lives in absent src/hierarchy.css."
+    },
+    {
+      "upstreamPrs": [
+        "#9917"
+      ],
+      "upstreamSha": "a82a067d65",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2845"
+      ],
+      "reason": "Batch 19 (P06): ported in #2845 (bounded CLI reach descriptor JSON reads and cancelled unread streams)."
+    },
+    {
+      "upstreamPrs": [
+        "#9906"
+      ],
+      "upstreamSha": "16a3f0b821",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2850"
+      ],
+      "reason": "Batch 19 (P11): ported in #2850 (priced OpenCode usage with the model reported for the completed turn)."
+    },
+    {
+      "upstreamPrs": [
+        "#9508"
+      ],
+      "upstreamSha": "8d854c1b35",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2852"
+      ],
+      "reason": "Batch 19 (P13): ported in #2852 (added 5s AbortController timeout for stalled first snapshot on remoteFetch)."
+    },
+    {
+      "upstreamPrs": [
+        "#9900"
+      ],
+      "upstreamSha": "6f4c0bab02",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (forwarded bracketed context-size model ids in Hermes)."
+    },
+    {
+      "upstreamPrs": [
+        "#9687"
+      ],
+      "upstreamSha": "4a3da10522",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 19: Indonesian (id.json) translation pack outside fork 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#9164"
+      ],
+      "upstreamSha": "e1c7d61ccc",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 19 (Q30): MausBot Chrome browser extension subsystem held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9923"
+      ],
+      "upstreamSha": "ae9a7a7361",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2836"
+      ],
+      "reason": "Batch 19 (P07): ported in #2836 (extracted internal-session-history routes preserving teamMemoryDisabled)."
+    },
+    {
+      "upstreamPrs": [
+        "#9919"
+      ],
+      "upstreamSha": "b8b54ffec1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2853"
+      ],
+      "reason": "Batch 19 (P01): ported in #2853 (cancelled unread Antigravity release streams and decoded BOM JSON)."
+    },
+    {
+      "upstreamPrs": [
+        "#8919"
+      ],
+      "upstreamSha": "1d420c6c59",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (allowed bots to @mention each other up to six steps in rooms)."
+    },
+    {
+      "upstreamPrs": [
+        "#9734"
+      ],
+      "upstreamSha": "8877fdc370",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (pointed unscoped skills GET requests to the per-bot route)."
+    },
+    {
+      "upstreamPrs": [
+        "#9093"
+      ],
+      "upstreamSha": "269ea386f9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2841"
+      ],
+      "reason": "Batch 19 (P04): ported in #2841 (separate stdout/stderr pipes in box-bridge)."
+    },
+    {
+      "upstreamPrs": [
+        "#8629"
+      ],
+      "upstreamSha": "8c6889c361",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2842"
+      ],
+      "reason": "Batch 19 (P03): ported in #2842 (refreshed saved Droid model list when settings.json changed)."
+    },
+    {
+      "upstreamPrs": [
+        "#9668"
+      ],
+      "upstreamSha": "538170333b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2851"
+      ],
+      "reason": "Batch 19 (P12): ported in #2851 (added default voices for all bots in Settings); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9172"
+      ],
+      "upstreamSha": "14d742654f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2846"
+      ],
+      "reason": "Batch 19 (P08): ported in #2846 (checked every bot in multi-bot routines and carried botIds in shared types)."
+    },
+    {
+      "upstreamPrs": [
+        "#8722"
+      ],
+      "upstreamSha": "c04c544be1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2855"
+      ],
+      "reason": "Batch 19 (P15): ported in #2855 (clarified admin visibility and own MausBots in Bot access, skipping absent apps/docs MDX); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9914"
+      ],
+      "upstreamSha": "1efebb7828",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2850"
+      ],
+      "reason": "Batch 19 (P11): ported in #2850 (showed available ChatGPT credits in Codex plan usage); 16-locale i18n synced in #2859."
+    },
+    {
+      "upstreamPrs": [
+        "#9087"
+      ],
+      "upstreamSha": "369f8ee76b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2850"
+      ],
+      "reason": "Batch 19 (P11): ported in #2850 (filtered older models from suggested list in ModelPicker, skipping 4 absent place-model files)."
     }
   ],
   "historicalGapBackfill": {
