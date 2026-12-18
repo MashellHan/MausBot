@@ -7301,5 +7301,9 @@
   "voice.defaults.overridesMore": "Các bot có giọng riêng vẫn giữ giọng đó: {names} và {count} bot khác.",
   "serverError.auth.slackRelayTokenRequired": "bị cấm: các tuyến worker Slack của máy chủ dùng chung này cần mã thông báo chuyển tiếp; hãy đặt tiêu đề x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Ghim tiện ích",
-  "activity.tool.team.unpinWidget": "Bỏ ghim tiện ích"
+  "activity.tool.team.unpinWidget": "Bỏ ghim tiện ích",
+  "chat.markDone": "Đánh dấu đã xong",
+  "chat.notice.steerUnconfirmed": "Chưa xác nhận đã gửi tới nơi. Hãy kiểm tra kết quả trước khi gửi lại.",
+  "planUsage.claudeExpired": "Quyền truy cập Claude đã hết hạn. Mở Claude Code rồi làm mới thông tin sử dụng lần nữa.",
+  "server.checkWork.fixNoAnswer": "bản sửa chỉ đưa ra danh sách thay đổi, không có câu trả lời"
 }

@@ -4907,5 +4907,9 @@
   "voice.defaults.overridesMore": "जिन बॉट की अपनी आवाज़ है, वे उसे रखते हैं: {names} और {count} और।",
   "serverError.auth.slackRelayTokenRequired": "निषिद्ध: इस साझा सर्वर के Slack वर्कर रूट्स के लिए रिले टोकन ज़रूरी है; x-openmausbot-relay-token हेडर सेट करें",
   "activity.tool.team.pinWidget": "विजेट पिन करें",
-  "activity.tool.team.unpinWidget": "विजेट पिन हटाएँ"
+  "activity.tool.team.unpinWidget": "विजेट पिन हटाएँ",
+  "chat.markDone": "पूरा हुआ चिह्नित करें",
+  "chat.notice.steerUnconfirmed": "डिलीवरी की पुष्टि नहीं हुई। इसे दोबारा भेजने से पहले नतीजा जाँच लें।",
+  "planUsage.claudeExpired": "Claude का ऐक्सेस खत्म हो गया है। Claude Code खोलें और फिर इस्तेमाल की जानकारी रीफ़्रेश करें।",
+  "server.checkWork.fixNoAnswer": "सुधार ने केवल बदलावों की सूची दी, कोई उत्तर नहीं"
 }

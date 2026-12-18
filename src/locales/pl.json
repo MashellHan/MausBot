@@ -8339,5 +8339,9 @@
   "voice.defaults.overridesMore": "Boty z własnym głosem zachowują go: {names} i jeszcze {count}.",
   "serverError.auth.slackRelayTokenRequired": "zabronione: trasy workera Slack tego serwera współdzielonego wymagają tokena przekaźnika; ustaw nagłówek x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Przypnij widżet",
-  "activity.tool.team.unpinWidget": "Odepnij widżet"
+  "activity.tool.team.unpinWidget": "Odepnij widżet",
+  "chat.markDone": "Oznacz jako ukończone",
+  "chat.notice.steerUnconfirmed": "Dostarczenie niepotwierdzone. Sprawdź wynik przed ponownym wysłaniem.",
+  "planUsage.claudeExpired": "Dostęp do Claude wygasł. Otwórz Claude Code i ponownie odśwież dane użycia.",
+  "server.checkWork.fixNoAnswer": "poprawka podała tylko listę zmian, bez odpowiedzi"
 }

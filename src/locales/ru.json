@@ -8393,5 +8393,9 @@
   "voice.defaults.overridesMore": "Боты со своим голосом сохраняют его: {names} и ещё {count}.",
   "serverError.auth.slackRelayTokenRequired": "запрещено: маршрутам воркера Slack этого общего сервера требуется ретрансляционный токен; задайте заголовок x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Закрепить виджет",
-  "activity.tool.team.unpinWidget": "Открепить виджет"
+  "activity.tool.team.unpinWidget": "Открепить виджет",
+  "chat.markDone": "Отметить как выполненное",
+  "chat.notice.steerUnconfirmed": "Доставка не подтверждена. Проверьте результат перед повторной отправкой.",
+  "planUsage.claudeExpired": "Срок доступа к Claude истёк. Откройте Claude Code и снова обновите данные об использовании.",
+  "server.checkWork.fixNoAnswer": "исправление выдало только список изменений, без ответа"
 }

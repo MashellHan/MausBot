@@ -13371,5 +13371,9 @@
   "voice.defaults.overridesMore": "有自己语音的机器人会保留原来的语音：{names} 和另外 {count} 个。",
   "serverError.auth.slackRelayTokenRequired": "禁止：此共享服务器的 Slack 工作器路由需要中继令牌；请设置 x-openmausbot-relay-token 请求头",
   "activity.tool.team.pinWidget": "置顶小组件",
-  "activity.tool.team.unpinWidget": "取消置顶小组件"
+  "activity.tool.team.unpinWidget": "取消置顶小组件",
+  "chat.markDone": "标记为已完成",
+  "chat.notice.steerUnconfirmed": "尚未确认送达。请先核对结果，再决定是否重发。",
+  "planUsage.claudeExpired": "Claude 访问权限已过期。请打开 Claude Code，然后再次刷新用量。",
+  "server.checkWork.fixNoAnswer": "修正只有更改列表，没有回答"
 }
