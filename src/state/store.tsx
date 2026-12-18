@@ -23,7 +23,7 @@ import { botOpensTo, closeTrayUnlessShown, closeUnpinnedTray, dropPendingSwitch,
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
 import type { EngineInstall } from "./engine-install";
 import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
-import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
+import { applyRoomSnapshot, patchedGroups, roomAnswers, type GroupSnapshotAction } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { createOlderMessagesLoader } from "./older-message-pages";
 import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, reconcileSwitchRead, replaySwitchEvents, switchedBot, visibleMessages } from "./snapshot-navigation";
@@ -625,12 +625,7 @@ export type Action =
   | { type: "markRoutineRunSeen"; runId: string }
   | { type: "markAllRoutineRunsSeen" }
   | { type: "groupPatched"; group: Partial<Group> & { id: string } }
-  | {
-      type: "groupSnapshot";
-      group: Partial<Group> & { id: string };
-      since: AppState["transcriptGeneration"];
-      heldAtStart: readonly Message[];
-    }
+  | GroupSnapshotAction
   | { type: "groupDeleted"; groupId: string }
   | { type: "createGroup"; memberIds: string[]; name?: string; section?: string }
   | {
@@ -652,7 +647,7 @@ export type Action =
   | { type: "deleteGroup"; groupId: string }
   | { type: "newGroupTask"; groupId: string }
   | ForkPanelAction | NewChatAction
-  | { type: "switchGroupTask"; groupId: string; threadId: string }
+  | { type: "switchGroupTask"; groupId: string; threadId: string; selectOnSuccess?: boolean }
   | { type: "renameGroupTask"; groupId: string; threadId: string; title: string }
   | { type: "pinGroupTask"; groupId: string; threadId: string; pinned: boolean }
   | { type: "archiveGroupTask"; groupId: string; threadId: string; archivedAt: number | null }
@@ -1037,10 +1032,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       const groups = patchedGroups(state.groups, action.group), held = action.group.messages && groups.find((g) => g.id === action.group.id && g.threadId === state.unreadDivider?.threadId);
       return overlayPwaOutboxOnState({ ...fenced, groups, ...(held ? { unreadDivider: placeUnreadDivider(state.unreadDivider, held.threadId, visibleMessages(held), Boolean(held.hasMore)) } : {}) });
     }
-    case "groupSnapshot": {
-      const group = snapshotPatch(state, action);
-      return group ? reducer(state, { type: "groupPatched", group }) : state;
-    }
+    case "groupSnapshot": return applyRoomSnapshot(state, action, reducer);
     case "groupDeleted": {
       const groups = state.groups.filter((g) => g.id !== action.groupId);
       const selectedId = state.selectedId === action.groupId ? (state.bots[0]?.id ?? "") : state.selectedId;
@@ -2001,7 +1993,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const dispatch = useMemo(() => {
     const navigation = new Map<string, number>();
-    const roomAnswer = roomAnswers(() => stateRef.current, rawDispatch);
+    const roomAnswer = roomAnswers(store, (groupId, threadId) => {
+      api(`/api/groups/${groupId}/read`, { method: "POST", body: JSON.stringify({ threadId }) }).catch(() => {});
+    });
     const newTaskOnce = createNewTaskOnce(), runNewChat = createNewChat({ state: () => store.getState(), rawDispatch, dispatch: (action) => wrapped(action), showError: (error) => showError(error),
       settled: (botId, threadId) => waitForExecutionSettings(stateRef.current.bots.filter((bot) => bot.id === botId), threadId), navigated: (botId) => navigation.set(botId, (navigation.get(botId) ?? 0) + 1), create: (botId, projectId, sendId) => botPatchQueue.flush(botId).then(() => api<{ bot: Bot }>(`/api/bots/${botId}/tasks`, { method: "POST", body: JSON.stringify({ projectId, sendId }) })), prepare: (botId, projectId, sendId) => botPatchQueue.flush(botId).then(() => api<{ prepared?: string | null }>(`/api/bots/${botId}/tasks`, { method: "POST", body: JSON.stringify({ projectId, sendId, select: false, prepare: true }) })), discard: (botId, threadId) => api(`/api/bots/${botId}/prepared-tasks/${threadId}`, { method: "DELETE" }) });
     let creatingBot = false;
@@ -2738,11 +2732,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .then(roomAnswer(action.groupId, true))
             .catch(showError);
           break;
-        case "switchGroupTask":
+        case "switchGroupTask": {
+          const selectedAtStart = selectionRevision.current;
+          const { selectOnSuccess, threadId } = action;
           api<{ group?: Partial<Group> & { id: string } }>(`/api/groups/${action.groupId}/tasks/${action.threadId}?messages=${SWITCH_MESSAGE_COUNT}`, { method: "POST" })
-            .then(roomAnswer(action.groupId, true))
-            .catch(showError);
+            .then(roomAnswer(action.groupId, true, () => selectOnSuccess && selectedAtStart === selectionRevision.current ? threadId : undefined))
+            .catch((error) => (error instanceof ApiError && error.status === 404 ? rawDispatch({ type: "notice", notice: { kind: "thread-gone", botName: null } }) : showError(error)));
           break;
+        }
         case "renameGroupTask":
         case "pinGroupTask":
         case "archiveGroupTask":

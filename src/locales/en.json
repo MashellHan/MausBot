@@ -2482,6 +2482,7 @@
   "chat.export.title": "Export conversation as Markdown",
   "chat.file.legacy": "Unavailable legacy file reference",
   "chat.file.saveCopy": "Save a copy",
+  "chat.markDone": "Mark done",
   "chat.find": "Find in conversation",
   "chat.find.close": "Close find",
   "chat.find.failed": "Search didn't work. Try again.",
