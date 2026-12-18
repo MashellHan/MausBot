@@ -198,9 +198,14 @@ it("never queues or silently stops an indeterminate steer through person-first",
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Open the PR and watch CI", threadId })).status).toBe(202);
     await expect.poll(async () => held(await transcript()).length, { timeout: hostTimeout(20_000) }).toBe(1);
 
-    const sent = await api("POST", `/api/bots/${bot.id}/messages`, { text: INDETERMINATE_QUESTION, threadId });
+    const followUp = { text: INDETERMINATE_QUESTION, threadId, sendId: "indeterminate-question" };
+    const sent = await api("POST", `/api/bots/${bot.id}/messages`, followUp);
     expect(sent.status).toBe(202);
     expect(sent.body.steered).toBe(true);
+    expect(sent.body.message.steerUnconfirmed).toBe(true);
+    const retry = await api("POST", `/api/bots/${bot.id}/messages`, followUp);
+    expect(retry.body.message).toMatchObject({ id: sent.body.message.id, steerUnconfirmed: true });
+    expect((await transcript()).filter((row) => row.steerUnconfirmed)).toHaveLength(1);
 
     // Wait past OMB_PERSON_FIRST_MS (1500 ms): person-first must not silently kill the turn with nothing queued.
     await new Promise((resolve) => setTimeout(resolve, 2500));

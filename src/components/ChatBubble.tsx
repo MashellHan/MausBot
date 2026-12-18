@@ -330,7 +330,7 @@ export const Bubble = memo(function Bubble({
                   return highlightCitationSource(citation);
                 }}
               />}
-              {!message.intake && message.steered && (<div className="mt-1 text-[11px] text-ink-tertiary">{t("chat.sentMidTurn")}</div>)}
+              {message.steerUnconfirmed ? (<div className="mt-1 text-[11px] text-ink-tertiary">{t("chat.notice.steerUnconfirmed")}</div>) : !message.intake && message.steered && (<div className="mt-1 text-[11px] text-ink-tertiary">{t("chat.sentMidTurn")}</div>)}
               {message.quickModel && <QuickModelNote model={message.quickModel} />}
               <UserLineNote message={message} />
               {collapsible && (
