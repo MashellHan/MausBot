@@ -11,6 +11,7 @@ import type { TeamComputers } from "./team-computers.ts";
 import { removeBotFolder, soulFile, soulHash, writeAgentMirror, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
+import { desktopRemoved, recoverDesktopDeletions, saveDesktopDeletion, takeDesktopReceipts, withDesktopReceipts } from "./local-vm-cleanup.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
@@ -128,7 +129,7 @@ export { ACTIVITY_BUSY };
 export type StoreChange =
   | { type: "sections" }
   | { type: "message"; threadId: string; message: Message }
-  | { type: "message.patch"; threadId: string; message: Message }
+  | { type: "message.patch"; threadId: string; message: Message; reopenedQueueId?: string }
   | { type: "thread"; threadId: string; activeLeafId: string }
   | { type: "thread.deleted"; threadId: string }
   | { type: "bot"; botId: string; /** Only this thread of the bot changed, besides the bot's own fields. */ threadId?: string }
@@ -176,6 +177,7 @@ export function mentionedBots<T extends { id?: string; name: string; hidden?: bo
 }
 
 export class Store {
+  private readonly desktopReceipts: Set<string>;
   bots: BotRecord[] = []; /** Bots that live in another of the person's places (server/bot-link/), by their address here: found by id, never listed, counted, saved, moved or backed up. */ standIns = new Map<string, BotRecord>();
   groups: GroupRecord[] = []; /** Told before a delete of these conversations is tried; "thread.deleted" follows only for those that went. Must not throw. */ threadsGoing: (threadIds: readonly string[]) => void = () => {};
   private threads = new ThreadCache(() => this.busyThreadIds());
@@ -217,6 +219,7 @@ export class Store {
     } catch {
       this.bots = [];
     }
+    this.desktopReceipts = takeDesktopReceipts(this.bots);
     try {
       this.groups = this.registry.loadGroups();
     } catch {
@@ -484,6 +487,7 @@ export class Store {
     // After the roster loads, so identity resolution sees which opener ids are live.
     this.repairDuplicatePairConversations();
     this.registeringInitialSections = false;
+    if (botsLoaded) recoverDesktopDeletions(this.bots, this.desktopReceipts);
   }
 
   /** In memory only: message writes must not rewrite bots.json. */
@@ -573,7 +577,6 @@ export class Store {
   private commitBotChange(bot: BotRecord, action: string, change: () => void, onRollback?: () => void, bookkeeping: boolean | "later" = false, touchedTask?: TaskRecord) {
     commitRegistryChange(bot, "bots.json", action, () => this.saveBotThread(bot.id, touchedTask?.threadId, bookkeeping === "later" ? "later" : bookkeeping ? "pass" : "now"), change, onRollback, touchedTask);
   }
-
   private commitGroupChange(group: GroupRecord, action: string, change: () => void) {
     commitRegistryChange(group, "groups.json", action, () => this.registry.upsertThread({ kind: "group", id: group.id }, undefined, "now", () => this.saveGroups()), change);
   }
@@ -581,16 +584,13 @@ export class Store {
   private saveBotThread(botId: string, threadId: string | undefined, durability: RegistryDurability) { this.registry.upsertThread({ kind: "bot", id: botId }, threadId, durability, () => this.saveBots()); }
   private saveBots(bots: BotRecord[] = this.bots, registerSections = true) {
     if (registerSections) this.rememberSections([...this.bots, ...bots].map((bot) => bot.section));
-    this.registry.writeBots(bots, bots === this.bots);
+    this.registry.writeBots(withDesktopReceipts(bots, this.desktopReceipts), bots === this.bots && !this.desktopReceipts.size);
   }
-
   private saveGroups(groups: GroupRecord[] = this.groups, registerSections = true) {
     if (registerSections) this.rememberSections(groups.map((group) => group.section));
     this.registry.writeGroups(groups);
   }
-
   get sections(): string[] { return readSections(); }
-
   private rememberSections(names: (string | undefined)[]) {
     try {
       if (ensureSections(names).length) this.emit({ type: "sections" });
@@ -1173,8 +1173,9 @@ export class Store {
     const committed = command ? runCommand(command, persist) : persist();
     if (!applied) return committed;
     if (!movesThreadToTop(t.messages[idx]) && movesThreadToTop(next)) this.noteThreadActivity(threadId, next.at, true, next.turnCompletedAt ?? next.at);
+    const reopenedQueueId = patch.widget && !patch.widget.settled ? t.messages[idx].widget?.settled?.queueId : undefined;
     this.threads.grew(threadId, next, t.messages[idx]); t.messages[idx] = next;
-    this.emit({ type: "message.patch", threadId, message: next });
+    this.emit({ type: "message.patch", threadId, message: next, ...(reopenedQueueId ? { reopenedQueueId } : {}) });
     return next;
   }
 
@@ -1343,8 +1344,8 @@ export class Store {
     this.emit({ type: "bot", botId: id });
     return next;
   }
-
-  deleteBot(id: string, setupRequest?: TeamSetupRequest): boolean {
+  desktopRemoved(label: string) { desktopRemoved(label, this.desktopReceipts); }
+  deleteBot(id: string, setupRequest?: TeamSetupRequest, privateDesktop = false): boolean {
     const bot = this.own(id);
     if (!bot) return false;
     if (bot.defaultBot) throw Object.assign(new Error(defaultBotRefusal(bot.name)), { status: 409 });
@@ -1358,7 +1359,7 @@ export class Store {
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     // Persist removal before deleting data: a failed save must leave the bot recoverable.
-    this.registry.deleteOwner({ kind: "bot", id }, () => this.saveBots(nextBots));
+    saveDesktopDeletion(privateDesktop ? id : undefined, this.desktopReceipts, () => this.registry.deleteOwner({ kind: "bot", id }, () => this.saveBots(nextBots)));
     this.bots = nextBots;
     this.roomActivities.forget(id);
     const rooms = this.groups.filter((g) => !g.dm && g.memberIds.includes(id));

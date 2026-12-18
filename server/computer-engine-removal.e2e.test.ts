@@ -11,6 +11,7 @@ import { runControlOmb } from "../scripts/control-omb.ts";
 import { SNAPSHOT_REUSE_MS } from "./harness/registry.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -66,7 +67,7 @@ function install(home: string, boatPort: () => number) {
     await expect.poll(() => {
       if (!existsSync(dumpFile)) return false;
       try { parsed = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; }
-    }, { timeout: 15_000 }).toBe(true);
+    }, { timeout: hostTimeout(15_000) }).toBe(true);
     return parsed;
   };
   const turn = async (botId: string, threadId: string, text: string) => {
@@ -97,8 +98,8 @@ function install(home: string, boatPort: () => number) {
     proc.stderr!.on("data", chunk => { output += chunk; });
     await expect.poll(async () => {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
-      try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
-    }, { timeout: 20_000, interval: 50 }).toBe(true);
+      try { return (await fetch(base + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
+    }, { timeout: hostTimeout(20_000), interval: 100 }).toBe(true);
   }
   async function stop() {
     if (!child) return;
@@ -285,7 +286,7 @@ describe("removing the Computer engine", () => {
     expect(boatCalls - callsBeforeAuto, "an Auto turn reached the Boat account").toBe(0);
     expect(agentCalls).toEqual([]);
     await server.stop();
-  }, 180_000);
+  }, hostTimeout(180_000));
 
   it("moves a bot later, as soon as an engine is there to move it to", async () => {
     const { home, server } = fresh();
@@ -315,13 +316,13 @@ describe("removing the Computer engine", () => {
     await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_REUSE_MS));
     const { instances } = await server.api("GET", "/api/instances");
     const model = instances.find((instance: any) => instance.instanceId === "later").models.default;
-    await expect.poll(async () => (await server.bot(starter.id)).modelSelection, { timeout: 15_000 })
+    await expect.poll(async () => (await server.bot(starter.id)).modelSelection, { timeout: hostTimeout(15_000) })
       .toEqual({ instanceId: "later", model });
     expect(await server.moveLines(starter.threadId)).toEqual([
       `${starter.name} now uses ${ENGINE_NAME}. ${REMOVED} ${starter.name} still works on its cloud desktop.`,
     ]);
     await server.stop();
-  }, 120_000);
+  }, hostTimeout(120_000));
 
   it("keeps serving when the move fails at start, and moves the bots on a later try", async () => {
     const { server } = fresh();
@@ -342,13 +343,13 @@ describe("removing the Computer engine", () => {
 
     rmSync(teams);
     await server.send(starter.id, starter.threadId, "hello");
-    await expect.poll(async () => (await server.bot(starter.id)).modelSelection.instanceId, { timeout: 15_000 }).toBe("claude");
+    await expect.poll(async () => (await server.bot(starter.id)).modelSelection.instanceId, { timeout: hostTimeout(15_000) }).toBe("claude");
     expect((await server.bot(starter.id)).computer).toBe("cloud");
     expect(await server.moveLines(starter.threadId)).toEqual([
       `${starter.name} now uses ${ENGINE_NAME}. ${REMOVED} ${starter.name} still works on its cloud desktop.`,
     ]);
     await server.stop();
-  }, 120_000);
+  }, hostTimeout(120_000));
 
   it("keeps a bot on Auto when the engine it moves to can't use a computer, and says so", async () => {
     const { server } = fresh();
@@ -373,5 +374,5 @@ describe("removing the Computer engine", () => {
       "on its cloud desktop. To use it again, choose a model that can use a desktop.",
     ]);
     await server.stop();
-  }, 120_000);
+  }, hostTimeout(120_000));
 });
