@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "369f8ee76b585c834006ac062755752479d4670c",
-  "lastSyncedUpstreamTag": "v0.1.209-29-g369f8ee76b",
-  "lastSyncedAt": "2026-12-17",
+  "lastSyncedUpstreamSha": "a52b83c21dc76fea40782deaadb2e72dd5e10a8d",
+  "lastSyncedUpstreamTag": "v0.1.210-28-ga52b83c21d",
+  "lastSyncedAt": "2026-12-18",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -315,7 +315,20 @@
     "#2854",
     "#2855",
     "#2856",
-    "#2859"
+    "#2859",
+    "#2863",
+    "#2864",
+    "#2865",
+    "#2868",
+    "#2869",
+    "#2870",
+    "#2871",
+    "#2872",
+    "#2873",
+    "#2874",
+    "#2875",
+    "#2876",
+    "#2878"
   ],
   "explicitDispositions": [
     {
@@ -6645,6 +6658,472 @@
         "#2850"
       ],
       "reason": "Batch 19 (P11): ported in #2850 (filtered older models from suggested list in ModelPicker, skipping 4 absent place-model files)."
+    },
+    {
+      "upstreamPrs": [
+        "#9184"
+      ],
+      "upstreamSha": "607c588efa",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2869"
+      ],
+      "reason": "Batch 20 (P08): ported in #2869 (kept automation run card copy in step after later run reuses its conversation)."
+    },
+    {
+      "upstreamPrs": [
+        "#8528"
+      ],
+      "upstreamSha": "ead7371baa",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2872"
+      ],
+      "reason": "Batch 20 (P07): ported in #2872 (allowed opening bot to rename its room thread, regenerated fork agents-catalog-goldens/*, and preserved fork withdraw_waiting_thread)."
+    },
+    {
+      "upstreamPrs": [
+        "#9165"
+      ],
+      "upstreamSha": "5baa882bd1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2869"
+      ],
+      "reason": "Batch 20 (P08): ported in #2869 (folded check-work fix change list under Checked by chip across ChatBubble/ChatView/ThreadChip); 16-locale i18n synced in #2878."
+    },
+    {
+      "upstreamPrs": [
+        "#9901"
+      ],
+      "upstreamSha": "e8f40c36a8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2876"
+      ],
+      "reason": "Batch 20 (P06): ported in #2876 (checked expired Claude access on manual usage refresh); 16-locale i18n synced in #2878."
+    },
+    {
+      "upstreamPrs": [
+        "#9989"
+      ],
+      "upstreamSha": "c24b36d7a6",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 20: AdPlug sponsor marketing attribution utm_content (excluded sponsor card absent in fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#9916"
+      ],
+      "upstreamSha": "e9cb33fb18",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2874"
+      ],
+      "reason": "Batch 20 (P09): ported in #2874 (fell back to Microsoft Edge on Windows and suppressed wrapper console window)."
+    },
+    {
+      "upstreamPrs": [
+        "#9941"
+      ],
+      "upstreamSha": "10502f28ef",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2871"
+      ],
+      "reason": "Batch 20 (P12): ported in #2871 (fixed automation, tool selection, and trust renderer tests)."
+    },
+    {
+      "upstreamPrs": [
+        "#9899"
+      ],
+      "upstreamSha": "dd5d15662c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2863"
+      ],
+      "reason": "Batch 20 (P02): ported in #2863 (excluded oversized untracked files before staging while keeping checkpoints.ts at 990 <= 1000)."
+    },
+    {
+      "upstreamPrs": [
+        "#9701"
+      ],
+      "upstreamSha": "7272536473",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (Hermes ACP explicit existing profile selection, skipping absent apps/docs MDX and omitting absent hermes-mcp-trust.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9991"
+      ],
+      "upstreamSha": "5bfbdd15b3",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 20: depends on absent Q27/Q29 SidebarFold, RowRole, and rowSecondLine components."
+    },
+    {
+      "upstreamPrs": [
+        "#9392"
+      ],
+      "upstreamSha": "0e1b9e9b54",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2875",
+        "#2878"
+      ],
+      "reason": "Batch 20 (P11/P13): 1-line electron/lending-words.mjs Turkish chrome action synced in #2875; filtered src/locales/tr.json (5,803 matching entries, filtering 1,820 unported orphans and 25 source mismatches) synced in #2878."
+    },
+    {
+      "upstreamPrs": [
+        "#9933"
+      ],
+      "upstreamSha": "11767b8d2e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2868"
+      ],
+      "reason": "Batch 20 (P05): ported in #2868 (DeepSeek ACP turn steering, dispatch-journal steer claims, and unconfirmed receipt UI adapted to fork progressive intake); 16-locale i18n synced in #2878."
+    },
+    {
+      "upstreamPrs": [
+        "#10031"
+      ],
+      "upstreamSha": "1ca63f8214",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2876"
+      ],
+      "reason": "Batch 20 (P06): ported in #2876 (read plan usage limits through official CLIs rather than token files)."
+    },
+    {
+      "upstreamPrs": [
+        "#10035"
+      ],
+      "upstreamSha": "bb62230c3f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2863"
+      ],
+      "reason": "Batch 20 (P02): ported in #2863 (gated non-UTF-8 checkpoint test to Linux only)."
+    },
+    {
+      "upstreamPrs": [
+        "#10027"
+      ],
+      "upstreamSha": "5d8e98c0f3",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 20: upstream release 0.1.210 version bump and ratchet tightening, whitelisted SKIPPED."
+    },
+    {
+      "upstreamPrs": [
+        "#9977"
+      ],
+      "upstreamSha": "f1028a7b87",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2864"
+      ],
+      "reason": "Batch 20 (P03): ported in #2864 (unified cloud computer wake lifecycle owner, typed reasons, take-back resume, and lifetime renewal; adapted boat.ts and cloud-computer-power.ts to fork surface)."
+    },
+    {
+      "upstreamPrs": [
+        "#10002"
+      ],
+      "upstreamSha": "79e2bbef1b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2876"
+      ],
+      "reason": "Batch 20 (P06): ported in #2876 (refused redirects when probing Codex endpoint model list)."
+    },
+    {
+      "upstreamPrs": [
+        "#9973"
+      ],
+      "upstreamSha": "9c663d70ab",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (extracted internal team-setup and bot-deletion routes)."
+    },
+    {
+      "upstreamPrs": [
+        "#9988"
+      ],
+      "upstreamSha": "7790577a20",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (Antigravity session recovery on summary inline media budget overflow, wired into fork classifyAntigravityErrorText)."
+    },
+    {
+      "upstreamPrs": [
+        "#10005"
+      ],
+      "upstreamSha": "f9df84cf43",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2870"
+      ],
+      "reason": "Batch 20 (P10): ported in #2870 (folded confirmed Gmail messages into one expandable row)."
+    },
+    {
+      "upstreamPrs": [
+        "#9952"
+      ],
+      "upstreamSha": "cf3a6c3197",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (kept 1Password tool own output out of user-facing text)."
+    },
+    {
+      "upstreamPrs": [
+        "#10009"
+      ],
+      "upstreamSha": "6c2243a2b1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2876"
+      ],
+      "reason": "Batch 20 (P06): ported in #2876 (showed used and remaining plan allowances with local reset dates)."
+    },
+    {
+      "upstreamPrs": [
+        "#9971"
+      ],
+      "upstreamSha": "b4c836073d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (hardened lent-clone and grok-link dir cleanup with async retries)."
+    },
+    {
+      "upstreamPrs": [
+        "#10021"
+      ],
+      "upstreamSha": "d284697f35",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2870"
+      ],
+      "reason": "Batch 20 (P10): ported in #2870 (linked Files and active chats from Activity panel, adapting local isPlaceId/isActiveThread helpers and store.tsx room snapshot)."
+    },
+    {
+      "upstreamPrs": [
+        "#9972"
+      ],
+      "upstreamSha": "3faa268dc0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2875"
+      ],
+      "reason": "Batch 20 (P11): ported in #2875 (guarded OllamaServer Enter handler during IME composition, skipping absent VpsServersPanel.tsx)."
+    },
+    {
+      "upstreamPrs": [
+        "#10015"
+      ],
+      "upstreamSha": "20e817c49e",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 20: depends on absent src/components/HandoffCard.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#10019"
+      ],
+      "upstreamSha": "e231368276",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (asked Vibe for status over ACP on OIDC profiles, preserving fork authMeta/interruptedReads)."
+    },
+    {
+      "upstreamPrs": [
+        "#10020"
+      ],
+      "upstreamSha": "2d798ffac1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (explained Mistral API key option on remote Vibe browser sign-in)."
+    },
+    {
+      "upstreamPrs": [
+        "#9987"
+      ],
+      "upstreamSha": "72b305f0de",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2870"
+      ],
+      "reason": "Batch 20 (P10): ported in #2870 (added Mark done in ChatMoreMenu while preserving #2857 PWA delete confirm); 16-locale i18n synced in #2878."
+    },
+    {
+      "upstreamPrs": [
+        "#9969"
+      ],
+      "upstreamSha": "2bf733d3f4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (bounded team roster JSON reads and decoded UTF-8 BOM)."
+    },
+    {
+      "upstreamPrs": [
+        "#10003"
+      ],
+      "upstreamSha": "18556f8174",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2874"
+      ],
+      "reason": "Batch 20 (P09): ported in #2874 (named the dialog source page in answerDialog)."
+    },
+    {
+      "upstreamPrs": [
+        "#9970"
+      ],
+      "upstreamSha": "aef8d4f9d3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (bounded control-client JSON reads and cancelled unread streams)."
+    },
+    {
+      "upstreamPrs": [
+        "#9996"
+      ],
+      "upstreamSha": "0463297c55",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (recorded successful Bot API turns as completed in coordinator)."
+    },
+    {
+      "upstreamPrs": [
+        "#9974"
+      ],
+      "upstreamSha": "92a95cece2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (accepted longer signature-bearing OpenAI-compat tool-call IDs)."
+    },
+    {
+      "upstreamPrs": [
+        "#10022"
+      ],
+      "upstreamSha": "df132da13f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (guarded Qwen stdio writes against EAGAIN and copied preload in bundle-server.mjs)."
+    },
+    {
+      "upstreamPrs": [
+        "#9956"
+      ],
+      "upstreamSha": "e44e1ab6a4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2871"
+      ],
+      "reason": "Batch 20 (P12): ported in #2871 (added reverse verification-docs link check, adapted to allow valid parent-doc relative links such as ../desktop-session-credentials.md)."
+    },
+    {
+      "upstreamPrs": [
+        "#9993"
+      ],
+      "upstreamSha": "b65924c46d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2873"
+      ],
+      "reason": "Batch 20 (P01): ported in #2873 (recovered private desktop cleanup interrupted after bot deletion)."
+    },
+    {
+      "upstreamPrs": [
+        "#9990"
+      ],
+      "upstreamSha": "0dc16e954e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2865"
+      ],
+      "reason": "Batch 20 (P04): ported in #2865 (Grok replay-image text-turn fallback, placed regression test in server/drivers/acp/grok-replay-images.test.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10050"
+      ],
+      "upstreamSha": "47e9e7ee5f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2869"
+      ],
+      "reason": "Batch 20 (P08): ported in #2869 (Always allow covers batches of downloads by one file-fetching tool)."
+    },
+    {
+      "upstreamPrs": [
+        "#9953"
+      ],
+      "upstreamSha": "07a1a38fd3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2876"
+      ],
+      "reason": "Batch 20 (P06): ported in #2876 (unified rule for when harness may answer a permission request)."
+    },
+    {
+      "upstreamPrs": [
+        "#10046"
+      ],
+      "upstreamSha": "0aae69d39c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2876"
+      ],
+      "reason": "Batch 20 (P06): ported in #2876 (distinguished Codex and OpenCode sign-ins via their CLIs instead of auth file contents)."
+    },
+    {
+      "upstreamPrs": [
+        "#10000"
+      ],
+      "upstreamSha": "0717c62a06",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2875"
+      ],
+      "reason": "Batch 20 (P11): ported in #2875 (kept Skill Finder inspector key presses out of list shortcuts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9999"
+      ],
+      "upstreamSha": "a52b83c21d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2875"
+      ],
+      "reason": "Batch 20 (P11): ported in #2875 (gated Open in Obsidian and Show in file manager buttons on server capability)."
     }
   ],
   "historicalGapBackfill": {
