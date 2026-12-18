@@ -59,6 +59,7 @@ const CORRUPTED_TRAJECTORY = /\b(?:failed to build generate content request:\s*t
 // Antigravity CLI 1.5.x streams fatal executor errors as a standalone `⚠ agent executor error: ...` chat chunk and
 // finishes the prompt with `end_turn` instead of returning an RPC error.
 const AGENT_EXECUTOR_ERROR_CHUNK = /^\s*⚠\uFE0F?\s*agent executor error:\s*([\s\S]+)$/u;
+const SUMMARY_MEDIA_OVERFLOW = /\bcontext summarization: resolving message\[\d+\] media: mediaresolve: request inline media budget exceeded\b/;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)/;
 const RESET_DELAY = /\bquotaResetDelay"?\s*:\s*"?((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]",}])/;
 // google.rpc.RetryInfo, which plain rate limits carry instead of a quota reset.
@@ -92,7 +93,7 @@ function classifyAntigravityErrorText(
 ): AcpReportedFailure {
   const apiError = API_ERROR.exec(text) ?? statusError(text);
   if (options.stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) return restarting(usageLimit(provider, text, now, options.timeZone, options.model, true));
-  if (INVALID_THINKING_SIGNATURE.test(text) || UNDECODABLE_MEDIA.test(text) || CORRUPTED_TRAJECTORY.test(text)) {
+  if (INVALID_THINKING_SIGNATURE.test(text) || hasBrokenMediaHistory(text) || CORRUPTED_TRAJECTORY.test(text)) {
     return brokenSession(provider);
   }
   if (apiError === null) return restarting(new AcpReportedFailure(engineFailure(provider, "", { kind: "refused", status: null })!, false));
@@ -219,6 +220,10 @@ function restarting(failure: AcpReportedFailure, broken = false): AcpReportedFai
   return Object.assign(failure, { acpSessionFailure: true }, broken ? { acpSessionBroken: true } : {});
 }
 
+function hasBrokenMediaHistory(text: string): boolean {
+  return UNDECODABLE_MEDIA.test(text) || SUMMARY_MEDIA_OVERFLOW.test(text);
+}
+
 /** The saved native history can no longer be sent: the next turn starts a fresh session instead of resuming it. */
 function brokenSession(provider: string): AcpReportedFailure {
   return restarting(new AcpReportedFailure({ message: `${provider}'s saved conversation can no longer be sent to the model. The next message starts a fresh ${provider} session with this conversation's context.` }, false), true);
@@ -260,7 +265,7 @@ export function antigravityHarnessFailure(provider: string, line: string, now: n
   const apiError = API_ERROR.exec(line) ?? statusError(line);
   const exhausted = QUOTA_EXHAUSTED.test(line) || apiError?.[1] === "429" || apiError?.[3] === "RESOURCE_EXHAUSTED";
   if (exhausted) return usageLimit(provider, line, now, undefined, model);
-  return apiError?.[1] === "413" || UNDECODABLE_MEDIA.test(line) || CORRUPTED_TRAJECTORY.test(line) ? brokenSession(provider) : undefined;
+  return apiError?.[1] === "413" || hasBrokenMediaHistory(line) || CORRUPTED_TRAJECTORY.test(line) ? brokenSession(provider) : undefined;
 }
 
 /**

@@ -45,6 +45,8 @@ const MISSING_SIGNATURE_ERROR = errorText(
 );
 const PAYLOAD_TOO_LARGE_ERROR =
   "generating and executing: Error 413, Message: Chat upstream request failed, Status: 413 Request Entity Too Large, Details: []";
+const MEDIA_BUDGET = "mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
+const SUMMARY_MEDIA_ERROR = `pre-invocation hook: context summarization: resolving message[1110] media: ${MEDIA_BUDGET}`;
 const CORRUPT_MEDIA_ERROR = errorText(
   "Error 400, Message: Unable to process input: the file or media data is empty, corrupted, or malformed., Status: INVALID_ARGUMENT, Details: []",
 );
@@ -227,6 +229,11 @@ describe("watchAntigravityPromptOutcome", () => {
     expect(antigravityLimitFacts(undefined, known)).toEqual({ limit: "model" });
   });
 
+  it("only treats an inline media overflow during history summarization as a broken session", () => {
+    expect(antigravityHarnessFailure(NAME, SUMMARY_MEDIA_ERROR)).toMatchObject({ acpSessionBroken: true, acpUsageLimit: false });
+    expect(antigravityHarnessFailure(NAME, MEDIA_BUDGET)).toBeUndefined();
+  });
+
   it("reads a harness failure line on stderr that reports an exhausted quota as a usage limit, an undecodable media part as a broken session, and no other one", () => {
     const harness = (error: string) => `E1124 14:52:01.000001 4242 local_connection.py:551] harness stderr: Agent run failed: ${error}`;
     expect(antigravityHarnessFailure(NAME, harness(QUOTA_ERROR.split("\n")[1]!), 0))
@@ -369,8 +376,11 @@ describe("an Antigravity turn whose reply was an upstream failure", () => {
     expect(later.at(-1)).toMatchObject({ type: "turn.completed", ok: true });
   }, 90_000);
 
-  it("starts the turn after a lost thinking signature in a fresh session, from this conversation's context, in a new process", async () => {
-    const { created, directory, stepsFile } = await instance("antigravity-outcome-signature", [[USER_INPUT, "hello"], [ERROR_MESSAGE, INVALID_SIGNATURE_ERROR]]);
+  it.each([
+    ["signature", INVALID_SIGNATURE_ERROR],
+    ["summary-media", errorText(SUMMARY_MEDIA_ERROR)],
+  ])("starts the turn after a %s failure in a fresh session in a new process", async (kind, error) => {
+    const { created, directory, stepsFile } = await instance(`antigravity-outcome-${kind}`, [[USER_INPUT, "hello"], [ERROR_MESSAGE, error]]);
     const rpc = join(directory, "rpc.jsonl");
     process.env.FAKE_ACP_RPC_APPEND_FILE = rpc;
     try {
