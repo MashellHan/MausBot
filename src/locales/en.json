@@ -9267,6 +9267,7 @@
   "server.checkWork.checkerRemoved": "the bot chosen to check was removed",
   "server.checkWork.couldNotStart": "{checker} could not start: {reason}",
   "server.checkWork.fixFailed": "the fix did not finish: {reason}",
+  "server.checkWork.fixNoAnswer": "the fix gave only its change list, no answer",
   "server.checkWork.found": "{checker} found {count} issues · fixing them, round {round} of {max}",
   "server.checkWork.foundOne": "{checker} found 1 issue · fixing it, round {round} of {max}",
   "server.checkWork.notChecked": "Not checked: {reason}",
