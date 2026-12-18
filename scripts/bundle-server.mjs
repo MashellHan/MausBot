@@ -209,6 +209,11 @@ const catalogSnapshot = join(root, "dist-server", "model-catalog", "models-dev.s
 mkdirSync(dirname(catalogSnapshot), { recursive: true });
 copyFileSync(join(server, "model-catalog", "models-dev.snapshot.json"), catalogSnapshot);
 
+// Qwen loads this with NODE_OPTIONS=--require before its own code (server/drivers/acp/stdio-write-guard.ts).
+// Copied, not bundled: Node's --require loads CommonJS, and the path has to exist inside the bot box.
+const stdioGuard = join(root, "dist-server", "drivers", "acp", "stdio-write-guard.cjs");
+mkdirSync(dirname(stdioGuard), { recursive: true });
+copyFileSync(join(server, "drivers", "acp", "stdio-write-guard.cjs"), stdioGuard);
 // The docs pages app_settings about answers from (server/self-help.ts), read from docs/ beside the bundle.
 shipAboutDocs(readFileSync(join(root, "skills", "openmausbot-docs", "SKILL.md"), "utf8"), join(root, "docs"), join(root, "dist-server", "docs"));
 // Pi loads this through its own jiti and supplies TypeBox. Inline our local

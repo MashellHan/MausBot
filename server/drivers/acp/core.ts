@@ -6,7 +6,7 @@ import { type ServerText } from "../../../shared/server-text.ts";
 // `allow`-kind option approves, and option order is never a security contract.
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { readFile } from "node:fs/promises";
+import { readAcpImageBlocks, withoutReplayImages } from "./image-input.ts";
 import { join } from "node:path";
 import { answerClientFileRequest } from "./client-file-request.ts"; import { loadUntilReplayQuiet } from "./load-replay.ts";
 import { createHash } from "node:crypto";
@@ -133,6 +133,8 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
   nativeSource: string;
   /** Whether models behind this CLI can consume a referenced image. */
   images?: boolean;
+  /** A text-only runtime can keep earlier image references without their bytes. */
+  allowReplayImageFallback?: boolean;
   /** Narrow compatibility exception for a CLI with verified native image
    * transport but a defective initialize capability (never a path fallback). */
   acceptsUnadvertisedImages?(initializeResult: unknown): boolean;
@@ -245,7 +247,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
     ctx: { model?: string; requestedModel?: string; contextWindowTokens?: number; fullAuto: boolean; botId?: string; cwd: string; toolScope?: SendTurnInput["toolScope"]; threadId: string; mcpServers: AcpMcpServer[]; noEngineImages?: true },
   ): void;
   /** The authenticate methodId from initialize's authMethods; null skips authenticate. */
-  pickAuthMethod(authMethods: Array<{ id?: string }>, env: Record<string, string | undefined>): string | null;
+  pickAuthMethod(authMethods: Array<{ id?: string }>, env: Record<string, string | undefined>, context?: "background"): string | null;
   /** Extra authenticate params, e.g. an API key the CLI does not read from the environment. Never logged. */
   authMeta?(env: Record<string, string | undefined>): Record<string, unknown> | undefined;
   /** "fail": abort if auth is missing/errors (subscription CLIs).
@@ -326,14 +328,6 @@ function nextUnkeyedToolId(current: AcpTurn): string {
   const id = `acp-tool-unkeyed-${++unkeyedToolSeq}`;
   current.unkeyedToolIds.push(id);
   return id;
-}
-
-async function readAcpImageBlocks(images: readonly TurnImageInput[]) {
-  return Promise.all(images.map(async (image) => ({
-    type: "image" as const,
-    data: (await readFile(image.path)).toString("base64"),
-    mimeType: image.mime,
-  })));
 }
 
 export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> {
@@ -1181,7 +1175,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               const images = turn.images ?? [];
               const accepts = session.initResult?.agentCapabilities?.promptCapabilities?.image === true ||
                 support.acceptsUnadvertisedImages?.(session.initResult) === true;
-              if (images.length && support.images === true && !accepts) {
+              const replayOnly = support.allowReplayImageFallback && images.every(image => image.source === "replay");
+              if (images.length && support.images === true && !accepts && !replayOnly) {
                 throw new Error(
                   `${support.displayName} is configured for image attachments, but this installed runtime does not advertise ACP image input. Update the ${support.displayName} CLI or send the message without an image.`,
                 );
@@ -1347,6 +1342,9 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               throw error;
             }
             emitSessionStarted();
+            if (!runtimeAcceptsImages && support.allowReplayImageFallback && turn.images?.length) {
+              promptTurn = withoutReplayImages(promptTurn);
+            }
             const sanitizeSystem = heldSystem() === undefined ? support.sanitizePromptText : undefined;
             const promptTurnSource = sanitizeSystem ? {
               ...turn,
@@ -1532,7 +1530,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             cwd,
             prompt,
             defaultModel: turnModel ?? catalog.models.default, model, ...(turnModel ? { configuredModel: turnModel } : {}),
-            pickAuthMethod: (methods) => support.skipsAuthenticate?.(instanceId) ? null : support.pickAuthMethod(methods, spawnEnv),
+            pickAuthMethod: (methods) => support.skipsAuthenticate?.(instanceId) ? null : support.pickAuthMethod(methods, spawnEnv, "background"),
             ...(support.authMeta ? { authMeta: support.authMeta(spawnEnv) } : {}),
             authRequired: !support.skipsAuthenticate?.(instanceId) && (turnModel && skipSubscriptionAuthForLocalInject(options.model ?? options.fallback?.model) ? false : support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail"),
             loginNote: support.loginNote,
