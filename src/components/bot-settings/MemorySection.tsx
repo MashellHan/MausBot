@@ -383,13 +383,15 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
             <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-secondary" title={overview.workspacePath}>
               {shortPath(overview.workspacePath, home)}
             </span>
-            <button type="button" className={buttonCls} onClick={() => void openLocation("obsidian")}>
-              {t("memory.openObsidian")}
-            </button>
-            <button type="button" className={cn(buttonCls, "inline-flex items-center gap-1.5")} onClick={() => void openLocation("folder")}>
-              <FolderOpen size={14} />
-              {t("memory.showFileManager")}
-            </button>
+            {overview.canOpenHere === true && <>
+              <button type="button" className={buttonCls} onClick={() => void openLocation("obsidian")}>
+                {t("memory.openObsidian")}
+              </button>
+              <button type="button" className={cn(buttonCls, "inline-flex items-center gap-1.5")} onClick={() => void openLocation("folder")}>
+                <FolderOpen size={14} />
+                {t("memory.showFileManager")}
+              </button>
+            </>}
           </div>
         )}
       </div>
