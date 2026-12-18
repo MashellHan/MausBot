@@ -6,6 +6,7 @@ import type { MiniAppDocument, MiniAppMutationResult, MiniAppSources, MiniAppSta
 import { runControlOmb } from "../../scripts/control-omb.ts";
 import { callTool } from "../drivers/agents-call.ts";
 import { createHarnessClient } from "../drivers/agents-client.ts";
+import { readHandoffs } from "../testing/handoff-rows.ts";
 import { launchMiniAppsFixture } from "../testing/mini-apps-fixture.ts";
 import { assertMiniAppExportPrivacy } from "./backup.ts";
 
@@ -99,6 +100,9 @@ it("keeps a reusable local library through Data refresh, publication, restart, b
     const beforeRestart = { authorization: `Bearer ${(await fixture.mint("agents")).token}` };
     await api("POST", "/api/internal/mini-apps/info", {}, 200, beforeRestart);
     await fixture.restart();
+    const handoffsAfterRestart = readHandoffs(fixture.dataDir);
+    expect(handoffsAfterRestart.length).toBeGreaterThan(0);
+    expect(handoffsAfterRestart.every((node) => node.status === "completed" && node.restarts === 0 && node.restart === undefined)).toBe(true);
     await api("POST", "/api/internal/mini-apps/info", {}, 401, beforeRestart);
     expect(records(await query("outflow", filters, 3))[0]?.amount).toBe("-13.54");
 
@@ -113,6 +117,7 @@ it("keeps a reusable local library through Data refresh, publication, restart, b
     const historyEntry = { seriesId: "series", seriesTitle: "Drama", coverUrl: null, episodeId: "episode",
       episodeNumber: 1, episodeTitle: "Episode", positionSeconds: 30, durationSeconds: 120 };
     await api("POST", historyPath, { expectedRevision: 1, action: "save", entry: historyEntry });
+    expect(await api("GET", "/api/workspace-backup/status")).toMatchObject({ busy: false, pendingRestore: false, reasons: [] });
     const backup = await api<{ id: string; summary: { bytes: number } }>("POST", "/api/workspace-backup/export", { password: "synthetic-mini-app-backup-passphrase" });
     expect(backup.id).toBeTypeOf("string");
     expect(existsSync(join(fixture.dataDir, "mini-app-data.json"))).toBe(false);
