@@ -154,7 +154,7 @@ it("supports PATCH config, thread opt-out, dismiss route, and posts blocked noti
     f.bot.id,
     {
       key: "P-START",
-      match: ["T23-E2E-NOAUTO"],
+      match: ["T23-E2E-NOAUTO-PARENT"],
       steps: [{
         tool: "start_thread",
         arguments: { title: "opt-out-child", message: "T23-E2E-NOAUTO-CHILD: hold until killed" },
@@ -170,7 +170,7 @@ it("supports PATCH config, thread opt-out, dismiss route, and posts blocked noti
     },
   );
 
-  await f.say(f.bot.id, parentThread, "T23-E2E-NOAUTO: test blocked recovery.");
+  await f.say(f.bot.id, parentThread, "T23-E2E-NOAUTO-PARENT: test blocked recovery.");
   await expect.poll(() => existsSync(f.ready("child2")), { timeout: 30_000 }).toBe(true);
 
   await f.restart("SIGTERM");
