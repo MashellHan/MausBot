@@ -808,6 +808,8 @@ export interface GroupTask {
   /** The first message already drove a title attempt for this thread, so a
    * later one does not rename a room the person may have retitled. */
   titleFromFirstMessage?: true;
+  /** The member bot that opened this thread (manage_room new_thread), the only bot that may rename it; absent when the person opened it. */
+  openedByBotId?: string;
   /** Whether a turn is actively running in this thread. */
   working?: boolean;
   /** The member bot currently speaking or generating in this thread, if any. */
