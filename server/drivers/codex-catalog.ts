@@ -758,7 +758,8 @@ async function probeProviderModels(
     const controller = new AbortController();
     timer = setTimeout(() => controller.abort(), 1000);
     timer.unref?.();
-    const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "manual" });
+    // Never replay the provider key to wherever a redirect points.
+    const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "error" });
     if (!response.ok) return [];
     const models: Array<{ model: string; facts: CatalogFacts }> = [];
     for (const record of modelRecords(await readBoundedJson(response, JSON_BODY_LIMIT_BYTES))) {

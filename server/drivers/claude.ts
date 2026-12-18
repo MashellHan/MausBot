@@ -24,6 +24,7 @@ import { claudeCostSnapshot, noteCostState, recordCostState, settleTurnCost, typ
 export { claudeCostSnapshot, restoredCostBase, turnCostFromRunningTotal, type ClaudeCostSnapshot } from "./claude-cost-history.ts";
 import { classifyResumeFailure, mayReplay, rebuiltSessionNotice, recoveryPromptFor } from "../resume-recovery.ts"; import { CLAUDE_REPLAY_FLOOR, type ClaudeCliVersion, claudeCliSupports, claudeCliUpdate, parseClaudeCliVersion } from "./claude-cli-version.ts";
 import { ClaudeLoginController } from "./claude-login-auth.ts";
+import { readClaudePlanUsage } from "./claude-plan-usage.ts";
 import { normalizeTurnPlan } from "../turn-plan.ts";
 
 import type {
@@ -1867,6 +1868,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       completeAuthentication: (flowId, code) => login.complete(flowId, code),
       cancelAuthentication: () => login.cancel(),
       signOut: () => login.signOut(),
+      readPlanUsage: () => config.requireApiKey || config.managed || config.endpointModels ? Promise.resolve(null) : readClaudePlanUsage({ cli: config.cli, env: environment(), hardened: botBox.hardensServerReads() }),
       adapter: {
         provider: DRIVER_KIND,
         capabilities: {

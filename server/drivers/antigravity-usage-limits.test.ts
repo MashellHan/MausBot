@@ -402,12 +402,11 @@ describe("the Antigravity row of the usage report", () => {
     const accounts = planAccountsFromInstances({ [instanceId]: { driver: "antigravityAgent", displayName: "", enabled: true, config: { cli: "agy_acp_server" }, environment: {} } } as never);
     expect(accounts).toEqual([{ id: instanceId, name: "Antigravity", driver: "antigravity", environment: {}, antigravityCli: "agy_acp_server" }]);
     const { deps } = fixture();
-    const credentials = { read: () => { throw new Error("the report's own credential reader is not used for Antigravity"); } };
-    expect((await fetchPlanUsage(accounts, { ...deps, credentials })).providers).toEqual([]);
+    expect((await fetchPlanUsage(accounts, deps)).providers).toEqual([]);
     const tokenPath = antigravityTokenPath(instanceId);
     mkdirSync(join(tokenPath, ".."), { recursive: true });
     writeFileSync(tokenPath, JSON.stringify({ client_id: "client-id", client_secret: "client-secret", refresh_token: "refresh-a", project_id: "project-id" }));
-    const report = await fetchPlanUsage(accounts, { ...deps, credentials });
+    const report = await fetchPlanUsage(accounts, deps);
     expect(report.providers).toMatchObject([{ id: instanceId, name: "Antigravity", driver: "antigravity", ok: true, error: null, fiveHour: { available: true }, weekly: { available: true } }]);
     expect(JSON.stringify(report)).not.toMatch(/client-secret|refresh-a|access-token/);
   });

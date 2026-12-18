@@ -11,6 +11,7 @@ import { afterEach, expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
 import { botApiCurl } from "../shared/bot-api.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { readHandoffs } from "./testing/handoff-rows.ts";
 import { BOT_API_REFUSAL } from "./bot-api-fence.ts";
 import { INCIDENTS_THREAD_TITLE } from "./incidents.ts";
 
@@ -63,6 +64,7 @@ it("answers the card's own curl with the bot's reply, and refuses a wrong key, a
   const answered = JSON.parse(await sh(botApiCurl(on.url, on.key))) as { reply: string; thread: string };
   expect(answered.reply).toBe("hello from fake claude");
   expect(answered.thread).toMatch(/^[\w-]+$/);
+  expect(readHandoffs(fixture.info.dataDir).find(node => node.threadId === answered.thread)?.status).toBe("completed");
 
   // The app shows the thread as the API's, with what the caller asked and what the bot said.
   const bots = (await api("GET", "/api/bots")).bots as any[];
@@ -227,6 +229,7 @@ it("a failed call reports to no Chief, whose turn has tools, while a person's ow
 
   const failed = await call(on.url, on.key, { message: "caller-words-marker", wait: 20 });
   expect(failed.status).toBe(502);
+  expect(readHandoffs(fixture.info.dataDir).find(node => node.botId === bot.id)).toMatchObject({ status: "failed", result: expect.stringContaining("This request is not valid") });
   await new Promise((resolve) => setTimeout(resolve, 1_500));
   expect(await reports()).toEqual([]);
 

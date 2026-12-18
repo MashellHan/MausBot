@@ -25,7 +25,6 @@ const REPORT = {
 const account: PlanAccount = { id: "antigravity", name: "Antigravity", driver: "antigravity", environment: {} };
 const deps = (antigravity: (account: PlanAccount) => Promise<unknown>) => ({
   fetch: () => { throw new Error("no HTTP for Antigravity"); },
-  credentials: { read: () => { throw new Error("no credential file for Antigravity"); } },
   antigravity,
 });
 
