@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, instanceConfigs, type AppConfig } from "../config.ts";
 import type { ProviderAuthenticationStart, ProviderAuthenticationStatus } from "../contracts.ts";
@@ -122,6 +122,21 @@ describe("engine sign-in routes", () => {
 describe("browser sign-in from a remote browser", () => {
   const start = (base: string, headers: Record<string, string> = {}) =>
     fetch(`${base}/api/instances/a/auth/start`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
+
+  it("explains the separately billed workspace option for Vibe without starting a browser", async () => {
+    const remote = await serve();
+    const startAuthentication = vi.fn();
+    Object.assign(remote.registry.get("a")!, { driverKind: "mistralVibeAgent", authenticationMethod: "browser", startAuthentication });
+    const proxied = { "x-forwarded-for": "203.0.113.10" };
+
+    const refused = await start(remote.base, proxied);
+    expect(refused.status).toBe(403);
+    const { error } = await refused.json() as { error: string };
+    expect(error).toContain("Mistral Vibe");
+    expect(error).toContain("workspace");
+    expect(error).toContain("billed separately");
+    expect(startAuthentication).not.toHaveBeenCalled();
+  });
 
   it("refuses proxied browser-pkce without claiming hosted-app approval, while a device-code account starts from any browser", async () => {
     const remote = await serve();
