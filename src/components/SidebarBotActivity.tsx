@@ -111,6 +111,11 @@ export function attentionJumpAction(entry: AttentionThread):
     : { type: "switchGroupTask", groupId: entry.groupId, threadId: entry.task.threadId };
 }
 
+/** Opens an activity row's thread, selecting a room when a non-current side thread arrives. */
+export function attentionJump(dispatch: Dispatch<Action>, entry: AttentionThread, _state?: Pick<AppState, "config" | "groups">): void {
+  const action = attentionJumpAction(entry);
+  dispatch(action.type === "switchGroupTask" ? { ...action, selectOnSuccess: true } : action);
+}
 export function attentionUnpinAction(entry: AttentionThread):
   | { type: "updateTask"; botId: string; threadId: string; patch: { pinned: boolean } }
   | { type: "pinGroupTask"; groupId: string; threadId: string; pinned: boolean } {

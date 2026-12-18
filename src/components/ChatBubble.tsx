@@ -23,7 +23,7 @@ import { userBubbleStyle } from "@/lib/user-bubble-tone";
 import { webhookMessageView } from "@/lib/webhook-message";
 import { isLiveReply, streamedReply, useLiveRow } from "@/state/live-reply";
 import { formatTime, type Action, type AppState, type Bot, type ConfigStatus, type Message } from "@/state/store";
-import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
+import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts"; import { splitChangeList } from "../../shared/check-work.ts";
 import { stripThoughtTags } from "../../shared/thought-tags.ts";
 import { AttachedFilesCard, AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, useUserMessageAttachments } from "./AttachmentGallery"; import { pickPictures } from "./browser/annotation-target";
 import { BubbleEditor } from "./BubbleEditor";
@@ -112,11 +112,11 @@ export const Bubble = memo(function Bubble({
   onRegenerate,
   replyTarget,
   onReply,
-  forked = false, earlierRound, fileGroup,
+  forked = false, earlierRound, fixListOpen, fileGroup,
 }: {
   message: Message;
   /** A conversation was forked from this message. */
-  forked?: boolean; /** Check before done sent this answer back for fixing in this round: it shows as one line until opened. */ earlierRound?: number; /** The files-only lines this one draws as one card, itself first. */ fileGroup?: readonly Message[];
+  forked?: boolean; /** Check before done sent this answer back for fixing in this round: it shows as one line until opened. */ earlierRound?: number; /** Set on a line of that fix, whose list of changes is hidden: whether an earlier line left the list open. */ fixListOpen?: boolean; /** The files-only lines this one draws as one card, itself first. */ fileGroup?: readonly Message[];
   emerging?: boolean;
   eagerAttachments?: boolean;
   /** Simple mode: this bubble meets the one above (or below) in its sender's group. */
@@ -151,7 +151,7 @@ export const Bubble = memo(function Bubble({
   const speech = useSpeech();
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : botLineText(message);
-  const text = user ? rawText : stripThoughtTags(stripLeakedSystemHarnessMessages(rawText));
+  const cleanText = user ? rawText : stripThoughtTags(stripLeakedSystemHarnessMessages(rawText)), text = fixListOpen === undefined ? cleanText : splitChangeList(cleanText, fixListOpen).answer;
   const botMenu = useBotMessageMenu({
     text,
     botId, threadId,

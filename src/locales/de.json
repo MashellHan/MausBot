@@ -2781,6 +2781,7 @@
   "server.checkWork.checkerRemoved": "der zum Prüfen gewählte Bot wurde entfernt",
   "server.checkWork.couldNotStart": "{checker} konnte nicht starten: {reason}",
   "server.checkWork.fixFailed": "die Korrektur wurde nicht fertig: {reason}",
+  "server.checkWork.fixNoAnswer": "die Korrektur enthielt nur die Liste der Änderungen, keine Antwort",
   "server.checkWork.found": "{checker} hat {count} Probleme gefunden · wird behoben, Runde {round} von {max}",
   "server.checkWork.foundOne": "{checker} hat 1 Problem gefunden · wird behoben, Runde {round} von {max}",
   "server.checkWork.notChecked": "Nicht geprüft: {reason}",
