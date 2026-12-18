@@ -56,7 +56,7 @@ import { codexDeveloperInstructions, codexInstructionLimit, codexStableLayout, n
 import { rosterContextNote, volatileContextNote, withContextNote } from "./prompt-split.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts"; import { messageItem } from "../harness/text-items.ts";
-import { codexAccountEmail, codexHome } from "./codex-identity.ts";
+import { codexAccountEmail, codexHome, readCodexRateLimits } from "./codex-identity.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
 import { mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined } from "./codex-app-approval.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
 import { CODEX_TOOL_CONVERSION_REFUSAL, CONNECTION_INPUT_REFUSAL, isCodexToolConversionRefusal } from "../../shared/failed-turn.ts";
@@ -1531,7 +1531,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         } finally { planSigningOut = false; }
       },
     } : {}),
-    snapshot,
+    snapshot, readPlanUsage: () => plan || routed ? Promise.resolve(null) : readCodexRateLimits(config.cli, childEnv()),
     adapter: {
       provider: DRIVER_KIND,
       capabilities: {

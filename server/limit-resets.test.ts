@@ -25,12 +25,12 @@ const claude = (fiveHour: [number, number | null], weekly: [number, number | nul
   five_hour: { utilization: fiveHour[0], resets_at: fiveHour[1] === null ? null : iso(fiveHour[1]) },
   seven_day: { utilization: weekly[0], resets_at: weekly[1] === null ? null : iso(weekly[1]) },
 }));
-/** As the ChatGPT usage endpoint answers for Codex (used_percent, reset_at in epoch seconds, window length). */
+/** As `codex app-server` answers account/rateLimits/read (usedPercent, resetsAt in epoch seconds, window length). */
 const codex = (primary: [number, number], secondary: [number, number]) => row("codex", "codex", parseCodexUsage({
-  plan_type: "plus",
-  rate_limit: {
-    primary_window: { used_percent: primary[0], limit_window_seconds: 5 * 3600, reset_at: Math.floor(primary[1] / 1000) },
-    secondary_window: { used_percent: secondary[0], limit_window_seconds: 7 * 86400, reset_at: Math.floor(secondary[1] / 1000) },
+  rateLimits: {
+    planType: "plus",
+    primary: { usedPercent: primary[0], windowDurationMins: 300, resetsAt: Math.floor(primary[1] / 1000) },
+    secondary: { usedPercent: secondary[0], windowDurationMins: 7 * 1440, resetsAt: Math.floor(secondary[1] / 1000) },
   },
 }));
 /** As Google's quota summary answers for an Antigravity sign-in: Gemini's own windows, and the allowance Claude and GPT
@@ -48,12 +48,11 @@ const antigravity = (fiveHour: [number, number], weekly: [number, number], share
 const report = (...providers: PlanProviderRow[]): PlanUsageReport => ({ fetchedAt: iso(NOW), providers });
 
 describe("a Claude account's usage", () => {
-  it("keeps a configured Claude login unread while reporting other engines", () => {
+  it("reaches the app's limits for a Claude instance with no setting, beside the other engines", () => {
     const accounts = planAccountsFromInstances({ claude: { driver: "claudeAgent" }, codex: { driver: "codex" } });
-    expect(accounts[0]?.noUsage).toBe(true);
     const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW });
     instance.noteUsage(report(claude([38, NOW + 2 * HOUR], [12, NOW + 50 * HOUR]), codex([20, NOW + HOUR], [5, NOW + 90 * HOUR])));
-    expect(instance.report().engines.map((limit) => [limit.engine, limit.usedPercent])).toEqual([["codex", 20]]);
+    expect(instance.report().engines.map((limit) => [limit.engine, limit.usedPercent])).toEqual([["claude", 38], ["codex", 20]]);
   });
 
   it("stops a full reading from holding it once its config sets usageMeter to false, and keeps a refusal's hold", () => {
@@ -125,6 +124,30 @@ describe("engineLimitFromUsage", () => {
       engine: "codex", driver: "codex", blocked: true, window: "5-hour", resetsAt: Math.floor((NOW + HOUR) / 1000) * 1000,
     });
     expect(engineLimitFromUsage(codex([10, NOW + HOUR], [97, NOW + 90 * HOUR]))).toMatchObject({ blocked: false, window: "weekly", usedPercent: 97 });
+  });
+
+  it("does not hold Codex at a full window while its ChatGPT credits can pay for more", () => {
+    const withCredits = (credits: unknown) => row("codex", "codex", parseCodexUsage({
+      rateLimits: {
+        planType: "plus",
+        primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: Math.floor((NOW + HOUR) / 1000) },
+        secondary: { usedPercent: 50, windowDurationMins: 7 * 1440, resetsAt: Math.floor((NOW + 90 * HOUR) / 1000) },
+        ...(credits === undefined ? {} : { credits }),
+      },
+    }));
+    const resetsAt = Math.floor((NOW + HOUR) / 1000) * 1000;
+    expect(engineLimitFromUsage(withCredits({ hasCredits: true, unlimited: false, balance: "12.50" }))).toMatchObject({ blocked: false, window: "5-hour", usedPercent: 100, resetsAt });
+    expect(engineLimitFromUsage(withCredits({ hasCredits: false, unlimited: true, balance: null }))).toMatchObject({ blocked: false, usedPercent: 100 });
+    expect(engineLimitFromUsage(withCredits({ hasCredits: false, unlimited: false, balance: "0" }))).toMatchObject({ blocked: true, resetsAt });
+    expect(engineLimitFromUsage(withCredits({ hasCredits: true, unlimited: false, balance: "0" }))).toMatchObject({ blocked: true });
+    for (const odd of [undefined, null, "yes", 1, [], {}, { hasCredits: "true", unlimited: 1 }, { hasCredits: null, unlimited: null }]) {
+      expect(engineLimitFromUsage(withCredits(odd))).toMatchObject({ blocked: true, resetsAt });
+    }
+  });
+
+  it("holds Claude at a full window as before, whatever credits fields it carries", () => {
+    const claudeFull = row("claude", "claude", { ...parseClaudeUsage({ five_hour: { utilization: 100, resets_at: iso(NOW + 2 * HOUR) } }), codexCredits: true });
+    expect(engineLimitFromUsage(claudeFull)).toMatchObject({ blocked: true });
   });
 
   it("has nothing to say for a row that could not be read, and no time for a row without windows", () => {
@@ -647,6 +670,41 @@ describe("LimitResetClock and the turns that follow a refusal", () => {
     expect(instance.blockedUntil("codex"), "a read from after it").toBeNull();
   });
 
+  it("judges a hold by when a kept reading was taken, not by when the report around it was made", () => {
+    let now = NOW;
+    const instance = new LimitResetClock({ accounts: () => [{ id: "codex", name: "Codex", driver: "codex" as const, environment: {} }], now: () => now });
+    now = NOW + 60_000;
+    instance.noteRefusal("codex", NOW + 23 * HOUR);
+    const room = codex([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR]);
+    instance.noteUsage({ fetchedAt: iso(NOW + 120_000), providers: [{ ...room, fetchedAt: iso(NOW) }] });
+    expect(instance.blockedUntil("codex"), "a reading kept from before the refusal").toBe(NOW + 23 * HOUR);
+    instance.noteUsage({ fetchedAt: iso(NOW + 120_000), providers: [room] });
+    expect(instance.blockedUntil("codex")).toBeNull();
+  });
+
+  it("reads in the background on its own, and as a read someone waits on when someone looks", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const loadUsage = vi.fn(async (_accounts: unknown, _refresh: boolean, _background: boolean) => ({ ...report(claude([40, NOW + 3 * HOUR], [8, NOW + 5 * 24 * HOUR])), fetchedAt: iso(Date.now()) }));
+    const instance = new LimitResetClock({ accounts: () => accounts, loadUsage, waiting: () => false });
+    instance.start();
+    instance.noteLimit("claude", undefined);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    instance.recheck();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadUsage.mock.calls.length).toBeGreaterThan(0);
+    expect(loadUsage.mock.calls.every(([, , background]) => background), "the clock's own reads").toBe(true);
+    loadUsage.mockClear();
+    await instance.ensureFresh();
+    expect(loadUsage.mock.calls.map(([, refresh, background]) => [refresh, background]), "the limits page asking, just after a background read").toEqual([[false, false]]);
+    await instance.ensureFresh();
+    expect(loadUsage, "a read someone waited on keeps five minutes").toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await instance.ensureFresh(30_000, { refresh: true });
+    expect(loadUsage.mock.calls.at(-1)?.slice(1), "Check again").toEqual([true, false]);
+    instance.stop();
+    vi.useRealTimers();
+  });
+
   it("still ignores a usage read from before the refusal after a restart, including a hold saved without its start", () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-limit-held-at-"));
     try {
@@ -685,6 +743,41 @@ describe("LimitResetClock and the turns that follow a refusal", () => {
     expect(instance.blockedUntil("codex"), "a read from before the second refusal").toBe(NOW + 23 * HOUR);
     instance.noteUsage({ fetchedAt: iso(NOW + 60_000), providers: [room] });
     expect(instance.blockedUntil("codex"), "a read from after it").toBeNull();
+  });
+
+  it("judges a hold by when a kept reading was taken, not by when the report around it was made", () => {
+    let now = NOW;
+    const instance = new LimitResetClock({ accounts: () => [{ id: "codex", name: "Codex", driver: "codex" as const, environment: {} }], now: () => now });
+    now = NOW + 60_000;
+    instance.noteRefusal("codex", NOW + 23 * HOUR);
+    const room = codex([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR]);
+    instance.noteUsage({ fetchedAt: iso(NOW + 120_000), providers: [{ ...room, fetchedAt: iso(NOW) }] });
+    expect(instance.blockedUntil("codex"), "a reading kept from before the refusal").toBe(NOW + 23 * HOUR);
+    instance.noteUsage({ fetchedAt: iso(NOW + 120_000), providers: [room] });
+    expect(instance.blockedUntil("codex")).toBeNull();
+  });
+
+  it("reads in the background on its own, and as a read someone waits on when someone looks", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const loadUsage = vi.fn(async (_accounts: unknown, _refresh: boolean, _background: boolean) => ({ ...report(claude([40, NOW + 3 * HOUR], [8, NOW + 5 * 24 * HOUR])), fetchedAt: iso(Date.now()) }));
+    const instance = new LimitResetClock({ accounts: () => accounts, loadUsage, waiting: () => false });
+    instance.start();
+    instance.noteLimit("claude", undefined);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    instance.recheck();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadUsage.mock.calls.length).toBeGreaterThan(0);
+    expect(loadUsage.mock.calls.every(([, , background]) => background), "the clock's own reads").toBe(true);
+    loadUsage.mockClear();
+    await instance.ensureFresh();
+    expect(loadUsage.mock.calls.map(([, refresh, background]) => [refresh, background]), "the limits page asking, just after a background read").toEqual([[false, false]]);
+    await instance.ensureFresh();
+    expect(loadUsage, "a read someone waited on keeps five minutes").toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await instance.ensureFresh(30_000, { refresh: true });
+    expect(loadUsage.mock.calls.at(-1)?.slice(1), "Check again").toEqual([true, false]);
+    instance.stop();
+    vi.useRealTimers();
   });
 
   it("ends a Claude hold too once fresh usage shows room, but not while a window is still at its limit (emails 1a1c2500, 1a1c136d)", () => {
