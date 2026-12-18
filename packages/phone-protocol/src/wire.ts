@@ -481,6 +481,8 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   webhookPost?: boolean;
   /** user messages sent INTO a running turn (capabilities.queueing). */
   steered?: boolean;
+  /** A steer with no acknowledgement may already have run. Never replay it automatically. */
+  steerUnconfirmed?: true;
   /** user messages a peer bot handed to this thread's RUNNING turn: peer
    * context folded in mid-turn, never a new request. The text is stored
    * enveloped exactly as injected. */
@@ -543,7 +545,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** On a conversational bot's user line: the picker label of the quick model its reply ran on. */
   quickModel?: string;
   /** On a "Sent to" hand-off row: the done_when the sender set, redacted, so the chip can show what counts as finished. */
-  doneWhen?: string; /** On a Check before done line that sent the answer back for fixing: that round, so a client can fold the answer it replaced. */ checkRound?: number;
+  doneWhen?: string; /** On a Check before done line that sent the answer back for fixing: that round, so a client can fold the answer it replaced. */ checkRound?: number; /** On its closing line, always (empty when nothing changed): what the fixes changed, shown folded under it. */ checkChanges?: string;
   /** Set on the user-role line another bot delivered into this bot's own
    * conversation (coordinate_bots, start_thread). `incident`: the line is a
    * Team incidents report about that bot's thread

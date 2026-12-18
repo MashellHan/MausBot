@@ -1,9 +1,9 @@
 import { BellDot, CircleAlert, Clock3, Loader2 } from "lucide-react";
 import { describe, expect, it } from "vitest";
-import type { Bot, Group, GroupTask, Task } from "@/state/store";
+import type { AppState, Bot, Group, GroupTask, Task } from "@/state/store";
 import { botShowsUnread, botVisibleUnreadCount } from "@/lib/bot-unread";
 import { t } from "@/lib/i18n";
-import { attentionHasRunningWork, attentionJumpAction, attentionOwnerName, attentionRowStatus, attentionTriggerLabel, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, sidebarBotActivityTasks, sidebarGroupActivityTasks, threadsWaitingOnPerson, threadsWhenTreeHidden } from "./SidebarBotActivity";
+import { attentionHasRunningWork, attentionJump, attentionJumpAction, attentionOwnerName, attentionRowStatus, attentionTriggerLabel, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, sidebarBotActivityTasks, sidebarGroupActivityTasks, threadsWaitingOnPerson, threadsWhenTreeHidden } from "./SidebarBotActivity";
 
 const task = (threadId: string, title: string, extra: Partial<Task>): Task =>
   ({ threadId, title, createdAt: 0, ...extra }) as Task;
@@ -212,6 +212,18 @@ describe("group attention", () => {
     const sideRoom = group("g", "Crew", "g0", { tasks: [{ threadId: "g0", title: "Crew", createdAt: 0 }, { threadId: "g1", title: "Side thread", createdAt: 0 }] });
     const [side] = crossBotAttentionThreads([], { g1: [{}] }, undefined, [sideRoom]);
     expect(attentionJumpAction(side)).toEqual({ type: "switchGroupTask", groupId: "g", threadId: "g1" });
+  });
+
+  it("selects the room for its current thread and requests selectOnSuccess when jumping to a side thread", () => {
+    const room = group("g", "Crew", "g0", { messages: [{ id: "m" }], tasks: [{ threadId: "g0", title: "Crew", createdAt: 0 }, { threadId: "g1", title: "Side", createdAt: 0 }] } as never);
+    const entries = crossBotAttentionThreads([], { g0: [{}], g1: [{}] }, undefined, [room]);
+    const sent: unknown[] = [];
+    const off = { config: { features: {} } as AppState["config"], groups: [room] };
+    attentionJump((action) => sent.push(action), entries[0], off);
+    expect(sent).toEqual([{ type: "select", id: "g" }]);
+    sent.length = 0;
+    attentionJump((action) => sent.push(action), entries[1], off);
+    expect(sent).toEqual([{ type: "switchGroupTask", groupId: "g", threadId: "g1", selectOnSuccess: true }]);
   });
 
   it("jumps a bot entry with switchTask, focusing the wait when blocked", () => {
