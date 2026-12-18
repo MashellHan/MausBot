@@ -2672,6 +2672,7 @@
   "chat.notice.failoverSignedInAgain": "{engine} is signed in again, so this conversation is back on {engine}.",
   "chat.notice.failoverSignedOut": "{from} is signed out, so {to} took over.",
   "chat.notice.followupInterrupted": "Queued follow-up interrupted by restart or restore — it may have already run. Review the result before sending it again.",
+  "chat.notice.steerUnconfirmed": "Delivery unconfirmed. Check the result before sending this again.",
   "chat.notice.goalBusyMany": "{name} stayed busy for {minutes} minutes",
   "chat.notice.goalBusyManyAgain": "{name} stayed busy for {minutes} minutes — send the goal again when they are free.",
   "chat.notice.goalBusyOne": "{name} stayed busy for {minutes} minute",
