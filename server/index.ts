@@ -1785,6 +1785,13 @@ function revokeInternalCapabilityGeneration(threadId: string, generation: string
   turnCallSignals.sweep();
 }
 
+function endStandInRoots(): void {
+  for (const generation of standInRoots) {
+    standInRoots.delete(generation);
+    coordinator.endTurn(generation, { ok: true, text: "" });
+  }
+}
+
 /** Revokes earlier turns' records but keeps the thread's bearers, so its engine stays warm. */
 function revokeEarlierTurnCapabilities(threadId: string): void {
   computerSelectionTurns.delete(threadId);
@@ -1805,6 +1812,7 @@ function revokeInternalCapabilitiesForThread(threadId: string): void {
 }
 
 function revokeAllInternalCapabilities(): void {
+  standInRoots.clear();
   computerSelectionTurns.clear();
   internalCapabilities.clear(); lateToolResults.clear();
   sessionCredentials.clear();
@@ -14586,6 +14594,8 @@ const gracefulShutdown = createGracefulShutdown({
     () => {
       followupsReady = false;
       companyShutdown = true;
+      // Settle synthetic test-capability stand-in roots before coordinator.close() sets closing=true, so restart recovery never reruns them.
+      endStandInRoots();
       // Before any provider is torn down, so what the teardown fails stays cut for the next start.
       coordinator.close(); botLink.close(); checkpointSeeds.stop(); checkpoints.stopCollections();
       noteTurnsCutByShutdown(); signInTrace?.stopping();
