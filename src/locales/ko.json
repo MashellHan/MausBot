@@ -8869,5 +8869,9 @@
   "voice.defaults.overridesMore": "자기 목소리가 있는 봇은 그대로 유지해요: {names} 외 {count}개.",
   "serverError.auth.slackRelayTokenRequired": "금지됨: 이 공유 서버의 Slack 워커 경로에는 릴레이 토큰이 필요해요. x-openmausbot-relay-token 헤더를 설정하세요",
   "activity.tool.team.pinWidget": "위젯 고정",
-  "activity.tool.team.unpinWidget": "위젯 고정 해제"
+  "activity.tool.team.unpinWidget": "위젯 고정 해제",
+  "chat.markDone": "완료로 표시",
+  "chat.notice.steerUnconfirmed": "전달이 확인되지 않았어요. 다시 보내기 전에 결과를 확인하세요.",
+  "planUsage.claudeExpired": "Claude 접근 권한이 만료되었습니다. Claude Code를 열고 사용량을 다시 새로 고치세요.",
+  "server.checkWork.fixNoAnswer": "수정이 변경 목록만 남기고 답변이 없었어요"
 }

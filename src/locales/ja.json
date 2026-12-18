@@ -12642,5 +12642,9 @@
   "voice.defaults.overridesMore": "専用の音声があるボットはそのままです: {names} ほか {count} 件。",
   "serverError.auth.slackRelayTokenRequired": "禁止されています：この共有サーバーの Slack ワーカーのルートにはリレートークンが必要です。x-openmausbot-relay-token ヘッダーを設定してください",
   "activity.tool.team.pinWidget": "ウィジェットをピン留め",
-  "activity.tool.team.unpinWidget": "ウィジェットのピン留めを外す"
+  "activity.tool.team.unpinWidget": "ウィジェットのピン留めを外す",
+  "chat.markDone": "完了にする",
+  "chat.notice.steerUnconfirmed": "送信を確認できませんでした。再送する前に結果を確認してください。",
+  "planUsage.claudeExpired": "Claude のアクセス期限が切れました。Claude Code を開き、使用状況を再度更新してください。",
+  "server.checkWork.fixNoAnswer": "修正には変更点の一覧だけがあり、回答がありませんでした"
 }

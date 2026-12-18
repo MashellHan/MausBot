@@ -5326,5 +5326,9 @@
   "voice.defaults.overridesMore": "Боти з власним голосом зберігають його: {names} і ще {count}.",
   "serverError.auth.slackRelayTokenRequired": "заборонено: маршрутам воркера Slack цього спільного сервера потрібен ретрансляційний токен; встановіть заголовок x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Закріпити віджет",
-  "activity.tool.team.unpinWidget": "Відкріпити віджет"
+  "activity.tool.team.unpinWidget": "Відкріпити віджет",
+  "chat.markDone": "Позначити як виконане",
+  "chat.notice.steerUnconfirmed": "Доставлення не підтверджено. Перевірте результат, перш ніж надсилати це знову.",
+  "planUsage.claudeExpired": "Термін доступу до Claude минув. Відкрийте Claude Code і ще раз оновіть дані про використання.",
+  "server.checkWork.fixNoAnswer": "виправлення надало лише список змін, без відповіді"
 }

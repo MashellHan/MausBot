@@ -5347,5 +5347,8 @@
   "voice.defaults.overridesMore": "Bots mit eigener Stimme behalten sie: {names} und {count} weitere.",
   "serverError.auth.slackRelayTokenRequired": "verboten: Die Slack-Worker-Routen dieses geteilten Servers benötigen ein Relay-Token; setze den Header x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Widget anheften",
-  "activity.tool.team.unpinWidget": "Widget loslösen"
+  "activity.tool.team.unpinWidget": "Widget loslösen",
+  "chat.markDone": "Als erledigt markieren",
+  "chat.notice.steerUnconfirmed": "Zustellung unbestätigt. Prüfe das Ergebnis, bevor du das erneut sendest.",
+  "planUsage.claudeExpired": "Der Zugriff auf Claude ist abgelaufen. Öffne Claude Code und aktualisiere dann die Nutzung erneut."
 }

@@ -5048,5 +5048,9 @@
   "voice.defaults.overridesMore": "Les bots qui ont leur propre voix la gardent : {names} et {count} autres.",
   "serverError.auth.slackRelayTokenRequired": "interdit : les routes worker Slack de ce serveur partagé nécessitent un jeton relais ; définissez l’en-tête x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Épingler le widget",
-  "activity.tool.team.unpinWidget": "Détacher le widget"
+  "activity.tool.team.unpinWidget": "Détacher le widget",
+  "chat.markDone": "Marquer comme terminé",
+  "chat.notice.steerUnconfirmed": "Réception non confirmée. Vérifiez le résultat avant de renvoyer ce message.",
+  "planUsage.claudeExpired": "L’accès à Claude a expiré. Ouvrez Claude Code, puis actualisez à nouveau les données d’utilisation.",
+  "server.checkWork.fixNoAnswer": "le correctif n’a donné que la liste de ses changements, sans réponse"
 }

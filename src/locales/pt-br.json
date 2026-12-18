@@ -12667,5 +12667,9 @@
   "voice.defaults.overridesMore": "Bots com voz própria continuam com ela: {names} e mais {count}.",
   "serverError.auth.slackRelayTokenRequired": "acesso negado: as rotas de worker do Slack deste servidor compartilhado precisam de um token de retransmissão; defina o cabeçalho x-openmausbot-relay-token",
   "activity.tool.team.pinWidget": "Fixar widget",
-  "activity.tool.team.unpinWidget": "Desafixar widget"
+  "activity.tool.team.unpinWidget": "Desafixar widget",
+  "chat.markDone": "Marcar como concluído",
+  "chat.notice.steerUnconfirmed": "Entrega não confirmada. Confira o resultado antes de enviar novamente.",
+  "planUsage.claudeExpired": "O acesso ao Claude expirou. Abra o Claude Code e atualize o uso novamente.",
+  "server.checkWork.fixNoAnswer": "a correção trouxe só a lista de mudanças, sem resposta"
 }
