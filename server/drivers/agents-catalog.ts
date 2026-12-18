@@ -931,7 +931,7 @@ const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
 const LOCAL_ONLY_TOOL_NAMES = new Set(["vm_exec", ...MINI_APP_TOOL_NAMES]);
 /** Room threads cannot hold waits, check-backs, withdraw a person's thread, or swarm. */
-const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "withdraw_waiting_thread", "swarm", "rename_thread", "chat_folders"]);
+const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "withdraw_waiting_thread", "swarm", "chat_folders"]);
 const CLOUD_HOME_SURFACE = {
   type: "string", enum: ["auto", "cloud", "browser"],
   description: "auto = suitable configured computer, cloud = the bot's cloud computer, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",
