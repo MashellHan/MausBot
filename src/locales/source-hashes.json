@@ -5353,7 +5353,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -13007,7 +13014,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18063,7 +18077,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -22978,7 +22999,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -35652,7 +35680,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -48302,7 +48337,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -57179,7 +57221,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -65526,7 +65575,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -78201,7 +78257,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -86602,7 +86665,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99200,7 +99270,14 @@
       "webPanels.settings.title": "74d5003f2272b7d44ba560fe2ca491eccd1f3a9a9406c3adb894332269285305",
       "webPanels.settings.url": "fe2736fe5ea8aef920c8ce1b84b0396ce0a1c23b35428ea460994863523d2490",
       "webPanels.settings.urlInvalid": "e77c68e4932e507482b16771e4e4379d91ec54fc439bb0b0273688d0fd63c001",
-      "webPanels.settings.urlSelf": "f078c95f88309d2a28f5a689ecc85d291a183d8834644d2501d512b5f7435538"
+      "webPanels.settings.urlSelf": "f078c95f88309d2a28f5a689ecc85d291a183d8834644d2501d512b5f7435538",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -104534,7 +104611,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -111843,7 +111927,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -125222,7 +125313,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -137924,7 +138022,14 @@
       "chat.markDone": "95acc4a22bdeebf1b0c212bc4f3bdfbda8cefaf89c6cdabc82ad710962389bfb",
       "chat.notice.steerUnconfirmed": "d68da8f91620ca32d0a38f3c05f04b504f9d0d7b27ed699bf2dd2ea172f59234",
       "planUsage.claudeExpired": "cc896a31d14b1cd854f6bbfa5a0f51d5f19f2b402cfcc3f3b39598772356bee0",
-      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e"
+      "server.checkWork.fixNoAnswer": "8733f1444b8e7fae0e8a49e341d631b7554e1fcb4023dd8a57bdf493d464bf4e",
+      "computer.linux.hyprlandPluginAbi": "e200a3bc404903b14d5d68a7aefcb42a801922cdbee2ccc092998a8276034cce",
+      "computer.linux.pluginAbiBadge": "43c25b3ef46cf65cd438e4f29aed94b35b1bf3ccce159f9592081054ed69bd42",
+      "computer.problem.localHyprlandPluginAbi": "c8256844c5e84b6f6f9e769b9483a05ffba8c86c7894b40eaf2f1e5358c7f038",
+      "devices.reach.short.asleep": "65775748f15e0c29cc4a4a6d54074a9d45324b92a4c10b1ddde0e5067e351ffd",
+      "viewHistory.back": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769",
+      "viewHistory.forward": "f1c65e14817efef2b77973a4f63446a7d462cd2636bbe721207107b7d126a001",
+      "shortcuts.view-history": "57e45ab000801ff170cb507f7bd1371fe8f0d84b4fa5d22b64b300ae9597823f"
     }
   }
 }

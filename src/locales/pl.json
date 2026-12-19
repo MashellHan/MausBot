@@ -8343,5 +8343,12 @@
   "chat.markDone": "Oznacz jako ukończone",
   "chat.notice.steerUnconfirmed": "Dostarczenie niepotwierdzone. Sprawdź wynik przed ponownym wysłaniem.",
   "planUsage.claudeExpired": "Dostęp do Claude wygasł. Otwórz Claude Code i ponownie odśwież dane użycia.",
-  "server.checkWork.fixNoAnswer": "poprawka podała tylko listę zmian, bez odpowiedzi"
+  "server.checkWork.fixNoAnswer": "poprawka podała tylko listę zmian, bez odpowiedzi",
+  "devices.reach.short.asleep": "Uśpiony lub wyłączony",
+  "viewHistory.back": "Wstecz",
+  "viewHistory.forward": "Dalej",
+  "shortcuts.view-history": "Wróć / przejdź dalej tam, gdzie byłeś",
+  "computer.linux.hyprlandPluginAbi": "Zainstalowana wtyczka cua-hyprland-plugin nadal wywołuje CWindow::getPID() i została zbudowana dla API wtyczek 0.1, więc jej załadowanie powoduje awarię Hyprland 0.57. Przed jej włączeniem zaktualizuj pakiet Omarchy, aby wtyczka pasowała do tego Hyprland. Ten komputer nie może działać bez tej wtyczki.",
+  "computer.linux.pluginAbiBadge": "Zaktualizuj wtyczkę",
+  "computer.problem.localHyprlandPluginAbi": "Zainstalowany dodatek do Hyprland nie pasuje do tego pulpitu, a jego załadowanie zatrzymuje pulpit. Zaktualizuj ten dodatek przed jego włączeniem. Ten komputer nie może działać bez pasującego dodatku. Otwórz Sterowanie lokalne, aby zobaczyć kroki."
 }
