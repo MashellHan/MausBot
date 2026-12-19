@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { startBridge, type BridgeServer } from "../../infra/pwa-relay/src/bridge.ts";
 import { loadConfig as loadRelayConfig } from "../../infra/pwa-relay/src/config.ts";
-import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb, type VerificationServer } from "../../scripts/control-omb.ts";
 import { api } from "@/state/api";
 import { attachmentImageUrl, imageAttachmentFromFile } from "./composer-attachments";
 import { openLiveEvents, type LiveEventSourceLike } from "./live-events";
@@ -345,8 +345,10 @@ describe("PWA remote transport E2E through local pwa-relay and Mac server fixtur
     const session = await readSessionState();
     expect(session).toMatchObject({ kind: "session", scopes: ["client"] });
 
-    const botsRes = await api<{ bots: Array<{ id: string }> }>("/api/bots");
-    expect(botsRes.bots.some((b) => b.id === botId)).toBe(true);
+    const botsRes = await api<{ bots: Array<{ id: string; threadId: string }> }>("/api/bots");
+    const createdBotRecord = botsRes.bots.find((b) => b.id === botId);
+    expect(createdBotRecord).toBeDefined();
+    const botThreadId = createdBotRecord!.threadId;
 
     // 3. Upload an image attachment and fetch it back as an authenticated blob: URL.
     const pngFile = new File([ONE_PIXEL_PNG], "receipt.png", { type: "image/png" });
@@ -359,17 +361,26 @@ describe("PWA remote transport E2E through local pwa-relay and Mac server fixtur
     expect(Buffer.from(blobBytes.get(blobUrl) ?? [])).toEqual(ONE_PIXEL_PNG);
 
     // 4. Open SSE through openLiveEvents() with single-use stream tickets, receive hello + message, drop, and reconnect.
+    type LiveMsg = { id: string; sendId?: string; role?: string; text?: string };
     const activeConnections = new Set<{ drop: () => void; url: string }>();
     const openedUrls: string[] = [];
-    const seenFrames: Array<{ kind: string }> = [];
+    const seenFrames: Array<{ kind: string; message?: LiveMsg }> = [];
+    const clientMessages = new Map<string, LiveMsg>();
     let snapshotCalls = 0;
     let unauthCalls = 0;
+    let online = true;
 
     const stop = openLiveEvents(
       {
-        onFrame: (frame) => seenFrames.push(frame),
+        onFrame: (frame) => {
+          const typed = frame as { kind: string; message?: LiveMsg };
+          seenFrames.push(typed);
+          if (typed.kind === "message" && typed.message?.id) clientMessages.set(typed.message.id, typed.message);
+        },
         onSnapshotRequired: async () => {
           snapshotCalls += 1;
+          const snap = await api<{ bots: Array<{ id: string; messages?: LiveMsg[] }> }>("/api/bots?messages=200&tail=20");
+          for (const msg of snap.bots.find((b) => b.id === botId)?.messages ?? []) clientMessages.set(msg.id, msg);
           return true;
         },
         onUnauthenticated: () => {
@@ -386,7 +397,7 @@ describe("PWA remote transport E2E through local pwa-relay and Mac server fixtur
         windowTarget,
         documentTarget,
         isVisible: () => true,
-        isOnline: () => true,
+        isOnline: () => online,
       },
     );
 
@@ -404,19 +415,35 @@ describe("PWA remote transport E2E through local pwa-relay and Mac server fixtur
       expect(openedUrls[0]).toContain(`${relayBase}/api/events?`);
       expect(openedUrls[0]).toContain("ticket=");
 
-      // Send a message over POST /api/bots/:id/messages and observe it arriving over SSE.
+      // Send a message over POST /api/bots/:id/messages and observe it arriving over SSE before settling its turn.
+      const sendId1 = randomUUID();
       const sendRes = await remoteFetch(`/api/bots/${botId}/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: "Coffee $4.50", sendId: randomUUID() }),
+        body: JSON.stringify({ text: "Coffee $4.50", sendId: sendId1 }),
       });
       expect(sendRes.status).toBe(202);
-      await waitFor(() => seenFrames.some((f) => f.kind === "message"), "live message frame");
+      await waitFor(() => seenFrames.some((f) => f.kind === "message" && f.message?.sendId === sendId1), "live message frame");
+      expect(((await runControlOmb(["wait", "--bot", botId, "--task", botThreadId, "--timeout", "15", "--url", macBase])) as { status: string }).status).toBe("settled");
 
-      // Simulate dropped SSE connection; openLiveEvents must acquire a fresh ticket and reconnect with since=.
+      // Drop SSE while offline, send a new message + duplicate retry with same sendId, then reconnect with since=.
+      online = false;
       const firstConn = [...activeConnections][0];
       expect(firstConn).toBeDefined();
       firstConn!.drop();
+
+      const sendId2 = randomUUID();
+      for (let i = 0; i < 2; i += 1) {
+        const res = await remoteFetch(`/api/bots/${botId}/messages`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Tea $3.25", sendId: sendId2 }),
+        });
+        expect(res.status).toBe(202);
+      }
+
+      online = true;
+      windowTarget.dispatchEvent(new Event("online"));
 
       await waitFor(() => openedUrls.length >= 2, "SSE reconnect with second ticket");
       expect(openedUrls[1]).toContain("since=");
@@ -426,6 +453,14 @@ describe("PWA remote transport E2E through local pwa-relay and Mac server fixtur
       expect(ticket1).toBeTruthy();
       expect(ticket2).toBeTruthy();
       expect(ticket2).not.toBe(ticket1);
+
+      await waitFor(() => [...clientMessages.values()].some((m) => m.sendId === sendId2), "missed message recovered after SSE reconnect");
+      expect([...clientMessages.values()].filter((m) => m.role === "user" && m.sendId === sendId1)).toHaveLength(1);
+      expect([...clientMessages.values()].filter((m) => m.role === "user" && m.sendId === sendId2)).toHaveLength(1);
+
+      const storedThread = (await fetch(`${macBase}/api/threads/${botThreadId}/messages?limit=50`).then((r) => r.json())) as { messages: LiveMsg[] };
+      expect(storedThread.messages.filter((m) => m.role === "user" && m.text === "Coffee $4.50")).toHaveLength(1);
+      expect(storedThread.messages.filter((m) => m.role === "user" && m.text === "Tea $3.25")).toHaveLength(1);
 
       // Delete a disposable bot over the real relay + Mac bridge with Bearer + DPoP auth, and verify it is removed on the server.
       const disposableRes = await fetch(`${macBase}/api/bots`, {
