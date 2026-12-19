@@ -30,6 +30,7 @@ import {
 } from "./opencode-model-refresh.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { openCodeLoginsFingerprint, openCodeSignIns, storedAuthPaths } from "./opencode-sign-ins.ts";
+import { readOpenCodeGoUsage } from "./opencode-usage.ts";
 import { forgetStartupModelCache, unconfirmedModelCatalog } from "../../startup-model-catalog.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import type { ModelCatalog, ModelVariantOption, ProviderDriver, ProviderErrorCode } from "../../contracts.ts";
@@ -738,6 +739,7 @@ const support = (
       ].map((permission) => [permission, "allow"])));
     },
     pickAuthMethod: () => null,
+    readPlanUsage: (environment, config, _instanceId, allowEnv) => readOpenCodeGoUsage(config.cli, environment, allowEnv),
     authFailure: "continue",
     isAuthenticated: async (env, config, instanceId, allowEnv) => {
       const storedLogin = (await openCodeSignIns(config.cli, env, allowEnv)).any;
