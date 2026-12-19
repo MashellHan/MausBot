@@ -428,4 +428,17 @@ describe("container images", () => {
       expect(proxied, caddyfile).toEqual([`unix/${hooks}`, `unix/${api}`]);
     }
   });
+
+  it("overrides Caddy host ports to unprivileged loopback ports in CI tenant smoke without altering deploy defaults", () => {
+    const deploy = parse(readFileSync(new URL("../infra/deploy/docker-compose.yml", import.meta.url), "utf8"));
+    expect(deploy.services.caddy.ports).toEqual(["80:80", "443:443"]);
+    const tenant = (workflow.jobs["build-and-smoke"].steps as { name?: string; run?: string }[])
+      .find((step) => step.name === "Run the tenant stack (server + Caddy) and pair like a browser would")!.run!;
+    expect(tenant).toContain("ports: !override");
+    expect(tenant).toMatch(/127\.0\.0\.1:18080:80/);
+    expect(tenant).toMatch(/127\.0\.0\.1:18443:443/);
+    expect(tenant).toContain("--connect-to localhost:443:127.0.0.1:18443");
+    expect(tenant).toContain("--connect-to localhost:80:127.0.0.1:18080");
+    expect(tenant).not.toMatch(/^\s*curl\b/m);
+  });
 });

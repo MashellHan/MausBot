@@ -126,14 +126,25 @@ jobs:
           docker rm -f omb >/dev/null
           docker tag openmausbot:ci ghcr.io/milind-soni/openmausbot:latest
           printf 'DOMAIN=localhost\nENGINES=\n' > infra/deploy/.env
-          docker compose -f infra/deploy/docker-compose.yml up -d --no-build
+          override=$(mktemp /tmp/omb-compose-override.XXXXXX.yml)
+          trap 'rm -f "$override"' EXIT
+          cat <<'EOF' > "$override"
+          services:
+            caddy:
+              ports: !override
+                - "127.0.0.1:18080:80"
+                - "127.0.0.1:18443:443"
+          EOF
+          C="docker compose -f infra/deploy/docker-compose.yml -f $override"
+          $C up -d --no-build
+          ccurl() { curl --connect-to localhost:443:127.0.0.1:18443 --connect-to localhost:80:127.0.0.1:18080 "$@"; }
           for i in $(seq 1 45); do
-            curl -sk -o /dev/null --max-time 2 https://localhost/.well-known/openmausbot/environment && break
+            ccurl -sk -o /dev/null --max-time 2 https://localhost/.well-known/openmausbot/environment && break
             sleep 2
-            if [ "$i" = "45" ]; then docker compose -f infra/deploy/docker-compose.yml logs; echo "caddy never answered"; exit 1; fi
+            if [ "$i" = "45" ]; then $C logs; echo "caddy never answered"; exit 1; fi
           done
-          code() { curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$@"; }
-          body() { curl -sk --max-time 10 "$@"; }
+          code() { ccurl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$@"; }
+          body() { ccurl -sk --max-time 10 "$@"; }
           H=https://localhost
           grep -q '"environmentId"' <<<"$(body $H/.well-known/openmausbot/environment)"   # descriptor is public
           grep -q '^{"app":"openmausbot"}$' <<<"$(body $H/api/health)"             # the probe is public, and says only the app name
@@ -141,12 +152,12 @@ jobs:
           grep -q 'pair this device' <<<"$(body $H/api/bots)"
           grep -qi '<html' <<<"$(body $H/pair)"                                    # the UI shell is served so /pair can load
           test "$(code http://localhost/)" = 308                                   # HTTP redirects to HTTPS
-          pairing=$(docker compose -f infra/deploy/docker-compose.yml exec -T omb node dist-server/pair-cli.js --label ci)
+          pairing=$($C exec -T omb node dist-server/pair-cli.js --label ci)
           echo "$pairing"
           pcode=$(grep -o 'code=[A-Z2-9-]*' <<<"$pairing" | head -1 | cut -d= -f2)
           test -n "$pcode"
           jar=$(mktemp)
-          paired=$(curl -sk --max-time 10 -c "$jar" -D - -X POST $H/api/auth/pair -H 'content-type: application/json' -d "{\"code\":\"$pcode\",\"cookie\":true}")
+          paired=$(ccurl -sk --max-time 10 -c "$jar" -D - -X POST $H/api/auth/pair -H 'content-type: application/json' -d "{\"code\":\"$pcode\",\"cookie\":true}")
           grep -qi 'set-cookie: omb_session_' <<<"$paired"                        # cookie session
           grep -qi 'Secure' <<<"$paired"                                          # over TLS the cookie is Secure
           grep -qi 'HttpOnly' <<<"$paired"
@@ -159,14 +170,13 @@ jobs:
           grep -q error <<<"$(body -X POST $H/hooks/wh_nope)"                      # hook path reaches the receiver without a session
           # The event stream never ends, so curl's own --max-time exit (28) is expected;
           # the proof is that bytes arrived within the window (a buffering proxy sends none).
-          sse=$( (curl -sk -b "$jar" -N --max-time 4 $H/api/events || true) | head -c 64 )
+          sse=$( (ccurl -sk -b "$jar" -N --max-time 4 $H/api/events || true) | head -c 64 )
           test -n "$sse"                                                           # SSE streams, not buffered
           grep -q '"baseUrl":"https://localhost"' <<<"$(body -b "$jar" $H/api/webhooks)"   # OMB_WEBHOOK_PUBLIC_URL is advertised
           test "$(code $H/api/bots)" = 403                                        # and without the cookie it is still closed
           # Caddy has its own container and reaches the server over a Unix socket, so HTTPS comes back by itself
           # whenever the server does. When Caddy shared the server's network, each of these left it in the old,
           # dead network: 443 refused while both containers said healthy.
-          C="docker compose -f infra/deploy/docker-compose.yml"
           back() { # $1: what happened; HTTPS through Caddy answers again within two minutes, and is still remote
             for i in $(seq 1 60); do
               if grep -q '^{"app":"openmausbot"}$' <<<"$(body $H/api/health || true)" && [ "$(code $H/api/bots)" = 403 ]; then echo "HTTPS back after: $1"; return 0; fi
@@ -182,7 +192,7 @@ jobs:
           $C stop omb && $C start omb && back "docker compose stop omb, then start omb"
           $C stop && $C start && back "docker compose stop, then start (the documented backup)"
           grep -q error <<<"$(body -X POST $H/hooks/wh_nope)"                      # hooks reach the receiver's socket again
-          docker compose -f infra/deploy/docker-compose.yml down -v
+          $C down -v
       - name: The bots' sandbox in the server image, on a stock host and on a host prepared by deploy/box
         # A stock Docker host does not let a container build the sandbox: the image then runs as before and says so, and
         # with OMB_BOT_BOX=required (the installer's compose.box.yaml) it refuses bots' commands instead. On a host
