@@ -9,7 +9,41 @@ export interface DrawerPlace {
   settingsOpen: boolean;
 }
 
-const KEEPS_LIST_OPEN = '[data-team-side], [data-bot-menu], [role="alertdialog"]';
+const KEEPS_LIST_OPEN = [
+  "[data-team-side]",
+  "[data-bot-menu]",
+  "[data-room-menu]",
+  "[data-section-picker]",
+  '[role="alertdialog"]',
+  "[data-sidebar-search-toggle]",
+  "[data-sidebar-search-pill]",
+  "[data-swipe-action]",
+  "[data-swipe-row-open]",
+  "[data-section]",
+  "[data-bot-actions]",
+  "[data-bot-threads-peek]",
+  "input",
+  "textarea",
+  "select",
+  '[contenteditable="true"]',
+  '[contenteditable=""]',
+].join(", ");
+
+const ACTIVATABLE_CONTROL = 'button, a[href], [role="button"], [role="menuitem"], [role="option"], [role="link"], [role="treeitem"]';
+
+function isNonNavDrawerAction(event: SyntheticEvent): boolean {
+  const target = event.target;
+  if (!(target instanceof Element)) return true;
+  if (target.closest(KEEPS_LIST_OPEN)) return true;
+  if (event.type === "keydown") {
+    const key = (event as { key?: string }).key;
+    if (key !== "Enter" && key !== " ") return true;
+  }
+  const control = target.closest(ACTIVATABLE_CONTROL);
+  if (!control) return true;
+  if (control.hasAttribute("aria-expanded") || control.getAttribute("aria-haspopup") === "menu") return true;
+  return false;
+}
 
 /** Close the on-screen keyboard without taking focus off the menu button a keyboard user just activated. */
 function blurEditableField() {
@@ -45,8 +79,11 @@ export function useBotListDrawer(place: DrawerPlace, options?: BotListDrawerOpti
   }, []);
   const hide = useCallback(() => setOpen(false), []);
   const noteAction = useCallback((event: SyntheticEvent) => {
-    if (!(event.target instanceof Element && event.target.closest(KEEPS_LIST_OPEN))) acted.current = true;
+    acted.current = !isNonNavDrawerAction(event);
   }, []);
+  useEffect(() => {
+    if (!open) acted.current = false;
+  }, [open]);
   useEffect(() => {
     const prev = prevRef.current;
     prevRef.current = {
