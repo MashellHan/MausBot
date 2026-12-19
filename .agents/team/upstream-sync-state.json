@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "a52b83c21dc76fea40782deaadb2e72dd5e10a8d",
-  "lastSyncedUpstreamTag": "v0.1.210-28-ga52b83c21d",
-  "lastSyncedAt": "2026-12-18",
+  "lastSyncedUpstreamSha": "14f109010265e14174a0c522045bff3e3625d872",
+  "lastSyncedUpstreamTag": "v0.1.211-32-g14f1090102",
+  "lastSyncedAt": "2026-12-19",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -328,7 +328,21 @@
     "#2874",
     "#2875",
     "#2876",
-    "#2878"
+    "#2878",
+    "#2880",
+    "#2881",
+    "#2882",
+    "#2883",
+    "#2884",
+    "#2885",
+    "#2886",
+    "#2887",
+    "#2888",
+    "#2889",
+    "#2890",
+    "#2891",
+    "#2892",
+    "#2893"
   ],
   "explicitDispositions": [
     {
@@ -7124,6 +7138,603 @@
         "#2875"
       ],
       "reason": "Batch 20 (P11): ported in #2875 (gated Open in Obsidian and Show in file manager buttons on server capability)."
+    },
+    {
+      "upstreamPrs": [
+        "#10026"
+      ],
+      "upstreamSha": "bb2e2eed40",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2885"
+      ],
+      "reason": "Batch 21 (P03): ported in #2885 (split Antigravity plan usage rings by model group and zeroed 5-hour when weekly is exhausted)."
+    },
+    {
+      "upstreamPrs": [
+        "#9983"
+      ],
+      "upstreamSha": "1cb9c1ceb2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): adapted in #2889 (localized Needs you lines via botLineText when the server sent a code)."
+    },
+    {
+      "upstreamPrs": [
+        "#9964"
+      ],
+      "upstreamSha": "571c8cf2bb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2892"
+      ],
+      "reason": "Batch 21 (P11): adapted in #2892 (matched skills by any word in their hyphenated name in the composer slash menu)."
+    },
+    {
+      "upstreamPrs": [
+        "#9963"
+      ],
+      "upstreamSha": "8b9db31154",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2885"
+      ],
+      "reason": "Batch 21 (P03): ported in #2885 (continued a turn once after Qwen tool-call loop stop)."
+    },
+    {
+      "upstreamPrs": [
+        "#9960"
+      ],
+      "upstreamSha": "7046150566",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2885"
+      ],
+      "reason": "Batch 21 (P03): ported in #2885 (kept Codex room sessions when only the stable prompt changed)."
+    },
+    {
+      "upstreamPrs": [
+        "#9980"
+      ],
+      "upstreamSha": "ec507061ab",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2883",
+        "#2893"
+      ],
+      "reason": "Batch 21 (P07 + P14): adapted in #2883 (stopped telling Hyprland 0.57 to reload plugins calling CWindow::getPID(), en.json in #2883 and 15 maintained locales in #2893)."
+    },
+    {
+      "upstreamPrs": [
+        "#10055"
+      ],
+      "upstreamSha": "761a26d4ae",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2886"
+      ],
+      "reason": "Batch 21 (P06): ported in #2886 (counted cloud computer status reads at fetch and dropped both stream listeners)."
+    },
+    {
+      "upstreamPrs": [
+        "#9968"
+      ],
+      "upstreamSha": "5a7b9c2816",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: depends on absent Google MCP sign-in relay and OAuth-form chain (server/mcp-oauth-google.ts, shared/google-mcp.ts, server/google-sign-in-relay.ts, server/mcp-oauth-form.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9967"
+      ],
+      "upstreamSha": "414ec7ba51",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2885"
+      ],
+      "reason": "Batch 21 (P03): ported in #2885 (held an engine on a usage limit a driver only reported in words)."
+    },
+    {
+      "upstreamPrs": [
+        "#9995"
+      ],
+      "upstreamSha": "cdd4389cd3",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: depends on absent server/host/handoff-requests.ts and /api/internal/request-sign-in route."
+    },
+    {
+      "upstreamPrs": [
+        "#10016"
+      ],
+      "upstreamSha": "446bd60e6d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2883",
+        "#2893"
+      ],
+      "reason": "Batch 21 (P07 + P14): adapted in #2883 (preserved Linux desktop unavailable diagnostics, en.json in #2883 and 15 maintained locales in #2893)."
+    },
+    {
+      "upstreamPrs": [
+        "#10024"
+      ],
+      "upstreamSha": "f647ef5518",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 21 (Q31): Native macOS WidgetKit extension (native/widgets/, Xcode signing, electron-builder.yml) held pending user and desktop delivery decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10111"
+      ],
+      "upstreamSha": "bf7f14697a",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 21: upstream release 0.1.211 version bump and ratchet tightening, whitelisted SKIPPED."
+    },
+    {
+      "upstreamPrs": [
+        "#10013"
+      ],
+      "upstreamSha": "e6f6b3542d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2892"
+      ],
+      "reason": "Batch 21 (P11): adapted in #2892 (rendered only the live reply bubble whose paced words changed on a frame)."
+    },
+    {
+      "upstreamPrs": [
+        "#10014"
+      ],
+      "upstreamSha": "a38f629b91",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2892"
+      ],
+      "reason": "Batch 21 (P11): adapted in #2892 (stopped writing composer send identities to storage on every keystroke)."
+    },
+    {
+      "upstreamPrs": [
+        "#9985"
+      ],
+      "upstreamSha": "9ace9377e3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2881"
+      ],
+      "reason": "Batch 21 (P02): ported in #2881 (collected credential spans on one snapshot so overlapping redaction passes cannot break each other)."
+    },
+    {
+      "upstreamPrs": [
+        "#9955"
+      ],
+      "upstreamSha": "7bf9469d9a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2891"
+      ],
+      "reason": "Batch 21 (P13): ported in #2891 (scoped GitHub Actions workflow permissions to the minimal token each job requests)."
+    },
+    {
+      "upstreamPrs": [
+        "#9879"
+      ],
+      "upstreamSha": "ed305d03ca",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 21 (Q32): Native Telegram bot connector and new ogg-opus-decoder@1.7.5 dependency held pending user product and dependency decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9878"
+      ],
+      "upstreamSha": "8db47464ed",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2882"
+      ],
+      "reason": "Batch 21 (P05): adapted in #2882 (queued authenticated JSON for a supervised Python worker while preserving fork workspace backup and server lifecycle hooks)."
+    },
+    {
+      "upstreamPrs": [
+        "#10119"
+      ],
+      "upstreamSha": "9ea57ee8ed",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: follow-up to absent #9995 (server/host/handoff-requests.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10137"
+      ],
+      "upstreamSha": "2f9ad0c1a5",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: CI scope registration for held Q32 Telegram connector (server/telegram-team.e2e.test.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9905"
+      ],
+      "upstreamSha": "5f7b0907d6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): adapted in #2889 (showed activity and last update in Recent conversations and linked running automations)."
+    },
+    {
+      "upstreamPrs": [
+        "#9821"
+      ],
+      "upstreamSha": "c867b13c28",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 21 (Q25): Show and tell / Point-and-Ask subsystem held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#8724"
+      ],
+      "upstreamSha": "dde7a6e8e1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2890",
+        "#2893"
+      ],
+      "reason": "Batch 21 (P10 + P14): adapted in #2890 (added Back and Forward view history navigation with Cmd/Ctrl+[ and ], en.json in #2890 and 15 maintained locales in #2893)."
+    },
+    {
+      "upstreamPrs": [
+        "#10007"
+      ],
+      "upstreamSha": "bb194a3c2c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): ported in #2889 (reflected skills-library assignments in Skill Finder)."
+    },
+    {
+      "upstreamPrs": [
+        "#9986"
+      ],
+      "upstreamSha": "4690cd8a09",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2892"
+      ],
+      "reason": "Batch 21 (P11): ported in #2892 (revealed space-free CJK paragraphs progressively while keeping ASCII secrets whole)."
+    },
+    {
+      "upstreamPrs": [
+        "#9920"
+      ],
+      "upstreamSha": "6e050b2acf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): adapted in #2889 (kept desktop sidebar scroll and folders in place when opening Recent conversations)."
+    },
+    {
+      "upstreamPrs": [
+        "#10136"
+      ],
+      "upstreamSha": "ff5ba8ba67",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2881"
+      ],
+      "reason": "Batch 21 (P02): ported in #2881 (masked whole values holding a provider key during redaction)."
+    },
+    {
+      "upstreamPrs": [
+        "#10113"
+      ],
+      "upstreamSha": "9b571d1b90",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2886"
+      ],
+      "reason": "Batch 21 (P06): ported in #2886 (excluded provider health checks from what woke a Cloud home)."
+    },
+    {
+      "upstreamPrs": [
+        "#10110"
+      ],
+      "upstreamSha": "6c65cf8e8c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2884"
+      ],
+      "reason": "Batch 21 (P04): adapted in #2884 (saved managed connected-apps fetched files at Full access into conversation inbox instead of returning a link)."
+    },
+    {
+      "upstreamPrs": [
+        "#10150"
+      ],
+      "upstreamSha": "21c0e3f310",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 21: upstream Hindsight memory partner README sponsor banner and UTM attribution link, excluded from fork."
+    },
+    {
+      "upstreamPrs": [
+        "#10109"
+      ],
+      "upstreamSha": "eb49f4992b",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 21: upstream Poppy commercial partner card in Apps, excluded from fork."
+    },
+    {
+      "upstreamPrs": [
+        "#10048"
+      ],
+      "upstreamSha": "0aaf224fff",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: depends on absent server/boat-set-aside.ts (61e123a0b5)."
+    },
+    {
+      "upstreamPrs": [
+        "#10158"
+      ],
+      "upstreamSha": "846fce9801",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 21: formatting-only line-joining for server/index.ts and server/boat.ts ratchet overshoot (actual helper extractions ported via #10159 in #2880)."
+    },
+    {
+      "upstreamPrs": [
+        "#10159"
+      ],
+      "upstreamSha": "586bab91da",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2880"
+      ],
+      "reason": "Batch 21 (P01): adapted in #2880 (extracted helper modules to keep server/index.ts and server/boat.ts under file-size ratchets without modifying ratchet thresholds)."
+    },
+    {
+      "upstreamPrs": [
+        "#10129"
+      ],
+      "upstreamSha": "619690e6c4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2887"
+      ],
+      "reason": "Batch 21 (P08): adapted in #2887 (prevented sleeping Cloud wake for background work via cloud-quiet-fetch and home window background guards)."
+    },
+    {
+      "upstreamPrs": [
+        "#9703"
+      ],
+      "upstreamSha": "51c887d156",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: depends on 14 absent routine-script-* / routine-check-types.ts deterministic script-host files."
+    },
+    {
+      "upstreamPrs": [
+        "#9979"
+      ],
+      "upstreamSha": "387de324d2",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 21: upstream Hindsight hosted MCP commercial partner card paired with #10150, excluded from fork."
+    },
+    {
+      "upstreamPrs": [
+        "#10008"
+      ],
+      "upstreamSha": "4b8adfe5a3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2881"
+      ],
+      "reason": "Batch 21 (P02): ported in #2881 (recognized tenant-independent Entra issuers during OAuth discovery)."
+    },
+    {
+      "upstreamPrs": [
+        "#9982"
+      ],
+      "upstreamSha": "2dd71b4222",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2892"
+      ],
+      "reason": "Batch 21 (P11): adapted in #2892 (declined browser page translation on index.html to prevent composer freeze while keeping interactive-widget=resizes-content)."
+    },
+    {
+      "upstreamPrs": [
+        "#10165"
+      ],
+      "upstreamSha": "d495dabfb5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2888"
+      ],
+      "reason": "Batch 21 (P09): ported in #2888 (supported Command+A and Command+C in browser viewer on non-Mac hosts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10141"
+      ],
+      "upstreamSha": "180ae9c6b8",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: depends on absent server/composio-sign-in.ts (#8780)."
+    },
+    {
+      "upstreamPrs": [
+        "#10142"
+      ],
+      "upstreamSha": "23f9ad775c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): ported in #2889 (guarded BotProjectDialog and TeamSettingsDialog Escape handlers during IME composition)."
+    },
+    {
+      "upstreamPrs": [
+        "#10143"
+      ],
+      "upstreamSha": "0001faff39",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2880"
+      ],
+      "reason": "Batch 21 (P01): ported in #2880 (extracted internal profile and model request routes from server/index.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10080"
+      ],
+      "upstreamSha": "86786e804c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 21: depends on absent D3-a src/components/room-feed/RoomFeedView.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#10081"
+      ],
+      "upstreamSha": "c846958daa",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): ported in #2889 (added Prompt Writer and Zyka Reels template to skills/social-posts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9976"
+      ],
+      "upstreamSha": "8154b34aab",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2886"
+      ],
+      "reason": "Batch 21 (P06): ported in #2886 (avoided unnecessary computer switches for local file tasks)."
+    },
+    {
+      "upstreamPrs": [
+        "#10068"
+      ],
+      "upstreamSha": "5810650730",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2884"
+      ],
+      "reason": "Batch 21 (P04): ported in #2884 (explained account placement when a scoped connected-app batch is refused)."
+    },
+    {
+      "upstreamPrs": [
+        "#10071"
+      ],
+      "upstreamSha": "c014230afa",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 21 (Q25): Mac dictation / linked local voice models subsystem held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10164"
+      ],
+      "upstreamSha": "d96051986e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2887",
+        "#2893"
+      ],
+      "reason": "Batch 21 (P08 + P14): adapted in #2887 (one wake per ask, longer ask while waking, and My Cloud page power check before live-events reconnect; devices.reach.short.asleep localized in #2893)."
+    },
+    {
+      "upstreamPrs": [
+        "#10106"
+      ],
+      "upstreamSha": "712d95c0f9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2887"
+      ],
+      "reason": "Batch 21 (P08): ported in #2887 (prevented save-file from truncating a file saved onto itself)."
+    },
+    {
+      "upstreamPrs": [
+        "#10105"
+      ],
+      "upstreamSha": "59dbb8b9df",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2880"
+      ],
+      "reason": "Batch 21 (P01): ported in #2880 (allowed write_file with overwrite to replace a dangling symlink)."
+    },
+    {
+      "upstreamPrs": [
+        "#10160"
+      ],
+      "upstreamSha": "a17ff45f4e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2881"
+      ],
+      "reason": "Batch 21 (P02): ported in #2881 (decoded PowerShell -EncodedCommand scripts for safety inspection)."
+    },
+    {
+      "upstreamPrs": [
+        "#10107"
+      ],
+      "upstreamSha": "38b74f2795",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2886"
+      ],
+      "reason": "Batch 21 (P06): ported in #2886 (capped idle shutdown retry at one hour)."
+    },
+    {
+      "upstreamPrs": [
+        "#10162"
+      ],
+      "upstreamSha": "8d3b60c6f8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2888"
+      ],
+      "reason": "Batch 21 (P09): ported in #2888 (kept the local bot browser separate from Dock Chrome on Apple silicon)."
+    },
+    {
+      "upstreamPrs": [
+        "#10152"
+      ],
+      "upstreamSha": "92868dd342",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2889"
+      ],
+      "reason": "Batch 21 (P12): ported in #2889 (kept a blank new chat open when switching to Just me)."
+    },
+    {
+      "upstreamPrs": [
+        "#10103"
+      ],
+      "upstreamSha": "14f1090102",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2880"
+      ],
+      "reason": "Batch 21 (P01): adapted in #2880 (persisted burst.maxParallel in saveConfig while preserving fork CONFIG_PATCH_FIELDS samples)."
     }
   ],
   "historicalGapBackfill": {
