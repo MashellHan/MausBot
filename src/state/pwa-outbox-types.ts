@@ -231,6 +231,65 @@ export async function readThreadOutboxFromStore(
   return rows.sort((a, b) => a.seq - b.seq);
 }
 
+export function buildOutboxSendRequest(record: OutboxRecord): { path: string; body: string } {
+  const messageText = record.composedText ?? record.text;
+  if (record.targetKind === "bot") {
+    return {
+      path: `/api/bots/${record.targetId}/messages`,
+      body: JSON.stringify({
+        text: messageText,
+        replyToId: record.replyToId,
+        threadId: record.threadId,
+        sendId: record.sendId,
+        ...(record.dataContext ? { dataContext: record.dataContext } : {}),
+        ...(record.pointed?.length ? { pointed: record.pointed } : {}),
+        ...(record.openPage ? { openPage: record.openPage } : {}),
+        ...(record.mode === "goal" ? { mode: "goal" } : {}),
+        ...(record.followUp ? { followUp: record.followUp } : {}),
+        ...(record.mentions?.length ? { mentions: record.mentions } : {}),
+      }),
+    };
+  }
+  return {
+    path: `/api/groups/${record.targetId}/messages`,
+    body: JSON.stringify({
+      text: messageText,
+      replyToId: record.replyToId,
+      threadId: record.threadId,
+      sendId: record.sendId,
+      mode: record.mode ?? "chat",
+      ...(record.mentions?.length ? { mentions: record.mentions } : {}),
+      ...(record.pointed?.length ? { pointed: record.pointed } : {}),
+    }),
+  };
+}
+
+export function buildQueuedOutboxRecord(input: EnqueueOutboxInput, ts: number): OutboxRecord {
+  return {
+    sendId: input.sendId,
+    ownerKey: input.ownerKey,
+    threadId: input.threadId,
+    targetKind: input.targetKind,
+    targetId: input.targetId,
+    seq: 1,
+    text: input.text,
+    ...(input.rawText !== undefined ? { rawText: input.rawText } : {}),
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+    ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
+    ...(input.dataContext !== undefined ? { dataContext: input.dataContext } : {}),
+    ...(input.pointed?.length ? { pointed: input.pointed } : {}),
+    ...(input.pointedChips?.length ? { pointedChips: input.pointedChips } : {}),
+    ...(input.openPage !== undefined ? { openPage: input.openPage } : {}),
+    ...(input.mode !== undefined ? { mode: input.mode } : {}),
+    ...(input.followUp !== undefined ? { followUp: input.followUp } : {}),
+    ...(input.mentions?.length ? { mentions: input.mentions } : {}),
+    status: "queued",
+    createdAt: ts,
+    updatedAt: ts,
+    attemptCount: 0,
+  };
+}
+
 export function outboxRecordToOptimisticMessage(record: OutboxRecord, parentId: string | null = null): Message {
   return {
     id: optimisticMessageId(record.sendId),

@@ -351,4 +351,343 @@ describe("pwa-outbox", () => {
     const overlaid = mgr.overlayOnState(state);
     expect(overlaid.bots[0]!.messages.map((m) => m.id)).toEqual(["optimistic-s-prior"]);
   });
+
+  it("drains without hanging via the lockless path when navigator.locks and IndexedDB are unavailable", async () => {
+    vi.useFakeTimers();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    const unavailableFactory = {
+      open: () => {
+        throw new Error("IndexedDB blocked");
+      },
+    } as unknown as IDBFactory;
+    const delivered: string[] = [];
+
+    const mgr = createOutboxManager({
+      idbFactory: unavailableFactory,
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (_path, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        delivered.push(body.sendId);
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 1 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    await mgr.enqueue({
+      ownerKey,
+      sendId: "s-degraded",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "hello degraded",
+    });
+    await mgr.drainThread(ownerKey, "t1");
+
+    expect(delivered).toEqual(["s-degraded"]);
+    expect(mgr.getRecord("s-degraded")).toBeUndefined();
+    expect(mgr.getSummary()).toMatchObject({ sendingCount: 0, queuedCount: 0, failedCount: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reloads in-memory mirror from IndexedDB after StaleOutboxLeaseError so sendingCount does not stick without SSE", async () => {
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    let clock = 10_000;
+    let releaseTabAHttp!: () => void;
+    const tabAHttpGate = new Promise<void>((resolve) => {
+      releaseTabAHttp = resolve;
+    });
+    let tabAEnteredHttp!: () => void;
+    const tabAInHttp = new Promise<void>((resolve) => {
+      tabAEnteredHttp = resolve;
+    });
+
+    const tabA = createOutboxManager({
+      idbFactory: idb.factory,
+      now: () => clock,
+      leaseOwner: "tab-a",
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (_path, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        tabAEnteredHttp();
+        await tabAHttpGate;
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 1 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    const tabB = createOutboxManager({
+      idbFactory: idb.factory,
+      now: () => clock,
+      leaseOwner: "tab-b",
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (_path, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 2 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    const subscriberCalls = vi.fn();
+    tabA.subscribe(subscriberCalls);
+
+    await tabA.enqueue({
+      ownerKey,
+      sendId: "s-takeover",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "hello multi-tab",
+    });
+
+    const tabADrain = tabA.drainThread(ownerKey, "t1");
+    await tabAInHttp;
+    expect(tabA.getRecord("s-takeover")?.status).toBe("sending");
+    expect(tabA.getSummary().sendingCount).toBe(1);
+
+    // Tab A's lease expires while suspended; Tab B takes over, delivers, and deletes the IDB row.
+    clock += 20_000;
+    await tabB.drainThread(ownerKey, "t1");
+    expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).size).toBe(0);
+
+    // Tab A resumes without receiving an SSE frame and hits StaleOutboxLeaseError on fenced delete.
+    subscriberCalls.mockClear();
+    releaseTabAHttp();
+    await tabADrain;
+
+    expect(tabA.getRecord("s-takeover")).toBeUndefined();
+    expect(tabA.getSummary().sendingCount).toBe(0);
+    expect(subscriberCalls).toHaveBeenCalled();
+  });
+
+  it("prevents discardSend during in-flight drainThread from resurrecting records or scheduling retries", async () => {
+    vi.useFakeTimers();
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    const dispatch = vi.fn();
+    let rejectInFlight!: (err: Error) => void;
+    let enteredHttp!: () => void;
+    const inHttp = new Promise<void>((resolve) => {
+      enteredHttp = resolve;
+    });
+
+    const mgr = createOutboxManager({
+      idbFactory: idb.factory,
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      dispatch,
+      apiRequest: (async (_path, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (body.sendId === "s-discard-fail") {
+          enteredHttp();
+          return new Promise((_, reject) => {
+            rejectInFlight = reject;
+          });
+        }
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 1 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    await mgr.enqueue({
+      ownerKey,
+      sendId: "s-discard-fail",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "discard while failing",
+    });
+    const drainFail = mgr.drainThread(ownerKey, "t1");
+    await inHttp;
+
+    await mgr.discardSend("s-discard-fail");
+    rejectInFlight(new ApiError("Unavailable", 503));
+    await drainFail;
+
+    expect(mgr.getRecord("s-discard-fail")).toBeUndefined();
+    expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).has("s-discard-fail")).toBe(false);
+    expect(mgr.getSummary()).toMatchObject({ sendingCount: 0, failedCount: 0, queuedCount: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Also verify an in-flight HTTP 200 after discardSend does not reconcile back into store/IDB.
+    let resolveInFlight!: () => void;
+    let enteredOkHttp!: () => void;
+    const inOkHttp = new Promise<void>((resolve) => {
+      enteredOkHttp = resolve;
+    });
+    mgr.setDeps({
+      apiRequest: (async (_path, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        enteredOkHttp();
+        await new Promise<void>((resolve) => {
+          resolveInFlight = resolve;
+        });
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 2 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    dispatch.mockClear();
+    await mgr.enqueue({
+      ownerKey,
+      sendId: "s-discard-ok",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "discard before 200",
+    });
+    const drainOk = mgr.drainThread(ownerKey, "t1");
+    await inOkHttp;
+
+    await mgr.discardSend("s-discard-ok");
+    resolveInFlight();
+    await drainOk;
+
+    expect(mgr.getRecord("s-discard-ok")).toBeUndefined();
+    expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).has("s-discard-ok")).toBe(false);
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "messageAdded" }));
+    expect(mgr.getDiscardedCountForTests()).toBe(0);
+
+    // Discarding an idle (non-in-flight) record must not retain any tombstone.
+    await mgr.enqueue({ ownerKey, sendId: "s-idle-discard", threadId: "t1", targetKind: "bot", targetId: "b1", text: "idle" });
+    await mgr.discardSend("s-idle-discard");
+    expect(mgr.getRecord("s-idle-discard")).toBeUndefined();
+    expect(mgr.getDiscardedCountForTests()).toBe(0);
+  });
+
+  it("stops remaining attachment uploads and prevents enqueue resurrection on concurrent discardSend", async () => {
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    const uploadPaths: string[] = [];
+    let releaseFirstUpload!: () => void;
+    let enteredFirstUpload!: () => void;
+    const firstUploadStarted = new Promise<void>((resolve) => {
+      enteredFirstUpload = resolve;
+    });
+
+    const mgr = createOutboxManager({
+      idbFactory: idb.factory,
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (path: string) => {
+        uploadPaths.push(path);
+        if (uploadPaths.length === 1) {
+          enteredFirstUpload();
+          await new Promise<void>((resolve) => {
+            releaseFirstUpload = resolve;
+          });
+          return { path: "/data/attachments/att-1.webp" };
+        }
+        return { path: "/data/attachments/att-2.webp" };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    await mgr.enqueue({
+      ownerKey,
+      sendId: "s-att-discard",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "two images",
+      attachments: [
+        { uploadId: "u-1", name: "a.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([1])]) },
+        { uploadId: "u-2", name: "b.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([2])]) },
+      ],
+    });
+
+    const drainAtt = mgr.drainThread(ownerKey, "t1");
+    await firstUploadStarted;
+    await mgr.discardSend("s-att-discard");
+    releaseFirstUpload();
+    await drainAtt;
+
+    expect(uploadPaths).toEqual(["/api/attachments?uploadId=u-1"]);
+    expect(mgr.getRecord("s-att-discard")).toBeUndefined();
+    expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).has("s-att-discard")).toBe(false);
+    expect(mgr.getDiscardedCountForTests()).toBe(0);
+
+    // Concurrent discardSend while enqueue() is awaiting IDB open must not resurrect the record.
+    let openCalls = 0;
+    let releaseSlowOpen!: () => void;
+    const slowOpenGate = new Promise<void>((resolve) => {
+      releaseSlowOpen = resolve;
+    });
+    let enteredSlowOpen!: () => void;
+    const slowOpenStarted = new Promise<void>((resolve) => {
+      enteredSlowOpen = resolve;
+    });
+    const gatedFactory = {
+      open: (name: string) => {
+        openCalls += 1;
+        if (openCalls !== 1) return idb.factory.open(name);
+        enteredSlowOpen();
+        const innerReq = idb.factory.open(name);
+        const proxyReq: Record<string, unknown> = {
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+        };
+        innerReq.onupgradeneeded = () => {
+          proxyReq.result = innerReq.result;
+          (proxyReq.onupgradeneeded as ((e: { target: unknown }) => void) | null)?.({ target: proxyReq });
+        };
+        innerReq.onsuccess = (ev) => {
+          void slowOpenGate.then(() => {
+            proxyReq.result = innerReq.result;
+            (proxyReq.onsuccess as ((e: Event) => void) | null)?.(ev);
+          });
+        };
+        return proxyReq as unknown as IDBOpenDBRequest;
+      },
+    } as unknown as IDBFactory;
+
+    const slowMgr = createOutboxManager({
+      idbFactory: gatedFactory,
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => false,
+    });
+
+    const enqueuePromise = slowMgr.enqueue({
+      ownerKey,
+      sendId: "s-enqueue-race",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "discard during enqueue",
+    });
+    await slowOpenStarted;
+    await slowMgr.discardSend("s-enqueue-race");
+    releaseSlowOpen();
+    await enqueuePromise;
+
+    expect(slowMgr.getRecord("s-enqueue-race")).toBeUndefined();
+    expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).has("s-enqueue-race")).toBe(false);
+    expect(slowMgr.getDiscardedCountForTests()).toBe(0);
+  });
 });
