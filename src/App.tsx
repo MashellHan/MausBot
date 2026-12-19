@@ -754,7 +754,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
       {settingsOpen && bot && (
         remoteClient
-          ? <RemoteAgentSettingsPanel bot={bot} overlay={computerOpen && !twoSidePanelsFit} />
+          ? <RemoteAgentSettingsPanel key={`remote-settings:${bot.id}`} bot={bot} overlay={computerOpen && !twoSidePanelsFit} />
           : <BotSettingsDialog key="settings" bot={bot} overlay={(inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit} />
       )}
       {computerOpen && bot && !remotePwa && (
