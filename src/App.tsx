@@ -89,7 +89,7 @@ import { invitedToTeam, teamWelcomeDue, useTeamWelcomeRecord } from "@/lib/team-
 import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
 import { engineReady } from "@/components/EngineLibrary";
 import { t } from "@/lib/i18n";
-import { botCycleStep, isFocusComposerShortcut, isNewThreadShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { botCycleStep, isFocusComposerShortcut, isNewThreadShortcut, shouldOpenKeyboardShortcuts, viewHistoryStep } from "@/lib/keyboard-shortcuts"; import { stepViewHistory, useRecordViewHistory } from "@/hooks/use-view-history";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { usePanelKeys } from "@/hooks/use-panel-keys";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
@@ -162,6 +162,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     notice: s.notice,
     requestedMiniAppId: s.requestedMiniAppId,
   }), sameFields);
+  useRecordViewHistory({ activeView, selectedId, bots, groups, webPanelId, newChat, forkPanel }, dispatch);
   useTeamChats(config);
   const needsYou = needsYouVersion(bots, groups, notifications);
   useTeamPeopleLoader(config, needsYou);
@@ -409,6 +410,12 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         return;
       }
 
+      const historyStep = viewHistoryStep(e);
+      if (historyStep !== null) {
+        e.preventDefault();
+        if (!e.repeat) stepViewHistory(historyStep);
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const visibleBots = shortcutBots(bots.filter((b) => !b.hidden), shownBotIds(document.querySelector("[data-sidebar-root]")));
