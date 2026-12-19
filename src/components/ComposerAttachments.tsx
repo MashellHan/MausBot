@@ -126,6 +126,7 @@ export function localPathForFile(file: File): string {
 }
 
 export function ComposerAttachments({
+  draftId,
   items,
   onAdd,
   onRemove,
@@ -141,6 +142,7 @@ export function ComposerAttachments({
   showItems = true,
   listenDrop = true,
 }: {
+  draftId?: string;
   items: Attachment[];
   onAdd: (attachments: Attachment[]) => void;
   onRemove: (id: string) => void;
@@ -174,8 +176,13 @@ export function ComposerAttachments({
   // A drop past the images the message can still take is left out with a notice.
   const imageSlots = imageSlotsLeft(items);
   const imageBytes = imageBytesLeft(items);
-  const callbacks = useRef({ onAdd, onNotice, onPendingChange, allowImages, imageSlots, imageBytes, uploadImage });
-  callbacks.current = { onAdd, onNotice, onPendingChange, allowImages, imageSlots, imageBytes, uploadImage };
+  const callbacks = useRef({ draftId, onAdd, onNotice, onPendingChange, allowImages, imageSlots, imageBytes, uploadImage });
+  callbacks.current = { draftId, onAdd, onNotice, onPendingChange, allowImages, imageSlots, imageBytes, uploadImage };
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const pendingDrops = useRef(new Set<symbol>());
   // Marks which pane this composer sits in, so a drop is taken only by the composer under it.
   const anchor = useRef<HTMLSpanElement>(null);
@@ -211,23 +218,35 @@ export function ComposerAttachments({
         callbacks.current.onNotice(t("attach.dropUnavailable"));
         return;
       }
+      const {
+        draftId: dropDraftId,
+        onAdd: dropOnAdd,
+        onNotice: dropOnNotice,
+        onPendingChange: dropOnPendingChange,
+        allowImages: dropAllowImages,
+        imageSlots: dropImageSlots,
+        imageBytes: dropImageBytes,
+        uploadImage: dropUploadImage,
+      } = callbacks.current;
       const operation = Symbol("attachment-drop");
       pendingDrops.current.add(operation);
-      callbacks.current.onPendingChange?.(true);
+      dropOnPendingChange?.(true);
       try {
         const { attachments, problems } = await intakeFiles(files, {
-          allowImages: callbacks.current.allowImages,
+          allowImages: dropAllowImages,
           getPath: pathForFile,
           localPath: localPathForFile,
-          uploadImage: callbacks.current.uploadImage,
-          imageSlots: callbacks.current.imageSlots,
-          imageBytes: callbacks.current.imageBytes,
+          uploadImage: dropUploadImage,
+          imageSlots: dropImageSlots,
+          imageBytes: dropImageBytes,
         });
-        if (attachments.length) callbacks.current.onAdd(attachments);
+        if (attachments.length) dropOnAdd(attachments);
         const message = attachNoticeText(problems);
-        if (message) callbacks.current.onNotice(message);
+        if (message && mountedRef.current && callbacks.current.draftId === dropDraftId) {
+          dropOnNotice(message);
+        }
       } finally {
-        if (pendingDrops.current.delete(operation)) callbacks.current.onPendingChange?.(false);
+        if (pendingDrops.current.delete(operation)) dropOnPendingChange?.(false);
       }
     };
 

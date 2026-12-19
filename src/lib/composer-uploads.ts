@@ -17,6 +17,21 @@ import { randomUuid } from "./random-uuid";
 
 export const PWA_ONLINE_COMPRESS_THRESHOLD_BYTES = 2 * 1024 * 1024;
 
+const activeImageUploads = new Map<string, AbortController>();
+
+export function cancelDraftImageUpload(attachmentId: string): boolean {
+  const controller = activeImageUploads.get(attachmentId);
+  if (!controller) return false;
+  activeImageUploads.delete(attachmentId);
+  controller.abort();
+  return true;
+}
+
+function isUploadAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
 function draftStore(): Pick<Storage, "getItem" | "setItem"> | undefined {
   try {
     return typeof localStorage === "undefined" ? undefined : localStorage;
@@ -30,24 +45,36 @@ function hasPendingDraftAttachment(draftId: string, attachmentId: string): boole
 }
 
 // Yield past the next paint so placeholder chips and input focus render before heavy image decode/encode runs.
-function yieldToPaintFrame(): Promise<void> {
-  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-      requestAnimationFrame(() => setTimeout(done, 0));
-      setTimeout(done, 32);
-    });
-  }
-  return new Promise((resolve) => setTimeout(resolve, 0));
+function yieldToPaintFrame(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    let rafId: number | undefined;
+    let innerTimer: ReturnType<typeof setTimeout> | undefined;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      if (rafId !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      if (innerTimer !== undefined) clearTimeout(innerTimer);
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    signal?.addEventListener("abort", done, { once: true });
+    if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
+      rafId = requestAnimationFrame(() => {
+        innerTimer = setTimeout(done, 0);
+      });
+      fallbackTimer = setTimeout(done, 32);
+    } else {
+      fallbackTimer = setTimeout(done, 0);
+    }
+  });
 }
 
 function shouldFallbackToOfflineQueue(error: unknown): boolean {
-  if (error instanceof AttachError) return false;
+  if (error instanceof AttachError || isUploadAbortError(error)) return false;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   if (isMacOffline()) return true;
   const status = (error as { status?: unknown } | null)?.status;
@@ -79,8 +106,17 @@ async function queueCompressedDraftImage(
   file: File,
   optimistic: ImageAttachment,
   precompressed?: CompressedOutboxImage,
+  signal?: AbortSignal,
 ): Promise<null> {
+  if (signal?.aborted) {
+    releaseAttachmentImagePreview(optimistic);
+    return null;
+  }
   const compressed = precompressed ?? (await compressImageForOutbox(file));
+  if (signal?.aborted || !hasPendingDraftAttachment(draftId, optimistic.id)) {
+    releaseAttachmentImagePreview(optimistic);
+    return null;
+  }
   const previewUrl =
     precompressed && compressed.blob !== file && optimistic.previewUrl
       ? optimistic.previewUrl
@@ -115,6 +151,9 @@ export async function uploadDraftImage(
   const remotePwa = isRemotePwaMode();
   const optimistic = optimisticImageAttachment(file, { allowOversize: remotePwa });
   if (!optimistic) return null;
+  const controller = new AbortController();
+  const { signal } = controller;
+  activeImageUploads.set(optimistic.id, controller);
   appendDraftAttachments(draftId, [optimistic]);
   const offline =
     remotePwa &&
@@ -122,13 +161,13 @@ export async function uploadDraftImage(
   let activeOptimistic = optimistic;
   let compressed: CompressedOutboxImage | undefined;
   try {
-    await yieldToPaintFrame();
-    if (!hasPendingDraftAttachment(draftId, activeOptimistic.id)) {
+    await yieldToPaintFrame(signal);
+    if (signal.aborted || !hasPendingDraftAttachment(draftId, activeOptimistic.id)) {
       releaseAttachmentImagePreview(activeOptimistic);
       return null;
     }
     if (offline) {
-      return await queueCompressedDraftImage(draftId, file, activeOptimistic);
+      return await queueCompressedDraftImage(draftId, file, activeOptimistic, undefined, signal);
     }
     const needsCompress =
       isHeicImageFile(file) ||
@@ -136,6 +175,10 @@ export async function uploadDraftImage(
     let uploadFile = file;
     if (needsCompress) {
       compressed = await compressImageForOutbox(file);
+      if (signal.aborted) {
+        releaseAttachmentImagePreview(activeOptimistic);
+        return null;
+      }
       uploadFile = toUploadFile(file, compressed);
       if (compressed.blob !== file) {
         const nextPreview = previewUrlForBlob(compressed.blob, activeOptimistic.previewUrl);
@@ -163,11 +206,17 @@ export async function uploadDraftImage(
       }
     }
     try {
-      const completed = await imageAttachmentFromFile(uploadFile, activeOptimistic);
+      const completed = await imageAttachmentFromFile(uploadFile, activeOptimistic, { signal });
       if (!completed) {
         cancelDraftSendRequest(draftId);
         replaceDraftAttachment(draftId, activeOptimistic.id, null);
         releaseAttachmentImagePreview(activeOptimistic);
+        return null;
+      }
+      if (signal.aborted) {
+        replaceDraftAttachment(draftId, activeOptimistic.id, null);
+        releaseAttachmentImagePreview(completed);
+        discardUnsentUpload(completed);
         return null;
       }
       handoffAttachmentImagePreview(completed.path, completed.previewUrl);
@@ -177,15 +226,29 @@ export async function uploadDraftImage(
       }
       return null;
     } catch (error) {
+      if (isUploadAbortError(error, signal)) {
+        replaceDraftAttachment(draftId, activeOptimistic.id, null);
+        releaseAttachmentImagePreview(activeOptimistic);
+        return null;
+      }
       if (remotePwa && shouldFallbackToOfflineQueue(error)) {
-        return await queueCompressedDraftImage(draftId, file, activeOptimistic, compressed);
+        return await queueCompressedDraftImage(draftId, file, activeOptimistic, compressed, signal);
       }
       throw error;
     }
   } catch (error) {
+    if (isUploadAbortError(error, signal)) {
+      replaceDraftAttachment(draftId, activeOptimistic.id, null);
+      releaseAttachmentImagePreview(activeOptimistic);
+      return null;
+    }
     cancelDraftSendRequest(draftId);
     replaceDraftAttachment(draftId, activeOptimistic.id, null);
     releaseAttachmentImagePreview(activeOptimistic);
     throw error;
+  } finally {
+    if (activeImageUploads.get(optimistic.id) === controller) {
+      activeImageUploads.delete(optimistic.id);
+    }
   }
 }
