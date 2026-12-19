@@ -1403,7 +1403,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             // session/prompt resolving is the acceptance boundary: a rejected or reported-failed prompt leaves no receipt.
             if (!failure) recordSplitReceiptAfterPrompt(pendingSplitReceipt, DRIVER_KIND, state, deletePromptSplitReceipt, writePromptSplitReceipt);
             if (continuationSplitKey && !failure && state.usageCompacted) deletePromptSplitReceipt(DRIVER_KIND, continuationSplitKey);
-            const answers = turnAnswers(support.steer, result, current.steering?.replies);
+            const answers = [result, ...(current.steering?.replies ?? [])];
             if (current.steering?.failure !== undefined && !state.stopped) throw current.steering.failure;
             const runOf = (answer: unknown) => support.steer && "run" in support.steer ? support.steer.run?.(answer) : undefined;
             for (const [index, answer] of answers.entries()) {
