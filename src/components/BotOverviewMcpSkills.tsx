@@ -405,23 +405,10 @@ export function BotOverviewSkillsPage({ bot }: { bot: Bot }) {
   const { source, setSource, importing, imported, submit, canPick } = useSkillImport(bot.id, skills, t("botPanel.skills.importFailed"));
   const own = skills.skills.filter((skill) => skill.origin !== "project");
   const project = skills.skills.filter((skill) => skill.origin === "project");
-  const botGenRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    botGenRef.current += 1;
-    skills.setWorking("");
-    skills.setError("");
-    return () => {
-      mountedRef.current = false;
-      botGenRef.current += 1;
-    };
-  }, [bot.id]);
 
   const remove = async (skill: ManagedSkill) => {
     if (skills.working) return;
-    const gen = botGenRef.current;
+    const gen = skills.currentBotGen();
     const targetBotId = bot.id;
     const stale = skill.origin === "imported" && skill.sourceGone === true;
     const confirmKey = skill.origin === "imported"
@@ -437,14 +424,14 @@ export function BotOverviewSkillsPage({ bot }: { bot: Bot }) {
     try {
       const suffix = stale ? "?scope=all-bots" : skill.allBots ? "/all-bots" : "";
       await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}${suffix}`, { method: "DELETE" });
-      if (!mountedRef.current || gen !== botGenRef.current) return;
-      await skills.refresh(() => !mountedRef.current || gen !== botGenRef.current);
+      if (!skills.isCurrentBot(gen)) return;
+      await skills.refresh(() => !skills.isCurrentBot(gen));
     } catch (cause) {
-      if (mountedRef.current && gen === botGenRef.current) {
+      if (skills.isCurrentBot(gen)) {
         skills.setError(errorText(cause, t("botPanel.skills.removeFailed")));
       }
     } finally {
-      if (mountedRef.current && gen === botGenRef.current) {
+      if (skills.isCurrentBot(gen)) {
         skills.setWorking("");
       }
     }
