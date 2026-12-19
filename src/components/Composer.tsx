@@ -12,7 +12,7 @@ import { composerActionSizeClass, composerDockClass } from "@/lib/pwa-composer-d
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { useMenuMotion } from "./MenuMotion";
 import { ELEVATED_CARD, ELEVATED_FLOAT } from "./elevated";
-import { uploadDraftImage } from "@/lib/composer-uploads";
+import { cancelDraftImageUpload, uploadDraftImage } from "@/lib/composer-uploads";
 import { intakeFilesWithNotice } from "@/lib/attach-notice";
 import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -201,6 +201,7 @@ export function Composer({
   );
   const removeAttachment = useCallback(
     (id: string) => {
+      cancelDraftImageUpload(id);
       const removed = attachments.find((attachment) => attachment.id === id);
       if (removed?.kind === "image") releaseAttachmentImagePreview(removed);
       if (removed) discardUnsentUpload(removed);
@@ -239,6 +240,11 @@ export function Composer({
   const stacked = useStackedField(inputRef, advanced && !singleRow, text);
   const draftIdRef = useRef(draftId);
   draftIdRef.current = draftId;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const caretRef = useRef(0);
   caretRef.current = caret;
   const escapeBlurs = useRef(0);
@@ -424,13 +430,17 @@ export function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  useEffect(() => {
+    setAttachmentNotice(null);
+  }, [draftId]);
   const modeBot = group ? undefined : bot;
   const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
   const uploadImage = useCallback((file: File) => uploadDraftImage(draftId, file, { offline: !store.state().connected }), [draftId, store]);
   const pickFiles = async (picked: FileList | readonly File[] | null, keep?: (attachment: Attachment) => boolean): Promise<Attachment[]> => {
     if (!picked?.length) return [];
+    const targetDraftId = draftId;
     const escapesBefore = escapeBlurs.current;
-    changeDraftAttachmentPending(draftId, true);
+    changeDraftAttachmentPending(targetDraftId, true);
     const intakePromise = intakeFilesWithNotice(Array.from(picked), {
       allowImages: engineSupportsImages,
       getPath: pathForFile,
@@ -447,9 +457,9 @@ export function Composer({
       added = keep ? taken.filter(keep) : taken;
       discardUnplacedAttachments(taken.filter((each) => !added.includes(each)));
       if (added.length) addAttachments(added);
-      if (notice) setAttachmentNotice(notice);
+      if (notice && mountedRef.current && draftIdRef.current === targetDraftId) setAttachmentNotice(notice);
     } finally {
-      changeDraftAttachmentPending(draftId, false);
+      changeDraftAttachmentPending(targetDraftId, false);
     }
     return added;
   };
@@ -605,6 +615,7 @@ export function Composer({
   const goal = !group?.dm ? { on: effectiveChannelMode === "goal", onToggle: toggleGoal, solo: !group } : undefined;
   const inlineAttachments = remotePwa;
   const attachmentProps = {
+    draftId,
     items: attachments,
     onAdd: addAttachments,
     onRemove: removeAttachment,

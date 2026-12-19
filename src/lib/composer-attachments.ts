@@ -375,6 +375,7 @@ function retryableUploadStatus(status: number): boolean {
 
 async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
   for (let attempt = 0; attempt < UPLOAD_ATTEMPTS; attempt += 1) {
+    if (init.signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
     let response: Response;
     try {
       response = await remoteFetch(url, init);
@@ -446,27 +447,22 @@ export function optimisticImageAttachment(
 export async function imageAttachmentFromFile(
   file: File,
   optimistic?: Pick<ImageAttachment, "id" | "previewUrl">,
+  options?: { signal?: AbortSignal },
 ): Promise<ImageAttachment | null> {
   const mime = imageFileMime(file);
   if (!SERVER_IMAGE_MIMES.has(mime)) return null;
   if (file.size > IMAGE_MAX_BYTES) throw new AttachError(file.name, IMAGE_MAX_BYTES);
+  const signal = options?.signal;
+  if (signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const uploadId = newUploadId();
+  if (signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
   const saved = await uploadWithRetry<{ path: string; mime: string; bytes: number }>(
-    `/api/attachments?uploadId=${encodeURIComponent(uploadId)}`,
-    {
-      method: "POST",
-      headers: { "content-type": mime },
-      body: bytes,
-    },
+    `/api/attachments?uploadId=${encodeURIComponent(newUploadId())}`,
+    { method: "POST", headers: { "content-type": mime }, body: bytes, ...(signal ? { signal } : {}) },
   );
   return {
-    kind: "image",
-    id: optimistic?.id ?? newId(),
-    path: saved.path,
-    name: canonicalImageName(file.name, saved.path, saved.mime),
-    size: saved.bytes,
-    mime: saved.mime,
+    kind: "image", id: optimistic?.id ?? newId(), path: saved.path,
+    name: canonicalImageName(file.name, saved.path, saved.mime), size: saved.bytes, mime: saved.mime,
     ...(optimistic?.previewUrl ? { previewUrl: optimistic.previewUrl } : {}),
   };
 }
