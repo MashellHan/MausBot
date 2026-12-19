@@ -51,7 +51,7 @@ export function SimpleModelTrigger({ active, selection, attention, contained, si
           <span data-model-pill-words={header ? "" : undefined} className={cn("min-w-0 truncate", !contained && "max-w-[160px]")}>{display.base}</span>
           {display.tier && <span data-model-pill-words={header ? "" : undefined} className="shrink-0 whitespace-pre">{` · ${display.tier}`}</span>}
           <span data-model-pill-tail={header ? "" : undefined} className={header ? "flex shrink-0 items-center" : "contents"}>
-            <UsageBars engine={selection.instanceId} className="ms-1.5" />
+            <UsageBars engine={selection.instanceId} model={selection.model} className="ms-1.5" />
             <ChevronDown size={12} strokeWidth={2} aria-hidden="true" className="ms-1 shrink-0 text-ink-tertiary group-hover:text-ink-secondary" />
           </span>
         </span>
