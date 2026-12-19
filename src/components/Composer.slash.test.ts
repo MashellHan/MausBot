@@ -22,9 +22,10 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+const slashSkills = vi.hoisted(() => ({ current: [{ name: "standup", description: "Writes the weekly standup note." }] }));
 vi.mock("@/lib/use-slash-skills", () => ({
   useSlashSkills: (botIds: readonly string[] | undefined, _threadId: string, active: boolean) =>
-    active && botIds?.length ? [{ name: "standup", description: "Writes the weekly standup note." }] : [],
+    active && botIds?.length ? slashSkills.current : [],
 }));
 vi.mock("./CallView", () => ({ CallButton: () => null }));
 vi.mock("./RoomMessageSchedule", () => ({ RoomMessageSchedule: (props: unknown) => { scheduled.current = props; return createElement("div", { role: "dialog", "data-schedule-fixture": true }); } }));
@@ -52,6 +53,7 @@ describe("the / menu in the composer", () => {
 
   beforeEach(() => {
     sideApi.mockResolvedValue({});
+    slashSkills.current = [{ name: "standup", description: "Writes the weekly standup note." }];
     dispatch.mockClear();
     scheduled.current = undefined;
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
@@ -95,6 +97,17 @@ describe("the / menu in the composer", () => {
     fill("/sw");
     expect(labels()).toEqual(["/swarm"]);
     fill("/burst");
+    expect(labels()).toEqual([]);
+  });
+
+  it("suggests a skill from a word later in its hyphenated name", () => {
+    slashSkills.current = [
+      { name: "standup", description: "Writes the weekly standup note." },
+      { name: "fork-release", description: "Prepares a release." },
+    ];
+    fill("/release");
+    expect(labels()).toEqual(["/fork-release"]);
+    fill("/help");
     expect(labels()).toEqual([]);
   });
 
