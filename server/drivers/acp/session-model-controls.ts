@@ -95,6 +95,18 @@ export class SessionModelControls {
     return selected === model || (selected === null && this.input.selection?.unsetIds?.includes(model) === true);
   }
 
+  usageLimit(resolve: (model: string | undefined) => { limit: "engine" | "model"; limitModels?: string[] }) {
+    const model = this.modelOf(this.input.state()) ?? this.input.model();
+    const facts = resolve(model);
+    if (facts.limit !== "model") return facts;
+    const models = facts.limitModels?.length ? facts.limitModels : model ? [model] : [];
+    const selection = this.input.model();
+    // A hold is looked up by the thread's selection. When that is the agent default the engine resolves to the model that
+    // refused ("agent-default" → "openai-codex/gpt-6.1"), both ids are held, so either lookup finds it.
+    const alias = selection && selection === this.input.selection?.agentDefault && models.includes(model ?? "") ? selection : undefined;
+    const held = [...new Set([...models.map((id) => id === selection ? this.input.reportedModel() ?? id : id), ...(alias ? [alias] : [])])];
+    return { ...facts, ...(held.length ? { limitModels: held } : {}) };
+  }
   variant(value: string | undefined): NonNullable<ReturnType<typeof acpVariantOption>> {
     if (!this.input.variants) throw new Error(`${this.input.displayName} does not support model variants`);
     const option = acpVariantOption(this.input.state());
