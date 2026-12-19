@@ -152,3 +152,90 @@ it("stays open when deleting the selected bot from the bot context menu and aler
   await act(async () => root.render(h(DeleteShell, { place: { ...START, selectedId: "next-bot" } })));
   expect(expanded()).toBe("true");
 });
+
+it("keeps the drawer open when deleting the selected bot after searching, collapsing a section, swiping read, or clicking blank space", async () => {
+  function InteractiveDeleteShell({ place }: { place: DrawerPlace }) {
+    const drawer = useBotListDrawer(place, { initialOpen: true, holdOpenOnSelectionChange: true });
+    return h(
+      "div",
+      {
+        onClickCapture: drawer.open ? drawer.noteAction : undefined,
+        onKeyDownCapture: drawer.open ? drawer.noteAction : undefined,
+      },
+      h("button", { "aria-label": "Open bot list", "aria-expanded": drawer.open, onClick: drawer.show }),
+      h("div", { "data-blank-space": "" }, "Blank area"),
+      h("button", { "data-sidebar-search-toggle": "", "aria-expanded": true }),
+      h("div", { "data-sidebar-search-pill": "" }, h("input", { "data-search-input": "" })),
+      h("div", { "data-section": "Design" }, h("button", { "data-section-toggle": "", "aria-expanded": true }, "Design")),
+      h("div", { "data-swipe-row": "" }, h("button", { "data-swipe-action": "" }, "Mark read")),
+      h("button", { "data-row": "pick-row" }, "Scout"),
+      h("div", { "data-bot-menu": "" }, h("button", { "data-action": "delete-item" }, "Delete")),
+      h("div", { role: "alertdialog" }, h("button", { "data-action": "confirm-delete" }, "Confirm")),
+    );
+  }
+  await act(async () => root.render(h(InteractiveDeleteShell, { place: START })));
+  expect(expanded()).toBe("true");
+
+  // Non-navigation interactions before deleting must not pollute `acted`.
+  await press("[data-sidebar-search-toggle]");
+  await act(async () => {
+    container.querySelector("[data-search-input]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+    container.querySelector("[data-search-input]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await press("[data-section-toggle]");
+  await press("[data-swipe-action]");
+  await press("[data-blank-space]");
+  // Even if an earlier navigation button was clicked without closing, entering the context menu + alertdialog clears `acted`.
+  await press('[data-row="pick-row"]');
+  await press('[data-action="delete-item"]');
+  await press('[data-action="confirm-delete"]');
+
+  await act(async () => root.render(h(InteractiveDeleteShell, { place: { ...START, selectedId: "next-bot" } })));
+  expect(expanded()).toBe("true");
+});
+
+it("stays open on background botThread or groupThread changes after search typing, section toggle, or blank-area click", async () => {
+  function NonNavShell({ place }: { place: DrawerPlace }) {
+    const drawer = useBotListDrawer(place);
+    return h(
+      "div",
+      {
+        onClickCapture: drawer.open ? drawer.noteAction : undefined,
+        onKeyDownCapture: drawer.open ? drawer.noteAction : undefined,
+      },
+      h("button", { "aria-label": "Open bot list", "aria-expanded": drawer.open, onClick: drawer.show }),
+      h("aside", null,
+        h("div", { "data-blank-space": "" }, "Header"),
+        h("button", { "data-sidebar-search-toggle": "", "aria-expanded": false }),
+        h("div", { "data-sidebar-search-pill": "" }, h("input", { "data-search-input": "" })),
+        h("div", { "data-section": "Ops" }, h("button", { "data-section-toggle": "", "aria-expanded": true }, "Ops")),
+        h("button", { "data-plus-menu": "", "aria-haspopup": "menu" }, "+"),
+        h("button", { "data-row": "thread" }, "Open thread")),
+    );
+  }
+  const renderNonNav = (place: DrawerPlace) => act(async () => root.render(h(NonNavShell, { place })));
+  await renderNonNav(START);
+  await press('[aria-label="Open bot list"]');
+  expect(expanded()).toBe("true");
+
+  await press("[data-sidebar-search-toggle]");
+  await act(async () => {
+    container.querySelector("[data-search-input]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  });
+  await renderNonNav({ ...START, botThread: "cross-device-1" });
+  expect(expanded()).toBe("true");
+
+  await press("[data-section-toggle]");
+  await press("[data-plus-menu]");
+  await press("[data-blank-space]");
+  await act(async () => {
+    container.querySelector('[data-row="thread"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  await renderNonNav({ ...START, botThread: undefined, groupThread: "cross-device-group" });
+  expect(expanded()).toBe("true");
+
+  // Explicit row click still closes the drawer once the picked conversation lands.
+  await press('[data-row="thread"]');
+  await renderNonNav({ ...START, botThread: "user-picked", groupThread: undefined });
+  expect(expanded()).toBe("false");
+});
