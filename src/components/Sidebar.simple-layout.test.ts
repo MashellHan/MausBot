@@ -61,6 +61,7 @@ import { SidebarInboxMenuItem } from "./SidebarInboxRow";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
+import { ViewHistoryButtons } from "./ViewHistoryButtons";
 import { SidebarRailSeparator } from "./SidebarSimpleRail";
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
@@ -318,6 +319,12 @@ describe("Simple-mode sidebar layout", () => {
     expect(headers(restored).find((header) => header.props.name === "Work")?.props.collapsed).toBe(true);
     expect(listedBots(restored)).toEqual(["atlas"]);
     expect(fixture.storage.get(SIDEBAR_COLLAPSED_SECTIONS_KEY)).toBe(saved);
+  });
+
+  it("keeps Back and Forward out of Simple's top row when no frame lights sit beside them", () => {
+    const top = (tree: ReactElement<Props>[]) => nodes(tree.find((node) => node.props["data-sidebar-top-buttons"] !== undefined)!.props.children);
+    const simple = render().tree;
+    expect(top(simple).map((node) => node.type), "Back and Forward stay out of browser Simple's top row").not.toContain(ViewHistoryButtons);
   });
 
   it("opens at 280px in Simple and 320px in Advanced, each remembering its own resized width", () => {

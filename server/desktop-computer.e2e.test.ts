@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { runRoomHandoffAgent } from "./testing/room-handoff-agent.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const NOT_THE_APP = "Only the OpenMausBot app on this computer can let a bot use it.";
@@ -437,5 +438,65 @@ describe("this computer belongs to the desktop app's own server", () => {
     const snapshot = JSON.stringify(await failureState(captureFailure(next)));
     expect(snapshot).toContain('"brokerLogCode":"broker_bind_einval"');
     expect(snapshot).not.toContain("synthetic-secret");
+  });
+
+  it.skipIf(process.platform !== "linux")("keeps the Hyprland diagnostic in computer choices, tool refusal and pinned startup", async () => {
+    const descriptor = join(home, "user-data", "cua-connection.json");
+    const reason = "To use This computer on Omarchy, install and enable cua-hyprland-plugin, reload Hyprland, then try again (Cua's Omarchy guide: https://cua.ai/docs/cua-sdk/guides/omarchy).";
+    writeFileSync(descriptor, JSON.stringify({
+      schemaVersion: 1, mode: "unavailable", platform: "linux", enabled: false, status: "unavailable",
+      reasonCode: "linux-hyprland-plugin-required", message: reason, compositor: "hyprland", ownerPid: process.pid,
+    }), { mode: 0o600 });
+    try {
+      const trace = beginCase("hyprland-diagnostic");
+      await start(trace, true, { FAKE_CLAUDE_TEXT_DUMP: join(home, "text-dump.json") });
+      const { bot } = await apiOk("POST", "/api/bots", { name: "Hyprland diagnostic" });
+      await apiOk("PATCH", `/api/bots/${bot.id}`, { browser: false });
+      const { task: pinned } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
+      await apiOk("PATCH", `/api/bots/${bot.id}/tasks/${pinned.threadId}`, { surface: "local" });
+      resetTurn();
+      await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "Open this computer.", threadId: pinned.threadId });
+      const pinnedSent = await dump();
+      expect(pinnedSent.mcpConfig?.mcpServers?.computer).toBeUndefined();
+      expect(pinnedSent.systemPrompt).toContain(`OpenMausBot can't use this computer yet — ${reason}`);
+      expect(pinnedSent.systemPrompt).toContain("No computer tools are mounted");
+      writeFileSync(finishFile, "finish");
+      await idle(bot.id, pinned.threadId);
+
+      const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
+      resetTurn();
+      await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "Check the computer choices.", threadId: task.threadId });
+      const sent = await until<any>(async () => {
+        const value = await dump();
+        return value.mcpConfig?.mcpServers?.agents?.env?.OMB_THREAD_ID === task.threadId ? value : null;
+      }, Boolean);
+      expect(sent.mcpConfig.mcpServers.computer).toBeUndefined();
+      const headers = { authorization: `Bearer ${sent.mcpConfig.mcpServers.agents.env.OMB_COMMS_TOKEN}`, "content-type": "application/json" };
+      const listing = await fetch(base + "/api/internal/computer/select", { headers });
+      const options = await listing.json() as any;
+      const local = options.options.find((option: any) => option.surface === "local");
+      expect(local).toMatchObject({ available: false, ready: false, canStart: false, canCreate: false });
+      const selected = await fetch(base + "/api/internal/computer/select", { method: "POST", headers, body: JSON.stringify({ surface: "local" }) });
+      const refusal = await selected.json() as any;
+      expect(selected.status, JSON.stringify(refusal)).toBe(409);
+
+      const planPath = join(home, "diagnostic-plan.json");
+      writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [
+        { tool: "select_computer", arguments: { surface: "local" }, expectError: true },
+      ], reply: "Computer selection refused." } }));
+      await runRoomHandoffAgent([], planPath, undefined, { integration: sent.mcpConfig.mcpServers.agents, system: "Fixture" });
+      const evidence = JSON.parse(readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim());
+      const tool = evidence.evidence.find((row: any) => row.step?.tool === "select_computer").response.result;
+      expect(tool.isError).toBe(true);
+      writeFileSync(finishFile, "finish");
+      await idle(bot.id, task.threadId);
+      expect({ localReason: local.reason, refusal: refusal.error, toolText: tool.content[0].text }).toMatchObject({
+        localReason: `OpenMausBot can't use this computer yet — ${reason}`,
+        refusal: `OpenMausBot can't use this computer yet — ${reason}`,
+        toolText: `OpenMausBot can't use this computer yet — ${reason}`,
+      });
+    } finally {
+      writeFileSync(descriptor, JSON.stringify(record), { mode: 0o600 });
+    }
   });
 });

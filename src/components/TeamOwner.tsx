@@ -6,6 +6,7 @@ import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { avatarMarks } from "@/lib/avatar-marks";
 import { t } from "@/lib/i18n";
+import { botLineText } from "@/lib/transcript-derivations";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import { api, useStore, openThread, type Bot } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -138,7 +139,8 @@ export function NeedsYouLine({ item, onOpened }: { item: NeedsYouItem; onOpened?
   const botId = "botId" in item ? item.botId : item.botIds[0]!;
   const title = item.kind === "message" ? t("needsYou.message", { name: item.from })
     : item.kind === "question" ? t("needsYou.asking", { bot: botName(botId) }) : t("needsYou.fix", { bot: botName(botId) });
-  const text = "text" in item ? item.text : "";
+  // A usage limit, an approval or a refused-events line is stored in English with the code it translates by, as the chat reads it.
+  const text = "text" in item ? botLineText(item) : "";
   return <button type="button" role="menuitem"
     onClick={() => {
       onOpened?.();

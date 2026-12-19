@@ -20,6 +20,11 @@ export function botSessionConfigHash(config: readonly (string | null)[], soul?: 
   return createHash("sha256").update(JSON.stringify(inputs)).digest("hex").slice(0, 16);
 }
 
+export function codexRoomLaunchSections(sections: readonly PromptSection[]) {
+  return sections.filter(({ id }) => id === "persona" || id === "every-bot-rules" || id === "soul" ||
+    id === "section-context" || id === "team-memory" || id === "browser" || id === "composio");
+}
+
 /** `person`: on a Team Cloud, the name of the member whose conversation this is (a team has no one "user"). */
 export function userProfileSystemPrompt(profile?: { aboutMe?: string; person?: string }): string {
   const person = profile?.person?.trim();
