@@ -164,4 +164,55 @@ describe("ComposerAttachments draft switch and cancel upload races", () => {
     expect(sendButtonAfter?.disabled).toBe(false);
     expect(container.querySelector('[aria-label="Dismiss notice"]')).toBeNull();
   });
+
+  it("keeps pending and send disabled when removing only the first of two concurrent image uploads", async () => {
+    const uploads: Array<{ signal: AbortSignal; resolve: (res: Response) => void }> = [];
+    const twoStarted = Promise.withResolvers<void>();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/attachments") || init?.method !== "POST") return Response.json({});
+      const signal = init.signal!;
+      return await new Promise<Response>((resolve, reject) => {
+        uploads.push({ signal, resolve });
+        if (uploads.length === 2) twoStarted.resolve();
+        signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      });
+    }));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:concurrent-chip");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    restoreComposerDraft(draftA, { text: "hello", attachments: [] });
+    await act(async () => root.render(createElement(Composer, { bot: botA })));
+    await dropFiles([
+      new File([new Uint8Array([137, 80, 78, 71])], "first.png", { type: "image/png" }),
+      new File([new Uint8Array([137, 80, 78, 71])], "second.png", { type: "image/png" }),
+    ]);
+
+    await twoStarted.promise;
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    const removeFirst = container.querySelector<HTMLButtonElement>('[title="first.png"] button[aria-label="Remove file"]');
+    expect(removeFirst).not.toBeNull();
+    await act(async () => {
+      removeFirst!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(uploads[0]!.signal.aborted).toBe(true);
+    expect(uploads[1]!.signal.aborted).toBe(false);
+    expect(isDraftAttachmentPending(draftA)).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('button[data-composer-send], button[aria-label="Send"]')?.disabled).toBe(true);
+
+    uploads[1]!.resolve(Response.json({
+      path: "/private/attachments/22222222-2222-4222-8222-222222222222.png",
+      mime: "image/png",
+      bytes: 4,
+    }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(isDraftAttachmentPending(draftA)).toBe(false);
+    expect(container.querySelector<HTMLButtonElement>('button[data-composer-send], button[aria-label="Send"]')?.disabled).toBe(false);
+    expect(getDraftAttachments(localStorage, draftA)).toMatchObject([
+      { kind: "image", name: "second.png", path: "/private/attachments/22222222-2222-4222-8222-222222222222.png" },
+    ]);
+  });
 });

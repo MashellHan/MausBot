@@ -281,4 +281,22 @@ describe("draft image uploads", () => {
     expect(revoke).toHaveBeenCalledWith("blob:cancelled-upload");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("does not swallow an external AbortError: rethrows locally and falls back to offline queue in remote PWA", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("Timed out", "AbortError"); }));
+    const file = new File([new Uint8Array(32)], "timeout.png", { type: "image/png" });
+    await expect(uploadDraftImage(draftId, file)).rejects.toMatchObject({ name: "AbortError" });
+    expect(getDraftAttachments(store, draftId)).toEqual([]);
+
+    setActivePwaAuth({
+      relayUrl: "https://relay.mxhan.com", sessionId: "ses-timeout", deviceId: "dev-timeout",
+      token: "tok-timeout", environmentId: "env-timeout",
+      ownerKey: makePwaOwnerKey("https://relay.mxhan.com", "env-timeout", "ses-timeout"),
+      serverName: "Mac mini", scopes: ["admin"], pairedAt: 100,
+    });
+    await expect(uploadDraftImage(draftId, file)).resolves.toBeNull();
+    expect(getDraftAttachments(store, draftId)).toMatchObject([
+      { kind: "image", path: "", name: "timeout.png", compressedBlob: expect.any(Blob) },
+    ]);
+  });
 });

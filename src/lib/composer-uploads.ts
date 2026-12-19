@@ -27,11 +27,6 @@ export function cancelDraftImageUpload(attachmentId: string): boolean {
   return true;
 }
 
-function isUploadAbortError(error: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted) return true;
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
-
 function draftStore(): Pick<Storage, "getItem" | "setItem"> | undefined {
   try {
     return typeof localStorage === "undefined" ? undefined : localStorage;
@@ -73,8 +68,8 @@ function yieldToPaintFrame(signal?: AbortSignal): Promise<void> {
   });
 }
 
-function shouldFallbackToOfflineQueue(error: unknown): boolean {
-  if (error instanceof AttachError || isUploadAbortError(error)) return false;
+function shouldFallbackToOfflineQueue(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted || error instanceof AttachError) return false;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   if (isMacOffline()) return true;
   const status = (error as { status?: unknown } | null)?.status;
@@ -226,18 +221,18 @@ export async function uploadDraftImage(
       }
       return null;
     } catch (error) {
-      if (isUploadAbortError(error, signal)) {
+      if (signal.aborted) {
         replaceDraftAttachment(draftId, activeOptimistic.id, null);
         releaseAttachmentImagePreview(activeOptimistic);
         return null;
       }
-      if (remotePwa && shouldFallbackToOfflineQueue(error)) {
+      if (remotePwa && shouldFallbackToOfflineQueue(error, signal)) {
         return await queueCompressedDraftImage(draftId, file, activeOptimistic, compressed, signal);
       }
       throw error;
     }
   } catch (error) {
-    if (isUploadAbortError(error, signal)) {
+    if (signal.aborted) {
       replaceDraftAttachment(draftId, activeOptimistic.id, null);
       releaseAttachmentImagePreview(activeOptimistic);
       return null;
