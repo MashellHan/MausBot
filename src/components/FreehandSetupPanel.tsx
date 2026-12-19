@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, RefreshCw } from "lucide-react";
 
 import { api, type InstanceInfo } from "@/state/store";
@@ -25,13 +25,32 @@ export function FreehandSetupPanel({ instance, compact = false }: { instance: In
   const [refreshing, setRefreshing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const instanceGenRef = useRef(0);
 
   useEffect(() => {
-    let active = true;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      instanceGenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const gen = ++instanceGenRef.current;
+    setLoaded(false);
+    setApiBase("");
+    setApiKeyEnv("FREEHAND_API_KEY");
+    setApiKey("");
+    setModel("");
+    setHasSavedKey(false);
+    setSaving(false);
+    setRefreshing(false);
+    setSaved(false);
     setError(null);
     api<{ settings: FreehandSettings }>(`/api/instances/${encodeURIComponent(instance.instanceId)}/freehand-config`)
       .then(({ settings }) => {
-        if (!active) return;
+        if (!mountedRef.current || gen !== instanceGenRef.current) return;
         setApiBase(settings.apiBase);
         setApiKeyEnv(settings.apiKeyEnv || "FREEHAND_API_KEY");
         setModel(settings.model);
@@ -39,15 +58,19 @@ export function FreehandSetupPanel({ instance, compact = false }: { instance: In
         setLoaded(true);
       })
       .catch((cause) => {
-        if (!active) return;
+        if (!mountedRef.current || gen !== instanceGenRef.current) return;
         setError(cause instanceof Error ? cause.message : String(cause));
         setLoaded(true);
       });
-    return () => { active = false; };
+    return () => {
+      instanceGenRef.current += 1;
+    };
   }, [instance.instanceId]);
 
   const save = async () => {
     if (saving) return;
+    const gen = instanceGenRef.current;
+    const targetId = instance.instanceId;
     setSaving(true);
     setSaved(false);
     setError(null);
@@ -59,9 +82,10 @@ export function FreehandSetupPanel({ instance, compact = false }: { instance: In
       };
       if (apiKey.trim()) payload.apiKey = apiKey.trim();
       const response = await api<{ settings: FreehandSettings; instances?: unknown }>(
-        `/api/instances/${encodeURIComponent(instance.instanceId)}/freehand-config`,
+        `/api/instances/${encodeURIComponent(targetId)}/freehand-config`,
         { method: "PATCH", body: JSON.stringify(payload) },
       );
+      if (!mountedRef.current || gen !== instanceGenRef.current) return;
       setApiBase(response.settings.apiBase);
       setApiKeyEnv(response.settings.apiKeyEnv || "FREEHAND_API_KEY");
       setModel(response.settings.model);
@@ -70,26 +94,37 @@ export function FreehandSetupPanel({ instance, compact = false }: { instance: In
       setSaved(true);
       if (response.instances) await showInstances({ instances: response.instances });
     } catch (cause) {
+      if (!mountedRef.current || gen !== instanceGenRef.current) return;
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setSaving(false);
+      if (mountedRef.current && gen === instanceGenRef.current) {
+        setSaving(false);
+      }
     }
   };
 
   const refreshModels = async () => {
     if (refreshing) return;
+    const gen = instanceGenRef.current;
+    const targetId = instance.instanceId;
     setRefreshing(true);
     setError(null);
     try {
-      await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/refresh-models`, {
+      await api(`/api/instances/${encodeURIComponent(targetId)}/refresh-models`, {
         method: "POST",
         body: "{}",
       });
-      await showInstances(await api("/api/instances?fresh=1"));
+      if (!mountedRef.current || gen !== instanceGenRef.current) return;
+      const next = await api("/api/instances?fresh=1");
+      if (!mountedRef.current || gen !== instanceGenRef.current) return;
+      await showInstances(next);
     } catch (cause) {
+      if (!mountedRef.current || gen !== instanceGenRef.current) return;
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setRefreshing(false);
+      if (mountedRef.current && gen === instanceGenRef.current) {
+        setRefreshing(false);
+      }
     }
   };
 
