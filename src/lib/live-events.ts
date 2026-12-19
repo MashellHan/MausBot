@@ -49,8 +49,8 @@ export interface LiveEventSourceLike {
 }
 
 interface ListenerTarget {
-  addEventListener: (type: string, listener: () => void) => void;
-  removeEventListener: (type: string, listener: () => void) => void;
+  addEventListener: (type: string, listener: () => void, capture?: boolean) => void;
+  removeEventListener: (type: string, listener: () => void, capture?: boolean) => void;
 }
 
 export type LiveStreamTicketResult =
@@ -69,6 +69,9 @@ export interface LiveEventsPlatform {
   isVisible: () => boolean;
   isOnline: () => boolean;
   now: () => number;
+  /** Whether the desktop app knows the Cloud is asleep (My Cloud's page in the app: preload `home.power`); null where nothing
+   * can say (a browser, another place, an older app). */
+  asleepElsewhere?: () => Promise<boolean> | null;
 }
 
 export interface LiveEventsHandlers {
@@ -238,8 +241,8 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
       overrides.windowTarget ??
       (browserWindow
         ? {
-            addEventListener: (type, listener) => browserWindow.addEventListener(type, listener),
-            removeEventListener: (type, listener) => browserWindow.removeEventListener(type, listener),
+            addEventListener: (type, listener, capture) => browserWindow.addEventListener(type, listener, capture === true),
+            removeEventListener: (type, listener, capture) => browserWindow.removeEventListener(type, listener, capture === true),
           }
         : undefined),
     documentTarget:
@@ -254,6 +257,10 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
       overrides.isVisible ?? (() => !browserDocument || browserDocument.visibilityState === "visible"),
     isOnline: overrides.isOnline ?? (() => globalThis.navigator?.onLine !== false),
     now: overrides.now ?? Date.now,
+    asleepElsewhere: overrides.asleepElsewhere ?? (() => {
+      const power = browserWindow?.ogb?.home?.power;
+      return power ? power().then((answer) => answer?.asleep === true, () => false) : null;
+    }),
   };
 }
 
@@ -360,8 +367,31 @@ export function openLiveEvents(
     retryTimer = setTimeout(() => {
       retryTimer = null;
       if (!platform.isVisible() || unauthenticated) return;
-      connect();
+      unlessAsleep(() => { if (platform.isVisible() && !unauthenticated) connect(); });
     }, delay);
+  };
+  /** A reconnect nobody asked for just now (back online, shown again, the stale check, the retry after a loss) asks the desktop
+   * first where it can say: a Cloud it knows is asleep is left asleep, as after the Cloud's own "sleeping" frame (a page can
+   * miss that frame), until the person is back (src/lib/cloud-power.ts). A person's own return reconnects at once. */
+  // `desktopAsk`: the question in flight; a reconnect since (the person's) makes its answer stale.
+  // `personSeq`: counts the person's clicks and keys here; one since a question began wins over its answer.
+  let askingDesktop = false, desktopAsk = 0, personSeq = 0;
+  const unlessAsleep = (go: () => void) => {
+    if (askingDesktop) return;
+    const asking = platform.asleepElsewhere?.() ?? null;
+    if (!asking) { go(); return; }
+    askingDesktop = true;
+    const asked = ++desktopAsk, seen = personSeq;
+    void asking.then((asleep) => {
+      if (asked !== desktopAsk) return;
+      askingDesktop = false;
+      if (stopped) return;
+      if (!asleep || personSeq > seen) { go(); return; }
+      clearRetry();
+      closeSource();
+      markCloudAsleep();
+      livePhaseNow = "asleep";
+    });
   };
 
   const connectionLost = (current: LiveEventSourceLike) => {
@@ -512,6 +542,7 @@ export function openLiveEvents(
         clearRetry();
         closeSource();
         markCloudAsleep();
+        livePhaseNow = "asleep";
         return;
       }
 
@@ -579,7 +610,10 @@ export function openLiveEvents(
   };
 
   const reconnectNow = (reportDisconnect: boolean) => {
+    if (!stopped && !unauthenticated && !platform.isOnline()) livePhaseNow = "offline";
     if (stopped || unauthenticated || !platform.isOnline()) return;
+    desktopAsk++;
+    askingDesktop = false;
     clearRetry();
     abortTicketFetch();
     if (source) {
@@ -589,22 +623,24 @@ export function openLiveEvents(
     connect();
   };
 
-  const recover = (forceReconnect = false) => {
+  /** `person`: the window came to the front, so it reconnects at once (waking the Cloud); otherwise it asks first (`unlessAsleep`). */
+  const recover = (person = false, forceReconnect = false) => {
     // Background tabs suspend timers and network delivery: recover once on wake.
     if (stopped || unauthenticated || !platform.isOnline() || !platform.isVisible() || cloudAsleep()) return;
     if (ticketAbort) return;
     if (source && sourceIsSocket && !helloReceived) return;
     if (!source || forceReconnect || shouldReconnectLiveEvents(lastHeardAt, platform.now(), staleMs)) {
-      reconnectNow(source !== null && !forceReconnect);
+      if (person) reconnectNow(source !== null && !forceReconnect);
+      else unlessAsleep(() => recover(true, forceReconnect));
     }
   };
   const onOnline = () => { updateHelloDeadline(); recover(); };
   const onFocus = () => {
-    if (platform.isVisible()) recover();
+    if (platform.isVisible()) recover(true);
   };
   const onPageShow = () => {
     hiddenAt = null;
-    if (platform.isVisible()) recover(Boolean(platform.acquireTicket));
+    if (platform.isVisible()) recover(false, Boolean(platform.acquireTicket));
   };
   const onVisibilityChange = () => {
     updateHelloDeadline();
@@ -617,7 +653,7 @@ export function openLiveEvents(
     // iOS Safari/PWA suspends background pages and can silently drop SSE sockets well before LIVE_EVENTS_STALE_MS.
     const quietReconnectAfterSuspend =
       Boolean(platform.acquireTicket) && suspendedMs >= LIVE_EVENTS_RESUME_RECONNECT_MS;
-    recover(quietReconnectAfterSuspend);
+    recover(false, quietReconnectAfterSuspend);
   };
   const onRetry = () => {
     if (platform.isVisible() && !cloudAsleep() && !unauthenticated) reconnectNow(true);
@@ -635,6 +671,10 @@ export function openLiveEvents(
   platform.windowTarget?.addEventListener("offline", updateHelloDeadline);
   platform.windowTarget?.addEventListener("focus", onFocus);
   platform.windowTarget?.addEventListener("pageshow", onPageShow);
+  // Capture: a dialog that stops a key from bubbling still counts as the person here.
+  const onPerson = () => { personSeq++; };
+  platform.windowTarget?.addEventListener("pointerdown", onPerson, true);
+  platform.windowTarget?.addEventListener("keydown", onPerson, true);
   platform.windowTarget?.addEventListener(RETRY_LIVE_EVENTS, onRetry);
   platform.documentTarget?.addEventListener("visibilitychange", onVisibilityChange);
 
@@ -652,6 +692,8 @@ export function openLiveEvents(
     platform.windowTarget?.removeEventListener("offline", updateHelloDeadline);
     platform.windowTarget?.removeEventListener("focus", onFocus);
     platform.windowTarget?.removeEventListener("pageshow", onPageShow);
+    platform.windowTarget?.removeEventListener("pointerdown", onPerson, true);
+    platform.windowTarget?.removeEventListener("keydown", onPerson, true);
     platform.windowTarget?.removeEventListener(RETRY_LIVE_EVENTS, onRetry);
     platform.documentTarget?.removeEventListener("visibilitychange", onVisibilityChange);
   };
