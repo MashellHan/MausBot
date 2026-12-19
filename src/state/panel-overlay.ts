@@ -1,4 +1,5 @@
 import type { Action, AppState } from "./store";
+import { threadReveal } from "./thread-navigation";
 
 export type PanelOverlayAction = Extract<
   Action,
@@ -147,7 +148,7 @@ export function reducePanelOverlay(state: AppState, action: PanelOverlayAction):
     case "notice":
       return { ...state, notice: action.notice };
     case "revealThread":
-      return { ...state, appSettingsOpen: false, shortcutsOpen: false, pluginsOpen: false, revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } };
+      return { ...state, appSettingsOpen: false, shortcutsOpen: false, pluginsOpen: false, ...threadReveal(state, action.threadId) };
     case "focusMessage":
       return {
         ...state,

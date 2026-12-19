@@ -16,6 +16,7 @@ import { DISCOVERY_FALLBACK_TOOLS } from "./connector-discovery-fallback.ts";
 import { ARGUMENT_REFUSAL, argumentRefusalNote, fitArguments, fittedArgumentsNote, preservesNumericText } from "./connector-arguments.ts";
 import { annotateFailedCall } from "./connector-scope-hint.ts";
 import { withSignedOutHint } from "./connector-signed-out-hint.ts";
+import { relayFetch } from "./connector-relay-fetch.ts";
 import { AUTH_CONFIG_ID } from "../shared/connector-availability.ts";
 import { fitToolListResult } from "./mcp-tool-schema.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
@@ -159,7 +160,7 @@ export async function relay(
 
 async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM): Promise<Json | null> {
   if (!upstream) throw new Error("connected apps are unavailable");
-  const response = await fetch(upstream, {
+  const response = await relayFetch(upstream, {
     method: "POST",
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
@@ -169,7 +170,7 @@ async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM):
       ...(upstreamSessionId ? { "mcp-session-id": upstreamSessionId } : {}),
     },
     body: JSON.stringify(message),
-  });
+  }, RELAY_TIMEOUT_MS);
   try {
     const nextSession = response.headers.get("mcp-session-id");
     if (nextSession) upstreamSessionId = nextSession;

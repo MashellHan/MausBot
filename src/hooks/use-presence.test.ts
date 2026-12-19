@@ -90,6 +90,30 @@ describe("usePresence", () => {
     expect(fixture.api).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["visible", "hidden"] as const)("sends nothing more for hours while the page is open and nobody touches it (%s)", async (visibilityState) => {
+    const dom = stubDom({ visibilityState });
+    fixture.api.mockResolvedValue({ ok: true, returned: false });
+    vi.useFakeTimers();
+    try {
+      render(loaded, vi.fn());
+      const opened = fixture.api.mock.calls.length;
+      expect(opened).toBe(visibilityState === "visible" ? 1 : 0);
+      vi.advanceTimersByTime(6 * 3_600_000);
+      expect(fixture.api).toHaveBeenCalledTimes(opened);
+      // Going out of sight is no one coming back (only clears focus once when previously visible).
+      dom.doc.visibilityState = "hidden";
+      dom.fire("visibilitychange");
+      vi.advanceTimersByTime(3_600_000);
+      expect(fixture.api).toHaveBeenCalledTimes(visibilityState === "visible" ? opened + 1 : opened);
+      if (visibilityState === "visible") {
+        const lastInit = fixture.api.mock.calls.at(-1)?.[1] as { body?: string } | undefined;
+        expect(JSON.parse(lastInit?.body ?? "{}")).toMatchObject({ focusOnly: true, focusedThreadIds: [] });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("posts presence once the bots are loaded, and opens the Chief's chat when a card landed while away", async () => {
     stubDom();
     fixture.api.mockResolvedValue(toChief);
