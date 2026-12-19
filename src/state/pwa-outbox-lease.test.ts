@@ -502,4 +502,33 @@ describe("createOutboxLeaseCoordinator", () => {
     resilient.clearInTabMutexes();
     expect(await resilient.withThreadLease(ownerKey, threadId, async () => "ok")).toBe("ok");
   });
+
+  it("degrades immediately without polling when navigator.locks and IndexedDB are unavailable", async () => {
+    vi.useFakeTimers();
+    const openNull = vi.fn(async () => null);
+    const openReject = vi.fn(async () => {
+      throw new Error("idb unavailable");
+    });
+
+    const nullCoord = createOutboxLeaseCoordinator({
+      tabLeaseOwner: "tab-a",
+      now: () => 70_000,
+      openDb: openNull,
+      getDeps: () => ({ locks: null, createBroadcastChannel: () => null }),
+    });
+    const observedNullLease = await nullCoord.withThreadLease(ownerKey, threadId, async (lease) => lease);
+    expect(observedNullLease).toBeNull();
+    expect(openNull).toHaveBeenCalledTimes(1);
+
+    const rejectCoord = createOutboxLeaseCoordinator({
+      tabLeaseOwner: "tab-b",
+      now: () => 70_000,
+      openDb: openReject,
+      getDeps: () => ({ locks: null, createBroadcastChannel: () => null }),
+    });
+    const observedRejectLease = await rejectCoord.withThreadLease(ownerKey, threadId, async (lease) => lease);
+    expect(observedRejectLease).toBeNull();
+    expect(openReject).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

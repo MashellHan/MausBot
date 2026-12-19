@@ -45,13 +45,18 @@ export function createOutboxLeaseCoordinator(options: {
     return null;
   };
 
-  const claimIdbLease = async (
+  type ClaimIdbLeaseResult =
+    | { kind: "acquired"; handle: OutboxLeaseHandle }
+    | { kind: "busy" }
+    | { kind: "unavailable" };
+
+  const tryClaimIdbLease = async (
     ownerKey: string,
     threadId: string,
     allowTakeover: boolean,
-  ): Promise<OutboxLeaseHandle | null> => {
+  ): Promise<ClaimIdbLeaseResult> => {
     const db = await options.openDb().catch(() => null);
-    if (!db) return null;
+    if (!db) return { kind: "unavailable" };
     const leaseKey = makeOutboxLeaseKey(ownerKey, threadId);
     const leaseToken = randomUuid();
     try {
@@ -75,11 +80,23 @@ export function createOutboxLeaseCoordinator(options: {
         acquired = true;
       }
       await transactionDone(tx);
-      if (!acquired) return null;
-      return { ownerKey, threadId, leaseKey, leaseOwner: options.tabLeaseOwner, leaseToken };
+      if (!acquired) return { kind: "busy" };
+      return {
+        kind: "acquired",
+        handle: { ownerKey, threadId, leaseKey, leaseOwner: options.tabLeaseOwner, leaseToken },
+      };
     } finally {
       db.close();
     }
+  };
+
+  const claimIdbLease = async (
+    ownerKey: string,
+    threadId: string,
+    allowTakeover: boolean,
+  ): Promise<OutboxLeaseHandle | null> => {
+    const result = await tryClaimIdbLease(ownerKey, threadId, allowTakeover);
+    return result.kind === "acquired" ? result.handle : null;
   };
 
   const releaseIdbLease = async (handle: OutboxLeaseHandle): Promise<void> => {
@@ -112,8 +129,9 @@ export function createOutboxLeaseCoordinator(options: {
     const channel = openBroadcastChannel();
     try {
       for (;;) {
-        const handle = await claimIdbLease(ownerKey, threadId, false);
-        if (handle) return handle;
+        const attempt = await tryClaimIdbLease(ownerKey, threadId, false);
+        if (attempt.kind === "acquired") return attempt.handle;
+        if (attempt.kind === "unavailable") return null;
         await new Promise<void>((resolve) => {
           let settled = false;
           const finish = () => {

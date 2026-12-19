@@ -56,6 +56,7 @@ export async function uploadPendingOutboxAttachments(params: {
   request: <T = any>(path: string, init?: RequestInit & { timeoutMs?: number }) => Promise<T>;
   now: () => number;
   persistRecord: (next: OutboxRecord) => Promise<void>;
+  isDiscarded?: () => boolean;
 }): Promise<OutboxRecord> {
   let current = params.record;
   let currentAttachments = current.attachments ?? [];
@@ -65,12 +66,14 @@ export async function uploadPendingOutboxAttachments(params: {
   }
 
   for (let i = 0; i < currentAttachments.length; i += 1) {
+    if (params.isDiscarded?.()) return current;
     const att = currentAttachments[i]!;
     if (att.uploadedPath) continue;
     const body =
       typeof att.compressedBlob.arrayBuffer === "function"
         ? new Uint8Array(await att.compressedBlob.arrayBuffer())
         : att.compressedBlob;
+    if (params.isDiscarded?.()) return current;
     const saved = await params.request<{ path?: string }>(
       `/api/attachments?uploadId=${encodeURIComponent(att.uploadId)}`,
       {
@@ -80,6 +83,7 @@ export async function uploadPendingOutboxAttachments(params: {
         body,
       },
     );
+    if (params.isDiscarded?.()) return current;
     if (!saved?.path || typeof saved.path !== "string") {
       throw new Error("upload returned an invalid response");
     }
@@ -96,6 +100,7 @@ export async function uploadPendingOutboxAttachments(params: {
     await params.persistRecord(current);
   }
 
+  if (params.isDiscarded?.()) return current;
   if (!current.composedText) {
     const raw = current.rawText ?? current.text;
     const readyImages: ImageAttachment[] = currentAttachments.map((att) => ({

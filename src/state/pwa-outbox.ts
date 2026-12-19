@@ -20,6 +20,8 @@ import {
   OUTBOX_MAX_AUTO_ATTEMPTS,
   OUTBOX_TEXT_POST_TIMEOUT_MS,
   StaleOutboxLeaseError,
+  buildOutboxSendRequest,
+  buildQueuedOutboxRecord,
   classifyOutboxError,
   jitteredAutoRetryDelayMs,
   makeOutboxLeaseKey,
@@ -46,7 +48,21 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   const pendingWaitReady = new Map<string, () => Promise<void>>();
   const activeRecords = new Map<string, OutboxRecord>();
   const priorRecords = new Map<string, OutboxRecord>();
+  const inFlightOpsBySendId = new Map<string, number>();
+  const discardedSendIds = new Set<string>();
   const listeners = new Set<() => void>();
+  const enterInFlightOp = (sendId: string) => {
+    inFlightOpsBySendId.set(sendId, (inFlightOpsBySendId.get(sendId) ?? 0) + 1);
+  };
+  const leaveInFlightOp = (sendId: string) => {
+    const remaining = (inFlightOpsBySendId.get(sendId) ?? 0) - 1;
+    if (remaining > 0) {
+      inFlightOpsBySendId.set(sendId, remaining);
+    } else {
+      inFlightOpsBySendId.delete(sendId);
+      discardedSendIds.delete(sendId);
+    }
+  };
   let authPaused = false;
   let activeOwnerKeyCache: string | null = null;
   let summaryCache: OutboxSummary = {
@@ -230,6 +246,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     lease: OutboxLeaseHandle | null,
     next: OutboxRecord,
   ): Promise<void> => {
+    if (discardedSendIds.has(next.sendId)) return;
     if (lease) {
       await mutateWithFencedLease(lease, (store) => {
         store.put(next);
@@ -246,43 +263,14 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
         }
       }
     }
+    if (discardedSendIds.has(next.sendId)) return;
     syncRecordToMirror(next);
   };
 
   const sendOutboxHttp = async (record: OutboxRecord) => {
     const request = deps.apiRequest ?? api;
-    const messageText = record.composedText ?? record.text;
-    if (record.targetKind === "bot") {
-      return request(`/api/bots/${record.targetId}/messages`, {
-        method: "POST",
-        timeoutMs: OUTBOX_TEXT_POST_TIMEOUT_MS,
-        body: JSON.stringify({
-          text: messageText,
-          replyToId: record.replyToId,
-          threadId: record.threadId,
-          sendId: record.sendId,
-          ...(record.dataContext ? { dataContext: record.dataContext } : {}),
-          ...(record.pointed?.length ? { pointed: record.pointed } : {}),
-          ...(record.openPage ? { openPage: record.openPage } : {}),
-          ...(record.mode === "goal" ? { mode: "goal" } : {}),
-          ...(record.followUp ? { followUp: record.followUp } : {}),
-          ...(record.mentions?.length ? { mentions: record.mentions } : {}),
-        }),
-      });
-    }
-    return request(`/api/groups/${record.targetId}/messages`, {
-      method: "POST",
-      timeoutMs: OUTBOX_TEXT_POST_TIMEOUT_MS,
-      body: JSON.stringify({
-        text: messageText,
-        replyToId: record.replyToId,
-        threadId: record.threadId,
-        sendId: record.sendId,
-        mode: record.mode ?? "chat",
-        ...(record.mentions?.length ? { mentions: record.mentions } : {}),
-        ...(record.pointed?.length ? { pointed: record.pointed } : {}),
-      }),
-    });
+    const { path, body } = buildOutboxSendRequest(record);
+    return request(path, { method: "POST", timeoutMs: OUTBOX_TEXT_POST_TIMEOUT_MS, body });
   };
 
   const reconcileAcceptedBody = (record: OutboxRecord, body: any) => {
@@ -338,9 +326,9 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
             return;
           }
 
-          if (recordArrived(head)) {
+          if (discardedSendIds.has(head.sendId) || recordArrived(head)) {
             await deleteRecordFencedOrDirect(lease, head.sendId);
-            autoAttempts.delete(leaseKey);
+            if (!discardedSendIds.has(head.sendId)) autoAttempts.delete(leaseKey);
             continue;
           }
 
@@ -361,6 +349,12 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
             return;
           }
 
+          const dropIfDiscarded = async (sendId: string): Promise<boolean> => {
+            if (!discardedSendIds.has(sendId)) return false;
+            await deleteRecordFencedOrDirect(lease, sendId);
+            return true;
+          };
+
           const isRecoveryOrRetry =
             head.status === "sending" || head.status === "resending" || head.status === "failed";
           const nextStatus: OutboxStatus = isRecoveryOrRetry ? "resending" : "sending";
@@ -369,159 +363,179 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
             status: nextStatus,
             updatedAt: ts,
           };
-          await updateRecordFencedOrDirect(lease, inFlightRecord);
-
-          if (!isOnline()) {
-            const failedOffline: OutboxRecord = {
-              ...inFlightRecord,
-              status: "failed",
-              updatedAt: now(),
-              lastError: t("liveConnection.offline"),
-              lastErrorCode: "offline",
-            };
-            await updateRecordFencedOrDirect(lease, failedOffline);
-            return;
-          }
-
+          enterInFlightOp(inFlightRecord.sendId);
           try {
-            if (inFlightRecord.attachments?.length && !inFlightRecord.composedText) {
-              inFlightRecord = await uploadPendingOutboxAttachments({
-                record: inFlightRecord,
-                request: deps.apiRequest ?? api,
-                now,
-                persistRecord: async (next) => {
-                  inFlightRecord = next;
-                  await updateRecordFencedOrDirect(lease, next);
-                },
-              });
-            }
-            const waitReady = pendingWaitReady.get(inFlightRecord.sendId);
-            if (waitReady) {
-              pendingWaitReady.delete(inFlightRecord.sendId);
-              await waitReady();
-            } else if (deps.waitExecutionSettings) {
-              await deps.waitExecutionSettings(inFlightRecord);
-            }
-            const body = await sendOutboxHttp(inFlightRecord);
-            reconcileAcceptedBody(inFlightRecord, body);
-            await deleteRecordFencedOrDirect(lease, inFlightRecord.sendId);
-            autoAttempts.delete(leaseKey);
-            clearThreadRetryTimer(ownerKey, threadId);
-            // Subsequent items in the same thread become eligible to drain immediately.
-            options = { ...options, retryFailed: true };
-          } catch (error) {
-            if (error instanceof StaleOutboxLeaseError) return;
-            if (recordArrived(inFlightRecord)) {
-              await deleteRecordFencedOrDirect(lease, inFlightRecord.sendId);
-              autoAttempts.delete(leaseKey);
-              continue;
-            }
-            const classified = classifyOutboxError(error);
-            if (classified.kind === "auth") {
-              authPaused = true;
-              clearThreadRetryTimer(ownerKey, threadId);
-              await updateRecordFencedOrDirect(lease, {
+            await updateRecordFencedOrDirect(lease, inFlightRecord);
+            if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+
+            if (!isOnline()) {
+              const failedOffline: OutboxRecord = {
                 ...inFlightRecord,
                 status: "failed",
                 updatedAt: now(),
-                lastError: classified.message,
-                lastErrorCode: classified.code ?? "unauthorized",
-              });
+                lastError: t("liveConnection.offline"),
+                lastErrorCode: "offline",
+              };
+              await updateRecordFencedOrDirect(lease, failedOffline);
+              if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
               return;
             }
-            if (classified.kind === "terminal") {
-              await updateRecordFencedOrDirect(lease, {
+
+            try {
+              if (inFlightRecord.attachments?.length && !inFlightRecord.composedText) {
+                inFlightRecord = await uploadPendingOutboxAttachments({
+                  record: inFlightRecord,
+                  request: deps.apiRequest ?? api,
+                  now,
+                  isDiscarded: () => discardedSendIds.has(inFlightRecord.sendId),
+                  persistRecord: async (next) => {
+                    inFlightRecord = next;
+                    if (!discardedSendIds.has(next.sendId)) await updateRecordFencedOrDirect(lease, next);
+                  },
+                });
+              }
+              if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+              const waitReady = pendingWaitReady.get(inFlightRecord.sendId);
+              if (waitReady) {
+                pendingWaitReady.delete(inFlightRecord.sendId);
+                await waitReady();
+              } else if (deps.waitExecutionSettings) {
+                await deps.waitExecutionSettings(inFlightRecord);
+              }
+              if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+              const body = await sendOutboxHttp(inFlightRecord);
+              if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+              reconcileAcceptedBody(inFlightRecord, body);
+              await deleteRecordFencedOrDirect(lease, inFlightRecord.sendId);
+              autoAttempts.delete(leaseKey);
+              clearThreadRetryTimer(ownerKey, threadId);
+              // Subsequent items in the same thread become eligible to drain immediately.
+              options = { ...options, retryFailed: true };
+            } catch (error) {
+              if (error instanceof StaleOutboxLeaseError) throw error;
+              if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+              if (recordArrived(inFlightRecord)) {
+                await deleteRecordFencedOrDirect(lease, inFlightRecord.sendId);
+                autoAttempts.delete(leaseKey);
+                continue;
+              }
+              const classified = classifyOutboxError(error);
+              if (classified.kind === "auth") {
+                authPaused = true;
+                clearThreadRetryTimer(ownerKey, threadId);
+                await updateRecordFencedOrDirect(lease, {
+                  ...inFlightRecord,
+                  status: "failed",
+                  updatedAt: now(),
+                  lastError: classified.message,
+                  lastErrorCode: classified.code ?? "unauthorized",
+                });
+                if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+                return;
+              }
+              if (classified.kind === "terminal") {
+                await updateRecordFencedOrDirect(lease, {
+                  ...inFlightRecord,
+                  status: "rejected",
+                  updatedAt: now(),
+                  attemptCount: inFlightRecord.attemptCount + 1,
+                  lastError: classified.message,
+                  ...(classified.code ? { lastErrorCode: classified.code } : {}),
+                });
+                if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+                continue;
+              }
+              const usedAuto = autoAttempts.get(leaseKey) ?? 0;
+              const canAuto = isOnline() && usedAuto < OUTBOX_MAX_AUTO_ATTEMPTS;
+              const delayMs = canAuto
+                ? jitteredAutoRetryDelayMs(usedAuto, classified.retryAfterMs, random)
+                : classified.retryAfterMs;
+              const failedRecord: OutboxRecord = {
                 ...inFlightRecord,
-                status: "rejected",
+                status: "failed",
                 updatedAt: now(),
                 attemptCount: inFlightRecord.attemptCount + 1,
                 lastError: classified.message,
                 ...(classified.code ? { lastErrorCode: classified.code } : {}),
-              });
-              continue;
+                ...(delayMs !== undefined ? { nextRetryAt: now() + delayMs } : {}),
+              };
+              await updateRecordFencedOrDirect(lease, failedRecord);
+              if (await dropIfDiscarded(inFlightRecord.sendId)) continue;
+              if (canAuto && delayMs !== undefined) {
+                autoAttempts.set(leaseKey, usedAuto + 1);
+                scheduleThreadRetry(ownerKey, threadId, delayMs);
+              }
+              return;
             }
-            const usedAuto = autoAttempts.get(leaseKey) ?? 0;
-            const canAuto = isOnline() && usedAuto < OUTBOX_MAX_AUTO_ATTEMPTS;
-            const delayMs = canAuto
-              ? jitteredAutoRetryDelayMs(usedAuto, classified.retryAfterMs, random)
-              : classified.retryAfterMs;
-            const failedRecord: OutboxRecord = {
-              ...inFlightRecord,
-              status: "failed",
-              updatedAt: now(),
-              attemptCount: inFlightRecord.attemptCount + 1,
-              lastError: classified.message,
-              ...(classified.code ? { lastErrorCode: classified.code } : {}),
-              ...(delayMs !== undefined ? { nextRetryAt: now() + delayMs } : {}),
-            };
-            await updateRecordFencedOrDirect(lease, failedRecord);
-            if (canAuto && delayMs !== undefined) {
-              autoAttempts.set(leaseKey, usedAuto + 1);
-              scheduleThreadRetry(ownerKey, threadId, delayMs);
-            }
-            return;
+          } finally {
+            leaveInFlightOp(inFlightRecord.sendId);
           }
         }
       });
     } catch (error) {
-      if (error instanceof StaleOutboxLeaseError) return;
+      if (error instanceof StaleOutboxLeaseError) {
+        await reloadFromDb(currentOwnerKey() ?? ownerKey).catch(() => {});
+        return;
+      }
     }
   };
 
   const enqueue = async (input: EnqueueOutboxInput): Promise<OutboxRecord> => {
-    const ts = now();
-    let record: OutboxRecord = {
-      sendId: input.sendId,
-      ownerKey: input.ownerKey,
-      threadId: input.threadId,
-      targetKind: input.targetKind,
-      targetId: input.targetId,
-      seq: 1,
-      text: input.text,
-      ...(input.rawText !== undefined ? { rawText: input.rawText } : {}),
-      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
-      ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
-      ...(input.dataContext !== undefined ? { dataContext: input.dataContext } : {}),
-      ...(input.pointed?.length ? { pointed: input.pointed } : {}),
-      ...(input.pointedChips?.length ? { pointedChips: input.pointedChips } : {}),
-      ...(input.openPage !== undefined ? { openPage: input.openPage } : {}),
-      ...(input.mode !== undefined ? { mode: input.mode } : {}),
-      ...(input.followUp !== undefined ? { followUp: input.followUp } : {}),
-      ...(input.mentions?.length ? { mentions: input.mentions } : {}),
-      status: "queued",
-      createdAt: ts,
-      updatedAt: ts,
-      attemptCount: 0,
-    };
-    if (!activeRecords.has(input.sendId)) syncRecordToMirror(record);
-    const db = await openDb().catch(() => null);
-
-    if (db) {
-      try {
-        const tx = db.transaction(OMB_PWA_OUTBOX_STORE, "readwrite");
-        const store = tx.objectStore(OMB_PWA_OUTBOX_STORE);
-        const existing = (await requestPromise(store.get(input.sendId))) as OutboxRecord | undefined;
-        if (existing) {
-          await transactionDone(tx);
-          syncRecordToMirror(existing);
-          return existing;
-        }
-        const threadRows = await readThreadOutboxFromStore(store, input.ownerKey, input.threadId);
-        const maxSeq = threadRows.reduce((max, row) => Math.max(max, row.seq), 0);
-        record = { ...record, seq: maxSeq + 1 };
-        store.put(record);
-        await transactionDone(tx);
-      } finally {
-        db.close();
+    discardedSendIds.delete(input.sendId);
+    enterInFlightOp(input.sendId);
+    try {
+      let record = buildQueuedOutboxRecord(input, now());
+      if (!activeRecords.has(input.sendId)) syncRecordToMirror(record);
+      const db = await openDb().catch(() => null);
+      if (discardedSendIds.has(input.sendId)) {
+        db?.close();
+        deleteFromMirror(input.sendId);
+        return record;
       }
-    } else {
-      const maxSeq = [...activeRecords.values()]
-        .filter((row) => row.ownerKey === input.ownerKey && row.threadId === input.threadId)
-        .reduce((max, row) => Math.max(max, row.seq), 0);
-      record = { ...record, seq: maxSeq + 1 };
+
+      if (db) {
+        try {
+          const tx = db.transaction(OMB_PWA_OUTBOX_STORE, "readwrite");
+          const store = tx.objectStore(OMB_PWA_OUTBOX_STORE);
+          const existing = (await requestPromise(store.get(input.sendId))) as OutboxRecord | undefined;
+          if (discardedSendIds.has(input.sendId)) {
+            await transactionDone(tx);
+            deleteFromMirror(input.sendId);
+            return record;
+          }
+          if (existing) {
+            await transactionDone(tx);
+            syncRecordToMirror(existing);
+            return existing;
+          }
+          const threadRows = await readThreadOutboxFromStore(store, input.ownerKey, input.threadId);
+          if (discardedSendIds.has(input.sendId)) {
+            await transactionDone(tx);
+            deleteFromMirror(input.sendId);
+            return record;
+          }
+          const maxSeq = threadRows.reduce((max, row) => Math.max(max, row.seq), 0);
+          record = { ...record, seq: maxSeq + 1 };
+          store.put(record);
+          await transactionDone(tx);
+        } finally {
+          db.close();
+        }
+      } else {
+        const maxSeq = [...activeRecords.values()]
+          .filter((row) => row.ownerKey === input.ownerKey && row.threadId === input.threadId)
+          .reduce((max, row) => Math.max(max, row.seq), 0);
+        record = { ...record, seq: maxSeq + 1 };
+      }
+      if (discardedSendIds.has(input.sendId)) {
+        await deleteRecordFencedOrDirect(null, input.sendId).catch(() => {});
+        return record;
+      }
+      syncRecordToMirror(record);
+      return record;
+    } finally {
+      leaveInFlightOp(input.sendId);
     }
-    syncRecordToMirror(record);
-    return record;
   };
 
   const enqueueAndDrain = async (
@@ -530,7 +544,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   ): Promise<OutboxRecord> => {
     if (waitReady) pendingWaitReady.set(input.sendId, waitReady);
     const record = await enqueue(input);
-    void drainThread(record.ownerKey, record.threadId);
+    if (activeRecords.has(record.sendId)) void drainThread(record.ownerKey, record.threadId);
     return record;
   };
 
@@ -611,7 +625,13 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   };
 
   const discardSend = async (sendId: string): Promise<void> => {
+    if (inFlightOpsBySendId.has(sendId)) discardedSendIds.add(sendId);
     const record = activeRecords.get(sendId) ?? priorRecords.get(sendId);
+    releaseOutboxAttachmentPreviews(record);
+    if (record) {
+      clearThreadRetryTimer(record.ownerKey, record.threadId);
+      autoAttempts.delete(makeOutboxLeaseKey(record.ownerKey, record.threadId));
+    }
     const db = await openDb().catch(() => null);
     if (db) {
       try {
@@ -624,6 +644,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     }
     deleteFromMirror(sendId);
     pendingWaitReady.delete(sendId);
+    if (!inFlightOpsBySendId.has(sendId)) discardedSendIds.delete(sendId);
     if (record) {
       dispatchStore({ type: "optimisticMessageRemoved", threadId: record.threadId, sendId });
       // Discarding a blocked head frees subsequent queued items in the same thread.
@@ -841,6 +862,8 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     clearOutboxPreviewCacheForTests();
     activeRecords.clear();
     priorRecords.clear();
+    inFlightOpsBySendId.clear();
+    discardedSendIds.clear();
     activeOwnerKeyCache = null;
     authPaused = false;
     deps = { ...nextDeps };
@@ -859,6 +882,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     getRecord: (sendId: string | undefined): OutboxRecord | undefined =>
       sendId ? activeRecords.get(sendId) : undefined,
     getSummary: (): OutboxSummary => summaryCache,
+    getDiscardedCountForTests: () => discardedSendIds.size,
     isAuthPaused: () => authPaused,
     setBootRecords: (ownerKey: string, records: OutboxRecord[]) => {
       setMirrorFromRows(ownerKey, records);
