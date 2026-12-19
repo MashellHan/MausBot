@@ -11,6 +11,7 @@ import { loadConfig as loadRelayConfig } from "../../infra/pwa-relay/src/config.
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
+import { OMB_PWA_DB_NAME, OMB_PWA_DB_VERSION } from "../../src/lib/pwa-auth-store.ts";
 import { ensureUiBrowser } from "./control-omb-ui.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -298,7 +299,7 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
 
           const bootState = await page1.evalJs(`(async () => {
             const db = await new Promise((resolve, reject) => {
-              const r = indexedDB.open("omb-pwa-v1", 3);
+              const r = indexedDB.open(${JSON.stringify(OMB_PWA_DB_NAME)}, ${OMB_PWA_DB_VERSION});
               r.onsuccess = () => resolve(r.result);
               r.onerror = () => reject(r.error);
             });
@@ -367,6 +368,100 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           expect(
             storedMessages.messages.filter((m) => m.role === "user" && m.text === "Remote PWA E2E message"),
           ).toHaveLength(1);
+
+          // Narrow 390x844 mobile shell interaction loop: drawer <-> chat, Home -> Profile (with locale switch + reload) -> Notifications -> Mini Apps -> Home.
+          expect(await page1.evalJs('document.querySelector("[data-pwa-bottom-nav]") === null')).toBe(true);
+          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
+                ),
+              { timeout: 10_000 },
+            )
+            .toBe(true);
+
+          await page1.evalJs(`document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(bot.id)}]`)})?.click()`);
+          await expect.poll(() => page1.evalJs('document.querySelector("[data-pwa-bottom-nav]") === null'), { timeout: 10_000 }).toBe(true);
+
+          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
+          await expect
+            .poll(() => page1.evalJs('document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page"'), {
+              timeout: 10_000,
+            })
+            .toBe(true);
+
+          await page1.evalJs('document.querySelector(\'[data-pwa-tab="profile"]\')?.click()');
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'Boolean(document.querySelector(\'[data-testid="pwa-profile-view"]\')) && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
+                ),
+              { timeout: 10_000 },
+            )
+            .toBe(true);
+
+          await page1.evalJs(`(() => {
+            const sel = document.querySelector('[data-testid="pwa-profile-view"] select[aria-label="App language"]');
+            const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
+            setter.call(sel, "zh");
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+          })()`);
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'document.documentElement.lang === "zh" && localStorage.getItem("omb-language") === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料"',
+                ),
+              { timeout: 10_000 },
+            )
+            .toBe(true);
+
+          await page1.req("Page.reload");
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'document.documentElement.lang === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料" && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
+                ),
+              { timeout: 25_000 },
+            )
+            .toBe(true);
+
+          await page1.evalJs('document.querySelector(\'[data-pwa-tab="notifications"]\')?.click()');
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'Boolean(document.querySelector(\'[data-testid="pwa-notifications-view"]\')) && document.querySelector(\'[data-pwa-tab="notifications"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
+                ),
+              { timeout: 10_000 },
+            )
+            .toBe(true);
+
+          await page1.evalJs('document.querySelector(\'[data-pwa-tab="mini-apps"]\')?.click()');
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'document.querySelector(\'[data-testid="pwa-mini-apps-view"]\')?.getAttribute("data-view") === "grid" && document.querySelector(\'[data-pwa-tab="mini-apps"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
+                ),
+              { timeout: 10_000 },
+            )
+            .toBe(true);
+
+          await page1.evalJs('document.querySelector(\'[data-pwa-tab="home"]\')?.click()');
+          await expect
+            .poll(
+              () =>
+                page1.evalJs(
+                  'Boolean(document.querySelector("[data-sidebar-root]")) && document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
+                ),
+              { timeout: 10_000 },
+            )
+            .toBe(true);
           expect(page1.exceptions).toEqual([]);
         } finally {
           await page1.dispose();
