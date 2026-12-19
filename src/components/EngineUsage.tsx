@@ -7,7 +7,7 @@ import { useComposerLayout } from "@/lib/composer-layout";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import {
-  limitLine, limitsCheckedAt, loadLimits, releaseLimit, reportsUsage, resetTime, usageBars, usageRows, usageTone, useEngineLimits, USAGE_BARS, windowLabel,
+  limitForModel, limitLine, limitsCheckedAt, loadLimits, releaseLimit, reportsUsage, resetTime, usageBars, usageRows, usageTone, useEngineLimits, USAGE_BARS, windowLabel,
   type EngineLimit, type UsageTone,
 } from "@/lib/limit-resets";
 import type { Routine } from "@/lib/routines";
@@ -71,9 +71,10 @@ export function usePastLimitNotice(tool: NonNullable<Message["tool"]>, messageAt
   );
 }
 
-function useEngineUsage(engine: string | undefined): EngineLimit | undefined {
+export function useEngineUsage(engine: string | undefined, model?: string): EngineLimit | undefined {
+  const defaultModel = useStoreSelector((state) => (model === "default" && engine ? state.instances?.find((candidate) => candidate.instanceId === engine)?.models.default : undefined));
   const limit = useEngineLimits().find((candidate) => candidate.engine === engine);
-  return reportsUsage(limit) ? limit : undefined;
+  return reportsUsage(limit) ? limitForModel(limit, model === "default" ? defaultModel : model) : undefined;
 }
 
 const BAR_STEP = 4;
@@ -266,8 +267,8 @@ function UsageCard({ limit, anchor, onEnter, onLeave }: { limit: EngineLimit; an
 /** The usage left as bars inside the model button, with every window in a card on hover. `compact` hides the bars in
  * the narrow chat header while there is plenty left. The words are in the button's name for screen readers, and the
  * same rows open at the top of the model menu for keyboard and touch. */
-export function UsageBars({ engine, compact = false, hover = true, className }: { engine: string | undefined; compact?: boolean; hover?: boolean; className?: string }) {
-  const limit = useEngineUsage(engine);
+export function UsageBars({ engine, model, compact = false, hover = true, className }: { engine: string | undefined; model?: string; compact?: boolean; hover?: boolean; className?: string }) {
+  const limit = useEngineUsage(engine, model);
   // The person may ask a bot for one ring instead (src/lib/composer-layout.ts); a click on it opens Spending.
   const ring = useComposerLayout().usage === "ring", dispatch = useStoreDispatch();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -310,9 +311,9 @@ export function UsageMenuRows({ engine }: { engine: string | undefined }) {
 }
 
 /** A phone's header has no model button: near or at the limit, the bars stand alone and open the bot's model. */
-export function UsageAlert({ engine }: { engine: string | undefined }) {
+export function UsageAlert({ engine, model }: { engine: string | undefined; model?: string }) {
   const dispatch = useStoreDispatch();
-  const limit = useEngineUsage(engine);
+  const limit = useEngineUsage(engine, model);
   if (!limit || usageTone(limit) === "fine") return null;
   const line = limitLine(limit, Date.now(), ", ");
   return (

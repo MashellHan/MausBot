@@ -752,7 +752,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
             <ChatStopButton onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })} />
           )}
           <ThreadContextWarning bot={bot} messages={messages} />
-          {phone && !remotePwa && <UsageAlert engine={bot.modelSelection?.instanceId} />}
+          {phone && !remotePwa && <UsageAlert engine={bot.modelSelection?.instanceId} model={bot.modelSelection?.model} />}
           {!remotePwa && (!phone || remoteClient) && (!raw || remoteClient) && <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} folded={state.settingsOpen || state.computerOpen} />}
           {!remotePwa && <LiveCallChip currentBotId={bot.id} onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, store.state(), showThreads)} />}{!phoneMenu && !remotePwa && <WatchScreenButton botId={bot.id} messages={messages} liveTools={liveTools} place={place} />}
           {!remotePwa && <PinnedMessagesMenu

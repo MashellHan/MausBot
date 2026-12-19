@@ -55,6 +55,7 @@ export interface MenuGroup {
 
 export interface MenuCurrent {
   instance?: InstanceInfo;
+  model?: string;
   label: string;
   title: string;
   meta?: string;
@@ -173,6 +174,7 @@ function currentRow(input: SimpleMenuInput): MenuCurrent {
   const detail = localModelDetail(option?.local);
   const row = {
     instance: active,
+    model: selection.model,
     label: display.text,
     title: `${active ? `${engineDisplayName(active)} · ${titleBase}${display.tier ? ` · ${display.tier}` : ""}` : name}${detail ? ` · ${detail}` : ""}`,
     warning: false,
