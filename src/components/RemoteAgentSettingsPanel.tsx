@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStoreDispatch } from "@/state/store-select";
 import { Bell, ChevronLeft, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 
@@ -8,7 +8,7 @@ import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { VoiceSettings } from "./VoiceSettings";
 import { Switch } from "./SettingsPrimitives";
 import { BotAvatar } from "./Avatar";
-import { imageAttachmentFromFile } from "@/lib/composer-attachments";
+import { discardUnsentUpload, imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { t } from "@/lib/i18n";
@@ -16,6 +16,12 @@ import { t } from "@/lib/i18n";
 type RemoteProfilePatch = Partial<
   Pick<Bot, "name" | "title" | "description" | "avatarUrl" | "avatarCrop" | "voice" | "speakReplies" | "notifications">
 >;
+
+type BotPatchQueue = {
+  pending: RemoteProfilePatch | null;
+  running: Promise<void> | null;
+  gen: number;
+};
 
 export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
   bot: Bot;
@@ -27,52 +33,111 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
-  const pendingPatch = useRef<RemoteProfilePatch | null>(null);
-  const patchQueue = useRef<Promise<void> | null>(null);
+  const queuesRef = useRef(new Map<string, BotPatchQueue>());
+  const uploadAbortRef = useRef<AbortController | null>(null);
+  const lifecycleRef = useRef({ botId: bot.id, gen: 0, mounted: true });
+
+  const isCurrent = (targetBotId: string, gen: number) =>
+    lifecycleRef.current.mounted &&
+    lifecycleRef.current.botId === targetBotId &&
+    lifecycleRef.current.gen === gen;
+
+  useEffect(() => {
+    lifecycleRef.current.mounted = true;
+    return () => {
+      lifecycleRef.current.mounted = false;
+      lifecycleRef.current.gen += 1;
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lifecycleRef.current.botId === bot.id) return;
+    lifecycleRef.current.botId = bot.id;
+    lifecycleRef.current.gen += 1;
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
+    setSaving(Boolean(queuesRef.current.get(bot.id)?.running));
+    setUploading(false);
+    setError("");
+    if (avatarInput.current) avatarInput.current.value = "";
+  }, [bot.id]);
 
   const close = () => dispatch({ type: "toggleSettings", open: false });
-  const patch = (next: RemoteProfilePatch): Promise<void> => {
-    pendingPatch.current = { ...pendingPatch.current, ...next };
-    if (patchQueue.current) return patchQueue.current;
-    setSaving(true);
-    setError("");
+  const patch = (
+    next: RemoteProfilePatch,
+    targetBotId = bot.id,
+    expectedGen = lifecycleRef.current.gen,
+  ): Promise<void> => {
+    const queue = queuesRef.current.get(targetBotId) ?? { pending: null, running: null, gen: expectedGen };
+    queuesRef.current.set(targetBotId, queue);
+    queue.pending = { ...queue.pending, ...next };
+    queue.gen = expectedGen;
+    if (queue.running) return queue.running;
+    if (isCurrent(targetBotId, expectedGen)) {
+      setSaving(true);
+      setError("");
+    }
     const drain = async () => {
-      while (pendingPatch.current) {
-        const current = pendingPatch.current;
-        pendingPatch.current = null;
-        setError("");
+      while (queue.pending) {
+        const current = queue.pending;
+        const attemptGen = queue.gen;
+        queue.pending = null;
+        if (isCurrent(targetBotId, attemptGen)) setError("");
         try {
-          const result: { bot: Bot } = await api(`/api/bots/${bot.id}/profile`, {
+          const result: { bot: Bot } = await api(`/api/bots/${targetBotId}/profile`, {
             method: "PATCH",
             body: JSON.stringify(current),
           });
           dispatch({ type: "botPatched", bot: result.bot });
         } catch (cause) {
-          setError(cause instanceof Error ? cause.message : t("remoteAgent.updateFailed"));
+          if (isCurrent(targetBotId, attemptGen)) {
+            setError(cause instanceof Error ? cause.message : t("remoteAgent.updateFailed"));
+          }
         }
       }
     };
-    patchQueue.current = drain().finally(() => {
-      patchQueue.current = null;
-      setSaving(false);
+    queue.running = drain().finally(() => {
+      queue.running = null;
+      if (!queue.pending) queuesRef.current.delete(targetBotId);
+      if (lifecycleRef.current.mounted && lifecycleRef.current.botId === targetBotId) {
+        setSaving(false);
+      }
     });
-    return patchQueue.current;
+    return queue.running;
   };
 
   const uploadAvatar = async (file: File | undefined) => {
     if (!file) return;
+    const targetBotId = bot.id;
+    const avatarCrop = bot.avatarCrop === "square" ? "square" : "circle";
+    const gen = lifecycleRef.current.gen;
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setUploading(true);
     setError("");
     try {
-      const saved = await imageAttachmentFromFile(file);
+      const saved = await imageAttachmentFromFile(file, undefined, { signal: controller.signal });
+      if (!isCurrent(targetBotId, gen) || controller.signal.aborted) {
+        if (saved) discardUnsentUpload(saved);
+        return;
+      }
       const avatarUrl = saved ? botAvatarUrlFromStoredPath(saved.path) : null;
       if (!avatarUrl) throw new Error(t("settings.profile.avatar.invalidType"));
-      await patch({ avatarUrl, avatarCrop: bot.avatarCrop === "square" ? "square" : "circle" });
+      await patch({ avatarUrl, avatarCrop }, targetBotId, gen);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent(targetBotId, gen) && !controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
     } finally {
-      setUploading(false);
-      if (avatarInput.current) avatarInput.current.value = "";
+      const active = uploadAbortRef.current === controller;
+      if (active) uploadAbortRef.current = null;
+      if (active && isCurrent(targetBotId, gen)) {
+        setUploading(false);
+        if (avatarInput.current) avatarInput.current.value = "";
+      }
     }
   };
 
