@@ -76,8 +76,13 @@ export function useManagedSkills(bot: Bot) {
   const assignmentBusy = useRef(false);
   /** What the last "use on all bots" left to say: bots that keep a different copy of their own. */
   const [note, setNote] = useState("");
+  const lifecycleRef = useRef({ gen: 0, mounted: true });
+  const currentBotGen = () => lifecycleRef.current.gen;
+  const isCurrentBot = (gen: number) => lifecycleRef.current.mounted && gen === lifecycleRef.current.gen;
 
   const refresh = async (cancelled?: () => boolean) => {
+    const gen = currentBotGen();
+    const stale = () => !isCurrentBot(gen) || Boolean(cancelled?.());
     try {
       const result = (await api(`/api/bots/${bot.id}/skills`)) as {
         skills?: ManagedSkill[];
@@ -85,7 +90,7 @@ export function useManagedSkills(bot: Bot) {
         library?: LibraryPoolSkill[];
         assignedSkills?: string[];
       };
-      if (cancelled?.()) return;
+      if (stale()) return;
       setSkills(result.skills ?? []);
       setStaged(result.staged ?? []);
       setLibraryPool(result.library ?? []);
@@ -93,67 +98,84 @@ export function useManagedSkills(bot: Bot) {
       setAddFromLibrary("");
       setError("");
     } catch (cause) {
-      if (!cancelled?.()) setError(cause instanceof Error ? cause.message : t("skills.error.loadLearned"));
+      if (!stale()) setError(cause instanceof Error ? cause.message : t("skills.error.loadLearned"));
     } finally {
-      if (!cancelled?.()) setLoading(false);
+      if (!stale()) setLoading(false);
     }
   };
 
   useEffect(() => {
-    let cancelled = false;
+    lifecycleRef.current.mounted = true;
+    const gen = ++lifecycleRef.current.gen;
+    assignmentBusy.current = false;
     setLoading(true);
+    setWorking("");
+    setError("");
+    setNote("");
     setReviewing(null);
-    void refresh(() => cancelled);
+    void refresh(() => !isCurrentBot(gen));
     return () => {
-      cancelled = true;
+      lifecycleRef.current.mounted = false;
+      lifecycleRef.current.gen += 1;
     };
   }, [bot.id]);
 
   const putAssignments = async (name: string, remove = false) => {
-    const listing = (await api(`/api/bots/${bot.id}/skills`)) as { assignedSkills?: string[] };
+    const gen = currentBotGen();
+    const targetBotId = bot.id;
+    const listing = (await api(`/api/bots/${targetBotId}/skills`)) as { assignedSkills?: string[] };
+    if (!isCurrentBot(gen)) return;
     const current = listing.assignedSkills ?? assignedSkills;
     const next = remove ? current.filter((skill) => skill !== name) : [...new Set([...current, name])];
-    await api(`/api/bots/${bot.id}/skills-library`, {
+    await api(`/api/bots/${targetBotId}/skills-library`, {
       method: "PUT",
       body: JSON.stringify({ skills: next }),
     });
-    await refresh();
+    if (!isCurrentBot(gen)) return;
+    await refresh(() => !isCurrentBot(gen));
   };
 
   const addToBot = async () => {
     const name = addFromLibrary.trim();
     if (!name || assignmentBusy.current) return;
+    const gen = currentBotGen();
     assignmentBusy.current = true;
     setWorking(name);
     setError("");
     try {
       await putAssignments(name);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.error.assign"));
+      if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.assign"));
     } finally {
-      assignmentBusy.current = false;
-      setWorking("");
+      if (isCurrentBot(gen)) {
+        assignmentBusy.current = false;
+        setWorking("");
+      }
     }
   };
 
   const toggle = async (skill: ManagedSkill) => {
+    const gen = currentBotGen();
+    const targetBotId = bot.id;
     setWorking(skill.name);
     setError("");
     try {
       // Native skills live in the engine's own folders, and one on all the person's bots is switched here for this bot
       // only: the switch only affects this bot.
       if (skill.origin === "native" || skill.allBots) {
-        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`, {
+        await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}`, {
           method: "PATCH",
           body: JSON.stringify({ enabled: !skill.enabled }),
         });
-        await refresh();
+        if (!isCurrentBot(gen)) return;
+        await refresh(() => !isCurrentBot(gen));
         return;
       }
       // A department passes the skill to all its bots: switching it off here opts this bot out, not the whole library.
       if (fromDepartment(skill) && skill.enabled) {
-        await api(`/api/bots/${bot.id}/skills-library/${encodeURIComponent(skill.name)}`, { method: "DELETE" });
-        await refresh();
+        await api(`/api/bots/${targetBotId}/skills-library/${encodeURIComponent(skill.name)}`, { method: "DELETE" });
+        if (!isCurrentBot(gen)) return;
+        await refresh(() => !isCurrentBot(gen));
         return;
       }
       if (skill.origin === "library" && skill.enabled) {
@@ -161,67 +183,76 @@ export function useManagedSkills(bot: Bot) {
           method: "PATCH",
           body: JSON.stringify({ enabled: !skill.enabled }),
         });
-        await refresh();
+        if (!isCurrentBot(gen)) return;
+        await refresh(() => !isCurrentBot(gen));
         return;
       }
       if (!skill.enabled) {
         // Security: a disabled import has not necessarily been reviewed; its integrity-checked bytes need one explicit
         // review before they reach the prompt.
-        const result = (await api(skill.origin === "library" ? `/api/skills-library/${encodeURIComponent(skill.name)}` : `/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`)) as { text?: string };
+        const result = (await api(skill.origin === "library" ? `/api/skills-library/${encodeURIComponent(skill.name)}` : `/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}`)) as { text?: string };
+        if (!isCurrentBot(gen)) return;
         if (!result.text) throw new Error(t("skills.error.contentsRelearn"));
         setReviewing({ skill, text: result.text });
         return;
       }
-      await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`, {
+      await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}`, {
         method: "PATCH",
         body: JSON.stringify({ enabled: false }),
       });
-      await refresh();
+      if (!isCurrentBot(gen)) return;
+      await refresh(() => !isCurrentBot(gen));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.error.update"));
+      if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.update"));
     } finally {
-      setWorking("");
+      if (isCurrentBot(gen)) setWorking("");
     }
   };
 
   const enableReviewed = async () => {
     if (!reviewing) return;
+    const gen = currentBotGen();
+    const targetBotId = bot.id;
     const { skill } = reviewing;
     setWorking(skill.name);
     setError("");
     try {
-      await api(skill.origin === "library" ? `/api/skills-library/${encodeURIComponent(skill.name)}` : `/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`, {
+      await api(skill.origin === "library" ? `/api/skills-library/${encodeURIComponent(skill.name)}` : `/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}`, {
         method: "PATCH",
         body: JSON.stringify({ enabled: true }),
       });
+      if (!isCurrentBot(gen)) return;
       setReviewing(null);
-      await refresh();
+      await refresh(() => !isCurrentBot(gen));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.error.enable"));
+      if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.enable"));
     } finally {
-      setWorking("");
+      if (isCurrentBot(gen)) setWorking("");
     }
   };
 
   /** Puts one of this bot's own skills on all of the person's bots; a bot with a different copy of its own keeps it. */
   const putOnAllBots = async (skill: ManagedSkill) => {
+    const gen = currentBotGen();
+    const targetBotId = bot.id;
     setWorking(skill.name);
     setError("");
     setNote("");
     try {
-      const result = (await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}/all-bots`, { method: "POST" })) as { kept?: string[] };
+      const result = (await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}/all-bots`, { method: "POST" })) as { kept?: string[] };
+      if (!isCurrentBot(gen)) return;
       if (result.kept?.length) setNote(t("skills.allBots.kept", { names: result.kept.join(", ") }));
-      await refresh();
+      await refresh(() => !isCurrentBot(gen));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.allBots.failed"));
+      if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.allBots.failed"));
     } finally {
-      setWorking("");
+      if (isCurrentBot(gen)) setWorking("");
     }
   };
 
   return {
     skills, staged, loading, working, setWorking, error, setError, note, reviewing, setReviewing, refresh, toggle, enableReviewed, putOnAllBots,
-    libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, putAssignments, addToBot,
+    libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, putAssignments, addToBot, currentBotGen, isCurrentBot,
   };
 }
 
@@ -392,7 +423,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
   const libraryOn = skillsLibraryEnabled(state.config);
   const {
     skills, staged, loading, working, setWorking, error, setError, note, reviewing, setReviewing, refresh, toggle, enableReviewed, putOnAllBots,
-    libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, addToBot,
+    libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, addToBot, currentBotGen, isCurrentBot,
   } = useManagedSkills(bot);
   const [viewing, setViewing] = useState<{ name: string; text: string } | null>(null);
   const { source, setSource, importing, imported, submit, canPick } = useSkillImport(bot.id, { refresh, setError }, t("skills.error.import"));
@@ -436,18 +467,21 @@ export function SkillsSection({ bot }: { bot: Bot }) {
   }, [bot.id]);
 
   const remove = async (skill: ManagedSkill) => {
+    const gen = currentBotGen();
+    const targetBotId = bot.id;
     if (skill.origin === "imported") {
       const stale = skill.sourceGone === true;
       if (!window.confirm(t(stale ? "skills.imported.removeStaleConfirm" : "skills.imported.removeConfirm", { name: skill.name }))) return;
       setWorking(skill.name);
       setError("");
       try {
-        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}${stale ? "?scope=all-bots" : ""}`, { method: "DELETE" });
-        await refresh();
+        await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}${stale ? "?scope=all-bots" : ""}`, { method: "DELETE" });
+        if (!isCurrentBot(gen)) return;
+        await refresh(() => !isCurrentBot(gen));
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t("skills.error.remove"));
+        if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.remove"));
       } finally {
-        setWorking("");
+        if (isCurrentBot(gen)) setWorking("");
       }
       return;
     }
@@ -458,13 +492,16 @@ export function SkillsSection({ bot }: { bot: Bot }) {
       setWorking(skill.name);
       setError("");
       try {
-        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`, { method: "DELETE" });
-        await refresh();
+        await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}`, { method: "DELETE" });
+        if (!isCurrentBot(gen)) return;
+        await refresh(() => !isCurrentBot(gen));
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t("skills.error.unassign"));
+        if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.unassign"));
       } finally {
-        assignmentBusy.current = false;
-        setWorking("");
+        if (isCurrentBot(gen)) {
+          assignmentBusy.current = false;
+          setWorking("");
+        }
       }
       return;
     }
@@ -472,24 +509,28 @@ export function SkillsSection({ bot }: { bot: Bot }) {
     setWorking(skill.name);
     setError("");
     try {
-      await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}${skill.allBots ? "/all-bots" : ""}`, { method: "DELETE" });
-      await refresh();
+      await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}${skill.allBots ? "/all-bots" : ""}`, { method: "DELETE" });
+      if (!isCurrentBot(gen)) return;
+      await refresh(() => !isCurrentBot(gen));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.error.remove"));
+      if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.remove"));
     } finally {
-      setWorking("");
+      if (isCurrentBot(gen)) setWorking("");
     }
   };
 
   const view = async (skill: ManagedSkill) => {
+    const gen = currentBotGen();
+    const targetBotId = bot.id;
     setError("");
     try {
       const result = skill.origin === "library"
         ? ((await api(`/api/skills-library/${encodeURIComponent(skill.name)}`)) as { text?: string })
-        : ((await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`)) as { text?: string });
+        : ((await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}`)) as { text?: string });
+      if (!isCurrentBot(gen)) return;
       setViewing({ name: skill.name, text: result.text ?? "" });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.error.load"));
+      if (isCurrentBot(gen)) setError(cause instanceof Error ? cause.message : t("skills.error.load"));
     }
   };
 

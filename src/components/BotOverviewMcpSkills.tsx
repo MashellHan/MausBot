@@ -36,6 +36,8 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
   const [probe, setProbe] = useState<Record<string, ProbeResult>>({});
   const mounted = useRef(true);
   const loadGen = useRef(0);
+  const botGenRef = useRef(0);
+  const isCurrentBot = (gen: number) => mounted.current && gen === botGenRef.current;
 
   const applyServers = useCallback((next: McpServerListing[] | undefined) => {
     const list = next ?? [];
@@ -46,20 +48,24 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
 
   const load = useCallback(async () => {
     const gen = ++loadGen.current;
+    const activeBotGen = botGenRef.current;
     setError(null);
     try {
       const result = (await api("/api/mcp/servers")) as { servers?: McpServerListing[] };
-      if (mounted.current && gen === loadGen.current) applyServers(result.servers);
+      if (mounted.current && gen === loadGen.current && activeBotGen === botGenRef.current) applyServers(result.servers);
     } catch (cause) {
-      if (mounted.current && gen === loadGen.current) setError(errorText(cause, t("botAccess.mcpRefreshError")));
+      if (mounted.current && gen === loadGen.current && activeBotGen === botGenRef.current) setError(errorText(cause, t("botAccess.mcpRefreshError")));
     } finally {
-      if (mounted.current && gen === loadGen.current) setLoading(false);
+      if (mounted.current && gen === loadGen.current && activeBotGen === botGenRef.current) setLoading(false);
     }
   }, [applyServers]);
 
   useEffect(() => {
     mounted.current = true;
+    botGenRef.current += 1;
     setLoading(true);
+    setBusy(null);
+    setError(null);
     setEditing(null);
     setProbe({});
     void load();
@@ -69,6 +75,7 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
     });
     return () => {
       mounted.current = false;
+      botGenRef.current += 1;
       loadGen.current += 1;
       unsub();
     };
@@ -77,37 +84,41 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
   const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
   const mountedNames = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
 
-  const patchBotMcp = (mcpServers: string[] | null) => {
-    dispatch?.({ type: "updateBot", botId: bot.id, patch: { mcpServers } });
+  const patchBotMcp = (mcpServers: string[] | null, targetBotId = bot.id) => {
+    dispatch?.({ type: "updateBot", botId: targetBotId, patch: { mcpServers } });
   };
 
   const toggleForBot = async (server: McpServerListing) => {
     if (bot.busy || busy !== null) return;
+    const gen = botGenRef.current;
+    const targetBotId = bot.id;
+    const initialMcpServers = bot.mcpServers;
     setError(null);
-    if (server.bot === bot.id && !server.enabled) {
+    if (server.bot === targetBotId && !server.enabled) {
       setBusy(`toggle:${server.name}`);
       try {
         const res = (await api(`/api/mcp/servers/${encodeURIComponent(server.name)}`, {
           method: "PATCH",
           body: JSON.stringify({ enabled: true }),
         })) as { servers?: McpServerListing[] };
-        if (!mounted.current) return;
+        if (!isCurrentBot(gen)) return;
         applyServers(res.servers);
-        if (bot.mcpServers != null && !bot.mcpServers.includes(server.name)) {
-          patchBotMcp([...bot.mcpServers, server.name]);
+        if (initialMcpServers != null && !initialMcpServers.includes(server.name)) {
+          patchBotMcp([...initialMcpServers, server.name], targetBotId);
         }
       } catch (cause) {
-        if (mounted.current) setError(errorText(cause, t("botAccess.mcpRefreshError")));
+        if (isCurrentBot(gen)) setError(errorText(cause, t("botAccess.mcpRefreshError")));
       } finally {
-        if (mounted.current) setBusy(null);
+        if (isCurrentBot(gen)) setBusy(null);
       }
       return;
     }
     if (!server.enabled) return;
-    patchBotMcp(mcpSwitch(servers, bot.mcpServers, server.name));
+    patchBotMcp(mcpSwitch(servers, initialMcpServers, server.name), targetBotId);
   };
 
   const testServer = async (name: string): Promise<ProbeResult> => {
+    const gen = botGenRef.current;
     setBusy(`test:${name}`);
     setError(null);
     setProbe((prev) => { const next = { ...prev }; delete next[name]; return next; });
@@ -117,7 +128,7 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
     } catch (cause) {
       result = { ok: false, error: errorText(cause, String(cause)), reason: "unreachable" };
     }
-    if (mounted.current) {
+    if (isCurrentBot(gen)) {
       setProbe((prev) => ({ ...prev, [name]: result }));
       setBusy(null);
     }
@@ -125,17 +136,20 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
   };
 
   const submitAdd = async (items: McpServerSubmission[]) => {
+    const gen = botGenRef.current;
+    const targetBotId = bot.id;
+    const initialMcpServers = bot.mcpServers;
     setBusy("save");
     setError(null);
     const added: string[] = [];
     try {
       for (const item of items) {
-        const scopedBody = addScope === "bot" ? { ...item.body, bot: bot.id } : item.body;
+        const scopedBody = addScope === "bot" ? { ...item.body, bot: targetBotId } : item.body;
         const body = item.ownKey
           ? { ...scopedBody, headers: Object.fromEntries(Object.keys((scopedBody.headers ?? {}) as Record<string, unknown>).map((key) => [key, ""])) }
           : scopedBody;
         const res = (await api("/api/mcp/servers", { method: "POST", body: JSON.stringify({ name: item.name, ...body }) })) as { servers?: McpServerListing[] };
-        applyServers(res.servers);
+        if (isCurrentBot(gen)) applyServers(res.servers);
         if (item.forTeam) {
           await api("/api/team/connection-scopes", { method: "PUT", body: JSON.stringify({ kind: "mcp", id: item.name, scope: "team" }) });
         }
@@ -145,40 +159,44 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
         }
         added.push(item.name);
       }
-      if (mounted.current && added.length) setEditing(null);
+      if (isCurrentBot(gen) && added.length) setEditing(null);
     } catch (cause) {
-      if (mounted.current) setError(errorText(cause, String(cause)));
+      if (isCurrentBot(gen)) setError(errorText(cause, String(cause)));
     } finally {
-      if (mounted.current) setBusy(null);
+      if (isCurrentBot(gen)) setBusy(null);
     }
+    if (!isCurrentBot(gen)) return;
 
-    let nextBotList = bot.mcpServers != null ? [...bot.mcpServers] : null;
+    let nextBotList = initialMcpServers != null ? [...initialMcpServers] : null;
     for (const name of added) {
+      if (!isCurrentBot(gen)) return;
       const tested = await testServer(name);
-      if (!mounted.current) return;
+      if (!isCurrentBot(gen)) return;
       if (tested.ok) {
         try {
           const enabled = (await api(`/api/mcp/servers/${encodeURIComponent(name)}`, {
             method: "PATCH",
             body: JSON.stringify({ enabled: true }),
           })) as { servers?: McpServerListing[] };
-          if (mounted.current) applyServers(enabled.servers);
+          if (!isCurrentBot(gen)) return;
+          applyServers(enabled.servers);
           if (nextBotList != null && !nextBotList.includes(name)) {
             nextBotList = [...nextBotList, name];
           }
         } catch (cause) {
-          if (mounted.current) setError(errorText(cause, String(cause)));
+          if (isCurrentBot(gen)) setError(errorText(cause, String(cause)));
         }
       }
     }
-    if (nextBotList != null && bot.mcpServers != null && nextBotList.length !== bot.mcpServers.length) {
-      patchBotMcp(nextBotList);
+    if (isCurrentBot(gen) && nextBotList != null && initialMcpServers != null && nextBotList.length !== initialMcpServers.length) {
+      patchBotMcp(nextBotList, targetBotId);
     }
   };
 
   const submitEdit = async ([item]: McpServerSubmission[]) => {
     const existing = allServers?.find((server) => server.name === editing);
     if (!item || !existing) return;
+    const gen = botGenRef.current;
     setBusy("save");
     setError(null);
     try {
@@ -186,21 +204,27 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
         method: "PUT",
         body: JSON.stringify({ ...item.body, enabled: existing.enabled }),
       })) as { servers?: McpServerListing[] };
-      if (!mounted.current) return;
+      if (!isCurrentBot(gen)) return;
       applyServers(res.servers);
       setEditing(null);
     } catch (cause) {
-      if (mounted.current) setError(errorText(cause, String(cause)));
-      setBusy(null);
+      if (isCurrentBot(gen)) {
+        setError(errorText(cause, String(cause)));
+        setBusy(null);
+      }
       return;
     }
+    if (!isCurrentBot(gen)) return;
     setBusy(null);
     if (!existing.runsOn) await testServer(item.name);
   };
 
   const uninstallServer = async (server: McpServerListing) => {
     if (busy !== null || server.managedBy) return;
-    const isOwn = server.bot === bot.id;
+    const gen = botGenRef.current;
+    const targetBotId = bot.id;
+    const initialMcpServers = bot.mcpServers;
+    const isOwn = server.bot === targetBotId;
     const confirmText = isOwn
       ? t("botOverview.mcp.uninstallConfirm", { name: server.name, bot: bot.name })
       : t("mcp.removeConfirm", { name: server.name });
@@ -209,16 +233,16 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
     setError(null);
     try {
       const res = (await api(`/api/mcp/servers/${encodeURIComponent(server.name)}`, { method: "DELETE" })) as { servers?: McpServerListing[] };
-      if (!mounted.current) return;
+      if (!isCurrentBot(gen)) return;
       applyServers(res.servers);
       if (editing === server.name) setEditing(null);
-      if (bot.mcpServers?.includes(server.name)) {
-        patchBotMcp(bot.mcpServers.filter((name) => name !== server.name));
+      if (initialMcpServers?.includes(server.name)) {
+        patchBotMcp(initialMcpServers.filter((name) => name !== server.name), targetBotId);
       }
     } catch (cause) {
-      if (mounted.current) setError(errorText(cause, String(cause)));
+      if (isCurrentBot(gen)) setError(errorText(cause, String(cause)));
     } finally {
-      if (mounted.current) setBusy(null);
+      if (isCurrentBot(gen)) setBusy(null);
     }
   };
 
@@ -384,6 +408,8 @@ export function BotOverviewSkillsPage({ bot }: { bot: Bot }) {
 
   const remove = async (skill: ManagedSkill) => {
     if (skills.working) return;
+    const gen = skills.currentBotGen();
+    const targetBotId = bot.id;
     const stale = skill.origin === "imported" && skill.sourceGone === true;
     const confirmKey = skill.origin === "imported"
       ? (stale ? "skills.imported.removeStaleConfirm" : "skills.imported.removeConfirm")
@@ -397,12 +423,17 @@ export function BotOverviewSkillsPage({ bot }: { bot: Bot }) {
     skills.setError("");
     try {
       const suffix = stale ? "?scope=all-bots" : skill.allBots ? "/all-bots" : "";
-      await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}${suffix}`, { method: "DELETE" });
-      await skills.refresh();
+      await api(`/api/bots/${targetBotId}/skills/${encodeURIComponent(skill.name)}${suffix}`, { method: "DELETE" });
+      if (!skills.isCurrentBot(gen)) return;
+      await skills.refresh(() => !skills.isCurrentBot(gen));
     } catch (cause) {
-      skills.setError(errorText(cause, t("botPanel.skills.removeFailed")));
+      if (skills.isCurrentBot(gen)) {
+        skills.setError(errorText(cause, t("botPanel.skills.removeFailed")));
+      }
     } finally {
-      skills.setWorking("");
+      if (skills.isCurrentBot(gen)) {
+        skills.setWorking("");
+      }
     }
   };
 

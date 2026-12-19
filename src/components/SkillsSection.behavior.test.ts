@@ -160,8 +160,8 @@ describe("Skills library review and assignment controls", () => {
   });
 
   it("requires the same source review before enabling a per-bot library skill", async () => {
-    // Hook call order: useManagedSkills owns 0-8, the assignment guard ref (9) and its note (10); the section owns 11-14.
-    fixture.values = [[{ ...skill(), origin: "library" }], ["order-audit"], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
+    // Hook call order: useManagedSkills owns 0-8, assignmentBusy ref (9), note (10), lifecycleRef (11); the section owns 12-16.
+    fixture.values = [[{ ...skill(), origin: "library" }], ["order-audit"], [], "", [], false, "", "", null, { current: false }, "", { current: { gen: 0, mounted: true } }, null, "", null, null];
     fixture.request.mockImplementation(async (_url, options) => options?.method ? {} : { text: source });
     named(render(true), "Enable order-audit").props.onClick!();
     await flush();
@@ -175,7 +175,7 @@ describe("Skills library review and assignment controls", () => {
   });
 
   it("switches a skill from the bot's department off for this bot only", async () => {
-    fixture.values = [[{ ...skill(), enabled: true, origin: "library", via: "department" }], [], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
+    fixture.values = [[{ ...skill(), enabled: true, origin: "library", via: "department" }], [], [], "", [], false, "", "", null, { current: false }, "", { current: { gen: 0, mounted: true } }, null, "", null, null];
     fixture.request.mockImplementation(async () => ({}));
     named(render(true), "Disable order-audit").props.onClick!();
     await flush();
@@ -185,7 +185,7 @@ describe("Skills library review and assignment controls", () => {
 
   it("shows a skill from this computer with this bot's switch, and removes it from this bot after saying what stays", async () => {
     const imported = { name: "pdf", description: "Works with PDFs", enabled: true, source: "~/.claude/skills/pdf", warnings: [], origin: "imported", sourceGone: false };
-    fixture.values = [[imported], [], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
+    fixture.values = [[imported], [], [], "", [], false, "", "", null, { current: false }, "", { current: { gen: 0, mounted: true } }, null, "", null, null];
     fixture.request.mockImplementation(async (url: string, options?: RequestInit) => options?.method ? {} : url.endsWith("/skills") ? { skills: [imported] } : { text: source });
     const tree = render(true);
     expect(tree.some((node) => node.props.children === "this computer")).toBe(true);
@@ -205,7 +205,7 @@ describe("Skills library review and assignment controls", () => {
   });
   it("clears a skill from this computer whose source folder is gone, for every bot", async () => {
     const stale = { name: "pdf", description: "Works with PDFs", enabled: true, source: "~/.claude/skills/pdf", warnings: [], origin: "imported", sourceGone: true };
-    fixture.values = [[stale], [], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
+    fixture.values = [[stale], [], [], "", [], false, "", "", null, { current: false }, "", { current: { gen: 0, mounted: true } }, null, "", null, null];
     fixture.request.mockImplementation(async (url: string, options?: RequestInit) => options?.method ? {} : url.endsWith("/skills") ? { skills: [stale] } : { text: source });
     const confirm = vi.fn(() => true);
     vi.stubGlobal("window", { confirm });
@@ -218,7 +218,7 @@ describe("Skills library review and assignment controls", () => {
   it("puts one of the bot's own skills on all bots, and marks one already there with this bot's own switch", async () => {
     const own = { name: "invoice-check", description: "Checks invoices", enabled: true, source: "learned:conversation", warnings: [], canUseOnAllBots: true };
     const shared = { name: "client-onboarding", description: "Onboards clients", enabled: true, source: "learned:conversation", warnings: [], allBots: true };
-    fixture.values = [[own, shared], [], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
+    fixture.values = [[own, shared], [], [], "", [], false, "", "", null, { current: false }, "", { current: { gen: 0, mounted: true } }, null, "", null, null];
     fixture.request.mockImplementation(async (url: string) => (url.endsWith("/all-bots") ? { kept: ["Keeper"] } : { skills: [own, shared] }));
     const tree = render(true);
     expect(tree.find((node) => node.props["aria-label"] === "Use client-onboarding on all your bots")).toBeUndefined();
