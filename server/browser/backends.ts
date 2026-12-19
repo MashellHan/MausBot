@@ -8,7 +8,7 @@ import { fitPage, pageLimit, type BrowserMode, type HostKind, type ScreenSpec } 
 import { launchChrome, type ChromeProcess, type LaunchOptions } from "./chrome/launch.ts";
 import { clearSingleton, staleSingletonLock, type ProcessRegistry } from "./chrome/processes.ts";
 import { languageList } from "./chrome/wrapper.ts";
-import { downgradeRefusal, ensureProfile, forgetOpenTabs, markCleanExit, profileDir, profileHash, recordOpenedBy, versionOf, workspaceId } from "./chrome/profile.ts";
+import { downgradeRefusal, ensureProfile, forgetOpenTabs, markCleanExit, profileDir, profileHash, readProfileRecord, recordOpenedBy, versionOf, workspaceId } from "./chrome/profile.ts";
 
 export type BackendKind = "local" | "my-chrome" | "cdp-url" | "pane";
 
@@ -65,7 +65,7 @@ export interface LocalBackendOptions {
   dataDir: string;
   host: HostKind;
   platform?: NodeJS.Platform;
-  binary(): Promise<ResolvedBinary>;
+  binary(profileVersion?: string | null): Promise<ResolvedBinary>;
   screen(): Promise<ScreenSpec>;
   /** The person's language, for --lang and the Accept-Language a page sees. */
   locale?: () => string | null;
@@ -108,7 +108,8 @@ export class LocalBackend implements Backend {
 
   async #open(request: OpenRequest, platform: NodeJS.Platform): Promise<OpenedBrowser> {
     const options = this.#options;
-    const binary = await options.binary();
+    const profileVersion = platform === "darwin" ? readProfileRecord(profileDir(options.dataDir, request.key))?.chromeVersion : undefined;
+    const binary = await options.binary(profileVersion);
     const { dir, record, created } = ensureProfile(options.dataDir, request.key, { acceptLanguages: options.acceptLanguages?.() ?? "en-US,en" });
     const binaryVersion = versionOf(binary.identity.product);
     const refusal = downgradeRefusal(record, binaryVersion);

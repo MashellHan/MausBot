@@ -218,6 +218,17 @@ describe("sidebar top row", () => {
     expect(classesOf(render(), "data-traffic-light-space"), "the column of avatars keeps a strip above for them").toEqual(["h-5", "w-full"]);
   });
 
+  it("shows Back and Forward beside the traffic lights in Simple mode when the frame is off on macOS", () => {
+    fixture.windowChrome = "mac-inset";
+    fixture.windowFrame = false;
+    fixture.rail = { available: true, hidden: false };
+    fixture.advanced = false;
+    desktop();
+    const row = topRow(render());
+    expect(row).toContain("data-view-history");
+    expect(row).toContain("data-view-back");
+    expect(row).toContain("data-view-forward");
+  });
   it("with the frame turned off on Windows, its own title bar is back: nothing makes room and nothing drags", () => {
     fixture.windowChrome = "native";
     fixture.windowFrame = false;
