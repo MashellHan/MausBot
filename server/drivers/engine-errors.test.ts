@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { settingFix } from "../../shared/setting-fixes.ts";
 
-import { engineFailure, engineFailureKind, engineFailureMessage, errorReplyFailure, httpStatusOf, plainFailureMessage, providerReason, stopCause } from "./engine-errors.ts";
+import { engineFailure, engineFailureKind, engineFailureMessage, errorReplyFailure, failureFacts, httpStatusOf, plainFailureMessage, providerReason, refusalResetsAt, stopCause } from "./engine-errors.ts";
 import { classifyError } from "./retry.ts";
 
 const reason = (text: string) => classifyError({ text }).reason;
@@ -378,5 +378,27 @@ describe("allowance-scoped usage limits", () => {
       expect(classifyError({ text: failure.message }).reason).toBe("quota");
       expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
     }
+  });
+});
+
+describe("a refusal's facts, as a driver reports them", () => {
+  it("reads the reset a refusal names in its own words", () => {
+    const now = Date.UTC(2026, 11, 17, 9, 0);
+    expect(refusalResetsAt("Provider request failed: The usage limit has been reached (code=usage_limit_reached) retry-after-ms=3600000", now)).toBe(now + 3_600_000);
+    expect(refusalResetsAt("429 Too Many Requests; retry-after: 90", now)).toBe(now + 90_000);
+    expect(refusalResetsAt("You've hit your usage limit.", now)).toBeUndefined();
+  });
+
+  it("reports a usage limit as holding the whole engine, with the reset it named", () => {
+    const now = Date.UTC(2026, 11, 17, 9, 0);
+    const message = "Codex error event: The usage limit has been reached (code=usage_limit_reached) retry-after-ms=3600000";
+    expect(failureFacts("OMP", message, { model: "openai-codex/gpt-6.1", now })).toEqual({
+      kind: "usage_limit", provider: "OMP", scope: "engine", model: "openai-codex/gpt-6.1", resetsAt: now + 3_600_000,
+    });
+    expect(failureFacts("OMP", message, { now })).toEqual({ kind: "usage_limit", provider: "OMP", scope: "engine", resetsAt: now + 3_600_000 });
+  });
+
+  it("gives no facts for words that are no failure", () => {
+    expect(failureFacts("OMP", "the tool returned no output")).toBeNull();
   });
 });
