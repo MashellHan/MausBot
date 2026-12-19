@@ -4911,5 +4911,12 @@
   "chat.markDone": "पूरा हुआ चिह्नित करें",
   "chat.notice.steerUnconfirmed": "डिलीवरी की पुष्टि नहीं हुई। इसे दोबारा भेजने से पहले नतीजा जाँच लें।",
   "planUsage.claudeExpired": "Claude का ऐक्सेस खत्म हो गया है। Claude Code खोलें और फिर इस्तेमाल की जानकारी रीफ़्रेश करें।",
-  "server.checkWork.fixNoAnswer": "सुधार ने केवल बदलावों की सूची दी, कोई उत्तर नहीं"
+  "server.checkWork.fixNoAnswer": "सुधार ने केवल बदलावों की सूची दी, कोई उत्तर नहीं",
+  "devices.reach.short.asleep": "स्लीप में या बंद",
+  "viewHistory.back": "पीछे",
+  "viewHistory.forward": "आगे",
+  "shortcuts.view-history": "जहाँ आप थे वहाँ पीछे / आगे जाएँ",
+  "computer.linux.hyprlandPluginAbi": "इंस्टॉल किया गया cua-hyprland-plugin अभी भी CWindow::getPID() को कॉल करता है और प्लगइन API 0.1 के लिए बनाया गया था, इसलिए इसे लोड करने पर Hyprland 0.57 क्रैश हो जाता है। इसे चालू करने से पहले Omarchy पैकेज को अपडेट करें ताकि प्लगइन इस Hyprland से मेल खाए। यह कंप्यूटर इस प्लगइन के बिना नहीं चल सकता।",
+  "computer.linux.pluginAbiBadge": "प्लगइन अपडेट करें",
+  "computer.problem.localHyprlandPluginAbi": "इंस्टॉल किया गया Hyprland ऐड-ऑन इस डेस्कटॉप से मेल नहीं खाता, और इसे लोड करने से डेस्कटॉप रुक जाता है। इसे चालू करने से पहले उस ऐड-ऑन को अपडेट करें। यह कंप्यूटर मेल खाने वाले ऐड-ऑन के बिना नहीं चल सकता। तरीका जानने के लिए स्थानीय नियंत्रण खोलें।"
 }

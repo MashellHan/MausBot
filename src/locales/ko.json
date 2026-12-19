@@ -8873,5 +8873,12 @@
   "chat.markDone": "완료로 표시",
   "chat.notice.steerUnconfirmed": "전달이 확인되지 않았어요. 다시 보내기 전에 결과를 확인하세요.",
   "planUsage.claudeExpired": "Claude 접근 권한이 만료되었습니다. Claude Code를 열고 사용량을 다시 새로 고치세요.",
-  "server.checkWork.fixNoAnswer": "수정이 변경 목록만 남기고 답변이 없었어요"
+  "server.checkWork.fixNoAnswer": "수정이 변경 목록만 남기고 답변이 없었어요",
+  "devices.reach.short.asleep": "절전 중이거나 꺼짐",
+  "viewHistory.back": "뒤로",
+  "viewHistory.forward": "앞으로",
+  "shortcuts.view-history": "이전 위치로 뒤로 / 앞으로 이동",
+  "computer.linux.hyprlandPluginAbi": "설치된 cua-hyprland-plugin이 여전히 CWindow::getPID()를 호출하고 플러그인 API 0.1용으로 빌드되어 있어 불러오면 Hyprland 0.57이 충돌합니다. 켜기 전에 플러그인이 이 Hyprland와 일치하도록 Omarchy 패키지를 업데이트하세요. 이 컴퓨터는 해당 플러그인 없이 실행할 수 없습니다.",
+  "computer.linux.pluginAbiBadge": "플러그인 업데이트",
+  "computer.problem.localHyprlandPluginAbi": "설치된 Hyprland 애드온이 이 데스크톱과 일치하지 않아 불러오면 데스크톱이 멈춥니다. 켜기 전에 해당 애드온을 업데이트하세요. 일치하는 애드온 없이는 이 컴퓨터를 실행할 수 없습니다. 방법은 로컬 제어를 열어 확인하세요."
 }

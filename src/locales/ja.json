@@ -12646,5 +12646,12 @@
   "chat.markDone": "完了にする",
   "chat.notice.steerUnconfirmed": "送信を確認できませんでした。再送する前に結果を確認してください。",
   "planUsage.claudeExpired": "Claude のアクセス期限が切れました。Claude Code を開き、使用状況を再度更新してください。",
-  "server.checkWork.fixNoAnswer": "修正には変更点の一覧だけがあり、回答がありませんでした"
+  "server.checkWork.fixNoAnswer": "修正には変更点の一覧だけがあり、回答がありませんでした",
+  "computer.linux.hyprlandPluginAbi": "インストールされている cua-hyprland-plugin はまだ CWindow::getPID() を呼び出しており、プラグイン API 0.1 向けにビルドされているため、読み込むと Hyprland 0.57 がクラッシュします。有効にする前に、この Hyprland に一致するよう Omarchy パッケージを更新してください。このプラグインがないとこのコンピューターは動作できません。",
+  "computer.linux.pluginAbiBadge": "プラグインを更新",
+  "computer.problem.localHyprlandPluginAbi": "インストールされている Hyprland 用アドオンはこのデスクトップと一致せず、読み込むとデスクトップが停止します。有効にする前にそのアドオンを更新してください。一致するアドオンがないとこのコンピューターは動作できません。手順は「ローカル操作」を開いて確認してください。",
+  "devices.reach.short.asleep": "スリープ中またはオフ",
+  "viewHistory.back": "戻る",
+  "viewHistory.forward": "進む",
+  "shortcuts.view-history": "前の場所へ戻る / 進む"
 }

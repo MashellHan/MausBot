@@ -12670,5 +12670,12 @@
   "chat.markDone": "Segna come completato",
   "chat.notice.steerUnconfirmed": "Consegna non confermata. Controlla il risultato prima di inviarlo di nuovo.",
   "planUsage.claudeExpired": "L’accesso a Claude è scaduto. Apri Claude Code e aggiorna di nuovo i dati di utilizzo.",
-  "server.checkWork.fixNoAnswer": "la correzione conteneva solo l'elenco delle modifiche, nessuna risposta"
+  "server.checkWork.fixNoAnswer": "la correzione conteneva solo l'elenco delle modifiche, nessuna risposta",
+  "computer.linux.hyprlandPluginAbi": "Il plugin cua-hyprland-plugin installato chiama ancora CWindow::getPID() ed è stato compilato per l’API plugin 0.1, quindi caricarlo manda in crash Hyprland 0.57. Aggiorna il pacchetto Omarchy in modo che il plugin corrisponda a questo Hyprland prima di attivarlo. Questo computer non può funzionare senza questo plugin.",
+  "computer.linux.pluginAbiBadge": "Aggiorna plugin",
+  "computer.problem.localHyprlandPluginAbi": "Il componente aggiuntivo per Hyprland installato non corrisponde a questo desktop e caricarlo arresta il desktop. Aggiorna quel componente aggiuntivo prima di attivarlo. Questo computer non può funzionare senza il componente aggiuntivo compatibile. Apri Controllo locale per i passaggi.",
+  "devices.reach.short.asleep": "Addormentato o spento",
+  "viewHistory.back": "Indietro",
+  "viewHistory.forward": "Avanti",
+  "shortcuts.view-history": "Torna indietro / vai avanti dove eri"
 }

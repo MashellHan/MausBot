@@ -5350,5 +5350,12 @@
   "activity.tool.team.unpinWidget": "Widget loslösen",
   "chat.markDone": "Als erledigt markieren",
   "chat.notice.steerUnconfirmed": "Zustellung unbestätigt. Prüfe das Ergebnis, bevor du das erneut sendest.",
-  "planUsage.claudeExpired": "Der Zugriff auf Claude ist abgelaufen. Öffne Claude Code und aktualisiere dann die Nutzung erneut."
+  "planUsage.claudeExpired": "Der Zugriff auf Claude ist abgelaufen. Öffne Claude Code und aktualisiere dann die Nutzung erneut.",
+  "devices.reach.short.asleep": "Schläft oder aus",
+  "viewHistory.back": "Zurück",
+  "viewHistory.forward": "Vorwärts",
+  "shortcuts.view-history": "Zurück / vorwärts zu deinem vorherigen Ort",
+  "computer.linux.hyprlandPluginAbi": "Das installierte cua-hyprland-plugin ruft noch CWindow::getPID() auf und wurde für die Plugin-API 0.1 gebaut, sodass das Laden Hyprland 0.57 zum Absturz bringt. Aktualisiere das Omarchy-Paket, damit das Plugin zu diesem Hyprland passt, bevor du es einschaltest. Dieser Computer kann ohne dieses Plugin nicht laufen.",
+  "computer.linux.pluginAbiBadge": "Plugin aktualisieren",
+  "computer.problem.localHyprlandPluginAbi": "Die installierte Hyprland-Erweiterung passt nicht zu diesem Desktop, und ihr Laden stoppt den Desktop. Aktualisiere diese Erweiterung, bevor du sie einschaltest. Dieser Computer kann ohne die passende Erweiterung nicht laufen. Öffne „Lokale Steuerung“ für die Schritte."
 }

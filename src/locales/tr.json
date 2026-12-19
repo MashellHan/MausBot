@@ -12594,5 +12594,12 @@
   "native.dialog.share.title": "Bu bilgisayar {name} ile paylaşılsın mı?",
   "chat.markDone": "Tamamlandı olarak işaretle",
   "chat.notice.steerUnconfirmed": "İletim onaylanmadı. Bunu yeniden göndermeden önce sonucu kontrol edin.",
-  "server.checkWork.fixNoAnswer": "düzeltme yalnızca değişiklik listesini verdi, yanıt vermedi"
+  "server.checkWork.fixNoAnswer": "düzeltme yalnızca değişiklik listesini verdi, yanıt vermedi",
+  "computer.linux.hyprlandPluginAbi": "Kurulu cua-hyprland-plugin hâlâ CWindow::getPID() çağırıyor ve eklenti API 0.1 için derlenmiş; bu yüzden yüklenmesi Hyprland 0.57 sürümünü çökertir. Açmadan önce eklentinin bu Hyprland ile eşleşmesi için Omarchy paketini güncelleyin. Bu bilgisayar bu eklenti olmadan çalışamaz.",
+  "computer.linux.pluginAbiBadge": "Eklentiyi güncelle",
+  "computer.problem.localHyprlandPluginAbi": "Kurulu Hyprland eklentisi bu masaüstüyle eşleşmiyor ve yüklenmesi masaüstünü durduruyor. Açmadan önce bu eklentiyi güncelleyin. Bu bilgisayar eşleşen eklenti olmadan çalışamaz. Adımlar için Yerel kontrol'ü açın.",
+  "devices.reach.short.asleep": "Uykuda veya kapalı",
+  "viewHistory.back": "Geri",
+  "viewHistory.forward": "İleri",
+  "shortcuts.view-history": "Bulunduğun yere geri git / ileri git"
 }

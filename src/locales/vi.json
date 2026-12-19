@@ -7305,5 +7305,12 @@
   "chat.markDone": "Đánh dấu đã xong",
   "chat.notice.steerUnconfirmed": "Chưa xác nhận đã gửi tới nơi. Hãy kiểm tra kết quả trước khi gửi lại.",
   "planUsage.claudeExpired": "Quyền truy cập Claude đã hết hạn. Mở Claude Code rồi làm mới thông tin sử dụng lần nữa.",
-  "server.checkWork.fixNoAnswer": "bản sửa chỉ đưa ra danh sách thay đổi, không có câu trả lời"
+  "server.checkWork.fixNoAnswer": "bản sửa chỉ đưa ra danh sách thay đổi, không có câu trả lời",
+  "devices.reach.short.asleep": "Đang ngủ hoặc tắt",
+  "viewHistory.back": "Quay lại",
+  "viewHistory.forward": "Tiến tới",
+  "shortcuts.view-history": "Quay lại / tiến tới nơi bạn đã ở",
+  "computer.linux.hyprlandPluginAbi": "Plugin cua-hyprland-plugin đang cài vẫn gọi CWindow::getPID() và được dựng cho plugin API 0.1, nên việc nạp nó sẽ làm Hyprland 0.57 bị sập. Hãy cập nhật gói Omarchy để plugin khớp với phiên bản Hyprland này trước khi bật. Máy tính này không thể chạy nếu thiếu plugin đó.",
+  "computer.linux.pluginAbiBadge": "Cập nhật plugin",
+  "computer.problem.localHyprlandPluginAbi": "Tiện ích Hyprland đang cài không khớp với màn hình nền này, và việc nạp nó sẽ làm dừng màn hình nền. Hãy cập nhật tiện ích đó trước khi bật. Máy tính này không thể chạy nếu thiếu tiện ích tương thích. Mở Điều khiển cục bộ để xem các bước."
 }
