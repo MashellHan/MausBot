@@ -10,27 +10,29 @@ import { initialState, type Action, type AppState, type Bot } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const OWNER = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+const typedApi = (fn: (path: string, init?: RequestInit & { timeoutMs?: number }) => Promise<unknown>) =>
+  fn as unknown as NonNullable<OutboxRuntimeDeps["apiRequest"]>;
 
 function createFakeBroadcastChannelFactory() {
-  const channels = new Map<string, Set<{ onmessage: ((ev: MessageEvent) => void) | null; closed: boolean }>>();
-  return (name: string) => {
+  type Peer = { onmessage: ((ev: MessageEvent) => void) | null; closed: boolean };
+  const channels = new Map<string, Set<Peer>>(), waiters: Array<() => void> = [];
+  const factory = (name: string) => {
     const group = channels.get(name) ?? channels.set(name, new Set()).get(name)!;
+    let handler: ((ev: MessageEvent) => void) | null = null;
     const peer = {
-      onmessage: null as ((ev: MessageEvent) => void) | null,
+      get onmessage() { return handler; },
+      set onmessage(fn: ((ev: MessageEvent) => void) | null) { handler = fn; if (fn) while (waiters.length) waiters.shift()!(); },
       closed: false,
       postMessage(data: unknown) {
         if (peer.closed) return;
-        for (const target of group) {
-          if (target === peer || target.closed) continue;
-          const payload = structuredClone(data);
-          queueMicrotask(() => { if (!target.closed) target.onmessage?.({ data: payload } as MessageEvent); });
-        }
+        for (const target of group) if (target !== peer && !target.closed) { const payload = structuredClone(data); queueMicrotask(() => { if (!target.closed) target.onmessage?.({ data: payload } as MessageEvent); }); }
       },
-      close() { peer.closed = true; peer.onmessage = null; group.delete(peer); },
+      close() { peer.closed = true; handler = null; group.delete(peer); },
     };
     group.add(peer);
     return peer as unknown as BroadcastChannel;
   };
+  return { factory, waitForListener: () => new Promise<void>((resolve) => { waiters.push(resolve); }) };
 }
 
 function createMemoryOutboxIdb() {
@@ -89,15 +91,22 @@ const makeBot = (id: string, threadId: string, messages: Bot["messages"] = []): 
 });
 
 describe("PWA reconnect recovery and stale-tab lease handoff", () => {
-  let root: Root | null = null, container: HTMLDivElement | null = null;
-  const makeMgr = (idbFactory: IDBFactory, extra: Partial<OutboxRuntimeDeps>) =>
-    createOutboxManager({ idbFactory, locks: null, createBroadcastChannel: () => null, getOwnerKey: () => OWNER, isOnline: () => true, ...extra });
+  let root: Root | null = null, container: HTMLDivElement | null = null, restoreVisibility: (() => void) | null = null;
+  const managers: Array<ReturnType<typeof createOutboxManager>> = [];
+  const makeMgr = (idbFactory: IDBFactory, extra: Partial<OutboxRuntimeDeps>) => {
+    const mgr = createOutboxManager({ idbFactory, locks: null, createBroadcastChannel: () => null, getOwnerKey: () => OWNER, isOnline: () => true, ...extra });
+    managers.push(mgr);
+    return mgr;
+  };
   const srvReply = (b: { sendId: string; threadId: string; text: string }, at: number) =>
     ({ threadId: b.threadId, message: { id: `srv-${b.sendId}`, sendId: b.sendId, role: "user", kind: "text", text: b.text, at } });
 
   afterEach(() => {
     if (root) act(() => root!.unmount());
     container?.remove(); root = null; container = null;
+    for (const mgr of managers) mgr.resetForTests();
+    managers.length = 0;
+    restoreVisibility?.(); restoreVisibility = null;
     defaultOutboxManager.resetForTests(); setActivePwaAuth(null);
     vi.useRealTimers(); vi.restoreAllMocks();
   });
@@ -106,8 +115,8 @@ describe("PWA reconnect recovery and stale-tab lease handoff", () => {
     const idb = createMemoryOutboxIdb(), bc = createFakeBroadcastChannelFactory(), sent: string[] = [];
     let clock = 1_000;
     const tabAFirst = Promise.withResolvers<unknown>(), tabBSecond = Promise.withResolvers<unknown>();
-    const tabA = makeMgr(idb.factory, { now: () => clock, leaseOwner: "tab-a", createBroadcastChannel: bc, apiRequest: async (_p, init) => { sent.push(`tab-a:${JSON.parse(String(init?.body ?? "{}")).sendId}`); return tabAFirst.promise; } });
-    const tabB = makeMgr(idb.factory, { now: () => clock, leaseOwner: "tab-b", createBroadcastChannel: bc, apiRequest: async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); sent.push(`tab-b:${b.sendId}`); if (b.sendId === "s2") await tabBSecond.promise; return srvReply(b, clock); } });
+    const tabA = makeMgr(idb.factory, { now: () => clock, leaseOwner: "tab-a", createBroadcastChannel: bc.factory, apiRequest: typedApi(async (_p, init) => { sent.push(`tab-a:${JSON.parse(String(init?.body ?? "{}")).sendId}`); return tabAFirst.promise; }) });
+    const tabB = makeMgr(idb.factory, { now: () => clock, leaseOwner: "tab-b", createBroadcastChannel: bc.factory, apiRequest: typedApi(async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); sent.push(`tab-b:${b.sendId}`); if (b.sendId === "s2") await tabBSecond.promise; return srvReply(b, clock); }) });
     await tabA.enqueue({ ownerKey: OWNER, sendId: "s1", threadId: "t1", targetKind: "bot", targetId: "b1", text: "first" });
     await tabA.enqueue({ ownerKey: OWNER, sendId: "s2", threadId: "t1", targetKind: "bot", targetId: "b1", text: "second" });
     const drainA = tabA.drainThread(OWNER, "t1");
@@ -115,32 +124,29 @@ describe("PWA reconnect recovery and stale-tab lease handoff", () => {
     clock += OUTBOX_LEASE_TTL_MS + 100;
     const drainB = tabB.drainThread(OWNER, "t1");
     await vi.waitFor(() => expect(sent).toEqual(["tab-a:s1", "tab-b:s1", "tab-b:s2"]));
-    tabAFirst.reject(new Error("suspended tab-a timeout"));
-    await drainA;
+    tabAFirst.reject(new Error("suspended tab-a timeout")); await drainA;
     expect((idb.store(OMB_PWA_OUTBOX_LEASES_STORE).get(`${OWNER}::t1`) as OutboxLeaseRecord | undefined)?.leaseOwner).toBe("tab-b");
     expect(idb.store(OMB_PWA_OUTBOX_STORE).has("s1")).toBe(false);
-    tabBSecond.resolve(undefined);
-    await drainB;
-    expect(idb.store(OMB_PWA_OUTBOX_STORE).size).toBe(0);
-    expect(sent).toEqual(["tab-a:s1", "tab-b:s1", "tab-b:s2"]);
+    tabBSecond.resolve(undefined); await drainB;
+    expect(idb.store(OMB_PWA_OUTBOX_STORE).size).toBe(0); expect(sent).toEqual(["tab-a:s1", "tab-b:s1", "tab-b:s2"]);
   });
 
   it("wakes waiting tab-b immediately via BroadcastChannel released event before TTL expires", async () => {
     const idb = createMemoryOutboxIdb(), bc = createFakeBroadcastChannelFactory(), sent: string[] = [], tabAInFlight = Promise.withResolvers<unknown>();
     let tabAOnline = true;
-    const tabA = makeMgr(idb.factory, { now: () => 1_000, leaseOwner: "tab-a", createBroadcastChannel: bc, isOnline: () => tabAOnline, apiRequest: async (_p, init) => { sent.push(`tab-a:${JSON.parse(String(init?.body ?? "{}")).sendId}`); return tabAInFlight.promise; } });
-    const tabB = makeMgr(idb.factory, { now: () => 1_000, leaseOwner: "tab-b", createBroadcastChannel: bc, apiRequest: async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); sent.push(`tab-b:${b.sendId}`); return srvReply(b, 1_000); } });
+    const tabA = makeMgr(idb.factory, { now: () => 1_000, leaseOwner: "tab-a", createBroadcastChannel: bc.factory, isOnline: () => tabAOnline, apiRequest: typedApi(async (_p, init) => { sent.push(`tab-a:${JSON.parse(String(init?.body ?? "{}")).sendId}`); return tabAInFlight.promise; }) });
+    const tabB = makeMgr(idb.factory, { now: () => 1_000, leaseOwner: "tab-b", createBroadcastChannel: bc.factory, apiRequest: typedApi(async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); sent.push(`tab-b:${b.sendId}`); return srvReply(b, 1_000); }) });
     await tabA.enqueue({ ownerKey: OWNER, sendId: "s1", threadId: "t1", targetKind: "bot", targetId: "b1", text: "one" });
     const drainA = tabA.drainThread(OWNER, "t1");
     await vi.waitFor(() => expect(sent).toEqual(["tab-a:s1"]));
+    const listening = bc.waitForListener();
     const drainB = tabB.drainThread(OWNER, "t1", { retryFailed: true });
-    await new Promise((r) => setTimeout(r, 15));
+    await listening;
     // Failing while tab-a appears offline writes no nextRetryAt cooldown and broadcasts "released", so tab-b drains immediately.
     tabAOnline = false; tabAInFlight.reject(new Error("tab-a lost connection"));
     await Promise.all([drainA, drainB]);
     expect(sent).toEqual(["tab-a:s1", "tab-b:s1"]);
     expect(idb.store(OMB_PWA_OUTBOX_STORE).size).toBe(0);
-    tabA.resetForTests(); tabB.resetForTests();
   });
 
   it("recovers stale offline rows, honors nextRetryAt cooldown, and skips duplicate POST when SSE replay already delivered sendId", async () => {
@@ -148,7 +154,7 @@ describe("PWA reconnect recovery and stale-tab lease handoff", () => {
     const idb = createMemoryOutboxIdb(), posted: string[] = [], arrivedMessages: Bot["messages"] = [];
     let clock = 1_000, online = false;
     const state: AppState = { ...initialState, bots: [makeBot("b1", "t1", arrivedMessages)], selectedId: "b1" };
-    const mgr = makeMgr(idb.factory, { now: () => clock, isOnline: () => online, getState: () => state, apiRequest: async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); posted.push(b.sendId); return srvReply(b, clock); } });
+    const mgr = makeMgr(idb.factory, { now: () => clock, isOnline: () => online, getState: () => state, apiRequest: typedApi(async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); posted.push(b.sendId); return srvReply(b, clock); }) });
     const stale = await mgr.enqueue({ ownerKey: OWNER, sendId: "s-arrived", threadId: "t1", targetKind: "bot", targetId: "b1", text: "arrived via SSE" });
     idb.store(OMB_PWA_OUTBOX_STORE).set(stale.sendId, { ...stale, status: "resending" } satisfies OutboxRecord);
     await mgr.enqueue({ ownerKey: OWNER, sendId: "s-pending", threadId: "t1", targetKind: "bot", targetId: "b1", text: "still queued" });
@@ -172,8 +178,10 @@ describe("PWA reconnect recovery and stale-tab lease handoff", () => {
     let online = false, visibility: DocumentVisibilityState = "hidden";
     setActivePwaAuth({ relayUrl: "https://relay.mxhan.com", sessionId: "ses-1", deviceId: "dev-1", token: "tok", environmentId: "env-1", ownerKey: OWNER, serverName: "Mac mini", scopes: ["client"], pairedAt: 100 });
     vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    const prevVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+    restoreVisibility = () => { if (prevVisibility) Object.defineProperty(document, "visibilityState", prevVisibility); else delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState; };
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
-    defaultOutboxManager.resetForTests({ idbFactory: idb.factory, locks: null, createBroadcastChannel: () => null, getOwnerKey: () => OWNER, isOnline: () => online, apiRequest: async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); posted.push(b.sendId); return srvReply(b, 500); } });
+    defaultOutboxManager.resetForTests({ idbFactory: idb.factory, locks: null, createBroadcastChannel: () => null, getOwnerKey: () => OWNER, isOnline: () => online, apiRequest: typedApi(async (_p, init) => { const b = JSON.parse(String(init?.body ?? "{}")); posted.push(b.sendId); return srvReply(b, 500); }) });
     const rec = await defaultOutboxManager.enqueue({ ownerKey: OWNER, sendId: "s-resume", threadId: "t1", targetKind: "bot", targetId: "b1", text: "resume send" });
     idb.store(OMB_PWA_OUTBOX_STORE).set(rec.sendId, { ...rec, status: "sending" } satisfies OutboxRecord);
     const state: AppState = { ...initialState, hydrated: true, cachedHydrated: true, connected: false, bots: [makeBot("b1", "t1")], selectedId: "b1" };
@@ -181,15 +189,11 @@ describe("PWA reconnect recovery and stale-tab lease handoff", () => {
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
     act(() => root!.render(createElement(Probe)));
     await vi.waitFor(() => expect(defaultOutboxManager.getRecord("s-resume")?.lastErrorCode).toBe("offline"));
-    expect(actions.some((a) => a.type === "pwaOutboxOverlay")).toBe(true);
-    expect(posted).toEqual([]);
+    expect(actions.some((a) => a.type === "pwaOutboxOverlay")).toBe(true); expect(posted).toEqual([]);
     document.dispatchEvent(new Event("visibilitychange"));
-    await new Promise((r) => setTimeout(r, 15));
-    expect(posted).toEqual([]);
-    online = true; visibility = "visible";
-    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((r) => setTimeout(r, 15)); expect(posted).toEqual([]);
+    online = true; visibility = "visible"; document.dispatchEvent(new Event("visibilitychange"));
     await vi.waitFor(() => expect(posted).toEqual(["s-resume"]));
-    await vi.waitFor(() => expect(idb.store(OMB_PWA_OUTBOX_STORE).size).toBe(0));
-    expect(actions.some((a) => a.type === "messageAdded")).toBe(true);
+    await vi.waitFor(() => expect(idb.store(OMB_PWA_OUTBOX_STORE).size).toBe(0)); expect(actions.some((a) => a.type === "messageAdded")).toBe(true);
   });
 });
