@@ -3,7 +3,7 @@ import { discardUnsentUpload, releaseAttachmentImagePreview } from "./composer-a
 import { getDraftAttachments, setDraftAttachments } from "./drafts";
 import { makePwaOwnerKey } from "./pwa-config";
 import { setActivePwaAuth } from "./pwa-transport";
-import { uploadDraftImage } from "./composer-uploads";
+import { cancelDraftImageUpload, uploadDraftImage } from "./composer-uploads";
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -240,5 +240,63 @@ describe("draft image uploads", () => {
     const heic = new File([new Uint8Array(16)], "corrupt.heic", { type: "image/heic" });
     await expect(uploadDraftImage(draftId, heic)).rejects.toThrow("Unsupported image type");
     expect(getDraftAttachments(store, draftId)).toEqual([]);
+  });
+
+  it("aborts an in-flight upload immediately on cancel without error or PWA offline fallback", async () => {
+    setActivePwaAuth({
+      relayUrl: "https://relay.mxhan.com",
+      sessionId: "ses-cancel",
+      deviceId: "dev-cancel",
+      token: "tok-cancel",
+      environmentId: "env-cancel",
+      ownerKey: makePwaOwnerKey("https://relay.mxhan.com", "env-cancel", "ses-cancel"),
+      serverName: "Mac mini",
+      scopes: ["admin"],
+      pairedAt: 100,
+    });
+    const started = Promise.withResolvers<AbortSignal>();
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const signal = init?.signal;
+      if (!signal) throw new Error("expected AbortSignal");
+      started.resolve(signal);
+      return await new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:cancelled-upload");
+
+    const file = new File([new Uint8Array(32)], "slow.png", { type: "image/png" });
+    const uploading = uploadDraftImage(draftId, file);
+    const signal = await started.promise;
+    const placeholder = getDraftAttachments(store, draftId)[0]!;
+    expect(placeholder).toMatchObject({ kind: "image", uploading: true, path: "" });
+    expect(signal.aborted).toBe(false);
+
+    expect(cancelDraftImageUpload(placeholder.id)).toBe(true);
+    expect(signal.aborted).toBe(true);
+    await expect(uploading).resolves.toBeNull();
+    expect(getDraftAttachments(store, draftId)).toEqual([]);
+    expect(revoke).toHaveBeenCalledWith("blob:cancelled-upload");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not swallow an external AbortError: rethrows locally and falls back to offline queue in remote PWA", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("Timed out", "AbortError"); }));
+    const file = new File([new Uint8Array(32)], "timeout.png", { type: "image/png" });
+    await expect(uploadDraftImage(draftId, file)).rejects.toMatchObject({ name: "AbortError" });
+    expect(getDraftAttachments(store, draftId)).toEqual([]);
+
+    setActivePwaAuth({
+      relayUrl: "https://relay.mxhan.com", sessionId: "ses-timeout", deviceId: "dev-timeout",
+      token: "tok-timeout", environmentId: "env-timeout",
+      ownerKey: makePwaOwnerKey("https://relay.mxhan.com", "env-timeout", "ses-timeout"),
+      serverName: "Mac mini", scopes: ["admin"], pairedAt: 100,
+    });
+    await expect(uploadDraftImage(draftId, file)).resolves.toBeNull();
+    expect(getDraftAttachments(store, draftId)).toMatchObject([
+      { kind: "image", path: "", name: "timeout.png", compressedBlob: expect.any(Blob) },
+    ]);
   });
 });
