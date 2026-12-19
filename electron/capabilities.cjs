@@ -1,4 +1,4 @@
-const { PLUGIN_REQUIRED_MESSAGE, isHyprlandSession } = require("./cua-hyprland.cjs");
+const { PLUGIN_ABI_MESSAGE, PLUGIN_REQUIRED_MESSAGE, isHyprlandSession } = require("./cua-hyprland.cjs");
 
 const DESKTOP_PLATFORMS = new Set(["darwin", "linux", "win32"]);
 const UNAVAILABLE_LOCAL_STATUSES = new Set(["disabled", "checking", "starting", "error", "stopped", "unavailable"]);
@@ -26,7 +26,7 @@ function linuxSession(platform, env) {
   return "headless";
 }
 
-/** `hyprlandPlugin` is what `probeCuaHyprlandPlugin` found: "active" or anything else. */
+/** `hyprlandPlugin` is what `probeCuaHyprlandPlugin` found: "active", "abi-mismatch", or anything else. */
 function linuxLocalControlSupport(platform, env, { hyprlandPlugin } = {}) {
   if (platform !== "linux") {
     return Object.freeze({
@@ -42,6 +42,15 @@ function linuxLocalControlSupport(platform, env, { hyprlandPlugin } = {}) {
   // compositor. Every other Wayland desktop keeps the seat-safety block.
   if (session === "wayland" && isHyprlandSession(env)) {
     if (hyprlandPlugin === "active") return Object.freeze({ available: true, session, compositor: "hyprland" });
+    if (hyprlandPlugin === "abi-mismatch") {
+      return Object.freeze({
+        available: false,
+        session,
+        compositor: "hyprland",
+        reasonCode: "linux-hyprland-plugin-abi",
+        message: PLUGIN_ABI_MESSAGE,
+      });
+    }
     return Object.freeze({
       available: false,
       session,
