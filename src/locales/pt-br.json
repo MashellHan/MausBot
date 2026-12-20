@@ -9005,7 +9005,6 @@
   "serverError.routine.deliver": "Só uma rotina de bot pode enviar para o Resumo.",
   "serverError.secret.alreadySaved": "Esta credencial já foi salva",
   "serverError.secret.cloudOwnerOnly": "Só o proprietário deste Cloud pode inserir esta credencial.",
-  "serverError.secret.conversationOwnerOnly": "Só quem é dono desta conversa pode inserir esta credencial.",
   "serverError.secret.credentialDismissed": "Este pedido de credencial foi dispensado",
   "serverError.secret.credentialSavingFromPhone": "Esta credencial está sendo salva pelo celular",
   "serverError.secret.credentialSuperseded": "Este pedido de credencial foi substituído por um mais recente",

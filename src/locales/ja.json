@@ -8979,7 +8979,6 @@
   "serverError.routine.deliver": "ブリーフィングに届けられるのは、ボットのルーティンだけです",
   "serverError.secret.alreadySaved": "このシークレットはすでに保存されています",
   "serverError.secret.cloudOwnerOnly": "このシークレットを入力できるのは、この Cloud のオーナーのみです。",
-  "serverError.secret.conversationOwnerOnly": "このシークレットを入力できるのは、この会話の持ち主のみです。",
   "serverError.secret.credentialDismissed": "この認証情報のリクエストは閉じられました",
   "serverError.secret.credentialSavingFromPhone": "この認証情報は現在スマートフォンから保存中です",
   "serverError.secret.credentialSuperseded": "この認証情報のリクエストは新しいリクエストに置き換えられました",
