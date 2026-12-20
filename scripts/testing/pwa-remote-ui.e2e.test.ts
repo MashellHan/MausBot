@@ -83,6 +83,10 @@ async function connectCdp(url: string) {
   const events: string[] = [];
   const listeners = new Map<string, Set<(params: any, sessionId?: string) => void>>();
   let next = 0;
+  const rejectPending = (reason: string) => {
+    for (const waiting of pending.values()) waiting.reject(new Error(reason));
+    pending.clear();
+  };
 
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(String(event.data));
@@ -100,10 +104,15 @@ async function connectCdp(url: string) {
     if (message.error) waiting.reject(new Error(message.error.message));
     else waiting.resolve(message.result);
   });
+  socket.addEventListener("close", () => rejectPending("CDP WebSocket closed"));
 
   await new Promise<void>((resolveOpen, rejectOpen) => {
-    socket.addEventListener("open", () => resolveOpen(), { once: true });
-    socket.addEventListener("error", () => rejectOpen(new Error("CDP WebSocket connection failed")), { once: true });
+    const timer = setTimeout(() => {
+      socket.close();
+      rejectOpen(new Error("CDP WebSocket connection timed out"));
+    }, 20_000);
+    socket.addEventListener("open", () => { clearTimeout(timer); resolveOpen(); }, { once: true });
+    socket.addEventListener("error", () => { clearTimeout(timer); socket.close(); rejectOpen(new Error("CDP WebSocket connection failed")); }, { once: true });
   });
 
   return {
@@ -117,8 +126,7 @@ async function connectCdp(url: string) {
       return () => set!.delete(handler);
     },
     close() {
-      for (const waiting of pending.values()) waiting.reject(new Error("CDP connection closed"));
-      pending.clear();
+      rejectPending("CDP connection closed");
       socket.close();
     },
     request(method: string, params: unknown = {}, sessionId?: string): Promise<any> {
@@ -144,6 +152,49 @@ async function connectCdp(url: string) {
   };
 }
 
+async function launchBrowserWithRetry(browserBin: string, dataDir: string) {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const profile = join(dataDir, `edge-pwa-profile-${attempt}`);
+    mkdirSync(profile, { recursive: true });
+    const child = spawn(
+      browserBin,
+      [
+        "--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
+        "--disable-background-networking", "--disable-component-update", "--disable-sync",
+        "--password-store=basic", ...credentialStoreFlags(), "--remote-debugging-port=0",
+        `--user-data-dir=${profile}`, "about:blank",
+      ],
+      {
+        env: {
+          PATH: process.env.PATH, HOME: dataDir, USERPROFILE: dataDir,
+          LANG: process.env.LANG || "en_US.UTF-8", TZ: process.env.TZ || "UTC",
+          ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        },
+        stdio: "ignore",
+      },
+    );
+    try {
+      let devtoolsUrl: string | null = null;
+      await expect.poll(() => {
+        if (child.exitCode !== null || child.signalCode !== null) throw new Error("Browser exited before opening DevToolsActivePort");
+        const portFile = join(profile, "DevToolsActivePort");
+        if (!existsSync(portFile)) return null;
+        const [rawPort, endpoint] = readFileSync(portFile, "utf8").trim().split(/\r?\n/);
+        const port = Number(rawPort);
+        devtoolsUrl = /^\d{1,5}$/.test(rawPort ?? "") && port >= 1 && port <= 65535 && /^\/devtools\/browser\/[0-9a-f-]+$/i.test(endpoint ?? "")
+          ? `ws://127.0.0.1:${port}${endpoint}` : null;
+        return devtoolsUrl;
+      }, { timeout: 20_000 }).not.toBeNull();
+      return { browser: child, cdp: await connectCdp(devtoolsUrl!) };
+    } catch (error) {
+      lastError = error;
+      await waitForExit(child, { signal: "SIGTERM" }).catch(() => undefined);
+    }
+  }
+  throw lastError;
+}
+
 describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
   (enabled ? it : it.skip)(
     "pairs via #pair=, persists IndexedDB auth across reload, streams reply, and survives blocked IndexedDB",
@@ -159,8 +210,13 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
       let cdp: Awaited<ReturnType<typeof connectCdp>> | undefined;
 
       try {
+        const wideCodeReply = `Remote reply ok\n\n\`\`\`typescript\nconst wideLine = "${"wide_segment_".repeat(22)}";\nconsole.log(wideLine);\n\`\`\``;
         spa = await startStaticSpaServer(build);
-        fixture = await launchVerificationServer({ ...process.env, OMB_DEV_TRUST_LOCAL_BROWSER: "1" });
+        fixture = await launchVerificationServer({
+          ...process.env,
+          OMB_DEV_TRUST_LOCAL_BROWSER: "1",
+          FAKE_CLAUDE_REPLIES: JSON.stringify([wideCodeReply]),
+        });
         const macBase = fixture.info.url;
 
         const rotRes = await fetch(`${macBase}/api/pwa-bridge/rotate-secret`, {
@@ -219,39 +275,9 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
         };
 
         const browserBin = await resolveBrowserBinary();
-        const profile = join(fixture.info.dataDir, "edge-pwa-profile");
-        mkdirSync(profile, { recursive: true });
-        browser = spawn(
-          browserBin,
-          [
-            "--headless=new",
-            "--no-sandbox",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-background-networking",
-            "--password-store=basic",
-            ...credentialStoreFlags(),
-            "--remote-debugging-port=0",
-            `--user-data-dir=${profile}`,
-            "about:blank",
-          ],
-          {
-            env: {
-              PATH: process.env.PATH,
-              HOME: fixture.info.dataDir,
-              USERPROFILE: fixture.info.dataDir,
-              ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-            },
-            stdio: "ignore",
-          },
-        );
+        ({ browser, cdp } = await launchBrowserWithRetry(browserBin, fixture.info.dataDir));
 
-        const portFile = join(profile, "DevToolsActivePort");
-        await expect.poll(() => existsSync(portFile), { timeout: 20_000 }).toBe(true);
-        const [port, endpoint] = readFileSync(portFile, "utf8").trim().split("\n");
-        cdp = await connectCdp(`ws://127.0.0.1:${port}${endpoint}`);
-
-        const openIsolatedPage = async (initScript?: string) => {
+        const openIsolatedPage = async (options?: { initScript?: string; locale?: string; acceptLanguage?: string }) => {
           const { browserContextId } = (await cdp!.request("Target.createBrowserContext")) as { browserContextId: string };
           const { targetId } = (await cdp!.request("Target.createTarget", {
             url: "about:blank",
@@ -277,8 +303,20 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           };
           await req("Page.enable");
           await req("Runtime.enable");
-          if (initScript) {
-            await req("Page.addScriptToEvaluateOnNewDocument", { source: initScript });
+          if (options?.locale) {
+            await req("Emulation.setLocaleOverride", { locale: options.locale });
+            const { userAgent } = (await cdp!.request("Browser.getVersion")) as { userAgent: string };
+            await req("Emulation.setUserAgentOverride", {
+              userAgent,
+              acceptLanguage: options.locale,
+            });
+          }
+          if (options?.acceptLanguage) {
+            await req("Network.enable");
+            await req("Network.setExtraHTTPHeaders", { headers: { "Accept-Language": options.acceptLanguage } });
+          }
+          if (options?.initScript) {
+            await req("Page.addScriptToEvaluateOnNewDocument", { source: options.initScript });
           }
           await req("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
           await req("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -294,11 +332,21 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           };
         };
 
-        const swipeRightCdp = async (page: Awaited<ReturnType<typeof openIsolatedPage>>) => {
-          await page.req("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 20, y: 260, id: 1 }] });
-          await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 165, y: 262, id: 1 }] });
+        const swipeTouchCdp = async (
+          page: Awaited<ReturnType<typeof openIsolatedPage>>,
+          fromX: number,
+          fromY: number,
+          toX: number,
+          toY: number,
+        ) => {
+          const midX = Math.round((fromX + toX) / 2);
+          const midY = Math.round((fromY + toY) / 2);
+          await page.req("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fromX, y: fromY, id: 1 }] });
+          await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: midX, y: midY, id: 1 }] });
+          await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: toX, y: toY, id: 1 }] });
           await page.req("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         };
+        const swipeRightCdp = (page: Awaited<ReturnType<typeof openIsolatedPage>>) => swipeTouchCdp(page, 20, 260, 165, 262);
 
         // 1. Fresh pairing via #pair=, send message through pwa-relay, receive fake-engine reply, reload from IDB.
         const page1 = await openIsolatedPage();
@@ -491,18 +539,63 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-announcements]")) && document.querySelector("[data-pwa-bottom-nav]") === null'), { timeout: 10_000 }).toBe(true);
           await page1.evalJs('document.querySelector("[data-announcements]")?.closest("main")?.querySelector("header button")?.click()');
           await expect.poll(() => page1.evalJs('document.querySelector("[data-announcements]") === null && Boolean(document.querySelector(\'textarea[aria-label^="Message"]\'))'), { timeout: 10_000 }).toBe(true);
-
-          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
+          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"], button[aria-label="打开机器人列表"]\')?.click()');
           await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-sidebar-root]")) && document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth'), { timeout: 10_000 }).toBe(true);
+
+          // Touch swipe on MobileSwipeReadRow marks unread -> read, left swipe closes drawer, code-block horizontal swipe never opens drawer, and chat right swipe reopens drawer.
+          const pollRowPt = async () => {
+            let pt: { x: number; y: number; label: string } | null = null;
+            await expect.poll(async () => {
+              pt = (await page1.evalJs(`(() => {
+                const row = document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(bot.id)}]`)});
+                if (!row) return null;
+                row.scrollIntoView({ block: "center" });
+                const r = row.getBoundingClientRect();
+                const x = Math.round(r.left + 20), y = Math.round(r.top + r.height / 2);
+                const label = row.closest("[data-swipe-row]")?.querySelector("[data-swipe-action]")?.getAttribute("aria-label") ?? "";
+                const settled = getComputedStyle(row.parentElement).transform === "none";
+                return settled && r.left >= 0 && x > 0 && row.contains(document.elementFromPoint(x, y)) ? { x, y, label } : null;
+              })()`)) as { x: number; y: number; label: string } | null;
+              return pt !== null;
+            }, { timeout: 10_000 }).toBe(true);
+            return pt!;
+          };
+          const rowPt = await pollRowPt();
+          await swipeTouchCdp(page1, rowPt.x, rowPt.y, rowPt.x + 128, rowPt.y);
+          await expect.poll(() => page1.evalJs(`document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(bot.id)}]`)})?.closest("[data-swipe-row]")?.querySelector("[data-swipe-action]")?.getAttribute("aria-label")`), { timeout: 5_000 }).not.toBe(rowPt.label);
+          const rowPt2 = await pollRowPt();
+          await swipeTouchCdp(page1, rowPt2.x, rowPt2.y, rowPt2.x + 128, rowPt2.y);
+          await expect.poll(() => page1.evalJs(`document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(bot.id)}]`)})?.closest("[data-swipe-row]")?.querySelector("[data-swipe-action]")?.getAttribute("aria-label")`), { timeout: 5_000 }).toBe(rowPt.label);
+
+          await swipeTouchCdp(page1, 260, 120, 80, 122);
+          await expect.poll(() => page1.evalJs('document.querySelector("[data-sidebar-root]") === null && document.querySelector("[data-sidebar]")?.hasAttribute("inert") === true'), { timeout: 10_000 }).toBe(true);
+
+          const preBox = (await page1.evalJs(`(() => {
+            const pre = document.querySelector(".chat-code-block pre");
+            const scroller = pre?.closest(".overflow-x-auto") ?? pre;
+            if (!scroller) return null;
+            scroller.scrollIntoView({ block: "center" });
+            const r = scroller.getBoundingClientRect();
+            return { left: Math.round(r.left), right: Math.round(r.right), y: Math.round(r.top + r.height / 2), overflow: scroller.scrollWidth > scroller.clientWidth };
+          })()`)) as { left: number; right: number; y: number; overflow: boolean } | null;
+          expect(preBox?.overflow).toBe(true);
+          const startX = Math.max(preBox!.left + 120, Math.min(preBox!.right - 110, Math.round((preBox!.left + preBox!.right) / 2)));
+          await swipeTouchCdp(page1, startX, preBox!.y, preBox!.left + 16, preBox!.y);
+          await expect.poll(() => page1.evalJs('((document.querySelector(".chat-code-block pre")?.closest(".overflow-x-auto") ?? document.querySelector(".chat-code-block pre"))?.scrollLeft ?? 0) > 0'), { timeout: 5_000 }).toBe(true);
+          await swipeTouchCdp(page1, preBox!.left + 16, preBox!.y, startX, preBox!.y);
+          expect(await page1.evalJs('document.querySelector("[data-sidebar-root]") === null && document.querySelector("[data-sidebar]")?.hasAttribute("inert") === true')).toBe(true);
+
+          await swipeTouchCdp(page1, 20, 80, 180, 82);
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-sidebar-root]"))'), { timeout: 10_000 }).toBe(true);
           expect(page1.exceptions).toEqual([]);
         } finally {
           await page1.dispose();
         }
 
         // 2. Blocked IndexedDB (SecurityError) still pairs via localStorage backup and survives reload.
-        const page2 = await openIsolatedPage(
-          'Object.defineProperty(window, "indexedDB", { get() { return { open() { throw new DOMException("Storage disabled", "SecurityError"); } }; } });',
-        );
+        const page2 = await openIsolatedPage({
+          initScript: 'Object.defineProperty(window, "indexedDB", { get() { return { open() { throw new DOMException("Storage disabled", "SecurityError"); } }; } });',
+        });
         try {
           const hash2 = await createInviteHash();
           await page2.req("Page.navigate", { url: `${spa.origin}/${hash2}` });
@@ -523,8 +616,8 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           await page2.dispose();
         }
 
-        // 3. Unpaired static-SPA root visit, pasting a #pair= invite into PairPage (Home Screen PWA), and invalid #pair= all work without hanging or white-screening.
-        const page3 = await openIsolatedPage();
+        // 3. Unpaired static-SPA root visit, pasting a #pair= invite into PairPage (Home Screen PWA), invalid #pair=, and BCP-47 en-GB cold-start consistency.
+        const page3 = await openIsolatedPage({ locale: "en-GB", acceptLanguage: "en-GB,en;q=0.9" });
         try {
           await page3.req("Page.navigate", { url: `${spa.origin}/#pair=not-valid-base64` });
           await expect
@@ -567,9 +660,46 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
               timeout: 25_000,
             })
             .toBe(true);
+          expect(await page3.evalJs('({ lang: document.documentElement.lang, nav: navigator.language, intl: new Intl.DateTimeFormat().resolvedOptions().locale })')).toEqual({ lang: "en", nav: "en-GB", intl: "en-GB" });
           expect(page3.exceptions).toEqual([]);
         } finally {
           await page3.dispose();
+        }
+
+        // 4. BCP-47 zh-TW cold start -> switch to Simplified zh + reload keeps Intl/DOM relative time isolated without leaking zh-TW.
+        expect((await fetch(`${macBase}/api/bots/${bot.id}/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Locale Audit" }) })).ok).toBe(true);
+        const page4 = await openIsolatedPage({ locale: "zh-TW", acceptLanguage: "zh-TW,zh;q=0.9,en;q=0.8" });
+        try {
+          await page4.req("Page.navigate", { url: `${spa.origin}/${await createInviteHash()}` });
+          await expect.poll(() => page4.evalJs('Boolean(document.querySelector("textarea")) && document.documentElement.lang === "zh-TW"'), { timeout: 25_000 }).toBe(true);
+          const zhTwBoot = (await page4.evalJs(`({ lang: document.documentElement.lang, nav: navigator.language, intl: new Intl.DateTimeFormat().resolvedOptions().locale, stored: localStorage.getItem("omb-language") })`)) as { lang: string; nav: string; intl: string; stored: string | null };
+          expect(zhTwBoot.lang).toBe("zh-TW");
+          expect(zhTwBoot.nav).toBe("zh-TW");
+          expect(zhTwBoot.intl.toLowerCase()).toMatch(/^zh(?:-hant)?-tw$/);
+          expect(zhTwBoot.stored).toBeNull();
+
+          await swipeTouchCdp(page4, 20, 80, 180, 82);
+          await expect.poll(() => page4.evalJs(`Boolean(document.querySelector(${JSON.stringify(`[data-bot-threads-peek=${JSON.stringify(bot.id)}]`)}) )`), { timeout: 10_000 }).toBe(true);
+          await page4.evalJs(`document.querySelector(${JSON.stringify(`[data-bot-threads-peek=${JSON.stringify(bot.id)}]`)})?.click()`);
+          await expect.poll(() => page4.evalJs(`Array.from(document.querySelectorAll(${JSON.stringify(`[data-bot-threads-sheet=${JSON.stringify(bot.id)}] [data-peek-row]`)})).map((n) => n.textContent ?? "").join("|")`), { timeout: 10_000 }).toMatch(/剛剛|分鐘前|小時前/);
+          await page4.evalJs('document.querySelector(\'[data-pwa-tab="profile"]\')?.click()');
+          await expect.poll(() => page4.evalJs('document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "個人資料"'), { timeout: 10_000 }).toBe(true);
+          expect(["", "zh-tw"]).toContain(await page4.evalJs('Array.from(document.querySelectorAll(\'[data-testid="pwa-profile-view"] select\')).find((s) => s.querySelector(\'option[value="zh-tw"]\'))?.value ?? null'));
+
+          await page4.evalJs(`(() => { const sel = Array.from(document.querySelectorAll('[data-testid="pwa-profile-view"] select')).find((s) => s.querySelector('option[value="zh"]')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(sel, "zh"); sel.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+          await expect.poll(() => page4.evalJs('document.documentElement.lang === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料"'), { timeout: 10_000 }).toBe(true);
+          await page4.req("Page.reload");
+          await expect.poll(() => page4.evalJs('document.documentElement.lang === "zh" && localStorage.getItem("omb-language") === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料"'), { timeout: 25_000 }).toBe(true);
+
+          await page4.evalJs('document.querySelector(\'[data-pwa-tab="home"]\')?.click()');
+          await expect.poll(() => page4.evalJs(`Boolean(document.querySelector(${JSON.stringify(`[data-bot-threads-peek=${JSON.stringify(bot.id)}]`)}) )`), { timeout: 10_000 }).toBe(true);
+          await page4.evalJs(`document.querySelector(${JSON.stringify(`[data-bot-threads-peek=${JSON.stringify(bot.id)}]`)})?.click()`);
+          await expect.poll(() => page4.evalJs(`Array.from(document.querySelectorAll(${JSON.stringify(`[data-bot-threads-sheet=${JSON.stringify(bot.id)}] [data-peek-row]`)})).map((n) => n.textContent ?? "").join("|")`), { timeout: 10_000 }).toMatch(/刚刚|分钟前|小时前/);
+          expect(await page4.evalJs(`Array.from(document.querySelectorAll(${JSON.stringify(`[data-bot-threads-sheet=${JSON.stringify(bot.id)}] [data-peek-row]`)})).map((n) => n.textContent ?? "").join("|")`)).not.toMatch(/剛剛|分鐘/);
+          expect(await page4.evalJs('new Intl.RelativeTimeFormat(document.documentElement.lang, { numeric: "auto" }).format(-5, "minute")')).toContain("分钟");
+          expect(page4.exceptions).toEqual([]);
+        } finally {
+          await page4.dispose();
         }
       } finally {
         cdp?.close();
