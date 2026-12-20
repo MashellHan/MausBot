@@ -2,7 +2,7 @@ import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { failedTurnCause } from "../../../shared/failed-turn";
 import { peerLine } from "@/lib/peer-message";
 import { useCanWriteIn } from "@/lib/cloud-guest";
-import { startComposerDraft } from "@/lib/drafts";
+import { leadComposerDraft } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { useRunAgain } from "@/lib/run-again";
 import { localizedTaskTitle } from "@/lib/task-title";
@@ -48,7 +48,7 @@ function JobActions({ bot, task, lines, select }: {
   const last = lines.findLast((line) => line.role === "user" || line.kind === "digest" || line.kind === "activity" || line.kind === "text");
   const digest = last?.kind === "digest" ? last.digest : undefined;
   const goOn = () => {
-    startComposerDraft(`bot:${bot.id}:${task.threadId}`, t("botPanel.jobs.prompt"), []);
+    leadComposerDraft(`bot:${bot.id}:${task.threadId}`, t("botPanel.jobs.prompt"));
     select(task);
   };
   return (

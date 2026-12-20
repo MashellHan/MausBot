@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message, Task } from "@/state/store";
 
 const draft = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/drafts", async (original) => ({ ...await original<typeof import("@/lib/drafts")>(), startComposerDraft: draft }));
+vi.mock("@/lib/drafts", async (original) => ({ ...await original<typeof import("@/lib/drafts")>(), leadComposerDraft: draft }));
 vi.mock("@/lib/cloud-guest", async (original) => ({ ...await original<typeof import("@/lib/cloud-guest")>(), useCanWriteIn: (_id: string, level?: string) => level !== "view", useReactor: () => "user" }));
 
 const fixture = vi.hoisted(() => ({
@@ -546,7 +546,7 @@ it("drafts in the stopped thread and opens it, never sending on the reader's beh
   page(bot);
   await vi.waitFor(() => expect(host.querySelector('[data-panel-card="jobs"]')).not.toBeNull());
   click(host.querySelector('[data-panel-card="jobs"] div.flex button:last-child'));
-  expect(draft).toHaveBeenCalledWith("bot:research:launch", "Continue where you left off.", []);
+  expect(draft).toHaveBeenCalledWith("bot:research:launch", "Continue where you left off.");
   expect(fixture.dispatch.mock.calls).toEqual([[{ type: "switchTask", botId: "research", threadId: "launch" }]]);
   page({ ...bot, switchingTo: "launch" });
   expect(host.querySelector('[data-panel-card="jobs"]')).toBeNull();
