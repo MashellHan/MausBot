@@ -32,7 +32,7 @@ export interface BotComputerRouteDeps {
   teamComputerOwner(id: string): string;
   botComputerControlKey(bot: BotRecord): string;
   visibleFor(auth: RequestAuth): VisibleSet;
-  sharedVm: Pick<ReturnType<typeof createSharedVmControl>, "shown" | "botSnapshot" | "release" | "check" | "holdKey" | "takeRefusal" | "armed">;
+  sharedVm: Pick<ReturnType<typeof createSharedVmControl>, "shown" | "botSnapshot" | "release" | "check" | "holdKey" | "takeRefusal" | "armed" | "computerKind">;
   computerControl: Pick<ComputerControl, "snapshot" | "release" | "releaseLease" | "beat" | "take" | "acquireLease">;
   cloudComputerPower: Pick<ReturnType<typeof createCloudComputerPower>, "renew" | "used">;
   desktopViewer: Pick<ReturnType<typeof createDesktopViewer>, "closeForOwner">;
@@ -146,10 +146,10 @@ export function createBotComputerRoutes(deps: BotComputerRouteDeps): RouteHandle
         if (!controlLeaseId) {
           return phoneVm
             ? json(res, 400, { error: "A phone's take of a Local VM needs a controlLeaseId, so its hold can lapse when the phone goes away" })
-            : json(res, 200, shown(deps.computerControl.take(controlKey)));
+            : json(res, 200, shown(deps.computerControl.take(controlKey, deps.sharedVm.computerKind(bot, threadId, controlKey, body.target))));
         }
-        const result = deps.computerControl.acquireLease(controlKey, controlLeaseId, { armed: phoneVm });
-        return json(res, 200, { ...shown(result.snapshot), owned: result.owned, acquired: result.acquired });
+        const result = deps.computerControl.acquireLease(controlKey, controlLeaseId, { armed: phoneVm, computer: deps.sharedVm.computerKind(bot, threadId, controlKey, body.target) });
+        return json(res, 200, { ...shown(result.snapshot), owned: result.owned, acquired: result.acquired, observed: result.observed });
       }
       return json(res, 405, { error: "method not allowed" });
     }
