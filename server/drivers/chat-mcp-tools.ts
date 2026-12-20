@@ -1,13 +1,10 @@
 // Per-turn MCP transport for the Chat Completions runtime: approval is the caller's, and only registered, schema-validated calls arrive here.
-import { createHash, randomBytes } from "node:crypto";
-import { lstat, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
 import type { ValidateFunction } from "ajv";
 import { stripProviderCredentialEnv, stripWorkspaceCredentialEnv } from "../credential-env.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { cloudRole } from "../bot-box/detect.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { MESSAGE_FILE_MAX_BYTES } from "../message-file.ts";
 import { augmentedPath } from "../env-path.ts";
 import { mcpCommandEnvironment } from "../mcp-environment.ts";
 import { cloudHomeConfigured } from "../cloud-home.ts";
@@ -21,6 +18,7 @@ import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, ToolDirectory, directoryCallTarg
 import { AppObserver, modelVisible, withUiExtension } from "../mcp-app-observer.ts";
 import { appMountFor, mcpStdioServer } from "../mcp-gate-config.ts";
 import { REMOTE_MCP_STARTUP_MS, remoteMcpSpec, sameRemoteServerKey } from "../mcp-http.ts";
+import { createProgressTimeout, defaultMaxTotalTimeoutMs, MAX_MCP_PROGRESS_FRAMES, progressNotificationToken, rpcIdKey, withCallProgressToken } from "../mcp-progress.ts";
 import { MAX_MCP_SERVERS_TOTAL } from "../mcp-registry.ts";
 import { startSlots } from "../start-slots.ts";
 import { startCheckTimeout } from "../mcp-start-time.ts";
@@ -38,8 +36,9 @@ import { allowsTool, canUseMcpServer, parseToolScope, type ToolScope } from "../
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { CHAT_TOOL_LIMIT, type ToolBudget } from "../../shared/tool-budget.ts";
 import { chatToolNotices, joinLateChatTools, mergedServersNotice, refitChatTools, searchedServersNotice, skippedServerNotice, toolLimitNotices, trimmedToolsNotice } from "./chat-mcp-notices.ts";
+import { boundedText, savedOrBounded, SAVED_RESULTS_FOLDER, SAVED_RESULTS_KEPT } from "./chat-mcp-results.ts";
 
-export { chatToolNotices, joinLateChatTools, mergedServersNotice, refitChatTools, searchedServersNotice, toolLimitNotices, trimmedToolsNotice };
+export { chatToolNotices, joinLateChatTools, mergedServersNotice, refitChatTools, searchedServersNotice, toolLimitNotices, trimmedToolsNotice, SAVED_RESULTS_FOLDER, SAVED_RESULTS_KEPT };
 
 export interface SkippedChatMcpServer { server: string; reason: string }
 /** Configured servers at the same address with the same sign-in as `server`, mounted once under its name. */
@@ -160,10 +159,11 @@ export interface ChatToolMountOptions {
   contextWindow?: number;
   /** The servers the bot used recently, most used first: listed up front ahead of the rest. */
   rank?: readonly string[];
+  /** Optional hard total cap (ms) for progress-renewed `tools/call` calls; defaults to `defaultMaxTotalTimeoutMs(callTimeoutMs)`. */
+  maxTotalTimeoutMs?: number;
 }
 const DEFAULT_CALL_MS = 10 * 60_000;
 const FRAME_BYTES = 2 * 1024 * 1024;
-const OUTPUT_BYTES = 50 * 1024;
 /** ask_user, which the runtime lists after the MCP tools. */
 const RUNTIME_TOOLS = 1;
 /** Past the limit a server is searched, not listed, so this only bounds what one server may offer. */
@@ -201,6 +201,7 @@ export class ChatMcpClient {
   private bufferBytes = 0;
   private nextId = 1;
   private frames = 0;
+  private progressFrames = 0;
   private closed = false;
   private closing?: Promise<void>;
   private failure?: string;
@@ -209,7 +210,8 @@ export class ChatMcpClient {
   private readonly configured: string[];
   /** Where a failed start stopped, for the log line that reports it. */
   startupPhase?: string;
-  private pending = new Map<number, { method: string; cancel(): void; resolve(value: unknown): void; reject(error: Error, matched?: boolean): void }>();
+  private pending = new Map<number, { method: string; progressKey?: string; onProgress?(): void; cancel(): void; resolve(value: unknown): void; reject(error: Error, matched?: boolean): void }>();
+  private pendingByProgress = new Map<string, number>();
 
   /** `configured`: a server the person set up, whose own environment passes the bot box as theirs. */
   constructor(server: Server, computerUse = false, configured = false) {
@@ -250,6 +252,7 @@ export class ChatMcpClient {
     this.failure = error.message;
     for (const entry of this.pending.values()) entry.reject(error);
     this.pending.clear();
+    this.pendingByProgress.clear();
     void this.close().catch(() => {});
   }
 
@@ -263,6 +266,7 @@ export class ChatMcpClient {
     }
     this.closed = true;
     this.pending.clear();
+    this.pendingByProgress.clear();
     this.buffer = "";
     this.bufferBytes = 0;
     // Windows reaps the tree via taskkill /T, which can exceed shorter budgets on a loaded machine;
@@ -300,24 +304,38 @@ export class ChatMcpClient {
     while ((newline = this.buffer.indexOf("\n")) !== -1) {
       const line = this.buffer.slice(0, newline);
       this.buffer = this.buffer.slice(newline + 1);
-      if (++this.frames > MAX_FRAMES) return this.fail(new Error("MCP session exceeded the response frame count limit"));
       if (Buffer.byteLength(line) > this.frameBytes) return this.fail(new Error("MCP response exceeds the frame limit"));
-      if (!line.trim()) continue;
+      if (!line.trim()) {
+        if (++this.frames > MAX_FRAMES) return this.fail(new Error("MCP session exceeded the response frame count limit"));
+        continue;
+      }
       let message: unknown;
       try { message = JSON.parse(line); }
       catch { return this.fail(new Error("MCP server returned invalid JSON")); }
       if (!object(message) || message.jsonrpc !== "2.0") return this.fail(new Error("MCP server returned an invalid RPC envelope"));
       if (typeof message.method === "string") {
+        const token = progressNotificationToken(message);
+        const progressKey = token !== undefined ? rpcIdKey(token) : undefined;
+        const progressId = progressKey ? this.pendingByProgress.get(progressKey) : undefined;
+        const progressEntry = progressId !== undefined ? this.pending.get(progressId) : undefined;
+        if (progressEntry?.onProgress) {
+          if (++this.progressFrames > MAX_MCP_PROGRESS_FRAMES) return this.fail(new Error("MCP session exceeded the response frame count limit"));
+          progressEntry.onProgress();
+          continue;
+        }
+        if (++this.frames > MAX_FRAMES) return this.fail(new Error("MCP session exceeded the response frame count limit"));
         if (typeof message.id === "number" || typeof message.id === "string") {
           try { this.write({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Client method not supported" } }); }
           catch { return this.fail(new Error("MCP server input closed")); }
         }
         continue;
       }
+      if (++this.frames > MAX_FRAMES) return this.fail(new Error("MCP session exceeded the response frame count limit"));
       if (typeof message.id !== "number") return this.fail(new Error("MCP server returned an invalid response ID"));
       const entry = this.pending.get(message.id);
       if (!entry) continue;
       this.pending.delete(message.id);
+      if (entry.progressKey && this.pendingByProgress.get(entry.progressKey) === message.id) this.pendingByProgress.delete(entry.progressKey);
       if ("error" in message) entry.reject(new McpRequestRefused(mcpRefusalText(entry.method, message.error)), true);
       else if (!("result" in message)) entry.reject(new Error("MCP response has no result"), true);
       else entry.resolve(message.result);
@@ -326,7 +344,7 @@ export class ChatMcpClient {
     if (this.bufferBytes > this.frameBytes) this.fail(new Error("MCP response exceeds the frame limit"));
   }
 
-  async call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal = false, startupMs?: number, keepOnTimeout = false): Promise<unknown> {
+  async call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal = false, startupMs?: number, keepOnTimeout = false, maxTotalTimeoutMs?: number): Promise<unknown> {
     const id = this.nextId++;
     const started = performance.now();
     const timedOut = startupMs === undefined ? REQUEST_TIMED_OUT : STARTUP_TIMED_OUT;
@@ -336,11 +354,15 @@ export class ChatMcpClient {
       if (signal.aborted) throw aborted();
       if (this.closed) throw new Error(this.failure ?? "MCP session closed");
       if (timeout <= 0) throw new Error(timedOut);
+      const callParams = method === "tools/call" ? withCallProgressToken(params, `omb-progress-${id}`) : { params, token: undefined };
+      const progressKey = callParams.token !== undefined ? rpcIdKey(callParams.token) : undefined;
+      const totalCap = method === "tools/call" ? (maxTotalTimeoutMs ?? defaultMaxTotalTimeoutMs(timeout)) : undefined;
       return await new Promise((resolve, reject) => {
         const finish = (error?: Error, value?: unknown) => {
-          clearTimeout(timer);
+          deadline.clear();
           signal.removeEventListener("abort", onAbort);
           this.pending.delete(id);
+          if (progressKey && this.pendingByProgress.get(progressKey) === id) this.pendingByProgress.delete(progressKey);
           if (error) reject(error); else resolve(value);
         };
         const cancel = () => {
@@ -350,16 +372,16 @@ export class ChatMcpClient {
           catch {}
         };
         const onAbort = () => { cancel(); finish(aborted()); };
-        const timer = setTimeout(() => { cancel(); finish(new Error(timedOut)); }, timeout);
-        timer.unref();
+        const deadline = createProgressTimeout(timeout, totalCap, () => { cancel(); finish(new Error(timedOut)); });
         signal.addEventListener("abort", onAbort, { once: true });
-        this.pending.set(id, { method, cancel, resolve: (value) => finish(undefined, value), reject: (error, received = false) => {
+        if (progressKey) this.pendingByProgress.set(progressKey, id);
+        this.pending.set(id, { method, progressKey, ...(progressKey ? { onProgress: () => deadline.touch() } : {}), cancel, resolve: (value) => finish(undefined, value), reject: (error, received = false) => {
           matched = received;
           finish(error);
         } });
         try {
           writeState = "pending";
-          this.write({ jsonrpc: "2.0", id, method, params }, (error) => { writeState = error ? "failed" : "completed"; });
+          this.write({ jsonrpc: "2.0", id, method, params: callParams.params }, (error) => { writeState = error ? "failed" : "completed"; });
         } catch {
           writeState = "failed";
           finish(new Error("MCP request could not be sent"));
@@ -413,56 +435,6 @@ export class ChatMcpClient {
       cursor = result.nextCursor;
     }
     throw new Error("MCP tools/list exceeded the pagination limit");
-  }
-}
-
-function preview(bytes: Buffer): string {
-  let end = OUTPUT_BYTES;
-  while ((bytes[end] & 0xc0) === 0x80) end -= 1;
-  return bytes.subarray(0, end).toString();
-}
-
-function boundedText(value: string, bytes = Buffer.from(value)): string {
-  if (bytes.length <= OUTPUT_BYTES) return value;
-  return `${preview(bytes)}\n[MCP result truncated at 50KB; request less output.]`;
-}
-
-/** Folder, inside the bot's working folder, that keeps tool results too big to show the model whole. */
-export const SAVED_RESULTS_FOLDER = "mcp-results";
-/** Only the newest saved results are kept, so repeated big results cannot fill the disk. */
-export const SAVED_RESULTS_KEPT = 20;
-const SAVED_RESULT_NAME = /^result-.+-(\d+)-[0-9a-f]{6}\.txt$/;
-
-/** The file just written (`keep`) is never removed, even if the clock went back. */
-async function pruneSavedResults(dir: string, keep: string): Promise<void> {
-  const saved = (await readdir(dir)).flatMap((name) => {
-    const match = name === keep ? null : SAVED_RESULT_NAME.exec(name);
-    return match ? [{ name, at: Number(match[1]) }] : [];
-  }).sort((a, b) => b.at - a.at);
-  await Promise.all(saved.slice(SAVED_RESULTS_KEPT - 1).map(({ name }) => unlink(join(dir, name))));
-}
-
-/** A result over the limit is kept whole (secrets masked by `scrub`) in `folder`/mcp-results and the model reads its start and the file's path.
- * Without a folder, when the file cannot be written, or when it is over the attach limit, it is cut as before. */
-async function savedOrBounded(value: string, tool: string, folder: string | undefined, scrub: (text: string) => string): Promise<string> {
-  const bytes = Buffer.from(value);
-  if (bytes.length <= OUTPUT_BYTES || !folder) return boundedText(value, bytes);
-  try {
-    const dir = join(folder, SAVED_RESULTS_FOLDER);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    // Security: never follow a link the folder's contents put here to write outside the working folder.
-    if (!(await lstat(dir)).isDirectory()) throw new Error("not a folder");
-    const name = `result-${tool}-${Date.now()}-${randomBytes(3).toString("hex")}.txt`, file = join(dir, name);
-    // Key-shaped values are masked before the result reaches disk, as for every other kept tool result.
-    const kept = scrub(value);
-    // A file over the attach limit could not be attached, so it is cut as before.
-    if (Buffer.byteLength(kept) > MESSAGE_FILE_MAX_BYTES) return boundedText(value, bytes);
-    await writeFile(file, kept, { flag: "wx", mode: 0o600 });
-    await pruneSavedResults(dir, name).catch(() => {});
-    const kb = Math.ceil(bytes.length / 1024), masked = kept === value ? "" : " (secret-looking values in it are masked)";
-    return `${preview(bytes)}\n[MCP result is ${kb}KB; only the first 50KB is shown above. The full result is saved in ${file}${masked}]`;
-  } catch {
-    return boundedText(value, bytes);
   }
 }
 
@@ -901,7 +873,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
     try {
       const failure = tool.ready && await hostComputerFailure(tool.ready, AbortSignal.any([signal, callSignal]));
       if (failure !== undefined) return { ok: false, text: hostComputerDidNotStart(failure) };
-      const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), callTimeoutMs, true, undefined, tool.readOnly === true);
+      const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), callTimeoutMs, true, undefined, tool.readOnly === true, options.maxTotalTimeoutMs);
       if (signal.aborted || callSignal.aborted) throw aborted();
       if (!object(result) || !Array.isArray(result.content) || (result.isError !== undefined && typeof result.isError !== "boolean")) throw new Error("MCP tool returned an invalid result; execution outcome may be uncertain");
       observers.get(tool.server)?.returned({ name: tool.name, arguments: args }, result);

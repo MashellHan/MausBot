@@ -128,10 +128,11 @@ export class LazyMcpTransport implements ChatMcpTransport {
     keepOnRefusal = false,
     startupMs?: number,
     keepOnTimeout = false,
+    maxTotalTimeoutMs?: number,
   ): Promise<unknown> {
     const client = await this.ensureReal(signal);
     try {
-      return await client.call(method, params, signal, timeout, keepOnRefusal, startupMs, keepOnTimeout);
+      return await client.call(method, params, signal, timeout, keepOnRefusal, startupMs, keepOnTimeout, maxTotalTimeoutMs);
     } catch (error) {
       this.onInvalidate();
       throw error;

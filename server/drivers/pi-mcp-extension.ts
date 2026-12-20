@@ -9,6 +9,7 @@ import { ASK_USER_TOOL, formatQuestionAnswers, MAX_OPTIONS, MAX_QUESTIONS, parse
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, ToolDirectory, directoryCallTarget, isDirectoryTool, type DirectoryResult } from "../mcp-directory.ts";
 import { planToolMenu, type MenuOptions } from "../mcp-tool-menu.ts";
 import { REMOTE_MCP_STARTUP_MS } from "../mcp-http.ts";
+import { createProgressTimeout, defaultMaxTotalTimeoutMs, progressNotificationToken, rpcIdKey, withCallProgressToken } from "../mcp-progress.ts";
 import { modelVisible, withUiExtension } from "../mcp-app-observer.ts";
 import { mcpContentToPiContent, type PiToolContent } from "../mcp-tool-content.ts";
 import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts";
@@ -25,6 +26,10 @@ interface McpServerDef {
   directory?: boolean;
   /** How long a command server gets to start; MCP_STARTUP_TIMEOUT_MS when absent. */
   startupMs?: number;
+  /** Idle timeout (ms) for one `tools/call`; defaults to `MCP_TOOL_TIMEOUT_MS`. */
+  callTimeoutMs?: number;
+  /** Hard total cap (ms) for progress-renewed `tools/call` calls. */
+  maxTotalTimeoutMs?: number;
 }
 
 /** The server the tool search's own tools are named under. */
@@ -121,14 +126,19 @@ export class StdioMcp {
   private buf = "";
   private nextId = 1;
   private disposed = false;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { progressKey?: string; onProgress?: () => void; resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private pendingByProgress = new Map<string, number>();
   private readonly remote: boolean;
   private readonly startupMs: number;
+  private readonly callTimeoutMs: number;
+  private readonly maxTotalTimeoutMs: number | undefined;
   private listDeadline: number | undefined;
 
   constructor(def: McpServerDef) {
     this.remote = def.directory === true;
     this.startupMs = typeof def.startupMs === "number" && Number.isFinite(def.startupMs) && def.startupMs > 0 ? def.startupMs : MCP_STARTUP_TIMEOUT_MS;
+    this.callTimeoutMs = typeof def.callTimeoutMs === "number" && Number.isFinite(def.callTimeoutMs) && def.callTimeoutMs > 0 ? def.callTimeoutMs : MCP_TOOL_TIMEOUT_MS;
+    this.maxTotalTimeoutMs = typeof def.maxTotalTimeoutMs === "number" && Number.isFinite(def.maxTotalTimeoutMs) && def.maxTotalTimeoutMs > 0 ? def.maxTotalTimeoutMs : undefined;
     this.child = spawn(def.command, def.args ?? [], {
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, ...def.env },
@@ -149,6 +159,7 @@ export class StdioMcp {
   private failAll(err: Error): void {
     for (const [, p] of this.pending) p.reject(err);
     this.pending.clear();
+    this.pendingByProgress.clear();
   }
 
   private closeWithError(err: Error): void {
@@ -171,15 +182,23 @@ export class StdioMcp {
         this.closeWithError(new Error(`MCP frame exceeded ${MCP_MAX_FRAME_BYTES} bytes`));
         return;
       }
-      let msg: { id?: unknown; method?: unknown; error?: { message?: string }; result?: unknown };
+      let msg: { id?: unknown; method?: unknown; params?: unknown; error?: { message?: string }; result?: unknown };
       try {
         msg = JSON.parse(line);
       } catch {
         continue;
       }
+      if (msg && typeof msg === "object" && !Array.isArray(msg) && typeof msg.method === "string" && msg.id === undefined) {
+        const token = progressNotificationToken(msg as Record<string, unknown>);
+        const progressKey = token !== undefined ? rpcIdKey(token) : undefined;
+        const progressId = progressKey ? this.pendingByProgress.get(progressKey) : undefined;
+        if (progressId !== undefined) this.pending.get(progressId)?.onProgress?.();
+        continue;
+      }
       if (typeof msg.id === "number" && this.pending.has(msg.id)) {
         const p = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
+        if (p.progressKey && this.pendingByProgress.get(p.progressKey) === msg.id) this.pendingByProgress.delete(p.progressKey);
         if (msg.error) p.reject(new McpRequestRefused(msg.error.message ?? "MCP error"));
         else p.resolve(msg.result);
         continue;
@@ -205,16 +224,20 @@ export class StdioMcp {
     this.child.stdin.write(JSON.stringify(frame) + "\n");
   }
 
-  private call(method: string, params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
+  private call(method: string, params: unknown, timeoutMs: number, signal?: AbortSignal, maxTotalMs?: number): Promise<unknown> {
     if (this.disposed) return Promise.reject(new Error("MCP client is closed"));
     if (signal?.aborted) return Promise.reject(new Error(`MCP ${method} aborted`));
 
     const id = this.nextId++;
+    const callParams = method === "tools/call" ? withCallProgressToken(params, `omb-pi-progress-${id}`) : { params, token: undefined };
+    const progressKey = callParams.token !== undefined ? rpcIdKey(callParams.token) : undefined;
+    const totalCap = method === "tools/call" ? (maxTotalMs ?? defaultMaxTotalTimeoutMs(timeoutMs)) : undefined;
     return new Promise<unknown>((resolve, reject) => {
       let settled = false;
       const cleanup = () => {
-        clearTimeout(timer);
+        deadline.clear();
         signal?.removeEventListener("abort", onAbort);
+        if (progressKey && this.pendingByProgress.get(progressKey) === id) this.pendingByProgress.delete(progressKey);
       };
       const settle = (fn: () => void) => {
         if (settled) return;
@@ -224,21 +247,28 @@ export class StdioMcp {
       };
       const cancel = (reason: string) => {
         this.pending.delete(id);
-        try {
-          this.notify("notifications/cancelled", { requestId: id, reason });
-        } catch {}
+        // MCP forbids cancelling `initialize`.
+        if (method !== "initialize") {
+          try {
+            this.notify("notifications/cancelled", { requestId: id, reason });
+          } catch {}
+        }
         settle(() => reject(new Error(reason)));
       };
       const onAbort = () => cancel(`MCP ${method} aborted`);
-      const timer = setTimeout(() => cancel(`MCP ${method} timed out after ${timeoutMs}ms`), timeoutMs);
-      timer.unref?.();
+      const deadline = createProgressTimeout(timeoutMs, totalCap, (kind) =>
+        cancel(kind === "total" ? `MCP ${method} exceeded max total timeout after ${totalCap}ms` : `MCP ${method} timed out after ${timeoutMs}ms`),
+      );
       signal?.addEventListener("abort", onAbort, { once: true });
+      if (progressKey) this.pendingByProgress.set(progressKey, id);
       this.pending.set(id, {
+        progressKey,
+        ...(progressKey ? { onProgress: () => deadline.touch() } : {}),
         resolve: (value) => settle(() => resolve(value)),
         reject: (err) => settle(() => reject(err)),
       });
       try {
-        this.write({ jsonrpc: "2.0", id, method, params });
+        this.write({ jsonrpc: "2.0", id, method, params: callParams.params });
       } catch (err) {
         this.pending.delete(id);
         settle(() => reject(err instanceof Error ? err : new Error(String(err))));
@@ -304,8 +334,9 @@ export class StdioMcp {
     const res = (await this.call(
       "tools/call",
       { name, arguments: args ?? {} },
-      MCP_TOOL_TIMEOUT_MS,
+      this.callTimeoutMs,
       signal,
+      this.maxTotalTimeoutMs,
     )) as McpCallResult | undefined;
     const converted = mcpContentToPiContent(res?.content);
     const text = converted

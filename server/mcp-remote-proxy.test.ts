@@ -941,4 +941,91 @@ describe("remote MCP tool directory", () => {
     expect(code).toBe(1);
     expect(fake.seenHeaders).toEqual([]);
   });
+
+  it("renews directory-mode tools/call idle timeout on SSE progress notifications and cancels when silent", async () => {
+    const cancelled: Array<Record<string, unknown>> = [];
+    const sseServer = createServer((req, res) => {
+      void (async () => {
+        let body = "";
+        for await (const chunk of req) body += chunk.toString();
+        const frame = JSON.parse(body) as { id?: number; method?: string; params?: Record<string, unknown> };
+        if (frame.method === "initialize") {
+          res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "prog-sess" })
+            .end(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "progress-remote", version: "1" } } }));
+          return;
+        }
+        if (frame.method === "notifications/initialized") {
+          res.writeHead(202).end();
+          return;
+        }
+        if (frame.method === "notifications/cancelled") {
+          cancelled.push(frame.params ?? {});
+          res.writeHead(202).end();
+          return;
+        }
+        if (frame.method === "tools/list") {
+          res.writeHead(200, { "content-type": "application/json" })
+            .end(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { tools: [{ name: "long_job", inputSchema: { type: "object" } }] } }));
+          return;
+        }
+        if (frame.method === "tools/call") {
+          const args = (frame.params?.arguments ?? {}) as { mode?: string };
+          const token = (frame.params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
+          res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+          if (args.mode === "progress") {
+            let step = 0;
+            const interval = setInterval(() => {
+              step += 1;
+              res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: step, total: 5 } })}\n\n`);
+              if (step >= 5) {
+                clearInterval(interval);
+                res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text: "remote progress complete" }] } })}\n\n`);
+                res.end();
+              }
+            }, 60);
+            res.on("close", () => clearInterval(interval));
+            return;
+          }
+          // Silent mode: hold open until proxy idle-timeout aborts it.
+          res.write(": holding\n\n");
+          return;
+        }
+        res.writeHead(202).end();
+      })();
+    });
+    await new Promise<void>((resolve) => sseServer.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${(sseServer.address() as AddressInfo).port}`;
+    try {
+      const descriptor = mcpStdioServer(spec(url), { directory: { name: "whop" } })!;
+      start({
+        ...descriptor,
+        env: { ...descriptor.env, OMB_REMOTE_MCP_IDLE_MS: "160", OMB_REMOTE_MCP_MAX_TOTAL_MS: "2000" },
+      });
+      expect((await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fixture", version: "1" } })).result.serverInfo.name).toBe("progress-remote");
+      child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+
+      // Active progress renews the 160ms idle deadline and completes after ~300ms while forwarding progress frames.
+      const finalReply = await request("tools/call", {
+        name: "long_job",
+        arguments: { mode: "progress" },
+        _meta: { progressToken: "tok-active" },
+      });
+      expect(finalReply.result?.content?.[0]?.text).toBe("remote progress complete");
+      const forwarded = frames.filter((frame) => frame.method === "notifications/progress");
+      expect(forwarded.length).toBeGreaterThanOrEqual(4);
+
+      // Silent call times out at the 160ms idle deadline and notifies upstream via notifications/cancelled.
+      const silentReply = await request("tools/call", {
+        name: "long_job",
+        arguments: { mode: "silent" },
+        _meta: { progressToken: "tok-silent" },
+      });
+      expect(silentReply).toMatchObject({ error: { code: -32800 } });
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+      expect(cancelled.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      sseServer.closeAllConnections();
+      await new Promise<void>((resolve) => sseServer.close(() => resolve()));
+    }
+  });
 });
