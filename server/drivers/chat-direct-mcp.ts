@@ -21,7 +21,7 @@ export interface DirectMcpServerSpec {
 export interface ChatMcpTransport {
   startupPhase?: string;
   tools(signal: AbortSignal, include?: (tool: unknown) => boolean, startupMs?: number, observer?: AppObserver): Promise<unknown[]>;
-  call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal?: boolean, startupMs?: number, keepOnTimeout?: boolean): Promise<unknown>;
+  call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal?: boolean, startupMs?: number, keepOnTimeout?: boolean, maxTotalTimeoutMs?: number): Promise<unknown>;
   close(): Promise<void>;
 }
 

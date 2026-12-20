@@ -25,6 +25,7 @@ import { toolsListResultForSessionShare } from "./tool-list-share.ts";
 import { noteToolsListed } from "./mcp-start-clock.ts";
 import { LIST_CACHE_ENV, createListFront, listWaitFromEnv, secretValues, type ListingNote } from "./mcp-list-front.ts";
 import { readStdioLines } from "./stdio-lines.ts";
+import { cancelledRequestIdKey, rpcIdKey } from "./mcp-progress.ts";
 import { FRESH_CONNECTION } from "./transient-retry.ts";
 
 type Json = Record<string, unknown>;
@@ -61,6 +62,11 @@ function parsedHeaders(): Record<string, string> {
 
 const upstreamHeaders = parsedHeaders();
 let upstreamSessionId = "";
+const inFlight = new Map<string, AbortController>();
+const abortAllInFlight = () => {
+  for (const controller of inFlight.values()) controller.abort();
+  inFlight.clear();
+};
 /** Each listed tool's input schema, as the connector service listed it: what a call's arguments are fitted to. */
 const SCHEMAS = new Map<string, unknown>();
 /** The connected apps this bot may use, named when a refused call might read as "no such tool". */
@@ -138,32 +144,36 @@ export async function relay(
   message: Json,
   timeoutMs = RELAY_TIMEOUT_MS,
   upstream = UPSTREAM,
+  signal?: AbortSignal,
 ): Promise<Json | null> {
   if (message.method === "initialize") initializeMessage = message;
   const deadline = Date.now() + timeoutMs;
   const sentSession = upstreamSessionId;
   try {
-    return await relayOnce(message, timeoutMs, upstream);
+    return await relayOnce(message, timeoutMs, upstream, signal);
   } catch (error) {
+    if (signal?.aborted) throw error;
     // 404 on a transport id means the service dropped it (its Session was replaced): the id is dead for good, so open a
     // fresh transport and ask once more rather than fail every app call until this process restarts.
     if ((error as { status?: number }).status !== 404 || !sentSession || message.method === "initialize") throw error;
     if (upstreamSessionId === sentSession) {
       upstreamSessionId = "";
       if (initializeMessage) {
-        await relayOnce(initializeMessage, Math.max(1, Math.min(INITIALIZE_RELAY_TIMEOUT_MS, deadline - Date.now())), upstream);
-        await relayOnce({ jsonrpc: "2.0", method: "notifications/initialized" }, Math.max(1, deadline - Date.now()), upstream).catch(() => {});
+        await relayOnce(initializeMessage, Math.max(1, Math.min(INITIALIZE_RELAY_TIMEOUT_MS, deadline - Date.now())), upstream, signal);
+        await relayOnce({ jsonrpc: "2.0", method: "notifications/initialized" }, Math.max(1, deadline - Date.now()), upstream, signal).catch(() => {});
       }
     }
-    return relayOnce(message, Math.max(1, deadline - Date.now()), upstream);
+    return relayOnce(message, Math.max(1, deadline - Date.now()), upstream, signal);
   }
 }
 
-async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM): Promise<Json | null> {
+async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM, signal?: AbortSignal): Promise<Json | null> {
   if (!upstream) throw new Error("connected apps are unavailable");
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const response = await relayFetch(upstream, {
     method: "POST",
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: fetchSignal,
     headers: {
       ...FRESH_CONNECTION,
       "content-type": "application/json",
@@ -251,12 +261,13 @@ function connectorAdds(args: unknown): { requests: ConnectorRequest[]; badAuthCo
 }
 
 /** Resolves to the harness's lines on which auth config each toolkit connects with, and on apps already connected, when it has any. */
-async function showConnectorCards(items: ConnectorRequest[]): Promise<{ notes: string; nothingToSignIn: boolean }> {
+async function showConnectorCards(items: ConnectorRequest[], signal?: AbortSignal): Promise<{ notes: string; nothingToSignIn: boolean }> {
+  const timeoutSignal = AbortSignal.timeout(30_000);
   const response = await fetch(`${HARNESS}/api/internal/connectors/request`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
     body: JSON.stringify({ botId: BOT_ID, threadId: THREAD_ID, items, resumeKey: randomUUID() }),
-    signal: AbortSignal.timeout(30_000),
+    signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
   });
   const body = (await response.json().catch(() => ({}))) as { error?: unknown; authConfigNote?: unknown; connectedNote?: unknown; nothingToSignIn?: unknown };
   if (!response.ok) throw new Error(String(body.error ?? `could not show connection card (HTTP ${response.status})`));
@@ -265,12 +276,13 @@ async function showConnectorCards(items: ConnectorRequest[]): Promise<{ notes: s
 }
 
 /** The harness's answer to a bot's search of the catalog. */
-async function findApps(query: string): Promise<string> {
+async function findApps(query: string, signal?: AbortSignal): Promise<string> {
+  const timeoutSignal = AbortSignal.timeout(30_000);
   const response = await fetch(`${HARNESS}/api/internal/connectors/find`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
     body: JSON.stringify({ botId: BOT_ID, threadId: THREAD_ID, query }),
-    signal: AbortSignal.timeout(30_000),
+    signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
   });
   const body = (await response.json().catch(() => ({}))) as { error?: unknown; text?: unknown };
   if (!response.ok || typeof body.text !== "string") throw new Error(String(body.error ?? `could not search the apps (HTTP ${response.status})`));
@@ -330,20 +342,22 @@ function isContinuationListing(message: Json): boolean {
   return typeof cursor === "string" ? cursor.length > 0 : cursor !== undefined && cursor !== null;
 }
 
-async function listTools(message: Json): Promise<Json & { note?: ListingNote }> {
+async function listTools(message: Json, signal?: AbortSignal): Promise<Json & { note?: ListingNote }> {
   const continuation = isContinuationListing(message);
   let refused = false;
   const deadline = Date.now() + TOOLS_LIST_BUDGET_MS;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
     if (attempt) {
       if (deadline - Date.now() <= TOOLS_LIST_RETRY_MS) break;
-      await delay(TOOLS_LIST_RETRY_MS);
+      await delay(TOOLS_LIST_RETRY_MS, undefined, signal ? { signal } : undefined);
     }
     try {
-      const response = await relay(message, deadline - Date.now());
+      const response = await relay(message, deadline - Date.now(), UPSTREAM, signal);
       if (response && !response.error && Array.isArray((response.result as Json | undefined)?.tools)) return response;
       refused = refusedListing(response);
     } catch (error) {
+      if (signal?.aborted) throw error;
       refused = refusedListing(error as { status?: number });
     }
     if (refused) break;
@@ -355,10 +369,14 @@ async function listTools(message: Json): Promise<Json & { note?: ListingNote }> 
   return { jsonrpc: "2.0", id: message.id, result: { tools: UPSTREAM && !refused && !continuation ? structuredClone(DISCOVERY_FALLBACK_TOOLS) : [] }, note: refused ? "refused" : "failed" };
 }
 
-async function handle(received: Json): Promise<void> {
+async function handle(received: Json, signal?: AbortSignal): Promise<void> {
   let message = received;
   const id = message.id;
   const method = String(message.method ?? "");
+  const reply = (frame: Json, note?: ListingNote) => {
+    if (signal?.aborted) return;
+    send(frame, note);
+  };
   // OpenCode and other MCP clients mark a stdio server failed unless initialize returns capabilities and serverInfo.
   if (method === "notifications/initialized" || method === "initialized") {
     if (UPSTREAM) void relay(message).catch(() => {});
@@ -368,13 +386,13 @@ async function handle(received: Json): Promise<void> {
     if (UPSTREAM) {
       try {
         // A stalled provider must never keep the local MCP client from mounting the connector tools.
-        await relay(message, INITIALIZE_RELAY_TIMEOUT_MS);
+        await relay(message, INITIALIZE_RELAY_TIMEOUT_MS, UPSTREAM, signal);
       } catch {
       }
     }
     if (id !== undefined) {
       const params = (message.params ?? {}) as Json;
-      send(initializeResult(id, params.protocolVersion));
+      reply(initializeResult(id, params.protocolVersion));
     }
     return;
   }
@@ -382,7 +400,7 @@ async function handle(received: Json): Promise<void> {
   // fall back to initialize on Method not found; this proxy answers initialize itself, so it answers the probe too, with
   // no relay of its own: the Antigravity CLI drops a server that has not listed its tools about 5 s after it started it.
   if (method === "server/discover") {
-    if (id !== undefined) send({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found: server/discover" } });
+    if (id !== undefined) reply({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found: server/discover" } });
     return;
   }
   let changed: string[] = [];
@@ -397,13 +415,13 @@ async function handle(received: Json): Promise<void> {
       ? connectorAdds(params.arguments)
       : { requests: [], badAuthConfig: false };
     if (badAuthConfig) {
-      send(textResult(id, BAD_AUTH_CONFIG_ID, true));
+      reply(textResult(id, BAD_AUTH_CONFIG_ID, true));
       return;
     }
     if (requests.length) {
-      const { notes, nothingToSignIn } = await showConnectorCards(requests);
+      const { notes, nothingToSignIn } = await showConnectorCards(requests, signal);
       const labels = requests.map((r) => (r.alias ? `${r.slug} (${r.alias})` : r.slug)).join(", ");
-      send(textResult(
+      reply(textResult(
         id,
         nothingToSignIn
           ? `OpenMausBot showed the user a card that ${labels} is already connected; no sign-in started.${notes} Do not end this turn: carry on now.`
@@ -413,11 +431,11 @@ async function handle(received: Json): Promise<void> {
     }
     const find = /MANAGE_CONNECTIONS$/i.test(name) ? (params.arguments as { find?: unknown } | undefined)?.find : undefined;
     if (typeof find === "string" && find.trim()) {
-      send(textResult(id, await findApps(find)));
+      reply(textResult(id, await findApps(find, signal)));
       return;
     }
     if (/WAIT_FOR_CONNECTIONS$/i.test(name)) {
-      send(textResult(id, "OpenMausBot is handling connection completion and will continue the task automatically."));
+      reply(textResult(id, "OpenMausBot is handling connection completion and will continue the task automatically."));
       return;
     }
     let app: ReturnType<typeof appToolCall>;
@@ -425,29 +443,29 @@ async function handle(received: Json): Promise<void> {
       app = appToolCall(name, params.arguments);
     } catch (error) {
       if (!(error instanceof AppToolRefused)) throw error;
-      if (id !== undefined) send(textResult(id, error.message, true));
+      if (id !== undefined) reply(textResult(id, error.message, true));
       return;
     }
     if (app) {
       const call = app.frame(id);
-      const response = await relay(call);
-      if (response && id !== undefined) send(appToolAnswer(app.slug, withSignedOutHint(call, response, SERVICE_SLUGS)));
+      const response = await relay(call, RELAY_TIMEOUT_MS, UPSTREAM, signal);
+      if (response && id !== undefined) reply(appToolAnswer(app.slug, withSignedOutHint(call, response, SERVICE_SLUGS)));
       return;
     }
   }
   try {
-    const { note, ...response } = (method === "tools/list" ? await listTools(message) : await relay(message)) ?? {};
+    const { note, ...response } = (method === "tools/list" ? await listTools(message, signal) : await relay(message, RELAY_TIMEOUT_MS, UPSTREAM, signal)) ?? {};
     if (Object.keys(response).length && id !== undefined) {
       const name = String((message.params as Json | undefined)?.name ?? "");
-      send(method === "tools/list" ? fittedList(rememberSchemas(withAppTools(withConnectionParameters(ALLOWED_TOOLS ? filterToolsListFrame(response, ALLOWED_TOOLS, SERVICE_SLUGS) : response))))
+      reply(method === "tools/list" ? fittedList(rememberSchemas(withAppTools(withConnectionParameters(ALLOWED_TOOLS ? filterToolsListFrame(response, ALLOWED_TOOLS, SERVICE_SLUGS) : response))))
         : method === "tools/call" ? withArgumentNotes(name, withSignedOutHint(message, response, SERVICE_SLUGS), changed) : response, note as ListingNote | undefined);
-      if (method === "tools/list") noteToolsListed("composio");
+      if (method === "tools/list" && !signal?.aborted) noteToolsListed("composio");
     }
   } catch (error) {
-    if (id === undefined) return;
+    if (id === undefined || signal?.aborted) return;
     const messageText = error instanceof Error ? error.message : String(error);
-    if (method === "tools/call") send(textResult(id, messageText, true));
-    else send(jsonRpcError(id, messageText));
+    if (method === "tools/call") reply(textResult(id, messageText, true));
+    else reply(jsonRpcError(id, messageText));
   }
 }
 
@@ -471,6 +489,16 @@ function fromClient(line: string): void {
     } catch {
       return;
     }
+    const cancelledKey = cancelledRequestIdKey(message);
+    if (cancelledKey) {
+      const controller = inFlight.get(cancelledKey);
+      if (controller) {
+        inFlight.delete(cancelledKey);
+        controller.abort();
+      }
+      if (UPSTREAM) void relay(message, 2_000).catch(() => {});
+      return;
+    }
     if (message.method === "tools/call" && message.params !== null && typeof message.params === "object"
       && unsafeArgumentOwners.has(message.params)) {
       if (message.id !== undefined) send(textResult(message.id,
@@ -479,17 +507,25 @@ function fromClient(line: string): void {
         + '{"record_id":"9007199254740993"}; otherwise check the original value before retrying.', true));
       return;
     }
-    void handle(message).catch((error) => {
-      if (message.id === undefined) return;
+    const key = rpcIdKey(message.id);
+    const controller = key ? new AbortController() : undefined;
+    if (key && controller) inFlight.set(key, controller);
+    void handle(message, controller?.signal).catch((error) => {
+      if (message.id === undefined || controller?.signal.aborted) return;
       const method = String(message.method ?? "");
       const messageText = error instanceof Error ? error.message : String(error);
       if (method === "tools/call") send(textResult(message.id, messageText, true));
       else send(jsonRpcError(message.id, messageText));
+    }).finally(() => {
+      if (key && controller && inFlight.get(key) === controller) inFlight.delete(key);
     });
 }
 
 export function runConnectorProxy(): void {
-  readStdioLines(process.stdin, (line) => front.fromClient(line), () => process.exit(0));
+  readStdioLines(process.stdin, (line) => front.fromClient(line), () => {
+    abortAllInFlight();
+    process.exit(0);
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

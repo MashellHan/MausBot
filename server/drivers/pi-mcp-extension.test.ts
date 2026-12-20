@@ -288,6 +288,97 @@ describe("StdioMcp", () => {
     await expect(pending).rejects.toThrow(/aborted/);
     await vi.waitFor(() => expect(JSON.parse(readFileSync(dump, "utf8"))).toMatchObject({ requestId: 2 }));
   });
+
+  it("renews tools/call timeout on matching progress, caps runaway floods, and omits notifications/cancelled on initialize timeout", async () => {
+    const dir = tempDir();
+    const cancelLog = join(dir, "cancels.json");
+    const initCancelLog = join(dir, "init-cancels.json");
+
+    // Progress renewal past callTimeoutMs + hard maxTotalTimeoutMs cancellation.
+    const script = fakeMcpScript(`
+      import { appendFileSync } from "node:fs";
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      const send = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf("\\n")) !== -1) {
+          const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.method === "initialize") {
+            send({ jsonrpc: "2.0", id: msg.id, result: { capabilities: { tools: {} } } });
+          } else if (msg.method === "notifications/cancelled") {
+            appendFileSync(process.env.CANCEL_LOG, JSON.stringify(msg.params) + "\\n");
+          } else if (msg.method === "tools/call") {
+            const token = msg.params?._meta?.progressToken;
+            if (msg.params?.name === "progress_ok") {
+              let ticks = 0;
+              const interval = setInterval(() => {
+                ticks += 1;
+                send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ticks, total: 5 } });
+                if (ticks >= 5) {
+                  clearInterval(interval);
+                  send({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "ok:" + token }] } });
+                }
+              }, 55);
+            } else if (msg.params?.name === "progress_flood") {
+              const interval = setInterval(() => {
+                send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: 1 } });
+              }, 30);
+              interval.unref();
+            }
+          }
+        }
+      });
+    `);
+    const client = new StdioMcp({
+      command: process.execPath,
+      args: [script],
+      env: { CANCEL_LOG: cancelLog },
+      callTimeoutMs: 140,
+      maxTotalTimeoutMs: 360,
+    });
+    clients.push(client);
+    await client.init();
+
+    const ok = await client.callTool("progress_ok", {});
+    expect(ok.content[0]).toMatchObject({ type: "text", text: expect.stringMatching(/^ok:omb-pi-progress-/) });
+
+    await expect(client.callTool("progress_flood", {})).rejects.toThrow(/max total timeout/);
+    await vi.waitFor(() => {
+      const lines = readFileSync(cancelLog, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+      expect(lines).toContainEqual(expect.objectContaining({ requestId: 3 }));
+    });
+
+    // MCP forbids cancelling `initialize` when it times out.
+    const silentInit = fakeMcpScript(`
+      import { appendFileSync } from "node:fs";
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf("\\n")) !== -1) {
+          const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.method === "notifications/cancelled") appendFileSync(process.env.CANCEL_LOG, JSON.stringify(msg) + "\\n");
+        }
+      });
+    `);
+    const slowClient = new StdioMcp({
+      command: process.execPath,
+      args: [silentInit],
+      env: { CANCEL_LOG: initCancelLog },
+      startupMs: 80,
+    });
+    clients.push(slowClient);
+    await expect(slowClient.init()).rejects.toThrow(/initialize timed out/);
+    await new Promise<void>((resolve) => setTimeout(resolve, 60));
+    expect(existsSync(initCancelLog)).toBe(false);
+  });
 });
 
 describe("Pi MCP startup budgets", () => {
@@ -627,7 +718,7 @@ describe("Pi MCP extension registration", () => {
         expect(asked).toEqual([]);
         await tools[2].execute("run", { name: "payments_list", arguments: { company_id: "biz_1" } }, undefined, undefined, { ui });
         expect(asked).toEqual(["Allow whop:payments_list?"]);
-        expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+        expect(remote.calls).toEqual([expect.objectContaining({ name: "payments_list", arguments: { company_id: "biz_1" } })]);
       } finally { await handlers.get("session_shutdown")?.(); }
     } finally { await remote.close(); }
   });
@@ -734,7 +825,7 @@ describe("Pi MCP extension registration", () => {
         expect(names.every((name: string) => selected.includes(name))).toBe(true);
         await f.tools[2].execute("selected", { name: "payments_list", arguments: { company_id: "biz_1" } }, undefined, undefined, { ui });
         expect(asked).toEqual(["Allow whop:payments_list?"]);
-        expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+        expect(remote.calls).toEqual([expect.objectContaining({ name: "payments_list", arguments: { company_id: "biz_1" } })]);
       } finally { await f.handlers.get("session_shutdown")?.(); }
     } finally { await remote.close(); }
   });

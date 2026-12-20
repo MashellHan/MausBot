@@ -240,4 +240,58 @@ describe("harness MCP capability proxy", () => {
     const code = await new Promise<number | null>((resolve) => child.once("close", resolve));
     expect(code).toBe(2);
   });
+
+  it("aborts an in-flight HTTP call on notifications/cancelled without writing an orphan reply", async () => {
+    let resolveArrived!: () => void;
+    let resolveAborted!: () => void;
+    const arrived = new Promise<void>((resolve) => { resolveArrived = resolve; });
+    const aborted = new Promise<void>((resolve) => { resolveAborted = resolve; });
+    const slowServer = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { method?: string; params?: { name?: string } };
+        if (parsed.method === "tools/call" && parsed.params?.name === "slow_call") {
+          resolveArrived();
+          req.on("close", () => { if (!res.writableEnded) resolveAborted(); });
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ result: { content: [{ type: "text", text: "fast-ok" }] } }));
+      });
+    });
+    await new Promise<void>((resolve) => slowServer.listen(0, "127.0.0.1", resolve));
+    const slowUrl = `http://127.0.0.1:${(slowServer.address() as { port: number }).port}`;
+    const child: ChildProcessWithoutNullStreams = spawn(
+      process.execPath,
+      ["--experimental-strip-types", fileURLToPath(new URL("./harness-mcp-proxy.ts", import.meta.url)), "computer"],
+      { env: { OMB_HARNESS_URL: slowUrl, OMB_MCP_TOKEN_COMPUTER: "cancel-capability" }, stdio: ["pipe", "pipe", "pipe"] },
+    );
+    const stdoutLines: Array<{ id?: unknown; result?: unknown }> = [];
+    let buf = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      buf += chunk;
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) !== -1) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) stdoutLines.push(JSON.parse(line));
+      }
+    });
+    try {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 42, method: "tools/call", params: { name: "slow_call", arguments: {} } })}\n`);
+      await arrived;
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 42, reason: "User stopped" } })}\n`);
+      await aborted;
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 43, method: "tools/call", params: { name: "fast_call", arguments: {} } })}\n`);
+      await vi.waitFor(() => expect(stdoutLines.some((msg) => msg.id === 43)).toBe(true));
+      expect(stdoutLines.some((msg) => msg.id === 42)).toBe(false);
+    } finally {
+      child.kill();
+      await new Promise<void>((resolve) => child.once("close", () => resolve()));
+      slowServer.closeAllConnections();
+      await new Promise<void>((resolve) => slowServer.close(() => resolve()));
+    }
+  });
 });

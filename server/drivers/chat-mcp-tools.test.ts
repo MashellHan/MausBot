@@ -192,7 +192,7 @@ describe("Chat MCP session", () => {
     await expect(session.execute("audit_read_notes_2", { value: "blocked" }, f.controller.signal)).rejects.toThrow("not advertised");
     expect(f.read().calls.filter((call) => call.method === "tools/call")).toEqual([]);
     await session.execute("audit_read_notes", { value: "allowed" }, f.controller.signal);
-    expect(f.read().calls.filter((call) => call.method === "tools/call").map((call) => call.params)).toEqual([{ name: "read-notes", arguments: { value: "allowed" } }]);
+    expect(f.read().calls.filter((call) => call.method === "tools/call").map((call) => call.params)).toEqual([expect.objectContaining({ name: "read-notes", arguments: { value: "allowed" } })]);
   });
 
   it.each(["http", "sse"] as const)("executes only selected tools through a custom %s server", async (transport) => {
@@ -207,7 +207,7 @@ describe("Chat MCP session", () => {
       await expect(session.execute("mail_write", { value: "blocked" }, controller.signal)).rejects.toThrow("not advertised");
       expect(remote.calls).toEqual([]);
       await expect(session.execute("mail_read", { value: "selected" }, controller.signal)).resolves.toMatchObject({ ok: true, text: "remote execution recorded" });
-      expect(remote.calls).toEqual([{ name: "read", arguments: { value: "selected" } }]);
+      expect(remote.calls).toEqual([expect.objectContaining({ name: "read", arguments: { value: "selected" } })]);
     } finally { await session?.close(); await remote.close(); }
   });
 
@@ -1057,7 +1057,7 @@ describe("Chat MCP tool directory", () => {
       const args = { name: "payments_list", arguments: { company_id: "biz_1" } };
       expect(session.view("whop_call_tool", args)).toEqual({ title: "whop_payments_list", permissionTool: "mcp__whop__payments_list", input: { company_id: "biz_1" }, ask: true, grant: grantFor("whop", "payments_list") });
       await expect(session.execute("whop_call_tool", args, controller.signal)).resolves.toMatchObject({ ok: true, text: "remote execution recorded" });
-      expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+      expect(remote.calls).toEqual([expect.objectContaining({ name: "payments_list", arguments: { company_id: "biz_1" } })]);
       const nameless = await session.execute("whop_call_tool", { arguments: {} }, controller.signal);
       expect(nameless).toMatchObject({ ok: true, text: expect.stringContaining("search_tools") });
       expect(session.view("whop_call_tool", { arguments: {} }).ask).toBe(false);
@@ -1081,7 +1081,7 @@ describe("Chat MCP tool directory", () => {
       await expect(session.execute("whop_call_tool", { name: "payments_create", arguments: {} }, controller.signal)).rejects.toThrow("Tool selection excludes this tool");
       expect(remote.calls).toEqual([]);
       await expect(session.execute("whop_call_tool", { name: "payments_list", arguments: { company_id: "biz_1" } }, controller.signal)).resolves.toMatchObject({ ok: true });
-      expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+      expect(remote.calls).toEqual([expect.objectContaining({ name: "payments_list", arguments: { company_id: "biz_1" } })]);
     } finally { await remote.close(); }
   });
 
@@ -1591,6 +1591,82 @@ describe("Chat MCP schema validation", () => {
     await expect(writing.execute("audit_write", { value: "y" }, writable.controller.signal))
       .resolves.toMatchObject({ ok: false, text: expect.stringContaining("stopped for the rest of this turn") });
   });
+
+  it("renews idle timeout on matching progress notifications, caps runaway floods, and ignores foreign tokens", async () => {
+    // (a) Silent call times out at callTimeoutMs and sends notifications/cancelled.
+    const silent = fixture(`if (message.method === "tools/call") continue;`);
+    const silentSession = await mountChatTools({ custom: { audit: silent.server } }, silent.controller.signal, false, undefined, 120);
+    sessions.push(silentSession);
+    const silentWrite = vi.spyOn(spawned.at(-1)!.stdin!, "write");
+    try {
+      await expect(silentSession.execute("audit_write", { value: "silent" }, silent.controller.signal))
+        .resolves.toMatchObject({ ok: false, text: expect.stringContaining("MCP request timed out") });
+      const silentFrames = silentWrite.mock.calls.map(([chunk]) => JSON.parse(String(chunk)));
+      expect(silentFrames).toContainEqual(expect.objectContaining({ method: "notifications/cancelled", params: expect.objectContaining({ requestId: 3 }) }));
+    } finally { silentWrite.mockRestore(); }
+
+    // (b) Active progress with matching auto-injected progressToken completes past callTimeoutMs.
+    const progressing = fixture(`
+      if (message.method === "tools/call") {
+        const token = message.params?._meta?.progressToken;
+        let ticks = 0;
+        const interval = setInterval(() => {
+          ticks += 1;
+          send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ticks, total: 5 } });
+          if (ticks >= 5) {
+            clearInterval(interval);
+            reply(message, { content: [{ type: "text", text: "done:" + token }] });
+          }
+        }, 55);
+        continue;
+      }
+    `);
+    const progressSession = await mountChatTools({ custom: { audit: progressing.server } }, progressing.controller.signal, false, undefined, 140,
+      undefined, undefined, undefined, undefined, { maxTotalTimeoutMs: 2_000 });
+    sessions.push(progressSession);
+    await expect(progressSession.execute("audit_write", { value: "active" }, progressing.controller.signal))
+      .resolves.toMatchObject({ ok: true, text: expect.stringMatching(/^done:omb-progress-/) });
+
+    // (c) Runaway progress flood still hits maxTotalTimeoutMs and sends notifications/cancelled.
+    const runaway = fixture(`
+      if (message.method === "tools/call") {
+        const token = message.params?._meta?.progressToken;
+        const interval = setInterval(() => {
+          send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: 1 } });
+        }, 30);
+        interval.unref();
+        continue;
+      }
+    `);
+    const runawaySession = await mountChatTools({ custom: { audit: runaway.server } }, runaway.controller.signal, false, undefined, 120,
+      undefined, undefined, undefined, undefined, { maxTotalTimeoutMs: 300 });
+    sessions.push(runawaySession);
+    const runawayWrite = vi.spyOn(spawned.at(-1)!.stdin!, "write");
+    try {
+      await expect(runawaySession.execute("audit_write", { value: "flood" }, runaway.controller.signal))
+        .resolves.toMatchObject({ ok: false, text: expect.stringContaining("MCP request timed out") });
+      const runawayFrames = runawayWrite.mock.calls.map(([chunk]) => JSON.parse(String(chunk)));
+      expect(runawayFrames).toContainEqual(expect.objectContaining({ method: "notifications/cancelled", params: expect.objectContaining({ requestId: 3 }) }));
+    } finally { runawayWrite.mockRestore(); }
+
+    // (d) Progress notifications with an unrelated token do not extend the idle timeout.
+    const foreign = fixture(`
+      if (message.method === "tools/call") {
+        const interval = setInterval(() => {
+          send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: "unrelated-token", progress: 1 } });
+        }, 30);
+        interval.unref();
+        continue;
+      }
+    `);
+    const foreignSession = await mountChatTools({ custom: { audit: foreign.server } }, foreign.controller.signal, false, undefined, 120,
+      undefined, undefined, undefined, undefined, { maxTotalTimeoutMs: 2_000 });
+    sessions.push(foreignSession);
+    const started = Date.now();
+    await expect(foreignSession.execute("audit_write", { value: "foreign" }, foreign.controller.signal))
+      .resolves.toMatchObject({ ok: false, text: expect.stringContaining("MCP request timed out") });
+    expect(Date.now() - started).toBeLessThan(1_200);
+  });
 });
 
 /** What an OpenAI-compatible provider checks a request's tools against: a function name it accepts, and parameters that are
@@ -1630,7 +1706,7 @@ describe("Chat MCP servers with a schema the checker cannot compile whole", () =
       expect(() => session.validate("executor_2_call", { calls: { path: "tools.github.issues.list", input: {} } })).not.toThrow();
       expect(() => session.validate("executor_2_call", { calls: [] })).toThrow("input schema");
       await expect(session.execute("executor_2_skills", { app: "executor" }, controller.signal)).resolves.toMatchObject({ ok: true });
-      expect(remote.calls).toEqual([{ name: "skills", arguments: { app: "executor" } }]);
+      expect(remote.calls).toEqual([expect.objectContaining({ name: "skills", arguments: { app: "executor" } })]);
       expectProviderAccepts(session);
     } finally { await remote.close(); }
   });
@@ -1650,7 +1726,7 @@ describe("Chat MCP servers with a schema the checker cannot compile whole", () =
       });
       expect(() => session.validate("executor_2_broken", { item: 7 })).not.toThrow();
       await expect(session.execute("executor_2_broken", { item: { id: 1 } }, controller.signal)).resolves.toMatchObject({ ok: true });
-      expect(remote.calls).toEqual([{ name: "broken", arguments: { item: { id: 1 } } }]);
+      expect(remote.calls).toEqual([expect.objectContaining({ name: "broken", arguments: { item: { id: 1 } } })]);
       expect(() => session.validate("executor_2_skills", { name: "executor" })).toThrow("input schema");
       expectProviderAccepts(session);
     } finally { await remote.close(); warn.mockRestore(); }
@@ -1710,7 +1786,7 @@ describe("Chat MCP tool limit, fairly shared", () => {
       const call = { name: "reason_payments_list", arguments: { company_id: "biz_1" } };
       expect(session.view("mcp_call_tool", call)).toMatchObject({ title: "reason_payments_list", input: { company_id: "biz_1" }, ask: true });
       await expect(session.execute("mcp_call_tool", call, controller.signal)).resolves.toMatchObject({ ok: true, text: "remote execution recorded" });
-      expect(reason.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+      expect(reason.calls).toEqual([expect.objectContaining({ name: "payments_list", arguments: { company_id: "biz_1" } })]);
       expectProviderAccepts(session);
     } finally { await closeRemotes(); }
   });

@@ -32,6 +32,7 @@ import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
 import { recordToolList, toolsListResultForSessionShare } from "./tool-list-share.ts";
 import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
 import { readStdioLines } from "./stdio-lines.ts";
+import { createProgressTimeout, MAX_MCP_CALL_TIMEOUT_MS, progressNotificationToken, readProgressToken, rpcIdKey, type ProgressTimeoutHandle } from "./mcp-progress.ts";
 import { APP_EXTENSION_KEY } from "../shared/app.ts";
 
 type Json = Record<string, unknown>;
@@ -162,12 +163,26 @@ const allowed = (name: string) => !directory?.scope || allowsTool(directory.scop
 interface Catalog { tools: ToolDirectory; searched: boolean }
 const CATALOG_PAGES = 100;
 const CATALOG_MS = 120_000;
+const DIRECTORY_CALL_IDLE_MS = (() => {
+  const raw = Number(process.env.OMB_REMOTE_MCP_IDLE_MS);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 10 * 60_000;
+})();
+const DIRECTORY_CALL_MAX_MS = (() => {
+  const raw = Number(process.env.OMB_REMOTE_MCP_MAX_TOTAL_MS);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : MAX_MCP_CALL_TIMEOUT_MS;
+})();
 let catalog: Catalog | undefined;
 let loading: Promise<Catalog> | undefined;
 let generation = 0;
 /** Once searched, always searched: the engine was handed call_tool, and a tool it found must stay reachable. */
 let searching = false;
 const context: DirectoryContext = { server: directory?.server ?? "" };
+
+const pending = new Map<string, AbortController>();
+const progressTimers = new Map<string, ProgressTimeoutHandle>();
+const tasks = new Set<Promise<void>>();
+let initialized = false;
+let closing = false;
 
 const closed = new AbortController();
 const viaProxy = plainHttpProxyFetch(process.env);
@@ -180,13 +195,12 @@ const client = new RemoteMcpClient(spec, {
       catalog = undefined;
       loading = undefined;
     }
+    const token = progressNotificationToken(message as Record<string, unknown>);
+    const tokenKey = token !== undefined ? rpcIdKey(token) : undefined;
+    if (tokenKey) progressTimers.get(tokenKey)?.touch();
     send(message);
   },
 });
-const pending = new Map<string, AbortController>();
-const tasks = new Set<Promise<void>>();
-let initialized = false;
-let closing = false;
 
 /** Clients on a newer protocol revision name it in _meta on every request; the upstream session
  * negotiated its own and a strict server refuses a foreign one. server/discover reads that _meta
@@ -380,7 +394,17 @@ async function handle(message: Json): Promise<void> {
   const controller = new AbortController();
   pending.set(id, controller);
   // Engines keep their own tool-call deadline (Gemini CLI and Qwen Code wait ten minutes) and cancel through this proxy.
-  const deadline = message.method !== "tools/call" ? 30_000 : directory ? 120_000 : undefined;
+  // Directory-mode tools/call uses a progress-aware idle deadline + hard total cap so active long-running tools are not cut off mid-stream.
+  const directoryCall = Boolean(directory && message.method === "tools/call");
+  const progressToken = directoryCall && isRecord(message.params) && isRecord(message.params._meta)
+    ? readProgressToken(message.params._meta.progressToken)
+    : undefined;
+  const progressKey = progressToken !== undefined ? rpcIdKey(progressToken) : undefined;
+  const progressDeadline = directoryCall
+    ? createProgressTimeout(DIRECTORY_CALL_IDLE_MS, DIRECTORY_CALL_MAX_MS, () => controller.abort())
+    : undefined;
+  if (progressKey && progressDeadline) progressTimers.set(progressKey, progressDeadline);
+  const deadline = message.method !== "tools/call" ? 30_000 : undefined;
   const signal = deadline === undefined ? controller.signal : AbortSignal.any([controller.signal, AbortSignal.timeout(deadline)]);
   try {
     const result = directory ? await directed(message, signal) : await upstream(message.method, message.params, signal);
@@ -399,7 +423,11 @@ async function handle(message: Json): Promise<void> {
     else if (signal.aborted) { code = -32800; reason = "MCP request cancelled"; }
     if (!(failure instanceof Refusal) && !signal.aborted) process.stderr.write(`mcp-remote-proxy: ${message.method} failed: ${reason}\n`);
     error(message.id, code, reason);
-  } finally { pending.delete(id); }
+  } finally {
+    progressDeadline?.clear();
+    if (progressKey && progressTimers.get(progressKey) === progressDeadline) progressTimers.delete(progressKey);
+    pending.delete(id);
+  }
 }
 
 const input = readStdioLines(process.stdin, (line) => {

@@ -1102,4 +1102,49 @@ describe("connected-app tools by name", () => {
     }
   });
 
+  it("aborts an in-flight upstream relay on notifications/cancelled, forwards cancel best-effort, and emits no orphan reply", async () => {
+    let resolveArrived!: () => void;
+    let resolveAborted!: () => void;
+    let resolveCancelForwarded!: () => void;
+    const arrived = new Promise<void>((resolve) => { resolveArrived = resolve; });
+    const aborted = new Promise<void>((resolve) => { resolveAborted = resolve; });
+    const cancelForwarded = new Promise<void>((resolve) => { resolveCancelForwarded = resolve; });
+    const upstream = await listen((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => {
+        const rpc = JSON.parse(body) as { id?: unknown; method?: string; params?: { name?: string; requestId?: unknown } };
+        if (rpc.method === "notifications/cancelled") {
+          if (rpc.params?.requestId === 77) resolveCancelForwarded();
+          response.writeHead(202).end();
+          return;
+        }
+        if (rpc.method === "tools/call" && rpc.params?.name === "SLOW_CONNECTOR_CALL") {
+          resolveArrived();
+          request.on("close", () => { if (!response.writableEnded) resolveAborted(); });
+          return;
+        }
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { content: [{ type: "text", text: "fast-done" }] } }));
+      });
+    });
+    const lines = start({ OMB_CONNECTOR_UPSTREAM_URL: upstream });
+    const received: Array<Record<string, any>> = [];
+    lines.on("line", (line) => { received.push(JSON.parse(line)); });
+
+    child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 77, method: "tools/call", params: { name: "SLOW_CONNECTOR_CALL", arguments: {} } })}\n`);
+    await arrived;
+    child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 77, reason: "Cancelled" } })}\n`);
+    await aborted;
+    await cancelForwarded;
+
+    child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 78, method: "tools/call", params: { name: "FAST_CONNECTOR_CALL", arguments: {} } })}\n`);
+    const deadline = Date.now() + 5_000;
+    while (!received.some((msg) => msg.id === 78) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(received.some((msg) => msg.id === 78)).toBe(true);
+    expect(received.some((msg) => msg.id === 77)).toBe(false);
+  });
+
 });
