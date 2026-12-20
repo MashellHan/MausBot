@@ -64,29 +64,51 @@ function change(current: number | null, previous: number | null): LocalUsagePeri
   return (current - previous) / previous * 100;
 }
 
-function counts(prs: Pr[], commits: Commit[], complete: boolean): LocalUsageMergedCounts {
-  const knownPrs = prs.length, knownCommits = commits.length;
+function countsFrom(knownPrs: number, knownCommits: number, complete: boolean): LocalUsageMergedCounts {
   return { prs: complete ? knownPrs : null, knownPrs, commits: complete ? knownCommits : null, knownCommits };
 }
 
-function inside<T extends { day: string }>(rows: T[], from: string, through: string): T[] {
-  return rows.filter((row) => row.day >= from && row.day <= through);
+function pushBucket<T>(map: Map<string, T[]>, key: string, item: T): void {
+  const bucket = map.get(key);
+  if (bucket) bucket.push(item); else map.set(key, [item]);
 }
 
-function projection(raw: unknown, now: number, extended = false): LocalUsageMergedResponse {
+function collectRange<T>(byDay: Map<string, T[]>, startDay: string, days: number): T[] {
+  if (days === 1) return byDay.get(startDay) ?? [];
+  const out: T[] = [];
+  for (let i = 0; i < days; i += 1) {
+    const bucket = byDay.get(shift(startDay, i));
+    if (bucket) for (const item of bucket) out.push(item);
+  }
+  return out;
+}
+
+type MergedMeta = {
+  capturedAt: number; endDay: string; complete: boolean; unavailable: boolean; hasStaleSource: boolean;
+  response: LocalUsageMergedResponse;
+};
+
+function mergedStatus(meta: Omit<MergedMeta, "response">, now: number, currentDay: string): SourceStatus {
+  return meta.unavailable ? "unavailable"
+    : now - meta.capturedAt > STALE_MS || currentDay !== meta.endDay || meta.hasStaleSource ? "stale"
+      : meta.complete ? "ready" : "partial";
+}
+
+function projectionMeta(raw: unknown, now: number, currentDay: string): MergedMeta {
   const snapshot = object(raw);
   const asOf = instant(snapshot.asOfAt), capturedAt = instant(snapshot.capturedAt);
   if (snapshot.version !== 1 || asOf > now + 5 * 60_000 || capturedAt < asOf || capturedAt > now + 5 * 60_000) {
     throw new Error("Invalid remote Usage snapshot");
   }
-  const endDay = day(asOf), firstDay = shift(endDay, extended ? 1 - MAX_USAGE_HISTORY_DAYS : -59);
+  const endDay = day(asOf), sixtyFirstDay = shift(endDay, -59), extendedFirstDay = shift(endDay, 1 - MAX_USAGE_HISTORY_DAYS);
   const declaredStart = String(snapshot.windowStartDay);
   shift(declaredStart, 0);
-  if (declaredStart < shift(endDay, 1 - MAX_USAGE_HISTORY_DAYS) || declaredStart > shift(endDay, -59)
+  if (declaredStart < extendedFirstDay || declaredStart > sixtyFirstDay
     || !Array.isArray(snapshot.sources) || snapshot.sources.length > 24) {
     throw new Error("Invalid remote Usage window");
   }
   const sourceIds = new Set<string>();
+  let hasOlderItems = false;
   const sources = snapshot.sources.map((value) => {
     const source = object(value);
     const status = source.status as SourceStatus;
@@ -109,59 +131,80 @@ function projection(raw: unknown, now: number, extended = false): LocalUsageMerg
       const commits = item.commits.map(opaque);
       if (new Set(commits).size !== commits.length) throw new Error("Duplicate original commit in PR");
       return { key: opaque(item.key), at, day: day(at), category: category(item.category), repository: repo, commits };
-    }).filter((item) => item.day >= firstDay && item.day >= declaredStart && item.day <= endDay);
+    }).filter((item) => {
+      const kept = item.day >= extendedFirstDay && item.day >= declaredStart && item.day <= endDay;
+      if (kept && item.day < sixtyFirstDay) hasOlderItems = true;
+      return kept;
+    });
     return { status, items, startDay, endDay: observedAt === null ? null : day(observedAt) };
   });
   const sourceCoverage = { total: sources.length, ready: 0, partial: 0, stale: 0, unavailable: 0 };
   for (const source of sources) sourceCoverage[source.status]++;
   const complete = sourceCoverage.total > 0 && sourceCoverage.ready === sourceCoverage.total;
-  const byPr = new Map<string, Pr>();
-  for (const source of sources) for (const item of source.items) {
-    const previous = byPr.get(item.key);
-    if (!previous) { byPr.set(item.key, item); continue; }
-    if (previous.at !== item.at || previous.repository.id !== item.repository.id || JSON.stringify(previous.commits) !== JSON.stringify(item.commits)) {
-      throw new Error("Conflicting remote PR identity");
+  const indexSlice = (minDay: string) => {
+    const byPr = new Map<string, Pr>();
+    for (const source of sources) for (const item of source.items) {
+      if (item.day < minDay) continue;
+      const previous = byPr.get(item.key);
+      if (!previous) { byPr.set(item.key, item); continue; }
+      if (previous.at !== item.at || previous.repository.id !== item.repository.id || JSON.stringify(previous.commits) !== JSON.stringify(item.commits)) {
+        throw new Error("Conflicting remote PR identity");
+      }
+      if (previous.category !== item.category) byPr.set(item.key, { ...previous, category: "unclassified" });
     }
-    if (previous.category !== item.category) byPr.set(item.key, { ...previous, category: "unclassified" });
-  }
-  const prs = [...byPr.values()];
-  const occurrences = prs.flatMap((pr) => pr.commits.map((key) => ({ key, at: pr.at, day: pr.day,
-    category: pr.category, repository: pr.repository, prKey: pr.key }))).sort((a, b) => a.at - b.at || a.prKey.localeCompare(b.prKey));
-  const byRepoCommit = new Map<string, (typeof occurrences)[number]>();
-  for (const item of occurrences) {
-    const key = `${item.repository.id}:${item.key}`;
-    if (!byRepoCommit.has(key)) byRepoCommit.set(key, item);
-  }
-  const repoCommits = [...byRepoCommit.values()];
-  const byCommit = new Map<string, Commit>();
-  const categories = new Map<string, Set<Category>>(), days = new Map<string, Set<string>>();
-  for (const item of occurrences) {
-    if (!byCommit.has(item.key)) byCommit.set(item.key, item);
-    const priorCategories = categories.get(item.key) ?? new Set<Category>();
-    priorCategories.add(item.category); categories.set(item.key, priorCategories);
-    const priorDays = days.get(item.key) ?? new Set<string>();
-    priorDays.add(item.day); days.set(item.key, priorDays);
-  }
-  const commits = [...byCommit.values()].map((item) => ({ ...item,
-    category: categories.get(item.key)!.size > 1 ? "unclassified" as const : item.category }));
-  const repeats = new Map<string, number>();
-  for (const item of occurrences) repeats.set(item.key, (repeats.get(item.key) ?? 0) + 1);
-  const overlaps = { repeatedShas: [...repeats.values()].filter((count) => count > 1).length,
-    categoryConflicts: [...categories.values()].filter((values) => values.size > 1).length,
-    dayConflicts: [...days.values()].filter((values) => values.size > 1).length };
+    const prs = [...byPr.values()];
+    const occurrences = prs.flatMap((pr) => pr.commits.map((key) => ({ key, at: pr.at, day: pr.day,
+      category: pr.category, repository: pr.repository, prKey: pr.key }))).sort((a, b) => a.at - b.at || a.prKey.localeCompare(b.prKey));
+    const byRepoCommit = new Map<string, (typeof occurrences)[number]>(), byCommit = new Map<string, Commit>();
+    const categories = new Map<string, Set<Category>>(), days = new Map<string, Set<string>>(), repeats = new Map<string, number>();
+    for (const item of occurrences) {
+      const key = `${item.repository.id}:${item.key}`;
+      if (!byRepoCommit.has(key)) byRepoCommit.set(key, item);
+      if (!byCommit.has(item.key)) byCommit.set(item.key, item);
+      const priorCategories = categories.get(item.key);
+      if (priorCategories) priorCategories.add(item.category); else categories.set(item.key, new Set([item.category]));
+      const priorDays = days.get(item.key);
+      if (priorDays) priorDays.add(item.day); else days.set(item.key, new Set([item.day]));
+      repeats.set(item.key, (repeats.get(item.key) ?? 0) + 1);
+    }
+    const prsByDay = new Map<string, Pr[]>(), commitsByDay = new Map<string, Commit[]>(), repoCommitsByDay = new Map<string, (typeof occurrences)[number][]>();
+    for (const pr of prs) pushBucket(prsByDay, pr.day, pr);
+    for (const item of byCommit.values()) pushBucket(commitsByDay, item.day, categories.get(item.key)!.size > 1 ? { ...item, category: "unclassified" } : item);
+    for (const item of byRepoCommit.values()) pushBucket(repoCommitsByDay, item.day, item);
+    const overlaps = { repeatedShas: [...repeats.values()].filter((count) => count > 1).length,
+      categoryConflicts: [...categories.values()].filter((values) => values.size > 1).length,
+      dayConflicts: [...days.values()].filter((values) => values.size > 1).length };
+    return { prsByDay, commitsByDay, repoCommitsByDay, overlaps };
+  };
+  const extendedData = indexSlice(extendedFirstDay);
+  const recentData = hasOlderItems ? indexSlice(sixtyFirstDay) : extendedData;
 
-  function makeWindow<Days extends 1 | 7 | 30 | 60>(days: Days, through: string): LocalUsageMergedWindow<Days> {
+  const isComplete = (through: string, extended: boolean) => sourceCoverage.total > 0 && sources.every((source) =>
+    source.status === "ready" && (!extended || through >= source.startDay && source.endDay !== null && through <= source.endDay));
+  const categoryCountsFor = (selectedPrs: readonly Pr[], selectedCommits: readonly Commit[], done: boolean): Record<Category, LocalUsageMergedCounts> => {
+    const p = { work: 0, personal: 0, unclassified: 0 }, c = { work: 0, personal: 0, unclassified: 0 };
+    for (const item of selectedPrs) p[item.category] += 1;
+    for (const item of selectedCommits) c[item.category] += 1;
+    return { work: countsFrom(p.work, c.work, done), personal: countsFrom(p.personal, c.personal, done), unclassified: countsFrom(p.unclassified, c.unclassified, done) };
+  };
+  const totalsAt = (data: typeof extendedData, extended: boolean, days: 1 | 7 | 30 | 60, through: string) => {
+    const startDay = shift(through, 1 - days), done = isComplete(through, extended);
+    const selectedPrs = collectRange(data.prsByDay, startDay, days), selectedCommits = collectRange(data.commitsByDay, startDay, days);
+    return { ...countsFrom(selectedPrs.length, selectedCommits.length, done), categories: categoryCountsFor(selectedPrs, selectedCommits, done) };
+  };
+
+  function makeWindow<Days extends 1 | 7 | 30 | 60>(
+    data: typeof extendedData, extended: boolean, days: Days, through: string, withComparison = true,
+  ): LocalUsageMergedWindow<Days> {
     const startDay = shift(through, 1 - days);
-    const selectedPrs = inside(prs, startDay, through), selectedCommits = inside(commits, startDay, through);
+    const selectedPrs = collectRange(data.prsByDay, startDay, days), selectedCommits = collectRange(data.commitsByDay, startDay, days);
     const observed = !extended || sources.some((source) => source.status !== "unavailable" && through >= source.startDay
       && source.endDay !== null && through <= source.endDay) || selectedPrs.length > 0 || selectedCommits.length > 0;
-    const complete = sourceCoverage.total > 0 && sources.every((source) => source.status === "ready"
-      && (!extended || through >= source.startDay && source.endDay !== null && through <= source.endDay));
-    const coverage: LocalUsageCoverage = !observed ? "unavailable" : complete ? "ready"
+    const done = isComplete(through, extended);
+    const coverage: LocalUsageCoverage = !observed ? "unavailable" : done ? "ready"
       : sourceCoverage.total === 0 || sourceCoverage.unavailable === sourceCoverage.total ? "unavailable" : "partial";
-    const total = counts(selectedPrs, selectedCommits, complete);
-    const categoryCounts = Object.fromEntries(CATEGORIES.map((key) => [key, counts(
-      selectedPrs.filter((item) => item.category === key), selectedCommits.filter((item) => item.category === key), complete)])) as Record<Category, LocalUsageMergedCounts>;
+    const total = countsFrom(selectedPrs.length, selectedCommits.length, done);
+    const categoryCounts = categoryCountsFor(selectedPrs, selectedCommits, done);
     const repoRows = new Map<string, { repository: Repo; category: Category; prs: Set<string>; commits: Set<string> }>();
     const rowFor = (repo: Repo, kind: Category) => {
       const row = repoRows.get(repo.id) ?? { repository: repo, category: kind, prs: new Set<string>(), commits: new Set<string>() };
@@ -170,34 +213,40 @@ function projection(raw: unknown, now: number, extended = false): LocalUsageMerg
       return row;
     };
     for (const pr of selectedPrs) rowFor(pr.repository, pr.category).prs.add(pr.key);
-    for (const item of inside(repoCommits, startDay, through)) rowFor(item.repository, item.category).commits.add(item.key);
+    for (const item of collectRange(data.repoCommitsByDay, startDay, days)) rowFor(item.repository, item.category).commits.add(item.key);
     const repoAll = [...repoRows.values()].sort((a, b) => b.prs.size + b.commits.size - a.prs.size - a.commits.size || a.repository.name.localeCompare(b.repository.name));
     const displayed = repoAll.slice(0, 100);
-    const shownPrs = new Set(displayed.flatMap((row) => [...row.prs]));
-    const shownCommits = new Set(displayed.flatMap((row) => [...row.commits]));
+    const shownPrs = done && displayed.length < repoAll.length ? new Set(displayed.flatMap((row) => [...row.prs])) : null;
+    const shownCommits = done && displayed.length < repoAll.length ? new Set(displayed.flatMap((row) => [...row.commits])) : null;
     const sharedCommits = Math.max(0, repoAll.reduce((sum, row) => sum + row.commits.size, 0) - selectedCommits.length);
-    const repoResults = displayed.map((row) => {
-      const earlier = inside(prs, shift(startDay, -days), shift(startDay, -1)).filter((pr) => pr.repository.id === row.repository.id);
-      const earlierCommits = new Set(inside(repoCommits, shift(startDay, -days), shift(startDay, -1))
-        .filter((item) => item.repository.id === row.repository.id).map((item) => item.key));
-      return { id: row.repository.id, name: row.repository.name, category: row.category,
-        prs: complete ? row.prs.size : null, knownPrs: row.prs.size,
-        commits: complete ? row.commits.size : null, knownCommits: row.commits.size,
-        comparison: { prs: change(complete ? row.prs.size : null, complete ? earlier.length : null),
-          commits: change(complete ? row.commits.size : null, complete ? earlierCommits.size : null) } };
-    });
+    const earlierStart = shift(startDay, -days), earlierEnd = shift(startDay, -1);
+    let earlierPrs: Map<string, number> | null = null, earlierCommits: Map<string, number> | null = null;
+    if (withComparison && done && displayed.length > 0) {
+      earlierPrs = new Map();
+      for (const pr of collectRange(data.prsByDay, earlierStart, days)) earlierPrs.set(pr.repository.id, (earlierPrs.get(pr.repository.id) ?? 0) + 1);
+      earlierCommits = new Map();
+      for (const item of collectRange(data.repoCommitsByDay, earlierStart, days)) earlierCommits.set(item.repository.id, (earlierCommits.get(item.repository.id) ?? 0) + 1);
+    }
+    const repoResults = displayed.map((row) => ({
+      id: row.repository.id, name: row.repository.name, category: row.category,
+      prs: done ? row.prs.size : null, knownPrs: row.prs.size,
+      commits: done ? row.commits.size : null, knownCommits: row.commits.size,
+      comparison: withComparison && done
+        ? { prs: change(row.prs.size, earlierPrs?.get(row.repository.id) ?? 0), commits: change(row.commits.size, earlierCommits?.get(row.repository.id) ?? 0) }
+        : { prs: null, commits: null },
+    }));
     return { days, startDay, endDay: through, asOf, coverage, missingDays: [], ...total, categories: categoryCounts,
       repositories: { coverage: repoAll.length > displayed.length ? "partial" : coverage, rows: repoResults,
-        unattributedPrs: complete ? selectedPrs.length - shownPrs.size : null,
-        unattributedCommits: complete ? selectedCommits.filter((item) => !shownCommits.has(item.key)).length : null,
+        unattributedPrs: !done ? null : shownPrs ? selectedPrs.length - shownPrs.size : 0,
+        unattributedCommits: !done ? null : shownCommits ? selectedCommits.filter((item) => !shownCommits.has(item.key)).length : 0,
         sharedCommits },
-      comparison: { startDay: shift(startDay, -days), endDay: shift(startDay, -1), missingDays: [],
+      comparison: { startDay: earlierStart, endDay: earlierEnd, missingDays: [],
         prs: null, commits: null, categories: Object.fromEntries(CATEGORIES.map((key) => [key, { prs: null, commits: null }])) as LocalUsageMergedWindow["comparison"]["categories"] } };
   }
 
   const windows = {} as Record<"1" | "7" | "30", LocalUsageMergedWindow>;
   for (const size of WINDOWS) {
-    const current = makeWindow(size, endDay), previous = makeWindow(size, shift(current.startDay, -1));
+    const current = makeWindow(recentData, false, size, endDay, true), previous = totalsAt(recentData, false, size, shift(current.startDay, -1));
     current.comparison.prs = change(current.prs, previous.prs);
     current.comparison.commits = change(current.commits, previous.commits);
     for (const key of CATEGORIES) current.comparison.categories[key] = {
@@ -205,36 +254,48 @@ function projection(raw: unknown, now: number, extended = false): LocalUsageMerg
       commits: change(current.categories[key].commits, previous.categories[key].commits) };
     windows[String(size) as "1" | "7" | "30"] = current;
   }
-  const span = extended ? MAX_USAGE_HISTORY_DAYS : 30;
-  const trend: LocalUsageMergedTrendDay[] = Array.from({ length: span }, (_, index) => {
-    const currentDay = shift(endDay, index + 1 - span);
-    const current = makeWindow(1, currentDay), previous = makeWindow(1, shift(currentDay, -7));
-    return { day: currentDay, coverage: current.coverage, prs: current.prs, knownPrs: current.knownPrs,
-      commits: current.commits, knownCommits: current.knownCommits, categories: current.categories, repositories: current.repositories,
-      wow: { prs: change(current.prs, previous.prs), commits: change(current.commits, previous.commits) } };
-  });
-  const stale = now - capturedAt > STALE_MS || day(now) !== endDay || sourceCoverage.stale > 0;
+  const makeTrend = (data: typeof extendedData, extended: boolean, span: number): LocalUsageMergedTrendDay[] =>
+    Array.from({ length: span }, (_, index) => {
+      const currentDay = shift(endDay, index + 1 - span);
+      const current = makeWindow(data, extended, 1, currentDay, true), previous = totalsAt(data, extended, 1, shift(currentDay, -7));
+      return { day: currentDay, coverage: current.coverage, prs: current.prs, knownPrs: current.knownPrs,
+        commits: current.commits, knownCommits: current.knownCommits, categories: current.categories, repositories: current.repositories,
+        wow: { prs: change(current.prs, previous.prs), commits: change(current.commits, previous.commits) } };
+    });
+  const trend = makeTrend(recentData, false, 30);
+  const sixty = makeWindow(recentData, false, 60, endDay, false);
+  const history = makeTrend(extendedData, true, MAX_USAGE_HISTORY_DAYS);
   const unavailable = sourceCoverage.total === 0 || sourceCoverage.unavailable === sourceCoverage.total;
-  const status = unavailable ? "unavailable" : stale ? "stale" : complete ? "ready" : "partial";
-  const sixty = extended ? undefined : makeWindow(60, endDay);
-  if (sixty) for (const row of sixty.repositories.rows) row.comparison = { prs: null, commits: null };
-  return { status, asOf, timeZone: "Asia/Shanghai", sourceCoverage, overlaps, windows, trend,
-    ...(!extended && sixty ? { history: projection(raw, now, true).trend,
-      sixtyDayRepositories: { startDay: sixty.startDay, endDay: sixty.endDay, repositories: sixty.repositories } } : {}) };
+  const meta = { capturedAt, endDay, complete, unavailable, hasStaleSource: sourceCoverage.stale > 0 };
+  return { ...meta, response: { status: mergedStatus(meta, now, currentDay), asOf, timeZone: "Asia/Shanghai", sourceCoverage,
+    overlaps: recentData.overlaps, windows, trend, history,
+    sixtyDayRepositories: { startDay: sixty.startDay, endDay: sixty.endDay, repositories: sixty.repositories } } };
 }
 
 export function createLocalUsageMergedReader(file: string, now: () => number = Date.now) {
   let lastGood: LocalUsageMergedResponse | null = null;
+  let cached: (MergedMeta & { ino: number; size: number; mtimeMs: number; ctimeMs: number }) | null = null;
   return async (): Promise<LocalUsageMergedResponse | undefined> => {
     try {
       const info = await stat(file);
       if (!info.isFile() || info.size > MAX_BYTES) throw new Error("Invalid remote Usage file");
+      const currentNow = now(), currentDay = day(currentNow);
+      if (cached && cached.ino === info.ino && cached.size === info.size &&
+          cached.mtimeMs === info.mtimeMs && cached.ctimeMs === info.ctimeMs) {
+        if (cached.capturedAt > currentNow + 5 * 60_000) throw new Error("Invalid remote Usage snapshot");
+        const nextStatus = mergedStatus(cached, currentNow, currentDay);
+        const result = cached.response.status === nextStatus ? cached.response : { ...cached.response, status: nextStatus };
+        if (result.status !== "unavailable") lastGood = result;
+        return result;
+      }
       const bytes = await readFile(file);
       if (bytes.length > MAX_BYTES) throw new Error("Invalid remote Usage file");
-      const result = projection(JSON.parse(bytes.toString("utf8")), now());
-      if (result.status !== "unavailable") lastGood = result;
-      return result;
+      const meta = projectionMeta(JSON.parse(bytes.toString("utf8")), currentNow, currentDay);
+      cached = { ...meta, ino: info.ino, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
+      if (meta.response.status !== "unavailable") lastGood = meta.response;
+      return meta.response;
     } catch {
+      cached = null;
       return lastGood ? { ...lastGood, status: "stale" } : undefined;
     }
   };

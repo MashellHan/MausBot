@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_USAGE_HISTORY_DAYS } from "../shared/local-usage-range.ts";
 import { createLocalUsageMergedReader } from "./local-usage-merged.ts";
 
@@ -312,5 +312,76 @@ describe("createLocalUsageMergedReader", () => {
       if (payload !== null) writeFileSync(file, JSON.stringify(payload));
       expect(await read()).toBeUndefined();
     }
+  });
+
+  it("caches unchanged merged files by stat, flips stale on clock/day rollover, and invalidates on rewrite", async () => {
+    const file = makeTempFile(), asOfAt = "2026-06-15T23:55:00+08:00";
+    let nowMs = Date.parse("2026-06-15T23:56:00+08:00");
+    const makePayload = (prCount: number) => ({
+      version: 1, asOfAt, capturedAt: asOfAt, windowStartDay: "2026-01-01",
+      sources: [{
+        id: hash("src-cache"), provider: "github", status: "ready", category: "work", capturedAt: asOfAt, startDay: "2026-01-01",
+        items: Array.from({ length: prCount }, (_, idx) => ({
+          key: hash(`cache-pr-${idx}`), at: "2026-06-15T10:00:00+08:00", category: "work",
+          repository: { id: hash("repo-cache"), name: "org/repo-cache" }, commits: [hash(`cache-c-${idx}`)],
+        })),
+      }],
+    });
+    writeFileSync(file, JSON.stringify(makePayload(1)));
+    const read = createLocalUsageMergedReader(file, () => nowMs);
+    const parseSpy = vi.spyOn(JSON, "parse");
+    try {
+      const first = await read();
+      expect(first?.status).toBe("ready");
+      expect(first?.windows?.["1"].prs).toBe(1);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      expect(await read()).toEqual(first);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      nowMs = Date.parse("2026-06-16T00:01:00+08:00");
+      const nextDay = await read();
+      expect(nextDay?.status).toBe("stale");
+      expect(nextDay?.windows?.["1"].prs).toBe(1);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      nowMs = Date.parse("2026-06-15T23:57:00+08:00");
+      writeFileSync(file, JSON.stringify(makePayload(3)));
+      const updated = await read();
+      expect(updated?.status).toBe("ready");
+      expect(updated?.windows?.["1"].prs).toBe(3);
+      expect(parseSpy).toHaveBeenCalledTimes(2);
+    } finally { parseSpy.mockRestore(); }
+  });
+
+  it("projects a large 191-day snapshot with 2,000 PRs and 10,000 commits quickly and hits cache on repeat polls", async () => {
+    const file = makeTempFile(), asOfAt = "2026-06-15T08:00:00+08:00";
+    const nowMs = Date.parse("2026-06-15T08:05:00+08:00"), endMs = Date.parse("2026-06-15T00:00:00+08:00");
+    const cats = ["work", "personal", "unclassified"] as const;
+    const repos = Array.from({ length: 50 }, (_, i) => ({ id: hash(`r-${i}`), name: `org/r-${i}` }));
+    const sources = Array.from({ length: 2 }, (_, s) => ({
+      id: hash(`perf-src-${s}`), provider: s === 0 ? "github" : "ado", status: "ready",
+      category: s === 0 ? "work" : "personal", capturedAt: asOfAt, startDay: "2025-12-07",
+      items: Array.from({ length: 1000 }, (_, i) => {
+        const idx = s * 1000 + i;
+        return { key: hash(`perf-pr-${idx}`), at: new Date(endMs - (idx % 191) * 86_400_000 + (i % 7) * 3_600_000).toISOString(),
+          category: cats[idx % 3]!, repository: repos[idx % repos.length]!,
+          commits: Array.from({ length: 5 }, (_, c) => hash(`perf-c-${idx}-${c}`)) };
+      }),
+    }));
+    writeFileSync(file, JSON.stringify({ version: 1, asOfAt, capturedAt: asOfAt, windowStartDay: "2025-12-07", sources }));
+
+    const read = createLocalUsageMergedReader(file, () => nowMs);
+    const parseSpy = vi.spyOn(JSON, "parse");
+    try {
+      const start = performance.now();
+      const first = await read();
+      expect(performance.now() - start).toBeLessThan(3_000);
+      expect(first?.status).toBe("ready");
+      expect(first?.history).toHaveLength(MAX_USAGE_HISTORY_DAYS);
+      expect(first?.windows?.["30"].repositories.rows.length).toBe(50);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      expect(await read()).toEqual(first);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally { parseSpy.mockRestore(); }
   });
 });

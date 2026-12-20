@@ -1,8 +1,7 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rm } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { aggregateContributionSnapshot, createLocalContributionsReader, parseContributionSnapshot } from "./local-usage-contributions.ts";
 import { primaryUsageSnapshotFixture } from "../scripts/testing/primary-usage-fixture.ts";
@@ -464,5 +463,83 @@ describe("canonical source-qualified contributions", () => {
       await writeFile(file, '{"version":1}');
       expect(await read()).toMatchObject({ status: "unavailable", windows: null, accounts: [] });
     } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  it("caches unchanged files by stat, recomputes staleness on poll, and invalidates on rewrite or delete", async () => {
+    const root = await mkdtemp(join(tmpdir(), "contributions-stat-cache-"));
+    const parseSpy = vi.spyOn(JSON, "parse");
+    try {
+      const file = join(root, "contributions-v2.json");
+      let clock = cutoff + 60_000;
+      const value = snapshot();
+      value.ado.sources[0]!.status = "partial";
+      value.ado.sources[0]!.days.splice(10, 1);
+      await writeFile(file, JSON.stringify(value));
+      const read = createLocalContributionsReader(file, () => clock);
+
+      const first = await read();
+      expect(first.status).toBe("partial");
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      const second = await read();
+      expect(second).toEqual(first);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      clock = cutoff + 16 * 60_000;
+      const stale = await read();
+      expect(stale.status).toBe("stale");
+      expect(stale.windows).toEqual(first.windows);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      clock = cutoff + 60_000;
+      const updated = snapshot();
+      updated.github.sources[0]!.days[59]!.prs = 7;
+      updated.github.sources[0]!.days[59]!.knownPrs = 7;
+      updated.github.sources[0]!.days[59]!.repositories[0]!.prs = 7;
+      updated.github.sources[0]!.days[59]!.repositories[0]!.knownPrs = 7;
+      await writeFile(file, JSON.stringify(updated));
+      const refreshed = await read();
+      expect(refreshed.status).toBe("ready");
+      expect(refreshed.windows?.["1"].prs).toBe(9);
+      expect(parseSpy).toHaveBeenCalledTimes(2);
+
+      await rm(file);
+      expect((await read()).status).toBe("unavailable");
+    } finally {
+      parseSpy.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("aggregates a large multi-source multi-repo 60-day snapshot accurately and quickly", () => {
+    const cats = ["work", "personal", "unclassified"] as const;
+    const value = snapshot();
+    for (const provider of ["github", "ado"] as const) {
+      const base = value[provider].sources[0]!;
+      const makeSource = (idx: number) => ({
+        ...structuredClone(base), id: `perf:${provider}:${idx}`,
+        account: { host: base.account.host, login: `owner-${provider}-${idx}`, stableId: `stable-${provider}-${idx}` },
+        ...(provider === "ado" ? { scope: { organization: "fixture-org", project: `proj-${idx}` } } : {}),
+        days: Array.from({ length: 60 }, (_, d) => {
+          const repositories = Array.from({ length: 200 }, (_, r) => {
+            const prs = (d + r + idx) % 3, commits = (d + r * 2 + idx) % 5;
+            return { id: `${provider}-s${idx}-r${r}`, name: `${provider}/s${idx}-r${r}`, category: cats[(r + idx) % 3]!,
+              status: "ready" as const, prs, knownPrs: prs, commits, knownCommits: commits };
+          });
+          const prs = repositories.reduce((a, b) => a + b.prs, 0), commits = repositories.reduce((a, b) => a + b.commits, 0);
+          return { day: date(d), capturedAt: "2026-11-10T12:00:00Z", status: "ready" as const, prs, knownPrs: prs, commits, knownCommits: commits, repositories };
+        }),
+      });
+      value[provider].sources = [makeSource(0), makeSource(1)];
+      value[provider].activeSourceIds = value[provider].sources.map((s) => s.id);
+    }
+    const parsed = parse(value);
+    const start = performance.now();
+    const out = aggregateContributionSnapshot(parsed, cutoff + 60_000);
+    expect(performance.now() - start).toBeLessThan(5_000);
+    expect(out.status).toBe("ready");
+    expect(out.windows?.["30"].repositories.rows).toHaveLength(800);
+    expect(out.sixtyDayRepositories?.repositories.rows).toHaveLength(800);
+    expect(out.windows?.["1"].comparison.knownCategories?.work.prs).not.toBeNull();
   });
 });
