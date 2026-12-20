@@ -107,12 +107,18 @@ async function connectCdp(url: string) {
   socket.addEventListener("close", () => rejectPending("CDP WebSocket closed"));
 
   await new Promise<void>((resolveOpen, rejectOpen) => {
-    const timer = setTimeout(() => {
-      socket.close();
-      rejectOpen(new Error("CDP WebSocket connection timed out"));
-    }, 20_000);
-    socket.addEventListener("open", () => { clearTimeout(timer); resolveOpen(); }, { once: true });
-    socket.addEventListener("error", () => { clearTimeout(timer); socket.close(); rejectOpen(new Error("CDP WebSocket connection failed")); }, { once: true });
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) rejectOpen(err);
+      else resolveOpen();
+    };
+    const timer = setTimeout(() => { socket.close(); finish(new Error("CDP WebSocket connection timed out")); }, 20_000);
+    socket.addEventListener("open", () => finish(), { once: true });
+    socket.addEventListener("error", () => { socket.close(); finish(new Error("CDP WebSocket connection failed")); }, { once: true });
+    socket.addEventListener("close", () => finish(new Error("CDP WebSocket closed before open")), { once: true });
   });
 
   return {
@@ -157,23 +163,19 @@ async function launchBrowserWithRetry(browserBin: string, dataDir: string) {
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const profile = join(dataDir, `edge-pwa-profile-${attempt}`);
     mkdirSync(profile, { recursive: true });
-    const child = spawn(
-      browserBin,
-      [
-        "--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
-        "--disable-background-networking", "--disable-component-update", "--disable-sync",
-        "--password-store=basic", ...credentialStoreFlags(), "--remote-debugging-port=0",
-        `--user-data-dir=${profile}`, "about:blank",
-      ],
-      {
-        env: {
-          PATH: process.env.PATH, HOME: dataDir, USERPROFILE: dataDir,
-          LANG: process.env.LANG || "en_US.UTF-8", TZ: process.env.TZ || "UTC",
-          ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        },
-        stdio: "ignore",
+    const child = spawn(browserBin, [
+      "--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
+      "--disable-background-networking", "--disable-component-update", "--disable-sync",
+      "--password-store=basic", ...credentialStoreFlags(), "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`, "about:blank",
+    ], {
+      env: {
+        PATH: process.env.PATH, HOME: dataDir, USERPROFILE: dataDir,
+        LANG: process.env.LANG || "en_US.UTF-8", TZ: process.env.TZ || "UTC",
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       },
-    );
+      stdio: "ignore",
+    });
     try {
       let devtoolsUrl: string | null = null;
       await expect.poll(() => {
@@ -210,7 +212,7 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
       let cdp: Awaited<ReturnType<typeof connectCdp>> | undefined;
 
       try {
-        const wideCodeReply = `Remote reply ok\n\n\`\`\`typescript\nconst wideLine = "${"wide_segment_".repeat(22)}";\nconsole.log(wideLine);\n\`\`\``;
+        const wideCodeReply = `Remote reply ok\n\n\`\`\`typescript\nconst wideLine = "${"wide_segment_".repeat(22)}";\nconst lineTwo = 2;\nconst lineThree = 3;\nconsole.log(wideLine, lineTwo, lineThree);\n\`\`\``;
         spa = await startStaticSpaServer(build);
         fixture = await launchVerificationServer({
           ...process.env,
@@ -306,10 +308,7 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           if (options?.locale) {
             await req("Emulation.setLocaleOverride", { locale: options.locale });
             const { userAgent } = (await cdp!.request("Browser.getVersion")) as { userAgent: string };
-            await req("Emulation.setUserAgentOverride", {
-              userAgent,
-              acceptLanguage: options.locale,
-            });
+            await req("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: options.acceptLanguage ?? options.locale });
           }
           if (options?.acceptLanguage) {
             await req("Network.enable");
@@ -332,17 +331,9 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           };
         };
 
-        const swipeTouchCdp = async (
-          page: Awaited<ReturnType<typeof openIsolatedPage>>,
-          fromX: number,
-          fromY: number,
-          toX: number,
-          toY: number,
-        ) => {
-          const midX = Math.round((fromX + toX) / 2);
-          const midY = Math.round((fromY + toY) / 2);
+        const swipeTouchCdp = async (page: Awaited<ReturnType<typeof openIsolatedPage>>, fromX: number, fromY: number, toX: number, toY: number) => {
           await page.req("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fromX, y: fromY, id: 1 }] });
-          await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: midX, y: midY, id: 1 }] });
+          await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.round((fromX + toX) / 2), y: Math.round((fromY + toY) / 2), id: 1 }] });
           await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: toX, y: toY, id: 1 }] });
           await page.req("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         };
@@ -576,16 +567,29 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
             if (!scroller) return null;
             scroller.scrollIntoView({ block: "center" });
             const r = scroller.getBoundingClientRect();
-            return { left: Math.round(r.left), right: Math.round(r.right), y: Math.round(r.top + r.height / 2), overflow: scroller.scrollWidth > scroller.clientWidth };
-          })()`)) as { left: number; right: number; y: number; overflow: boolean } | null;
-          expect(preBox?.overflow).toBe(true);
-          const startX = Math.max(preBox!.left + 120, Math.min(preBox!.right - 110, Math.round((preBox!.left + preBox!.right) / 2)));
-          await swipeTouchCdp(page1, startX, preBox!.y, preBox!.left + 16, preBox!.y);
+            const y = Math.round(r.top + r.height / 2);
+            const hitCodeBlock = Boolean(document.elementFromPoint(Math.round(r.left + r.width * 0.75), y)?.closest(".chat-code-block"));
+            return { left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), y, overflow: scroller.scrollWidth > scroller.clientWidth, hitCodeBlock };
+          })()`)) as { left: number; right: number; bottom: number; y: number; overflow: boolean; hitCodeBlock: boolean } | null;
+          expect(preBox).not.toBeNull();
+          expect(preBox!.overflow).toBe(true);
+          expect(preBox!.hitCodeBlock).toBe(true);
+          const width = preBox!.right - preBox!.left;
+          const startX = Math.round(preBox!.left + width * 0.75);
+          const endX = Math.round(preBox!.left + Math.min(20, width * 0.15));
+          expect(startX - endX).toBeGreaterThanOrEqual(70);
+          await swipeTouchCdp(page1, startX, preBox!.y, endX, preBox!.y);
           await expect.poll(() => page1.evalJs('((document.querySelector(".chat-code-block pre")?.closest(".overflow-x-auto") ?? document.querySelector(".chat-code-block pre"))?.scrollLeft ?? 0) > 0'), { timeout: 5_000 }).toBe(true);
-          await swipeTouchCdp(page1, preBox!.left + 16, preBox!.y, startX, preBox!.y);
+          await swipeTouchCdp(page1, endX, preBox!.y, startX, preBox!.y);
           expect(await page1.evalJs('document.querySelector("[data-sidebar-root]") === null && document.querySelector("[data-sidebar]")?.hasAttribute("inert") === true')).toBe(true);
 
-          await swipeTouchCdp(page1, 20, 80, 180, 82);
+          const safeY = (await page1.evalJs(`(() => {
+            const ok = (y) => { const el = document.elementFromPoint(20, y); return Boolean(el) && !el.closest("header, .chat-code-block, pre, button, textarea"); };
+            if (ok(260)) return 260;
+            const below = Math.min(700, ${Math.round(preBox!.bottom + 48)});
+            return ok(below) ? below : 700;
+          })()`)) as number;
+          await swipeTouchCdp(page1, 20, safeY, 165, safeY + 2);
           await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-sidebar-root]"))'), { timeout: 10_000 }).toBe(true);
           expect(page1.exceptions).toEqual([]);
         } finally {
@@ -678,7 +682,7 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           expect(zhTwBoot.intl.toLowerCase()).toMatch(/^zh(?:-hant)?-tw$/);
           expect(zhTwBoot.stored).toBeNull();
 
-          await swipeTouchCdp(page4, 20, 80, 180, 82);
+          await swipeRightCdp(page4);
           await expect.poll(() => page4.evalJs(`Boolean(document.querySelector(${JSON.stringify(`[data-bot-threads-peek=${JSON.stringify(bot.id)}]`)}) )`), { timeout: 10_000 }).toBe(true);
           await page4.evalJs(`document.querySelector(${JSON.stringify(`[data-bot-threads-peek=${JSON.stringify(bot.id)}]`)})?.click()`);
           await expect.poll(() => page4.evalJs(`Array.from(document.querySelectorAll(${JSON.stringify(`[data-bot-threads-sheet=${JSON.stringify(bot.id)}] [data-peek-row]`)})).map((n) => n.textContent ?? "").join("|")`), { timeout: 10_000 }).toMatch(/剛剛|分鐘前|小時前/);
