@@ -13,6 +13,7 @@ import type { Action, AppState, Bot, Group } from "./store";
 import { createOutboxLeaseCoordinator } from "./pwa-outbox-lease";
 import {
   clearOutboxPreviewCacheForTests,
+  discardUploadedOutboxAttachments,
   releaseOutboxAttachmentPreviews,
   uploadPendingOutboxAttachments,
 } from "./pwa-outbox-attachments";
@@ -627,6 +628,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   const discardSend = async (sendId: string): Promise<void> => {
     if (inFlightOpsBySendId.has(sendId)) discardedSendIds.add(sendId);
     const record = activeRecords.get(sendId) ?? priorRecords.get(sendId);
+    discardUploadedOutboxAttachments(record);
     releaseOutboxAttachmentPreviews(record);
     if (record) {
       clearThreadRetryTimer(record.ownerKey, record.threadId);

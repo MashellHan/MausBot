@@ -96,4 +96,26 @@ describe("BulkAccessDialog", () => {
       body: JSON.stringify({ sourceBotId: "source", targetBotIds: ["repy-1", "repy-2"], confirmWiden: false }),
     }));
   });
+
+  it("hides non-editable bots and dismisses the widen confirmation when the confirmed apply fails", async () => {
+    const viewOnly = { ...bot("view-only", "View Only"), yourAccess: "view" as const };
+    const chatOnly = { ...bot("chat-only", "Chat Only"), yourAccess: "chat" as const };
+    const editable = { ...bot("editable", "Editable"), yourAccess: "edit" as const };
+    fixture.api
+      .mockRejectedValueOnce(new fixture.ApiError("Confirm widen", 409, {
+        code: "confirm_widen", widening: [{ id: "editable", name: "Editable" }],
+      }))
+      .mockRejectedValueOnce(new Error("Server error"));
+    flushSync(() => root.render(createElement(BulkAccessDialog, {
+      bot: source, bots: [source, viewOnly, chatOnly, editable], onClose: vi.fn(),
+    })));
+    expect([...document.body.querySelectorAll("label")].map((l) => l.textContent?.trim())).toEqual(["Editable"]);
+
+    flushSync(() => button("Select all").click());
+    flushSync(() => button("Apply to 1 bot").click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Give more access?"));
+    flushSync(() => button("Apply anyway").click());
+    await vi.waitFor(() => expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Server error"));
+    expect(document.body.textContent).not.toContain("Give more access?");
+  });
 });
