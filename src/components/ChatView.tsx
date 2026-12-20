@@ -777,7 +777,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       {findOpen && <ChatFindBar threadId={bot.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
 
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
-      <ChatNotice notice={state.notice} />
+      <ChatNotice notice={state.notice} threadId={bot.threadId} />
       </GlassBar>
 
       <div
