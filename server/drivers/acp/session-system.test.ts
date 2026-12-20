@@ -142,4 +142,56 @@ describe("acp session-system", () => {
       deletePromptSplitReceipt(scope, receiptKey);
     }
   });
+
+  it("throttles re-anchor to 24 turns when system is held or usage updates are observed, and passes volatileSections", () => {
+    const scope = "test-acp-session-system";
+    const heldKey = { threadId: randomUUID(), sessionId: randomUUID() };
+    const usageKey = { threadId: randomUUID(), sessionId: randomUUID() };
+    const heldReceiptKey = JSON.stringify([heldKey.threadId, heldKey.sessionId]);
+    const usageReceiptKey = JSON.stringify([usageKey.threadId, usageKey.sessionId]);
+    const mem = { id: "memory", label: "Memory", text: "M".repeat(20_000) };
+    const out1 = { id: "outstanding", label: "Outstanding", text: "Open: task 1" };
+    const out2 = { id: "outstanding", label: "Outstanding", text: "Open: task 2" };
+    const makeTurn = (text: string, sections: Array<{ id: string; label: string; text: string }>): SendTurnInput => ({
+      ...turnOf(text, "Rules.", sections.map((s) => s.text).join("")),
+      systemVolatileSections: sections,
+    });
+    try {
+      // 1) Session holds stable system prompt -> re-anchor throttled from 8 to 24; section diff active.
+      const t0 = makeTurn("t0", [mem, out1]);
+      const sys = sessionSystem(SUPPORTS_SYSTEM, {}, "antigravity", t0);
+      let res = turnPrompt(scope, heldKey, t0, t0, sys, 8);
+      writePromptSplitReceipt(scope, res.split!.key, res.split!.receipt);
+      const diffRes = turnPrompt(scope, heldKey, makeTurn("diff", [mem, out2]), makeTurn("diff", [mem, out2]), sys, 8);
+      expect(diffRes.note).toContain("Open: task 2");
+      expect(diffRes.note).not.toContain("M".repeat(100));
+      writePromptSplitReceipt(scope, diffRes.split!.key, diffRes.split!.receipt);
+      for (let i = 2; i <= 24; i++) {
+        res = turnPrompt(scope, heldKey, makeTurn(`t${i}`, [mem, out2]), makeTurn(`t${i}`, [mem, out2]), sys, 8);
+        expect(res.note, `held turn ${i} should not re-anchor early`).toBe("");
+        writePromptSplitReceipt(scope, res.split!.key, res.split!.receipt);
+      }
+      const reanchoredHeld = turnPrompt(scope, heldKey, makeTurn("t25", [mem, out2]), makeTurn("t25", [mem, out2]), sys, 8);
+      expect(reanchoredHeld.note).toContain("M".repeat(100));
+      expect(reanchoredHeld.split?.receipt.turnsSinceFull).toBe(0);
+
+      // 2) In-prompt system + observed usage_update (lastUsed) -> throttled from 8 to 24.
+      const u0 = makeTurn("u0", [mem, out1]);
+      let uRes = turnPrompt(scope, usageKey, u0, u0, undefined, 8);
+      writePromptSplitReceipt(scope, uRes.split!.key, { ...uRes.split!.receipt, lastUsed: 42_000 });
+      for (let i = 1; i <= 24; i++) {
+        const ut = makeTurn(`u${i}`, [mem, out1]);
+        uRes = turnPrompt(scope, usageKey, ut, ut, undefined, 8);
+        expect(uRes.input.text, `usage-observed turn ${i} should stay bare`).toBe(`u${i}`);
+        writePromptSplitReceipt(scope, uRes.split!.key, { ...uRes.split!.receipt, lastUsed: 42_000 + i * 100 });
+      }
+      const u25 = makeTurn("u25", [mem, out1]);
+      const reanchoredUsage = turnPrompt(scope, usageKey, u25, u25, undefined, 8);
+      expect(reanchoredUsage.input.text).toContain("Rules.");
+      expect(reanchoredUsage.split?.receipt.turnsSinceFull).toBe(0);
+    } finally {
+      deletePromptSplitReceipt(scope, heldReceiptKey);
+      deletePromptSplitReceipt(scope, usageReceiptKey);
+    }
+  });
 });

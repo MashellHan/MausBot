@@ -883,7 +883,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           turn.system,
           turn.text,
           Boolean(turn.mentionTurn),
-          PI_PROMPT_RE_ANCHOR_TURNS,
+          PI_PROMPT_RE_ANCHOR_TURNS, { volatileSections: turn.systemVolatileSections },
         );
         message = composed.text;
         pendingReceipt = { key: receiptKey, receipt: composed.receipt };

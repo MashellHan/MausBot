@@ -25,6 +25,9 @@ export function promptHalves(
 export const VOLATILE_CONTEXT_NOTE_PREFIX =
   "Context from OpenMausBot updated since this conversation started; it replaces any earlier copy:";
 
+export const VOLATILE_SECTION_DIFF_NOTE_PREFIX =
+  "OpenMausBot context updated since earlier in this conversation (unchanged sections still apply):";
+
 export const VOLATILE_CONTEXT_CLEARED_NOTE =
   "The OpenMausBot context notes from earlier in this conversation have been cleared; the standing instructions still apply.";
 
@@ -44,6 +47,10 @@ export interface PromptSplitReceipt {
   volatile: string;
   /** Digest of `volatile` with volatile team-availability jitter stripped, so status churn alone does not trigger a note. */
   meaningfulVolatile?: string;
+  /** Per-section digests of `systemVolatileSections`, enabling incremental diffs on warm sessions. */
+  volatileSections?: Record<string, string>;
+  /** Human-readable labels for `volatileSections`, used when announcing a removed section. */
+  volatileLabels?: Record<string, string>;
   roster?: string;
   turnsSinceFull?: number;
   lastUsed?: number;
@@ -70,16 +77,34 @@ export function promptSplitFingerprints(stable: string, volatile: string): Promp
 const receiptPath = (scope: string, key: string) =>
   join(DATA_DIR, "prompt-split", digest(JSON.stringify([scope, key])) + ".json");
 
+function stringMap(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry !== "string") return undefined;
+    out[key] = entry;
+  }
+  return out;
+}
+
 export function readPromptSplitReceipt(scope: string, key: string): PromptSplitReceipt | null {
   try {
     const raw = JSON.parse(readFileSync(receiptPath(scope, key), "utf8")) as unknown;
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const record = raw as { stable?: unknown; volatile?: unknown; meaningfulVolatile?: unknown; roster?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown };
+      const record = raw as {
+        stable?: unknown; volatile?: unknown; meaningfulVolatile?: unknown;
+        volatileSections?: unknown; volatileLabels?: unknown;
+        roster?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown;
+      };
       if (typeof record.stable === "string" && typeof record.volatile === "string") {
+        const volatileSections = stringMap(record.volatileSections);
+        const volatileLabels = stringMap(record.volatileLabels);
         return {
           stable: record.stable,
           volatile: record.volatile,
           ...(typeof record.meaningfulVolatile === "string" ? { meaningfulVolatile: record.meaningfulVolatile } : {}),
+          ...(volatileSections !== undefined ? { volatileSections } : {}),
+          ...(volatileLabels !== undefined ? { volatileLabels } : {}),
           ...(typeof record.roster === "string" ? { roster: record.roster } : {}),
           ...(typeof record.turnsSinceFull === "number" ? { turnsSinceFull: record.turnsSinceFull } : {}),
           ...(typeof record.lastUsed === "number" && record.lastUsed > 0 ? { lastUsed: record.lastUsed } : {}),
@@ -102,15 +127,83 @@ export function deletePromptSplitReceipt(scope: string, key: string): void {
   } catch {}
 }
 
+export interface VolatileSectionInput {
+  id: string;
+  label?: string;
+  text: string;
+}
+
 export interface SplitSessionPromptOptions {
   /** Skip re-sending the volatile context note when only Team availability status changed. */
   ignoreAvailabilityJitter?: boolean;
+  /** Per-section breakdown of `volatile`, enabling incremental section diffs instead of full volatile resends. */
+  volatileSections?: ReadonlyArray<VolatileSectionInput>;
 }
 
 interface SplitTurn {
   full: boolean;
   note: string;
   receipt: PromptSplitReceipt;
+}
+
+function normalizedSections(sections: ReadonlyArray<VolatileSectionInput> | undefined): {
+  list: Array<{ id: string; label: string; text: string; hash: string }>;
+  hashes: Record<string, string>;
+  labels: Record<string, string>;
+} | null {
+  if (!sections) return null;
+  const byId = new Map<string, { id: string; label: string; text: string }>();
+  for (const section of sections) {
+    if (!section.text.trim()) continue;
+    const existing = byId.get(section.id);
+    if (existing) {
+      existing.text += section.text;
+      if (section.label) existing.label = section.label;
+    } else {
+      byId.set(section.id, { id: section.id, label: section.label || section.id, text: section.text });
+    }
+  }
+  const list: Array<{ id: string; label: string; text: string; hash: string }> = [];
+  const hashes: Record<string, string> = {};
+  const labels: Record<string, string> = {};
+  for (const item of byId.values()) {
+    const hash = digest(item.text);
+    list.push({ ...item, hash });
+    hashes[item.id] = hash;
+    labels[item.id] = item.label;
+  }
+  return { list, hashes, labels };
+}
+
+function diffVolatileSections(
+  current: NonNullable<ReturnType<typeof normalizedSections>>,
+  previousHashes: Record<string, string>,
+  previousLabels: Record<string, string> | undefined,
+  perTurnVolatile: boolean,
+  ignoreAvailabilityJitter: boolean,
+): string {
+  const skip = (id: string) => ignoreAvailabilityJitter && id === "availability";
+  const prevNonIgnored = Object.keys(previousHashes).filter((id) => !skip(id));
+  const curNonIgnored = current.list.filter((item) => !skip(item.id));
+  if (curNonIgnored.length === 0) {
+    return prevNonIgnored.length > 0 ? VOLATILE_CONTEXT_CLEARED_NOTE : "";
+  }
+  const changed: string[] = [];
+  for (const item of curNonIgnored) {
+    const forceMentions = perTurnVolatile && item.id === "mentions";
+    if (forceMentions || previousHashes[item.id] !== item.hash) {
+      changed.push(item.text.trim());
+    }
+  }
+  const removed: string[] = [];
+  for (const id of prevNonIgnored) {
+    if (!Object.hasOwn(current.hashes, id)) {
+      const label = previousLabels?.[id] || id;
+      removed.push(`The earlier "${label}" context note no longer applies and has been cleared.`);
+    }
+  }
+  if (changed.length === 0 && removed.length === 0) return "";
+  return `${VOLATILE_SECTION_DIFF_NOTE_PREFIX}\n\n${[...changed, ...removed].join("\n\n")}`;
 }
 
 function splitTurn(
@@ -122,11 +215,23 @@ function splitTurn(
   options?: SplitSessionPromptOptions,
 ): SplitTurn {
   const fingerprints = promptSplitFingerprints(stable, volatile);
+  const sections = normalizedSections(options?.volatileSections);
+  const sectionFields = sections ? { volatileSections: sections.hashes, volatileLabels: sections.labels } : {};
   const turnsSinceFull = typeof previous?.turnsSinceFull === "number" ? previous.turnsSinceFull : 0;
   const reAnchor = reAnchorAfterTurns > 0 && previous !== null && turnsSinceFull >= reAnchorAfterTurns;
   if (previous === null || previous.stable !== fingerprints.stable || reAnchor) {
     const hadVolatile = previous !== null && previous.volatile !== EMPTY_FINGERPRINT;
-    return { full: true, note: volatileContextNote(volatile, hadVolatile), receipt: { ...fingerprints, turnsSinceFull: 0 } };
+    return { full: true, note: volatileContextNote(volatile, hadVolatile), receipt: { ...fingerprints, ...sectionFields, turnsSinceFull: 0 } };
+  }
+  if (sections && previous.volatileSections) {
+    const note = diffVolatileSections(
+      sections,
+      previous.volatileSections,
+      previous.volatileLabels,
+      perTurnVolatile,
+      options?.ignoreAvailabilityJitter === true,
+    );
+    return { full: false, note, receipt: { ...fingerprints, ...sectionFields, turnsSinceFull: turnsSinceFull + 1 } };
   }
   const meaningfulSame = options?.ignoreAvailabilityJitter === true
     && previous.meaningfulVolatile !== undefined
@@ -138,7 +243,7 @@ function splitTurn(
   const note = volatileSame && !perTurnVolatile
     ? ""
     : volatileContextNote(volatile, hadVolatile);
-  return { full: false, note, receipt: { ...fingerprints, turnsSinceFull: turnsSinceFull + 1 } };
+  return { full: false, note, receipt: { ...fingerprints, ...sectionFields, turnsSinceFull: turnsSinceFull + 1 } };
 }
 
 /** reAnchorAfterTurns re-sends the full prompt after that many bare turns, for history rewrites no event reports. */
@@ -171,7 +276,7 @@ export function splitSessionNote(
   maybeOptions?: SplitSessionPromptOptions,
 ): { note: string; receipt: PromptSplitReceipt } {
   const roster = typeof rosterOrOptions === "string" ? rosterOrOptions : undefined;
-  const options = typeof rosterOrOptions === "string" ? maybeOptions : rosterOrOptions;
+  const options = typeof rosterOrOptions === "object" && rosterOrOptions !== null ? rosterOrOptions : maybeOptions;
   const turn = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, options);
   if (roster === undefined) return { note: turn.note, receipt: { ...turn.receipt, ...(previous?.roster === undefined ? {} : { roster: previous.roster }) } };
   const rosterDigest = digest(roster);
