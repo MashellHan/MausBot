@@ -4,8 +4,9 @@ import type { ConfigStatus } from "@/state/store";
 import { cacheDesktopCapabilities, initialDesktopCapabilities } from "./desktop";
 import { createEndpointer, fishSpeech } from "./fish-speech";
 import { t } from "./i18n";
+import { chooseMicrophone } from "./microphone";
 import { CALL_PAUSE_MS_DEFAULT } from "../../shared/live-call";
-import { callSpeechEndFix, callSpeechEndNote, fishListeningReady, listenKeyId, listensHere, missingListenKey, recordsClips, speechBridge } from "./speech";
+import { callSpeechEndFix, callSpeechEndNote, fishListeningReady, helperBridge, listenKeyId, listensHere, missingListenKey, recordsClips, speechBridge } from "./speech";
 
 const withDictation = (dictation: DesktopCapabilities["dictation"]): DesktopCapabilities =>
   ({ ...initialDesktopCapabilities(), dictation });
@@ -25,11 +26,92 @@ describe("speechBridge", () => {
     expect(speechBridge(null)).toBe(fishSpeech);
   });
 
-  it("is the desktop app's helper everywhere else", () => {
-    const ogb = { speechStart: vi.fn() };
+  it("is the desktop app's helper everywhere else", async () => {
+    const ogb = { speechStart: vi.fn(async () => 7) };
     vi.stubGlobal("window", { ogb });
     cacheDesktopCapabilities(withDictation(APPLE));
-    expect(speechBridge(null)).toBe(ogb);
+    expect(await speechBridge(null)!.speechStart({ endpointMs: 900 })).toBe(7);
+    expect(ogb.speechStart).toHaveBeenCalledWith({ endpointMs: 900 });
+  });
+
+  it("stops the desktop app's helper once another microphone is chosen, on a bridge made with System default", async () => {
+    const ogb = { speechStart: vi.fn(async () => {}), onSpeechTranscript: vi.fn(() => () => {}), onSpeechEnd: vi.fn(() => () => {}) };
+    vi.stubGlobal("window", { ogb });
+    cacheDesktopCapabilities(withDictation(APPLE));
+    const bridge = speechBridge(null)!;
+    const ends: unknown[] = [];
+    const off = bridge.onSpeechEnd((info) => ends.push(info));
+    chooseMicrophone("usb-mic");
+    try {
+      await bridge.speechStart({ endpointMs: 900 });
+      expect(ogb.speechStart).not.toHaveBeenCalled();
+      expect(ends).toEqual([{ code: 1, reason: "microphone-choice", message: t("voice.microphone.helperUnsupported") }]);
+    } finally {
+      off();
+      chooseMicrophone("");
+    }
+  });
+
+  it("listens through the desktop app's helper again once System default is set, on the same bridge", async () => {
+    let helperEnd: ((info: unknown) => void) | undefined;
+    const ogb = {
+      speechStart: vi.fn(async () => {}),
+      onSpeechTranscript: vi.fn(() => () => {}),
+      onSpeechEnd: vi.fn((listener: (info: unknown) => void) => {
+        helperEnd = listener;
+        return () => { helperEnd = undefined; };
+      }),
+    };
+    vi.stubGlobal("window", { ogb });
+    cacheDesktopCapabilities(withDictation(APPLE));
+    chooseMicrophone("usb-mic");
+    try {
+      const bridge = speechBridge(null)!;
+      const ends: unknown[] = [];
+      const off = bridge.onSpeechEnd((info) => ends.push(info));
+      await bridge.speechStart({ endpointMs: 900 });
+      expect(ogb.speechStart).not.toHaveBeenCalled();
+      chooseMicrophone("");
+      await bridge.speechStart({ endpointMs: 900 });
+      expect(ogb.speechStart).toHaveBeenCalledWith({ endpointMs: 900 });
+      helperEnd?.({ code: 0 });
+      expect(ends).toEqual([{ code: 1, reason: "microphone-choice", message: t("voice.microphone.helperUnsupported") }, { code: 0 }]);
+      off();
+      expect(helperEnd).toBeUndefined();
+    } finally {
+      chooseMicrophone("");
+    }
+  });
+
+  it("stops the desktop app's helper before it listens while another microphone is chosen", async () => {
+    const ogb = { speechStart: vi.fn(), onSpeechTranscript: vi.fn(() => () => {}), onSpeechEnd: vi.fn(() => () => {}) };
+    vi.stubGlobal("window", { ogb });
+    cacheDesktopCapabilities(withDictation(APPLE));
+    chooseMicrophone("usb-mic");
+    try {
+      const bridge = speechBridge(null);
+      expect(bridge).not.toBe(ogb);
+      const ends: unknown[] = [];
+      const off = bridge!.onSpeechEnd((info) => ends.push(info));
+      await bridge!.speechStart();
+      off();
+      await bridge!.speechStart();
+      expect(ogb.speechStart).not.toHaveBeenCalled();
+      expect(ends).toEqual([{ code: 1, reason: "microphone-choice", message: t("voice.microphone.helperUnsupported") }]);
+    } finally {
+      chooseMicrophone("");
+    }
+  });
+
+  it("keeps the page's recorder, which can open the chosen microphone", () => {
+    vi.stubGlobal("window", { ogb: { speechStart: vi.fn() } });
+    cacheDesktopCapabilities(withDictation(FISH));
+    chooseMicrophone("usb-mic");
+    try {
+      expect(speechBridge(null)).toBe(fishSpeech);
+    } finally {
+      chooseMicrophone("");
+    }
   });
 
   it("is nothing in a browser", () => {
@@ -37,6 +119,7 @@ describe("speechBridge", () => {
     expect(speechBridge(null)).toBeUndefined();
   });
 });
+
 
 describe("DeepSeek listening", () => {
   const deepseek = { tts: { provider: "deepseek" }, savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus;
@@ -49,8 +132,8 @@ describe("DeepSeek listening", () => {
     const bridge = speechBridge(deepseekSaved);
     expect(bridge).not.toBe(ogb);
     expect(recordsClips(bridge)).toBe(true);
-    expect(speechBridge(savedFish)).toBe(ogb);
-    expect(recordsClips(ogb as never)).toBe(false);
+    expect(speechBridge(savedFish)).toBe(helperBridge(ogb as never));
+    expect(recordsClips(helperBridge(ogb as never))).toBe(false);
   });
 
   it("needs the DeepSeek key, not a Fish key, and still nothing where dictation is unavailable", () => {
@@ -101,6 +184,7 @@ describe("listening readiness", () => {
     expect(listensHere(withDictation({ available: false, engine: "none", onDevice: false }), savedFish)).toBe(false);
   });
 });
+
 
 describe("the default call pause", () => {
   const FRAME = 64;
