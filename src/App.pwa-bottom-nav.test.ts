@@ -75,7 +75,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 beforeEach(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   setLocale("en");
   setActivePwaAuth(PWA_AUTH);
   vi.stubGlobal(
@@ -136,7 +136,6 @@ afterEach(() => {
   host.remove();
   setActivePwaAuth(null);
   vi.unstubAllGlobals();
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLocale("en");
 });
 
@@ -214,6 +213,8 @@ describe("App Remote PWA bottom tab navigation", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('button[aria-label="Open bot list"]')?.click();
     });
+    expect(host.querySelector("[data-sidebar-root]")).not.toBeNull();
+    expect(host.querySelector("[data-sidebar]")?.hasAttribute("inert")).toBe(false);
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-pwa-tab="mini-apps"]')?.click();
     });
@@ -232,7 +233,8 @@ describe("App Remote PWA bottom tab navigation", () => {
       swipeRight(host.querySelector('[data-testid="pwa-profile-view"]')!);
     });
     expect(host.querySelector('[data-pwa-tab="profile"]')?.getAttribute("aria-current")).toBe("page");
-    expect(host.querySelector('[data-sidebar-root]')?.getAttribute("data-sidebar-open")).not.toBe("true");
+    expect(host.querySelector("[data-sidebar-root]")).toBeNull();
+    expect(host.querySelector("[data-sidebar]")?.hasAttribute("inert")).toBe(true);
 
     // Swiping right on Notifications full-screen view must not pull open the sidebar drawer.
     await act(async () => {
@@ -243,7 +245,8 @@ describe("App Remote PWA bottom tab navigation", () => {
       swipeRight(host.querySelector('[data-testid="pwa-notifications-view"]')!);
     });
     expect(host.querySelector('[data-pwa-tab="notifications"]')?.getAttribute("aria-current")).toBe("page");
-    expect(host.querySelector('[data-sidebar-root]')?.getAttribute("data-sidebar-open")).not.toBe("true");
+    expect(host.querySelector("[data-sidebar-root]")).toBeNull();
+    expect(host.querySelector("[data-sidebar]")?.hasAttribute("inert")).toBe(true);
 
     // Navigating to Announcements hides bottom nav and shows the top-left back/menu trigger.
     await act(async () => {

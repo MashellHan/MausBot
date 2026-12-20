@@ -88,6 +88,7 @@ export function MobileSwipeReadRow({
   useEffect(() => {
     if (!enabled) {
       gestureRef.current = null;
+      suppressClickUntilRef.current = 0;
       setOffset(0);
       setRevealed(false);
       setDragging(false);
