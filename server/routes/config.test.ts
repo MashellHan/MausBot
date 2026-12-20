@@ -203,11 +203,12 @@ function makeHarness(options: HarnessOptions = {}) {
     pathWithQuery: string,
     body: unknown = {},
     auth: RequestAuth = options.auth ?? DEFAULT_AUTH,
+    headers: Record<string, string> = {},
   ): Promise<{ result: typeof PASS | void; response: { status: number; body: unknown } | null }> {
     let response: { status: number; body: unknown } | null = null;
     const url = new URL(`http://localhost${pathWithQuery}`);
     const result = await handler({
-      req: {} as unknown as IncomingMessage,
+      req: { headers } as unknown as IncomingMessage,
       res: {} as unknown as ServerResponse,
       url,
       path: url.pathname,
@@ -551,5 +552,36 @@ describe("createConfigRoutes", () => {
     expect(harness.mocks.broadcast).toHaveBeenCalledTimes(1);
     expect(harness.isProviderBusy()).toBe(false);
     expect(harness.isLocalVmModeBusy()).toBe(false);
+  });
+
+  it("allows paired phone profile photo, About me, safe feature switches, and image/video model choices while refusing other settings", async () => {
+    const harness = makeHarness();
+    const phoneAuth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" };
+    const phoneHeaders = { "x-openmausbot-companion": "1" };
+
+    for (const allowed of [
+      { profile: { avatarUrl: "/api/attachments/photo.png" } },
+      { profile: { aboutMe: "I work nights." } },
+      { features: { skillsLibrary: true } },
+      { imageGen: { primary: { provider: "openai", model: "gpt-image-2" }, maxPerTurn: 3, complexity: "low" } },
+      { videoGen: { provider: "xai", model: "grok-imagine-video-1.5", maxPerTurn: 4, dailyUsd: 10 } },
+    ]) {
+      const { response } = await harness.call("PUT", "/api/config", allowed, phoneAuth, phoneHeaders);
+      expect(response?.status, JSON.stringify(allowed)).toBe(200);
+    }
+
+    for (const refused of [
+      { profile: { name: "Someone else" } },
+      { profile: { aboutMe: "x", email: "someone@example.com" } },
+      { features: { phonePush: false } },
+      { privacy: { offTheGrid: true } },
+      { imageGen: { key: "k" } },
+      { imageGen: { primary: { provider: "custom", model: "m", url: "https://evil.test" } } },
+      { videoGen: { key: "k" } },
+      { signIn: { admins: [] } },
+    ]) {
+      const { response } = await harness.call("PATCH", "/api/config", refused, phoneAuth, phoneHeaders);
+      expect(response?.status, JSON.stringify(refused)).toBe(403);
+    }
   });
 });
