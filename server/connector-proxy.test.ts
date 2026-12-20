@@ -676,6 +676,19 @@ describe("connector MCP bridge", () => {
     expect(receivedRequest).toBe(true);
   });
 
+  it("clamps non-positive relay timeouts instead of throwing RangeError from AbortSignal.timeout", async () => {
+    const upstream = await listen((request) => {
+      request.resume();
+    });
+    const failure = await relay(
+      { jsonrpc: "2.0", id: 100, method: "tools/list", params: {} },
+      -5,
+      upstream,
+    ).catch((error: unknown) => error);
+    expect(failure).not.toBeInstanceOf(RangeError);
+    expect((failure as { name?: string })?.name).toBe("TimeoutError");
+  });
+
   it("still lists the service's own tools beside the Gmail and Calendar app tools when discovery fails, and sends their calls on", async () => {
     let offline = true;
     const calls: string[] = [];

@@ -169,7 +169,7 @@ export async function relay(
 
 async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM, signal?: AbortSignal): Promise<Json | null> {
   if (!upstream) throw new Error("connected apps are unavailable");
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const timeoutSignal = AbortSignal.timeout(Math.max(1, Math.floor(timeoutMs)));
   const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const response = await relayFetch(upstream, {
     method: "POST",
@@ -352,8 +352,10 @@ async function listTools(message: Json, signal?: AbortSignal): Promise<Json & { 
       if (deadline - Date.now() <= TOOLS_LIST_RETRY_MS) break;
       await delay(TOOLS_LIST_RETRY_MS, undefined, signal ? { signal } : undefined);
     }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     try {
-      const response = await relay(message, deadline - Date.now(), UPSTREAM, signal);
+      const response = await relay(message, Math.max(1, remaining), UPSTREAM, signal);
       if (response && !response.error && Array.isArray((response.result as Json | undefined)?.tools)) return response;
       refused = refusedListing(response);
     } catch (error) {

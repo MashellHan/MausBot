@@ -76,6 +76,87 @@ describe("a server's own requests to the client", () => {
     expect(streamSignal?.aborted).toBe(true);
   });
 
+  it("aborts and cancels an SSE stream that returned 200 text/event-stream but stalled before event: endpoint", async () => {
+    let readerCancelled = false;
+    client = new RemoteMcpClient({ type: "sse", url: "https://fixture.example/sse", headers: {} }, {
+      fetch: async () => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(": keepalive\n\n"));
+        },
+        cancel() {
+          readerCancelled = true;
+        },
+      }), { status: 200, headers: { "content-type": "text/event-stream" } }),
+    });
+    const opening = new AbortController();
+    const reply = client.request("initialize", {}, opening.signal);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    opening.abort();
+    await expect(reply).rejects.toThrow("aborted");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(readerCancelled).toBe(true);
+  });
+
+  it("closes the stream and rejects on a cross-origin SSE endpoint event", async () => {
+    let readerCancelled = false;
+    client = new RemoteMcpClient({ type: "sse", url: "https://fixture.example/sse", headers: {} }, {
+      fetch: async () => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("event: endpoint\ndata: https://evil.example/messages\n\n"));
+        },
+        cancel() {
+          readerCancelled = true;
+        },
+      }), { status: 200, headers: { "content-type": "text/event-stream" } }),
+    });
+    await expect(client.request("initialize", {}, AbortSignal.timeout(2_000))).rejects.toMatchObject({
+      kind: "protocol",
+      message: "invalid endpoint event",
+    });
+    expect(readerCancelled).toBe(true);
+  });
+
+  it("recovers and reconnects on the next request after an SSE stream disconnects", async () => {
+    let connections = 0;
+    let firstStreamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    let activeController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const enc = new TextEncoder();
+    client = new RemoteMcpClient({ type: "sse", url: "https://fixture.example/sse", headers: {} }, {
+      fetch: async (_url, init) => {
+        if (init?.method === "GET") {
+          connections += 1;
+          const current = connections;
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              activeController = controller;
+              if (current === 1) firstStreamController = controller;
+              controller.enqueue(enc.encode(`event: endpoint\ndata: /messages-${current}\n\n`));
+            },
+          });
+          return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+        }
+        const frame = JSON.parse(String(init?.body)) as { id?: number; method?: string };
+        if (frame.id !== undefined) {
+          const answer = frame.method === "initialize"
+            ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "reconnect-fixture", version: "1" } }
+            : { tools: [{ name: `tool-conn-${connections}` }] };
+          queueMicrotask(() => {
+            activeController?.enqueue(enc.encode(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: answer })}\n\n`));
+          });
+        }
+        return new Response(null, { status: 202 });
+      },
+    });
+    await client.initialize("fixture", AbortSignal.timeout(2_000));
+    expect(await client.request("tools/list", {}, AbortSignal.timeout(2_000))).toEqual({ tools: [{ name: "tool-conn-1" }] });
+    // Drop the first SSE connection unexpectedly.
+    firstStreamController?.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Next request opens a fresh SSE connection instead of staying stuck on "event stream ended".
+    expect(await client.request("tools/list", {}, AbortSignal.timeout(2_000))).toEqual({ tools: [{ name: "tool-conn-2" }] });
+    expect(connections).toBe(2);
+  });
+
   it("finds a JSON batch response after a server request with the same ID, including a null result", async () => {
     const replies: unknown[] = [];
     client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {

@@ -149,9 +149,16 @@ export class StdioMcp {
     });
     this.child.stdout.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => this.onData(chunk));
+    const onStdoutClosed = () => this.closeWithError(new Error("MCP server stdout closed"));
+    this.child.stdout.on("end", onStdoutClosed);
+    this.child.stdout.on("close", onStdoutClosed);
     this.child.on("error", (err) => this.closeWithError(err));
-    // A server that starts and then dies emits `exit`, never `error`.
-    this.child.on("exit", (code) => this.closeWithError(new Error(`MCP server exited (code ${code ?? "?"})`)));
+    // Wait for stdio `close` (with a short fallback) so a fast-exiting server's last buffered stdout frame is parsed first.
+    this.child.on("exit", (code) => {
+      const stop = () => this.closeWithError(new Error(`MCP server exited (code ${code ?? "?"})`));
+      this.child.once("close", stop);
+      setTimeout(stop, 200).unref();
+    });
     // A write to a dead child errors asynchronously; an unhandled stream error would kill pi.
     this.child.stdin.on("error", () => this.closeWithError(new Error("MCP server stdin closed")));
   }
