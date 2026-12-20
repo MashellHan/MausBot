@@ -300,12 +300,7 @@ export function PendingApprovalActions({
     const sha256 = reviewedSkillSha256(item);
     return sha256 ? [[item.stagedId, sha256]] : [];
   })) : undefined;
-  // One answer per request: every answer is off from the click until the card settles, and back on if sending failed.
-  const [sent, setSent] = useState<string>();
-  const sending = sent === pending.requestId;
-  const decide = (behavior: "allow" | "deny", always = false, rememberCommand = false, allowTurn = false) => {
-    if (sending) return;
-    setSent(pending.requestId);
+  const decide = (behavior: "allow" | "deny", always = false, rememberCommand = false, allowTurn = false) =>
     dispatch({
       type: "decideRequest",
       threadId,
@@ -321,9 +316,7 @@ export function PendingApprovalActions({
       always: always && !pending.allowKey && pending.allowSession ? true : undefined,
       rememberCommand: rememberCommand || undefined,
       allowTurn: allowTurn && behavior === "allow" && pending.allowTurn ? true : undefined,
-      onError: () => setSent(undefined),
     });
-  };
 
   const allow = askPrimary(bot?.color);
   const marked = (action: string) => (tag ? { [`data-${tag}-action`]: action } : {});
@@ -372,7 +365,6 @@ export function PendingApprovalActions({
         {...marked("allow-turn")}
         type="button"
         onClick={allowTurn.run}
-        disabled={sending}
         aria-label={allowTurn.name}
         title={allowTurn.hint}
         className={ASK_QUIET_ANSWER}
