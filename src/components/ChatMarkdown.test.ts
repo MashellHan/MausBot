@@ -26,6 +26,7 @@ import {
   ensureChatKatex,
   messageNeedsKatex,
 } from "./ChatMarkdown";
+import { mermaidCache, rememberDiagram } from "./diagram-cache";
 
 describe("diagram save eligibility", () => {
   it("saves only the SVG that was rendered from the source on screen", () => {
@@ -1947,5 +1948,43 @@ describe("an inline local image in one part of a message", () => {
       await act(async () => root.unmount());
       host.remove();
     }
+  });
+});
+
+describe("Mermaid error clearing and cache LRU update", () => {
+  it("clears the previous SVG when an edited Mermaid diagram fails to render", async () => {
+    mermaidCache.clear();
+    const render = vi.fn(async (_id: string, code: string) => {
+      if (code.includes("INVALID")) throw new Error("Parse error");
+      return { svg: `<svg data-probe="ok">${code}</svg>` };
+    });
+    vi.doMock("mermaid", () => ({ default: { initialize: vi.fn(), render } }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(ChatMarkdown, { text: "```mermaid\ngraph TD; A-->B\n```" })));
+      await vi.waitFor(() => expect(host.querySelector('svg[data-probe="ok"]')).not.toBeNull());
+      await act(async () => root.render(createElement(ChatMarkdown, { text: "```mermaid\nINVALID DIAGRAM\n```" })));
+      await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Parse error"));
+      expect(host.querySelector('svg[data-probe="ok"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.doUnmock("mermaid");
+      mermaidCache.clear();
+    }
+  });
+
+  it("refreshes key recency in rememberDiagram so updating an existing key never self-evicts", () => {
+    mermaidCache.clear();
+    const half = "x".repeat(Math.floor(MERMAID_CACHE_MAX_CHARS * 0.6));
+    const small = "y".repeat(Math.floor(MERMAID_CACHE_MAX_CHARS * 0.5));
+    rememberDiagram("older", "a".repeat(10));
+    rememberDiagram("newer", small);
+    rememberDiagram("older", half);
+    expect(mermaidCache.get("older")).toBe(half);
+    expect(mermaidCache.has("newer")).toBe(false);
+    mermaidCache.clear();
   });
 });

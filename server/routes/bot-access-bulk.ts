@@ -6,7 +6,7 @@ import type { ConnectorToolGrant, WireBot } from "../../shared/wire.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
 import { refusalFor } from "../host/bot-access-gate.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { BotConnectorAccessPatch } from "../bot-connector-access.ts";
+import { applyConnectorAccessPatchToBot, type BotConnectorAccessPatch } from "../bot-connector-access.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -149,7 +149,8 @@ export function createBotAccessBulkRoutes(deps: BotAccessBulkRouteDeps): RouteHa
       const refused = read.find((bot) => !editable(auth, bot))!;
       return json(res, 403, refusalFor(refused.name, "edit"));
     }
-    const after = snapshot(source);
+    const sourcePatch = patchOf(snapshot(source));
+    const after = snapshot(applyConnectorAccessPatchToBot(source, sourcePatch));
     const changed = read
       .map((bot) => ({ bot, before: snapshot(bot) }))
       .filter((entry) => !isDeepStrictEqual(entry.before, after))
@@ -164,13 +165,15 @@ export function createBotAccessBulkRoutes(deps: BotAccessBulkRouteDeps): RouteHa
     }
     if (!changed.length) return json(res, 200, { bots: [], changed: 0, undoToken: null });
     const updated = deps.store.patchBotsConnectorAccess(changed.map((entry) => ({ id: entry.bot.id, patch: patchOf(after) })));
+    const updatedById = new Map(updated.map((bot) => [bot.id, bot]));
+    const applied = changed.map((entry) => {
+      const stored = updatedById.get(entry.bot.id);
+      return { id: entry.bot.id, bot: stored ?? entry.bot, before: entry.before, after: stored ? snapshot(stored) : entry.after };
+    });
     const token = randomBytes(24).toString("base64url");
     prune();
-    undos.set(token, { expiresAt: now() + UNDO_MS, entries: changed.map((entry) => ({ id: entry.bot.id, before: entry.before, after })) });
-    recordRows(auth, "bot.access.bulk-apply", updated.map((bot) => {
-      const entry = changed.find((candidate) => candidate.bot.id === bot.id)!;
-      return { bot, before: entry.before, after };
-    }));
+    undos.set(token, { expiresAt: now() + UNDO_MS, entries: applied.map(({ id, before, after: storedAfter }) => ({ id, before, after: storedAfter })) });
+    recordRows(auth, "bot.access.bulk-apply", applied.map(({ bot, before, after: storedAfter }) => ({ bot, before, after: storedAfter })));
     return json(res, 200, { bots: updated.map((bot) => deps.wireBot(bot)), changed: updated.length, undoToken: token });
   };
 }

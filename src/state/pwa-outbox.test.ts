@@ -690,4 +690,59 @@ describe("pwa-outbox", () => {
     expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).has("s-enqueue-race")).toBe(false);
     expect(slowMgr.getDiscardedCountForTests()).toBe(0);
   });
+
+  it("best-effort deletes remote uploaded attachments on discardSend and on in-flight upload completion after discard", async () => {
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    let releaseSecond!: () => void;
+    let enteredSecond!: () => void;
+    const secondStarted = new Promise<void>((resolve) => { enteredSecond = resolve; });
+    let calls = 0;
+
+    try {
+      const mgr = createOutboxManager({
+        idbFactory: idb.factory,
+        locks: null,
+        createBroadcastChannel: () => null,
+        getOwnerKey: () => ownerKey,
+        isOnline: () => true,
+        apiRequest: (async (path: string) => {
+          calls += 1;
+          if (calls === 1) return { path: "/data/attachments/already-up-1.webp" };
+          if (calls === 2) {
+            enteredSecond();
+            await new Promise<void>((resolve) => { releaseSecond = resolve; });
+            return { path: "/data/attachments/in-flight-2.webp" };
+          }
+          throw new Error(`unexpected apiRequest ${path}`);
+        }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+      });
+
+      await mgr.enqueue({
+        ownerKey,
+        sendId: "s-cleanup-discard",
+        threadId: "t1",
+        targetKind: "bot",
+        targetId: "b1",
+        text: "cleanup test",
+        attachments: [
+          { uploadId: "u-a", name: "a.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([1])]) },
+          { uploadId: "u-b", name: "b.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([2])]) },
+        ],
+      });
+
+      const drain = mgr.drainThread(ownerKey, "t1");
+      await secondStarted;
+      await mgr.discardSend("s-cleanup-discard");
+      expect(fetchMock).toHaveBeenCalledWith("/api/attachments/already-up-1.webp", { method: "DELETE" });
+
+      releaseSecond();
+      await drain;
+      expect(fetchMock).toHaveBeenCalledWith("/api/attachments/in-flight-2.webp", { method: "DELETE" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

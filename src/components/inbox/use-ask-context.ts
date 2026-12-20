@@ -4,7 +4,6 @@ import type { Message } from "@/state/store";
 import { api } from "@/state/api";
 import { createThreadPrefetch, type PrefetchedPage } from "@/state/thread-prefetch";
 import { ownerMayReadAheadHere } from "@/state/use-thread-prefetch";
-import { wordsAsk } from "./inbox-view";
 
 const CONTEXT_PAGE = 8;
 
@@ -18,11 +17,15 @@ export function contextBefore(messages: readonly Message[]): Message[] {
   return out;
 }
 
+function isPlainWordsAsk(row: InboxRow): boolean {
+  return row.kind === "ask" && !row.card && !row.secret && !row.signIn && !row.connector;
+}
+
 function contextPath(row: InboxRow): string {
   const origin = row.origin;
   if (!origin?.messageId) return "";
   const at = encodeURIComponent(origin.messageId);
-  const page = wordsAsk(row) ? `limit=1&around=${at}` : `limit=${CONTEXT_PAGE}&before=${at}`;
+  const page = isPlainWordsAsk(row) ? `limit=1&around=${at}` : `limit=${CONTEXT_PAGE}&before=${at}`;
   return `/api/threads/${origin.threadId}/messages?${page}`;
 }
 

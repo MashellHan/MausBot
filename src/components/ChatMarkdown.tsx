@@ -266,6 +266,9 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
       })
       .catch((cause: unknown) => {
         if (!alive) return;
+        setSvg(null);
+        setSvgCode(null);
+        setExpanded(false);
         const message = cause instanceof Error ? cause.message : String(cause);
         setError(message.length > 300 ? `${message.slice(0, 300)}…` : message);
       });

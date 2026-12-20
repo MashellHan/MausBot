@@ -4,6 +4,7 @@ export const MERMAID_CACHE_MAX_CHARS = 4 * 1024 * 1024;
 
 export function rememberDiagram(key: string, svg: string) {
   if (svg.length > MERMAID_CACHE_MAX_CHARS) return;
+  mermaidCache.delete(key);
   mermaidCache.set(key, svg);
   let chars = 0;
   for (const cached of mermaidCache.values()) chars += cached.length;
