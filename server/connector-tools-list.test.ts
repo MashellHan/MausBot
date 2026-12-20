@@ -152,7 +152,7 @@ describe("paginated tools/list fallback", () => {
   it("replays the matching continuation page after a transport failure", async () => {
     const backend = "matching-network-page";
     await withToolsListFallback(backend, page("seed", "second"), async () => reply("seed", "write"));
-    const response = await withToolsListFallback(backend, page("retry", "second"), async () => { throw new Error("offline"); });
+    const response = await withToolsListFallback(backend, page("retry", "second"), async () => { throw new TypeError("fetch failed"); }, { sleep: async () => {} });
     expect(await response.json()).toEqual({ jsonrpc: "2.0", id: "retry", result: { tools: [{ name: "write" }] } });
   });
 
@@ -340,5 +340,45 @@ describe("transient tools/list failures", () => {
     }, { signal: controller.signal, sleep: async () => {} });
     expect(calls).toBe(1);
     expect(failed.status).toBe(503);
+  });
+
+  it("never serves a cached list when aborted or on AbortError, TimeoutError, or non-transient errors", async () => {
+    const backend = "abort-and-non-transient-cached";
+    await withToolsListFallback(backend, request("seed"), async () => ok("seed", "read_notes"));
+
+    const abortedController = new AbortController();
+    let httpCalls = 0;
+    const abortedHttp = await withToolsListFallback(backend, request("aborted-http"), async () => {
+      httpCalls += 1;
+      abortedController.abort();
+      return new Response("unavailable", { status: 503 });
+    }, { signal: abortedController.signal, sleep: async () => {} });
+    expect(httpCalls).toBe(1);
+    expect(abortedHttp.status).toBe(503);
+
+    const abortedFetchController = new AbortController();
+    const networkErr = new TypeError("fetch failed");
+    await expect(withToolsListFallback(backend, request("aborted-fetch"), async () => {
+      abortedFetchController.abort();
+      throw networkErr;
+    }, { signal: abortedFetchController.signal, sleep: async () => {} })).rejects.toBe(networkErr);
+
+    const abortError = Object.assign(new Error("aborted"), { name: "AbortError" });
+    await expect(withToolsListFallback(backend, request("abort-err"), async () => {
+      throw abortError;
+    }, { sleep: async () => {} })).rejects.toBe(abortError);
+
+    const timeoutError = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    await expect(withToolsListFallback(backend, request("timeout-err"), async () => {
+      throw timeoutError;
+    }, { sleep: async () => {} })).rejects.toBe(timeoutError);
+
+    const nonTransient = new Error("invalid TLS configuration");
+    let nonTransientCalls = 0;
+    await expect(withToolsListFallback(backend, request("non-transient"), async () => {
+      nonTransientCalls += 1;
+      throw nonTransient;
+    }, { sleep: async () => {} })).rejects.toBe(nonTransient);
+    expect(nonTransientCalls).toBe(1);
   });
 });

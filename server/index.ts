@@ -4809,11 +4809,13 @@ async function answerRequest(
   // Snapshot the card BEFORE delivering: delivery synchronously consumes the askMessageByRequest entry.
   const thread = store.messagesFor(threadId); const cardMessageId = askMessageByRequest.get(`${threadId}:${requestId}`);
   const cardMessage = cardMessageId ? thread.find((m) => m.id === cardMessageId) : thread.find((m) => m.card?.requestId === requestId);
-  const card = cardMessage?.card; const pendingTurnAllow = turnAllows.consumePending(threadId, requestId);
+  const card = cardMessage?.card;
   const remembered = rememberCommand ? pendingCommandRules.get(`${threadId}:${requestId}`) : undefined;
   // The live turn owns this question, as it owns Stop and steer.
   const execThreadId = parallelRoomSlots.execThreadIds(threadId).find((id) => runningTurnEngines.has(id) && askMessageByRequest.has(`${id}:${requestId}`))
     ?? threadId;
+  const pendingTurnAllow = turnAllows.consumePending(execThreadId, requestId)
+    ?? (execThreadId !== threadId ? turnAllows.consumePending(threadId, requestId) : undefined);
   const instance = runningTurnEngines.get(execThreadId) ?? registry.get(instanceId);
   let outcome: RequestOutcome = "unavailable";
   if (instance) {
@@ -11068,18 +11070,28 @@ function drainQueuedChannelSendsNow(watchThreadId?: string): ChannelQueueDrainRe
       } catch (error) {
         for (const item of items) {
           if (!store.messagesFor(threadId).some((message) => message.queueId === item.id && message.role === "user")) {
-            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender });
+            try {
+              store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender });
+            } catch (appendError) {
+              console.warn("channel-queue: could not record queued user line after start failure", appendError);
+            }
           }
         }
-        store.appendMessage(threadId, {
-          role: "bot",
-          kind: "activity",
-          tool: { ...failedTurnTool(`${QUEUED_CHANNEL_START_FAILURE} — ${error instanceof Error ? error.message : String(error)}`), failedQueueIds: items.map((item) => item.id) },
-        });
-        try { settleChatFollowups(items.map((item) => item.id), null); } catch (settleError) { console.warn("channel-queue: could not settle reported start failure", settleError); }
+        let reported = false;
+        try {
+          store.appendMessage(threadId, {
+            role: "bot",
+            kind: "activity",
+            tool: { ...failedTurnTool(`${QUEUED_CHANNEL_START_FAILURE} — ${error instanceof Error ? error.message : String(error)}`), failedQueueIds: items.map((item) => item.id) },
+          });
+          reported = true;
+        } catch (appendError) {
+          console.warn("channel-queue: could not record start failure activity", appendError);
+        }
+        try { settleChatFollowups(items.map((item) => item.id), reported ? null : "interrupted"); } catch (settleError) { console.warn("channel-queue: could not settle reported start failure", settleError); }
         if (threadId === watchThreadId) result = "failed";
         queueMicrotask(drainQueuedChannelSends);
-        return;
+        return reported ? undefined : Promise.reject(error);
       }
       if (threadId === watchThreadId) result = "started";
       queueMicrotask(drainQueuedChannelSends);

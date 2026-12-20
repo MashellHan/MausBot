@@ -386,14 +386,24 @@ export const _queuedChannelCount = queuedChannelSends;
 
 export function createChannelDrain(ready: () => boolean, run: (watch?: string) => ChannelQueueDrainResult | undefined) {
   let draining = false, owed = false;
+  let owedWatch: string | undefined;
   return function drain(watch?: string): ChannelQueueDrainResult | undefined {
     if (!ready()) return;
-    if (draining) { owed = true; return; }
+    if (draining) {
+      owed = true;
+      if (watch !== undefined) owedWatch = watch;
+      return;
+    }
     draining = true;
     try { return run(watch); }
     finally {
       draining = false;
-      if (owed) { owed = false; drain(); }
+      if (owed) {
+        const nextWatch = owedWatch;
+        owed = false;
+        owedWatch = undefined;
+        drain(nextWatch);
+      }
     }
   };
 }
