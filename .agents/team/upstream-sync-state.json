@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "14f109010265e14174a0c522045bff3e3625d872",
-  "lastSyncedUpstreamTag": "v0.1.211-32-g14f1090102",
-  "lastSyncedAt": "2026-12-19",
+  "lastSyncedUpstreamSha": "cb92e03f8a85a0213c9b12f530f21c0baa35006b",
+  "lastSyncedUpstreamTag": "v0.1.212-43-gcb92e03f8a",
+  "lastSyncedAt": "2026-12-20",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -342,7 +342,21 @@
     "#2890",
     "#2891",
     "#2892",
-    "#2893"
+    "#2893",
+    "#2914",
+    "#2915",
+    "#2916",
+    "#2917",
+    "#2918",
+    "#2919",
+    "#2920",
+    "#2921",
+    "#2922",
+    "#2923",
+    "#2924",
+    "#2925",
+    "#2926",
+    "#2927"
   ],
   "explicitDispositions": [
     {
@@ -7735,6 +7749,533 @@
         "#2880"
       ],
       "reason": "Batch 21 (P01): adapted in #2880 (persisted burst.maxParallel in saveConfig while preserving fork CONFIG_PATCH_FIELDS samples)."
+    },
+    {
+      "upstreamPrs": [
+        "#10104"
+      ],
+      "upstreamSha": "77cff312c2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2924"
+      ],
+      "reason": "Batch 22 (P10): ported in #2924 (kept the last word when team memory shortening ends exactly on it)."
+    },
+    {
+      "upstreamPrs": [
+        "#10154"
+      ],
+      "upstreamSha": "b6acc9fb6f",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 22: depends on held Q30 MausBot Chrome browser extension subsystem (server/browser/extension/fill-login.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10179"
+      ],
+      "upstreamSha": "d6715e4ed1",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 22: upstream release 0.1.212 version bump and ratchet tightening, whitelisted SKIPPED."
+    },
+    {
+      "upstreamPrs": [
+        "#10199"
+      ],
+      "upstreamSha": "bd005d3e43",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2915"
+      ],
+      "reason": "Batch 22 (P01): ported in #2915 (kept electron/home-window.node-test.mjs under its line limit)."
+    },
+    {
+      "upstreamPrs": [
+        "#10203"
+      ],
+      "upstreamSha": "f0038f9b4e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2915"
+      ],
+      "reason": "Batch 22 (P01): ported in #2915 (closed the Files service before removing its test folder)."
+    },
+    {
+      "upstreamPrs": [
+        "#10200"
+      ],
+      "upstreamSha": "21cf32ac18",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2915"
+      ],
+      "reason": "Batch 22 (P01): ported in #2915 (kept My Cloud page retrying after wake and resumed once awake elsewhere)."
+    },
+    {
+      "upstreamPrs": [
+        "#10197"
+      ],
+      "upstreamSha": "02bd37d83a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2915"
+      ],
+      "reason": "Batch 22 (P01): ported in #2915 (prevented home screen own looks from starting a new ask)."
+    },
+    {
+      "upstreamPrs": [
+        "#10132"
+      ],
+      "upstreamSha": "c53c498b6d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2921",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P09 + P14): adapted in #2921 (added Kling AI Global and China hosted MCP cards in Apps; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10169"
+      ],
+      "upstreamSha": "8aae7b8058",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2919"
+      ],
+      "reason": "Batch 22 (P03): ported in #2919 (enabled HTTP mounts on Claude for fully permitted built-in MCPs)."
+    },
+    {
+      "upstreamPrs": [
+        "#10157"
+      ],
+      "upstreamSha": "d7b088b0b1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2914"
+      ],
+      "reason": "Batch 22 (P02): ported in #2914 (kept reading shell command substitution past a case pattern closing parenthesis)."
+    },
+    {
+      "upstreamPrs": [
+        "#10153"
+      ],
+      "upstreamSha": "da09c6dbe9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2919"
+      ],
+      "reason": "Batch 22 (P03): ported in #2919 (quoted Windows Codex update command for Command Prompt and PowerShell)."
+    },
+    {
+      "upstreamPrs": [
+        "#10156"
+      ],
+      "upstreamSha": "626d1d99da",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2925",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P07 + P14): adapted in #2925 (forced explicit room steer into running speaker with full queued/unconfirmed feedback in store.tsx; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10127"
+      ],
+      "upstreamSha": "cab32b35a4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2926",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P06 + P14): ported in #2926 (added turn-scoped Allow for this request on tool approval cards; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10122"
+      ],
+      "upstreamSha": "c453282a62",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2919"
+      ],
+      "reason": "Batch 22 (P03): ported in #2919 (read OpenCode Go usage through its official CLI)."
+    },
+    {
+      "upstreamPrs": [
+        "#10116"
+      ],
+      "upstreamSha": "801cf2b5d7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2916"
+      ],
+      "reason": "Batch 22 (P04): adapted in #2916 (started fresh Codex thread on model switch and dropped broken encrypted sessions)."
+    },
+    {
+      "upstreamPrs": [
+        "#10163"
+      ],
+      "upstreamSha": "b16dcfda2c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2914"
+      ],
+      "reason": "Batch 22 (P02): ported in #2914 (followed stdbuf, setsid, ionice, chrt, taskset and caffeinate wrappers in safety floor)."
+    },
+    {
+      "upstreamPrs": [
+        "#10223"
+      ],
+      "upstreamSha": "9578be1796",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2919"
+      ],
+      "reason": "Batch 22 (P03): ported in #2919 (preserved active engines when provider catalogs refresh)."
+    },
+    {
+      "upstreamPrs": [
+        "#10125"
+      ],
+      "upstreamSha": "21871bc42b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2914"
+      ],
+      "reason": "Batch 22 (P02): ported in #2914 (fenced untrusted attachment and external research tool output)."
+    },
+    {
+      "upstreamPrs": [
+        "#10220"
+      ],
+      "upstreamSha": "d349074a21",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2921"
+      ],
+      "reason": "Batch 22 (P09): adapted in #2921 (targeted active hosted MCP entry via hostedEntry when endpoint listings repeat)."
+    },
+    {
+      "upstreamPrs": [
+        "#10140"
+      ],
+      "upstreamSha": "7dc9779eea",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2923"
+      ],
+      "reason": "Batch 22 (P11): adapted in #2923 (expanded paired-phone desktop screens while excluding skillBurger/skill-burgers and absent fork flags)."
+    },
+    {
+      "upstreamPrs": [
+        "#10079"
+      ],
+      "upstreamSha": "cebba4a1f5",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 22: Dutch (nl) 17th language pack excluded; fork strictly maintains 16 locales."
+    },
+    {
+      "upstreamPrs": [
+        "#10221"
+      ],
+      "upstreamSha": "1cf491769e",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 22: depends on absent SQLite dual-write registry migration chain (server/registry-dual.ts, registry-flipped-load.ts, registry-stop.ts, registry-verify.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10171"
+      ],
+      "upstreamSha": "444a8b4ae1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2924"
+      ],
+      "reason": "Batch 22 (P10): ported in #2924 (classified Boat-removal holds by the machine they cover)."
+    },
+    {
+      "upstreamPrs": [
+        "#10148"
+      ],
+      "upstreamSha": "2303648cbb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2924"
+      ],
+      "reason": "Batch 22 (P10): ported in #2924 (corrected social-posts folder index limit in skill docs)."
+    },
+    {
+      "upstreamPrs": [
+        "#10112"
+      ],
+      "upstreamSha": "5b913f6fd0",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 22 (Q33): Embedded OMB self-hosted platform SDK, bot provisioning, scoped delegation, and headless jobs held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10196"
+      ],
+      "upstreamSha": "e77d4cdaf4",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 22 (Q34): Hindsight external memory integration (Settings -> Features) held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10224"
+      ],
+      "upstreamSha": "c7c0de81ba",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2914"
+      ],
+      "reason": "Batch 22 (P02): ported in #2914 (refined Full access system prompt to wait for confirmation on irreversible steps)."
+    },
+    {
+      "upstreamPrs": [
+        "#10208"
+      ],
+      "upstreamSha": "0cd9e05843",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2918"
+      ],
+      "reason": "Batch 22 (P13): ported in #2918 (showed the report a routine question came from in Inbox)."
+    },
+    {
+      "upstreamPrs": [
+        "#10185"
+      ],
+      "upstreamSha": "d7f748bee0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2918"
+      ],
+      "reason": "Batch 22 (P13): ported in #2918 (ignored Cmd/Ctrl+F when a modal dialog or earlier handler handles it)."
+    },
+    {
+      "upstreamPrs": [
+        "#10180"
+      ],
+      "upstreamSha": "eba4ad80ea",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2920",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P05 + P14): adapted in #2920 (offered Persistent effort for supporting Codex models in chats while excluding from defaults/routines; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10217"
+      ],
+      "upstreamSha": "8c561b32ec",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2922",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P12 + P14): ported in #2922 (added microphone selection for calls and dictation part 1; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10211"
+      ],
+      "upstreamSha": "42f436f0e3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2921",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P09 + P14): adapted in #2921 (explained how to send oversized Gmail draft in en.json; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10225"
+      ],
+      "upstreamSha": "bfb0148f48",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2924"
+      ],
+      "reason": "Batch 22 (P10): ported in #2924 (required published daemon port on Windows and waited for old daemon on restart, vendor 0.36.0-omb.3)."
+    },
+    {
+      "upstreamPrs": [
+        "#10186"
+      ],
+      "upstreamSha": "af1d9f698d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2926",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P06 + P14): ported in #2926 (explained one-time file approvals and why unattended downloads stop; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10215"
+      ],
+      "upstreamSha": "0742aa3a5f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2918"
+      ],
+      "reason": "Batch 22 (P13): ported in #2918 (offered one-file save beside Show in folder for outside desktop links)."
+    },
+    {
+      "upstreamPrs": [
+        "#10226"
+      ],
+      "upstreamSha": "603ff30776",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2918",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P13 + P14): ported in #2918 (showed unfinished jobs in the bot panel with Open, Continue and Redo; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10178"
+      ],
+      "upstreamSha": "e4595f4f24",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 22: depends on absent server/cloud-diagnose.ts and server/perf/diagnose-walk.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#10182"
+      ],
+      "upstreamSha": "783748c4b7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2925"
+      ],
+      "reason": "Batch 22 (P07): adapted in #2925 (settled steer dispatch inside try block when transcript append fails while keeping fork progressive intake)."
+    },
+    {
+      "upstreamPrs": [
+        "#10232"
+      ],
+      "upstreamSha": "450fe73c7d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2923"
+      ],
+      "reason": "Batch 22 (P11): adapted in #2923 (allowed Team Cloud phone editors to manage thread folders while keeping server/request-auth.ts within ratchet)."
+    },
+    {
+      "upstreamPrs": [
+        "#10191"
+      ],
+      "upstreamSha": "33e6f5a330",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2924"
+      ],
+      "reason": "Batch 22 (P10): ported in #2924 (covered authenticated remote MCP on a cloud computer)."
+    },
+    {
+      "upstreamPrs": [
+        "#10188"
+      ],
+      "upstreamSha": "09a377748f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2917"
+      ],
+      "reason": "Batch 22 (P08): adapted in #2917 (kept managed connected apps usable after a restart via fresh connection headers, transient retries and tools cache fallback)."
+    },
+    {
+      "upstreamPrs": [
+        "#10069"
+      ],
+      "upstreamSha": "8d83e0663a",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 22: depends on absent src/components/ChatActivity.tsx and mixes excluded commercial partner analytics tests."
+    },
+    {
+      "upstreamPrs": [
+        "#10184"
+      ],
+      "upstreamSha": "7e5155b2ec",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2914"
+      ],
+      "reason": "Batch 22 (P02): ported in #2914 (refused symlinks and non-regular targets on attachment reads and named saves via attachment-containment.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10187"
+      ],
+      "upstreamSha": "0c5fb5468d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2921",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P09 + P14): adapted in #2921 (copied connected-app access to several bots at once; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10176"
+      ],
+      "upstreamSha": "e661e958d3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2918"
+      ],
+      "reason": "Batch 22 (P13): ported in #2918 (bounded the Mermaid diagram cache by bytes)."
+    },
+    {
+      "upstreamPrs": [
+        "#10206"
+      ],
+      "upstreamSha": "96e5f40e7f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#2926",
+        "#2927"
+      ],
+      "reason": "Batch 22 (P06 + P14): ported in #2926 (clarified which account can answer a credential card and warned against pasting secrets; 15 maintained locales synced in #2927)."
+    },
+    {
+      "upstreamPrs": [
+        "#10233"
+      ],
+      "upstreamSha": "20fc4dc05b",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 22: depends on absent server/tts/hearing.ts refactor (hearing() + stillSelected())."
+    },
+    {
+      "upstreamPrs": [
+        "#10228"
+      ],
+      "upstreamSha": "552c9df1ba",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 22: follow-up to held Q33 server/platform/host.ts / snapshot.ts and absent deploy/update.sh."
+    },
+    {
+      "upstreamPrs": [
+        "#10269"
+      ],
+      "upstreamSha": "cb92e03f8a",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 22: 1 blank-line removal for upstream server/request-auth.ts 1,001-line overshoot (no behavior change; fork keeps server/request-auth.ts at 994 <= 1,000)."
     }
   ],
   "historicalGapBackfill": {
