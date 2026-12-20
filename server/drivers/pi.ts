@@ -36,7 +36,7 @@ import type {
   SendTurnInput,
   SteerOutcome,
 } from "../contracts.ts";
-import { EFFORT_LEVELS } from "../../shared/wire.ts";
+import { GLOBAL_EFFORT_LEVELS } from "../../shared/wire.ts";
 import { newEventId, newId } from "../contracts.ts";
 import { ASK_USER_TOOL, MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../shared/ask-question.ts";
 import {
@@ -988,7 +988,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           images: true,
           nativeImageInput: true,
           // pi rejects an unsupported level and the turn keeps the engine default.
-          effortLevels: EFFORT_LEVELS,
+          effortLevels: GLOBAL_EFFORT_LEVELS,
           queueing: true, askTool: { kind: "native", name: "ask_user" },
         },
         sendTurn,

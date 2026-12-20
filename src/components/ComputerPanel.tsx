@@ -4,7 +4,6 @@ import { canWorkOnCloud } from "../../shared/cloud-computer";
 import { viewerTargetId } from "../../shared/desktop-viewer";
 import { Switch } from "./SettingsPrimitives";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { z } from "zod";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
 import { ChevronDown, Columns2, Globe, Hand, Loader2, Maximize2, Monitor, Moon, Power, X } from "lucide-react";
 import { api, ApiError, currentTaskBot, useStore, type Bot, type BotSettingsSection, type ConfigStatus } from "@/state/store";
@@ -36,8 +35,8 @@ const DataPanel = lazy(() => import("./data/DataPanel").then((module) => ({ defa
 const loadLiveDesktop = () => import("./LiveDesktop").then((module) => ({ default: module.LiveDesktop }));
 const LiveDesktop = lazy(loadLiveDesktop);
 import { browserAvailable, browserUnavailableReason, builtInBrowserEnabled, usbPhoneTakeoverEnabled } from "@/lib/feature-flags";
-import { parseComputerHelp, transitionComputerControlLease, type ComputerControlAction } from "@/lib/computer-control";
-import { openProviderDesktop, useComputerTakeover } from "./computer-takeover";
+import { transitionComputerControlLease, type ComputerControlAction } from "@/lib/computer-control";
+import { computerControlSnapshotSchema, openProviderDesktop, useComputerTakeover } from "./computer-takeover";
 import { SignInBanner } from "./SignInRequestCard";
 import { FullScreenButton } from "./FullScreenButton"; import { LocalScreenPreview } from "./LocalScreenPreview";
 import { LinuxLocalControl } from "./LinuxLocalControl";
@@ -99,13 +98,6 @@ type Phase =
   | "browser"
   | "off"
   | "error";
-
-const computerControlSnapshotSchema = z.object({
-  held: z.boolean().optional().default(false),
-  helpReason: z.string().nullable().optional().default(null),
-  help: z.unknown().optional().transform(parseComputerHelp),
-  owned: z.boolean().optional(),
-}).passthrough();
 
 export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: sharedPanelWidth, onPanelWidthChange, focusScopeId, viewScopeId, defaultView, showBotSettings = true, groupTarget, ariaLabel }: {
   bot: Bot; onOpenVmWorkspace?: (botId: string) => void; panelWidth?: number; onPanelWidthChange?: (width: number) => void;

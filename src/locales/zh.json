@@ -9618,7 +9618,6 @@
   "serverError.routine.deliver": "只有机器人例行任务才能投递到简报",
   "serverError.secret.alreadySaved": "这项密钥已经保存过了",
   "serverError.secret.cloudOwnerOnly": "只有这个 Cloud 的所有者可以填写这项密钥。",
-  "serverError.secret.conversationOwnerOnly": "只有这个对话所属的人可以填写这项密钥。",
   "serverError.secret.credentialDismissed": "这项凭据请求被忽略了",
   "serverError.secret.credentialSavingFromPhone": "这项凭据正在从手机上保存",
   "serverError.secret.credentialSuperseded": "这项凭据请求已被更新的请求取代",
