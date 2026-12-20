@@ -374,8 +374,54 @@ describe("an engine whose cold start is expensive", () => {
     expect(engineIdleMs("routine", policy, cloud(1), now, small)).toBe(EXPENSIVE_UNWATCHED_IDLE_MS);
     expect(engineIdleMs("routine", policy, cloud(0.5), now, small)).toBe(UNWATCHED_IDLE_MS);
     expect(engineIdleMs("routine", policy, cloud(1), now, 2 * GB)).toBe(UNWATCHED_IDLE_MS);
-    // The desktop, with no memory to read, keeps the configured time: nothing could shorten a longer one later.
-    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, large)).toBe(10 * 60_000);
+    // On a desktop host (memory gate off), an expensive engine still keeps 30 minutes while available memory holds one
+    // more largest engine above the floor, and falls back to the configured 10 minutes under memory pressure.
+    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, large, () => 8 * GB)).toBe(EXPENSIVE_IDLE_MS);
+    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, large, () => 2 * GB)).toBe(10 * 60_000);
+    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, 2 * GB, () => 1.9 * GB)).toBe(10 * 60_000);
+  });
+
+  it("renews an armed idle timer when the person opens or types in its thread, without renewing spares or leaking timers", () => {
+    vi.useFakeTimers();
+    try {
+      const usedState = { closed: 0 };
+      const used: WarmEngine = {
+        threadId: "active-chat",
+        idle: () => true,
+        close: () => { usedState.closed += 1; },
+      };
+      const handle = armIdleClose("active-key", 10 * 60_000, used);
+      vi.advanceTimersByTime(9 * 60_000 + 30_000);
+      expect(usedState.closed).toBe(0);
+      // Opening or typing in the chat resets the idle close timer instead of killing the engine 30 s later.
+      sawThread("active-chat");
+      vi.advanceTimersByTime(60_000);
+      expect(usedState.closed).toBe(0);
+      vi.advanceTimersByTime(9 * 60_000 - 1);
+      expect(usedState.closed).toBe(0);
+      // Stopping with the original handle returned by armIdleClose still cancels the renewed timer cleanly.
+      stopIdleClose("active-key", handle);
+      vi.advanceTimersByTime(20 * 60_000);
+      expect(usedState.closed).toBe(0);
+
+      // Spare (prestarted, unused) engines are not extended by sawThread.
+      const spareState = { closed: 0 };
+      const spare: WarmEngine = {
+        threadId: "spare-chat",
+        idle: () => true,
+        spare: () => true,
+        close: () => { spareState.closed += 1; },
+      };
+      const spareHandle = armIdleClose("spare-key", 30_000, spare);
+      vi.advanceTimersByTime(20_000);
+      sawThread("spare-chat");
+      vi.advanceTimersByTime(10_000);
+      expect(spareState.closed).toBe(1);
+      stopIdleClose("spare-key", spareHandle);
+    } finally {
+      for (const key of warmEngineKeys()) stopIdleClose(key, null);
+      vi.useRealTimers();
+    }
   });
 
   it("is closed by the sweep once the room shrinks below that", () => {

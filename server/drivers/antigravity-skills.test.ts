@@ -24,7 +24,10 @@ describe("Antigravity skill staging", () => {
   ])("stages selected skills and references where the runtime reads them (native CLI: %s), rewriting every prompt half and slash command", (nativeCli, folder) => {
     const { source, cwd, file } = fixture("stage-" + String(nativeCli));
     const text = "Read " + JSON.stringify(file);
-    const turn = { threadId: "thread", text, system: text, systemStable: text, systemVolatile: text, recoveryText: text, skillFiles: [file] };
+    const turn = {
+      threadId: "thread", text, system: text, systemStable: text, systemVolatile: text, recoveryText: text, skillFiles: [file],
+      systemVolatileSections: [{ id: "skill-instructions", label: "Skill instructions", text }, { id: "memory", label: "Memory", text: "Unchanged" }],
+    };
     const staged = stageAntigravitySkills(turn, cwd, nativeCli);
     const target = JSON.parse(staged.text.slice(5)) as string;
     expect(relative(realpathSync.native(cwd), realpathSync.native(target)).split(sep)).toEqual([
@@ -33,6 +36,11 @@ describe("Antigravity skill staging", () => {
     expect(readFileSync(target, "utf8")).toBe("Read references/guide.md.");
     expect(readFileSync(join(target, "..", "references", "guide.md"), "utf8")).toBe("Reviewed reference");
     for (const field of ["system", "systemStable", "systemVolatile", "recoveryText"] as const) expect(staged[field]).toBe(staged.text);
+    expect(staged.systemVolatileSections).toEqual([
+      { id: "skill-instructions", label: "Skill instructions", text: staged.text },
+      { id: "memory", label: "Memory", text: "Unchanged" },
+    ]);
+    expect(turn.systemVolatileSections[0]!.text).toBe(text);
     expect(turn.text).toBe(text);
     expect(staged.skillFiles).toEqual([target]);
     expect(stagedSkillSources().get(target)).toBe(file);

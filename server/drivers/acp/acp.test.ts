@@ -543,6 +543,38 @@ describe("ACP turns (fake CLI)", () => {
     expect(messages[9]).toBe(full + "\n\nturn 9");
   });
 
+  it("throttles re-anchor past 8 turns when usage updates are observed and sends only changed volatile sections", async () => {
+    const dump = join(scratch, "acp-usage-throttle.json");
+    const usageFile = join(scratch, "acp-usage-throttle-usage.json");
+    process.env.FAKE_ACP_DUMP = dump;
+    process.env.FAKE_ACP_DUMP_PROMPT = "1";
+    process.env.FAKE_ACP_USAGE_UPDATES_FILE = usageFile;
+    writeFileSync(usageFile, JSON.stringify([50_000]));
+    await create();
+    const threadId = "t-acp-usage-throttle-" + randomUUID();
+    const promptOf = () =>
+      (JSON.parse(readFileSync(dump + ".prompt.json", "utf8")) as Array<{ type: string; text: string }>)[0]?.text ?? "";
+    const mem = { id: "memory", label: "Memory", text: "Memory:\n" + "M".repeat(23_683) };
+    const out = (n: number) => ({ id: "outstanding", label: "Outstanding work", text: `Outstanding: item ${n}` });
+    const send = async (text: string, n: number) => {
+      const sections = [mem, out(n)];
+      const volatile = sections.map((s) => s.text).join("");
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId, text, system: "Standing rules.\n\n" + volatile,
+        systemStable: "Standing rules.", systemVolatile: volatile, systemVolatileSections: sections,
+      });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return promptOf();
+    };
+    const first = await send("turn 0", 1);
+    expect(first).toContain("Standing rules.");
+    expect(first).toContain("M".repeat(100));
+    const delta = await send("turn 1", 2);
+    expect(delta).toContain("Outstanding: item 2");
+    expect(delta).not.toContain("M".repeat(100));
+    for (let i = 2; i <= 10; i++) expect(await send("turn " + i, 2)).toBe("turn " + i);
+  });
+
   // usage() sets the context sizes the fake reports next turn; send() returns the prompt the agent received.
   const FULL = "Standing rules.\n\nMemory: likes quiet hours.";
   const usageThread = async (name: string) => {

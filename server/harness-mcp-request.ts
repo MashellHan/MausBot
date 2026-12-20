@@ -103,7 +103,10 @@ export async function harnessMcpRequest(
     });
     const payload = await boundedJson(response, name) as { result?: unknown; error?: unknown };
     if (!response.ok || !payload || typeof payload !== "object" || !Object.hasOwn(payload, "result")) {
-      throw new Error(typeof payload?.error === "string" ? payload.error.slice(0, 2_000) : `${name} server is unavailable. Start a new bot turn or try again.`);
+      const text = typeof payload?.error === "string" && payload.error.trim()
+        ? payload.error.slice(0, 2_000)
+        : `${name} server is unavailable. Start a new bot turn or try again.`;
+      return failure(id, message.method, text + RECOVERY[connection.kind]);
     }
     const log = (line: string) => console.warn(`[${connection.kind}] ${line}`);
     let result = payload.result;
