@@ -22,6 +22,13 @@ const picker = () => host.querySelector("select") as HTMLSelectElement;
 const optionTexts = () => Array.from(picker().options).map((option) => option.textContent);
 
 beforeEach(() => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, String(value)); },
+    removeItem: (key: string) => { stored.delete(key); },
+    clear: () => { stored.clear(); },
+  });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   setLocale("en");
   localStorage.removeItem(MICROPHONE_KEY);
@@ -133,5 +140,89 @@ describe("the microphone setting", () => {
     expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
     expect(stopTrack).toHaveBeenCalled();
     expect(optionTexts()).toEqual([t("voice.microphone.default"), "Named 1", "Named 2"]);
+  });
+
+  it("recovers cleanly when getUserMedia is unavailable without wedging Show microphone names", async () => {
+    devices = devices.map((device) => ({ ...device, label: "" }));
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { enumerateDevices: async () => devices, addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    });
+    await show();
+    const button = Array.from(host.querySelectorAll("button")).find((element) => element.textContent === t("voice.microphone.showNames"))!;
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(button.disabled).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("voice.microphone.listFailed"));
+  });
+
+  it("shows a blocked-microphone notice on NotAllowedError and clears it once granted", async () => {
+    devices = devices.map((device) => ({ ...device, label: "" }));
+    getUserMedia.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+    await show();
+    const button = Array.from(host.querySelectorAll("button")).find((element) => element.textContent === t("voice.microphone.showNames"))!;
+    await act(async () => button.click());
+    expect(button.disabled).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("call.live.micBlockedBrowser"));
+
+    // Retry succeeds: names appear and alert clears.
+    await act(async () => button.click());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(optionTexts()).toEqual([t("voice.microphone.default"), "Named 1", "Named 2"]);
+  });
+
+  it("refreshes on devicechange and ignores late callbacks after unmount", async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const addEventListener = vi.fn((event: string, fn: () => void) => {
+      const set = listeners.get(event) ?? new Set();
+      set.add(fn);
+      listeners.set(event, set);
+    });
+    const removeEventListener = vi.fn((event: string, fn: () => void) => {
+      listeners.get(event)?.delete(fn);
+    });
+    let lateResolve: (list: Device[]) => void = () => {};
+    let call = 0;
+    const enumerateDevices = vi.fn(() => {
+      call += 1;
+      if (call === 1) return Promise.resolve(devices);
+      if (call === 2) return Promise.resolve([...devices, { kind: "audioinput", deviceId: "airpods", label: "AirPods" }]);
+      return new Promise<Device[]>((resolve) => { lateResolve = resolve; });
+    });
+    let lateGumResolve: (stream: { getTracks: () => Array<{ stop: () => void }> }) => void = () => {};
+    const slowGum = vi.fn(() => new Promise<{ getTracks: () => Array<{ stop: () => void }> }>((resolve) => { lateGumResolve = resolve; }));
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { enumerateDevices, getUserMedia: slowGum, addEventListener, removeEventListener },
+    });
+
+    await show();
+    expect(optionTexts()).toEqual([t("voice.microphone.default"), "Built-in Microphone", "USB Microphone"]);
+    await act(async () => {
+      for (const fn of listeners.get("devicechange") ?? []) fn();
+    });
+    expect(optionTexts()).toContain("AirPods");
+
+    // Trigger unnamed state + pending getUserMedia + pending refresh, then unmount before they settle.
+    devices = devices.map((device) => ({ ...device, label: "" }));
+    enumerateDevices.mockImplementationOnce(async () => devices);
+    await act(async () => {
+      for (const fn of listeners.get("devicechange") ?? []) fn();
+    });
+    const showBtn = Array.from(host.querySelectorAll("button")).find((el) => el.textContent === t("voice.microphone.showNames"))!;
+    await act(async () => { showBtn.click(); });
+    await act(async () => {
+      for (const fn of listeners.get("devicechange") ?? []) fn();
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    await act(async () => root.unmount());
+    expect(removeEventListener).toHaveBeenCalledWith("devicechange", expect.any(Function));
+    await act(async () => {
+      lateResolve(devices);
+      lateGumResolve({ getTracks: () => [{ stop: stopTrack }] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(stopTrack).toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });
