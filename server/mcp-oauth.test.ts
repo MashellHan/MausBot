@@ -926,8 +926,14 @@ describe("MCP sign-in from another computer", () => {
   it("aborts dynamic client registration when the authorization server stalls past requestTimeoutMs", async () => {
     await setup();
     let sawRegister!: () => void;
+    let didRegister = false;
     let releaseRegister!: () => void;
-    const registered = new Promise<void>((resolve) => { sawRegister = resolve; });
+    const registered = new Promise<void>((resolve) => {
+      sawRegister = () => {
+        didRegister = true;
+        resolve();
+      };
+    });
     const release = new Promise<void>((resolve) => { releaseRegister = resolve; });
     await oauth.close();
     oauth = await startFakeOAuth({ beforeRegister: async () => { sawRegister(); await release; } });
@@ -936,14 +942,17 @@ describe("MCP sign-in from another computer", () => {
     manager.dispose();
     manager = new McpOAuthManager({
       file: join(dir, "mcp-oauth.json"),
-      requestTimeoutMs: 50,
+      requestTimeoutMs: 250,
     });
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
       const started = manager.start("docs", mcp.url);
       const rejected = expect(started).rejects.toMatchObject({ name: "TimeoutError" });
-      await registered;
-      await rejected;
+      await Promise.all([
+        rejected,
+        Promise.race([registered, started.catch(() => undefined)]),
+      ]);
+      expect(didRegister).toBe(true);
       const registerCall = fetchSpy.mock.calls.find(([url]) => String(url).endsWith("/register"));
       expect(registerCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
     } finally {
