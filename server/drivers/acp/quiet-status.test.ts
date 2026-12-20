@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
 import {
-  classifyQuiet, describeQuiet, lastSeenPhrase, LogTail, parseOpenCodeLogLine, parseQwenLogLine, quietKey, sampleLinuxProc, sampleProcessTree, startedSince, treePids,
+  classifyQuiet, DEFAULT_QUIET_NOTICE_MS, describeQuiet, lastSeenPhrase, LogTail, parseOpenCodeLogLine, parseQwenLogLine, quietKey, sampleLinuxProc, sampleProcessTree, startedSince, treePids,
   quietVerdict, waitingOutLimit, type ProcReader,
 } from "./quiet-status.ts";
 import { qwenDebugLogPath } from "./qwen.ts";
@@ -313,5 +313,9 @@ describe("ending a quiet turn early", () => {
     expect(ended).toMatchObject({ acpUsageLimit: true });
     const other = { kind: "provider-error" as const, message: "Incorrect API key provided" };
     expect(quietVerdict({ ...base, next: { kind: "provider-error", message: other.message }, logged: { signal: other, at: 0 } }).stop).toBeNull();
+  });
+
+  it("starts probing a quiet ACP turn after 30 seconds by default", () => {
+    expect(DEFAULT_QUIET_NOTICE_MS).toBe(30_000);
   });
 });

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "@/state/store";
-import { nowSteps, quietText, silenceText, stepLabel } from "./now-steps";
+import { nowSteps, quietText, SILENCE_SHOWN_MS, silenceText, stepLabel } from "./now-steps";
 
 describe("a turn that has gone silent", () => {
-  it("says nothing for the first two minutes, then counts minutes and hours", () => {
-    expect(silenceText(0, 119_000)).toBeUndefined();
+  it("says nothing for the first 45 seconds, then counts minutes and hours", () => {
+    expect(SILENCE_SHOWN_MS).toBe(45_000);
+    expect(silenceText(0, 44_999)).toBeUndefined();
+    expect(silenceText(0, 45_000)).toBe("nothing new for 1 min");
     expect(silenceText(0, 5 * 60_000)).toBe("nothing new for 5 min");
     expect(silenceText(0, 125 * 60_000)).toBe("nothing new for 2 h");
   });

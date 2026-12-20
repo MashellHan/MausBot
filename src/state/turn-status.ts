@@ -98,9 +98,11 @@ function put(threadId: string, next: TurnLive): void {
  * the status describes: "Writing index.html · 14 KB" outlasts the call's own chip until the call finishes. */
 export function noteTurnEvent(event: RuntimeEvent): void {
   const { threadId } = event;
-  lastFrames.delete(threadId);
-  lastFrames.set(threadId, Date.now());
-  if (lastFrames.size > MAX_THREADS) lastFrames.delete(lastFrames.keys().next().value!);
+  if (event.type !== "runtime.notice") {
+    lastFrames.delete(threadId);
+    lastFrames.set(threadId, Date.now());
+    if (lastFrames.size > MAX_THREADS) lastFrames.delete(lastFrames.keys().next().value!);
+  }
   const current = threads.get(threadId);
   const sameTurn = current && (!event.turnId || event.turnId === current.turnId);
   const turnId = event.turnId ?? current?.turnId;

@@ -29,6 +29,15 @@ describe("a thread's silence", () => {
     clock.mockReturnValue(90_000);
     expect(silentSince("t")).toBe(1_000);
   });
+
+  it("does not reset silence when a server runtime.notice arrives", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    note({ type: "turn.started" });
+    expect(silentSince("t")).toBe(1_000);
+    clock.mockReturnValue(50_000);
+    note({ type: "runtime.notice", message: "Still waiting on upstream model." } as Partial<RuntimeEvent>);
+    expect(silentSince("t")).toBe(1_000);
+  });
 });
 
 describe("a thread's live turn", () => {
