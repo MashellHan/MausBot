@@ -1,6 +1,6 @@
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { failedTurnCause } from "../../../shared/failed-turn";
-import { lastRequests } from "@/lib/automation-note";
+import { peerLine } from "@/lib/peer-message";
 import { useCanWriteIn } from "@/lib/cloud-guest";
 import { startComposerDraft } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
@@ -42,7 +42,7 @@ function JobActions({ bot, task, lines, select }: {
   const write = useCanWriteIn(task.threadId, bot.yourAccess);
   const mayAct = useMayAct();
   const dispatch = useStoreDispatch();
-  const { answered } = lastRequests(lines);
+  const answered = lines.findLast((line) => line.role === "user" && line.kind === "text" && !peerLine(line));
   const { redo } = useRunAgain(lines, answered, { id: bot.id, threadId: task.threadId, busy: task.busy }, dispatch);
   if (!write || bot.yourAccess === "none" || task.busy || task.queued || task.waitingForTeammates) return null;
   const last = lines.findLast((line) => line.role === "user" || line.kind === "digest" || line.kind === "activity" || line.kind === "text");
@@ -55,7 +55,7 @@ function JobActions({ bot, task, lines, select }: {
     <div className="flex flex-wrap items-center gap-x-3 px-3 text-[12px]">
       <button type="button" className="touch:min-h-10 text-accent hover:underline" onClick={goOn}>{t("chat.secret.continue")}</button>
       {redo && digest && digest.threadId === task.threadId && digest.botId === bot.id && digest.turnId === redo.turnId
-        && answered?.text && !answered.automated && !answered.reaction && mayAct(answered.sender) && canRedoFiles(digest) &&
+        && answered?.text && !answered.waitContinuation && !answered.automated && !answered.reaction && mayAct(answered.sender) && canRedoFiles(digest) &&
         <RedoStep key={redo.turnId} onRedo={redo.run} filesBack={digest.files.putBack === true} />}
     </div>
   );

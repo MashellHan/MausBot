@@ -26,6 +26,7 @@ import {
   useLocalFileSave,
   wrappedImageIndex,
 } from "./AttachmentPreview";
+import { messageFileOutsideWorkspace } from "./outside-workspace-probe";
 
 describe("externalImageHost", () => {
   it("names only the host a blocked image would come from", () => {
