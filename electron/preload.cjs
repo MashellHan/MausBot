@@ -771,7 +771,7 @@ const bridge = {
       ? ipcRenderer.invoke("home:sign-in") : Promise.reject(new Error("Choose Sign in to sign in again.")),
     repair: () => ipcRenderer.invoke("home:repair"),
     updating: onHomePage && reloadedForUpdate(),
-    power: onHomePage ? () => ipcRenderer.invoke("home:power") : undefined,
+    power: onHomePage ? (recent) => ipcRenderer.invoke("home:power", recent === true) : undefined,
   },
   updatesConsent: {
     state: () => ipcRenderer.invoke("updates-consent:state"),
