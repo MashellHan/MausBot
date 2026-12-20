@@ -8,7 +8,7 @@ const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => fixture.dispatch }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 
-import { pendingApprovals, PendingApprovalActions } from "./PendingApproval";
+import { pendingApprovals, PendingApprovalActions, PendingApprovalPanel } from "./PendingApproval";
 
 const bot = { id: "bot-1", name: "Scout" } as Bot;
 const message = (card: Partial<NonNullable<Message["card"]>> = {}): Message => ({
@@ -80,5 +80,27 @@ describe("PendingApprovalActions turn-scoped allow", () => {
     })));
     const buttons = [...container.querySelectorAll("button")];
     expect(buttons.find((btn) => btn.textContent === "Allow for this request")).toBeUndefined();
+  });
+
+  it("explains one-time file access without calling it a send", async () => {
+    const tool = "GOOGLEDRIVE_DOWNLOAD_FILE";
+    const pending = pendingApprovals([message({
+      tool,
+      allowSession: false,
+      allowTurn: undefined,
+      heldCode: "approval.held.fileLink",
+      held: "File link",
+      outboundRequest: { tool, app: "Google Drive", calls: [{ app: "Google Drive", label: "Download file" }] },
+    })])[0]!;
+    await act(async () => root.render(createElement(PendingApprovalPanel, {
+      pending,
+      botName: bot.name,
+      count: 1,
+      index: 0,
+      actions: null,
+    })));
+    expect(container.textContent).toContain("Anyone with the link");
+    expect(container.textContent).toContain("one download tool");
+    expect(container.textContent).not.toContain("May send");
   });
 });

@@ -430,6 +430,7 @@
   "approval.action.update": "Update",
   "approval.alwaysCode": "Always allowing {tool} also lets this bot run different code that can change your apps.",
   "approval.alwaysFile": "Always allowing {tool} also lets this bot fetch other files as public links.",
+  "approval.fileOnce": "Anyone with the link can open the file. Only requests using one download tool in a personal chat outside a routine can be remembered.",
   "approval.applied.appSetting": "{name} changed {title}",
   "approval.applied.automation.create": "{name} set up an automation: {title}",
   "approval.applied.automation.delete": "{name} deleted an automation: {title}",
