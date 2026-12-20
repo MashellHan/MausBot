@@ -88,6 +88,11 @@ describe("localizedRelativeTime across multi-region locales", () => {
     expect(localizedRelativeTime(now - 5 * 60_000, "zh-TW", now)).toContain("分鐘");
     expect(localizedRelativeTime(now - 5 * 60_000, "ja-JP", now)).toContain("分");
     expect(localizedRelativeTime(now - 5 * 60_000, "en-US", now)).toContain("minute");
+    setLocale("zh");
+    const isolated = intlLocale("zh-TW");
+    expect(isolated).toBe("zh");
+    expect(localizedRelativeTime(now - 5 * 60_000, isolated, now)).toContain("分钟");
+    expect(localizedRelativeTime(now - 5 * 60_000, isolated, now)).not.toContain("分鐘");
   });
 
   it("guards non-finite timestamps and falls back to English for malformed locale tags", () => {

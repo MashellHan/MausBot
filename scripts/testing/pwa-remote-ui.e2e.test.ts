@@ -1,7 +1,8 @@
 // Real-browser PWA remote pairing, messaging, reload persistence, and IDB-fallback E2E.
+// Isolation boundary: 390x844 headless Chromium + real IDB/pwa-relay/Mac verification server (not a physical iOS Safari device).
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -199,6 +200,12 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
         const { bot } = (await runControlOmb(["new-bot", "--name", "Accounting Bot", "--url", macBase])) as {
           bot: { id: string; activeTaskId: string };
         };
+        const { bot: secondBot } = (await runControlOmb(["new-bot", "--name", "Field Notes Bot", "--url", macBase])) as { bot: { id: string; activeTaskId: string } };
+        const secondTaskRes = await fetch(`${macBase}/api/bots/${secondBot.id}/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Sprint Audit" }) });
+        expect(secondTaskRes.ok).toBe(true);
+        const { task: secondTask } = (await secondTaskRes.json()) as { task: { threadId: string } };
+        await runControlOmb(["send", "--bot", secondBot.id, "--task", secondTask.threadId, "--text", "Second thread marker", "--url", macBase]);
+        await runControlOmb(["wait", "--bot", secondBot.id, "--task", secondTask.threadId, "--timeout", "25", "--url", macBase]);
 
         const createInviteHash = async () => {
           const inviteRes = await fetch(`${macBase}/api/pwa-bridge/invite`, {
@@ -276,6 +283,7 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           await req("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
           await req("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
           return {
+            sessionId,
             req,
             evalJs,
             exceptions,
@@ -284,6 +292,12 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
               await cdp!.request("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined);
             },
           };
+        };
+
+        const swipeRightCdp = async (page: Awaited<ReturnType<typeof openIsolatedPage>>) => {
+          await page.req("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 20, y: 260, id: 1 }] });
+          await page.req("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 165, y: 262, id: 1 }] });
+          await page.req("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         };
 
         // 1. Fresh pairing via #pair=, send message through pwa-relay, receive fake-engine reply, reload from IDB.
@@ -322,6 +336,7 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
           await page1.req("Input.insertText", { text: "Remote PWA E2E message" });
           await page1.req("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
           await page1.req("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+          await expect.poll(async () => ((await fetch(`${macBase}/api/threads/${bot.activeTaskId}/messages?limit=50`).then((r) => r.json())) as { messages: Array<{ role: string; text?: string }> }).messages.some((m) => m.role === "user" && m.text === "Remote PWA E2E message"), { timeout: 15_000 }).toBe(true);
 
           const settled = (await runControlOmb([
             "wait",
@@ -369,39 +384,90 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
             storedMessages.messages.filter((m) => m.role === "user" && m.text === "Remote PWA E2E message"),
           ).toHaveLength(1);
 
-          // Narrow 390x844 mobile shell interaction loop: drawer <-> chat, Home -> Profile (with locale switch + reload) -> Notifications -> Mini Apps -> Home.
-          expect(await page1.evalJs('document.querySelector("[data-pwa-bottom-nav]") === null')).toBe(true);
-          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
-                ),
-              { timeout: 10_000 },
-            )
-            .toBe(true);
+          // Cancel selected image attachment before sending: no attachment leaks into sent message.
+          const samplePng = join(fixture.info.dataDir, "cancelled-receipt.png");
+          writeFileSync(samplePng, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"));
+          await page1.req("DOM.enable");
+          const { root: docRoot } = (await page1.req("DOM.getDocument")) as { root: { nodeId: number } };
+          const { nodeId: fileNodeId } = (await page1.req("DOM.querySelector", { nodeId: docRoot.nodeId, selector: 'input[type="file"]' })) as { nodeId: number };
+          await page1.req("DOM.setFileInputFiles", { nodeId: fileNodeId, files: [samplePng] });
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector(\'[data-composer-image-thumb="compact"] > button:last-of-type\'))'), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs('document.querySelector(\'[data-composer-image-thumb="compact"] > button:last-of-type\')?.click()');
+          await expect.poll(() => page1.evalJs('document.querySelector(\'[data-composer-attachments="compact"]\') === null'), { timeout: 5_000 }).toBe(true);
+          await page1.evalJs('document.querySelector(\'textarea[aria-label^="Message"]\').focus()');
+          await page1.req("Input.insertText", { text: "Cancelled attachment text" });
+          await page1.req("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+          await page1.req("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+          let cancelledMsg: { role: string; text?: string; attachments?: unknown[] } | undefined;
+          await expect.poll(async () => {
+            const res = (await fetch(`${macBase}/api/threads/${bot.activeTaskId}/messages?limit=50`).then((r) => r.json())) as { messages: Array<{ role: string; text?: string; attachments?: unknown[] }> };
+            cancelledMsg = res.messages.find((m) => m.role === "user" && m.text === "Cancelled attachment text");
+            return Boolean(cancelledMsg);
+          }, { timeout: 15_000 }).toBe(true);
+          await runControlOmb(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", macBase]);
+          expect(cancelledMsg?.attachments ?? []).toEqual([]);
+          expect(cancelledMsg?.text).not.toContain("<attached-image");
 
+          // 5xx send failure -> rapid double-tap retry lands exactly one message with same sendId on server and UI.
+          let failedOnce = false;
+          const offFetch = cdp!.on("Fetch.requestPaused", (params, sid) => {
+            if (sid !== page1.sessionId) return;
+            if (params.request.method === "POST" && !failedOnce) {
+              failedOnce = true;
+              void page1.req("Fetch.fulfillRequest", { requestId: params.requestId, responseCode: 503, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify({ error: "Mac mini offline", code: "mac_offline" })).toString("base64") });
+              return;
+            }
+            void page1.req("Fetch.continueRequest", { requestId: params.requestId });
+          });
+          await page1.req("Fetch.enable", { patterns: [{ urlPattern: `${relayBase}/api/bots/${bot.id}/messages*`, requestStage: "Request" }] });
+          await page1.evalJs('document.querySelector(\'textarea[aria-label^="Message"]\').focus()');
+          await page1.req("Input.insertText", { text: "Retry idempotent message" });
+          await page1.req("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+          await page1.req("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-outbox-retry]"))'), { timeout: 10_000 }).toBe(true);
+          await page1.req("Fetch.disable");
+          offFetch();
+          await page1.evalJs('(() => { const b = document.querySelector("[data-outbox-retry]"); b?.click(); b?.click(); })()');
+          await expect.poll(() => page1.evalJs('document.querySelector("[data-outbox-status]") === null && document.body.innerText.includes("Retry idempotent message")'), { timeout: 15_000 }).toBe(true);
+          await runControlOmb(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", macBase]);
+          const afterRetryMsgs = (await fetch(`${macBase}/api/threads/${bot.activeTaskId}/messages?limit=50`).then((r) => r.json())) as {
+            messages: Array<{ role: string; text?: string }>;
+          };
+          expect(afterRetryMsgs.messages.filter((m) => m.role === "user" && m.text === "Retry idempotent message")).toHaveLength(1);
+          expect(await page1.evalJs('document.body.innerText.split("Retry idempotent message").length - 1')).toBe(1);
+
+          // Cold-start reload restores non-default bot + secondary task thread, and falls back to Home when target bot is deleted.
+          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
+          await expect.poll(() => page1.evalJs(`Boolean(document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(secondBot.id)}]`)}) )`), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs(`document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(secondBot.id)}]`)})?.click()`);
+          await expect.poll(() => page1.evalJs('document.querySelector("[data-pwa-bottom-nav]") === null'), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs('document.querySelector(\'[data-testid="chat-more"]\')?.closest("button")?.click()');
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector(\'[data-menu-key="threads"]\'))'), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs('document.querySelector(\'[data-menu-key="threads"]\')?.click()');
+          await expect.poll(() => page1.evalJs(`Boolean(document.querySelector(${JSON.stringify(`[data-menu-key=${JSON.stringify(`thread:${secondTask.threadId}`)}]`)}) )`), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs(`document.querySelector(${JSON.stringify(`[data-menu-key=${JSON.stringify(`thread:${secondTask.threadId}`)}]`)})?.click()`);
+          await expect.poll(() => page1.evalJs('document.body.innerText.includes("Second thread marker")'), { timeout: 15_000 }).toBe(true);
+          await page1.req("Page.reload");
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector(\'textarea[aria-label^="Message"]\')) && document.body.innerText.includes("Second thread marker")'), { timeout: 25_000 }).toBe(true);
+
+          const delRes = await fetch(`${macBase}/api/bots/${secondBot.id}`, { method: "DELETE" });
+          expect(delRes.ok).toBe(true);
+          await page1.req("Page.reload");
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-sidebar-root]")) && document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page"'), { timeout: 25_000 }).toBe(true);
           await page1.evalJs(`document.querySelector(${JSON.stringify(`[data-sidebar-bot-row=${JSON.stringify(bot.id)}]`)})?.click()`);
           await expect.poll(() => page1.evalJs('document.querySelector("[data-pwa-bottom-nav]") === null'), { timeout: 10_000 }).toBe(true);
 
+          // Narrow 390x844 mobile shell interaction loop: drawer <-> chat, Mini Apps -> Profile (no snapback + touch swipe guard + zh reload), Notifications (touch swipe guard), Profile -> Announcements -> Home.
           await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
-          await expect
-            .poll(() => page1.evalJs('document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page"'), {
-              timeout: 10_000,
-            })
-            .toBe(true);
-
+          await expect.poll(() => page1.evalJs('document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth'), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs('document.querySelector(\'[data-pwa-tab="mini-apps"]\')?.click()');
+          await expect.poll(() => page1.evalJs('document.querySelector(\'[data-testid="pwa-mini-apps-view"]\')?.getAttribute("data-view") === "grid" && document.querySelector(\'[data-pwa-tab="mini-apps"]\')?.getAttribute("aria-current") === "page"'), { timeout: 10_000 }).toBe(true);
           await page1.evalJs('document.querySelector(\'[data-pwa-tab="profile"]\')?.click()');
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'Boolean(document.querySelector(\'[data-testid="pwa-profile-view"]\')) && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
-                ),
-              { timeout: 10_000 },
-            )
-            .toBe(true);
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector(\'[data-testid="pwa-profile-view"]\')) && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth'), { timeout: 10_000 }).toBe(true);
+          await new Promise((r) => setTimeout(r, 250));
+          expect(await page1.evalJs('Boolean(document.querySelector(\'[data-testid="pwa-profile-view"]\')) && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page"')).toBe(true);
+          await swipeRightCdp(page1);
+          expect(await page1.evalJs('document.querySelector("[data-sidebar-root]") === null && document.querySelector("[data-sidebar]")?.hasAttribute("inert") === true')).toBe(true);
 
           await page1.evalJs(`(() => {
             const sel = document.querySelector('[data-testid="pwa-profile-view"] select[aria-label="App language"]');
@@ -409,59 +475,25 @@ describe("Remote PWA real-browser E2E via pwa-relay and Mac fixture", () => {
             setter.call(sel, "zh");
             sel.dispatchEvent(new Event("change", { bubbles: true }));
           })()`);
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'document.documentElement.lang === "zh" && localStorage.getItem("omb-language") === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料"',
-                ),
-              { timeout: 10_000 },
-            )
-            .toBe(true);
+          await expect.poll(() => page1.evalJs('document.documentElement.lang === "zh" && localStorage.getItem("omb-language") === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料"'), { timeout: 10_000 }).toBe(true);
 
           await page1.req("Page.reload");
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'document.documentElement.lang === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料" && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
-                ),
-              { timeout: 25_000 },
-            )
-            .toBe(true);
+          await expect.poll(() => page1.evalJs('document.documentElement.lang === "zh" && document.querySelector(\'[data-testid="pwa-profile-view"] h1\')?.textContent === "个人资料" && document.querySelector(\'[data-pwa-tab="profile"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth'), { timeout: 25_000 }).toBe(true);
 
           await page1.evalJs('document.querySelector(\'[data-pwa-tab="notifications"]\')?.click()');
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'Boolean(document.querySelector(\'[data-testid="pwa-notifications-view"]\')) && document.querySelector(\'[data-pwa-tab="notifications"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
-                ),
-              { timeout: 10_000 },
-            )
-            .toBe(true);
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector(\'[data-testid="pwa-notifications-view"]\')) && document.querySelector(\'[data-pwa-tab="notifications"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth'), { timeout: 10_000 }).toBe(true);
+          await swipeRightCdp(page1);
+          expect(await page1.evalJs('document.querySelector("[data-sidebar-root]") === null && document.querySelector("[data-sidebar]")?.hasAttribute("inert") === true')).toBe(true);
 
-          await page1.evalJs('document.querySelector(\'[data-pwa-tab="mini-apps"]\')?.click()');
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'document.querySelector(\'[data-testid="pwa-mini-apps-view"]\')?.getAttribute("data-view") === "grid" && document.querySelector(\'[data-pwa-tab="mini-apps"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
-                ),
-              { timeout: 10_000 },
-            )
-            .toBe(true);
+          await page1.evalJs('document.querySelector(\'[data-pwa-tab="profile"]\')?.click()');
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector(\'[data-pwa-profile-announcements]\'))'), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs('document.querySelector(\'[data-pwa-profile-announcements]\')?.click()');
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-announcements]")) && document.querySelector("[data-pwa-bottom-nav]") === null'), { timeout: 10_000 }).toBe(true);
+          await page1.evalJs('document.querySelector("[data-announcements]")?.closest("main")?.querySelector("header button")?.click()');
+          await expect.poll(() => page1.evalJs('document.querySelector("[data-announcements]") === null && Boolean(document.querySelector(\'textarea[aria-label^="Message"]\'))'), { timeout: 10_000 }).toBe(true);
 
-          await page1.evalJs('document.querySelector(\'[data-pwa-tab="home"]\')?.click()');
-          await expect
-            .poll(
-              () =>
-                page1.evalJs(
-                  'Boolean(document.querySelector("[data-sidebar-root]")) && document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth',
-                ),
-              { timeout: 10_000 },
-            )
-            .toBe(true);
+          await page1.evalJs('document.querySelector(\'button[aria-label="Open bot list"]\')?.click()');
+          await expect.poll(() => page1.evalJs('Boolean(document.querySelector("[data-sidebar-root]")) && document.querySelector(\'[data-pwa-tab="home"]\')?.getAttribute("aria-current") === "page" && document.documentElement.scrollWidth <= window.innerWidth'), { timeout: 10_000 }).toBe(true);
           expect(page1.exceptions).toEqual([]);
         } finally {
           await page1.dispose();
