@@ -593,8 +593,10 @@ describe("room messaging, queueing, steering, and interrupt routes", () => {
     const { id: q1 } = queueChannelMessage(group.id, group.threadId, "focus on tests");
     const { id: q2 } = queueChannelMessage(group.id, group.threadId, "check lint too");
 
-    expect(await invoke({ method: "POST", path: `/api/groups/${group.id}/queue/${q2}/steer`, body: {} }))
+    expect(await invoke({ method: "POST", path: `/api/groups/${group.id}/queue/missing-q/steer`, body: {} }))
       .toMatchObject({ status: 404, body: { error: "no such queued message" } });
+    expect(await invoke({ method: "POST", path: `/api/groups/${group.id}/queue/${q2}/steer`, body: {} }))
+      .toMatchObject({ status: 200, body: { ok: true, queued: true, threadId: group.threadId, blockedBy: "ahead" } });
 
     steerOutcome = "refused";
     const refused = await invoke({ method: "POST", path: `/api/groups/${group.id}/queue/${q1}/steer`, body: {} });

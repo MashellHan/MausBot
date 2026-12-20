@@ -251,61 +251,61 @@ export function drainSteeredMessages(
     if (rest.length > 0) queues.set(threadId, { botId: entry.botId, items: rest });
     else queues.delete(threadId);
     changed();
-    const now = Date.now();
-    const appended: Message[] = [];
-    for (const item of group) {
-      let recorded = item.rowId ? store.messagesFor?.(threadId).find((message) => message.id === item.rowId) : undefined;
-      if (recorded) {
-        let nextIntake = recorded.intake;
-        if (nextIntake && (nextIntake.state === "received" || nextIntake.state === "folding")) {
-          if (group.length > 1 && nextIntake.state === "received") {
-            const folding = transitionProgressiveIntakeState(nextIntake, "folding", now);
-            if (folding) {
-              recorded = store.patchMessage(threadId, recorded.id, { intake: folding }) ?? { ...recorded, intake: folding };
-              nextIntake = recorded.intake;
-            }
-          }
-          const processing = transitionProgressiveIntakeState(nextIntake, "processing", now, { targetTurnId: null });
-          if (processing) nextIntake = processing;
-        }
-        if (nextIntake !== recorded.intake || recorded.queueId !== item.messageId) {
-          const patch: Partial<Message> = {
-            ...(nextIntake ? { intake: nextIntake } : {}),
-            ...(recorded.queueId !== item.messageId ? { queueId: item.messageId } : {}),
-          };
-          recorded = store.patchMessage(threadId, recorded.id, patch) ?? { ...recorded, ...patch };
-        }
-      }
-      appended.push(
-        recorded ?? store.appendMessage(threadId, {
-          role: "user",
-          kind: "text",
-          text: item.text,
-          replyToId: item.replyToId,
-          sendId: item.sendId,
-          ...(item.dataContext ? { dataContext: item.dataContext } : {}),
-          queueId: item.messageId,
-          peerAsk: item.peerAsk,
-          sender: item.sender,
-          ...(item.fromDevice ? { fromDevice: item.fromDevice } : {}),
-          ...spokenLineFields(item.via, item.callId),
-          ...(item.fromApp ? { fromApp: item.fromApp } : {}),
-          ...(item.pointedRefs?.length ? { pointed: item.pointedRefs } : {}),
-          ...(item.relay ? { relay: item.relay } : {}),
-          ...(item.reaction ? { reaction: item.reaction } : {}),
-        }),
-      );
-    }
-    const last = appended.at(-1);
-    if (!last) continue;
-    // A blank line keeps each message its own Markdown block; otherwise a trailing attachment tag merges into the next and stops being an image.
-    const defaultPrompt = group.map((item) => item.prompt).join("\n\n");
-    const prompt = options?.formatPrompt
-      ? options.formatPrompt({ botId: entry.botId, threadId, group, appended, defaultPrompt })
-      : defaultPrompt;
-    const mentions = group.flatMap((item) => item.mentions ?? []);
     let running: void | Promise<void>;
     try {
+      const now = Date.now();
+      const appended: Message[] = [];
+      for (const item of group) {
+        let recorded = item.rowId ? store.messagesFor?.(threadId).find((message) => message.id === item.rowId) : undefined;
+        if (recorded) {
+          let nextIntake = recorded.intake;
+          if (nextIntake && (nextIntake.state === "received" || nextIntake.state === "folding")) {
+            if (group.length > 1 && nextIntake.state === "received") {
+              const folding = transitionProgressiveIntakeState(nextIntake, "folding", now);
+              if (folding) {
+                recorded = store.patchMessage(threadId, recorded.id, { intake: folding }) ?? { ...recorded, intake: folding };
+                nextIntake = recorded.intake;
+              }
+            }
+            const processing = transitionProgressiveIntakeState(nextIntake, "processing", now, { targetTurnId: null });
+            if (processing) nextIntake = processing;
+          }
+          if (nextIntake !== recorded.intake || recorded.queueId !== item.messageId) {
+            const patch: Partial<Message> = {
+              ...(nextIntake ? { intake: nextIntake } : {}),
+              ...(recorded.queueId !== item.messageId ? { queueId: item.messageId } : {}),
+            };
+            recorded = store.patchMessage(threadId, recorded.id, patch) ?? { ...recorded, ...patch };
+          }
+        }
+        appended.push(
+          recorded ?? store.appendMessage(threadId, {
+            role: "user",
+            kind: "text",
+            text: item.text,
+            replyToId: item.replyToId,
+            sendId: item.sendId,
+            ...(item.dataContext ? { dataContext: item.dataContext } : {}),
+            queueId: item.messageId,
+            peerAsk: item.peerAsk,
+            sender: item.sender,
+            ...(item.fromDevice ? { fromDevice: item.fromDevice } : {}),
+            ...spokenLineFields(item.via, item.callId),
+            ...(item.fromApp ? { fromApp: item.fromApp } : {}),
+            ...(item.pointedRefs?.length ? { pointed: item.pointedRefs } : {}),
+            ...(item.relay ? { relay: item.relay } : {}),
+            ...(item.reaction ? { reaction: item.reaction } : {}),
+          }),
+        );
+      }
+      const last = appended.at(-1);
+      if (!last) continue;
+      // A blank line keeps each message its own Markdown block; otherwise a trailing attachment tag merges into the next and stops being an image.
+      const defaultPrompt = group.map((item) => item.prompt).join("\n\n");
+      const prompt = options?.formatPrompt
+        ? options.formatPrompt({ botId: entry.botId, threadId, group, appended, defaultPrompt })
+        : defaultPrompt;
+      const mentions = group.flatMap((item) => item.mentions ?? []);
       running = run(
         entry.botId,
         threadId,
