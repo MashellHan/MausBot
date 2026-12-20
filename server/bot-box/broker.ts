@@ -78,7 +78,7 @@ export interface CredentialBroker {
   /** Extends every thread-bound token of the conversation (a turn started). */
   touchThread(threadId: string): void;
   /** Replaces the credentials of a conversation's existing grants without changing its token or addresses. */
-  updateThreadGrants(input: { botId?: string | null; threadId: string; grants: Record<string, BrokerGrant> }): boolean;
+  updateThreadGrants(input: { botId?: string | null; threadId: string; token?: string; grants: Record<string, BrokerGrant> }): boolean;
   revoke(token: string): void;
   revokeThread(threadId: string): void;
   /** Why a token is refused for `grant`, or the grant. */
@@ -183,13 +183,23 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
         updateThreadGrants(input) {
           const at = now();
           const botId = input.botId ?? null;
-          for (const stored of tokens.values()) {
-            if (stored.bound !== "thread" || stored.threadId !== input.threadId || stored.botId !== botId || stored.expiresAt <= at) continue;
+          const apply = (stored: Stored): boolean => {
+            if (stored.bound !== "thread" || stored.threadId !== input.threadId || stored.botId !== botId || stored.expiresAt <= at) return false;
             for (const [name, grant] of Object.entries(input.grants)) {
               const current = stored.grants[name];
               if (current) current.headers = trimmedHeaderValues(grant.headers);
             }
             return true;
+          };
+          if (input.token !== undefined) {
+            if (!TOKEN.test(input.token)) return false;
+            const hash = hashToken(input.token);
+            const stored = tokens.get(hash.toString("hex"));
+            if (!stored || !timingSafeEqual(stored.hash, hash)) return false;
+            return apply(stored);
+          }
+          for (const stored of tokens.values()) {
+            if (apply(stored)) return true;
           }
           return false;
         },

@@ -112,17 +112,23 @@ export async function withToolsListFallback(
   const pagesAtStart = lastToolsLists.get(backend);
   const cached = pagesAtStart?.get(request.cursor);
   const fallback = () => Response.json({ jsonrpc: "2.0", id: request.id, result: cached });
+  const canFallback = () => cached !== undefined && !options.signal?.aborted;
+  let lastTransientError: unknown;
+  let lastTransientResponse: Response | undefined;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const canRetry = () => attempt < attempts && !options.signal?.aborted;
     let response: Response;
     try {
       response = await send();
     } catch (error) {
-      if (isTransientFetchError(error) && canRetry()) {
+      const transient = isTransientFetchError(error);
+      if (transient && canRetry()) {
+        lastTransientError = error;
         if (retryMs > 0) await sleep(retryMs);
+        if (options.signal?.aborted) throw error;
         continue;
       }
-      if (cached !== undefined) return fallback();
+      if (transient && canFallback()) return fallback();
       throw error;
     }
     if (response.ok) {
@@ -133,17 +139,21 @@ export async function withToolsListFallback(
     if (!isTransientHttpStatus(response.status)) return response;
     if (canRetry()) {
       await response.body?.cancel().catch(() => {});
+      lastTransientResponse = response;
       if (retryMs > 0) await sleep(retryMs);
+      if (options.signal?.aborted) return response;
       continue;
     }
-    if (cached !== undefined) {
+    if (canFallback()) {
       await response.body?.cancel().catch(() => {});
       return fallback();
     }
     return response;
   }
-  if (cached !== undefined) {
+  if (canFallback()) {
     return fallback();
   }
+  if (lastTransientResponse) return lastTransientResponse;
+  if (lastTransientError !== undefined) throw lastTransientError;
   throw new Error("tools/list did not answer");
 }

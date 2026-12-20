@@ -87,7 +87,7 @@ export function brokerRemoteMcp(
   const fingerprint = createHash("sha256").update(JSON.stringify(structure)).digest("hex");
   const known = remembered.get(key);
   let token = known && known.fingerprint === fingerprint && broker.lookup(known.token, known.grant).ok ? known.token : null;
-  if (token) broker.updateThreadGrants({ botId: turn.botId, threadId: turn.threadId, grants });
+  if (token) broker.updateThreadGrants({ botId: turn.botId, threadId: turn.threadId, token, grants });
   if (!token) {
     revokeRemembered(key);
     token = broker.mintForThread({ botId: turn.botId, threadId: turn.threadId, grants }).token;

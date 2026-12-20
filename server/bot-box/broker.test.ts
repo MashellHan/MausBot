@@ -151,6 +151,37 @@ linuxBox("the credential broker", () => {
     // A Cloudflare Worker serves /mcp and answers /mcp/ with 404: the server's own address is never given a slash.
     expect(seen.map((request) => request.url)).toEqual(["/mcp?team=acme", "/mcp?team=acme&session=1", "/mcp/messages?team=acme", "/mcp/", "/mcp/"]);
   });
+
+  it("updates only the named thread token when multiple tokens share a bot and thread", async () => {
+    await start();
+    const first = broker.mintForThread({
+      botId: "bot-a",
+      threadId: "t-multi",
+      grants: { "mcp-notion": { upstream: "http://127.0.0.1:9", headers: { authorization: "Bearer old-1" } } },
+    });
+    const second = broker.mintForThread({
+      botId: "bot-a",
+      threadId: "t-multi",
+      grants: { "mcp-notion": { upstream: "http://127.0.0.1:9", headers: { authorization: "Bearer old-2" } } },
+    });
+
+    expect(broker.updateThreadGrants({
+      botId: "bot-a",
+      threadId: "t-multi",
+      token: second.token,
+      grants: { "mcp-notion": { upstream: "http://127.0.0.1:9", headers: { authorization: "Bearer rotated-2" } } },
+    })).toBe(true);
+
+    expect(broker.lookup(first.token, "mcp-notion")).toMatchObject({ ok: true, grant: { headers: { authorization: "Bearer old-1" } } });
+    expect(broker.lookup(second.token, "mcp-notion")).toMatchObject({ ok: true, grant: { headers: { authorization: "Bearer rotated-2" } } });
+    expect(broker.updateThreadGrants({
+      botId: "bot-other",
+      threadId: "t-multi",
+      token: second.token,
+      grants: { "mcp-notion": { upstream: "http://127.0.0.1:9", headers: { authorization: "Bearer wrong-bot" } } },
+    })).toBe(false);
+    expect(broker.lookup(second.token, "mcp-notion")).toMatchObject({ ok: true, grant: { headers: { authorization: "Bearer rotated-2" } } });
+  });
 });
 
 describe("the upstream address", () => {

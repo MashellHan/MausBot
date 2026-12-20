@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelSelection, WireGroup } from "../../shared/wire.ts";
 import {
   cancelChannelMessage,
+  channelQueueHeld,
   channelQueueItem,
   queueChannelMessage,
   queuedChannelSends,
   restoreChannelMessages,
 } from "../channel-queue.ts";
+import * as channelQueue from "../channel-queue.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ProviderInstance, SteerOutcome } from "../contracts.ts";
 import { createRunOwners } from "../host/run-owner.ts";
@@ -611,6 +613,71 @@ describe("room messaging, queueing, steering, and interrupt routes", () => {
     expect(steerFn).toHaveBeenCalledTimes(2);
     expect(queuedChannelSends(group.threadId)).toBe(0);
     expect(store.messagesFor(group.threadId).some((msg) => msg.steered === true && msg.text === "focus on tests")).toBe(true);
+  });
+
+  it("restores the held queue when an unexpected error happens before steering starts", async () => {
+    const steerFn = vi.fn(async (): Promise<SteerOutcome> => "steered");
+    const fakeInstance = {
+      adapter: {
+        capabilities: { queueing: true },
+        steer: steerFn,
+        interruptTurn: vi.fn(async () => {}),
+      },
+    } as unknown as ProviderInstance;
+
+    const { botA, group, groupSpeakers, invoke } = createFixture({
+      runningTurnInstance: () => fakeInstance,
+      userName: () => { throw new Error("user lookup failed"); },
+    });
+    groupSpeakers.set(group.threadId, { botId: botA.id });
+
+    const { id: q1 } = queueChannelMessage(group.id, group.threadId, "do not drop me");
+    const { id: q2 } = queueChannelMessage(group.id, group.threadId, "keep me too");
+
+    await expect(
+      invoke({ method: "POST", path: `/api/groups/${group.id}/queue/${q1}/steer`, body: {} }),
+    ).rejects.toThrow("user lookup failed");
+    expect(steerFn).not.toHaveBeenCalled();
+    expect(channelQueueHeld(group.id, group.threadId)).toBe(false);
+    expect(queuedChannelSends(group.threadId)).toBe(2);
+    expect(channelQueueItem(group.id, q1)?.item.text).toBe("do not drop me");
+    expect(channelQueueItem(group.id, q2)?.item.text).toBe("keep me too");
+    cancelChannelMessage(group.id, q1);
+    cancelChannelMessage(group.id, q2);
+  });
+
+  it("still drains and returns 200 if settling the held head throws after steered transcript append", async () => {
+    const steerFn = vi.fn(async (): Promise<SteerOutcome> => "steered");
+    const fakeInstance = {
+      adapter: {
+        capabilities: { queueing: true },
+        steer: steerFn,
+        interruptTurn: vi.fn(async () => {}),
+      },
+    } as unknown as ProviderInstance;
+
+    const { store, botA, group, groupSpeakers, spies, invoke } = createFixture({
+      runningTurnInstance: () => fakeInstance,
+      groupThreadIsWorking: () => false,
+    });
+    groupSpeakers.set(group.threadId, { botId: botA.id });
+
+    const { id: q1 } = queueChannelMessage(group.id, group.threadId, "steered line");
+    const settleSpy = vi.spyOn(channelQueue, "settleHeldChannelQueueHead").mockImplementationOnce(() => {
+      throw new Error("tail restore conflict");
+    });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const response = await invoke({ method: "POST", path: `/api/groups/${group.id}/queue/${q1}/steer`, body: {} });
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ ok: true, steered: true, threadId: group.threadId, queueIds: [q1] });
+      expect(spies.drainQueuedChannelSends).toHaveBeenCalledWith(group.threadId);
+      expect(store.messagesFor(group.threadId).some((msg) => msg.queueId === q1 && msg.steered === true)).toBe(true);
+      expect(channelQueueHeld(group.id, group.threadId)).toBe(false);
+    } finally {
+      settleSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 
   it("handles POST /api/groups/:id/interrupt validation, stopId idempotency, run-owner refusal, and cancellation", async () => {

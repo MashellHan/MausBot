@@ -59,6 +59,21 @@ describe("remote MCP servers through the broker", () => {
     expect(credentials.stats().tokens).toBe(2);
   });
 
+  withBroker("refreshes the remembered MCP token even when an earlier thread token exists for the same bot and thread", async () => {
+    const b = await broker();
+    const earlier = credentials.mintForThread({
+      botId: "b1",
+      threadId: "t1",
+      grants: { "mcp-notion": { upstream: custom.notion.url, headers: { authorization: "Bearer unrelated-earlier" } } },
+    });
+    const token = (servers: Record<string, unknown>) => /\/b\/([^/]+)\//.exec((servers.notion as { url: string }).url)![1]!;
+    const active = token(brokerRemoteMcp(custom, { botId: "b1", threadId: "t1" }, b));
+    const rotated = { ...custom, notion: { ...custom.notion, headers: { authorization: "Bearer fresh-token" } } };
+    expect(token(brokerRemoteMcp(rotated, { botId: "b1", threadId: "t1" }, b))).toBe(active);
+    expect(credentials.lookup(active, "mcp-notion")).toMatchObject({ ok: true, grant: { headers: { authorization: "Bearer fresh-token" } } });
+    expect(credentials.lookup(earlier.token, "mcp-notion")).toMatchObject({ ok: true, grant: { headers: { authorization: "Bearer unrelated-earlier" } } });
+  });
+
   withBroker("a token the conversation stops using is revoked, so an old server's headers can't be used through it", async () => {
     const b = await broker();
     const token = (servers: Record<string, unknown>) => /\/b\/([^/]+)\//.exec((servers.notion as { url: string }).url)![1]!;
