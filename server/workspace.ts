@@ -3,7 +3,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
-import { alwaysCore, isExpired, isFuture, isMemoryDate, isRetired, parseMemoryEntries, undatedLines, untilMark, validFromMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "./memory-entries.ts";
+import { alwaysCore, isExpired, isFuture, isMemoryDate, isRetired, parseArchivableMemorySpans, parseMemoryEntries, undatedLines, untilMark, validFromMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "./memory-entries.ts";
 import { parseTopicHeader, readTopicHead, renderTopicIndex } from "./memory-topics.ts";
 import { indexMemoryFile, indexedMemoryFiles, recallMemory, recallMemoryEntries, removeMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryHit, type SearchMode } from "./message-db.ts";
 import { redactSecretsInText } from "./redact.ts";
@@ -166,6 +166,97 @@ export function memoryOverBudget(text: string): boolean {
   return memoryLineCount(text) > MEMORY_MAX_LINES || Buffer.byteLength(text, "utf8") > MEMORY_MAX_BYTES;
 }
 
+const MEMORY_HEAD_LINES = Math.floor(MEMORY_MAX_LINES * 0.25);
+const MEMORY_HEAD_BYTES = Math.floor(MEMORY_MAX_BYTES * 0.25);
+
+function sliceUtf8Head(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  const buf = Buffer.from(text, "utf8");
+  if (buf.length <= maxBytes) return text;
+  let end = maxBytes;
+  while (end > 0 && (buf[end]! & 0xc0) === 0x80) end -= 1;
+  return buf.subarray(0, end).toString("utf8").replace(/\uFFFD+$/g, "");
+}
+
+function sliceUtf8Tail(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  const buf = Buffer.from(text, "utf8");
+  if (buf.length <= maxBytes) return text;
+  let start = buf.length - maxBytes;
+  while (start < buf.length && (buf[start]! & 0xc0) === 0x80) start += 1;
+  return buf.subarray(start).toString("utf8").replace(/^\uFFFD+/g, "");
+}
+
+function memoryOmissionMarker(omittedLines: number): string {
+  if (omittedLines <= 0) {
+    return "... [earlier content omitted from MEMORY.md; use session_search to look up older notes] ...";
+  }
+  return `... [${omittedLines} earlier ${omittedLines === 1 ? "line" : "lines"} omitted from MEMORY.md; use session_search to look up older notes] ...`;
+}
+
+/**
+ * Truncates MEMORY.md text to the line/byte load budget using a head + tail strategy:
+ * keeps the top heading/core notes (up to 25% of budget), inserts an omission marker,
+ * and spends the remaining budget on the newest trailing entries.
+ */
+export function truncateMemoryToBudget(text: string): { text: string; truncated: boolean } {
+  if (!text || !memoryOverBudget(text)) return { text, truncated: false };
+  const rawLines = text.replace(/\n$/, "").split("\n");
+  if (rawLines.length <= 1) {
+    return { text: sliceUtf8Head(text, MEMORY_MAX_BYTES), truncated: true };
+  }
+
+  const head: string[] = [];
+  let headBytes = 0;
+  for (let i = 0; i < rawLines.length && head.length < MEMORY_HEAD_LINES; i += 1) {
+    const line = rawLines[i]!;
+    const cost = Buffer.byteLength(line, "utf8") + (head.length > 0 ? 1 : 0);
+    if (headBytes + cost > MEMORY_HEAD_BYTES) break;
+    head.push(line);
+    headBytes += cost;
+  }
+
+  const maxMarkerBytes = Math.max(
+    Buffer.byteLength(memoryOmissionMarker(rawLines.length), "utf8"),
+    Buffer.byteLength(memoryOmissionMarker(0), "utf8"),
+  );
+  const tailLineLimit = Math.max(0, MEMORY_MAX_LINES - head.length - 1);
+  const overheadBytes = (head.length > 0 ? headBytes + 1 : 0) + maxMarkerBytes + 1;
+  const tailByteLimit = Math.max(0, MEMORY_MAX_BYTES - overheadBytes);
+
+  const tailReversed: string[] = [];
+  let tailBytes = 0;
+  for (let i = rawLines.length - 1; i >= head.length && tailReversed.length < tailLineLimit; i -= 1) {
+    const line = rawLines[i]!;
+    const cost = Buffer.byteLength(line, "utf8") + (tailReversed.length > 0 ? 1 : 0);
+    if (tailBytes + cost > tailByteLimit) break;
+    tailReversed.push(line);
+    tailBytes += cost;
+  }
+
+  let slicedTailLine = false;
+  if (tailReversed.length === 0 && tailLineLimit > 0 && tailByteLimit > 0 && rawLines.length > head.length) {
+    const suffix = sliceUtf8Tail(rawLines[rawLines.length - 1]!, tailByteLimit);
+    if (suffix) {
+      tailReversed.push(suffix);
+      slicedTailLine = true;
+    }
+  }
+
+  const tail = tailReversed.reverse();
+  const omitted = rawLines.length - head.length - tail.length;
+  const parts: string[] = [...head];
+  if (omitted > 0 || slicedTailLine) {
+    parts.push(memoryOmissionMarker(omitted));
+  }
+  parts.push(...tail);
+  let joined = parts.join("\n");
+  if (Buffer.byteLength(joined, "utf8") > MEMORY_MAX_BYTES) {
+    joined = sliceUtf8Head(joined, MEMORY_MAX_BYTES);
+  }
+  return { text: joined, truncated: true };
+}
+
 export function loadMemory(botId: string, opts: { now?: Date } = {}): { text: string; truncated: boolean; lines: number; bytes: number; expired: number } | null {
   let raw: string;
   try {
@@ -174,20 +265,8 @@ export function loadMemory(botId: string, opts: { now?: Date } = {}): { text: st
     return null;
   }
   if (!raw.trim() || isMemorySeed(raw)) return null;
-  let truncated = false;
   const visible = withoutExpired(raw, memoryDate(opts.now));
-  let text = visible.text;
-  const lines = text.split("\n");
-  if (memoryLineCount(text) > MEMORY_MAX_LINES) {
-    text = lines.slice(0, MEMORY_MAX_LINES).join("\n");
-    truncated = true;
-  }
-  if (Buffer.byteLength(text, "utf8") > MEMORY_MAX_BYTES) {
-    text = Buffer.from(text, "utf8").subarray(0, MEMORY_MAX_BYTES).toString("utf8");
-    // a multi-byte character sliced in half decodes as U+FFFD — drop it
-    text = text.replace(/�+$/, "");
-    truncated = true;
-  }
+  const { text, truncated } = truncateMemoryToBudget(visible.text);
   return { text, truncated, lines: memoryLineCount(raw), bytes: Buffer.byteLength(raw, "utf8"), expired: visible.hidden };
 }
 
@@ -552,15 +631,22 @@ function makeRoom(text: string, today: string, keep: string | undefined): { text
   if (!memoryOverBudget(text)) return { text, moved: [] };
   const all = text.split("\n");
   const kept = keep?.split("\n")[0]?.replace(/\r$/, "");
-  const group = (e: MemoryEntryLine) => (e.struck ? 0 : isExpired(e, today) ? 1 : 2);
-  const order = parseMemoryEntries(text)
-    .filter((e) => e.raw !== kept && (group(e) < 2 || !alwaysCore(e.body)))
-    .sort((a, b) => group(a) - group(b) || a.date.localeCompare(b.date) || a.line - b.line)
+  // Group live dated entries (tier 2 canonical & tier 3 legacy-tagged) by oldest date first
+  // so old migrated journal notes archive before newer canonical entries.
+  const bucket = (tier: number) => (tier <= 1 ? tier : tier <= 3 ? 2 : 3);
+  const order = parseArchivableMemorySpans(text, today)
+    .filter((e) => e.raw !== kept && (e.tier < 2 || !alwaysCore(e.body)))
+    .sort((a, b) =>
+      bucket(a.tier) - bucket(b.tier)
+      || (a.date || "0000-00-00").localeCompare(b.date || "0000-00-00")
+      || b.tier - a.tier
+      || a.line - b.line,
+    )
     .map((e) => ({ line: e.line, end: e.end, text: all.slice(e.line, e.end).join("\n") }));
+  if (!order.length) return { text, moved: [] };
   const size = (e: { text: string }) => Buffer.byteLength(e.text, "utf8") + 1;
   let lines = memoryLineCount(text);
   let bytes = Buffer.byteLength(text, "utf8");
-  if (lines - order.reduce((sum, e) => sum + e.end - e.line, 0) > MEMORY_MAX_LINES || bytes - order.reduce((sum, e) => sum + size(e), 0) > MEMORY_MAX_BYTES) return { text, moved: [] };
   const out: typeof order = [];
   for (const e of order) {
     if (lines <= MEMORY_MAX_LINES && bytes <= MEMORY_MAX_BYTES) break;
@@ -568,6 +654,7 @@ function makeRoom(text: string, today: string, keep: string | undefined): { text
     lines -= e.end - e.line;
     bytes -= size(e);
   }
+  if (!out.length) return { text, moved: [] };
   const gone = new Set<number>();
   for (const e of out) for (let index = e.line; index < e.end; index += 1) gone.add(index);
   return { text: all.filter((_, index) => !gone.has(index)).join("\n"), moved: out.sort((a, b) => a.line - b.line).map((e) => e.text) };
@@ -757,11 +844,11 @@ export function memoryNotesPrompt(botId: string, opts: MemoryPromptOptions = {})
   if (opts.writesRefused || memoryReadOnly(opts)) {
     const lead = opts.writesRefused ? NOTES_IN_RESULT : " Your saved memory is supplied as context; this turn has no memory editing tools.";
     if (!memory) return opts.writesRefused ? `${lead}${index}` : "";
-    return `${lead}\n\nYour memory (MEMORY.md):\n${memory.text}${memory.truncated ? " [Only the initial memory excerpt is visible.]" : ""}${index}`;
+    return `${lead}\n\nYour memory (MEMORY.md):\n${memory.text}${memory.truncated ? " [Only the beginning and latest memory entries are visible.]" : ""}${index}`;
   }
   if (!memory) return index;
   const truncatedNote = memory.truncated
-    ? ` [MEMORY.md is ${memory.lines} lines and ${memory.bytes} bytes; only the first ${MEMORY_MAX_LINES} lines / ${MEMORY_MAX_BYTES} bytes are shown above.]`
+    ? ` [MEMORY.md is ${memory.lines} lines and ${memory.bytes} bytes; only the beginning and latest entries within ${MEMORY_MAX_LINES} lines / ${MEMORY_MAX_BYTES} bytes are shown above.]`
     : "";
   return `\n\nYour memory (MEMORY.md):\n${memory.text}${truncatedNote}${index}`;
 }
