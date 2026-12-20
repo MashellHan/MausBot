@@ -173,8 +173,8 @@ describe("readCodexModelCatalog", () => {
     expect(catalog).toEqual({
       default: "gpt-fake-default",
       options: [
-        { id: "gpt-fake-default", label: "GPT Fake Default", effortLevels: ["low", "high"] },
-        { id: "gpt-fake-default+priority", label: "GPT Fake Default · Fast", effortLevels: ["low", "high"] },
+        { id: "gpt-fake-default", label: "GPT Fake Default", effortLevels: ["low", "high", "persistent"] },
+        { id: "gpt-fake-default+priority", label: "GPT Fake Default · Fast", effortLevels: ["low", "high", "persistent"] },
         { id: "gpt-page-two", label: "GPT Page Two", effortLevels: [] },
       ],
     });
