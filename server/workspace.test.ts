@@ -136,15 +136,18 @@ describe("workspace", () => {
     expect(memory?.truncated).toBe(false);
   });
 
-  it("cuts at the line budget and flags the truncation", () => {
+  it("cuts at the line budget with head and tail preservation and flags the truncation", () => {
     const dir = ensureWorkspace(BOT);
     const lines = Array.from({ length: MEMORY_MAX_LINES + 50 }, (_, i) => `- fact ${i}`);
     writeFileSync(join(dir, "MEMORY.md"), lines.join("\n"));
     const memory = loadMemory(BOT);
     expect(memory?.truncated).toBe(true);
-    expect(memory?.text.split("\n")).toHaveLength(MEMORY_MAX_LINES);
-    expect(memory?.text).toContain(`- fact ${MEMORY_MAX_LINES - 1}`);
-    expect(memory?.text).not.toContain(`- fact ${MEMORY_MAX_LINES}\n`);
+    expect(memoryLineCount(memory!.text)).toBeLessThanOrEqual(MEMORY_MAX_LINES);
+    expect(Buffer.byteLength(memory!.text, "utf8")).toBeLessThanOrEqual(MEMORY_MAX_BYTES);
+    expect(memory?.text).toContain("- fact 0");
+    expect(memory?.text).toContain("earlier lines omitted from MEMORY.md; use session_search to look up older notes");
+    expect(memory?.text).toContain(`- fact ${MEMORY_MAX_LINES + 49}`);
+    expect(memory?.text).not.toContain("- fact 60\n");
   });
 
   it("cuts at the byte budget without leaving a torn multi-byte character", () => {
@@ -446,33 +449,117 @@ describe("workspace", () => {
     expect(updateMemory(BOT, { action: "append", text: "room left" }, { now })).not.toHaveProperty("undated");
   });
 
-  it("saves the entry even when hand-written lines alone fill what loads, and says so", () => {
+  it("saves the entry even when immovable lines alone fill what loads, and still archives movable entries", () => {
     const now = new Date(2026, 9, 3, 12);
-    const hand = Array.from({ length: MEMORY_MAX_LINES }, (_, i) => `- note ${i}`);
-    writeMemoryFile(BOT, `${hand.join("\n")}\n`);
+    const immovable = Array.from({ length: MEMORY_MAX_LINES }, (_, i) => `Core prose note ${i}`);
+    writeMemoryFile(BOT, `${immovable.join("\n")}\n`);
     expect(updateMemory(BOT, { action: "append", text: "still saved" }, { now })).toMatchObject({ ok: true, truncated: true, moved: [] });
-    expect(readMemoryFile(BOT).text).toBe(`${hand.join("\n")}\n- 2026-10-03 · still saved\n`);
+    expect(readMemoryFile(BOT).text).toBe(`${immovable.join("\n")}\n- 2026-10-03 · still saved\n`);
     expect(archive()).toBe("");
     const dated = ["- 2026-09-01 · The staging host is kestrel", "- 2026-09-02 · Deploys go out on Tuesdays"];
-    writeMemoryFile(BOT, `${[...dated, ...hand].join("\n")}\n`);
-    expect(updateMemory(BOT, { action: "append", text: "also saved" }, { now })).toMatchObject({ ok: true, truncated: true, moved: [] });
-    expect(readMemoryFile(BOT).text.startsWith(`${dated.join("\n")}\n`)).toBe(true);
-    expect(archive()).toBe("");
+    writeMemoryFile(BOT, `${[...dated, ...immovable].join("\n")}\n`);
+    expect(updateMemory(BOT, { action: "append", text: "also saved" }, { now })).toMatchObject({ ok: true, truncated: true, moved: dated });
+    expect(readMemoryFile(BOT).text.startsWith(`${immovable[0]}\n`)).toBe(true);
+    expect(readMemoryFile(BOT).text).toContain("- 2026-10-03 · also saved\n");
+    expect(archive()).toContain("- 2026-09-01 · The staging host is kestrel · moved 2026-10-03");
+    expect(archive()).toContain("- 2026-09-02 · Deploys go out on Tuesdays · moved 2026-10-03");
   });
 
   it.each(["\n", "\r\n"])("keeps a newly appended %j code block when the remaining space is too small", (newline) => {
     const now = new Date(2026, 9, 3, 12);
-    const hand = Array.from({ length: MEMORY_MAX_LINES - 1 }, (_, i) => `- project note ${i}`).join("\n") + "\n";
-    writeMemoryFile(BOT, hand);
+    const immovable = ["# Core", ...Array.from({ length: MEMORY_MAX_LINES - 2 }, (_, i) => `- standing rule ${i}`)].join("\n") + "\n";
+    writeMemoryFile(BOT, immovable);
     const text = ["Deploy command:", "```sh", "pnpm deploy --prod", "```"].join(newline);
     expect(updateMemory(BOT, { action: "append", text }, { now }))
       .toMatchObject({ ok: true, truncated: true, moved: [] });
     const saved = readMemoryFile(BOT).text;
-    expect(saved.startsWith(hand)).toBe(true);
+    expect(saved.startsWith(immovable)).toBe(true);
     expect(saved).toContain("- 2026-10-03 · Deploy command:");
     expect(saved).toContain("  pnpm deploy --prod");
     expect(memoryLineCount(saved)).toBe(MEMORY_MAX_LINES + 3);
     expect(archive()).toBe("");
+  });
+
+  it("archives legacy Grok-migrated 36KB MEMORY.md into budget while keeping December notes and health facts", () => {
+    const now = new Date(2026, 11, 20, 12);
+    const detail = "context note covering deployment cadence, repository branch workflow, and daily follow-ups for migration verification";
+    const legacyJournal = Array.from({ length: 105 }, (_, i) => {
+      const month = i < 55 ? "10" : "11";
+      const day = String(((i % 28) + 1)).padStart(2, "0");
+      return `- [journal · learned 2026-${month}-${day}] Entry ${String(i).padStart(3, "0")} — ${detail} (${"note-".repeat(25)}${i})`;
+    });
+    const struck = [
+      "- ~~Legacy staging endpoint was staging-v1.internal~~ · superseded 2026-11-18",
+      "- ~~Old reminder window was 07:00 UTC~~ · superseded 2026-11-19",
+    ];
+    const workstreams = Array.from({ length: 20 }, (_, i) => {
+      const day = String(((i % 25) + 1)).padStart(2, "0");
+      return `- [workstream · 2026-11-${day}] Migration workstream item ${i} — ${detail}`;
+    });
+    const december = Array.from({ length: 18 }, (_, i) => {
+      const day = String(i + 1).padStart(2, "0");
+      return `- 2026-12-${day} · December latest update ${i} stays loaded in MEMORY.md`;
+    });
+    const initial = [
+      "# Memory",
+      "## Core Profile",
+      "- Owner prefers concise status updates with exact file links.",
+      "- [topic · safety] Severe peanut allergy (anaphylaxis risk); carries an epinephrine injector.",
+      "- 2026-10-05 · Daily asthma medication taken at 08:00.",
+      "## Migrated Notes",
+      ...struck,
+      ...legacyJournal,
+      ...workstreams,
+      "## Recent Updates",
+      ...december,
+      "",
+    ].join("\n");
+    expect(memoryLineCount(initial)).toBe(152);
+    expect(Buffer.byteLength(initial, "utf8")).toBeGreaterThan(35_000);
+    expect(Buffer.byteLength(initial, "utf8")).toBeLessThan(38_000);
+    writeMemoryFile(BOT, initial);
+
+    const saved = updateMemory(BOT, { action: "append", text: "December 20 newest release checkpoint" }, { now });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.truncated).toBe(false);
+    expect(saved.moved.length).toBeGreaterThanOrEqual(40);
+
+    const after = readMemoryFile(BOT).text;
+    expect(Buffer.byteLength(after, "utf8")).toBeLessThanOrEqual(MEMORY_MAX_BYTES);
+    expect(memoryLineCount(after)).toBeLessThanOrEqual(MEMORY_MAX_LINES);
+    expect(after).toContain("# Memory");
+    expect(after).toContain("Owner prefers concise status updates");
+    expect(after).toContain("Severe peanut allergy");
+    expect(after).toContain("Daily asthma medication");
+    for (const line of december) expect(after).toContain(line);
+    expect(after).toContain("- 2026-12-20 · December 20 newest release checkpoint");
+    for (const line of struck) {
+      expect(after).not.toContain(line);
+      expect(archive()).toContain(`${line} · moved 2026-12-20`);
+    }
+    expect(archive()).toContain(`${legacyJournal[0]} · moved 2026-12-20`);
+  });
+
+  it("falls back to plain undated bullets only after higher-priority tiers are exhausted, keeping protected core headings", () => {
+    const now = new Date(2026, 11, 20, 12);
+    const plain = Array.from({ length: MEMORY_MAX_LINES - 2 }, (_, i) => `- loose note ${i}`);
+    const initial = [
+      "# Core",
+      "- Keep standing core rule",
+      "## Notes",
+      "- 2026-10-01 · old dated note",
+      ...plain,
+      "",
+    ].join("\n");
+    writeMemoryFile(BOT, initial);
+    const saved = updateMemory(BOT, { action: "append", text: "fresh note" }, { now });
+    expect(saved).toMatchObject({ ok: true, truncated: false });
+    if (!saved.ok) return;
+    expect(saved.moved[0]).toBe("- 2026-10-01 · old dated note");
+    expect(saved.moved).toContain("- loose note 0");
+    expect(readMemoryFile(BOT).text).toContain("- Keep standing core rule");
+    expect(readMemoryFile(BOT).text).toContain("- 2026-12-20 · fresh note");
   });
 
   // Permissions do not stop root or Windows from reading the file.
@@ -531,7 +618,7 @@ describe("workspace", () => {
     const memory = loadMemory(BOT);
     expect(memory).toMatchObject({ truncated: true, lines: MEMORY_MAX_LINES + 50 });
     const managed = memorySystemPrompt(BOT, { managedWrites: true });
-    expect(managed).toContain(`[MEMORY.md is ${MEMORY_MAX_LINES + 50} lines and ${memory!.bytes} bytes; only the first ${MEMORY_MAX_LINES} lines / ${MEMORY_MAX_BYTES} bytes are shown above.]`);
+    expect(managed).toContain(`[MEMORY.md is ${MEMORY_MAX_LINES + 50} lines and ${memory!.bytes} bytes; only the beginning and latest entries within ${MEMORY_MAX_LINES} lines / ${MEMORY_MAX_BYTES} bytes are shown above.]`);
     expect(managed).toContain(`shown to you at the start of every session (up to ${MEMORY_MAX_LINES} lines / 24 KB).`);
     expect(managed).not.toContain("archive");
     expect(managed).not.toContain("Consolidate");

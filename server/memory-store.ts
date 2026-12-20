@@ -11,7 +11,9 @@ import {
   MEMORY_MAX_LINES,
   ensureWorkspace,
   isMemoryTopicName,
+  memoryLineCount,
   noteTopicWrite,
+  truncateMemoryToBudget,
   workspaceDir,
 } from "./workspace.ts";
 
@@ -132,25 +134,16 @@ export interface MemoryOverview {
   logs: MemoryFileInfo[];
 }
 
-/** Must cut exactly as loadMemory() does: MEMORY_MAX_LINES lines, then MEMORY_MAX_BYTES bytes. */
+/** Cuts with the same truncateMemoryToBudget() helper loadMemory() uses so UI capacity and prompt loading never drift. */
 export function memoryCapacity(raw: string): MemoryCapacity {
-  const lines = raw === "" ? 0 : raw.split("\n").length;
-  let loaded = raw;
-  let truncated = false;
-  if (lines > MEMORY_MAX_LINES) {
-    loaded = raw.split("\n").slice(0, MEMORY_MAX_LINES).join("\n");
-    truncated = true;
-  }
-  if (Buffer.byteLength(loaded, "utf8") > MEMORY_MAX_BYTES) {
-    loaded = Buffer.from(loaded, "utf8").subarray(0, MEMORY_MAX_BYTES).toString("utf8").replace(/�+$/, "");
-    truncated = true;
-  }
+  const lines = memoryLineCount(raw);
+  const { text: loaded, truncated } = truncateMemoryToBudget(raw);
   return {
     lines,
     bytes: Buffer.byteLength(raw, "utf8"),
     maxLines: MEMORY_MAX_LINES,
     maxBytes: MEMORY_MAX_BYTES,
-    loadedLines: loaded === "" ? 0 : loaded.split("\n").length,
+    loadedLines: memoryLineCount(loaded),
     loadedBytes: Buffer.byteLength(loaded, "utf8"),
     truncated,
     hash: hashMemoryText(raw),

@@ -8,6 +8,12 @@ const UNTIL_MARK = / · until (\d{4}-\d{2}-\d{2})(?= · |$)/;
 const SUPERSEDED_MARK = / · superseded (\d{4}-\d{2}-\d{2})(?: by ([A-Za-z0-9#._:-]{1,48}))?(?= · |$)/;
 const TRAILING_MARKS = /(?: · (?:updated|confirmed|from|until|expired|moved) \d{4}-\d{2}-\d{2}| · superseded \d{4}-\d{2}-\d{2}(?: by [A-Za-z0-9#._:-]{1,48})?)+$/;
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
+const TOP_BULLET = /^[-*•]\s+(.*)$/;
+const HEADING = /^#{1,6}\s+(.*)$/;
+const PROTECTED_HEADING = /^#{1,3}\s+(?:core|profile|identity|about|standing|rules)\b/i;
+const STRUCK_BULLET = /^~~(.+?)~~(?:\s*·.*)?$/;
+const BRACKET_TAGGED = /^\[([^\]]+)\]\s*(.*)$/;
+const INLINE_DATE = /\b(\d{4}-\d{2}-\d{2})\b/g;
 /** A safety or health fact always loads: neither organize nor the size rule moves one out of MEMORY.md. */
 const ALWAYS_CORE = /\b(?:allerg\w*|anaphyla\w*|intoleran\w*|vegetarian|vegan|halal|kosher|gluten|lactose|diet\w*|diabet\w*|asthma\w*|epilep\w*|pregnan\w*|medicat\w*|medicine|medical|disabilit\w*|wheelchair|blind|deaf|health)\b/i;
 
@@ -28,6 +34,15 @@ export interface MemoryEntryLine {
   supersededAt?: string;
   supersededBy?: string;
   struck: boolean;
+}
+
+export interface ArchivableMemorySpan {
+  line: number;
+  end: number;
+  raw: string;
+  body: string;
+  date: string;
+  tier: 0 | 1 | 2 | 3 | 4;
 }
 
 export function isMemoryDate(value: unknown): value is string {
@@ -93,6 +108,76 @@ export function parseMemoryEntries(text: string, path = ""): MemoryEntryLine[] {
     line = end;
   }
   return out;
+}
+
+function firstValidDate(text: string): string {
+  for (const match of text.matchAll(INLINE_DATE)) {
+    if (isMemoryDate(match[1])) return match[1];
+  }
+  return "";
+}
+
+/**
+ * Classifies archivable spans in MEMORY.md across five eviction tiers without altering
+ * parseMemoryEntries()'s canonical dated contract (0=struck, 1=expired, 2=dated, 3=legacy-tagged, 4=plain bullet).
+ */
+export function parseArchivableMemorySpans(text: string, today: string): ArchivableMemorySpan[] {
+  const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
+  const out: ArchivableMemorySpan[] = [];
+  const occupied = new Set<number>();
+
+  for (const entry of parseMemoryEntries(text)) {
+    for (let i = entry.line; i < entry.end; i += 1) occupied.add(i);
+    out.push({ line: entry.line, end: entry.end, raw: entry.raw, body: entry.body, date: entry.date, tier: entry.struck ? 0 : isExpired(entry, today) ? 1 : 2 });
+  }
+
+  let protectedSection = false;
+  let inProseFence = false;
+
+  for (let line = 0; line < lines.length;) {
+    if (occupied.has(line)) { line += 1; continue; }
+    const raw = lines[line]!;
+    if (inProseFence) {
+      if (togglesFence(raw)) inProseFence = false;
+      line += 1;
+      continue;
+    }
+    if (HEADING.test(raw)) {
+      protectedSection = PROTECTED_HEADING.test(raw);
+      line += 1;
+      continue;
+    }
+    const bullet = TOP_BULLET.exec(raw);
+    if (!bullet) {
+      if (togglesFence(raw)) inProseFence = true;
+      line += 1;
+      continue;
+    }
+
+    let open = togglesFence(raw);
+    let end = line + 1;
+    for (let next = line + 1; next < lines.length && !occupied.has(next); next += 1) {
+      const nextLine = lines[next]!;
+      if (!open && (HEADING.test(nextLine) || TOP_BULLET.test(nextLine))) break;
+      if (!open && !/^[ \t]/.test(nextLine) && !nextLine.startsWith("```")) break;
+      if (togglesFence(nextLine)) open = !open;
+      if (!open) end = next + 1;
+    }
+
+    const content = bullet[1]!.trim();
+    const struck = STRUCK_BULLET.exec(content);
+    const tagged = struck ? null : BRACKET_TAGGED.exec(content);
+    if (struck) {
+      out.push({ line, end, raw, body: struck[1]!.trim(), date: firstValidDate(content), tier: 0 });
+    } else if (tagged) {
+      out.push({ line, end, raw, body: tagged[2]!.trim(), date: firstValidDate(tagged[1]!), tier: 3 });
+    } else if (!protectedSection) {
+      out.push({ line, end, raw, body: content, date: "", tier: 4 });
+    }
+    line = end;
+  }
+
+  return out.sort((a, b) => a.line - b.line);
 }
 
 /** Hand-written lines outside every dated entry: the size rule can never move them. */

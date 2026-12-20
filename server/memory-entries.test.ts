@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../shared/redact.ts";
-import { factIdentity, isActiveEntry, isExpired, isFuture, isMemoryDate, isRetired, lastChanged, lineFactIdentity, notebookIdentities, parseMemoryEntries, withoutExpired } from "./memory-entries.ts";
+import { factIdentity, isActiveEntry, isExpired, isFuture, isMemoryDate, isRetired, lastChanged, lineFactIdentity, notebookIdentities, parseArchivableMemorySpans, parseMemoryEntries, withoutExpired } from "./memory-entries.ts";
 import { parseTopicHeader, renderTopicIndex, TOPIC_INDEX_MAX_TOPICS } from "./memory-topics.ts";
 import { closeMessageDb } from "./message-db.ts";
 import { ensureWorkspace, loadMemory, memorySystemPrompt, searchMemoryFiles, updateMemory, writeMemoryFile, writeMemoryTopic, WORKSPACES_DIR } from "./workspace.ts";
@@ -211,5 +211,41 @@ describe("an entry's marks", () => {
   it("dates an entry by its last update, not the day it was first written", () => {
     expect(lastChanged({ date: "2026-09-01", raw: "- 2026-09-01 · Office is in Mumbai · updated 2026-09-20" })).toBe("2026-09-20");
     expect(lastChanged({ date: "2026-09-01", raw: "- 2026-09-01 · Office is in Mumbai" })).toBe("2026-09-01");
+  });
+});
+
+describe("parseArchivableMemorySpans", () => {
+  it("classifies tiers 0-4 while leaving headings, prose, protected core sections, and parseMemoryEntries untouched", () => {
+    const text = [
+      "# Memory",
+      "Free-form introductory paragraph that must never be archived.",
+      "## Core Profile",
+      "- Owner prefers direct answers.",
+      "## Working Notes",
+      "- 2026-09-01 · ~~Old office in Pune~~ · superseded 2026-09-05",
+      "- ~~Legacy struck note~~ · superseded 2026-10-12",
+      "- 2026-09-10 · Conference pass · until 2026-09-14",
+      "- 2026-10-01 · Canonical dated entry",
+      "- [journal · learned 2026-10-22] Migrated Grok note",
+      "  indented continuation line",
+      "- [workstream · 2026-02-30] Invalid date falls back to empty date",
+      "- Plain undated fallback bullet",
+      "  ```sh",
+      "  echo kept-with-span",
+      "  ```",
+    ].join("\n");
+
+    expect(parseMemoryEntries(text).map((e) => e.date)).toEqual(["2026-09-01", "2026-09-10", "2026-10-01"]);
+
+    const spans = parseArchivableMemorySpans(text, "2026-10-25");
+    expect(spans.map((s) => ({ tier: s.tier, date: s.date, line: s.line, end: s.end, body: s.body }))).toEqual([
+      { tier: 0, date: "2026-09-01", line: 5, end: 6, body: "Old office in Pune" },
+      { tier: 0, date: "2026-10-12", line: 6, end: 7, body: "Legacy struck note" },
+      { tier: 1, date: "2026-09-10", line: 7, end: 8, body: "Conference pass" },
+      { tier: 2, date: "2026-10-01", line: 8, end: 9, body: "Canonical dated entry" },
+      { tier: 3, date: "2026-10-22", line: 9, end: 11, body: "Migrated Grok note" },
+      { tier: 3, date: "", line: 11, end: 12, body: "Invalid date falls back to empty date" },
+      { tier: 4, date: "", line: 12, end: 16, body: "Plain undated fallback bullet" },
+    ]);
   });
 });
