@@ -98,6 +98,8 @@ describe("app language preference", () => {
   it("names a language as the picker offers it, English when the app has no pack", async () => {
     const preference = await import("./language-preference");
     expect(preference.offeredLanguage("zh-HK"), "a region tag reads as the entry offering its pack").toBe("zh-tw");
+    expect(preference.offeredLanguage("zh-CN")).toBe("zh");
+    expect(preference.offeredLanguage("zh_CN")).toBe("zh");
     expect(preference.offeredLanguage("pt")).toBe("pt-br");
     expect(preference.offeredLanguage("fr-CA")).toBe("fr");
     expect(preference.offeredLanguage("xx-YY")).toBe("en");

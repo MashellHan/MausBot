@@ -33,7 +33,7 @@ import {
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { imeComposing } from "@/lib/send-key";
 import { shortPath } from "@/lib/short-path";
-import { activeLocale, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { roomMemoryCaptureEnabled } from "@/lib/feature-flags";
 import { api, ApiError, useStore, type Bot, type ConfigStatus } from "@/state/store";
@@ -611,8 +611,8 @@ export function MemoryUpkeepCard({
             {tidying ? t("memory.upkeep.tidying") : t("memory.upkeep.tidyNow")}
           </button>
           <span className="text-[13px] text-ink-secondary">
-            {status?.lastTidy ? t("memory.upkeep.lastTidy", { time: localizedRelativeTime(status.lastTidy.at, activeLocale()), summary: localizedTidySummary(status.lastTidy).toLowerCase() }) : t("memory.upkeep.notTidied")}
-            {status?.lastCapture && noticedCount(status.lastCapture) ? ` ${t(noticedCount(status.lastCapture) === 1 ? "memory.upkeep.lastNoticed.one" : "memory.upkeep.lastNoticed.many", { count: noticedCount(status.lastCapture), time: localizedRelativeTime(status.lastCapture.at, activeLocale()) })}` : ""}
+            {status?.lastTidy ? t("memory.upkeep.lastTidy", { time: localizedRelativeTime(status.lastTidy.at, intlLocale()), summary: localizedTidySummary(status.lastTidy).toLowerCase() }) : t("memory.upkeep.notTidied")}
+            {status?.lastCapture && noticedCount(status.lastCapture) ? ` ${t(noticedCount(status.lastCapture) === 1 ? "memory.upkeep.lastNoticed.one" : "memory.upkeep.lastNoticed.many", { count: noticedCount(status.lastCapture), time: localizedRelativeTime(status.lastCapture.at, intlLocale()) })}` : ""}
           </span>
         </div>
       )}
@@ -748,7 +748,7 @@ export function MemoryFileRows({
                 <FileText size={14} className="shrink-0 text-ink-secondary" />
                 <span className="truncate font-mono text-[13px] text-ink">{file.name}</span>
                 <span className="shrink-0 text-[12px] text-ink-secondary">
-                  {formatBytes(file.bytes)} · {localizedRelativeTime(file.modifiedAt, activeLocale())}
+                  {formatBytes(file.bytes)} · {localizedRelativeTime(file.modifiedAt, intlLocale())}
                 </span>
               </button>
               <button
@@ -796,7 +796,7 @@ export function MemoryJournalList({
               <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">
                 <span>{localizedJournalSummary(row, botName)}</span>
                 {" · "}
-                <span className="text-ink-secondary">{localizedRelativeTime(row.at, activeLocale(), now)}</span>
+                <span className="text-ink-secondary">{localizedRelativeTime(row.at, intlLocale(), now)}</span>
                 {source && (
                   <>
                     {" · "}

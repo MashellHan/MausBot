@@ -20,7 +20,7 @@ import { setPinnedCircles, setUniversalPins, usePinnedCircles, useUniversalPins 
 import { setShowRunCard, useShowRunCard } from "@/lib/run-card-preferences";
 import { parseSendKey, SEND_KEYS, sendKeyLabel, setSendKey, useSendKey } from "@/lib/send-key";
 import { alternateSendLabel, parseFollowUpDefault, setFollowUpDefault, useFollowUpDefault } from "@/lib/follow-up";
-import { effectiveLanguage, setLanguageChoice, useLanguageChoice } from "@/lib/language-preference";
+import { effectiveLanguage, offeredLanguage, setLanguageChoice, useLanguageChoice } from "@/lib/language-preference";
 import { Select } from "./Select";
 
 export function UpdatesRow({ title = t("settings.updates.title") }: { title?: string }) {
@@ -194,7 +194,8 @@ export function ReplayTourRow() {
 
 export function LanguageRow({ simple = false, hideSubtitle = false }: { simple?: boolean; hideSubtitle?: boolean }) {
   const { state } = useStore();
-  const current = effectiveLanguage(useLanguageChoice(), state.config?.language);
+  const raw = effectiveLanguage(useLanguageChoice(), state.config?.language);
+  const current = raw ? offeredLanguage(raw) : "";
 
   return (
     <SettingRow

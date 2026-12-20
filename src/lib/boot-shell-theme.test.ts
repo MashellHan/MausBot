@@ -119,7 +119,9 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(canSkipBlockingLocaleLoad("")).toBe(true);
     expect(canSkipBlockingLocaleLoad("en")).toBe(true);
     expect(canSkipBlockingLocaleLoad("en-US")).toBe(true);
+    expect(canSkipBlockingLocaleLoad(" en_US ")).toBe(true);
     expect(canSkipBlockingLocaleLoad("zh-CN")).toBe(false);
+    expect(canSkipBlockingLocaleLoad("zh_CN")).toBe(false);
     expect(canSkipBlockingLocaleLoad("ja")).toBe(false);
   });
 });
