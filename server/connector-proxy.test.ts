@@ -656,15 +656,24 @@ describe("connector MCP bridge", () => {
 
   it("aborts relay calls that exceed their timeout when the upstream stops responding", async () => {
     let sawRequest!: () => void;
-    const requested = new Promise<void>((resolve) => { sawRequest = resolve; });
+    let receivedRequest = false;
+    const requested = new Promise<void>((resolve) => {
+      sawRequest = () => {
+        receivedRequest = true;
+        resolve();
+      };
+    });
     const upstream = await listen((request) => {
       request.resume();
-      request.on("end", sawRequest);
+      sawRequest();
     });
-    const pending = relay({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "TEST", arguments: {} } }, 50, upstream);
+    const pending = relay({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "TEST", arguments: {} } }, 250, upstream);
     const rejected = expect(pending).rejects.toMatchObject({ name: "TimeoutError" });
-    await requested;
-    await rejected;
+    await Promise.all([
+      rejected,
+      Promise.race([requested, pending.catch(() => undefined)]),
+    ]);
+    expect(receivedRequest).toBe(true);
   });
 
   it("still lists the service's own tools beside the Gmail and Calendar app tools when discovery fails, and sends their calls on", async () => {
