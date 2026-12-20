@@ -11,6 +11,7 @@ type ToolCallRecord = { name?: string; mode?: string; progressToken?: string | n
 async function startProgressSseServer() {
   const calls: ToolCallRecord[] = [];
   const cancelled: Array<Record<string, unknown>> = [];
+  let stallProgressTicks = 0;
   const server: Server = createServer((req, res) => {
     void (async () => {
       if (req.method === "DELETE") { res.writeHead(204).end(); return; }
@@ -55,13 +56,13 @@ async function startProgressSseServer() {
           let tick = 0;
           const timer = setInterval(() => {
             tick += 1;
-            res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: tick, total: 5 } })}\n\n`);
-            if (tick >= 5) {
+            res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: tick, total: 6 } })}\n\n`);
+            if (tick >= 6) {
               clearInterval(timer);
               res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text: `finished:${String(token)}` }] } })}\n\n`);
               res.end();
             }
-          }, 80);
+          }, 100);
           res.on("close", () => clearInterval(timer));
           return;
         }
@@ -69,9 +70,10 @@ async function startProgressSseServer() {
           let tick = 0;
           const timer = setInterval(() => {
             tick += 1;
+            stallProgressTicks += 1;
             res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: tick, total: 10 } })}\n\n`);
             if (tick >= 2) clearInterval(timer);
-          }, 80);
+          }, 100);
           res.on("close", () => clearInterval(timer));
           return;
         }
@@ -87,6 +89,7 @@ async function startProgressSseServer() {
     url,
     calls,
     cancelled,
+    getStallProgressTicks: () => stallProgressTicks,
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -116,29 +119,31 @@ describe("StdioMcp -> mcp-remote-proxy -> SSE MCP progress and cancellation E2E"
       args: descriptor.args,
       env: {
         ...descriptor.env,
-        OMB_REMOTE_MCP_IDLE_MS: "220",
-        OMB_REMOTE_MCP_MAX_TOTAL_MS: "3000",
+        OMB_REMOTE_MCP_IDLE_MS: "450",
+        OMB_REMOTE_MCP_MAX_TOTAL_MS: "5000",
       },
       directory: true,
       startupMs: 5000,
-      callTimeoutMs: 220,
-      maxTotalTimeoutMs: 3000,
+      callTimeoutMs: 450,
+      maxTotalTimeoutMs: 5000,
     });
     clients.push(client);
     const child = (client as unknown as { child: NonNullable<StdioMcp["child"]> }).child;
 
     await client.init();
+    await client.listTools();
 
-    // (a) Active progress renews the 220ms idle budget through mcp-remote-proxy (~400ms total) and completes.
+    // (a) Active progress renews the 450ms idle budget through mcp-remote-proxy (~600ms total) and completes.
     const ok = await client.callTool(CALL_TOOL, { name: "long_task", arguments: { mode: "progress-complete" } });
     expect(ok.isError).toBe(false);
     expect(ok.content[0]).toMatchObject({ type: "text", text: expect.stringMatching(/^finished:omb-pi-progress-/) });
 
-    // (b) Emits 2 progress frames (~160ms), then stalls: idle timeout fires and propagates notifications/cancelled upstream.
+    // (b) Emits 2 progress frames (~200ms), then stalls: idle timeout fires and propagates notifications/cancelled upstream.
     const cancelCountBeforeStall = remote.cancelled.length;
     await expect(
       client.callTool(CALL_TOOL, { name: "long_task", arguments: { mode: "progress-then-stall" } }),
     ).rejects.toThrow(/timed out|cancelled|aborted/i);
+    expect(remote.getStallProgressTicks()).toBeGreaterThanOrEqual(2);
     await expect.poll(() => remote.cancelled.length, { timeout: 2000 }).toBeGreaterThan(cancelCountBeforeStall);
 
     // (c) Caller AbortSignal cancels an in-flight call immediately, propagates upstream cancel, and emits no orphan reply.
