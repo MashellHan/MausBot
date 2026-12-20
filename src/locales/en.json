@@ -1608,6 +1608,8 @@
   "botPanel.folder.private": "Private",
   "botPanel.heavy": "This bot loads a lot every turn.",
   "botPanel.instructionsHint": "Tell {name} how to work for you",
+  "botPanel.jobs.prompt": "Continue where you left off.",
+  "botPanel.jobs.title": "Unfinished jobs",
   "botPanel.library.apps": "Apps",
   "botPanel.library.empty": "Pages, files, and apps this bot makes show up here",
   "botPanel.library.files": "Files",

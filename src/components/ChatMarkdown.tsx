@@ -30,6 +30,7 @@ import { useThreadLinkMenu } from "@/components/ThreadLinkMenu";
 import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs } from "../lib/thread-refs";
 import { MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { useMessageFileOutsideWorkspace } from "./outside-workspace-probe";
+import { OutsideFileSaveButton } from "./OutsideWorkspacePreview";
 import { canRevealHostPath, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { MarkdownTable } from "./MarkdownTable";
@@ -40,8 +41,8 @@ import { SaveIconButton } from "./HtmlFilePreview";
 import { MermaidExpandIcon, MermaidLightbox } from "./MermaidLightbox";
 import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 
-const mermaidCache = new Map<string, string>();
-const MERMAID_CACHE_MAX = 50;
+import { mermaidCache, rememberDiagram } from "./diagram-cache";
+export { MERMAID_CACHE_MAX_CHARS } from "./diagram-cache";
 // mermaid.render() needs an id no earlier call used, failed calls included (they can leave an orphan element).
 let mermaidRenderId = 0;
 const mermaidKey = (scheme: "dark" | "light", code: string) => `${scheme}:${codeHash(code)}`;
@@ -258,11 +259,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
       })
       .then((out) => {
         if (!alive) return;
-        if (mermaidCache.size >= MERMAID_CACHE_MAX) {
-          const first = mermaidCache.keys().next().value;
-          if (first) mermaidCache.delete(first);
-        }
-        mermaidCache.set(key, out.svg);
+        rememberDiagram(key, out.svg);
         setSvg(out.svg);
         setSvgCode(code);
         setError(null);
@@ -386,9 +383,10 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
   const save = useLocalFileSave(filePath, name, message);
   const preview = useFilePreview(filePath, shownName, message, shownPath);
   const revealMenu = useRevealOriginalMenu();
-  const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message, shownPath);
+  const { outside: fileOutsideWorkspace, canOpenOutside: probedCanOpenOutside } = useMessageFileOutsideWorkspace(filePath, message, shownPath);
   const revealHere = Boolean(revealBridge());
   const revealOnClick = fileOutsideWorkspace === true && canRevealHostPath(shownPath) && revealHere;
+  const offersOutsideFile = revealOnClick && !preview.available && probedCanOpenOutside;
   const [revealProblem, setRevealProblem] = useState("");
   if (!message) {
     return <span title={t("chat.file.legacy")} className="max-w-full min-w-0 break-all [overflow-wrap:anywhere] text-ink-secondary">{children}</span>;
@@ -413,7 +411,7 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
     ? t("common.saving")
     : save.state === "saved"
       ? t("common.saved")
-      : save.state === "failed" && (!revealOnClick || save.canOpenOutside)
+      : save.state === "failed" && (!revealOnClick || save.canOpenOutside || offersOutsideFile)
         ? t("chat.retry")
         : null;
   const pathTitle = preview.available ? preview.label : revealOnClick ? t("attach.showInFolder") : t("chat.file.saveCopy");
@@ -448,6 +446,7 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
           <Download size={12} className="shrink-0" aria-hidden="true" />
         )}
       </button>
+      {offersOutsideFile && <OutsideFileSaveButton save={save} />}
       {revealProblem && <span role="alert" className="text-[12px] text-danger">{revealProblem}</span>}
       {label && (
         <span
