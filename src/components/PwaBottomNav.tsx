@@ -34,10 +34,7 @@ export function resolvePwaBottomTab(state: PwaTabShellState): {
   if (state.activeView === "mini-apps") {
     return { visible: true, activeTab: state.drawerOpen ? "home" : "mini-apps" };
   }
-  if (state.activeView === "chat") {
-    return { visible: state.drawerOpen, activeTab: "home" };
-  }
-  return { visible: true, activeTab: "home" };
+  return { visible: state.drawerOpen, activeTab: "home" };
 }
 
 export function unreadNotificationCount(notifications: ReadonlyArray<{ read?: boolean }>): number {

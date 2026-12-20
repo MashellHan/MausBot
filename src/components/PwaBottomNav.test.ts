@@ -70,6 +70,17 @@ describe("resolvePwaBottomTab", () => {
       activeTab: "profile",
     });
   });
+
+  it("hides on secondary non-chat views like announcements unless the Home drawer is open", () => {
+    expect(resolvePwaBottomTab({ ...base, activeView: "announcements" })).toEqual({
+      visible: false,
+      activeTab: "home",
+    });
+    expect(resolvePwaBottomTab({ ...base, activeView: "announcements", drawerOpen: true })).toEqual({
+      visible: true,
+      activeTab: "home",
+    });
+  });
 });
 
 describe("unreadNotificationCount", () => {
