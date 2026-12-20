@@ -3,7 +3,7 @@ import { en, loadLocalePack, localeChoices, localePacks, locales, type LocaleKey
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {
   if (!tag) return "en";
-  let candidate = tag.toLowerCase();
+  let candidate = tag.trim().replaceAll("_", "-").toLowerCase();
   while (candidate) {
     if (available.has(candidate)) return candidate;
     const separator = candidate.lastIndexOf("-");
@@ -79,11 +79,14 @@ export function intlLocale(system: string | undefined = globalThis.navigator?.la
   if (tag.includes("-") || !system) return tag;
   let canonical: string | undefined;
   try {
-    canonical = Intl.getCanonicalLocales(system)[0];
+    canonical = Intl.getCanonicalLocales(system.trim().replaceAll("_", "-"))[0];
   } catch {
     return tag;
   }
-  return canonical?.toLowerCase().split("-")[0] === tag ? canonical : tag;
+  if (!canonical) return tag;
+  const resolved = resolveLocale(canonical, knownLocales());
+  if (documentLanguage(resolved) !== tag) return tag;
+  return canonical.toLowerCase().split("-")[0] === tag ? canonical : tag;
 }
 
 let active = "en";

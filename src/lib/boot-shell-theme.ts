@@ -73,6 +73,6 @@ export function syncDocumentThemeColor(skin: SkinId): void {
 
 export function canSkipBlockingLocaleLoad(tag: string | undefined): boolean {
   if (!tag) return true;
-  const normalized = tag.trim().toLowerCase();
+  const normalized = tag.trim().replaceAll("_", "-").toLowerCase();
   return normalized === "" || normalized === "en" || normalized.startsWith("en-");
 }

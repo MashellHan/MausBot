@@ -44,6 +44,10 @@ describe("BCP-47 regional and script locale consistency", () => {
     expect(intlLocale("zh-CN")).toBe("zh-CN");
     expect(intlLocale("zh-Hans-CN")).toBe("zh-Hans-CN");
     expect(intlLocale("zh-SG")).toBe("zh-SG");
+    expect(intlLocale("zh-TW")).toBe("zh");
+    expect(intlLocale("zh-Hant-TW")).toBe("zh");
+    expect(intlLocale("zh-HK")).toBe("zh");
+    expect(intlLocale("zh-MO")).toBe("zh");
     expect(intlLocale("en-US")).toBe("zh");
 
     await loadLocale("zh-Hant-HK");
@@ -84,6 +88,17 @@ describe("localizedRelativeTime across multi-region locales", () => {
     expect(localizedRelativeTime(now - 5 * 60_000, "zh-TW", now)).toContain("分鐘");
     expect(localizedRelativeTime(now - 5 * 60_000, "ja-JP", now)).toContain("分");
     expect(localizedRelativeTime(now - 5 * 60_000, "en-US", now)).toContain("minute");
+  });
+
+  it("guards non-finite timestamps and falls back to English for malformed locale tags", () => {
+    expect(localizedRelativeTime(Number.NaN, "en-US", now)).toBe("");
+    expect(localizedRelativeTime(Number.POSITIVE_INFINITY, "en-US", now)).toBe("");
+    expect(localizedRelativeTime(now - 60_000, "en-US", Number.NaN)).toBe("");
+    expect(localizedRelativeTime(now - 5 * 60_000, "not_a_valid!!locale", now)).toBe("5 minutes ago");
+    const tenDaysAgo = now - 10 * 86_400_000;
+    expect(localizedRelativeTime(tenDaysAgo, "not_a_valid!!locale", now)).toBe(
+      new Date(tenDaysAgo).toLocaleDateString("en", { month: "short", day: "numeric" }),
+    );
   });
 });
 

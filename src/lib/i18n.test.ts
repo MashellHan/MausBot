@@ -24,6 +24,13 @@ describe("resolveLocale", () => {
     expect(resolveLocale("zh-Hant-TW", available)).toBe("zh-hant");
   });
 
+  it("normalizes surrounding whitespace and underscore separators", () => {
+    expect(resolveLocale("  zh_CN  ", available)).toBe("zh");
+    expect(resolveLocale("en_US", available)).toBe("en");
+    expect(resolveLocale("pt_BR", available)).toBe("pt-br");
+    expect(resolveLocale("zh_Hant_TW", available)).toBe("zh-hant");
+  });
+
   it("falls back to English for unknown or missing tags", () => {
     expect(resolveLocale("fr-FR", available)).toBe("en");
     expect(resolveLocale(undefined, available)).toBe("en");
@@ -340,8 +347,21 @@ describe("intlLocale", () => {
   it("keeps the system region when it speaks the app language", () => {
     expect(intlLocale("en-GB")).toBe("en-GB");
     expect(intlLocale("en-gb")).toBe("en-GB");
+    expect(intlLocale("en_GB")).toBe("en-GB");
     setLocale("de");
     expect(intlLocale("de-AT")).toBe("de-AT");
+  });
+
+  it("isolates Simplified Chinese from Traditional Chinese system tags", () => {
+    setLocale("zh");
+    expect(intlLocale("zh-CN")).toBe("zh-CN");
+    expect(intlLocale("zh_CN")).toBe("zh-CN");
+    expect(intlLocale("zh-SG")).toBe("zh-SG");
+    expect(intlLocale("zh-Hans-CN")).toBe("zh-Hans-CN");
+    expect(intlLocale("zh-TW")).toBe("zh");
+    expect(intlLocale("zh-Hant-TW")).toBe("zh");
+    expect(intlLocale("zh-HK")).toBe("zh");
+    expect(intlLocale("zh-MO")).toBe("zh");
   });
 
   it("falls back to the app language for a missing, empty or malformed system tag", () => {

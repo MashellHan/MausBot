@@ -356,10 +356,11 @@ describe("threadUpdatedLabel", () => {
     expect(label(6 * 86_400_000 + 12 * 3_600_000)).toBe("7 d ago");
   });
 
-  it("keeps a same-day update in the hour tier until a full day has elapsed", () => {
-    const morning = Date.UTC(2026, 8, 25, 0, 15, 0);
-    const night = Date.UTC(2026, 8, 25, 23, 45, 0);
-    expect(threadUpdatedLabel(morning, night)).toBe("24 h ago");
+  it("promotes rounded 24h updates to yesterday instead of showing 24 h ago", () => {
+    expect(label(84_569_000)).toBe("23 h ago");
+    expect(label(84_570_000)).toBe("yesterday");
+    expect(label(84_600_000)).toBe("yesterday");
+    expect(label(86_399_000)).toBe("yesterday");
   });
 
   it("gives a row the clock exactly while its label reads relative", () => {

@@ -50,7 +50,7 @@ export function threadUpdatedLabel(at: number, now: number): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return t("task.updated.minutes", { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (seconds < 86_400) return t("task.updated.hours", { count: hours });
+  if (hours < 24) return t("task.updated.hours", { count: hours });
   const days = Math.round(hours / 24);
   if (days === 1) return t("task.updated.yesterday");
   return t("task.updated.days", { count: days });

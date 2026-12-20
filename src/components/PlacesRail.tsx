@@ -16,7 +16,7 @@ import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
-import { activeLocale, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useBesideFramed, useRailTabs } from "@/lib/chrome-rail";
@@ -51,7 +51,7 @@ function placeStatus(place: RailPlace, now: number): string {
   if (place.attention) return t("rail.attention", { name });
   if (place.ended) return t("rail.ended", { name });
   const status = place.offline
-    ? place.lastSeenAt ? t("rail.lastSeen", { name, when: localizedRelativeTime(place.lastSeenAt, activeLocale(), now) }) : t("rail.offline", { name })
+    ? place.lastSeenAt ? t("rail.lastSeen", { name, when: localizedRelativeTime(place.lastSeenAt, intlLocale(), now) }) : t("rail.offline", { name })
     : place.reconnecting ? t("rail.reconnecting", { name })
     : place.pairs ? t("rail.notConnected", { name }) : name;
   return [status, place.update && t("rail.update", place.update), place.ownNetwork && t("rail.ownNetwork")].filter(Boolean).join(" · ");
