@@ -379,6 +379,55 @@ describe("StdioMcp", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 60));
     expect(existsSync(initCancelLog)).toBe(false);
   });
+
+  it("drains a fast-exiting server's final stdout response and fails fast when stdout closes without exiting", async () => {
+    const fastExit = createClient(`
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      const send = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf("\\n")) !== -1) {
+          const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { capabilities: { tools: {} } } });
+          else if (msg.method === "tools/call") {
+            send({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "last-gasp-ok" }] } });
+            process.exit(0);
+          }
+        }
+      });
+    `);
+    await fastExit.init();
+    const res = await fastExit.callTool("quick", {});
+    expect(res.content[0]).toEqual({ type: "text", text: "last-gasp-ok" });
+
+    const silentEof = createClient(`
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      const send = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf("\\n")) !== -1) {
+          const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { capabilities: { tools: {} } } });
+          else if (msg.method === "tools/call") {
+            process.stdout.end();
+            setInterval(() => {}, 10_000);
+          }
+        }
+      });
+    `);
+    await silentEof.init();
+    const started = Date.now();
+    await expect(silentEof.callTool("eof", {})).rejects.toThrow(/stdout closed/);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
 });
 
 describe("Pi MCP startup budgets", () => {

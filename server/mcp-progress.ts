@@ -74,9 +74,10 @@ export function createProgressTimeout(
   let cleared = false;
   let idleTimer: NodeJS.Timeout | undefined;
   let totalTimer: NodeJS.Timeout | undefined;
-  const effectiveTotal = maxTotalMs !== undefined && Number.isFinite(maxTotalMs)
-    ? Math.max(idleMs, maxTotalMs)
+  const effectiveTotal = maxTotalMs !== undefined && Number.isFinite(maxTotalMs) && maxTotalMs > 0
+    ? maxTotalMs
     : undefined;
+  const effectiveIdle = effectiveTotal !== undefined ? Math.min(idleMs, effectiveTotal) : idleMs;
   const clear = () => {
     cleared = true;
     clearTimeout(idleTimer);
@@ -92,11 +93,11 @@ export function createProgressTimeout(
   const armIdle = () => {
     if (cleared) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => fire("idle"), idleMs);
+    idleTimer = setTimeout(() => fire("idle"), effectiveIdle);
     idleTimer.unref?.();
   };
   armIdle();
-  if (effectiveTotal !== undefined && effectiveTotal > idleMs) {
+  if (effectiveTotal !== undefined) {
     totalTimer = setTimeout(() => fire("total"), effectiveTotal);
     totalTimer.unref?.();
   }
