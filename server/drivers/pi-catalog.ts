@@ -1,9 +1,9 @@
-import { EFFORT_LEVELS, type EffortLevel } from "../../shared/model-selection.ts";
+import { GLOBAL_EFFORT_LEVELS, type EffortLevel } from "../../shared/model-selection.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import { configuredProviderRoute, loopbackOriginTag } from "../model-provider-routes.ts";
 
-export function piThinkingLevel(effort: EffortLevel): (typeof EFFORT_LEVELS)[number] | "off" {
-  return effort === "none" ? "off" : effort;
+export function piThinkingLevel(effort: EffortLevel): (typeof GLOBAL_EFFORT_LEVELS)[number] | "off" {
+  return effort === "none" ? "off" : effort === "persistent" ? "max" : effort;
 }
 
 interface PiModelEntry {
@@ -50,7 +50,7 @@ export function piCatalogFromFrame(frame: unknown, fallbackDefault: string): Mod
 function piModelEffortLevels(model: PiModelEntry): EffortLevel[] {
   if (!model.reasoning) return [];
   // Pi 1.5.2 excludes null mappings and requires an explicit mapping for xhigh and max.
-  return EFFORT_LEVELS.filter((level) => {
+  return GLOBAL_EFFORT_LEVELS.filter((level) => {
     const mapped = model.thinkingLevelMap?.[piThinkingLevel(level)];
     return mapped !== null && ((level !== "xhigh" && level !== "max") || typeof mapped === "string");
   });
