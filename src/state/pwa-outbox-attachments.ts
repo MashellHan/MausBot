@@ -1,5 +1,6 @@
 import {
   composeMessage,
+  discardUnsentUpload,
   handoffAttachmentImagePreview,
   type ImageAttachment,
   type TranscriptAttachments,
@@ -46,6 +47,27 @@ export function releaseOutboxAttachmentPreviews(record: OutboxRecord | undefined
   }
 }
 
+function discardUploadedOutboxAttachment(att: OutboxImageAttachment, path: string): void {
+  try {
+    discardUnsentUpload({
+      kind: "image",
+      id: att.uploadId,
+      path,
+      name: att.name,
+      size: att.compressedBlob.size,
+      mime: att.mime,
+    });
+  } catch {
+  }
+}
+
+export function discardUploadedOutboxAttachments(record: OutboxRecord | undefined): void {
+  if (!record?.attachments?.length) return;
+  for (const att of record.attachments) {
+    if (att.uploadedPath) discardUploadedOutboxAttachment(att, att.uploadedPath);
+  }
+}
+
 export function clearOutboxPreviewCacheForTests(): void {
   for (const entry of previewUrlsByUploadId.values()) revokeUrl(entry.url);
   previewUrlsByUploadId.clear();
@@ -83,7 +105,10 @@ export async function uploadPendingOutboxAttachments(params: {
         body,
       },
     );
-    if (params.isDiscarded?.()) return current;
+    if (params.isDiscarded?.()) {
+      if (saved?.path && typeof saved.path === "string") discardUploadedOutboxAttachment(att, saved.path);
+      return current;
+    }
     if (!saved?.path || typeof saved.path !== "string") {
       throw new Error("upload returned an invalid response");
     }

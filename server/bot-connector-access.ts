@@ -9,6 +9,32 @@ export interface BotConnectorAccessPatch {
   connectorTools?: Record<string, ConnectorToolGrant> | null;
 }
 
+export function applyConnectorAccessPatchToBot(bot: BotRecord, patch: BotConnectorAccessPatch): BotRecord {
+  const next = { ...bot };
+  if (Object.hasOwn(patch, "composio")) {
+    if (patch.composio === null) delete next.composio;
+    else next.composio = patch.composio;
+  }
+  if (Object.hasOwn(patch, "connectorScopes")) {
+    if (patch.connectorScopes === null) delete next.connectorScopes;
+    else {
+      const scopes = normalizeConnectorScopes(patch.connectorScopes);
+      if (!scopes) throw new Error("connectorScopes must be valid");
+      next.connectorScopes = scopes;
+    }
+  }
+  if (Object.hasOwn(patch, "connectorTools")) {
+    if (patch.connectorTools === null) delete next.connectorTools;
+    else {
+      const parsed = parseConnectorTools(patch.connectorTools);
+      if (!parsed.ok) throw new Error(parsed.error);
+      next.connectorTools = parsed.grants;
+    }
+  }
+  grantScopedApps(next);
+  return next;
+}
+
 export function applyBotConnectorAccessPatch(deps: {
   bots: readonly BotRecord[];
   own(id: string): BotRecord | null;
@@ -19,30 +45,7 @@ export function applyBotConnectorAccessPatch(deps: {
   if (byId.size !== changes.length || [...byId.keys()].some((id) => !deps.own(id))) throw new Error("unknown bot in connector access update");
   const nextBots = deps.bots.map((bot) => {
     const patch = byId.get(bot.id);
-    if (!patch) return bot;
-    const next = { ...bot };
-    if (Object.hasOwn(patch, "composio")) {
-      if (patch.composio === null) delete next.composio;
-      else next.composio = patch.composio;
-    }
-    if (Object.hasOwn(patch, "connectorScopes")) {
-      if (patch.connectorScopes === null) delete next.connectorScopes;
-      else {
-        const scopes = normalizeConnectorScopes(patch.connectorScopes);
-        if (!scopes) throw new Error("connectorScopes must be valid");
-        next.connectorScopes = scopes;
-      }
-    }
-    if (Object.hasOwn(patch, "connectorTools")) {
-      if (patch.connectorTools === null) delete next.connectorTools;
-      else {
-        const parsed = parseConnectorTools(patch.connectorTools);
-        if (!parsed.ok) throw new Error(parsed.error);
-        next.connectorTools = parsed.grants;
-      }
-    }
-    grantScopedApps(next);
-    return next;
+    return patch ? applyConnectorAccessPatchToBot(bot, patch) : bot;
   });
   const changed = nextBots.filter((bot, index) => bot !== deps.bots[index]);
   if (!changed.length) return [];

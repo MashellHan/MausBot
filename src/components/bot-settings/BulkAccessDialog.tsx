@@ -37,7 +37,7 @@ export function BulkAccessDialog({ bot, bots, sections = [], onClose }: { bot: B
 
   const candidates = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return bots.filter((one) => one.id !== bot.id && !one.hidden && botInDepartment(one, department) && (!needle || one.name.toLowerCase().includes(needle)));
+    return bots.filter((one) => one.id !== bot.id && !one.hidden && (one.yourAccess === undefined || one.yourAccess === "edit") && botInDepartment(one, department) && (!needle || one.name.toLowerCase().includes(needle)));
   }, [bot.id, bots, department, query]);
   const visibleSelected = candidates.filter((one) => selected.has(one.id)).length;
 
@@ -98,6 +98,7 @@ export function BulkAccessDialog({ bot, bots, sections = [], onClose }: { bot: B
         setWidening((caught.body.widening as Widening | undefined) ?? []);
         return;
       }
+      setWidening(null);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { applyConnectorAccessPatchToBot } from "../bot-connector-access.ts";
 import { requiredScope } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { createBotAccessBulkRoutes } from "./bot-access-bulk.ts";
@@ -111,5 +112,35 @@ describe("bulk connected-app access", () => {
       .toMatchObject({ status: 404 });
     expect(await f.call("/api/bots/access/bulk-apply", { sourceBotId: "source", targetBotIds: ["source", "target"] }))
       .toMatchObject({ status: 400 });
+  });
+
+  it("normalizes source grants before widening check and records stored snapshot so immediate Undo succeeds", async () => {
+    const source = bot("source", "Source", {
+      connectorScopes: { apps: { gmail: "read" } },
+      connectorTools: {},
+    });
+    const target = bot("target", "Target", {
+      connectorScopes: { apps: { gmail: "read" } },
+      connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] } },
+    });
+    const f = fixture([source, target]);
+    f.store.patchBotsConnectorAccess.mockImplementation((changes) => changes.map(({ id, patch }) => {
+      const next = applyConnectorAccessPatchToBot(f.bots.get(id)!, patch as never);
+      f.bots.set(id, next);
+      return next;
+    }));
+
+    expect(await f.call("/api/bots/access/bulk-apply", { sourceBotId: "source", targetBotIds: ["target"] }))
+      .toMatchObject({ status: 409, value: { code: "confirm_widen" } });
+
+    const applied = await f.call("/api/bots/access/bulk-apply", {
+      sourceBotId: "source", targetBotIds: ["target"], confirmWiden: true,
+    });
+    expect(applied.status).toBe(200);
+    expect(f.bots.get("target")?.connectorTools).toEqual({ gmail: { tools: "*" } });
+
+    const undone = await f.call("/api/bots/access/bulk-undo", { token: applied.value.undoToken });
+    expect(undone).toMatchObject({ status: 200, value: { restored: 1 } });
+    expect(f.bots.get("target")?.connectorTools).toEqual({ gmail: { tools: ["GMAIL_FETCH_EMAILS"] } });
   });
 });

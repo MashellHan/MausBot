@@ -183,6 +183,14 @@ describe("a line read in full", () => {
     await click('[aria-label="Next"]');
     expect(currentInboxPanel().reading).toBe("gone");
     expect(words()).toBe("Which day should we ask Maya to hold?");
+
+    // Done tab keeps the same `around` report context rather than switching to `before` and showing the prior report.
+    server.calls.length = 0;
+    setInboxView(placeView([{ ...asked("north", AT), tab: "done", unread: false }]));
+    await act(async () => { readInboxLine("north"); });
+    expect(words()).toContain("Maya can hold Tuesday or Thursday until noon.");
+    expect(words()).not.toContain("South Hall");
+    expect(server.calls.map((call) => call.path)).not.toContain("/api/threads/scout-results/messages?limit=8&before=north");
   });
 
   it("answers a question with its choices as cards, a number key and a note, where it was asked, then moves to the next line", async () => {
