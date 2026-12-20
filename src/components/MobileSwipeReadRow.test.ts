@@ -381,4 +381,29 @@ describe("MobileSwipeReadRow", () => {
     expect(btn.parentElement!.style.transform).toBe("");
     expect(onToggleUnread).not.toHaveBeenCalled();
   });
+
+  it("cancels and resets drag when a second finger joins during touchmove", async () => {
+    const { onToggleUnread } = await renderRow({ enabled: true, unread: false });
+    const row = container.querySelector<HTMLElement>("[data-swipe-row]")!;
+    const btn = container.querySelector<HTMLElement>("[data-chat-btn]")!;
+
+    await act(async () => {
+      dispatchTouch(btn, "touchstart", [{ identifier: 1, clientX: 20, clientY: 100 }]);
+      vi.advanceTimersByTime(100);
+      dispatchTouch(btn, "touchmove", [{ identifier: 1, clientX: 64, clientY: 100 }]);
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(true);
+
+    await act(async () => {
+      dispatchTouch(btn, "touchmove", [
+        { identifier: 1, clientX: 68, clientY: 100 },
+        { identifier: 2, clientX: 120, clientY: 110 },
+      ]);
+      dispatchTouch(btn, "touchend", [{ identifier: 2, clientX: 120, clientY: 110 }], [{ identifier: 1, clientX: 68, clientY: 100 }]);
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(false);
+    expect(row.hasAttribute("data-swipe-row-open")).toBe(false);
+    expect(btn.parentElement!.style.transform).toBe("");
+    expect(onToggleUnread).not.toHaveBeenCalled();
+  });
 });

@@ -606,6 +606,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         }
         return json(res, 404, { error: "no such queued message" });
       }
+      let steerStarted = false;
       try {
         const headGroup = headChannelGroup(held.items);
         const [head] = headGroup;
@@ -690,6 +691,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             throw error;
           }
         }
+        steerStarted = true;
         const steered: SteerOutcome = instance?.adapter.steer
           ? await (steerInput.images.length > 0 && instance.adapter.capabilities.steerImages
               ? instance.adapter.steer(targetThreadId, foldedPrompt, steerInput.images)
@@ -737,7 +739,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             }
             throw error;
           }
-          settleHeldChannelQueueHead(held, steerGroup);
+          try { settleHeldChannelQueueHead(held, steerGroup); }
+          catch (settleError) { console.warn("channel-route: could not settle held queue after steered delivery", settleError); }
           if (!groupThreadIsWorking(after.id, targetThreadId)) {
             try { drainQueuedChannelSends(targetThreadId); }
             catch (error) {
@@ -759,7 +762,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         }
         if (!after && delivered) {
           // Settle the head so a restart cannot replay words the dead turn may have run.
-          settleHeldChannelQueueHead(held, steerGroup);
+          try { settleHeldChannelQueueHead(held, steerGroup); }
+          catch (settleError) { console.warn("channel-route: could not settle held queue after steered delivery", settleError); }
           return json(res, 404, { error: "no such room" });
         }
         if (after && !ownsAfter) {
@@ -776,6 +780,10 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         const turnMoved = steered === "refused" && !(after && afterSpeakerBotId === speakerBotId && groupThreadIsWorking(after.id, targetThreadId));
         return json(res, 200, { ok: true, queued: true, threadId: targetThreadId, ...(turnMoved ? { blockedBy: "turn" } : {}) });
       } finally {
+        if (!steerStarted && channelQueueHeld(held.groupId, held.threadId) && !held.recovery) {
+          try { restoreHeldChannelQueue(held); }
+          catch (restoreError) { console.warn("channel-route: could not restore held queue after pre-steer failure", restoreError); }
+        }
         releaseHeldChannelQueue(held);
       }
     }

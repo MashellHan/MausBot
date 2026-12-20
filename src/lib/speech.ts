@@ -26,22 +26,42 @@ const helperEndListeners = new Set<(info: End) => void>();
  * before listening rather than hear a different microphone. The choice is read at each start, so a call that keeps
  * this bridge follows a choice made after it began, either way. */
 function helperWhileMicChosen(helper: NonNullable<Window["ogb"]>): SpeechBridge {
+  let active = false;
+  let blocked = false;
   return {
     // Not async: the helper's own promise is handed back untouched, so its session number arrives no later.
     speechStart(options) {
-      if (!chosenMicrophone()) return helper.speechStart(options);
+      if (!chosenMicrophone()) {
+        active = true;
+        blocked = false;
+        return helper.speechStart(options);
+      }
+      active = false;
+      blocked = true;
       const info: End = { code: 1, reason: "microphone-choice", message: t("voice.microphone.helperUnsupported") };
       for (const listener of Array.from(helperEndListeners)) listener(info);
       return Promise.resolve();
     },
-    speechStop: async () => helper.speechStop?.(),
-    speechFinish: async () => helper.speechFinish?.(),
+    speechStop: async () => {
+      if (blocked && !active) return;
+      active = false;
+      return helper.speechStop?.();
+    },
+    speechFinish: async () => {
+      if (blocked && !active) return;
+      active = false;
+      return helper.speechFinish?.();
+    },
     onSpeechTranscript: (listener) => helper.onSpeechTranscript(listener),
     onSpeechEnd: (listener) => {
-      helperEndListeners.add(listener);
-      const off = helper.onSpeechEnd(listener);
+      const wrapped = (info: End) => {
+        active = false;
+        listener(info);
+      };
+      helperEndListeners.add(wrapped);
+      const off = helper.onSpeechEnd(wrapped);
       return () => {
-        helperEndListeners.delete(listener);
+        helperEndListeners.delete(wrapped);
         off();
       };
     },

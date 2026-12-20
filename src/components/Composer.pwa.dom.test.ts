@@ -721,9 +721,13 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/removed-mid-upload");
     const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const uploadDeferred = Promise.withResolvers<Response>();
+    let uploadSignal: AbortSignal | undefined;
     fetchSpy.mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes("/api/attachments?uploadId=")) return uploadDeferred.promise;
+      if (url.includes("/api/attachments?uploadId=")) {
+        uploadSignal = init?.signal ?? undefined;
+        return uploadDeferred.promise;
+      }
       if (url.endsWith("/api/attachments/99999999-9999-4999-8999-999999999999.png") && init?.method === "DELETE") {
         return new Response(null, { status: 200 });
       }
@@ -741,6 +745,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
 
     const removeBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.chip.removeFile")}"]`)!;
     flushSync(() => removeBtn.click());
+    expect(uploadSignal?.aborted).toBe(true);
     expect(container.querySelector('[data-composer-attachments="compact"]')).toBeNull();
     expect(revokeSpy).toHaveBeenCalledWith("blob:https://mausbot.mxhan.com/removed-mid-upload");
 
@@ -764,6 +769,37 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     await vi.waitFor(() => expect(sendButton.disabled).toBe(false));
     flushSync(() => sendButton.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "accounting", text: "Text without removed image" }));
+    expect(fixture.dispatch.mock.calls[0]![0]).not.toHaveProperty("outboxAttachments");
+  });
+
+  it("drops a 5xx-fallback queued outbox attachment when removed before sending", async () => {
+    fixture.connected = true;
+    fixture.cachedHydrated = false;
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/fallback-remove");
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    fetchSpy.mockImplementation(async (input) =>
+      String(input).includes("/api/attachments?uploadId=")
+        ? new Response(JSON.stringify({ error: "Mac mini offline", code: "mac_offline" }), { status: 503, headers: { "content-type": "application/json" } })
+        : new Response(null, { status: 404 }),
+    );
+
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    typeDraft("Text without fallback image");
+    pickTestFile("receipt.png");
+
+    await vi.waitFor(() => {
+      expect(container.querySelector("[data-composer-image-uploading]")).toBeNull();
+      expect(container.querySelector('img[src="blob:https://mausbot.mxhan.com/fallback-remove"]')).not.toBeNull();
+    });
+
+    const removeBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.chip.removeFile")}"]`)!;
+    flushSync(() => removeBtn.click());
+    expect(revokeSpy).toHaveBeenCalledWith("blob:https://mausbot.mxhan.com/fallback-remove");
+    expect(container.querySelector('[data-composer-attachments="compact"]')).toBeNull();
+
+    const sendButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.send.message")}"]`)!;
+    flushSync(() => sendButton.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "accounting", text: "Text without fallback image" }));
     expect(fixture.dispatch.mock.calls[0]![0]).not.toHaveProperty("outboxAttachments");
   });
 });

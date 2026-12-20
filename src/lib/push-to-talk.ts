@@ -34,12 +34,19 @@ export function usePushToTalk(targetId: string, bridge: ReturnType<typeof speech
   useEffect(() => {
     if (!bridge?.speechFinish) return;
 
-    const finish = () => {
-      if (!held.current) return;
+    const release = () => {
       held.current = false;
       setActive(false);
+    };
+    const finish = () => {
+      if (!held.current) return;
+      release();
       void bridge.speechFinish?.();
     };
+    const offEnd = bridge.onSpeechEnd?.((info) => {
+      if (!held.current) return;
+      if (info.code !== 0 || info.reason === "microphone-choice") release();
+    });
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         held.current ||
@@ -53,8 +60,7 @@ export function usePushToTalk(targetId: string, bridge: ReturnType<typeof speech
       held.current = true;
       setActive(true);
       void bridge.speechStart().catch(() => {
-        held.current = false;
-        setActive(false);
+        release();
         onErrorRef.current();
       });
     };
@@ -69,6 +75,7 @@ export function usePushToTalk(targetId: string, bridge: ReturnType<typeof speech
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     return () => {
+      offEnd?.();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);

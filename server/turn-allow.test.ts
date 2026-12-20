@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TurnAllowStore, turnAllowToolKey } from "./turn-allow.ts";
 
@@ -82,6 +83,29 @@ describe("TurnAllowStore", () => {
       toolKey: "tool:claude:read",
     });
     expect(store.consumePending("thread-1", "req-1")).toBeUndefined();
+  });
+
+  it("grants a parallel room slot turn-allow when consumed by execThreadId", () => {
+    const store = new TurnAllowStore();
+    const publicThreadId = "room-thread-1";
+    const execThreadId = "room-thread-1:slot-bot-a";
+    store.stagePending(execThreadId, "req-slot", "turn-slot", "tool:claude:read");
+
+    expect(store.consumePending(publicThreadId, "req-slot")).toBeUndefined();
+    const pending = store.consumePending(execThreadId, "req-slot");
+    store.grantIfAllowed(pending, true, "allowed-once", "allow", true);
+    expect(store.allows(execThreadId, "turn-slot", "tool:claude:read")).toBe(true);
+    expect(store.allows(publicThreadId, "turn-slot", "tool:claude:read")).toBe(false);
+
+    const serverSource = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const answerBlock = serverSource.slice(
+      serverSource.indexOf("async function answerRequest("),
+      serverSource.indexOf("turnAllows.grantIfAllowed("),
+    );
+    expect(answerBlock.indexOf("const execThreadId =")).toBeGreaterThan(-1);
+    expect(answerBlock.indexOf("turnAllows.consumePending(execThreadId, requestId)")).toBeGreaterThan(
+      answerBlock.indexOf("const execThreadId ="),
+    );
   });
 });
 

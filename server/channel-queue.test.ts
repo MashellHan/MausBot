@@ -5,6 +5,7 @@ import {
   beginHeldChannelQueueSteer,
   cancelChannelMessage,
   channelQueueRecoveryPending,
+  createChannelDrain,
   drainChannelMessages,
   headChannelGroup,
   heldChannelQueueItem,
@@ -506,5 +507,20 @@ describe("channel queue recovery", () => {
     retryHeldChannelQueueRestores();
     expect(channelQueueRecoveryPending()).toBe(false);
     expect(chatFollowups("channel").find((row) => row.id === head.id)).toBeUndefined();
+  });
+
+  it("preserves a watched threadId across reentrant createChannelDrain calls", () => {
+    const watched: Array<string | undefined> = [];
+    let nested = false;
+    const drain = createChannelDrain(() => true, (watch) => {
+      watched.push(watch);
+      if (!nested) {
+        nested = true;
+        drain("thread-watched");
+      }
+      return "started";
+    });
+    expect(drain("thread-initial")).toBe("started");
+    expect(watched).toEqual(["thread-initial", "thread-watched"]);
   });
 });
