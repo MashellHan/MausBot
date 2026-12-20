@@ -9030,7 +9030,6 @@
   "serverError.routine.deliver": "只有機器人例行工作可以傳送到簡報",
   "serverError.secret.alreadySaved": "這個機密已經儲存",
   "serverError.secret.cloudOwnerOnly": "只有這個 Cloud 的擁有者可以輸入這個機密。",
-  "serverError.secret.conversationOwnerOnly": "只有這個對話的擁有者可以輸入這個機密。",
   "serverError.secret.credentialDismissed": "這個憑證請求已被關閉",
   "serverError.secret.credentialSavingFromPhone": "這個憑證目前正從手機儲存中",
   "serverError.secret.credentialSuperseded": "這個憑證請求已被較新的請求取代",

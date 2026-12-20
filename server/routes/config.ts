@@ -29,7 +29,7 @@ import {
   type AppConfig,
 } from "../config.ts";
 import type { InstanceConfigMap, ModelSelection } from "../contracts.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { fromPairedDevice, type RequestAuth } from "../request-auth.ts";
 import { parseConfigPatchForPerson } from "../decider/config-errors.ts";
 import { teamPersonalHint } from "../../shared/cloud-hints.ts";
 import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderBorrowedKey, type Decider } from "../decider/index.ts";
@@ -37,7 +37,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
-import { PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
+import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { SharedComputerControl } from "../shared-computer-control.ts";
 import type { SharedComputers } from "../shared-computers.ts";
@@ -120,6 +120,60 @@ export interface ConfigRouteDeps {
   postiz?: Pick<Postiz, "configCheck" | "configSaved">;
 }
 
+const PHONE_PROFILE_FIELDS: ReadonlySet<string> = new Set(["avatarUrl", "aboutMe"]);
+/** The optional feature switches of Settings that a paired phone may toggle: on or off, each one the owner's own choice. */
+const PHONE_SWITCHES: Readonly<Record<string, ReadonlySet<string>>> = {
+  features: new Set(["skillsLibrary"]),
+};
+
+/** True when `body` sets only named feature switches, each to true or false. */
+function isPhoneSwitchPatch(body: unknown): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  const groups = Object.entries(body);
+  return groups.length > 0 && groups.every(([group, switches]) => {
+    const names = Object.hasOwn(PHONE_SWITCHES, group) ? PHONE_SWITCHES[group] : undefined;
+    if (!names || typeof switches !== "object" || switches === null || Array.isArray(switches)) return false;
+    const entries = Object.entries(switches);
+    return entries.length > 0 && entries.every(([name, value]) => names.has(name) && typeof value === "boolean");
+  });
+}
+
+const PHONE_IMAGE_SLOT_FIELDS: ReadonlySet<string> = new Set(["provider", "model"]);
+const PHONE_MEDIA_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
+  imageGen: new Set(["primary", "fallback", "provider", "maxPerTurn", "complexity"]),
+  videoGen: new Set(["provider", "model", "maxPerTurn", "dailyUsd"]),
+};
+
+/** True when `body` sets only which provider and model make images and clips and their caps. The keys, the custom address
+ * and every other field stay closed (`provider` only as null, which puts Automatic back): a choice reaches only an address the computer already holds. Values go on to the
+ * same schemas as the desktop's save. */
+function isPhoneMediaPatch(body: unknown): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  const groups = Object.entries(body);
+  return groups.length > 0 && groups.every(([group, fields]) => {
+    const names = Object.hasOwn(PHONE_MEDIA_FIELDS, group) ? PHONE_MEDIA_FIELDS[group] : undefined;
+    if (!names || typeof fields !== "object" || fields === null || Array.isArray(fields)) return false;
+    const entries = Object.entries(fields);
+    return entries.length > 0 && entries.every(([name, value]) => names.has(name) && (
+      group === "imageGen" && name === "provider"
+        ? value === null
+        : group === "imageGen" && (name === "primary" || name === "fallback")
+        ? value === null || (typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((key) => PHONE_IMAGE_SLOT_FIELDS.has(key)))
+        : true
+    ));
+  });
+}
+
+/** True when `body` is exactly `{ profile }` with the owner's own photo and/or About me as strings: the settings besides keys a paired phone may change. */
+function isPhoneProfilePatch(body: unknown): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== "profile") return false;
+  const profile = (body as { profile: unknown }).profile;
+  if (typeof profile !== "object" || profile === null || Array.isArray(profile)) return false;
+  const entries = Object.entries(profile);
+  return entries.length > 0 && entries.every(([field, value]) => PHONE_PROFILE_FIELDS.has(field) && typeof value === "string");
+}
 export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, browserCleanup, browserLive, browserRuntime, usedBrowserSessions, decider,
@@ -136,6 +190,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     }
     if ((method === "PUT" || method === "PATCH") && path === "/api/config") {
       const body = await readBody(req);
+      const pairedDevice = fromPairedDevice(req, auth);
+      if (pairedDevice && !isPhoneKeyPatch(body) && !isPhoneProfilePatch(body) && !isPhoneSwitchPatch(body) && !isPhoneMediaPatch(body)) {
+        return json(res, 403, { error: "From a phone, only API keys, your profile photo, About me, optional features and the image and video models can be changed. Change other settings on your computer." });
+      }
       if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
       if (deps.cloudTeam && patch.browserEngine?.egress?.proxy !== undefined && !(auth.kind === "session" && auth.session.teamRole === "owner")) {

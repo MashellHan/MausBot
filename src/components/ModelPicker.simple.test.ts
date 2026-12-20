@@ -463,6 +463,30 @@ describe("the model picker in Simple mode", () => {
     expect(atDefault).toContain('data-simple-effort-auto="true" class="px-2 pb-1 text-[12px] leading-4 text-ink-tertiary">Recommended. Effort is picked per message.</p>');
   });
 
+  it("shows Persistent with its hint only on supporting models", () => {
+    const codexEngine: InstanceInfo = {
+      ...fixture.instances[0]!,
+      instanceId: "codex",
+      driverKind: "codex",
+      displayName: "Codex",
+      models: {
+        default: "gpt-5.4",
+        options: [
+          { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", effortLevels: ["low", "max", "persistent"] },
+          { id: "gpt-5.3", label: "GPT-5.3", effortLevels: ["low", "medium", "high", "xhigh", "max"] },
+        ],
+      },
+    };
+    fixture.instances = [codexEngine];
+    const astra = open(bot("persistent", "codex", "gpt-6.3-astra"));
+    const band = region(menu(astra.html), "data-simple-effort-band");
+    expect(band).toMatch(/aria-pressed="true"[^>]*>Persistent<\/button>/);
+    expect(band).toContain("Keeps working on long tasks.");
+    fixture.values = [];
+    const plain = open(bot("max", "codex", "gpt-5.3"));
+    expect(thinking(plain).levels).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  });
+
   it("names the model on the Simple chip, quiet until hovered; thinking and route stay in its tooltip and the menu", () => {
     const chip = render(bot("high")).nodes.find((node) => node.props["data-tour"] === "model")!;
     const markup = renderToStaticMarkup(chip);

@@ -5,7 +5,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { mcpSignInLink, type McpSignInStatus } from "@/lib/mcp-sign-in";
-import { hostedMcpApp, mcpServerConnected, type HostedApp, type HostedConnections, type HostedMcpAppId } from "@/lib/hosted-mcp-apps";
+import { hostedEntry, hostedMcpApp, mcpServerConnected, type HostedApp, type HostedConnections, type HostedMcpAppId } from "@/lib/hosted-mcp-apps";
 import type { Action, Bot } from "@/state/store";
 
 import { HostedMcpIcon } from "./HostedMcpIcon";
@@ -191,8 +191,7 @@ export function HostedMcpAppCard({
   onConnectHosted: (app: HostedApp) => void;
   renderSignIn: (server: McpServerListing) => ReactNode;
 }) {
-  const hostedOf = (server: McpServerListing) => isRemoteMcpListing(server) ? hostedMcpApp(server) : undefined;
-  const server = servers?.find((listed) => hostedOf(listed) === app);
+  const server = hostedEntry(app, servers ?? [], signingIn);
   const connected = Boolean(connections?.[app.id]);
   const result = server && probe[server.name];
   const failed = error || (cardFailure?.id === app.id ? cardFailure.message : null) || (result && !result.ok ? result.error : null);

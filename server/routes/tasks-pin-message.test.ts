@@ -46,6 +46,7 @@ function populateLongThread(threadId: string, markerId: string) {
 async function serve(store: Store): Promise<string> {
   const deps = {
     store,
+    mayEditFolders: () => true,
     cloudHome: false,
     desktopManaged: true,
     hostedWorkspace: false,

@@ -104,6 +104,7 @@ function createFixture(overrides: Partial<TaskRouteDeps> = {}) {
 
   const deps: TaskRouteDeps = {
     store,
+    mayEditFolders: () => true,
     sideConversations: { get: spies.sideGet, drop: spies.sideDrop },
     cloudHome: false,
     desktopManaged: true,
