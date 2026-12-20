@@ -141,21 +141,37 @@ const watched = (warm: WarmEngine): boolean => warm.threadId !== undefined && se
 const unwatchedFirst = (engines: Array<[string, WarmEngine]>): Array<[string, WarmEngine]> =>
   [...engines.filter(([, warm]) => !watched(warm)), ...engines.filter(([, warm]) => watched(warm))];
 
-/** A person opened or read a conversation: its idle engines become the most recently used. */
+/** A person opened or read a conversation: its idle engines become the most recently used, and any active idle close
+ * timer for a used engine is renewed so actively reading or typing in the chat does not kill the warm process mid-thought. */
 function touchWarm(threadId: string): void {
   const touched = [...warmEngines].filter(([, warm]) => warm.threadId === threadId);
   for (const [key, warm] of touched) {
     warmEngines.delete(key);
     warmEngines.set(key, warm);
+    if (warm.spare?.()) continue;
+    const entry = armed.get(key);
+    if (!entry || !entry.engine.idle()) continue;
+    const policy = entry.policy ?? entry.engine.policy;
+    const now = Date.now();
+    const ms = policy ? engineIdleMs(threadId, policy, engineMemory, now) : entry.ms;
+    scheduleIdleClose(key, ms, entry.engine, now, policy, true);
   }
 }
 onThreadSeen(touchWarm);
 
 /** Every per-chat engine idle now, with when it went idle: what the timer tracks. */
-const armed = new Map<string, { engine: WarmEngine; since: number; timer: ReturnType<typeof setTimeout> }>();
+const armed = new Map<string, { engine: WarmEngine; since: number; ms: number; policy?: SessionIdlePolicy; timer: ReturnType<typeof setTimeout>; handle: ReturnType<typeof setTimeout> }>();
 
-/** Closes an idle engine after `ms`, or sooner on a small box or past the idle engine cap once another engine goes idle after it. */
-export function armIdleClose(key: string, ms: number, engine: WarmEngine, now: number = Date.now()): ReturnType<typeof setTimeout> {
+function scheduleIdleClose(
+  key: string,
+  ms: number,
+  engine: WarmEngine,
+  now: number,
+  policy: SessionIdlePolicy | undefined,
+  keepHandle: boolean,
+): ReturnType<typeof setTimeout> {
+  const previous = armed.get(key);
+  if (previous) clearTimeout(previous.timer);
   const timer = setTimeout(() => {
     if (armed.get(key)?.timer !== timer) return;
     armed.delete(key);
@@ -163,7 +179,19 @@ export function armIdleClose(key: string, ms: number, engine: WarmEngine, now: n
     engine.close();
   }, ms);
   timer.unref?.();
-  armed.set(key, { engine, since: now, timer });
+  armed.set(key, { engine, since: now, ms, policy, timer, handle: keepHandle && previous ? previous.handle : timer });
+  return timer;
+}
+
+/** Closes an idle engine after `ms`, or sooner on a small box or past the idle engine cap once another engine goes idle after it. */
+export function armIdleClose(
+  key: string,
+  ms: number,
+  engine: WarmEngine,
+  now: number = Date.now(),
+  policy: SessionIdlePolicy | undefined = engine.policy,
+): ReturnType<typeof setTimeout> {
+  const timer = scheduleIdleClose(key, ms, engine, now, policy, false);
   keepWarm(key, engine);
   return timer;
 }
@@ -171,7 +199,8 @@ export function armIdleClose(key: string, ms: number, engine: WarmEngine, now: n
 export function stopIdleClose(key: string, timer: ReturnType<typeof setTimeout> | null): void {
   if (timer) clearTimeout(timer);
   const entry = armed.get(key);
-  if (timer && entry && entry.timer !== timer) return;
+  if (timer && entry && entry.timer !== timer && entry.handle !== timer) return;
+  if (entry) clearTimeout(entry.timer);
   warmEngines.delete(key);
   armed.delete(key);
 }
@@ -187,11 +216,14 @@ export function sweepIdleEngines(
   const factor = memory.roomFactor?.() ?? memory.headroom(), short = memory.shortOfRoom?.() ?? false;
   if (factor >= 1 && !short) return 0;
   let closed = 0;
-  for (const [key, { engine, since }] of armed) {
+  for (const [key, entry] of armed) {
+    const { engine, since } = entry;
+    const policy = entry.policy ?? engine.policy;
     // No longer idle (a turn took it again, or it ended): its driver arms it again when it next goes idle.
-    if (!engine.idle()) { armed.delete(key); continue; }
-    if (!engine.threadId || !engine.policy || (engine.held?.() && !short)) continue;
-    if (!engine.spare?.() && now - since < engineIdleMs(engine.threadId, engine.policy, { enabled: true, headroom: () => factor, roomFactor: () => factor }, now, boxBytes)) continue;
+    if (!engine.idle()) { clearTimeout(entry.timer); armed.delete(key); continue; }
+    if (!engine.threadId || !policy || (engine.held?.() && !short)) continue;
+    if (!engine.spare?.() && now - since < engineIdleMs(engine.threadId, policy, { enabled: true, headroom: () => factor, roomFactor: () => factor }, now, boxBytes)) continue;
+    clearTimeout(entry.timer);
     armed.delete(key);
     warmEngines.delete(key);
     engine.close();
@@ -240,13 +272,19 @@ export function prestartAllowed(box: Pick<BoxMemory, "bytes"> = boxMemory(), mem
  * the configured time scaled by the room left (memory and, under a pids limit, processes; down to a tenth). An engine whose
  * cold start is expensive keeps EXPENSIVE_IDLE_MS (watched) or EXPENSIVE_UNWATCHED_IDLE_MS (unwatched) instead while the
  * room holds one more of the largest engines beside it (roomBesideIdle); the sweep shortens it again as soon as it does
- * not, and admission stops it first when another engine needs the room. Elsewhere the configured time: with no memory to
- * read there, nothing could shorten a longer one later.
+ * not, and admission stops it first when another engine needs the room. Where the memory gate is off (macOS/Windows
+ * desktop), an expensive engine still keeps `expensiveIdleMs` while available memory holds one more largest engine above
+ * the memory floor, falling back to `idleMs` under memory pressure.
  */
 export function engineIdleMs(threadId: string, policy: SessionIdlePolicy,
   memory: Pick<EngineMemory, "enabled" | "headroom"> & Partial<{ roomFactor: () => number }> = engineMemory, now: number = Date.now(),
-  boxBytes: number = boxMemory().bytes): number {
-  if (!memory.enabled) return policy.idleMs;
+  boxBytes: number = boxMemory().bytes, available: () => number = availableMemory): number {
+  if (!memory.enabled) {
+    if (policy.expensiveIdleMs !== undefined && boxBytes > SMALL_BOX_BYTES && available() - memoryFloor(boxBytes) >= ENGINE_MAX_BYTES) {
+      return policy.expensiveIdleMs;
+    }
+    return policy.idleMs;
+  }
   const factor = memory.roomFactor?.() ?? memory.headroom();
   const roomy = policy.expensiveIdleMs !== undefined && roomBesideIdle(factor, boxBytes);
   if (!seenWithin(threadId, WATCHED_MS, now)) {

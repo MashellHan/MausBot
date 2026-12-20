@@ -149,6 +149,23 @@ describe("harness MCP capability proxy", () => {
     await expect(harnessMcpRequest(frame("tools/list"), connection())).resolves.toMatchObject({ error: { code: -32603, message: expect.stringContaining("paused") } });
   });
 
+  it("preserves server HTTP 500 timeout/abort errors verbatim instead of rewriting them as connection interruptions", async () => {
+    const textOf = (answer: unknown) => (answer as { result: { content: Array<{ text: string }> } }).result.content[0]!.text;
+    const click = frame("tools/call", { name: "agent_browser_click", arguments: { selector: "@e1" } });
+    status = 500;
+    payload = { error: "Timeout 10000ms exceeded. waiting for locator('button') to be visible" };
+    const httpTimeout = textOf(await harnessMcpRequest(click, connection()));
+    expect(httpTimeout).toContain("Timeout 10000ms exceeded. waiting for locator('button') to be visible");
+    expect(httpTimeout).toContain("select_computer");
+    expect(httpTimeout).not.toContain("Browser connection was interrupted");
+
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("fetch failed"); }));
+    try {
+      const transport = textOf(await harnessMcpRequest(click, connection()));
+      expect(transport).toContain("Browser connection was interrupted");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it.each(["https://example.com", "http://127.0.0.1.evil.test", "http://user:pass@127.0.0.1", "http://127.0.0.1/path", "http://127.0.0.1/#secret"])("never sends its capability to invalid harness URL %s", async (badUrl) => {
     const count = requests.length;
     await expect(harnessMcpRequest(frame("tools/call"), { url: badUrl, token: "private", kind: "browser" })).resolves.toMatchObject({ result: { isError: true } });
