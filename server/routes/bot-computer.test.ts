@@ -84,6 +84,7 @@ async function createFixture(options: {
       holdKey: () => ("holdKey" in options ? options.holdKey! : "bot-1"),
       takeRefusal: () => options.takeRefusal ?? null,
       armed: () => options.armed ?? false,
+      computerKind: () => "vm",
     },
     computerControl: {
       snapshot: () => makeSnapshot({ held: options.held ?? false }),
@@ -178,7 +179,7 @@ describe("createBotComputerRoutes", () => {
 
     const taken = await call("POST", "/api/bots/bot-1/computer/control", { action: "take" });
     expect(taken.status).toBe(200);
-    expect(take).toHaveBeenCalledWith("bot-1");
+    expect(take).toHaveBeenCalledWith("bot-1", "vm");
 
     const leased = await call("POST", "/api/bots/bot-1/computer/control", {
       action: "take",
@@ -186,7 +187,7 @@ describe("createBotComputerRoutes", () => {
     });
     expect(leased.status).toBe(200);
     expect(leased.body.acquired).toBe(true);
-    expect(acquireLease).toHaveBeenCalledWith("bot-1", "lease_1234567890abcd", { armed: false });
+    expect(acquireLease).toHaveBeenCalledWith("bot-1", "lease_1234567890abcd", { armed: false, computer: "vm" });
 
     expect((await call("POST", "/api/bots/bot-1/computer/control", {
       action: "check",

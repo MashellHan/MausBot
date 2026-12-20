@@ -8999,7 +8999,6 @@
   "serverError.routine.deliver": "Solo una routine del bot può inviare al riepilogo",
   "serverError.secret.alreadySaved": "questo segreto era già stato salvato",
   "serverError.secret.cloudOwnerOnly": "Solo il proprietario di questo Cloud può inserire questo segreto.",
-  "serverError.secret.conversationOwnerOnly": "Solo la persona a cui appartiene questa conversazione può inserire questo segreto.",
   "serverError.secret.credentialDismissed": "questa richiesta di credenziali è stata respinta",
   "serverError.secret.credentialSavingFromPhone": "questa credenziale è attualmente in fase di salvataggio da un telefono",
   "serverError.secret.credentialSuperseded": "questa richiesta di credenziali è stata sostituita da una nuova",

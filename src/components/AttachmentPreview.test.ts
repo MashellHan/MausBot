@@ -26,6 +26,7 @@ import {
   useLocalFileSave,
   wrappedImageIndex,
 } from "./AttachmentPreview";
+import { messageFileOutsideWorkspace } from "./outside-workspace-probe";
 
 describe("externalImageHost", () => {
   it("names only the host a blocked image would come from", () => {
@@ -217,6 +218,34 @@ describe("Show in folder for a file outside the workspace", () => {
     vi.stubGlobal("window", { ogb: { revealInFolder: vi.fn(), remoteClient: { active: true } } });
     try {
       expect(render("/Users/maus/_draft/ollama-gen.js")).toContain(">/Users/maus/_draft/ollama-gen.js</code>");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("messageFileOutsideWorkspace", () => {
+  it("maps an outside_workspace refusal to true and an openable path to false", async () => {
+    const refused = () => new Response(JSON.stringify({ code: "outside_workspace" }), { status: 403, headers: { "content-type": "application/json" } });
+    const opened = () => new Response(new Blob(["x"]), { status: 200, headers: { "content-type": "text/plain" } });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockImplementationOnce(async () => refused())
+      .mockImplementationOnce(async () => opened()));
+    const message = { threadId: "t", messageId: "m" };
+    try {
+      await expect(messageFileOutsideWorkspace("C:\\outside\\a.js", message, new AbortController().signal)).resolves.toEqual({ outside: true, canOpenOutside: false });
+      await expect(messageFileOutsideWorkspace("inside/a.js", message, new AbortController().signal)).resolves.toEqual({ outside: false, canOpenOutside: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("messageFileOutsideWorkspace on a file the owner may open by itself", () => {
+  it("passes on the route's canOpenOutside", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "outside_workspace", canOpenOutside: true }), { status: 403, headers: { "content-type": "application/json" } })));
+    try {
+      await expect(messageFileOutsideWorkspace("H:\\project\\board.png", { threadId: "t", messageId: "m" }, new AbortController().signal)).resolves.toEqual({ outside: true, canOpenOutside: true });
     } finally {
       vi.unstubAllGlobals();
     }
