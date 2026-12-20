@@ -754,6 +754,10 @@ export function createLocalUsageProvider({ file = DEFAULT_LOCAL_FILE,
   });
   return {
     async get(): Promise<LocalUsageResponse> {
+      const mergedPromise = readMerged();
+      const githubPromise = readGithub();
+      const contributionsPromise = readContributions();
+      const teamPrPromise = effectiveTeamPr.getOptional();
       let local: LocalUsageResponse;
       try {
         const info = await stat(file);
@@ -781,10 +785,9 @@ export function createLocalUsageProvider({ file = DEFAULT_LOCAL_FILE,
           ) as LocalUsageResponse["windows"] : null,
         } : unavailable;
       }
-      const merged = await readMerged();
-      const github = await readGithub();
-      const contributions = await readContributions();
-      const teamPr = await effectiveTeamPr.getOptional();
+      const [merged, github, contributions, teamPr] = await Promise.all([
+        mergedPromise, githubPromise, contributionsPromise, teamPrPromise,
+      ]);
       return {
         ...local,
         ...(merged ? { merged } : {}),

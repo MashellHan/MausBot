@@ -259,9 +259,18 @@ export function parseContributionSnapshot(value: unknown, now = Date.now()): Loc
 }
 
 type Entry = { provider: "github" | "ado"; source: LocalContributionSource; day: LocalContributionDay | undefined };
+type MetricKey = "knownPrs" | "knownCommits";
+type AccountedTable = Record<LocalUsageCategory, Record<MetricKey, boolean>>;
+type PreparedEntry = Entry & { qualified: LocalContributionCounts; accounted: AccountedTable };
 type Aggregate = LocalContributionCounts & { coverage: LocalUsageCoverage; missingDays: string[];
   categories: Record<LocalUsageCategory, LocalContributionCounts>;
   repositories: LocalContributionRepositories };
+
+function addSafe(total: number, value: number): number {
+  const result = total + value;
+  if (!Number.isSafeInteger(result) || result > MAX_SAFE) throw new Error("Contribution count overflow");
+  return result;
+}
 
 function combine(values: LocalContributionCounts[]): LocalContributionCounts {
   return { prs: exact(values.map((value) => value.prs)), knownPrs: known(values.map((value) => value.knownPrs)),
@@ -277,27 +286,56 @@ function qualified(entry: Entry): LocalContributionCounts {
     commits: exactDay ? value.commits : null, knownCommits: value.knownCommits };
 }
 
-function accountedCategory(entry: Entry, category: LocalUsageCategory, metric: "knownPrs" | "knownCommits"): boolean {
+const FALSE_ACCOUNTED: AccountedTable = {
+  work: { knownPrs: false, knownCommits: false },
+  personal: { knownPrs: false, knownCommits: false },
+  unclassified: { knownPrs: false, knownCommits: false },
+};
+
+function computeAccounted(entry: Entry): AccountedTable {
   const value = entry.day, coverage = entry.source.coverage;
   if (!value || !coverage.identityVerified || !coverage.paginationComplete ||
       (entry.source.status !== "ready" && entry.source.status !== "partial" &&
         (entry.source.status !== "stale" || !entry.source.provenance?.sourceCapturedAt)) ||
-      (value.status !== "ready" && value.status !== "partial")) return false;
-  const uncertain = metric === "knownCommits" && coverage.eligibilityUncertainDays?.includes(value.day);
+      (value.status !== "ready" && value.status !== "partial")) return FALSE_ACCOUNTED;
   const scoped = coverage.eligibilityUncertainDaysByCategory;
-  if (uncertain && (!scoped || scoped[category].includes(value.day))) return false;
-  const categoryRows = value.repositories.filter((row) => row.category === category);
-  if (categoryRows.some((row) => (row.status !== "ready" && row.status !== "partial") || row[metric] === null)) return false;
-  if (value[metric] === null) return Boolean(uncertain && scoped);
-  return value.repositories.every((row) => (row.status === "ready" || row.status === "partial") &&
-    (row[metric] !== null || (uncertain && scoped?.[row.category].includes(value.day)))) &&
-    sum(value.repositories.filter((row) => row[metric] !== null).map((row) => row[metric]!)) === value[metric];
+  const commitUncertain = Boolean(coverage.eligibilityUncertainDays?.includes(value.day));
+  const scopedUncertain = {
+    work: Boolean(commitUncertain && scoped?.work.includes(value.day)),
+    personal: Boolean(commitUncertain && scoped?.personal.includes(value.day)),
+    unclassified: Boolean(commitUncertain && scoped?.unclassified.includes(value.day)),
+  };
+  const prCatBad = { work: false, personal: false, unclassified: false };
+  const commitCatBad = { work: false, personal: false, unclassified: false };
+  let allPrOk = true, allCommitOk = true, prSum = 0, commitSum = 0;
+  for (const row of value.repositories) {
+    const rowOk = row.status === "ready" || row.status === "partial";
+    if (!rowOk || row.knownPrs === null) { prCatBad[row.category] = true; allPrOk = false; }
+    else prSum = addSafe(prSum, row.knownPrs);
+    if (!rowOk || row.knownCommits === null) {
+      commitCatBad[row.category] = true;
+      if (!rowOk || !scopedUncertain[row.category]) allCommitOk = false;
+    } else commitSum = addSafe(commitSum, row.knownCommits);
+  }
+  const prExact = value.knownPrs !== null && allPrOk && prSum === value.knownPrs;
+  const commitExact = value.knownCommits === null ? Boolean(commitUncertain && scoped) : allCommitOk && commitSum === value.knownCommits;
+  return Object.fromEntries(CATEGORIES.map((category) => [category, {
+    knownPrs: !prCatBad[category] && prExact,
+    knownCommits: !(commitUncertain && (!scoped || scopedUncertain[category])) && !commitCatBad[category] && commitExact,
+  }])) as AccountedTable;
 }
 
-function aggregate(entries: Entry[]): Aggregate {
-  const totals = combine(entries.map(qualified));
+function accumulateCounts(target: LocalContributionCounts, delta: LocalContributionCounts): void {
+  target.prs = target.prs !== null && delta.prs !== null ? addSafe(target.prs, delta.prs) : null;
+  target.knownPrs = delta.knownPrs === null ? target.knownPrs : target.knownPrs === null ? delta.knownPrs : addSafe(target.knownPrs, delta.knownPrs);
+  target.commits = target.commits !== null && delta.commits !== null ? addSafe(target.commits, delta.commits) : null;
+  target.knownCommits = delta.knownCommits === null ? target.knownCommits : target.knownCommits === null ? delta.knownCommits : addSafe(target.knownCommits, delta.knownCommits);
+}
+
+function aggregate(entries: PreparedEntry[]): Aggregate {
+  const totals = combine(entries.map((entry) => entry.qualified));
   const observed = entries.filter((entry) => entry.day && entry.source.coverage.identityVerified);
-  const complete = entries.length > 0 && entries.every((entry) => qualified(entry).prs !== null && qualified(entry).commits !== null);
+  const complete = entries.length > 0 && entries.every((entry) => entry.qualified.prs !== null && entry.qualified.commits !== null);
   const repositoryComplete = complete && observed.every((entry) => entry.day!.repositories.every((row) =>
     row.status === "ready" && row.prs !== null && row.commits !== null));
   const categories = Object.fromEntries(CATEGORIES.map((category) => [category, [] as LocalContributionCounts[]])) as
@@ -305,13 +343,12 @@ function aggregate(entries: Entry[]): Aggregate {
   const repositories = new Map<string, LocalContributionRepositories["rows"][number]>();
   let unattributedPrs = 0, unattributedCommits = 0;
   for (const entry of observed) {
-    const sourceDay = entry.day!;
-    const rows = sourceDay.repositories;
+    const sourceDay = entry.day!, rows = sourceDay.repositories, value = entry.qualified, host = entry.source.account.host.toLowerCase();
+    let accountedPrs = 0, accountedCommits = 0;
     for (const row of rows) {
-      const key = JSON.stringify([entry.provider, entry.source.account.host.toLowerCase(), row.id]);
+      const key = JSON.stringify([entry.provider, host, row.id]);
       const prior = repositories.get(key);
       if (prior && (prior.category !== row.category || prior.name !== row.name)) throw new Error("Repository identity changed within capture");
-      const value = qualified(entry);
       const qualifiedRow: LocalContributionCounts = {
         prs: value.prs === null || row.status !== "ready" ? null : row.prs,
         knownPrs: row.knownPrs,
@@ -319,11 +356,11 @@ function aggregate(entries: Entry[]): Aggregate {
         knownCommits: row.knownCommits,
       };
       categories[row.category].push(qualifiedRow);
-      repositories.set(key, { id: key, name: row.name, category: row.category,
-        ...combine([...(prior ? [prior] : []), qualifiedRow]), comparison: { prs: null, commits: null } });
+      if (prior) accumulateCounts(prior, qualifiedRow);
+      else repositories.set(key, { id: key, name: row.name, category: row.category, ...qualifiedRow, comparison: { prs: null, commits: null } });
+      if (row.knownPrs !== null) accountedPrs = addSafe(accountedPrs, row.knownPrs);
+      if (row.knownCommits !== null) accountedCommits = addSafe(accountedCommits, row.knownCommits);
     }
-    const accountedPrs = known(rows.map((row) => row.knownPrs)) ?? 0;
-    const accountedCommits = known(rows.map((row) => row.knownCommits)) ?? 0;
     if (sourceDay.knownPrs !== null) unattributedPrs += sourceDay.knownPrs - accountedPrs;
     if (sourceDay.knownCommits !== null) unattributedCommits += sourceDay.knownCommits - accountedCommits;
   }
@@ -337,9 +374,9 @@ function aggregate(entries: Entry[]): Aggregate {
       ? sum(categories[category].map((row) => row.prs!)) : null,
     commits: repositoryComplete && categories[category].every((row) => row.commits !== null)
       ? sum(categories[category].map((row) => row.commits!)) : null,
-    knownPrs: !categories[category].length && entries.length > 0 && entries.every((entry) => accountedCategory(entry, category, "knownPrs"))
+    knownPrs: !categories[category].length && entries.length > 0 && entries.every((entry) => entry.accounted[category].knownPrs)
       ? 0 : known(categories[category].map((row) => row.knownPrs)),
-    knownCommits: !categories[category].length && entries.length > 0 && entries.every((entry) => accountedCategory(entry, category, "knownCommits"))
+    knownCommits: !categories[category].length && entries.length > 0 && entries.every((entry) => entry.accounted[category].knownCommits)
       ? 0 : known(categories[category].map((row) => row.knownCommits)),
   }])) as Record<LocalUsageCategory, LocalContributionCounts>;
   const rows = [...repositories.values()].sort((a, b) => (b.knownPrs ?? 0) - (a.knownPrs ?? 0) || a.name.localeCompare(b.name));
@@ -349,6 +386,29 @@ function aggregate(entries: Entry[]): Aggregate {
     repositories: { coverage: !observed.length ? "unavailable" : repositoryComplete ? "ready" : "partial", rows,
       unattributedPrs: totals.knownPrs === null ? null : unattributedPrs,
       unattributedCommits: totals.knownCommits === null ? null : unattributedCommits, sharedCommits: 0 } };
+}
+
+function mergePeriodRepositories(daily: Aggregate[], combined: LocalContributionCounts): LocalContributionRepositories {
+  const repositories = new Map<string, LocalContributionRepositories["rows"][number]>();
+  let anyObserved = false, repositoryComplete = daily.length > 0, unattributedPrs = 0, unattributedCommits = 0;
+  for (const dayRow of daily) {
+    const repoDay = dayRow.repositories;
+    if (repoDay.coverage !== "unavailable") anyObserved = true;
+    if (repoDay.coverage !== "ready") repositoryComplete = false;
+    if (repoDay.unattributedPrs !== null) unattributedPrs += repoDay.unattributedPrs;
+    if (repoDay.unattributedCommits !== null) unattributedCommits += repoDay.unattributedCommits;
+    for (const row of repoDay.rows) {
+      const prior = repositories.get(row.id);
+      if (prior) {
+        if (prior.category !== row.category || prior.name !== row.name) throw new Error("Repository identity changed within capture");
+        accumulateCounts(prior, row);
+      } else repositories.set(row.id, { ...row, comparison: { prs: null, commits: null } });
+    }
+  }
+  const rows = [...repositories.values()].sort((a, b) => (b.knownPrs ?? 0) - (a.knownPrs ?? 0) || a.name.localeCompare(b.name));
+  return { coverage: !anyObserved ? "unavailable" : repositoryComplete ? "ready" : "partial", rows,
+    unattributedPrs: combined.knownPrs === null ? null : unattributedPrs,
+    unattributedCommits: combined.knownCommits === null ? null : unattributedCommits, sharedCommits: 0 };
 }
 
 function percentage(current: number | null, previous: number | null): LocalUsagePeriodChange {
@@ -370,21 +430,30 @@ export function aggregateContributionSnapshot(snapshot: LocalContributionSnapsho
   const end = snapshot.github.operationWindow.endDay;
   const dates = Array.from({ length: 60 }, (_, index) => shift(end, index - 59));
   const dayMaps = new Map(sources.map(({ source }) => [source, new Map(source.days.map((row) => [row.day, row]))]));
-  const on = (date: string): Entry[] => sources.map(({ provider, source }) => ({ provider, source,
-    day: dayMaps.get(source)?.get(date) }));
+  const preparedByDate = new Map<string, PreparedEntry[]>();
+  const on = (date: string): PreparedEntry[] => {
+    const existing = preparedByDate.get(date);
+    if (existing) return existing;
+    const entries = sources.map(({ provider, source }) => {
+      const base: Entry = { provider, source, day: dayMaps.get(source)?.get(date) };
+      return { ...base, qualified: qualified(base), accounted: computeAccounted(base) };
+    });
+    preparedByDate.set(date, entries);
+    return entries;
+  };
   const dateAggregate = new Map(dates.map((date) => [date, aggregate(on(date))]));
   const aggregatePeriod = (period: number, ending: string) => {
     const start = shift(ending, 1 - period);
-    const entries = Array.from({ length: period }, (_, index) => on(shift(start, index)));
-    const daily = entries.map(aggregate);
+    const periodDates = Array.from({ length: period }, (_, index) => shift(start, index));
+    const daily = periodDates.map((date) => dateAggregate.get(date) ?? aggregate(on(date)));
     const combined = combine(daily);
     const categories = Object.fromEntries(CATEGORIES.map((category) => [category, combine(daily.map((row) => row.categories[category]))])) as
       Record<LocalUsageCategory, LocalContributionCounts>;
-    const repositories = aggregate(entries.flat());
-    const missingDays = entries.flatMap((rows, index) => rows.some((row) => !row.day) ? [shift(start, index)] : []);
+    const repositories = mergePeriodRepositories(daily, combined);
+    const missingDays = periodDates.filter((_date, index) => daily[index]!.missingDays.length > 0);
     const coverage: LocalUsageCoverage = !daily.some((row) => row.coverage !== "unavailable") ? "unavailable"
       : daily.every((row) => row.coverage === "ready") ? "ready" : "partial";
-    return { ...combined, coverage, categories, repositories: repositories.repositories,
+    return { ...combined, coverage, categories, repositories,
       missingDays, startDay: start, endDay: ending };
   };
   const sourceCutoffs = sources.map(({ provider, source }) => Date.parse(source.provenance?.sourceCutoffAt ??
@@ -397,15 +466,19 @@ export function aggregateContributionSnapshot(snapshot: LocalContributionSnapsho
     const current = aggregatePeriod(period, end), previous = aggregatePeriod(period, shift(current.startDay, -1));
     const previousStart = previous.startDay, previousEnd = previous.endDay;
     const observations = Array.from({ length: period * 2 }, (_, index) => on(shift(previousStart, index))).flat();
-    const knownChange = (metric: "knownPrs" | "knownCommits") => observations.length > 0 && observations.every(({ source, day }) =>
+    const windowAccounted = Object.fromEntries(CATEGORIES.map((category) => [category, {
+      knownPrs: observations.length > 0 && observations.every((entry) => entry.accounted[category].knownPrs),
+      knownCommits: observations.length > 0 && observations.every((entry) => entry.accounted[category].knownCommits),
+    }])) as AccountedTable;
+    const knownChange = (metric: MetricKey) => observations.length > 0 && observations.every(({ source, day }) =>
       source.coverage.identityVerified && source.coverage.paginationComplete &&
       (source.status === "ready" || source.status === "partial" ||
         source.status === "stale" && Boolean(source.provenance?.sourceCapturedAt)) && day &&
       (metric === "knownPrs" || !source.coverage.eligibilityUncertainDays?.includes(day.day)) &&
       (day.status === "ready" || day.status === "partial") && day[metric] !== null)
       ? percentage(current[metric], previous[metric]) : null;
-    const knownCategoryChange = (category: LocalUsageCategory, metric: "knownPrs" | "knownCommits") =>
-      observations.length > 0 && observations.every((entry) => accountedCategory(entry, category, metric))
+    const knownCategoryChange = (category: LocalUsageCategory, metric: MetricKey) =>
+      windowAccounted[category][metric]
         ? percentage(current.categories[category][metric], previous.categories[category][metric]) : null;
     const compare = (value: LocalContributionCounts, prior: LocalContributionCounts) => ({
       prs: percentage(value.prs, prior.prs), commits: percentage(value.commits, prior.commits),
@@ -414,9 +487,9 @@ export function aggregateContributionSnapshot(snapshot: LocalContributionSnapsho
     return [String(period), { ...current, days: period, asOf,
       repositories: { ...current.repositories, rows: current.repositories.rows.map((row) => {
         const prior = priorRepos.get(row.id);
-        const knownRepoChange = (metric: "knownPrs" | "knownCommits") =>
-          observations.length > 0 && (!prior || prior.category === row.category) &&
-          observations.every((entry) => accountedCategory(entry, row.category, metric))
+        const sameCategory = !prior || prior.category === row.category;
+        const knownRepoChange = (metric: MetricKey) =>
+          sameCategory && windowAccounted[row.category][metric]
             ? percentage(row[metric], prior ? prior[metric] : 0) : null;
         return { ...row,
           comparison: compare(row, prior ?? { prs: previous.coverage === "ready" ? 0 : null,
@@ -500,16 +573,54 @@ export function aggregateContributionSnapshot(snapshot: LocalContributionSnapsho
       repositories: sixty.repositories }, trend: history.slice(-30), history };
 }
 
+function contributionStatus(
+  meta: { minSourceCapture: number; anyObserved: boolean; hasStaleSource: boolean; allReady: boolean },
+  now: number,
+): LocalUsageStatus {
+  return !meta.anyObserved ? "unavailable"
+    : now - meta.minSourceCapture > STALE_MS || meta.hasStaleSource ? "stale"
+      : meta.allReady ? "ready" : "partial";
+}
+
 export function createLocalContributionsReader(file = join(homedir(), ".local", "share", "mymausbot", "usage", "contributions-v2.json"),
   now: () => number = Date.now) {
+  let cached: {
+    ino: number; size: number; mtimeMs: number; ctimeMs: number;
+    minSourceCapture: number; maxInstant: number; anyObserved: boolean; hasStaleSource: boolean; allReady: boolean;
+    response: LocalContributionsResponse;
+  } | null = null;
   return async (): Promise<LocalContributionsResponse> => {
     try {
       const info = await stat(file);
-      if (!info.isFile() || info.size > MAX_FILE_BYTES) return unavailable();
+      if (!info.isFile() || info.size > MAX_FILE_BYTES) { cached = null; return unavailable(); }
+      const currentNow = now();
+      if (cached && cached.ino === info.ino && cached.size === info.size &&
+          cached.mtimeMs === info.mtimeMs && cached.ctimeMs === info.ctimeMs) {
+        if (cached.maxInstant > currentNow + 300_000) return unavailable();
+        const nextStatus = contributionStatus(cached, currentNow);
+        return cached.response.status === nextStatus ? cached.response : { ...cached.response, status: nextStatus };
+      }
       const bytes = await readFile(file);
-      if (bytes.length > MAX_FILE_BYTES) return unavailable();
-      return aggregateContributionSnapshot(parseContributionSnapshot(JSON.parse(bytes.toString("utf8")), now()), now());
+      if (bytes.length > MAX_FILE_BYTES) { cached = null; return unavailable(); }
+      const snapshot = parseContributionSnapshot(JSON.parse(bytes.toString("utf8")), currentNow);
+      const response = aggregateContributionSnapshot(snapshot, currentNow);
+      const sourceCaptures = [snapshot.github, snapshot.ado].flatMap((envelope) =>
+        envelope.sources.map((item) => Date.parse(item.provenance?.sourceCapturedAt ?? envelope.capturedAt)));
+      cached = {
+        ino: info.ino, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs,
+        minSourceCapture: Math.min(...sourceCaptures),
+        maxInstant: Math.max(Date.parse(snapshot.github.capturedAt), Date.parse(snapshot.ado.capturedAt)),
+        anyObserved: (response.history ?? []).some((row) => row.coverage !== "unavailable"),
+        hasStaleSource: (response.sourceCoverage?.stale ?? 0) > 0,
+        allReady: response.sourceCoverage !== null && response.sourceCoverage.total > 0 &&
+          response.sourceCoverage.ready === response.sourceCoverage.total &&
+          snapshot.github.collection.complete && snapshot.ado.collection.complete &&
+          (response.history ?? []).every((row) => row.coverage === "ready"),
+        response,
+      };
+      return response;
     } catch {
+      cached = null;
       return unavailable();
     }
   };
