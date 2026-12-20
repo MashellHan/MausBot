@@ -46,7 +46,7 @@ export function MicrophoneSetting() {
   };
   const unavailable = !listing && listFailed;
   const missing = chosen && !microphones.some((microphone) => microphone.id === chosen);
-  const missingLabel = listing ? t("voice.microphone.notConnected") : unavailable ? t("voice.microphone.chosen") : t("home.loading");
+  const missingLabel = listing ? t("voice.microphone.notConnected") : unavailable ? t("voice.microphone.chosen") : t("botOverview.loading");
   const picker = (
     <Select size="sm" aria-label={t("voice.microphone")} value={chosen} onChange={(event) => chooseMicrophone(event.target.value)}>
       <option value="">{t("voice.microphone.default")}</option>
