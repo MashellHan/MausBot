@@ -1186,7 +1186,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const heldSystem = () => sessionSystem(support, init, instanceId, turn);
 
             await backgroundEnds.get(threadId); const cursor = turn.sessionReset ? null : support.backgroundWork ? support.backgroundWork.resumeCursor(turn.resumeCursor, session.sessionId) : typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
-            let promptTurn = turn; if (toolCallLoopContinued(turn)) promptTurn = { ...turn, system: undefined, systemStable: undefined, systemVolatile: undefined };
+            let promptTurn = turn; if (toolCallLoopContinued(turn)) promptTurn = { ...turn, system: undefined, systemStable: undefined, systemVolatile: undefined, systemVolatileSections: undefined };
             let rebuiltFromReplay = false; const staleBearer = bearers.changed(threadId, cursor, mcpServers);
             for (;;) {
               const liveSessionId = session.sessionId;
@@ -1350,6 +1350,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               ...(typeof turnForSplit.system === "string" ? { system: sanitizeSystem(turnForSplit.system) } : {}),
               ...(typeof turnForSplit.systemStable === "string" ? { systemStable: sanitizeSystem(turnForSplit.systemStable) } : {}),
               ...(typeof turnForSplit.systemVolatile === "string" ? { systemVolatile: sanitizeSystem(turnForSplit.systemVolatile) } : {}),
+              ...(turnForSplit.systemVolatileSections ? { systemVolatileSections: turnForSplit.systemVolatileSections.map((section) => ({ ...section, text: sanitizeSystem(section.text) })) } : {}),
             } : turnForSplit;
             const promptInputSource = sanitizeSystem && typeof promptTurn.system === "string"
               ? { ...promptTurn, system: sanitizeSystem(promptTurn.system) }

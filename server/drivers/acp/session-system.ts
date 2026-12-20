@@ -23,6 +23,8 @@ export interface TurnPrompt {
   split: { key: string; receipt: PromptSplitReceipt; previous: PromptSplitReceipt | null } | null;
 }
 
+const OBSERVED_RE_ANCHOR_TURNS = 24;
+
 export function turnPrompt(
   scope: string,
   key: { threadId: string; sessionId: string },
@@ -36,11 +38,15 @@ export function turnPrompt(
   const receiptKey = JSON.stringify([key.threadId, key.sessionId]);
   const previous = readPromptSplitReceipt(scope, receiptKey);
   const perTurnVolatile = Boolean(turn.mentionTurn);
+  const effectiveReAnchor = reAnchorAfterTurns > 0 && (system !== undefined || previous?.lastUsed !== undefined)
+    ? Math.max(reAnchorAfterTurns, OBSERVED_RE_ANCHOR_TURNS)
+    : reAnchorAfterTurns;
+  const splitOptions = { ignoreAvailabilityJitter: true, volatileSections: turn.systemVolatileSections };
   if (system !== undefined) {
     const stable = keyedStable(turn) ?? halves.stable;
-    const { note, receipt } = splitSessionNote(stable, halves.volatile, previous, perTurnVolatile, reAnchorAfterTurns, turn.systemRoster, { ignoreAvailabilityJitter: true });
+    const { note, receipt } = splitSessionNote(stable, halves.volatile, previous, perTurnVolatile, effectiveReAnchor, turn.systemRoster, splitOptions);
     return { input: { ...promptTurn, system: "" }, note, split: { key: receiptKey, receipt, previous } };
   }
-  const composed = splitSessionPrompt(halves.stable, halves.volatile, previous, promptTurn.system, promptTurn.text, perTurnVolatile, reAnchorAfterTurns, { ignoreAvailabilityJitter: true });
+  const composed = splitSessionPrompt(halves.stable, halves.volatile, previous, promptTurn.system, promptTurn.text, perTurnVolatile, effectiveReAnchor, splitOptions);
   return { input: { ...promptTurn, system: "", text: composed.text }, note: "", split: { key: receiptKey, receipt: composed.receipt, previous } };
 }

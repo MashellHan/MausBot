@@ -12,6 +12,7 @@ import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 import { EMAIL_SLUG } from "../shared/email.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
+export type VolatilePromptSection = PromptPart;
 export type PromptSection = PromptPart & { bytes: number };
 
 export function botSessionConfigHash(config: readonly (string | null)[], soul?: string, agentInstructions?: string): string {
@@ -115,7 +116,7 @@ export function buildSystemPrompt(
   parts: PromptPart[],
   agents?: { env?: Record<string, string | undefined> },
   opts?: { replyStyle?: ReplyStyle; rules?: string; agentInstructions?: string },
-): { text: string; sections: PromptSection[]; stable: string; stableLayout: Array<[string, number, string]>; volatile: string; roster: string } {
+): { text: string; sections: PromptSection[]; stable: string; stableLayout: Array<[string, number, string]>; volatile: string; volatileSections: VolatilePromptSection[]; roster: string } {
   const instructions = opts?.agentInstructions?.trim();
   const ordered: PromptPart[] = [
     { id: "persona", label: "Identity", text: persona },
@@ -138,7 +139,8 @@ export function buildSystemPrompt(
     sections.filter((section) => VOLATILE_SECTIONS.has(section.id) === volatile).map((section) => section.text).join("");
   const roster = sections.find((section) => section.id === ROSTER_SECTION)?.text ?? "";
   const stableLayout = sections.filter((section) => !VOLATILE_SECTIONS.has(section.id)).map((section): [string, number, string] => [section.id, section.text.length, section.label]);
-  return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), stableLayout, volatile: halves(true), roster };
+  const volatileSections = sections.filter((section) => VOLATILE_SECTIONS.has(section.id)).map(({ id, label, text }) => ({ id, label, text }));
+  return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), stableLayout, volatile: halves(true), volatileSections, roster };
 }
 
 // "box" is Boat's persisted kind literal.
