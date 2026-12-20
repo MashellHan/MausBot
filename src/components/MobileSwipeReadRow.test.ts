@@ -337,4 +337,48 @@ describe("MobileSwipeReadRow", () => {
     });
     expect(row.hasAttribute("data-swipe-row-open")).toBe(false);
   });
+
+  it("resets revealed and dragging state when enabled becomes false and re-enabled", async () => {
+    await renderRow({ enabled: true, unread: true });
+    const btn = container.querySelector<HTMLElement>("[data-chat-btn]")!;
+
+    await act(async () => {
+      dispatchTouch(btn, "touchstart", [{ identifier: 1, clientX: 20, clientY: 100 }]);
+      vi.advanceTimersByTime(300);
+      dispatchTouch(btn, "touchmove", [{ identifier: 1, clientX: 72, clientY: 100 }]);
+      dispatchTouch(btn, "touchend", [], [{ identifier: 1, clientX: 72, clientY: 100 }]);
+    });
+    expect(container.querySelector("[data-swipe-row]")?.hasAttribute("data-swipe-row-open")).toBe(true);
+
+    await renderRow({ enabled: false, unread: true });
+    expect(container.querySelector("[data-swipe-row]")).toBeNull();
+
+    await renderRow({ enabled: true, unread: true });
+    const row = container.querySelector<HTMLElement>("[data-swipe-row]")!;
+    expect(row.hasAttribute("data-swipe-row-open")).toBe(false);
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(false);
+    expect(container.querySelector<HTMLElement>("[data-chat-btn]")!.parentElement!.style.transform).toBe("");
+  });
+
+  it("cancels and resets drag when touchmove carries a different touch identifier", async () => {
+    const { onToggleUnread } = await renderRow({ enabled: true, unread: false });
+    const row = container.querySelector<HTMLElement>("[data-swipe-row]")!;
+    const btn = container.querySelector<HTMLElement>("[data-chat-btn]")!;
+
+    await act(async () => {
+      dispatchTouch(btn, "touchstart", [{ identifier: 10, clientX: 20, clientY: 100 }]);
+      vi.advanceTimersByTime(100);
+      dispatchTouch(btn, "touchmove", [{ identifier: 10, clientX: 60, clientY: 100 }]);
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(true);
+
+    await act(async () => {
+      dispatchTouch(btn, "touchmove", [{ identifier: 99, clientX: 220, clientY: 100 }]);
+      dispatchTouch(btn, "touchend", [], [{ identifier: 99, clientX: 220, clientY: 100 }]);
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(false);
+    expect(row.hasAttribute("data-swipe-row-open")).toBe(false);
+    expect(btn.parentElement!.style.transform).toBe("");
+    expect(onToggleUnread).not.toHaveBeenCalled();
+  });
 });

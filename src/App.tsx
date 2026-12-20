@@ -368,6 +368,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     }
     hideDrawer();
     if (notificationsOpen) dispatch({ type: "toggleNotifications", open: false });
+    if (activeView !== "chat") dispatch({ type: "showChat" });
     setPwaProfileOpen(true);
   }, [activeView, dispatch, hideDrawer, notificationsOpen, openDrawer]);
 
@@ -589,7 +590,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     pluginsOpen;
   const nativeViewOverlayOpen = drawerOpen || blockingModalOpen;
   const drawerSwipe = useMobileDrawerSwipe({
-    enabled: !sidebarInline && !calendarFocus && !blockingModalOpen && !miniAppRunnerFocus,
+    enabled:
+      !sidebarInline &&
+      !calendarFocus &&
+      !blockingModalOpen &&
+      !miniAppRunnerFocus &&
+      !pwaProfileActive &&
+      !pwaNotificationsPage,
     drawerOpen,
     onOpen: openDrawer,
     onClose: hideDrawer,

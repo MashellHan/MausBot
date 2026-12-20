@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createElement, useReducer, type ReactNode } from "react";
+import { act, createElement, useReducer, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,6 +75,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLocale("en");
   setActivePwaAuth(PWA_AUTH);
   vi.stubGlobal(
@@ -135,6 +136,7 @@ afterEach(() => {
   host.remove();
   setActivePwaAuth(null);
   vi.unstubAllGlobals();
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLocale("en");
 });
 
@@ -189,5 +191,67 @@ describe("App Remote PWA bottom tab navigation", () => {
     expect(botRow).not.toBeNull();
     flushSync(() => botRow!.click());
     expect(host.querySelector("[data-pwa-bottom-nav]")).toBeNull();
+  });
+
+  it("keeps Profile open without snapping back when tapped from Mini Apps, blocks drawer swipe on Profile/Notifications, and restores back button on Announcements", async () => {
+    const swipeRight = (target: EventTarget) => {
+      const mkList = (points: Array<{ identifier: number; clientX: number; clientY: number }>) =>
+        Object.assign(points, { item: (i: number) => points[i] ?? null });
+      const fire = (type: string, touches: Array<{ identifier: number; clientX: number; clientY: number }>, changed = touches) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: mkList(touches) });
+        Object.defineProperty(event, "changedTouches", { value: mkList(changed) });
+        target.dispatchEvent(event);
+      };
+      fire("touchstart", [{ identifier: 1, clientX: 20, clientY: 160 }]);
+      fire("touchmove", [{ identifier: 1, clientX: 160, clientY: 162 }]);
+      fire("touchend", [], [{ identifier: 1, clientX: 160, clientY: 162 }]);
+    };
+
+    await act(async () => {
+      root.render(createElement(App));
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('button[aria-label="Open bot list"]')?.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-pwa-tab="mini-apps"]')?.click();
+    });
+    expect(current.activeView).toBe("mini-apps");
+
+    // Tap Profile directly from Mini Apps: must switch activeView to chat and stay on Profile after effects flush.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-pwa-tab="profile"]')?.click();
+    });
+    expect(current.activeView).toBe("chat");
+    expect(host.querySelector('[data-testid="pwa-profile-view"]')).not.toBeNull();
+    expect(host.querySelector('[data-pwa-tab="profile"]')?.getAttribute("aria-current")).toBe("page");
+
+    // Swiping right on Profile full-screen view must not pull open the sidebar drawer.
+    await act(async () => {
+      swipeRight(host.querySelector('[data-testid="pwa-profile-view"]')!);
+    });
+    expect(host.querySelector('[data-pwa-tab="profile"]')?.getAttribute("aria-current")).toBe("page");
+    expect(host.querySelector('[data-sidebar-root]')?.getAttribute("data-sidebar-open")).not.toBe("true");
+
+    // Swiping right on Notifications full-screen view must not pull open the sidebar drawer.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-pwa-tab="notifications"]')?.click();
+    });
+    expect(host.querySelector('[data-testid="pwa-notifications-view"]')).not.toBeNull();
+    await act(async () => {
+      swipeRight(host.querySelector('[data-testid="pwa-notifications-view"]')!);
+    });
+    expect(host.querySelector('[data-pwa-tab="notifications"]')?.getAttribute("aria-current")).toBe("page");
+    expect(host.querySelector('[data-sidebar-root]')?.getAttribute("data-sidebar-open")).not.toBe("true");
+
+    // Navigating to Announcements hides bottom nav and shows the top-left back/menu trigger.
+    await act(async () => {
+      send!({ type: "toggleNotifications", open: false });
+      send!({ type: "showAnnouncements" });
+    });
+    expect(current.activeView).toBe("announcements");
+    expect(host.querySelector("[data-pwa-bottom-nav]")).toBeNull();
+    expect(host.querySelector('button[aria-label="Open bot list"]')).not.toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type TouchEvent } from "react";
 import { BellDot, CheckCheck } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { markBotRead } from "@/lib/folder-read";
@@ -49,6 +49,7 @@ export function resolveSwipeRowRelease(offsetPx: number, vx: number): "trigger" 
 }
 
 interface TouchGesture {
+  touchId: number;
   startX: number;
   startY: number;
   lastX: number;
@@ -57,6 +58,14 @@ interface TouchGesture {
   offset: number;
   fromRevealed: boolean;
   axis: "none" | "horizontal" | "vertical";
+}
+
+function findTouchById(list: TouchEvent<HTMLDivElement>["touches"], id: number) {
+  for (let i = 0; i < list.length; i += 1) {
+    const touch = list[i];
+    if (touch && touch.identifier === id) return touch;
+  }
+  return null;
 }
 
 export function MobileSwipeReadRow({
@@ -76,6 +85,15 @@ export function MobileSwipeReadRow({
   const gestureRef = useRef<TouchGesture | null>(null);
   const suppressClickUntilRef = useRef(0);
 
+  useEffect(() => {
+    if (!enabled) {
+      gestureRef.current = null;
+      setOffset(0);
+      setRevealed(false);
+      setDragging(false);
+    }
+  }, [enabled]);
+
   if (!enabled) return <>{children}</>;
 
   const label = t(unread ? "sidebar.bot.simple.markRead" : "sidebar.bot.simple.markUnread");
@@ -85,6 +103,7 @@ export function MobileSwipeReadRow({
     if (event.touches.length !== 1) { gestureRef.current = null; setDragging(false); return; }
     const touch = event.touches[0]!;
     gestureRef.current = {
+      touchId: touch.identifier,
       startX: touch.clientX, startY: touch.clientY, lastX: touch.clientX, lastTime: Date.now(),
       vx: 0, offset: revealed ? REVEAL_WIDTH : 0, fromRevealed: revealed, axis: "none",
     };
@@ -93,11 +112,11 @@ export function MobileSwipeReadRow({
   const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
     if (!gesture) return;
-    if (event.touches.length !== 1) {
+    const touch = event.touches.length === 1 ? findTouchById(event.touches, gesture.touchId) : null;
+    if (!touch) {
       gestureRef.current = null; setDragging(false); setOffset(gesture.fromRevealed ? REVEAL_WIDTH : 0);
       return;
     }
-    const touch = event.touches[0]!;
     const dx = touch.clientX - gesture.startX;
     const dy = touch.clientY - gesture.startY;
     if (gesture.axis === "vertical") return;
@@ -127,8 +146,16 @@ export function MobileSwipeReadRow({
 
   const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
+    if (!gesture) { setDragging(false); return; }
+    if (!findTouchById(event.changedTouches, gesture.touchId)) {
+      if (findTouchById(event.touches, gesture.touchId)) return;
+      gestureRef.current = null;
+      setDragging(false);
+      setOffset(gesture.fromRevealed ? REVEAL_WIDTH : 0);
+      return;
+    }
     gestureRef.current = null;
-    if (!gesture || gesture.axis !== "horizontal") { setDragging(false); return; }
+    if (gesture.axis !== "horizontal") { setDragging(false); return; }
     event.stopPropagation();
     const now = Date.now();
     suppressClickUntilRef.current = now + CLICK_SUPPRESS_MS;
