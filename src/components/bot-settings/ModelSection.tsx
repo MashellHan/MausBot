@@ -13,7 +13,7 @@ import { BackupReasoning } from "../BackupReasoning";
 import { backupNote } from "@/lib/engine-rail";
 import { MAX_CONCURRENT_BOT_THREADS } from "../../../shared/bot-threads";
 
-export function ModelSection({ bot }: { bot: Bot }) {
+export function ModelSection({ bot, defaultsMode = false }: { bot: Bot; defaultsMode?: boolean }) {
   const { state, dispatch } = useStore();
   const { draft } = useBotEditor();
   const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
@@ -44,6 +44,7 @@ export function ModelSection({ bot }: { bot: Bot }) {
       </div>
 
       <EffortRow
+        allowPersistent={!defaultsMode}
         bot={bot}
         className="rounded-xl bg-card p-4"
         label={
