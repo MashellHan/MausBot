@@ -10,6 +10,8 @@ import {
   splitSessionNote,
   splitSessionPrompt,
   stripAvailabilityVolatileNoise,
+  VOLATILE_CONTEXT_CLEARED_NOTE,
+  VOLATILE_SECTION_DIFF_NOTE_PREFIX,
   volatileContextNote,
   withContextNote,
   writePromptSplitReceipt,
@@ -282,4 +284,99 @@ it("tells a session that holds the stable half that the volatile half was cleare
   const previous = promptSplitFingerprints("stable one", "the open task");
   expect(splitSessionNote("stable two", "", previous).note).toContain("have been cleared");
   expect(splitSessionNote("stable two", "", promptSplitFingerprints("stable one", "")).note).toBe("");
+});
+
+describe("per-section volatile diffing", () => {
+  const memory = { id: "memory", label: "Memory", text: "Memory:\n" + "m".repeat(23_683) };
+  const files = { id: "files", label: "Files", text: "Files:\n" + "f".repeat(4_678) };
+  const outstandingA = { id: "outstanding", label: "Outstanding work", text: "Outstanding:\n- check build\n" + "o".repeat(572) };
+  const outstandingB = { id: "outstanding", label: "Outstanding work", text: "Outstanding:\n- check build\n- ship fix\n" + "o".repeat(561) };
+  const skill = { id: "skill-instructions", label: "Skill instructions", text: "Skill instructions:\n" + "s".repeat(880) };
+  const join = (list: ReadonlyArray<{ text: string }>) => list.map((s) => s.text).join("");
+
+  it("drops per-turn volatile resend from ~30KB to <1.5KB when only outstanding or skill-instructions changes", () => {
+    const baseSections = [memory, files, outstandingA];
+    const first = splitSessionNote("stable", join(baseSections), null, false, 24, undefined, { volatileSections: baseSections });
+    const fullBytes = Buffer.byteLength(first.note, "utf8");
+    expect(fullBytes).toBeGreaterThan(28_500);
+
+    // Identical sections -> 0 bytes.
+    const same = splitSessionNote("stable", join(baseSections), first.receipt, false, 24, undefined, { volatileSections: baseSections });
+    expect(same.note).toBe("");
+
+    // Only outstanding changes -> memory (23.7KB) and files (4.7KB) are NOT resent.
+    const updatedSections = [memory, files, outstandingB];
+    const edited = splitSessionNote("stable", join(updatedSections), same.receipt, false, 24, undefined, { volatileSections: updatedSections });
+    expect(edited.note).toContain(VOLATILE_SECTION_DIFF_NOTE_PREFIX);
+    expect(edited.note).toContain("ship fix");
+    expect(edited.note).not.toContain("m".repeat(100));
+    expect(edited.note).not.toContain("f".repeat(100));
+    expect(Buffer.byteLength(edited.note, "utf8")).toBeLessThan(1_500);
+
+    // Mounting skill-instructions sends only the newly added section.
+    const withSkill = [memory, files, outstandingB, skill];
+    const mounted = splitSessionNote("stable", join(withSkill), edited.receipt, false, 24, undefined, { volatileSections: withSkill });
+    expect(mounted.note).toContain("Skill instructions:");
+    expect(mounted.note).not.toContain("ship fix");
+    expect(mounted.note).not.toContain("m".repeat(100));
+    expect(Buffer.byteLength(mounted.note, "utf8")).toBeLessThan(1_500);
+
+    // Unmounting skill-instructions emits a compact cleared notice, never resending memory/files.
+    const unmounted = splitSessionNote("stable", join(updatedSections), mounted.receipt, false, 24, undefined, { volatileSections: updatedSections });
+    expect(unmounted.note).toContain('The earlier "Skill instructions" context note no longer applies and has been cleared.');
+    expect(unmounted.note).not.toContain("m".repeat(100));
+    expect(Buffer.byteLength(unmounted.note, "utf8")).toBeLessThan(500);
+  });
+
+  it("handles full clear, mentionTurn without resending memory, availability jitter, and legacy receipt upgrade", () => {
+    const busy = { id: "availability", label: "Team availability", text: teammateAvailabilityPrompt([{ id: "b1", name: "Ada", busy: true }]) };
+    const free = { id: "availability", label: "Team availability", text: teammateAvailabilityPrompt([{ id: "b1", name: "Ada", busy: false }]) };
+    const mentions = { id: "mentions", label: "Mentions", text: "Tagged: @Ada" };
+    const initial = [memory, mentions, busy];
+    const first = splitSessionNote("stable", join(initial), null, false, 24, undefined, {
+      ignoreAvailabilityJitter: true, volatileSections: initial,
+    });
+
+    // Only availability flipped -> 0 bytes.
+    const flipped = [memory, mentions, free];
+    const jitter = splitSessionNote("stable", join(flipped), first.receipt, false, 24, undefined, {
+      ignoreAvailabilityJitter: true, volatileSections: flipped,
+    });
+    expect(jitter.note).toBe("");
+
+    // mentionTurn=true forces only mentions to resend, keeping 23.7KB memory omitted.
+    const mention = splitSessionNote("stable", join(flipped), jitter.receipt, true, 24, undefined, {
+      ignoreAvailabilityJitter: true, volatileSections: flipped,
+    });
+    expect(mention.note).toContain("Tagged: @Ada");
+    expect(mention.note).not.toContain("m".repeat(100));
+    expect(Buffer.byteLength(mention.note, "utf8")).toBeLessThan(500);
+
+    // Clearing all non-ignored sections emits VOLATILE_CONTEXT_CLEARED_NOTE once.
+    const cleared = splitSessionNote("stable", free.text, mention.receipt, false, 24, undefined, {
+      ignoreAvailabilityJitter: true, volatileSections: [free],
+    });
+    expect(cleared.note).toBe(VOLATILE_CONTEXT_CLEARED_NOTE);
+    const stillCleared = splitSessionNote("stable", free.text, cleared.receipt, false, 24, undefined, {
+      ignoreAvailabilityJitter: true, volatileSections: [free],
+    });
+    expect(stillCleared.note).toBe("");
+
+    // Legacy receipt without volatileSections falls back safely and writes section digests for subsequent turns.
+    const legacy = promptSplitFingerprints("stable", join([memory, outstandingA]));
+    const upgraded = splitSessionNote("stable", join([memory, outstandingB]), legacy, false, 24, undefined, {
+      volatileSections: [memory, outstandingB],
+    });
+    expect(upgraded.note).toContain("replaces any earlier copy");
+    expect(upgraded.receipt.volatileSections).toHaveProperty("memory");
+    expect(upgraded.receipt.volatileSections).toHaveProperty("outstanding");
+
+    // Round-trip volatileSections/volatileLabels via disk receipt and drop malformed maps.
+    const scope = "test-driver", key = randomUUID();
+    writePromptSplitReceipt(scope, key, upgraded.receipt);
+    expect(readPromptSplitReceipt(scope, key)).toEqual(upgraded.receipt);
+    writePromptSplitReceipt(scope, key, { ...upgraded.receipt, volatileSections: { memory: 123 } } as unknown as PromptSplitReceipt);
+    expect(readPromptSplitReceipt(scope, key)?.volatileSections).toBeUndefined();
+    deletePromptSplitReceipt(scope, key);
+  });
 });

@@ -45,7 +45,8 @@ export function stageAntigravitySkills(turn: SendTurnInput, profile: string, nat
   const stagedFiles: string[] = [];
   for (const file of new Set(turn.skillFiles ?? [])) {
     const quoted = JSON.stringify(file);
-    if (!PROMPT_FIELDS.some((field) => result[field]?.includes(quoted))) continue;
+    if (!PROMPT_FIELDS.some((field) => result[field]?.includes(quoted))
+      && !result.systemVolatileSections?.some((section) => section.text.includes(quoted))) continue;
     const source = dirname(file);
     const files: Array<{ path: string; content: Buffer; executable: boolean }> = [];
     let bytes = 0;
@@ -96,8 +97,13 @@ export function stageAntigravitySkills(turn: SendTurnInput, profile: string, nat
     }
     stagedFiles.push(join(target, "SKILL.md"));
     rememberStagedSource(join(target, "SKILL.md"), file);
+    const replacement = JSON.stringify(join(target, "SKILL.md"));
     for (const field of PROMPT_FIELDS) {
-      if (result[field] !== undefined) result[field] = result[field]!.replaceAll(quoted, JSON.stringify(join(target, "SKILL.md")));
+      if (result[field] !== undefined) result[field] = result[field]!.replaceAll(quoted, replacement);
+    }
+    if (result.systemVolatileSections) {
+      result.systemVolatileSections = result.systemVolatileSections.map((section) =>
+        section.text.includes(quoted) ? { ...section, text: section.text.replaceAll(quoted, replacement) } : section);
     }
   }
   result.skillFiles = stagedFiles;

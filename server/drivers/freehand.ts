@@ -441,7 +441,7 @@ export const FreehandDriver: ProviderDriver<FreehandConfig> = {
           turn.system,
           turn.text,
           Boolean(turn.mentionTurn),
-          PROMPT_RE_ANCHOR_TURNS,
+          PROMPT_RE_ANCHOR_TURNS, { volatileSections: turn.systemVolatileSections },
         );
         promptText = split.text;
         pendingReceipt = { key, receipt: split.receipt };
@@ -503,7 +503,7 @@ export const FreehandDriver: ProviderDriver<FreehandConfig> = {
                 turn.system,
                 "",
                 Boolean(turn.mentionTurn),
-                PROMPT_RE_ANCHOR_TURNS,
+                PROMPT_RE_ANCHOR_TURNS, { volatileSections: turn.systemVolatileSections },
               );
               try {
                 writePromptSplitReceipt("freehand", key, split.receipt);
