@@ -12,6 +12,7 @@ import { VoiceCallPauseSetting } from "../VoiceCallPauseSetting";
 import { LiveDefaultVoiceSetting, ReadAloudDefaultVoiceSetting } from "../VoiceDefaultsSetting";
 import { VoiceEveryReplySetting } from "../VoiceEveryReplySetting";
 import { VoicePlaybackRateSetting } from "../VoicePlaybackRateSetting";
+import { MicrophoneSetting } from "../MicrophoneSetting";
 import { BuiltInCustomHeaders } from "../OpenAiCompatCustomHeaders";
 import { BuiltInReplyWait, LmStudioServer, OtherOpenAiCompatServers } from "../OpenAiCompatServers";
 import { OllamaServer } from "../OllamaServer";
@@ -118,6 +119,7 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
         {id === "voice" && <VoicePlaybackRateSetting />}
         {id === "voice" && <VoiceCallPauseSetting />}
         {id === "voice" && <VoiceEveryReplySetting />}
+        {id === "voice" && <MicrophoneSetting />}
       </div>
     </section>
   );
@@ -195,6 +197,7 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
                   {id === "voice" && <VoicePlaybackRateSetting />}
                   {id === "voice" && <VoiceCallPauseSetting />}
                   {id === "voice" && <VoiceEveryReplySetting />}
+                  {id === "voice" && <MicrophoneSetting />}
                 </div>
               </SettingsFoldRow>
             );
