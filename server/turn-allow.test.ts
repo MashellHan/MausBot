@@ -107,6 +107,65 @@ describe("TurnAllowStore", () => {
       answerBlock.indexOf("const execThreadId ="),
     );
   });
+
+  it("isolates parallel room slots when clearing a thread and wires stop/close/resolved teardowns in server/index.ts", () => {
+    const store = new TurnAllowStore();
+    const roomThread = "room-1";
+    const slotA = "room-1:slot-a";
+    const slotB = "room-1:slot-b";
+    store.grant(slotA, "turn-a", "tool:claude:read");
+    store.stagePending(slotA, "req-a", "turn-a", "tool:claude:grep");
+    store.grant(slotB, "turn-b", "tool:claude:read");
+    store.stagePending(slotB, "req-b", "turn-b", "tool:claude:glob");
+
+    // Clearing one slot (or timeout resolving one request) never touches a sibling slot in the same room.
+    store.clearTurn(slotA);
+    expect(store.allows(slotA, "turn-a", "tool:claude:read")).toBe(false);
+    expect(store.consumePending(slotA, "req-a")).toBeUndefined();
+    expect(store.allows(slotB, "turn-b", "tool:claude:read")).toBe(true);
+    expect(store.consumePending(slotB, "req-b")).toEqual({
+      threadId: slotB,
+      turnId: "turn-b",
+      toolKey: "tool:claude:glob",
+    });
+
+    // Clearing the public room thread also preserves sibling parallel slot grants.
+    store.grant(roomThread, "turn-pub", "tool:claude:read");
+    store.clearTurn(roomThread);
+    expect(store.allows(roomThread, "turn-pub", "tool:claude:read")).toBe(false);
+    expect(store.allows(slotB, "turn-b", "tool:claude:read")).toBe(true);
+
+    const serverSource = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const slice = (startMarker: string, endMarker: string) => {
+      const start = serverSource.indexOf(startMarker);
+      const end = serverSource.indexOf(endMarker, start + startMarker.length);
+      expect(start, `missing ${startMarker}`).toBeGreaterThan(-1);
+      expect(end, `missing ${endMarker}`).toBeGreaterThan(start);
+      return serverSource.slice(start, end);
+    };
+
+    // 1. closeOpenApprovals clears only the passed threadId (preserving sibling room slots).
+    const closeBlock = slice("function closeOpenApprovals(", "\nfunction requestBehavior(");
+    expect(closeBlock).toContain("turnAllows.clearTurn(threadId);");
+    expect(closeBlock).not.toContain("turnAllows.clearTurn(roomThreadId)");
+
+    // 2. interruptDirectThread and interruptParkedTurn clear turnAllows synchronously before awaiting interruptTurn.
+    const directInterrupt = slice("async function interruptDirectThread(", "\nasync function interruptParkedTurn(");
+    expect(directInterrupt.indexOf("turnAllows.clearTurn(threadId, liveTurnByThread.get(threadId));")).toBeGreaterThan(-1);
+    expect(directInterrupt.indexOf("turnAllows.clearTurn(threadId, liveTurnByThread.get(threadId));")).toBeLessThan(
+      directInterrupt.indexOf(".adapter.interruptTurn(threadId)"),
+    );
+    const parkedInterrupt = slice("async function interruptParkedTurn(", "\nasync function interruptAllDirectThreads(");
+    expect(parkedInterrupt.indexOf("turnAllows.clearTurn(threadId, liveTurnByThread.get(threadId));")).toBeGreaterThan(-1);
+    expect(parkedInterrupt.indexOf("turnAllows.clearTurn(threadId, liveTurnByThread.get(threadId));")).toBeLessThan(
+      parkedInterrupt.indexOf(".adapter.interruptTurn(threadId)"),
+    );
+
+    // 3. request.resolved consumes pending turn-allows for event.threadId (and publicThreadId when distinct).
+    const resolvedBlock = slice('case "request.resolved": {', 'case "turn.retrying":');
+    expect(resolvedBlock).toContain("turnAllows.consumePending(event.threadId, event.requestId);");
+    expect(resolvedBlock).toContain("turnAllows.consumePending(publicThreadId, event.requestId)");
+  });
 });
 
 import { autoVerdict } from "./auto-approve.ts";

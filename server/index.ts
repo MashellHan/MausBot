@@ -2337,6 +2337,7 @@ async function interruptDirectThread(botId: string, threadId: string, cause?: st
   const generation = directTurnGenerationByThread.get(threadId);
   cancelDirectTurnDispatch(botId, threadId);
   revokeInternalCapabilitiesForThread(threadId);
+  turnAllows.clearTurn(threadId, liveTurnByThread.get(threadId));
   // Keep the generation fence so a replacement turn's approvals are never closed here.
   await (owner ? runningTurnInstance(owner, threadId) : null)?.adapter.interruptTurn(threadId);
   if (directTurnGenerationByThread.get(threadId) === generation) closeOpenApprovals(threadId, keepSkillBatches);
@@ -2347,6 +2348,7 @@ async function interruptParkedTurn(botId: string, threadId: string): Promise<voi
   const generation = directTurnGenerationByThread.get(threadId);
   cancelDirectTurnDispatch(botId, threadId);
   revokeInternalCapabilitiesForThread(threadId);
+  turnAllows.clearTurn(threadId, liveTurnByThread.get(threadId));
   await (owner ? runningTurnInstance(owner, threadId) : null)?.adapter.interruptTurn(threadId);
   if (directTurnGenerationByThread.get(threadId) === generation) closeOpenApprovals(threadId);
 }
@@ -4928,6 +4930,7 @@ async function respondToCard(input: {
 
 function closeOpenApprovals(threadId: string, keepSkillBatches = false): void {
   const roomThreadId = publicRoomThreadId(threadId);
+  turnAllows.clearTurn(threadId);
   prunePendingCommandRules(pendingCommandRules, askMessageByRequest, threadId, roomThreadId);
   cancelPeerApprovalsForThread(threadId); cancelYourComputerAsks(threadId); computerAsks?.asks.cancel(threadId);
   for (const message of store.messagesFor(roomThreadId)) {
@@ -6659,7 +6662,12 @@ bus.subscribe((event: RuntimeEvent) => {
       break;
     }
     case "request.resolved": {
-      if (event.requestId) { pendingCommandRules.delete(`${event.threadId}:${event.requestId}`); pendingCommandRules.delete(`${publicThreadId}:${event.requestId}`); }
+      if (event.requestId) {
+        pendingCommandRules.delete(`${event.threadId}:${event.requestId}`);
+        pendingCommandRules.delete(`${publicThreadId}:${event.requestId}`);
+        turnAllows.consumePending(event.threadId, event.requestId);
+        if (publicThreadId !== event.threadId) turnAllows.consumePending(publicThreadId, event.requestId);
+      }
       if (event.requestId) askCards.settleWaitingOnPersonChips(publicThreadId, event);
       const waiting = bot ?? (speaker ? store.bot(speaker.botId) : undefined);
       if (bot && turnWaitedOnPerson(store.taskByThread(bot.id, event.threadId))) {

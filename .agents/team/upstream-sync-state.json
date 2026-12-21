@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "cb92e03f8a85a0213c9b12f530f21c0baa35006b",
-  "lastSyncedUpstreamTag": "v0.1.212-43-gcb92e03f8a",
-  "lastSyncedAt": "2026-12-20",
+  "lastSyncedUpstreamSha": "a227aaf37b518e173c0a81a146ed89b6ae01c901",
+  "lastSyncedUpstreamTag": "v0.1.213-1-ga227aaf37b",
+  "lastSyncedAt": "2026-12-21",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -8276,6 +8276,24 @@
       "decision": "SKIPPED",
       "forkPrs": [],
       "reason": "Batch 22: 1 blank-line removal for upstream server/request-auth.ts 1,001-line overshoot (no behavior change; fork keeps server/request-auth.ts at 994 <= 1,000)."
+    },
+    {
+      "upstreamPrs": [
+        "#10299"
+      ],
+      "upstreamSha": "7e949472ab",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 23: upstream release 0.1.213 version bump, ratchet tightening, and Dutch (nl) hash refresh (fork maintains 16 locales without nl); whitelisted SKIPPED."
+    },
+    {
+      "upstreamPrs": [
+        "#10236"
+      ],
+      "upstreamSha": "a227aaf37b",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 23: modifies 14 absent embedded-platform and SDK files (server/platform/*, packages/mausbot-sdk/*, server/routes/license.ts) introduced by held Q33 (#10112)."
     }
   ],
   "historicalGapBackfill": {
