@@ -46,12 +46,26 @@ export function rememberedTeamSignIn(): string | null {
   try { return globalThis.localStorage?.getItem(TEAM_SIGN_IN_KEY) ?? null; } catch { return null; }
 }
 
-export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise<SessionState> {
+export const SESSION_READ_TIMEOUT_MS = 9_000;
+
+export async function readSessionState(
+  fetchImpl: typeof fetch = fetch,
+  options?: { timeoutMs?: number },
+): Promise<SessionState> {
   let res: Response;
+  const timeoutMs = options?.timeoutMs ?? SESSION_READ_TIMEOUT_MS;
+  const controller = typeof AbortController !== "undefined" && timeoutMs > 0 ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    res = await remoteFetch("/api/auth/session", { credentials: "same-origin" }, fetchImpl);
+    res = await remoteFetch(
+      "/api/auth/session",
+      { credentials: "same-origin", ...(controller ? { signal: controller.signal } : {}) },
+      fetchImpl,
+    );
   } catch (error) {
     return { kind: "unreachable", error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
   const json = isJsonResponse(res);
   const body: unknown = json ? await res.json().catch(() => null) : null;

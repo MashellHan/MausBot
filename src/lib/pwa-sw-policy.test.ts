@@ -134,7 +134,7 @@ function makeBasicResponse(body: string, contentType: string): Response {
 describe("public/sw.js bounded asset cache & font protection", () => {
   it("preserves current asset cache across shell upgrades while deleting obsolete shell and asset caches", async () => {
     const harness = createSwHarness(async () => makeBasicResponse("ok", "application/javascript"));
-    harness.storeMap.set("omb-pwa-shell-v13", makeMockCache());
+    harness.storeMap.set("omb-pwa-shell-v29", makeMockCache());
     harness.storeMap.set("omb-pwa-assets-v3", makeMockCache());
     const assets = makeMockCache();
     await assets.put(
@@ -144,7 +144,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     harness.storeMap.set("omb-pwa-assets-v4", assets);
 
     await harness.dispatchLifecycle("activate");
-    expect(harness.storeMap.has("omb-pwa-shell-v13")).toBe(false);
+    expect(harness.storeMap.has("omb-pwa-shell-v29")).toBe(false);
     expect(harness.storeMap.has("omb-pwa-assets-v3")).toBe(false);
     expect(harness.storeMap.has("omb-pwa-assets-v4")).toBe(true);
     expect(harness.storeMap.get("omb-pwa-assets-v4")?.entries.size).toBe(1);
@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v29", shell);
+    harness.storeMap.set("omb-pwa-shell-v30", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -185,7 +185,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v29", shell);
+    harness.storeMap.set("omb-pwa-shell-v30", shell);
 
     for (const url of [
       "https://mausbot.mxhan.com/mini-app-frame",
