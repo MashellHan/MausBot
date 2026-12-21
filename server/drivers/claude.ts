@@ -784,7 +784,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
     const armIdle = (threadId: string) => { const s = sessions.get(threadId); if (!s) return;
       if (s.idleTimer) clearTimeout(s.idleTimer);
       const held = (warmHolds.get(threadId) ?? 0) - Date.now();
-      s.idleTimer = armIdleClose(`${instanceId}\0${threadId}`, s.spare ? s.spareMs ?? PRESTART_IDLE_MS : Math.min(2_147_483_647, Math.max(engineIdleMs(threadId, sessionIdle), held)), { threadId, close: () => closeSession(threadId, s.spare ? "never used" : "idle"), spare: () => s.spare === true, // per-chat
+      s.idleTimer = armIdleClose(`${instanceId}\0${threadId}`, s.spare ? s.spareMs ?? PRESTART_IDLE_MS : Math.min(2_147_483_647, Math.max(engineIdleMs(threadId, sessionIdle), held)), { threadId, policy: sessionIdle, close: () => closeSession(threadId, s.spare ? "never used" : "idle"), spare: () => s.spare === true, // per-chat
         idle: () => sessions.get(threadId) === s && !s.closing && !s.turn && !active.has(threadId) && (s.spare || (warmHolds.get(threadId) ?? 0) <= Date.now()), held: () => !s.spare && (warmHolds.get(threadId) ?? 0) > Date.now() });
     };
     // Keep-warm pings and warm summaries fork a thread's session with its live launch contract (claude-warm-summary.ts).

@@ -7,8 +7,9 @@ import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as procs from "../procs.ts";
+import { forgetPresence, sawThread } from "../thread-presence.ts";
 import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexLoginIdentity, codexOutsideIdentity, codexOwnLogin, codexSpawnContract, codexWarmSessions, type KeptCodex } from "./codex-warm.ts";
-import { armedIdleCount, sessionIdlePolicy } from "./session-idle.ts";
+import { armedIdleCount, sessionIdlePolicy, UNWATCHED_IDLE_MS } from "./session-idle.ts";
 
 const children: ChildProcessWithoutNullStreams[] = [];
 /** Stays up, and echoes each line it is sent. */
@@ -25,6 +26,7 @@ const contract = (overrides: Partial<Parameters<typeof codexSpawnContract>[0]> =
 });
 
 afterEach(async () => {
+  forgetPresence();
   vi.useRealTimers();
   vi.restoreAllMocks();
   for (const child of children.splice(0)) {
@@ -120,6 +122,7 @@ describe("kept Codex app-servers", () => {
     const warm = codexWarmSessions<null>("instance-b");
     const armedBefore = armedIdleCount();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    sawThread("idle");
     const taken = session(), idle = session(), dying = session();
     warm.keep("taken", taken);
     warm.keep("idle", idle);
@@ -141,6 +144,36 @@ describe("kept Codex app-servers", () => {
     expect(idle.connection.alive).toBe(false);
     expect(taken.connection.alive).toBe(true);
     expect(armedIdleCount()).toBe(armedBefore);
+  });
+
+  it("upgrades an unwatched Codex session from the short unwatched timer to the watched idle time when a person opens the thread", async () => {
+    vi.spyOn(procs, "killCliTree").mockImplementation(async (child) => {
+      if (child.exitCode !== null || child.signalCode !== null) return true;
+      const exited = once(child, "exit");
+      child.kill("SIGKILL");
+      await exited;
+      return true;
+    });
+    const warm = codexWarmSessions<null>("instance-b-upgrade");
+    const policy = sessionIdlePolicy("CODEX");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const bg = session();
+    expect(warm.keep("bg-thread", bg)).toBe(true);
+
+    vi.advanceTimersByTime(UNWATCHED_IDLE_MS - 10_000);
+    expect(warm.has("bg-thread")).toBe(true);
+    sawThread("bg-thread");
+
+    vi.advanceTimersByTime(60_000);
+    expect(warm.has("bg-thread")).toBe(true);
+    vi.advanceTimersByTime(policy.idleMs - 60_000 - 1);
+    expect(warm.has("bg-thread")).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(warm.has("bg-thread")).toBe(false);
+
+    vi.useRealTimers();
+    await warm.retired();
+    expect(bg.connection.alive).toBe(false);
   });
 
   it("refuse an app-server's request while no turn is running, and keep the thread's token total", async () => {

@@ -68,8 +68,17 @@ describe("an idle engine's keep-alive", () => {
   const cloud = (headroom: number) => ({ enabled: true, headroom: () => headroom });
   afterEach(forgetPresence);
 
-  it("keeps the configured time where the memory gate is off", () => {
-    expect(engineIdleMs("unseen", policy, { enabled: false, headroom: () => 0.1 }, now)).toBe(10 * 60_000);
+  it("keeps the configured time for watched threads where the memory gate is off, and closes unwatched ones soon", () => {
+    const desktop = { enabled: false, headroom: () => 0.1 };
+    expect(engineIdleMs("unseen", policy, desktop, now)).toBe(UNWATCHED_IDLE_MS);
+    sawThread("stale-desktop", now - 31 * 60_000);
+    expect(engineIdleMs("stale-desktop", policy, desktop, now)).toBe(UNWATCHED_IDLE_MS);
+    expect(engineIdleMs("unseen", { idleMs: 15_000, minimumMs: 10_000 }, desktop, now)).toBe(15_000);
+    expect(engineIdleMs("unseen", { idleMs: 10 * 60_000, minimumMs: 45_000 }, desktop, now)).toBe(45_000);
+    sawThread("open-desktop", now - 5 * 60_000);
+    expect(engineIdleMs("open-desktop", policy, desktop, now)).toBe(10 * 60_000);
+    personAsks.set("desktop-channel", now - 60_000);
+    expect(engineIdleMs("desktop-channel", policy, desktop, now)).toBe(10 * 60_000);
   });
 
   it("closes soon a thread nobody has had in front of them: a teammate's delegated work or a routine", () => {
@@ -191,7 +200,7 @@ describe("the cap on idle engines", () => {
     forgetPresence();
   });
 
-  it("is one idle engine per 2 GB between four and eight, one on a small box, or OMB_IDLE_ENGINES_MAX", () => {
+  it("is one idle engine per 6 GB between four and six, one on a small box, or OMB_IDLE_ENGINES_MAX", () => {
     expect(SMALL_BOX_BYTES).toBe(2.5 * GB);
     expect(idleEngineCap({}, 2 * GB)).toBe(1);
     expect(idleEngineCap({}, 2.5 * GB)).toBe(1);
@@ -200,13 +209,16 @@ describe("the cap on idle engines", () => {
     expect(idleEngineCap({ OMB_IDLE_ENGINES_MAX: "3" }, 2 * GB)).toBe(3);
     expect(idleEngineCap({}, 4 * GB)).toBe(4);
     expect(idleEngineCap({}, 8 * GB)).toBe(4);
-    expect(idleEngineCap({}, 12 * GB)).toBe(6);
-    expect(idleEngineCap({}, DESKTOP)).toBe(8);
-    expect(idleEngineCap({}, 64 * GB)).toBe(8);
+    expect(idleEngineCap({}, 12 * GB)).toBe(4);
+    expect(idleEngineCap({}, DESKTOP)).toBe(4);
+    expect(idleEngineCap({}, 24 * GB)).toBe(4);
+    expect(idleEngineCap({}, 32 * GB)).toBe(5);
+    expect(idleEngineCap({}, 36 * GB)).toBe(6);
+    expect(idleEngineCap({}, 64 * GB)).toBe(6);
     expect(idleEngineCap({}, SMALL_BOX_BYTES)).toBe(SMALL_BOX_IDLE_ENGINES);
     expect(idleEngineCap({ OMB_IDLE_ENGINES_MAX: "12" }, DESKTOP)).toBe(12);
     expect(idleEngineCap({ OMB_IDLE_ENGINES_MAX: "1" }, GB)).toBe(1);
-    for (const unusable of ["0", "-2", "2.5", "many", ""]) expect(idleEngineCap({ OMB_IDLE_ENGINES_MAX: unusable }, DESKTOP)).toBe(8);
+    for (const unusable of ["0", "-2", "2.5", "many", ""]) expect(idleEngineCap({ OMB_IDLE_ENGINES_MAX: unusable }, DESKTOP)).toBe(4);
   });
 
   it("closes the least recently used idle engines past the cap, on a box with room to spare", () => {
@@ -374,11 +386,41 @@ describe("an engine whose cold start is expensive", () => {
     expect(engineIdleMs("routine", policy, cloud(1), now, small)).toBe(EXPENSIVE_UNWATCHED_IDLE_MS);
     expect(engineIdleMs("routine", policy, cloud(0.5), now, small)).toBe(UNWATCHED_IDLE_MS);
     expect(engineIdleMs("routine", policy, cloud(1), now, 2 * GB)).toBe(UNWATCHED_IDLE_MS);
-    // On a desktop host (memory gate off), an expensive engine still keeps 30 minutes while available memory holds one
-    // more largest engine above the floor, and falls back to the configured 10 minutes under memory pressure.
-    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, large, () => 8 * GB)).toBe(EXPENSIVE_IDLE_MS);
-    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, large, () => 2 * GB)).toBe(10 * 60_000);
-    expect(engineIdleMs("open", policy, { enabled: false, headroom: () => 1 }, now, 2 * GB, () => 1.9 * GB)).toBe(10 * 60_000);
+    // On a desktop host (memory gate off), watched conversations keep 30 minutes while available memory holds one more
+    // largest engine above the floor (10 minutes under pressure); unwatched threads close in 3 minutes (or 30 s under
+    // pressure / on a small box).
+    const desktop = { enabled: false, headroom: () => 1 };
+    expect(engineIdleMs("open", policy, desktop, now, large, () => 8 * GB)).toBe(EXPENSIVE_IDLE_MS);
+    expect(engineIdleMs("open", policy, desktop, now, large, () => 2 * GB)).toBe(10 * 60_000);
+    expect(engineIdleMs("open", policy, desktop, now, 2 * GB, () => 1.9 * GB)).toBe(10 * 60_000);
+    expect(engineIdleMs("routine", policy, desktop, now, large, () => 8 * GB)).toBe(EXPENSIVE_UNWATCHED_IDLE_MS);
+    expect(engineIdleMs("routine", policy, desktop, now, large, () => 2 * GB)).toBe(UNWATCHED_IDLE_MS);
+    expect(engineIdleMs("routine", policy, desktop, now, 2 * GB, () => 1.9 * GB)).toBe(UNWATCHED_IDLE_MS);
+  });
+
+  it("upgrades an unwatched desktop thread's short idle timer to the watched keep-alive when a person opens it", () => {
+    vi.useFakeTimers();
+    try {
+      const policy = sessionIdlePolicy("ACP", {}, large);
+      const state = { closed: 0 };
+      const engine: WarmEngine = {
+        threadId: "bg-to-watched",
+        policy,
+        idle: () => true,
+        close: () => { state.closed += 1; },
+      };
+      const handle = armIdleClose("bg-upgrade-key", UNWATCHED_IDLE_MS, engine);
+      vi.advanceTimersByTime(UNWATCHED_IDLE_MS - 5_000);
+      expect(state.closed).toBe(0);
+      sawThread("bg-to-watched");
+      // Survives well past the original 30 s unwatched window once the person opens the thread.
+      vi.advanceTimersByTime(60_000);
+      expect(state.closed).toBe(0);
+      stopIdleClose("bg-upgrade-key", handle);
+    } finally {
+      for (const key of warmEngineKeys()) stopIdleClose(key, null);
+      vi.useRealTimers();
+    }
   });
 
   it("renews an armed idle timer when the person opens or types in its thread, without renewing spares or leaking timers", () => {
