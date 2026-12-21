@@ -230,7 +230,8 @@ export function describeTool(name: string, input?: unknown): { app: string | nul
 }
 
 export function describedTool(name: string, input?: unknown): Described {
-  if (Object.hasOwn(BUILTIN_LABELS, name)) return { app: null, label: BUILTIN_LABELS[name]![1], labelKey: BUILTIN_LABELS[name]![0] };
+  const builtin = name.replace(/^default_api:(?=.)/i, "");
+  if (Object.hasOwn(BUILTIN_LABELS, builtin)) return { app: null, label: BUILTIN_LABELS[builtin]![1], labelKey: BUILTIN_LABELS[builtin]![0] };
 
   if (name.startsWith("mcp__")) {
     const [, server = "", ...rest] = name.split("__");

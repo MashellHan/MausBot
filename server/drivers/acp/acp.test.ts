@@ -1114,6 +1114,65 @@ describe("ACP turns (fake CLI)", () => {
         { label: "Patch driver", status: "in_progress" },
       ],
     });
+    expect(lastTurn().find((event) => event.type === "item.started" && event.itemId === "call-steps-2")).toMatchObject({
+      title: "update_steps",
+    });
+    const delayedUpdated = lastTurn().find((event) => event.type === "item.updated" && event.itemId === "call-steps-2");
+    expect(delayedUpdated).toMatchObject({ title: "update_steps" });
+    expect(delayedUpdated && "input" in delayedUpdated ? delayedUpdated.input : undefined).toContain("Read logs");
+  });
+
+  it("preserves update_steps name and args on tool items without title and extracts plans when name is empty or generic", async () => {
+    const { report, send, lastTurn } = await reportingThread("update-steps-name-args");
+    report(
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "call-steps-args",
+        name: "update_steps",
+        args: {
+          steps: [
+            { title: "Audit inputs", status: "done" },
+            { title: "Patch items", status: "in_progress" },
+          ],
+        },
+      },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-steps-args", status: "completed" },
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "call-steps-empty-name",
+        name: "",
+        title: "update_steps",
+        rawInput: { steps: [{ title: "Verify prefix", status: "in_progress" }] },
+      },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-steps-empty-name", status: "completed" },
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "call-steps-generic-name",
+        name: "default_api",
+        title: "default_api:update_steps",
+        args: { steps: [{ title: "Ship fix", status: "pending" }] },
+      },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-steps-generic-name", status: "completed" },
+    );
+    await send("turn 1");
+    const started = lastTurn().find((event) => event.type === "item.started" && event.itemId === "call-steps-args");
+    expect(started).toMatchObject({
+      type: "item.started",
+      itemType: "tool",
+      itemId: "call-steps-args",
+      title: "update_steps",
+    });
+    expect(JSON.parse(started && "input" in started && typeof started.input === "string" ? started.input : "{}")).toEqual({
+      steps: [
+        { title: "Audit inputs", status: "done" },
+        { title: "Patch items", status: "in_progress" },
+      ],
+    });
+    const planEvents = lastTurn().filter((event) => event.type === "turn.progress" && "plan" in event && event.plan);
+    expect(planEvents).toHaveLength(3);
+    expect(planEvents.map((event) => event.itemId)).toEqual(["call-steps-args", "call-steps-empty-name", "call-steps-generic-name"]);
+    expect(planEvents[1]).toMatchObject({ plan: [{ label: "Verify prefix", status: "in_progress" }] });
+    expect(planEvents[2]).toMatchObject({ plan: [{ label: "Ship fix", status: "pending" }] });
   });
 
   it("fails clearly when an image-capable adapter meets an older ACP runtime", async () => {

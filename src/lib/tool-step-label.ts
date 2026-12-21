@@ -83,7 +83,7 @@ function stepWords(tool: StepTool): string {
   if (isNoticeCode(tool.nameCode)) return activityText(tool, name);
   if (isSubagentToolName(name)) return t("toolStep.askHelper");
   if (/\s/.test(name)) return name;
-  const bare = name.replace(/^mcp__.+?__(?=.)/, "");
+  const bare = name.replace(/^mcp__.+?__(?=.)/, "").replace(/^default_api:(?=.)/i, "");
   if (/(?:^|_)browser_/i.test(bare)) return t("toolStep.useBrowser");
   const key = STEP_KEYS[bare.toLowerCase()];
   if (key) return t(key);

@@ -22,6 +22,8 @@ describe("toolStepLabel", () => {
     [{ name: "NotebookRead" }, "Notebook read"],
     [{ name: "tool" }, "Use a tool"],
     [{ name: "mcp__agents__mcp_server", label: "Removed MCP server linear" }, "Removed MCP server linear"],
+    [{ name: "update_steps" }, "Update the plan"],
+    [{ name: "default_api:update_steps" }, "Update the plan"],
   ])("names %o as %s", (tool, label) => {
     expect(toolStepLabel(tool)).toBe(label);
   });
