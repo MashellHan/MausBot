@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as procs from "../procs.ts";
+import { forgetPresence, sawThread } from "../thread-presence.ts";
 import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexLoginIdentity, codexOutsideIdentity, codexOwnLogin, codexSpawnContract, codexWarmSessions, type KeptCodex } from "./codex-warm.ts";
 import { armedIdleCount, sessionIdlePolicy } from "./session-idle.ts";
 
@@ -25,6 +26,7 @@ const contract = (overrides: Partial<Parameters<typeof codexSpawnContract>[0]> =
 });
 
 afterEach(async () => {
+  forgetPresence();
   vi.useRealTimers();
   vi.restoreAllMocks();
   for (const child of children.splice(0)) {
@@ -120,6 +122,7 @@ describe("kept Codex app-servers", () => {
     const warm = codexWarmSessions<null>("instance-b");
     const armedBefore = armedIdleCount();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    sawThread("idle");
     const taken = session(), idle = session(), dying = session();
     warm.keep("taken", taken);
     warm.keep("idle", idle);

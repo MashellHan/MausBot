@@ -88,16 +88,18 @@ export interface WarmEngine {
 
 const GB = 1024 ** 3;
 export const SMALL_BOX_IDLE_ENGINES = 1;
-const IDLE_ENGINES_FEWEST = 4, IDLE_ENGINES_MOST = 8;
+const IDLE_ENGINES_FEWEST = 4, IDLE_ENGINES_MOST = 6;
+const IDLE_ENGINE_BYTES_PER_SLOT = 6 * GB;
 
 /** How many engines may stay idle at once across every driver and conversation, whatever the idle times allow:
- * OMB_IDLE_ENGINES_MAX (1 or more), else one per 2 GB of the box between four and eight, and one on a small box (2.5 GB
- * or less), which the room's shortage then closes too. Each holds 250 to 450 MB with its MCP servers. */
+ * OMB_IDLE_ENGINES_MAX (1 or more), else one per 6 GB of the box between four and six (4 on 3–24 GB hosts, 5 at 32 GB,
+ * 6 at 36 GB+), and one on a small box (2.5 GB or less), which the room's shortage then closes too. Each holds 250 to
+ * 450 MB with its MCP servers (and an Antigravity ACP engine ~1 GB). */
 export function idleEngineCap(env: Record<string, string | undefined> = process.env, boxBytes: number = boxMemory().bytes): number {
   const configured = Number(env.OMB_IDLE_ENGINES_MAX);
   if (env.OMB_IDLE_ENGINES_MAX && Number.isInteger(configured) && configured >= 1) return configured;
   if (boxBytes <= SMALL_BOX_BYTES) return SMALL_BOX_IDLE_ENGINES;
-  return Math.min(IDLE_ENGINES_MOST, Math.max(IDLE_ENGINES_FEWEST, Math.floor(boxBytes / (2 * GB))));
+  return Math.min(IDLE_ENGINES_MOST, Math.max(IDLE_ENGINES_FEWEST, Math.floor(boxBytes / IDLE_ENGINE_BYTES_PER_SLOT)));
 }
 
 /** Idle engines of every driver, the least recently used first: an engine moves to the end when it goes idle and when a
@@ -267,23 +269,25 @@ export function prestartAllowed(box: Pick<BoxMemory, "bytes"> = boxMemory(), mem
 }
 
 /**
- * How long one conversation's idle engine (per-chat) stays up after a turn. Where turns wait for room (a Cloud home, a
- * self-hosted Linux server): briefly for a thread no person has had in front of them lately, and for the one they have,
- * the configured time scaled by the room left (memory and, under a pids limit, processes; down to a tenth). An engine whose
- * cold start is expensive keeps EXPENSIVE_IDLE_MS (watched) or EXPENSIVE_UNWATCHED_IDLE_MS (unwatched) instead while the
- * room holds one more of the largest engines beside it (roomBesideIdle); the sweep shortens it again as soon as it does
- * not, and admission stops it first when another engine needs the room. Where the memory gate is off (macOS/Windows
- * desktop), an expensive engine still keeps `expensiveIdleMs` while available memory holds one more largest engine above
- * the memory floor, falling back to `idleMs` under memory pressure.
+ * How long one conversation's idle engine (per-chat) stays up after a turn. A thread no person has had in front of them
+ * lately (a routine, delegated teammate work, or a stale chat) closes soon: UNWATCHED_IDLE_MS (30 s) or
+ * EXPENSIVE_UNWATCHED_IDLE_MS (3 min) for an expensive cold-start engine when memory holds one more largest engine.
+ * For a watched conversation: where turns wait for room (a Cloud home, a self-hosted Linux server), the configured time
+ * scaled by the room left (memory and, under a pids limit, processes; down to a tenth), or EXPENSIVE_IDLE_MS (30 min)
+ * while the room holds one more largest engine (roomBesideIdle); the sweep shortens it again as soon as it does not, and
+ * admission stops it first when another engine needs the room. Where the memory gate is off (macOS/Windows desktop), a
+ * watched conversation keeps `expensiveIdleMs` (30 min) while available memory holds one more largest engine above the
+ * memory floor, falling back to `idleMs` (10 min) under memory pressure.
  */
 export function engineIdleMs(threadId: string, policy: SessionIdlePolicy,
   memory: Pick<EngineMemory, "enabled" | "headroom"> & Partial<{ roomFactor: () => number }> = engineMemory, now: number = Date.now(),
   boxBytes: number = boxMemory().bytes, available: () => number = availableMemory): number {
   if (!memory.enabled) {
-    if (policy.expensiveIdleMs !== undefined && boxBytes > SMALL_BOX_BYTES && available() - memoryFloor(boxBytes) >= ENGINE_MAX_BYTES) {
-      return policy.expensiveIdleMs;
+    const roomy = policy.expensiveIdleMs !== undefined && boxBytes > SMALL_BOX_BYTES && available() - memoryFloor(boxBytes) >= ENGINE_MAX_BYTES;
+    if (!seenWithin(threadId, WATCHED_MS, now)) {
+      return Math.max(policy.minimumMs, roomy ? EXPENSIVE_UNWATCHED_IDLE_MS : Math.min(policy.idleMs, UNWATCHED_IDLE_MS));
     }
-    return policy.idleMs;
+    return roomy ? policy.expensiveIdleMs! : policy.idleMs;
   }
   const factor = memory.roomFactor?.() ?? memory.headroom();
   const roomy = policy.expensiveIdleMs !== undefined && roomBesideIdle(factor, boxBytes);
