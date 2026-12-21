@@ -1,6 +1,7 @@
 // Wire shapes of the usage trace view, shared by the server's builder and the renderer.
 import { TOOL_NAMESPACE, toolSurfaceKind } from "./tool-surface.ts";
 import { isConnectedAppsServer, OWN_APPS_SERVER } from "./own-apps.ts";
+import { isPlanToolName } from "./turn-progress.ts";
 
 /** Who or what started a root. */
 export type TraceSource = "person" | "owner" | "routine" | "bot" | "helper";
@@ -164,7 +165,7 @@ const BUILT_IN_ICONS: ReadonlyArray<[RegExp, TraceToolIcon]> = [
   [/^(?:coordinate_bots|ask_bots?|delegate|task|agent|assignment_status|send_to_bot|select_computer|create_bot)$/, "bots"],
   [/^(?:(?:open|start|list|close|retry)_threads?|list_bots|list_rooms|list_room_targets|post_to_room|create_room|manage_room)$/, "bots"],
   [/^(?:phone|android|adb)(?:_[a-z_]+)?$/, "phone"],
-  [/^(?:todowrite|update_plan|plan|think)$/, "plan"],
+  [/^(?:plan|think)$/, "plan"],
   [/^(?:generate_image|edit_image|generate_video|image_generation|imagegen|create_image)$/, "image"],
 ];
 
@@ -178,6 +179,7 @@ export function traceToolLook(name: string): { icon: TraceToolIcon; app?: string
   const surface = toolSurfaceKind(name);
   if (surface) return { icon: surface };
   const lower = bare.toLowerCase();
+  if (isPlanToolName(bare)) return { icon: "plan" };
   for (const [pattern, icon] of BUILT_IN_ICONS) if (pattern.test(lower)) return { icon };
   if (server && SERVER_ICONS[server]) return { icon: SERVER_ICONS[server]! };
   if (server && !OWN_SERVERS.has(server)) return { icon: "mcp", server };

@@ -1,7 +1,7 @@
 import type { LocaleKey } from "@/locales";
 import type { Message } from "@/state/store";
 import type { LiveStatus } from "@/state/turn-status";
-import type { StepQuiet, TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
+import { isPlanToolName, type StepQuiet, type TurnPlanStep, type TurnPlanStepStatus } from "../../shared/turn-progress";
 import { t } from "./i18n";
 import { toolActivityPhrases, turnNowPhrases } from "./live-activity";
 import { isPlanStep, planSteps } from "./task-plan";
@@ -56,8 +56,6 @@ function stepWords(tool: StepTool, state: NowStepState): string {
 
 const isCall = (message: Message) =>
   message.kind === "activity" && Boolean(message.tool?.itemId) && !message.comm && !message.tool?.rescue;
-
-const PLAN_TOOL_RE = /(?:^|[_:\s])(?:set_plan|todowrite|update_plan)$/i;
 
 function normalizeClientPlanStatus(value: unknown): TurnPlanStepStatus {
   if (typeof value !== "string") return "pending";
@@ -115,7 +113,7 @@ export function currentTurnPlanFromMessages(messages: readonly Message[], turnId
     const message = recent[i]!;
     if (message.kind !== "activity" || !message.tool || message.comm || message.tool.rescue) continue;
     if (turnId && message.turnId && message.turnId !== turnId) continue;
-    if (!PLAN_TOOL_RE.test(message.tool.name.trim()) && !isPlanStep(message)) continue;
+    if (!isPlanToolName(message.tool.name) && !isPlanStep(message)) continue;
     const plan = parsePlanFromToolInput(message.tool.input) ?? parseChecklistPlan(message.tool.input);
     if (plan?.length) return plan;
   }

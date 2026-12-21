@@ -1,6 +1,7 @@
 import type { Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../shared/client-cancel";
 import { failedTurnCause } from "../../shared/failed-turn";
+import { isPlanToolName } from "../../shared/turn-progress";
 
 // A plan step's input is the whole checklist (`- [x]` done, `- [~]` in hand, `- [ ]` to do), so a turn's latest step
 // is its plan.
@@ -11,7 +12,6 @@ export interface PlanStep { text: string; mark: PlanMark }
 const MARKS: Record<string, PlanMark> = { x: "done", "~": "doing", " ": "todo" };
 const LINE = /^- \[([x~ ])\] (.+)$/;
 const SHORTENED = "[… preview shortened]";
-const PLAN_TOOLS = new Set(["todowrite", "update_plan"]);
 const ACP_PLAN = /^Plan: \d+ of \d+ done/;
 
 export function planSteps(input: string | undefined): PlanStep[] | null {
@@ -26,7 +26,7 @@ export function planSteps(input: string | undefined): PlanStep[] | null {
 export function isPlanStep(message: Message): boolean {
   const tool = message.kind === "activity" ? message.tool : undefined;
   if (!tool) return false;
-  return PLAN_TOOLS.has(tool.name.toLowerCase()) || (ACP_PLAN.test(tool.name) && planSteps(tool.input) !== null);
+  return isPlanToolName(tool.name) || (ACP_PLAN.test(tool.name) && planSteps(tool.input) !== null);
 }
 
 export interface TaskPlan {

@@ -42,6 +42,7 @@ const BUILTIN_LABELS: Record<string, readonly [key: string, label: string]> = {
   AskUserQuestion: ["activity.tool.askedQuestion", "Asked you a question"],
   TodoWrite: ["activity.tool.updatedTasks", "Updated its task list"],
   update_plan: ["activity.tool.updatedTasks", "Updated its task list"],
+  update_steps: ["activity.tool.updatedTasks", "Updated its task list"],
 };
 
 function humanize(raw: string): string {

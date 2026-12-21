@@ -1,5 +1,14 @@
 import { redactSecretsInText } from "./redact.ts";
-import type { TurnPlanStep, TurnPlanStepStatus } from "../shared/turn-progress.ts";
+import { isPlanToolName, PLAN_TOOL_NAMES, type TurnPlanStep, type TurnPlanStepStatus } from "../shared/turn-progress.ts";
+
+export { isPlanToolName, PLAN_TOOL_NAMES };
+
+export function extractPlanInput(
+  payload: { rawInput?: Record<string, unknown>; args?: Record<string, unknown> } | undefined,
+): unknown {
+  if (!payload) return undefined;
+  return payload.rawInput?.steps ?? payload.args?.steps ?? payload.rawInput?.todos ?? payload.args?.todos ?? payload.rawInput?.plan ?? payload.args?.plan;
+}
 
 export const TURN_PLAN_MAX_STEPS = 12;
 export const TURN_PLAN_LABEL_MAX = 80;

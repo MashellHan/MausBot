@@ -89,6 +89,15 @@ export function planKey(plan: readonly TurnPlanStep[] | undefined): string {
   return plan.map((step) => `${step.status}:${step.label}:${step.activeLabel ?? ""}`).join("\u001f");
 }
 
+/** Built-in and MCP plan-updating tool names across supported engines (single source of truth). */
+export const PLAN_TOOL_NAMES = ["set_plan", "todowrite", "update_plan", "update_steps"] as const;
+const PLAN_TOOL_RE = new RegExp(`(?:^|[_:\\s])(?:${PLAN_TOOL_NAMES.join("|")})$`, "i");
+
+/** Whether an engine tool title/name updates the turn's execution plan checklist. */
+export function isPlanToolName(rawName: string | undefined): boolean {
+  return Boolean(rawName && PLAN_TOOL_RE.test(rawName.trim()));
+}
+
 const SUBAGENT_TOOL_EXACT = /^(?:(?:run\s+)?(?:invoke_subagent|spawn_subagent|run_workflow|subagent|task|agent)|(?:run|spawn|start|launch|invoke|call|delegate)[_\s:]+subagent)$/i;
 
 /** Whether an engine tool title/name launches a subagent or workflow (never lifecycle tools like `manage_subagents` or `kill_command_or_subagent`). */

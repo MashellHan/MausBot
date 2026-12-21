@@ -529,6 +529,48 @@ describe("live execution plan steps in the working indicator and card", () => {
     ]);
   });
 
+  it("recovers persisted update_steps plans and keeps the checklist visible across Running a command updates", () => {
+    mode.advanced = false;
+    const stepsMsg: Message = {
+      id: "update-steps-row",
+      role: "bot",
+      kind: "activity",
+      at: started + 3_000,
+      turnId: "t1",
+      tool: {
+        name: "update_steps",
+        itemId: "call_steps_1",
+        ok: true,
+        input: JSON.stringify({
+          steps: [
+            { title: "读取配置", status: "done" },
+            { title: "执行校验命令", status: "in_progress" },
+            { title: "汇总结果", status: "pending" },
+          ],
+        }),
+      },
+    };
+    const runningCmd: Message = {
+      id: "cmd-row",
+      role: "bot",
+      kind: "activity",
+      at: started + 5_000,
+      turnId: "t1",
+      tool: { name: "run_command", itemId: "cmd_1" },
+    };
+    engine({ type: "turn.started", requestMessageId: ask.id });
+    engine({ type: "item.started", itemType: "tool", itemId: "cmd_1", title: "run_command" } as Partial<RuntimeEvent>);
+    engine({ type: "turn.progress", activity: "command", itemId: "cmd_1", toolState: "running" } as Partial<RuntimeEvent>);
+    render(busyBot([ask, stepsMsg, runningCmd]));
+    expect(statusLine()).toBe("执行校验命令 (2/3)");
+    act(() => toggle()!.click());
+    expect(planRows()).toEqual([
+      "completed: 读取配置",
+      "in_progress: 执行校验命令",
+      "pending: 汇总结果",
+    ]);
+  });
+
   it("does not render a separate top plan card when collapsed or expanded for checklist plan tool rows", () => {
     mode.advanced = false;
     const planMsg: Message = {

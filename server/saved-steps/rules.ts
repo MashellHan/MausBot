@@ -1,3 +1,4 @@
+import { isPlanToolName } from "../../shared/turn-progress.ts";
 import type { Message } from "../store.ts";
 import { elementPath, type SlimStructured, type WireElement } from "./driver-wire.ts";
 import type { RecordedCall, RequestJournal } from "./journal.ts";
@@ -126,7 +127,7 @@ export function personTextRequest(message: Message): boolean {
 }
 
 const HARMLESS_TOOLS: ReadonlySet<string> = new Set([
-  "Read", "Glob", "Grep", "LS", "ToolSearch", "TodoWrite", "update_plan", "WebSearch", "WebFetch", "mcp__agents__select_computer", "select_computer", "mcp__agents__set_plan", "set_plan", "web_search",
+  "Read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "mcp__agents__select_computer", "select_computer", "web_search",
 ]);
 const COMPUTER_TOOL_PREFIX = "mcp__computer__";
 
@@ -135,7 +136,7 @@ const computerTool = (name: string): boolean =>
   name.startsWith(COMPUTER_TOOL_PREFIX) || driverTool(name) || (name.startsWith("computer_") && driverTool(name.slice("computer_".length)));
 
 export function otherToolsHarmless(lines: readonly Message[]): boolean {
-  return lines.every(({ tool }) => tool?.itemId === undefined || computerTool(tool.name) || HARMLESS_TOOLS.has(tool.name));
+  return lines.every(({ tool }) => tool?.itemId === undefined || computerTool(tool.name) || HARMLESS_TOOLS.has(tool.name) || isPlanToolName(tool.name));
 }
 
 export function stepLabel(step: RecipeStep): string {
