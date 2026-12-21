@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-import { appFrameBlinkSettings, appFrameNavigationAllowed, createAppFrameFallback } from "./app-frame-guard.mjs";
+import { appFrameBlinkSettings, appFrameNavigationAllowed, CHROMIUM_PDF_VIEWER_ORIGIN, createAppFrameFallback, PDF_PREVIEW_FRAME_NAME } from "./app-frame-guard.mjs";
 import { installDailyXFrameGuards } from "./daily-x-frame.mjs";
 import { createGithubActivityFrameGuards } from "./github-activity-frame.mjs";
 import environments from "./environments.cjs";
@@ -122,4 +122,70 @@ test("an app frame still may not go anywhere by itself or through a frame of its
   assert.equal(appFrameNavigationAllowed(newFrame("http://127.0.0.1:9/x", { origin: "http://127.0.0.1:5199" }, { origin: "http://127.0.0.1:5199" })), false);
   const gone = { get frameTreeNodeId() { throw new Error("Render frame was disposed before WebFrameMain could be accessed"); }, origin: "http://127.0.0.1:5199" };
   assert.equal(appFrameNavigationAllowed(newFrame("http://127.0.0.1:9/x", gone)), false);
+});
+
+test("PDF blob preview allows only direct same-origin main-frame PDF iframes and Chromium's PDF viewer subframe", () => {
+  const local = "http://127.0.0.1:8799";
+  const saved = "https://saved.example.test";
+  const localBlob = `blob:${local}/11111111-2222-3333-4444-555555555555`;
+  const savedBlob = `blob:${saved}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`;
+  const viewerIndex = `${CHROMIUM_PDF_VIEWER_ORIGIN}/index.html`;
+  const viewerInner = `${CHROMIUM_PDF_VIEWER_ORIGIN}/66666666-7777-8888-9999-000000000000`;
+  const mainFrame = { frameTreeNodeId: 1, origin: local, url: `${local}/` };
+  const logs = [];
+  const fallback = createAppFrameFallback({
+    webContents: { mainFrame },
+    localOrigin: () => local,
+    serverOrigins: () => new Set([local, saved]),
+    log: (msg) => logs.push(msg),
+  });
+  const blocked = (details, explicitUrl) => {
+    const ev = { isMainFrame: false, prevented: false, preventDefault() { this.prevented = true; }, ...details };
+    fallback(ev, explicitUrl);
+    return ev.prevented;
+  };
+  const pdfFrame = (extra = {}) => ({ frameTreeNodeId: 2, name: PDF_PREVIEW_FRAME_NAME, origin: mainFrame.origin, url: "", parent: mainFrame, ...extra });
+
+  // Local origin: direct main-frame PDF blob preview (initial + reload with new blob) is allowed.
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame(), initiator: mainFrame }), false, "local PDF blob allowed");
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame({ origin: "null" }), initiator: mainFrame }), false, "initial null-origin PDF blob frame allowed");
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame({ url: "blob:http://127.0.0.1:8799/prev" }), initiator: { frameTreeNodeId: 1, origin: local } }), false, "reload with cloned WebFrameMain handle allowed");
+
+  // Chromium built-in PDF viewer extension frames nested inside the authorized PDF blob frame are allowed.
+  const loadedPdfFrame = pdfFrame({ url: localBlob });
+  const viewerHostFrame = { frameTreeNodeId: 3, name: "VIEWER", origin: CHROMIUM_PDF_VIEWER_ORIGIN, url: viewerIndex, parent: loadedPdfFrame };
+  assert.equal(blocked({ url: viewerIndex, frame: { frameTreeNodeId: 3, name: "VIEWER", origin: "null", url: "", parent: loadedPdfFrame }, initiator: loadedPdfFrame }), false, "direct PDF viewer index allowed");
+  assert.equal(blocked({ url: viewerInner, frame: { frameTreeNodeId: 4, name: "", origin: CHROMIUM_PDF_VIEWER_ORIGIN, url: "", parent: viewerHostFrame }, initiator: viewerHostFrame }), false, "nested PDF viewer blob-stream subframe allowed");
+
+  // Saved/cloud server origin: direct same-origin PDF blob preview is allowed, cross-origin blob is blocked.
+  mainFrame.origin = saved;
+  mainFrame.url = `${saved}/`;
+  assert.equal(blocked({ url: savedBlob, frame: pdfFrame({ origin: saved }), initiator: mainFrame }), false, "saved origin PDF blob allowed");
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame({ origin: saved }), initiator: mainFrame }), true, "cross-origin blob from saved host blocked");
+  mainFrame.origin = local;
+  mainFrame.url = `${local}/`;
+
+  // Security boundaries that must stay blocked:
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame({ name: "" }), initiator: mainFrame }), true, "missing PDF frame name blocked");
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame({ name: "other-frame" }), initiator: mainFrame }), true, "wrong frame name blocked");
+  const childFrame = { frameTreeNodeId: 9, name: "sub", origin: local, url: `${local}/sub`, parent: mainFrame };
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame({ parent: childFrame }), initiator: mainFrame }), true, "grandchild frame blocked");
+  assert.equal(blocked({ url: localBlob, frame: pdfFrame(), initiator: childFrame }), true, "non-main-frame initiator blocked");
+  const opaqueApp = { frameTreeNodeId: 10, origin: "null", url: "about:srcdoc", parent: mainFrame };
+  assert.equal(blocked({ url: localBlob, frame: { frameTreeNodeId: 11, name: PDF_PREVIEW_FRAME_NAME, origin: "null", url: "", parent: opaqueApp }, initiator: opaqueApp }), true, "opaque sandboxed app initiating blob blocked");
+  assert.equal(blocked({ url: "blob:null/1234", frame: pdfFrame(), initiator: mainFrame }), true, "blob:null blocked");
+  assert.equal(blocked({ url: `${local}/api/private`, frame: pdfFrame(), initiator: mainFrame }), true, "plain HTTP local server frame still blocked even with PDF frame name");
+  assert.equal(blocked({ url: `${saved}/api/private`, frame: pdfFrame(), initiator: mainFrame }), true, "plain HTTPS saved server frame still blocked");
+  assert.equal(blocked({ url: "https://external.example/", frame: pdfFrame(), initiator: mainFrame }, localBlob), true, "redirect to blob blocked");
+  assert.equal(blocked({ url: "https://external.example/", frame: pdfFrame(), initiator: mainFrame }, `${local}/api/private`), true, "redirect to local server blocked");
+
+  // Chromium PDF viewer extension frames outside an authorized PDF blob parent must be blocked.
+  const badPdfFrame = pdfFrame({ url: `${local}/not-a-blob` });
+  const badViewerHost = { frameTreeNodeId: 12, origin: CHROMIUM_PDF_VIEWER_ORIGIN, url: viewerIndex, parent: badPdfFrame };
+  assert.equal(blocked({ url: viewerInner, frame: { frameTreeNodeId: 13, origin: CHROMIUM_PDF_VIEWER_ORIGIN, url: "", parent: badViewerHost }, initiator: badViewerHost }), true, "viewer subframe under non-blob parent blocked");
+  assert.equal(blocked({ url: viewerIndex, frame: { frameTreeNodeId: 14, origin: "null", url: "", parent: opaqueApp }, initiator: opaqueApp }), true, "viewer frame under opaque sandboxed parent blocked");
+  assert.equal(blocked({ url: viewerInner, frame: { frameTreeNodeId: 15, origin: CHROMIUM_PDF_VIEWER_ORIGIN, url: "", parent: viewerHostFrame }, initiator: opaqueApp }), true, "viewer subframe with non-parent initiator blocked");
+  assert.equal(blocked({ url: "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/index.html", frame: { frameTreeNodeId: 16, origin: "null", url: "", parent: loadedPdfFrame }, initiator: loadedPdfFrame }), true, "arbitrary chrome-extension blocked");
+  assert.equal(blocked({ url: "https://external.example/", frame: { frameTreeNodeId: 4, origin: CHROMIUM_PDF_VIEWER_ORIGIN, url: "", parent: viewerHostFrame }, initiator: viewerHostFrame }, viewerInner), true, "redirect to PDF viewer extension blocked");
+  assert.ok(logs.length > 0);
 });

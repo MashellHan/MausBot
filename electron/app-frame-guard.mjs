@@ -13,6 +13,9 @@
 import { mojoPoetryHostNavigationAllowed } from "./mojo-poetry-frame.mjs";
 
 const OWN_DOCUMENTS = new Set(["about:srcdoc", "about:blank"]);
+export const PDF_PREVIEW_FRAME_NAME = "openmausbot-pdf-preview";
+export const CHROMIUM_PDF_VIEWER_ORIGIN = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+const CHROMIUM_PDF_VIEWER_PREFIX = `${CHROMIUM_PDF_VIEWER_ORIGIN}/`;
 
 // Chromium 150 permits DNS hints from opaque frames despite connect-src 'none'; normal request resolution remains enabled.
 export function appFrameBlinkSettings(value = "") {
@@ -51,23 +54,84 @@ function givenByOpenParent(details) {
   }
 }
 
+function sameFrame(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return typeof a.frameTreeNodeId === "number" && a.frameTreeNodeId === b.frameTreeNodeId;
+}
+
+/** Electron 43 / Chromium 150: a direct main-frame blob: PDF preview iframe gets blocked as same-origin unless exempted here. */
+function pdfBlobPreviewNavigationAllowed(details, parsedUrl, mainFrame, serverOriginAllowed) {
+  if (parsedUrl.protocol !== "blob:" || parsedUrl.origin === "null" || !mainFrame) return false;
+  try {
+    const frame = details.frame;
+    const initiator = details.initiator;
+    if (!frame || frame.name !== PDF_PREVIEW_FRAME_NAME) return false;
+    if (!sameFrame(frame.parent, mainFrame) || !sameFrame(initiator, mainFrame)) return false;
+    const hostOrigin = initiator?.origin;
+    if (typeof hostOrigin !== "string" || hostOrigin === "null" || hostOrigin !== mainFrame.origin) return false;
+    return parsedUrl.origin === hostOrigin && serverOriginAllowed(hostOrigin);
+  } catch {
+    return false;
+  }
+}
+
+/** Chromium 150's built-in PDF viewer mounts chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai subframes inside the PDF blob iframe. */
+function isPdfViewerExtensionUrl(parsedUrl) {
+  return parsedUrl.protocol === "chrome-extension:" && parsedUrl.href.startsWith(CHROMIUM_PDF_VIEWER_PREFIX);
+}
+
+function pdfViewerExtensionFrameAllowed(details, parsedUrl, mainFrame, serverOriginAllowed) {
+  if (!isPdfViewerExtensionUrl(parsedUrl) || !mainFrame) return false;
+  try {
+    const parent = details.frame?.parent;
+    if (!parent) return false;
+    const pdfFrame = parent.origin === CHROMIUM_PDF_VIEWER_ORIGIN ? parent.parent : parent;
+    if (!pdfFrame || pdfFrame.name !== PDF_PREVIEW_FRAME_NAME || !sameFrame(pdfFrame.parent, mainFrame)) return false;
+    if (parent.origin === CHROMIUM_PDF_VIEWER_ORIGIN && !sameFrame(details.initiator, parent)) return false;
+    const pdfOrigin = new URL(pdfFrame.url).origin;
+    return pdfFrame.url.startsWith("blob:") && pdfOrigin !== "null"
+      && pdfOrigin === mainFrame.origin && serverOriginAllowed(pdfOrigin);
+  } catch {
+    return false;
+  }
+}
+
 export function createAppFrameFallback({ webContents, localOrigin, hostOriginAllowed, serverOrigins, log }) {
   const allowHost = typeof hostOriginAllowed === "function" ? hostOriginAllowed : (origin) => origin === localOrigin();
-  return (details, url = details.url) => {
+  const isServerOrigin = (origin) => origin === localOrigin() || serverOrigins().has(origin);
+  return (details, explicitUrl) => {
     if (details.isMainFrame) return;
+    const isRedirect = explicitUrl !== undefined;
+    const url = isRedirect ? explicitUrl : details.url;
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      details.preventDefault();
+      return;
+    }
+    if (parsedUrl.protocol === "chrome-extension:") {
+      if (isRedirect || !pdfViewerExtensionFrameAllowed(details, parsedUrl, webContents.mainFrame, isServerOrigin)) {
+        details.preventDefault();
+        log(`blocked subframe navigation to ${url}`);
+      }
+      return;
+    }
     if (!appFrameNavigationAllowed(details)
       && !mojoPoetryHostNavigationAllowed(details, webContents.mainFrame, allowHost)) {
       details.preventDefault();
       return;
     }
-    let target;
-    try {
-      target = new URL(url).origin;
-    } catch {
+    if (parsedUrl.protocol === "blob:" && parsedUrl.origin === "null") {
       details.preventDefault();
+      log(`blocked subframe navigation to ${url}`);
       return;
     }
-    if (target === localOrigin() || serverOrigins().has(target)) {
+    if (isServerOrigin(parsedUrl.origin)) {
+      if (!isRedirect && pdfBlobPreviewNavigationAllowed(details, parsedUrl, webContents.mainFrame, isServerOrigin)) {
+        return;
+      }
       details.preventDefault();
       log(`blocked subframe navigation to ${url}`);
     }

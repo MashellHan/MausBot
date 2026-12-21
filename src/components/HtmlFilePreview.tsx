@@ -294,6 +294,8 @@ export function HtmlPreviewFrame({ source, name }: { source: string; name: strin
   return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />;
 }
 
+export const PDF_PREVIEW_FRAME_NAME = "openmausbot-pdf-preview";
+
 /** Security: the PDF opens from a blob of this window only, typed as PDF, in the browser's own PDF viewer. */
 function PdfFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const file = usePreviewFile(path, message, readPdf);
@@ -316,6 +318,6 @@ function PdfFileContent({ path, name, message }: { path: string; name: string; m
       <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save(file.allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} /></button>
     </div>
     {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
-    <iframe src={url} referrerPolicy="no-referrer" title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />
+    <iframe name={PDF_PREVIEW_FRAME_NAME} src={url} referrerPolicy="no-referrer" title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />
   </div>;
 }
