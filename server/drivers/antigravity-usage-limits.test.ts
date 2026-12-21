@@ -400,7 +400,7 @@ describe("the Antigravity row of the usage report", () => {
   it("joins the report beside the other engines, and is left out when it cannot be read", async () => {
     const instanceId = "antigravity-usage-row";
     const accounts = planAccountsFromInstances({ [instanceId]: { driver: "antigravityAgent", displayName: "", enabled: true, config: { cli: "agy_acp_server" }, environment: {} } } as never);
-    expect(accounts).toEqual([{ id: instanceId, name: "Antigravity", driver: "antigravity", environment: {}, antigravityCli: "agy_acp_server" }]);
+    expect(accounts).toEqual([{ id: instanceId, name: "Antigravity", driver: "antigravity", cli: "agy_acp_server", environment: {}, antigravityCli: "agy_acp_server" }]);
     const { deps } = fixture();
     expect((await fetchPlanUsage(accounts, deps)).providers).toEqual([]);
     const tokenPath = antigravityTokenPath(instanceId);

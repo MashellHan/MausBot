@@ -454,7 +454,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
         integrations: { custom: { whop: { type: "http", url: remote.url, headers: {} } } },
       });
       await vi.waitFor(() => expect(events.some((event) => event.type === "turn.completed")).toBe(true), { timeout: 15_000 });
-      expect(remote.calls).toEqual([call]);
+      expect(remote.calls).toEqual([{ ...call, _meta: { progressToken: expect.any(String) } }]);
       expect(events.filter((event) => event.type === "runtime.error").map((event) => (event as any).message))
         .toEqual(["Stopped because the tool call “whop_payments_list” failed. The bot's reply isn't proof the work was done; the failed step shows the error."]);
     } finally {
