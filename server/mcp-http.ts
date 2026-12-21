@@ -328,6 +328,11 @@ export class RemoteMcpClient {
   /** A strict server refuses an initialize field it does not know (HTTP 400 or a JSON-RPC error), so a
    * refused handshake with `extensions` is sent once more without them. */
   async initialize(clientName: string, signal: AbortSignal, options: { extensions?: Record<string, unknown> } = {}): Promise<unknown> {
+    if (!this.closed && this.target.type === "sse" && this.sseFailure) {
+      this.sseFailure = undefined;
+      this.sseEndpoint = null;
+      this.sseAbort = new AbortController();
+    }
     const params = { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: clientName, version: "1" } };
     let result: unknown;
     if (options.extensions && Object.keys(options.extensions).length) {
@@ -463,21 +468,23 @@ export class RemoteMcpClient {
     const streamAbort = this.sseAbort;
     const endpointPromise = new Promise<string>((resolveEndpoint, rejectEndpoint) => {
       let settled = false;
+      let endpointResolved = false;
       let failed = false;
       const fail = (error: Error) => {
         if (failed) return;
         failed = true;
+        const established = endpointResolved;
         if (!settled) {
           settled = true;
           rejectEndpoint(error);
         }
         if (this.sseEndpoint === endpointPromise) {
-          this.sseEndpoint = null;
-          if (this.closed) {
-            this.sseFailure = error;
-          } else {
+          if (!established && !this.closed) {
+            this.sseEndpoint = null;
             this.sseFailure = undefined;
             this.sseAbort = new AbortController();
+          } else {
+            this.sseFailure = error;
           }
         }
         const inFlight = [...this.pending.values()];
@@ -511,6 +518,7 @@ export class RemoteMcpClient {
                   // Security: every POST to it carries this server's configured headers, so an endpoint on another origin
                   // would hand them to whoever the server names - a loopback port, a private address, another host.
                   if (endpoint.origin !== new URL(this.target.url).origin) throw new Error("another origin");
+                  endpointResolved = true;
                   resolveEndpoint(endpoint.toString());
                 } catch {
                   const invalid = new McpHttpError("protocol", "invalid endpoint event");

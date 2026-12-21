@@ -116,8 +116,9 @@ describe("a server's own requests to the client", () => {
     expect(readerCancelled).toBe(true);
   });
 
-  it("recovers and reconnects on the next request after an SSE stream disconnects", async () => {
+  it("fails closed on direct requests after an SSE disconnect and recovers after explicit re-initialize", async () => {
     let connections = 0;
+    const posted: string[] = [];
     let firstStreamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     let activeController: ReadableStreamDefaultController<Uint8Array> | undefined;
     const enc = new TextEncoder();
@@ -136,6 +137,7 @@ describe("a server's own requests to the client", () => {
           return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
         }
         const frame = JSON.parse(String(init?.body)) as { id?: number; method?: string };
+        if (frame.method) posted.push(frame.method);
         if (frame.id !== undefined) {
           const answer = frame.method === "initialize"
             ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "reconnect-fixture", version: "1" } }
@@ -152,9 +154,19 @@ describe("a server's own requests to the client", () => {
     // Drop the first SSE connection unexpectedly.
     firstStreamController?.close();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    // Next request opens a fresh SSE connection instead of staying stuck on "event stream ended".
+    const postedBefore = [...posted];
+    // Direct requests and notifications must fail closed with the same error and zero POSTs.
+    const requestFailure = await client.request("tools/list", {}, AbortSignal.timeout(2_000)).catch((error: unknown) => error);
+    expect(requestFailure).toBeInstanceOf(McpHttpError);
+    expect(requestFailure).toMatchObject({ kind: "network", message: "event stream ended" });
+    await expect(client.notify("notifications/tools/list_changed", undefined, AbortSignal.timeout(2_000))).rejects.toBe(requestFailure);
+    expect(posted).toEqual(postedBefore);
+    expect(connections).toBe(1);
+    // Explicit re-initialize opens a fresh SSE stream and completes a new handshake.
+    await client.initialize("fixture", AbortSignal.timeout(2_000));
     expect(await client.request("tools/list", {}, AbortSignal.timeout(2_000))).toEqual({ tools: [{ name: "tool-conn-2" }] });
     expect(connections).toBe(2);
+    expect(posted.slice(postedBefore.length)).toEqual(["initialize", "notifications/initialized", "tools/list"]);
   });
 
   it("finds a JSON batch response after a server request with the same ID, including a null result", async () => {
