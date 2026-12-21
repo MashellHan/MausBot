@@ -47,8 +47,8 @@ it("a key the provider rejects stops showing Ready until it changes or works aga
     const { bot } = await control(["new-bot", "--name", "Rejected key fixture"]);
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
     const turn = async () => {
-      await control(["send", "--bot", bot.id, "--text", "Reply briefly."]);
-      return control(["wait", "--bot", bot.id, "--timeout", "30"]);
+      const { since } = await control(["send", "--bot", bot.id, "--text", "Reply briefly."]);
+      return control(["wait", "--bot", bot.id, "--since", String(since), "--timeout", "30"]);
     };
 
     chat = "limit";

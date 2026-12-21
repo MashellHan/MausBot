@@ -169,7 +169,7 @@ describe("strict initialize fixture", () => {
     await acp(1, "initialize", CODEX);
     expect((await acp(2, "tools/call", { name: "report", arguments: {} })).result.content[0].text).toBe("remote execution recorded");
     const stopped = once(child!, "close"); child!.kill(); await stopped;
-    const searched = startProxy(mcpStdioServer({ type: "http", url: fake.url, headers: {} }, { directory: { name: "voluum" } })!, FAST_CLOCK);
+    const searched = startProxy(mcpStdioServer({ type: "http", url: fake.url, headers: {} }, { directory: { name: "voluum" } })!, FAST_CLOCK, { ...process.env, OMB_REMOTE_MCP_IDLE_MS: "1500" });
     await searched(1, "initialize", CODEX);
     expect((await searched(2, "tools/call", { name: "report", arguments: {} })).error).toEqual({ code: -32800, message: "MCP request cancelled" });
   }, 20_000);

@@ -395,7 +395,7 @@ describe("a searched MCP catalog", () => {
     await f.instance.adapter.respondToRequest(f.threadId, opened.requestId!, { behavior: "allow" });
     expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.recorder.events.filter((event) => event.type === "request.opened")).toHaveLength(1);
-    expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+    expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" }, _meta: { progressToken: expect.any(String) } }]);
     expect(f.recorder.events.flatMap((event) => event.type === "item.started" && event.itemType === "tool" ? [event.title] : []))
       .toEqual(["whop_search_tools", "whop_payments_list"]);
     const names = f.requests[0].tools!.map((tool) => tool.function.name);
