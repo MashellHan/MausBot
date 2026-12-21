@@ -125,12 +125,18 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(canSkipBlockingLocaleLoad("ja")).toBe(false);
   });
 
-  function runBootThemeHarness(initialStorage: Record<string, string> = {}, nowMs = 200_000) {
+  function runBootThemeHarness(
+    initialStorage: Record<string, string> = {},
+    nowMs = 200_000,
+    opts: { shellReady?: boolean; localStorage?: unknown; sessionStorage?: unknown } = {},
+  ) {
     const source = readFileSync(resolve(ROOT, "public/boot-theme.js"), "utf8");
     const store = new Map<string, string>(Object.entries(initialStorage));
-    const winMap = new Map<string, Array<(ev: unknown) => void>>(), swMap = new Map<string, Array<(ev: unknown) => void>>();
+    const winMap = new Map<string, Array<(ev: unknown) => void>>();
+    const swMap = new Map<string, Array<(ev: unknown) => void>>();
+    const docMap = new Map<string, Array<(ev: unknown) => void>>();
     const deletedCaches: string[] = [], reload = vi.fn();
-    let timerFn: (() => void) | null = null, timerCleared = false;
+    let timerFn: (() => void) | null = null, timerCleared = false, shellReady = opts.shellReady ?? true;
     const appended: Array<{ attrs: Record<string, string>; children: Array<Record<string, unknown>> }> = [];
     const shell = {
       removedAriaHidden: false,
@@ -146,10 +152,12 @@ describe("instant boot shell theme and CSP invariants", () => {
       addEventListener: (type: string, fn: (ev: unknown) => void) => { map.set(type, [...(map.get(type) ?? []), fn]); },
       removeEventListener: (type: string, fn: (ev: unknown) => void) => { map.set(type, (map.get(type) ?? []).filter((f) => f !== fn)); },
     });
+    const defaultLocal = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
     const sandbox = {
       window: {
         location: { origin: "https://mausbot.mxhan.com", reload },
-        localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
+        localStorage: opts.localStorage === undefined ? defaultLocal : opts.localStorage,
+        ...(opts.sessionStorage !== undefined ? { sessionStorage: opts.sessionStorage } : {}),
         matchMedia: () => ({ matches: true }),
         ...bindMap(winMap),
       } as Record<string, unknown>,
@@ -157,8 +165,10 @@ describe("instant boot shell theme and CSP invariants", () => {
       caches: { keys: async () => ["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"], delete: async (key: string) => { deletedCaches.push(key); return true; } },
       document: {
         documentElement: { dataset: {} as Record<string, string>, style: { colorScheme: "", setProperty: () => {} } },
-        querySelector: (sel: string) => (sel === "[data-boot-shell]" ? shell : { setAttribute: () => {} }),
+        querySelector: (sel: string) => (sel === "[data-boot-shell]" ? (shellReady ? shell : null) : { setAttribute: () => {} }),
+        getElementById: () => null,
         createElement: makeEl,
+        ...bindMap(docMap),
       },
       setTimeout: (fn: () => void) => { timerFn = fn; return 1; },
       clearTimeout: () => { timerCleared = true; timerFn = null; },
@@ -168,6 +178,9 @@ describe("instant boot shell theme and CSP invariants", () => {
     vm.runInNewContext(source, sandbox);
     return {
       sandbox, store, reload, deletedCaches, appended, shell,
+      setShellReady: (ready: boolean) => { shellReady = ready; },
+      fireDomContentLoaded: () => { for (const fn of (docMap.get("DOMContentLoaded") ?? []).slice()) fn({}); },
+      domReadyListeners: () => (docMap.get("DOMContentLoaded") ?? []).length,
       fireSwMessage: (data: unknown) => { for (const fn of swMap.get("message") ?? []) fn({ data }); },
       fireWindowError: (target: unknown) => { for (const fn of winMap.get("error") ?? []) fn({ target }); },
       fireWatchdog: () => { timerFn?.(); },
@@ -215,5 +228,45 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(mounted.isTimerCleared()).toBe(true);
     mounted.fireWindowError({ tagName: "SCRIPT", src: "/assets/index-old.js" });
     expect(mounted.reload).not.toHaveBeenCalled();
+  });
+
+  it("defers recovery UI triggered in <head> until DOMContentLoaded, and cancels deferred UI on disarm", () => {
+    const deferred = runBootThemeHarness({ "omb-stale-module-reload-at": "180000" }, 200_000, { shellReady: false });
+    deferred.fireSwMessage({ type: "omb:stale-asset-reload" });
+    expect(deferred.reload).not.toHaveBeenCalled();
+    expect(deferred.appended).toHaveLength(0);
+    expect(deferred.domReadyListeners()).toBe(1);
+    deferred.setShellReady(true);
+    deferred.fireDomContentLoaded();
+    expect(deferred.appended).toHaveLength(1);
+    expect(deferred.domReadyListeners()).toBe(0);
+
+    const disarmed = runBootThemeHarness({ "omb-stale-module-reload-at": "180000" }, 200_000, { shellReady: false });
+    disarmed.fireSwMessage({ type: "omb:stale-asset-reload" });
+    expect(disarmed.domReadyListeners()).toBe(1);
+    (disarmed.sandbox.window.__ombDisarmBootRecovery as () => void)();
+    expect(disarmed.domReadyListeners()).toBe(0);
+    disarmed.setShellReady(true);
+    disarmed.fireDomContentLoaded();
+    expect(disarmed.appended).toHaveLength(0);
+  });
+
+  it("falls back to sessionStorage when localStorage.setItem throws, and refuses auto-reload when no storage is writable", async () => {
+    const sessionStore = new Map<string, string>();
+    const throwingWrite = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } };
+    const fallback = runBootThemeHarness({}, 500_000, {
+      localStorage: throwingWrite,
+      sessionStorage: { getItem: (k: string) => sessionStore.get(k) ?? null, setItem: (k: string, v: string) => { sessionStore.set(k, v); } },
+    });
+    fallback.fireSwMessage({ type: "omb:stale-asset-reload" });
+    await flushMicrotasks();
+    expect(fallback.reload).toHaveBeenCalledTimes(1);
+    expect(sessionStore.get("omb-stale-module-reload-at")).toBe("500000");
+
+    const unwritable = runBootThemeHarness({}, 500_000, { localStorage: throwingWrite, sessionStorage: throwingWrite });
+    unwritable.fireSwMessage({ type: "omb:stale-asset-reload" });
+    await flushMicrotasks();
+    expect(unwritable.reload).not.toHaveBeenCalled();
+    expect(unwritable.appended).toHaveLength(1);
   });
 });

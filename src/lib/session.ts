@@ -48,11 +48,32 @@ export function rememberedTeamSignIn(): string | null {
 
 export const SESSION_READ_TIMEOUT_MS = 9_000;
 
+function readJsonWithSignal(res: Response, signal: AbortSignal | undefined): Promise<unknown> {
+  if (!signal) return res.json();
+  const abortError = () =>
+    signal.reason instanceof Error
+      ? signal.reason
+      : new Error(typeof signal.reason === "string" && signal.reason ? signal.reason : "Session request timed out");
+  if (signal.aborted) return Promise.reject(abortError());
+  const jsonPromise = res.json();
+  void jsonPromise.catch(() => {});
+  return new Promise<unknown>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    jsonPromise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { signal.removeEventListener("abort", onAbort); reject(error); },
+    );
+  });
+}
+
 export async function readSessionState(
   fetchImpl: typeof fetch = fetch,
   options?: { timeoutMs?: number },
 ): Promise<SessionState> {
   let res: Response;
+  let json = false;
+  let body: unknown = null;
   const timeoutMs = options?.timeoutMs ?? SESSION_READ_TIMEOUT_MS;
   const controller = typeof AbortController !== "undefined" && timeoutMs > 0 ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -62,13 +83,20 @@ export async function readSessionState(
       { credentials: "same-origin", ...(controller ? { signal: controller.signal } : {}) },
       fetchImpl,
     );
+    json = isJsonResponse(res);
+    if (json) {
+      try {
+        body = await readJsonWithSignal(res, controller?.signal);
+      } catch (error) {
+        if (controller?.signal.aborted) throw error;
+        body = null;
+      }
+    }
   } catch (error) {
     return { kind: "unreachable", error: error instanceof Error ? error.message : String(error) };
   } finally {
     if (timer !== null) clearTimeout(timer);
   }
-  const json = isJsonResponse(res);
-  const body: unknown = json ? await res.json().catch(() => null) : null;
   const record = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   if (res.status === 401 || res.status === 403) {
     // Non-JSON 401/403 (e.g. Cloudflare WAF/HTML challenge or captive portal) must never be mistaken for session revocation.

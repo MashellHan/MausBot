@@ -170,7 +170,8 @@ self.addEventListener("fetch", (event) => {
       caches.open(ASSET_CACHE_NAME).then(async (assetCache) => {
         const cached = await assetCache.match(request);
         if (cached && !isHtmlResponse(cached)) return cached;
-        const response = await fetch(request);
+        const response = await fetch(request).catch(() => null);
+        if (!response) return Response.error();
         // Cloudflare Pages and Caddy return 200 text/html (SPA fallback) for pruned /assets/* hashes;
         // never cache it under an asset URL, drop stale cached "/", and notify clients once so the fresh shell takes over.
         if (isHtmlResponse(response)) {

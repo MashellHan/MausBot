@@ -202,6 +202,20 @@ describe("who the served UI is on its own machine", () => {
     expect(result.kind).toBe("unreachable");
     expect(result).not.toMatchObject({ kind: "unauthenticated" });
   });
+
+  it("aborts a hanging res.json() body stream on timeout while preserving invalid-JSON handling", async () => {
+    let sawSignal: AbortSignal | undefined;
+    const hangingBodyFetch = (async (_input: unknown, init?: RequestInit) => {
+      sawSignal = init?.signal ?? undefined;
+      return { ok: true, status: 200, statusText: "OK", headers: new Headers({ "content-type": "application/json" }), json: () => new Promise<unknown>(() => {}) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const timedOut = await readSessionState(hangingBodyFetch, { timeoutMs: 25 });
+    expect(sawSignal?.aborted).toBe(true);
+    expect(timedOut.kind).toBe("unreachable");
+    expect(timedOut).not.toMatchObject({ kind: "unauthenticated" });
+    const invalidJson = (async () => new Response("{broken", { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    expect(await readSessionState(invalidJson, { timeoutMs: 500 })).toEqual({ kind: "unreachable", error: "Invalid session response" });
+  });
 });
 
 describe("the profile shown for a signed-in session", () => {
