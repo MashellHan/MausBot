@@ -10535,6 +10535,8 @@
   "star.body": "在 GitHub 上給顆星，能幫助更多人找到它。",
   "star.button": "在 GitHub 上給星",
   "star.title": "喜歡 {app} 嗎？",
+  "systemPermissions.item.automation.pendingDescription": "待輔助使用與螢幕錄製就緒後自動複檢，也可在系統設定中按需授權。",
+  "systemPermissions.status.pending": "待複檢",
   "table.close": "關閉表格",
   "table.column": "第 {number} 欄",
   "table.copied": "已複製",

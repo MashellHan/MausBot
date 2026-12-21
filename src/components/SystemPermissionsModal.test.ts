@@ -134,11 +134,34 @@ describe("SystemPermissionsModal & store controller", () => {
     expect(renderToStaticMarkup(createElement(SystemPermissionsModal))).toContain('data-system-permissions-modal=""');
   });
 
-  it("renders a settings row that surfaces missing permission count", () => {
+  it("renders a settings row that surfaces missing permission count without counting pending automation", () => {
     const html = renderToStaticMarkup(createElement(SystemPermissionsSettingsRow));
     expect(html).toContain("System permissions");
     expect(html).toContain("Manage permissions");
-    expect(html).toContain("permission(s) still need attention");
+    // accessibility + screen + localComputer + browserUse = 4 missing (automation is pending, microphone is unavailable without permSnapshot).
+    expect(html).toContain("4 permission(s) still need attention.");
+  });
+
+  it("shows Automation as neutral Pending check (never red Unavailable) when only Accessibility/Screen are missing", () => {
+    openSystemPermissionsModal({
+      focusPermissions: ["accessibility", "screen"],
+      reason: "Needs macOS permissions",
+    });
+    const html = renderToStaticMarkup(createElement(SystemPermissionsModal));
+    const automationIdx = html.indexOf('data-permission-id="automation"');
+    const accessibilityIdx = html.indexOf('data-permission-id="accessibility"');
+    const screenIdx = html.indexOf('data-permission-id="screen"');
+    expect(automationIdx).toBeGreaterThan(accessibilityIdx);
+    expect(automationIdx).toBeGreaterThan(screenIdx);
+    const automationCardEnd = html.indexOf('data-permission-id="', automationIdx + 1);
+    const automationCard = automationCardEnd === -1 ? html.slice(automationIdx) : html.slice(automationIdx, automationCardEnd);
+    expect(automationCard).toContain('data-permission-status="pending"');
+    expect(automationCard).toContain("Pending check");
+    expect(automationCard).toContain("Automatically re-checked once Accessibility and Screen Recording are granted");
+    expect(automationCard).toContain("Open System Settings");
+    expect(automationCard).not.toContain("bg-danger");
+    expect(automationCard).not.toContain("text-danger");
+    expect(automationCard).not.toContain("ui-button-primary");
   });
 
   it("supports browser/local/automation failure detection for proactive modal prompting", () => {

@@ -34,6 +34,8 @@ export function statusLabel(status: SystemPermissionStatus): string {
       return t("systemPermissions.status.granted");
     case "missing":
       return t("systemPermissions.status.missing");
+    case "pending":
+      return t("systemPermissions.status.pending");
     case "unavailable":
       return t("systemPermissions.status.unavailable");
     case "not-applicable":
@@ -47,6 +49,8 @@ export function statusPillClasses(status: SystemPermissionStatus): string {
       return "bg-success/15 text-success";
     case "missing":
       return "bg-warning/15 text-warning";
+    case "pending":
+      return "bg-raised text-ink-secondary";
     case "unavailable":
       return "bg-danger/15 text-danger";
     case "not-applicable":
@@ -60,6 +64,8 @@ export function iconStatusClass(status: SystemPermissionStatus): string {
       return "text-success";
     case "missing":
       return "text-warning";
+    case "pending":
+      return "text-ink-secondary";
     case "unavailable":
       return "text-danger";
     case "not-applicable":
@@ -71,9 +77,10 @@ export function sortResolvedPermissions(items: readonly ResolvedSystemPermission
   const rank = (entry: ResolvedSystemPermission): number => {
     if (entry.highlighted && entry.status !== "granted") return 0;
     if (entry.status === "missing") return 1;
-    if (entry.status === "unavailable") return 2;
-    if (entry.highlighted) return 3;
-    return 4;
+    if (entry.status === "pending") return 2;
+    if (entry.status === "unavailable") return 3;
+    if (entry.highlighted) return 4;
+    return 5;
   };
   return [...items].sort((a, b) => rank(a) - rank(b));
 }
@@ -95,14 +102,16 @@ export function primaryPermissionActionId(
   ownerOrAdmin: boolean | null,
   canOpenSettingsBridge: boolean,
 ): SystemPermissionId | null {
-  const actionable = resolved.find((entry) => {
-    if (entry.status === "granted") return false;
-    return (
+  const hasAction = (entry: ResolvedSystemPermission): boolean => (
+    entry.status !== "granted" && (
       canShowPermissionRequestButton(entry, ownerOrAdmin)
       || Boolean(entry.definition.settingsPane && canOpenSettingsBridge)
-    );
-  });
-  return actionable?.definition.id ?? null;
+    )
+  );
+  const missingActionable = resolved.find((entry) => entry.status === "missing" && hasAction(entry));
+  if (missingActionable) return missingActionable.definition.id;
+  const fallbackActionable = resolved.find((entry) => entry.status !== "pending" && hasAction(entry));
+  return fallbackActionable?.definition.id ?? null;
 }
 
 export function permissionRequestLabel(id: SystemPermissionId): string {
@@ -158,7 +167,9 @@ export function SystemPermissionCard({
             </span>
           </div>
           <p className="mt-1 text-[12px] leading-4 text-ink-secondary">
-            {t(definition.descriptionKey as LocaleKey)}
+            {definition.id === "automation" && status === "pending"
+              ? t("systemPermissions.item.automation.pendingDescription")
+              : t(definition.descriptionKey as LocaleKey)}
           </p>
         </div>
       </div>
