@@ -209,15 +209,20 @@ describe("fast desktop delivery orchestration", () => {
     expect(shouldSwitchAfterBuild({ noSwitch: false, buildOk: true })).toBe(true);
     expect(shouldSwitchAfterBuild({ noSwitch: true, buildOk: true })).toBe(false);
 
-    const parsed = parseDeliveryArgs(["deliver", "--no-switch", "--skip-verify", "--full-tsc", "--worktree", "/tmp/wt", "--sign-identity", "Custom Sign Cert"]);
+    const parsed = parseDeliveryArgs([
+      "deliver", "--no-switch", "--skip-verify", "--full-tsc", "--worktree", "/tmp/wt",
+      "--sign-identity", "Custom Sign Cert", "--allow-adhoc-fallback",
+    ]);
     expect(parsed.noSwitch).toBe(true);
     expect(parsed.skipVerify).toBe(true);
     expect(parsed.skipTsc).toBe(false);
     expect(parsed.worktree).toBe("/tmp/wt");
     expect(parsed.signIdentity).toBe("Custom Sign Cert");
+    expect(parsed.allowAdhocFallback).toBe(true);
 
     const parsedDefault = parseDeliveryArgs(["deliver"]);
     expect(parsedDefault.signIdentity).toBeNull();
+    expect(parsedDefault.allowAdhocFallback).toBe(false);
 
     const siblingDefault = resolveDefaultDeliveryWorktree("/workspace/OpenMausBot", {});
     expect(siblingDefault).toBe(join(dirname("/workspace/OpenMausBot"), `${basename("/workspace/OpenMausBot")}-desktop-delivery-worktree`));
@@ -412,6 +417,21 @@ describe("fast desktop delivery orchestration", () => {
     expect(message).toContain(`Failed to unlock dedicated codesign keychain ${keychainPath} (exit 50)`);
     expect(message).not.toContain(secret);
     expect(String(thrown)).not.toContain(secret);
+
+    for (const rawPass of [`${secret}\n`, `${secret}\r\n`]) {
+      writeFileSync(passFile, rawPass);
+      const passedArgs: string[][] = [];
+      unlockDedicatedCodesignKeychain(
+        { keychain: keychainPath, passFile },
+        {
+          spawn: (_cmd, args) => {
+            passedArgs.push([...args]);
+            return { status: 0, stderr: "", stdout: "", error: undefined } as never;
+          },
+        },
+      );
+      expect(passedArgs).toEqual([["unlock-keychain", "-p", secret, keychainPath]]);
+    }
   });
 
   it("falls back to ad-hoc signing with a sanitized warning when auto-selected dedicated keychain unlock fails", () => {
@@ -574,6 +594,67 @@ describe("fast desktop delivery orchestration", () => {
       ),
     ).toThrow(/login\.keychain-db/);
     expect(loginWarnings).toEqual([]);
+  });
+
+  it("refuses silent ad-hoc downgrade when installed app has a stable certificate unless explicitly opted in", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-downgrade-guard-"));
+    tempDirs.push(dir);
+    const keychainPath = join(dir, "local-codesign.keychain-db");
+    const passFile = join(dir, "local-codesign.pass");
+    const secret = "downgrade-guard-secret-51";
+    writeFileSync(keychainPath, "");
+    writeFileSync(passFile, secret);
+
+    const resolved = resolveCodesignIdentity({
+      env: {},
+      dedicatedKeychainPath: keychainPath,
+      dedicatedPassFile: passFile,
+      findIdentities: (kc) => (kc === keychainPath ? [DEFAULT_LOCAL_CODESIGN_IDENTITY] : []),
+    });
+    const failUnlock = () => ({
+      status: 51,
+      stderr: `security: failed with -p ${secret}`,
+      stdout: "",
+      error: undefined,
+    }) as never;
+
+    const blockedWarnings: string[] = [];
+    let blockedErr: unknown = null;
+    try {
+      prepareCodesignSigning(resolved, {
+        spawn: failUnlock,
+        warn: (msg) => blockedWarnings.push(msg),
+        targetApp: "/Applications/MausBot.app",
+        inspectAppSigning: () => ({ exists: true, stable: true, authority: DEFAULT_LOCAL_CODESIGN_IDENTITY, adhoc: false }),
+      });
+    } catch (error) {
+      blockedErr = error;
+    }
+    expect(blockedErr).toBeInstanceOf(Error);
+    expect((blockedErr as Error).message).toContain("TCC");
+    expect((blockedErr as Error).message).toContain("--allow-adhoc-fallback");
+    expect((blockedErr as Error).message).not.toContain(secret);
+    expect(blockedWarnings).toEqual([]);
+
+    const optInWarnings: string[] = [];
+    expect(prepareCodesignSigning(resolved, {
+      spawn: failUnlock,
+      warn: (msg) => optInWarnings.push(msg),
+      installedAppStable: true,
+      allowAdhocFallback: true,
+    })).toEqual({ identity: "-", stable: false, source: "adhoc-fallback" });
+    expect(optInWarnings).toHaveLength(1);
+    expect(optInWarnings[0]).toContain("tccPreserved=false");
+    expect(optInWarnings[0]).not.toContain(secret);
+
+    const missingKeychainAdhoc = { identity: "-", stable: false, source: "adhoc" };
+    expect(() => prepareCodesignSigning(missingKeychainAdhoc, { installedAppStable: true, targetApp: "/Applications/MausBot.app" }))
+      .toThrow(/--allow-adhoc-fallback/);
+    expect(prepareCodesignSigning(missingKeychainAdhoc, { installedAppStable: true, allowAdhocFallback: true }))
+      .toEqual(missingKeychainAdhoc);
+
+    const explicitCliAdhoc = { identity: "-", stable: false, source: "cli" };
+    expect(prepareCodesignSigning(explicitCliAdhoc, { installedAppStable: true })).toEqual(explicitCliAdhoc);
   });
 
   it("builds stable designated requirements and outer codesign args safely", () => {
